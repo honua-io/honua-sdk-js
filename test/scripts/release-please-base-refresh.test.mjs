@@ -257,8 +257,12 @@ describe("trusted Release Please base refresh", () => {
       const testHarness = harness();
       const request = async (url, options) => {
         const response = await testHarness.request(url, options);
-        return new URL(url).pathname.endsWith("/graphql")
-          ? graphqlPayload({ ...testHarness.stale, ...scenario.snapshot }) : response;
+        if (!new URL(url).pathname.endsWith("/graphql")) return response;
+        if (JSON.parse(options.body).query.includes("issueOrPullRequest")) {
+          return { data: { repository: { nameWithOwner: repository,
+            issueOrPullRequest: { __typename: "Issue", number: 123, state: "OPEN" } } } };
+        }
+        return graphqlPayload({ ...testHarness.stale, ...scenario.snapshot });
       };
       let waits = 0;
       await assert.rejects(refreshReleasePleaseBase(
