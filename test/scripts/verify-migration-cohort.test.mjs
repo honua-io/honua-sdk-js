@@ -372,6 +372,7 @@ function publicationFixture() {
     fixture.fetches.set(url, (fixture.fetches.get(url) ?? 0) + 1);
     if (url === "https://api.github.com/repos/honua-io/honua-sdk-js/commits/js-sdk-v0.2.4") return Response.json({ sha: fixture.commit });
     if (url === "https://registry.npmjs.org/@honua%2Fsdk-js") return Response.json({
+      name: fixture.item.name,
       versions: { "0.2.4": { dist: { tarball: "https://registry.npmjs.org/@honua/sdk-js/-/sdk-js-0.2.4.tgz",
         integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}` } } },
     });
