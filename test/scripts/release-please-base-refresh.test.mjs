@@ -251,7 +251,7 @@ describe("trusted Release Please base refresh", () => {
     const cases = [
       { reported: true, snapshot: { updatedAt: "2026-08-09T04:10:00Z" }, reads: 2, error: /updatedAt changed/u },
       { reported: false, snapshot: { updatedAt: "2026-08-09T04:10:00Z" }, reads: 1, error: /updatedAt changed/u },
-      { reported: true, snapshot: { headRepository: "attacker/honua-sdk-js" }, reads: 1, error: /not exact Release Please automation/u },
+      { reported: true, snapshot: { headRepository: "attacker/honua-sdk-js", body: "Closes #123" }, reads: 1, error: /not exact Release Please automation/u },
     ];
     for (const scenario of cases) {
       const testHarness = harness();
