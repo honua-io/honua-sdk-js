@@ -4,6 +4,7 @@ import { githubRequest, loadCurrentPullRequestDisposition } from "./github-pr-is
 import { automationExemption } from "./pr-issue-disposition.mjs";
 import {
   assertMatchingReleasePleaseSnapshots,
+  ReleasePleaseSnapshotMismatchError,
   findCurrentReleasePleasePullRequest,
   RELEASE_PLEASE_BASE,
   RELEASE_PLEASE_EXEMPTION,
@@ -41,10 +42,10 @@ export async function loadExactReleasePleasePullRequest(repository, request, hea
     { repository, pullRequestNumber: rest.pullRequestNumber },
     request,
   );
-  assertMatchingReleasePleaseSnapshots(rest, current);
   if (automationExemption(current) !== RELEASE_PLEASE_EXEMPTION) {
     throw new Error(`Pull request #${current.pullRequestNumber} is not exact Release Please automation.`);
   }
+  assertMatchingReleasePleaseSnapshots(rest, current);
   return current;
 }
 
@@ -122,6 +123,22 @@ function isSettled({ current, currentBranchHead }, trustedPolicySha) {
   return !current || (currentBranchHead === current.headSha && current.baseSha === trustedPolicySha);
 }
 
+async function settleCandidate(options, request, wait) {
+  let candidate;
+  for (let attempt = 0; attempt < options.attempts; attempt += 1) {
+    try {
+      candidate = await readCandidate(options, request);
+      if (isSettled(candidate, options.trustedPolicySha)) return candidate;
+    } catch (error) {
+      const metadataChanged = error instanceof ReleasePleaseSnapshotMismatchError &&
+        ["body", "title", "updatedAt", "headSha", "baseSha"].includes(error.field);
+      if (!metadataChanged || attempt === options.attempts - 1) throw error;
+    }
+    if (attempt < options.attempts - 1) await new Promise((resolve) => wait(resolve, options.delayMs));
+  }
+  return candidate;
+}
+
 /**
  * Confirm an exact Release Please bot branch sits on trusted trunk. A branch
  * Release Please rebuilt must settle on trusted trunk; an unreported one that
@@ -142,15 +159,12 @@ export async function refreshReleasePleaseBase(input, request = githubRequest, w
 
   // GitHub settles a force-pushed pull request's head and base metadata shortly
   // after the push, so a reported update is read until it settles.
-  const settleAttempts = releasePleaseReportedUpdate ? attempts : 1;
-  const read = () =>
-    readCandidate({ repository, trustedPolicySha, headRefName, reportedPullRequestNumber: input?.reportedPullRequestNumber }, request);
-  let candidate = await read();
-  for (let attempt = 1; attempt < settleAttempts && !isSettled(candidate, trustedPolicySha); attempt += 1) {
-    await new Promise((resolve) => wait(resolve, delayMs));
-    candidate = await read();
-  }
-  const { current, currentBranchHead } = candidate;
+  const { current, currentBranchHead } = await settleCandidate(
+    { repository, trustedPolicySha, headRefName, reportedPullRequestNumber: input?.reportedPullRequestNumber,
+      attempts: releasePleaseReportedUpdate ? attempts : 1, delayMs },
+    request,
+    wait,
+  );
   if (!current) return { status: "not-found", repository, trustedPolicySha };
   if (currentBranchHead !== current.headSha) {
     throw new Error("The Release Please branch does not match the validated pull-request head.");

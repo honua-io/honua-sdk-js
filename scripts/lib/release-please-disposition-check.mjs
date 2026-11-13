@@ -124,6 +124,13 @@ export async function findCurrentReleasePleasePullRequest(repository, request = 
   return candidate;
 }
 
+export class ReleasePleaseSnapshotMismatchError extends Error {
+  constructor(field) {
+    super(`Release Please ${field} changed between REST and GraphQL validation.`);
+    this.field = field;
+  }
+}
+
 export function assertMatchingReleasePleaseSnapshots(rest, graphql) {
   const exactFields = [
     "pullRequestNumber",
@@ -138,12 +145,12 @@ export function assertMatchingReleasePleaseSnapshots(rest, graphql) {
   ];
   for (const field of exactFields) {
     if (rest[field] !== graphql[field]) {
-      throw new Error(`Release Please ${field} changed between REST and GraphQL validation.`);
+      throw new ReleasePleaseSnapshotMismatchError(field);
     }
   }
   for (const field of ["headRepository", "baseRepository"]) {
     if (normalizedRepository(rest[field]) !== normalizedRepository(graphql[field])) {
-      throw new Error(`Release Please ${field} changed between REST and GraphQL validation.`);
+      throw new ReleasePleaseSnapshotMismatchError(field);
     }
   }
 }

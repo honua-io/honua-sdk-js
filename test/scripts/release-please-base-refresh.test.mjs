@@ -228,6 +228,51 @@ describe("trusted Release Please base refresh", () => {
     assert.equal(testHarness.calls.some(({ url }) => new URL(url).pathname.endsWith("/update-branch")), false);
   });
 
+  it("retries inconsistent metadata after a reported update without writing", async () => {
+    const testHarness = harness({ settlesAfterReads: 1 });
+    const request = async (url, options) => {
+      const response = await testHarness.request(url, options);
+      return new URL(url).pathname.endsWith("/graphql") ? graphqlPayload(testHarness.refreshed) : response;
+    };
+    let waits = 0;
+    const result = await refreshReleasePleaseBase(
+      { repository, trustedPolicySha, releasePleaseReportedUpdate: true,
+        confirmationAttempts: 3, confirmationDelayMs: 0 },
+      request,
+      (resolve) => { waits += 1; resolve(); },
+    );
+    assert.equal(result.status, "release-please-updated");
+    assert.equal(pullListReads(testHarness.calls), 2);
+    assert.equal(waits, 1);
+    assert.equal(testHarness.calls.some(({ options }) => options.method === "PUT"), false);
+  });
+
+  it("bounds snapshot retries and immediately rejects policy failures", async () => {
+    const cases = [
+      { reported: true, snapshot: { updatedAt: "2026-08-09T04:10:00Z" }, reads: 2, error: /updatedAt changed/u },
+      { reported: false, snapshot: { updatedAt: "2026-08-09T04:10:00Z" }, reads: 1, error: /updatedAt changed/u },
+      { reported: true, snapshot: { headRepository: "attacker/honua-sdk-js" }, reads: 1, error: /not exact Release Please automation/u },
+    ];
+    for (const scenario of cases) {
+      const testHarness = harness();
+      const request = async (url, options) => {
+        const response = await testHarness.request(url, options);
+        return new URL(url).pathname.endsWith("/graphql")
+          ? graphqlPayload({ ...testHarness.stale, ...scenario.snapshot }) : response;
+      };
+      let waits = 0;
+      await assert.rejects(refreshReleasePleaseBase(
+        { repository, trustedPolicySha, releasePleaseReportedUpdate: scenario.reported,
+          confirmationAttempts: 2, confirmationDelayMs: 0 },
+        request,
+        (resolve) => { waits += 1; resolve(); },
+      ), scenario.error);
+      assert.equal(pullListReads(testHarness.calls), scenario.reads);
+      assert.equal(waits, scenario.reads - 1);
+      assert.equal(testHarness.calls.some(({ options }) => options.method === "PUT"), false);
+    }
+  });
+
   it("fails closed when Release Please claimed an update but its base stayed stale", async () => {
     const testHarness = harness();
     await assert.rejects(
