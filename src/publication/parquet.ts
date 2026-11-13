@@ -60,16 +60,27 @@ function publicationStamp(metadata: FileMetaData): unknown {
   }
 }
 
-function decodeGeometries(publication: Publication, rows: readonly ParquetRow[]): readonly unknown[] {
+function decodeGeometries(
+  publication: Publication,
+  rows: readonly ParquetRow[],
+  metadata: FileMetaData,
+): readonly unknown[] {
   const { column, encoding } = publication.descriptor.geometry;
   const values = rows.map((row) => row[column] ?? null);
   if (encoding === "wkb") return values;
   const kind = encoding.slice("geoarrow-".length) as GeoParquetNativeGeometryKind;
-  return decodeGeoParquetNativeGeometryColumn(kind, "xy", values);
+  const hasZ = metadata.row_groups.some((group) =>
+    group.columns.some((chunk) => {
+      const path = chunk.meta_data?.path_in_schema;
+      return path?.[0] === column && path.at(-1) === "z";
+    }),
+  );
+  return decodeGeoParquetNativeGeometryColumn(kind, hasZ ? "xyz" : "xy", values);
 }
 
-function resultFrom<T>(publication: Publication, columns: readonly string[], rows: readonly ParquetRow[]): Result<T> {
-  const geometries = decodeGeometries(publication, rows);
+function resultFrom<T>(publication: Publication, rows: readonly ParquetRow[], metadata: FileMetaData): Result<T> {
+  const columns = publication.descriptor.artifacts.geoparquet.fields;
+  const geometries = decodeGeometries(publication, rows, metadata);
   return {
     features: rows.map((row, index) => ({
       attributes: Object.fromEntries(
@@ -131,8 +142,8 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
       read: async () =>
         resultFrom<T>(
           publication,
-          columns,
           await parquet.parquetReadObjects({ ...prepared.options, rowFormat: "object", useBloomFilters: false }),
+          metadata,
         ),
     };
   }

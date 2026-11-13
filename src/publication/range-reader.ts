@@ -99,8 +99,10 @@ export function artifactRangeReader(url: string, byteLength: number, fetchImpl: 
     const announced = Number(response.headers.get("content-length") ?? expected);
     const rangeMatches =
       response.status === 200 ||
-      range === undefined ||
-      (range.start === request.start && range.end === request.end - 1 && range.total === byteLength);
+      (range !== undefined &&
+        range.start === request.start &&
+        range.end === request.end - 1 &&
+        range.total === byteLength);
     if (!rangeMatches || announced !== expected) {
       await cancelBody(response);
       throw sizeMismatchError(url, byteLength, { contentRange: range ?? null, contentLength: announced });
