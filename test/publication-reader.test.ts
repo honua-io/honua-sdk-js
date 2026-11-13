@@ -31,6 +31,23 @@ describe("artifact range reader", () => {
     }
   });
 
+  it.each([undefined, "garbage", "bytes 10-19/*"])(
+    "rejects a 206 without a verifiable byte range (%s) before reading its body",
+    async (contentRange) => {
+      let cancelled = false;
+      let read = false;
+      const response = new Response(new ReadableStream({ cancel: () => { cancelled = true; } }), {
+        status: 206,
+        headers: contentRange ? { "content-range": contentRange } : {},
+      });
+      response.arrayBuffer = async () => { read = true; return new ArrayBuffer(10); };
+      const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, async () => response);
+      await expect(reader.view().slice(10, 20)).rejects.toMatchObject({ code: "artifact-mismatch" });
+      expect(read).toBe(false);
+      expect(cancelled).toBe(true);
+    },
+  );
+
   it("refuses a 200 for part of the file as a host without byte ranges", async () => {
     const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(200, {}, new Uint8Array(FILE_BYTES)));
     await expect(reader.view().slice(10, 20)).rejects.toMatchObject({
