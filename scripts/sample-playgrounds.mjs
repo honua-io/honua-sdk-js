@@ -961,6 +961,7 @@ export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = 
     const expected = JSON.parse(expectedBytes);
     validateArtifact(committed);
     validateArtifact(expected);
+    committed.sdk.version = expected.sdk.version;
     for (const artifact of [committed, expected]) {
       for (const exclusion of artifact.excluded) exclusion.detail = "";
     }

@@ -367,7 +367,7 @@ describe("catalog playground links", () => {
 describe("published decision artifact", () => {
   const artifact = readJson("samples/dist/sample-playgrounds.v1.json");
 
-  it("allows only validated exclusion diagnostics to await trunk regeneration in relaxed mode", () => {
+  it("validates schemas and decisions while exclusion diagnostics await trunk regeneration", () => {
     const expected = structuredClone(artifact);
     expected.excluded[0].detail = "Changed source diagnostic.";
     const committedBytes = JSON.stringify(artifact);
@@ -378,7 +378,9 @@ describe("published decision artifact", () => {
       (value) => { value.excluded[0].category = "shared-repository-source"; },
       (value) => { value.excluded[0].sampleId = "changed-sample"; },
       (value) => { value.excluded.pop(); },
-      (value) => { value.sdk.version = "0.0.0"; },
+      (value) => { value.sdk.version = ""; },
+      (value) => { delete value.sdk.version; },
+      (value) => { value.sdk.package = "other-package"; },
       (value) => { value.playgrounds[0].projectPath = "playgrounds/changed"; },
       (value) => { delete value.excluded[0].detail; },
     ]) {
@@ -388,6 +390,19 @@ describe("published decision artifact", () => {
     }
     assert.equal(playgroundArtifactMatches("invalid JSON", expectedBytes, "derived-artifact-relaxed"), false);
     assert.equal(playgroundArtifactMatches("", expectedBytes, "derived-artifact-relaxed"), false);
+  });
+
+  it("allows the derived SDK version to await trunk regeneration while project pins stay current", () => {
+    const committed = structuredClone(artifact);
+    committed.sdk.version = "0.2.10";
+    const expected = structuredClone(artifact);
+    expected.sdk.version = templateManifest.sdk.version;
+    assert.notEqual(committed.sdk.version, expected.sdk.version);
+    const committedBytes = JSON.stringify(committed);
+    const expectedBytes = JSON.stringify(expected);
+    assert.equal(playgroundArtifactMatches(committedBytes, expectedBytes), false);
+    assert.equal(playgroundArtifactMatches(committedBytes, expectedBytes, "derived-artifact-relaxed"), true);
+    assert.equal(playgroundArtifactMatches(expectedBytes, expectedBytes), true);
   });
 
   it("publishes one record per decision, and never inside the pinned site projection", () => {
