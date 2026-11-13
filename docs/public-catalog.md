@@ -1,3 +1,8 @@
+---
+type: reference
+title: "Public catalog"
+description: "List and retrieve published services and Layers with caller-filtered catalog records, search filters, paging and transport options."
+---
 # Public catalog
 
 `HonuaClient.listCatalog()` and `HonuaClient.getCatalogItem()` read the server's catalog of published
