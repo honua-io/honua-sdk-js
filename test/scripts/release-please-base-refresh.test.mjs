@@ -65,6 +65,13 @@ function pullListReads(calls) {
   return calls.filter(({ url }) => new URL(url).pathname.endsWith("/pulls")).length;
 }
 
+function gitRefPayload(ref, sha) {
+  return {
+    ref: `refs/heads/${ref}`,
+    object: { type: "commit", sha },
+  };
+}
+
 function harness(options = {}) {
   const stale = { ...fixture, ...(options.snapshot ?? {}) };
   const refreshed = {
@@ -83,16 +90,10 @@ function harness(options = {}) {
     if (pathname.endsWith("/pulls")) return options.noPullRequest ? [] : [restPull(current)];
     if (pathname.endsWith("/graphql")) return graphqlPayload(current);
     if (pathname.endsWith("/git/ref/heads/trunk")) {
-      return { ref: "refs/heads/trunk", object: { type: "commit", sha: options.trunkHead ?? trustedPolicySha } };
+      return gitRefPayload("trunk", options.trunkHead ?? trustedPolicySha);
     }
     if (pathname.endsWith(`/git/ref/heads/${stale.headRefName}`)) {
-      return {
-        ref: `refs/heads/${stale.headRefName}`,
-        object: {
-          type: "commit",
-          sha: options.releaseBranchHead ?? current.headSha,
-        },
-      };
+      return gitRefPayload(stale.headRefName, options.releaseBranchHead ?? current.headSha);
     }
     if (pathname.includes("/compare/")) {
       return options.comparison ?? {
