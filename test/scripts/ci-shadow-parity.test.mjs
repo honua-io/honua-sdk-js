@@ -15,6 +15,7 @@ import {
   PROMOTION_SAMPLE_THRESHOLD,
   summarizeParity,
 } from "../../scripts/lib/ci-shadow-parity.mjs";
+import { createGh, isTransientGhError } from "../../scripts/lib/gh-transient-retry.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -355,4 +356,87 @@ describe("the committed observation set is a real, re-checkable document", () =>
     assert.equal(recomputed.disagreed, document.summary.disagreed);
     assert.equal(recomputed.promotionReady, document.summary.promotionReady);
   });
+});
+
+// Both collectors call `gh` through createGh: one GitHub 5xx among 60+
+// calls must not fail the run, and a caller error must not be retried.
+function ghFailure(stderr) {
+  return Object.assign(new Error("Command failed: gh api"), { stderr });
+}
+
+function scriptedGh(outcomes) {
+  const calls = [];
+  const sleeps = [];
+  const gh = createGh({
+    exec: (args) => {
+      calls.push(args);
+      const next = outcomes.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    },
+    sleep: (ms) => sleeps.push(ms),
+    attempts: 3,
+    baseDelayMs: 10,
+    log: () => {},
+  });
+  return { gh, calls, sleeps };
+}
+
+describe("gh transient retry", () => {
+  it("retries a GitHub 5xx and returns the later success", () => {
+    const { gh, calls, sleeps } = scriptedGh([
+      ghFailure("gh: Server Error (HTTP 502)"),
+      ghFailure("gh: HTTP 503: Service Unavailable"),
+      "[]",
+    ]);
+    assert.equal(gh(["api", "repos/o/r/actions/runs/1/jobs"]), "[]");
+    assert.equal(calls.length, 3);
+    assert.deepEqual(sleeps, [10, 20]);
+  });
+
+  it("rethrows the last 5xx once the attempts are spent", () => {
+    const last = ghFailure("gh: Gateway Timeout (HTTP 504)");
+    const { gh, calls } = scriptedGh([ghFailure("gh: Server Error (HTTP 502)"), ghFailure("HTTP 502"), last]);
+    assert.throws(() => gh(["api", "x"]), (error) => error === last);
+    assert.equal(calls.length, 3);
+  });
+
+});
+
+describe("gh non-transient failures", () => {
+  for (const stderr of [
+    "gh: Not Found (HTTP 404)",
+    "gh: Bad credentials (HTTP 401)",
+    "failed to parse jq expression",
+    "gh: HTTP 500",
+  ]) {
+    it(`fails at once without retrying: ${stderr}`, () => {
+      const { gh, calls, sleeps } = scriptedGh([ghFailure(stderr), "unreachable"]);
+      assert.throws(() => gh(["api", "x"]), /Command failed/);
+      assert.equal(calls.length, 1);
+      assert.deepEqual(sleeps, []);
+    });
+  }
+
+});
+
+describe("gh transient classification", () => {
+  it("classifies only 502/503/504 and GitHub's Server Error as transient", () => {
+    assert.equal(isTransientGhError(ghFailure("gh: Server Error (HTTP 502)")), true);
+    assert.equal(isTransientGhError(ghFailure("HTTP 422: Validation Failed")), false);
+    assert.equal(isTransientGhError(ghFailure("gh: Server Error (HTTP 500)")), false);
+    assert.equal(isTransientGhError(ghFailure("error connecting: Bad Gateway")), true);
+    assert.equal(isTransientGhError(new Error("Command failed: gh api x --jq 'Server Error'")), false);
+    assert.equal(isTransientGhError(new Error("spawnSync gh ETIMEDOUT")), false);
+  });
+});
+
+describe("collectors use the retrying gh", () => {
+  for (const script of ["scripts/ci-shadow-parity.mjs", "scripts/ci-timing-baseline.mjs"]) {
+    it(`${script} builds gh with createGh and never execs gh directly`, () => {
+      const source = fs.readFileSync(path.join(root, script), "utf8");
+      assert.match(source, /const gh = createGh\(\);/);
+      assert.doesNotMatch(source, /execFileSync\(\s*"gh"/);
+    });
+  }
 });
