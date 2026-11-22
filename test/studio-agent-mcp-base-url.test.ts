@@ -61,6 +61,9 @@ describe("studio-agent default MCP base URL", () => {
     expect(urls.every((url) => url === "https://mcp.example/proxy/mcp")).toBe(true);
   });
 
+});
+
+describe("standalone MCP default base URL", () => {
   it("defaults standalone McpClient and McpNotificationStream to the server root /mcp", async () => {
     const postUrls: string[] = [];
     const client = new McpClient({ fetchImpl: createMcpAndChatFetch(postUrls) });
