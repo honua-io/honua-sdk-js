@@ -60,7 +60,6 @@ describe("studio-agent default MCP base URL", () => {
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.every((url) => url === "https://mcp.example/proxy/mcp")).toBe(true);
   });
-
 });
 
 describe("standalone MCP default base URL", () => {
