@@ -681,8 +681,9 @@ correctly use this SDK:
   concatenated for single-fetch ingestion. Both are generated from `docs/` +
   `README.md` + entrypoint JSDoc by `npm run docs:llms` (freshness-checked in CI
   via `npm run verify:llms`).
-- **Agent skills** — this release ships none. See the
-  [skill status](./skills/README.md) for the evidence requirement.
+- **Agent skills** — the Honua plugin in the Claude Code Marketplace includes
+  `build-a-map-app` and `connect-data`. See the
+  [skill guide](./skills/README.md) for installation and evaluation status.
 - **MCP server** — [`@honua/mcp-server`](./mcp/README.md) is the **platform-free**
   geospatial MCP server: point `honua-mcp` at **any** public ArcGIS FeatureServer
   or OGC API endpoint (no Honua server required) and it exposes discovery, query,
