@@ -195,6 +195,87 @@ async function selectExportFeature(page, harness, feature) {
   };
 }
 
+async function verifyColdExport(page, harness, collectionUrl) {
+  const cold = await openAndRenderExport(page, harness, collectionUrl);
+  expect(cold.opened.renderPath).toBe("visual");
+  expect(cold.opened.display).toMatchObject({ sourceLayer: "layer", promoteId: "parcel_id" });
+  expect(cold.opened.publicFields).toEqual(SERVER_EXPORT_PUBLIC_FIELDS);
+  expect(cold.map.distinctCount).toBeGreaterThanOrEqual(2);
+
+  const [firstFeature, secondFeature] = cold.map.features;
+  const coldSelect = await selectExportFeature(page, harness, firstFeature);
+  expect(coldSelect.selected).toMatchObject({ ok: true, answeredBy: "geoparquet", geometryType: "MultiPolygon" });
+  expect(typeof coldSelect.selected.attributes.objectid).toBe("number");
+  expect(typeof coldSelect.selected.attributes.id).toBe("number");
+  expect(typeof coldSelect.selected.attributes.acres).toBe("number");
+  expect(coldSelect.selected.attributes.parcel_id).toBe(firstFeature.properties.parcel_id);
+
+  const warmSelect = await selectExportFeature(page, harness, secondFeature);
+  expect(warmSelect.selected).toMatchObject({ ok: true, answeredBy: "geoparquet", geometryType: "MultiPolygon" });
+  expect(typeof warmSelect.selected.attributes.acres).toBe("number");
+  expect(warmSelect.selected.attributes.parcel_id).toBe(secondFeature.properties.parcel_id);
+  return { cold, coldSelect, warmSelect };
+}
+
+async function verifyExportBbox(page, harness, bounds) {
+  const mark = harness.data.requests.length;
+  const result = await page.evaluate((bounds) => window.publicationHarness.queryBbox(bounds), bounds);
+  const bytes = bytesSince(harness.data.requests, mark);
+  expect(result).toMatchObject({ ok: true, answeredBy: "geoparquet" });
+  expect(result.featureCount).toBeGreaterThan(0);
+  await page.evaluate(() => window.publicationHarness.dispose());
+  return { result, bytes };
+}
+
+async function verifyWarmExport(page, harness, collectionUrl) {
+  const warm = await openAndRenderExport(page, harness, collectionUrl);
+  expect(warm.map.distinctCount).toBeGreaterThanOrEqual(2);
+  return warm;
+}
+
+function verifyExportRequests(harness) {
+  const headRequests = harness.data.requests.filter((entry) => entry.method === "HEAD");
+  const errorResponses = harness.data.requests.filter((entry) => entry.status >= 400);
+  expect(headRequests).toEqual([]);
+  expect(errorResponses).toEqual([]);
+  expect(harness.engineRequests()).toEqual([]);
+  return headRequests.length;
+}
+
+async function attachExportMetrics(testInfo, measurements) {
+  const { cold, coldSelect, warmSelect, bbox, warm, warmReloadSelect, headRequests } = measurements;
+  await testInfo.attach("export-browser-metrics", {
+    contentType: "application/json",
+    body: JSON.stringify(
+      {
+        exportId: SERVER_EXPORT_ID,
+        headRequests,
+        cold: {
+          firstMapMs: cold.firstMapMs,
+          mapRenderMs: cold.mapRenderMs,
+          mapBytes: cold.mapBytes,
+          clickToAttributesMs: coldSelect.ms,
+          lookupBytes: coldSelect.bytes,
+          bboxQueryMs: Math.round(bbox.result.ms * 10) / 10,
+          bboxQueryBytes: bbox.bytes,
+          bboxFeatureCount: bbox.result.featureCount,
+        },
+        warm: {
+          firstMapMs: warm.firstMapMs,
+          mapRenderMs: warm.mapRenderMs,
+          mapBytes: warm.mapBytes,
+          inSessionClickToAttributesMs: warmSelect.ms,
+          inSessionLookupBytes: warmSelect.bytes,
+          cachedReloadClickToAttributesMs: warmReloadSelect.ms,
+          cachedReloadLookupBytes: warmReloadSelect.bytes,
+        },
+      },
+      null,
+      2,
+    ),
+  });
+}
+
 test("opens a server-generated Export across origins without HEAD, renders PMTiles, and resolves click-to-attributes cold and warm", async ({
   page,
 }, testInfo) => {
@@ -206,77 +287,15 @@ test("opens a server-generated Export across origins without HEAD, renders PMTil
   });
   try {
     const collectionUrl = `${harness.data.origin}${SERVER_EXPORT_PREFIX}/collection.json`;
-
-    const cold = await openAndRenderExport(page, harness, collectionUrl);
-    expect(cold.opened.renderPath).toBe("visual");
-    expect(cold.opened.display).toMatchObject({ sourceLayer: "layer", promoteId: "parcel_id" });
-    expect(cold.opened.publicFields).toEqual(SERVER_EXPORT_PUBLIC_FIELDS);
-    expect(cold.map.distinctCount).toBeGreaterThanOrEqual(2);
-
-    const [firstFeature, secondFeature] = cold.map.features;
-    const coldSelect = await selectExportFeature(page, harness, firstFeature);
-    expect(coldSelect.selected).toMatchObject({ ok: true, answeredBy: "geoparquet", geometryType: "MultiPolygon" });
-    expect(typeof coldSelect.selected.attributes.objectid).toBe("number");
-    expect(typeof coldSelect.selected.attributes.id).toBe("number");
-    expect(typeof coldSelect.selected.attributes.acres).toBe("number");
-    expect(coldSelect.selected.attributes.parcel_id).toBe(firstFeature.properties.parcel_id);
-
-    const warmSelect = await selectExportFeature(page, harness, secondFeature);
-    expect(warmSelect.selected).toMatchObject({ ok: true, answeredBy: "geoparquet", geometryType: "MultiPolygon" });
-    expect(typeof warmSelect.selected.attributes.acres).toBe("number");
-    expect(warmSelect.selected.attributes.parcel_id).toBe(secondFeature.properties.parcel_id);
-
-    const bboxMark = harness.data.requests.length;
-    const bboxResult = await page.evaluate((bounds) => window.publicationHarness.queryBbox(bounds), cold.opened.display.bounds);
-    const bboxBytes = bytesSince(harness.data.requests, bboxMark);
-    expect(bboxResult).toMatchObject({ ok: true, answeredBy: "geoparquet" });
-    expect(bboxResult.featureCount).toBeGreaterThan(0);
-    await page.evaluate(() => window.publicationHarness.dispose());
-
-    const warm = await openAndRenderExport(page, harness, collectionUrl);
-    expect(warm.map.distinctCount).toBeGreaterThanOrEqual(2);
-    const warmReloadSelect = await selectExportFeature(page, harness, firstFeature);
+    const { cold, coldSelect, warmSelect } = await verifyColdExport(page, harness, collectionUrl);
+    const bbox = await verifyExportBbox(page, harness, cold.opened.display.bounds);
+    const warm = await verifyWarmExport(page, harness, collectionUrl);
+    const warmReloadSelect = await selectExportFeature(page, harness, cold.map.features[0]);
     expect(warmReloadSelect.selected).toMatchObject({ ok: true, answeredBy: "geoparquet" });
     await page.evaluate(() => window.publicationHarness.dispose());
-
-    const headRequests = harness.data.requests.filter((entry) => entry.method === "HEAD");
-    const errorResponses = harness.data.requests.filter((entry) => entry.status >= 400);
-    expect(headRequests).toEqual([]);
-    expect(errorResponses).toEqual([]);
-    expect(harness.engineRequests()).toEqual([]);
-
-    await testInfo.attach("export-browser-metrics", {
-      contentType: "application/json",
-      body: JSON.stringify(
-        {
-          exportId: SERVER_EXPORT_ID,
-          headRequests: headRequests.length,
-          cold: {
-            firstMapMs: cold.firstMapMs,
-            mapRenderMs: cold.mapRenderMs,
-            mapBytes: cold.mapBytes,
-            clickToAttributesMs: coldSelect.ms,
-            lookupBytes: coldSelect.bytes,
-            bboxQueryMs: Math.round(bboxResult.ms * 10) / 10,
-            bboxQueryBytes: bboxBytes,
-            bboxFeatureCount: bboxResult.featureCount,
-          },
-          warm: {
-            firstMapMs: warm.firstMapMs,
-            mapRenderMs: warm.mapRenderMs,
-            mapBytes: warm.mapBytes,
-            inSessionClickToAttributesMs: warmSelect.ms,
-            inSessionLookupBytes: warmSelect.bytes,
-            cachedReloadClickToAttributesMs: warmReloadSelect.ms,
-            cachedReloadLookupBytes: warmReloadSelect.bytes,
-          },
-        },
-        null,
-        2,
-      ),
-    });
+    const headRequests = verifyExportRequests(harness);
+    await attachExportMetrics(testInfo, { cold, coldSelect, warmSelect, bbox, warm, warmReloadSelect, headRequests });
   } finally {
     await harness.close();
   }
 });
-

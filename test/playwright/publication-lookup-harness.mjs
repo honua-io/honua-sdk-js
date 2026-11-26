@@ -241,6 +241,24 @@ async function bundlePage(directory) {
   return output;
 }
 
+async function startPublicationApp(workDirectory) {
+  const extensionCache = resolveParquetExtensionCachePath({ repoRoot });
+  await ensurePinnedParquetExtension({ cachePath: extensionCache });
+  const pageFile = path.join(workDirectory, "index.html");
+  writeFileSync(pageFile, PAGE);
+  const harnessScript = await bundlePage(workDirectory);
+  return startStaticRangeServer({
+    files: {
+      "/": pageFile,
+      "/harness.js": harnessScript,
+      "/maplibre-gl-worker.mjs": maplibreWorker,
+      "/duckdb/duckdb-eh.wasm": path.join(duckdbDist, "duckdb-eh.wasm"),
+      "/duckdb/duckdb-browser-eh.worker.js": path.join(duckdbDist, "duckdb-browser-eh.worker.js"),
+      [extensionPath]: extensionCache,
+    },
+  });
+}
+
 /**
  * @param {{ artifacts: Record<string, string>, workDirectory: string, artifactDelayMs?: number, artifactCors?: boolean, artifactCacheControl?: string, artifactRangeSupport?: "full" | "get-only" | "none", artifactHead?: boolean }} options
  *   artifacts maps a URL path on the artifact origin to a file on disk.
@@ -254,21 +272,7 @@ export async function startPublicationHarness({
   artifactRangeSupport = "full",
   artifactHead = true,
 }) {
-  const extensionCache = resolveParquetExtensionCachePath({ repoRoot });
-  await ensurePinnedParquetExtension({ cachePath: extensionCache });
-  const pageFile = path.join(workDirectory, "index.html");
-  writeFileSync(pageFile, PAGE);
-  const harnessScript = await bundlePage(workDirectory);
-  const app = await startStaticRangeServer({
-    files: {
-      "/": pageFile,
-      "/harness.js": harnessScript,
-      "/maplibre-gl-worker.mjs": maplibreWorker,
-      "/duckdb/duckdb-eh.wasm": path.join(duckdbDist, "duckdb-eh.wasm"),
-      "/duckdb/duckdb-browser-eh.worker.js": path.join(duckdbDist, "duckdb-browser-eh.worker.js"),
-      [extensionPath]: extensionCache,
-    },
-  });
+  const app = await startPublicationApp(workDirectory);
   const data = await startStaticRangeServer({
     files: artifacts,
     delayMs: artifactDelayMs,
