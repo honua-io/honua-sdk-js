@@ -144,13 +144,8 @@ export function shouldRetryRequest(
   }
 
   if (statusCode !== undefined) {
-    if (error instanceof HonuaHttpError) {
-      const explicitRetryable = parseExplicitHttpRetryable(error);
-      if (explicitRetryable !== undefined) {
-        return explicitRetryable;
-      }
-    }
-    return retryOptions.retryStatuses.has(statusCode);
+    const explicitRetryable = error instanceof HonuaHttpError ? parseExplicitHttpRetryable(error) : undefined;
+    return explicitRetryable ?? retryOptions.retryStatuses.has(statusCode);
   }
 
   return error instanceof HonuaNetworkError || error instanceof HonuaTimeoutError;
