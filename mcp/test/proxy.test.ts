@@ -5,7 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { type JSONRPCMessage, ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFixtureClient } from "../src/certification/fixture-client.js";
 import { createServer } from "../src/index.js";
 import { buildUpstreamHeaders, connectProxyTransport, connectUpstream, resolveProxyOptions } from "../src/proxy.js";
@@ -522,3 +522,64 @@ function timeout(ms: number): Promise<never> {
     setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
   });
 }
+
+function delayedRetryResponse(id: number, body: () => Promise<string>): Response {
+  const response = new Response(null, { status: 429, headers: { "Retry-After": id === 2 ? "3" : "19" } });
+  response.text = body;
+  return response;
+}
+
+function mockConcurrentProxyFetch(firstBody: () => Promise<string>, secondBody: () => Promise<string>): typeof fetch {
+  return async (_url, init) => {
+    const { id, method } = JSON.parse(String(init?.body)) as { id: number; method: string };
+    if (method === "initialize") {
+      return Response.json({
+        jsonrpc: "2.0",
+        id,
+        result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "stub", version: "1" } },
+      });
+    }
+    return delayedRetryResponse(id, id === 2 ? firstBody : secondBody);
+  };
+}
+
+describe("proxy concurrent HTTP diagnostics", () => {
+  it("keeps retry metadata with the POST response that supplied it", async () => {
+    const firstBody = Promise.withResolvers<string>();
+    const secondBody = Promise.withResolvers<string>();
+    const secondObserved = Promise.withResolvers<void>();
+    const result = Promise.withResolvers<JSONRPCMessage>();
+    const fetchMock = mockConcurrentProxyFetch(
+      () => firstBody.promise,
+      () => {
+        secondObserved.resolve();
+        return secondBody.promise;
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const [client, bridge] = InMemoryTransport.createLinkedPair();
+    client.onmessage = (message) => {
+      if ("error" in message) result.resolve(message);
+    };
+    await client.start();
+    const upstream = await connectProxyTransport({ remoteUrl: "https://example.test/mcp" }, bridge);
+    try {
+      await client.send({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stub", version: "1" } },
+      });
+      await client.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+      await client.send({ jsonrpc: "2.0", id: 3, method: "tools/list" });
+      await secondObserved.promise;
+      firstBody.resolve("rate limited");
+      expect(await result.promise).toMatchObject({ id: 2, error: { data: { retryAfterSeconds: 3 } } });
+    } finally {
+      await upstream.close();
+      secondBody.resolve("rate limited");
+      vi.unstubAllGlobals();
+    }
+  });
+});

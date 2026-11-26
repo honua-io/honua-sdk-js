@@ -15,7 +15,7 @@
  * @module
  */
 
-import { HonuaHttpError } from "../../core/errors.js";
+import { type HonuaHttpError, parseExplicitHttpRetryable } from "../../core/errors.js";
 import type { HonuaProblemDetails } from "../types.js";
 
 /**
@@ -49,6 +49,7 @@ export interface HonuaCommandErrorOptions {
   readonly idempotencyKey?: string;
   readonly statusCode?: number;
   readonly retryAfterMs?: number;
+  readonly retryable?: boolean;
   readonly problem?: HonuaProblemDetails;
   readonly issues?: readonly HonuaCommandValidationIssue[];
 }
@@ -81,7 +82,7 @@ export class HonuaCommandError extends Error {
   public readonly retryAfterMs: number | undefined;
   public readonly problem: HonuaProblemDetails | undefined;
   public readonly issues: readonly HonuaCommandValidationIssue[] | undefined;
-  /** `conflict` and `transport` are worth retrying; the rest are terminal. */
+  /** Explicit server retryability, falling back to the command failure class. */
   public readonly retryable: boolean;
 
   public constructor(
@@ -100,7 +101,7 @@ export class HonuaCommandError extends Error {
     this.retryAfterMs = validRetryAfterMs(options.retryAfterMs);
     this.problem = options.problem;
     this.issues = options.issues;
-    this.retryable = RETRYABLE_KINDS.has(kind);
+    this.retryable = options.retryable ?? RETRYABLE_KINDS.has(kind);
   }
 
   /** Safe JSON projection: no message, stack, cause, or response body. */
@@ -169,10 +170,14 @@ export function toHonuaCommandError(
   const statusCode = httpStatusOf(error);
   if (statusCode !== undefined) {
     const kind = classifyCommandStatus(statusCode);
-    const retryAfterMs = retryAfterMsOf(error);
+    const httpError = asHonuaHttpError(error);
+    const retryAfterMs = validRetryAfterMs(httpError?.receipt?.retryAfterMs) ?? retryAfterMsOf(error);
+    const metadata = httpError?.receipt?.protocolMetadata?.initial;
+    const retryable = metadata ? parseExplicitHttpRetryable(httpError?.body, metadata) : undefined;
     return new HonuaCommandError(kind, commandId, `Command ${commandId} failed with HTTP ${statusCode}.`, {
       ...base,
       statusCode,
+      ...(retryable !== undefined ? { retryable } : {}),
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
       ...(problemOf(error) ? { problem: problemOf(error) } : {}),
     });
@@ -192,7 +197,6 @@ function isAbortLike(error: unknown): boolean {
  * ships in a different split package, so `instanceof` is not reliable.
  */
 function httpStatusOf(error: unknown): number | undefined {
-  if (error instanceof HonuaHttpError) return error.statusCode;
   if (typeof error !== "object" || error === null) return undefined;
   const statusCode = (error as { readonly statusCode?: unknown }).statusCode;
   return typeof statusCode === "number" && Number.isInteger(statusCode) ? statusCode : undefined;
@@ -208,10 +212,12 @@ function validRetryAfterMs(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+// Split packages can load separate copies of the HTTP error class.
+function asHonuaHttpError(error: unknown): HonuaHttpError | undefined {
+  return error instanceof Error && error.name === "HonuaHttpError" ? (error as HonuaHttpError) : undefined;
+}
+
 function retryAfterMsOf(error: unknown): number | undefined {
-  if (error instanceof HonuaHttpError) {
-    return validRetryAfterMs(error.receipt.retryAfterMs);
-  }
   if (typeof error !== "object" || error === null) return undefined;
   return validRetryAfterMs((error as { readonly retryAfterMs?: unknown }).retryAfterMs);
 }

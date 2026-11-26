@@ -23,7 +23,8 @@ import {
   serializeHonuaCommandReceipt,
   studioDraftSaveVersionCommand,
 } from "../src/control-plane/index.js";
-import { HonuaClient } from "../src/index.js";
+import { toHonuaCommandError } from "../src/control-plane/commands/errors.js";
+import { HonuaClient, HonuaHttpError } from "../src/index.js";
 import type { HonuaMapDocument } from "../src/runtime/index.js";
 import { HonuaStudioLifecycleClient, createHonuaStudioCommandAdapter } from "../src/studio/index.js";
 
@@ -429,6 +430,42 @@ describe("command error taxonomy", () => {
 });
 
 describe("command error retryAfterMs preservation", () => {
+  it.each([true, false])("preserves an explicit server retry directive of %s", (retryable) => {
+    const error = new HonuaHttpError(
+      503,
+      "temporarily unavailable",
+      {},
+      {
+        responseHeaders: new Headers({ "Honua-Retryable": String(retryable) }),
+      },
+    );
+    const context = { correlationId: "correlation", idempotencyKey: "invocation" };
+    expect(toHonuaCommandError(error, "imports.create", context).toJSON().retryable).toBe(retryable);
+  });
+
+  it("preserves the receipt when command and HTTP errors come from separate packages", () => {
+    const httpError = new HonuaHttpError(
+      429,
+      "slow down",
+      {},
+      {
+        responseHeaders: new Headers({ "Retry-After": "9", "Honua-Retryable": "false" }),
+      },
+    );
+    const crossPackageError = Object.assign(new Error(httpError.message), {
+      name: httpError.name,
+      statusCode: httpError.statusCode,
+      receipt: httpError.receipt,
+      body: httpError.body,
+    });
+    const context = { correlationId: "correlation", idempotencyKey: "invocation" };
+    expect(toHonuaCommandError(crossPackageError, "imports.create", context).toJSON()).toMatchObject({
+      statusCode: 429,
+      retryable: false,
+      retryAfterMs: 9_000,
+    });
+  });
+
   it("preserves Retry-After delay on HonuaCommandError and its JSON projection", async () => {
     const { fetchFn } = recorder(() => ({
       status: 429,

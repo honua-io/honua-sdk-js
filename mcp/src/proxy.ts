@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -129,19 +130,30 @@ function resolveUpstreamRetryable(statusCode: number, headerValue: string | null
   return RETRYABLE_UPSTREAM_STATUSES.has(statusCode);
 }
 
-function createObservingFetch(onHttpError: (diagnostic: UpstreamHttpDiagnostic) => void): FetchLike {
-  return async (input, init) => {
-    const response = await fetch(input, init);
-    if (!response.ok) {
-      const retryableHeader = response.headers.get("honua-retryable") ?? response.headers.get("honua-error-retryable");
-      const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("retry-after"));
-      onHttpError({
-        statusCode: response.status,
-        retryable: resolveUpstreamRetryable(response.status, retryableHeader),
-        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
-      });
-    }
-    return response;
+interface UpstreamRequestDiagnostics {
+  postFailure?: UpstreamHttpDiagnostic;
+  streamFailure?: UpstreamHttpDiagnostic;
+}
+
+// The transport reads response bodies asynchronously, so POSTs can fail out of order.
+const upstreamRequestDiagnostics = new AsyncLocalStorage<UpstreamRequestDiagnostics>();
+
+const observeUpstreamFetch: FetchLike = async (input, init) => {
+  const response = await fetch(input, init);
+  const request = upstreamRequestDiagnostics.getStore();
+  if (request && init?.method === "POST") request.postFailure = readUpstreamFailure(response);
+  if (request && init?.method === "GET") request.streamFailure = readUpstreamFailure(response);
+  return response;
+};
+
+function readUpstreamFailure(response: Response): UpstreamHttpDiagnostic | undefined {
+  if (response.ok) return undefined;
+  const retryableHeader = response.headers.get("honua-retryable") ?? response.headers.get("honua-error-retryable");
+  const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("retry-after"));
+  return {
+    statusCode: response.status,
+    retryable: resolveUpstreamRetryable(response.status, retryableHeader),
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
   };
 }
 
@@ -153,14 +165,14 @@ function formatUpstreamDiagnosticMessage(diagnostic: UpstreamHttpDiagnostic): st
 
 function buildUpstreamDiagnostic(
   error: unknown,
-  lastHttpFailure: UpstreamHttpDiagnostic | undefined,
+  httpFailure: UpstreamHttpDiagnostic | undefined,
 ): { readonly message: string; readonly data: UpstreamHttpDiagnostic } {
   const errorStatus = error instanceof StreamableHTTPError && error.code && error.code >= 100 ? error.code : undefined;
-  const statusCode = errorStatus ?? lastHttpFailure?.statusCode;
+  const statusCode = errorStatus ?? httpFailure?.statusCode;
   if (statusCode === undefined) {
     return { message: "Upstream MCP transport error", data: { retryable: false } };
   }
-  const matched = lastHttpFailure?.statusCode === statusCode ? lastHttpFailure : undefined;
+  const matched = httpFailure?.statusCode === statusCode ? httpFailure : undefined;
   const data: UpstreamHttpDiagnostic = {
     statusCode,
     retryable: matched?.retryable ?? resolveUpstreamRetryable(statusCode, null),
@@ -187,14 +199,11 @@ function createUpstreamFailureMessage(
   };
 }
 
-function createUpstreamTransport(
-  options: ProxyOptions,
-  onHttpError?: (diagnostic: UpstreamHttpDiagnostic) => void,
-): StreamableHTTPClientTransport {
+function createUpstreamTransport(options: ProxyOptions, fetchUpstream?: FetchLike): StreamableHTTPClientTransport {
   const headers = buildUpstreamHeaders(options);
   return new StreamableHTTPClientTransport(validateProxyOptions(options), {
     requestInit: { ...(Object.keys(headers).length > 0 ? { headers } : {}), redirect: "manual" },
-    ...(onHttpError ? { fetch: createObservingFetch(onHttpError) } : {}),
+    ...(fetchUpstream ? { fetch: fetchUpstream } : {}),
   });
 }
 
@@ -259,10 +268,7 @@ export async function connectProxyTransport(
   downstream: Transport,
   bridge: ProxyBridgeOptions = {},
 ): Promise<Transport> {
-  let lastHttpFailure: UpstreamHttpDiagnostic | undefined;
-  const upstream = createUpstreamTransport(options, (diagnostic) => {
-    lastHttpFailure = diagnostic;
-  });
+  const upstream = createUpstreamTransport(options, observeUpstreamFetch);
   let closed = false;
   let refused = false;
   let initializeSeen = false;
@@ -284,8 +290,11 @@ export async function connectProxyTransport(
   };
   const refuse = (id: string | number | undefined, code: ErrorCode, message: string) =>
     sendAndClose(id === undefined ? undefined : { jsonrpc: "2.0", id, error: { code, message } });
-  const reportUpstreamFailure = (id: string | number | undefined, error: unknown) =>
-    sendAndClose(createUpstreamFailureMessage(id, buildUpstreamDiagnostic(error, lastHttpFailure)));
+  const reportUpstreamFailure = (
+    id: string | number | undefined,
+    error: unknown,
+    httpFailure?: UpstreamHttpDiagnostic,
+  ) => sendAndClose(createUpstreamFailureMessage(id, buildUpstreamDiagnostic(error, httpFailure)));
   const handshake = setTimeout(
     () => refuse(initializeId, ErrorCode.RequestTimeout, "Proxy initialization timed out"),
     bridge.initializeTimeoutMs ?? INITIALIZE_TIMEOUT_MS,
@@ -293,9 +302,10 @@ export async function connectProxyTransport(
   downstream.onclose = upstream.onclose = () => void shutdown();
   upstream.onerror = (error) => {
     if (closed || refused || pendingErrorTimer !== undefined) return;
+    const streamFailure = upstreamRequestDiagnostics.getStore()?.streamFailure;
     pendingErrorTimer = setTimeout(() => {
       pendingErrorTimer = undefined;
-      reportUpstreamFailure(initializeId, error);
+      reportUpstreamFailure(initializeId, error, streamFailure);
     }, 0);
   };
   downstream.onmessage = (message) => {
@@ -318,10 +328,11 @@ export async function connectProxyTransport(
         "Initialize must be the first request",
       );
     }
-    const sending = initialized.then(() => upstream.send(forwarded));
+    const request: UpstreamRequestDiagnostics = {};
+    const sending = initialized.then(() => upstreamRequestDiagnostics.run(request, () => upstream.send(forwarded)));
     if (isInitialize || isInitializedNotification(message)) initialized = sending;
     const requestId = isJSONRPCRequest(message) ? message.id : undefined;
-    void sending.catch((error: unknown) => reportUpstreamFailure(requestId, error));
+    void sending.catch((error: unknown) => reportUpstreamFailure(requestId, error, request.postFailure));
   };
   upstream.onmessage = (message) => {
     if (
