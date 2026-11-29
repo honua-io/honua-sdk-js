@@ -150,7 +150,7 @@ control its data and touches no other control.
 </script>
 ```
 
-`test/web-components-exploration-binding.test.ts` mounts this markup and
+`test/web-components-exploration-docs.test.ts` mounts this markup and
 checks that every pair compiles and that the lint below finds nothing in its
 script.
 
