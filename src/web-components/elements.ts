@@ -117,6 +117,7 @@ import type {
   HonuaSketchControlMessages,
   HonuaSketchMode,
   HonuaTimeChangeDetail,
+  HonuaTimeHistogramChangeDetail,
   HonuaTimePlaybackChangeDetail,
   HonuaViewportChangeDetail,
   HonuaViewportState,
@@ -3962,6 +3963,7 @@ declare global {
     "honua-measure-change": CustomEvent<HonuaMeasureChangeDetail>;
     "honua-time-change": CustomEvent<HonuaTimeChangeDetail>;
     "honua-time-playback-change": CustomEvent<HonuaTimePlaybackChangeDetail>;
+    "honua-time-histogram-change": CustomEvent<HonuaTimeHistogramChangeDetail>;
     "honua-sketch-change": CustomEvent<HonuaSketchChangeDetail>;
     "honua-export": CustomEvent<HonuaExportDetail>;
     "honua-fullscreen-change": CustomEvent<HonuaFullscreenChangeDetail>;

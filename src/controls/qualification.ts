@@ -656,10 +656,17 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: ["test/runtime/runtime.test.ts"],
         note: "The shared runtime forces animated bounding-box camera transitions to animate:false when the map container reports prefers-reduced-motion: reduce, covering all four web components that delegate camera commits through this path.",
       },
+      {
+        ids: [TIME_SLIDER],
+        evidence: [TIME_SLIDER_SUITE, BROWSER_SPEC],
+        note: "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation.",
+      },
     ],
     notApplicable: [
       {
-        ids: ALL_IDS.filter((id) => !CAMERA_MOVING_IDS.includes(id as (typeof CAMERA_MOVING_IDS)[number])),
+        ids: ALL_IDS.filter(
+          (id) => id !== TIME_SLIDER && !CAMERA_MOVING_IDS.includes(id as (typeof CAMERA_MOVING_IDS)[number]),
+        ),
         note: "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added.",
       },
     ],

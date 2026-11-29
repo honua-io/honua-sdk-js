@@ -199,6 +199,8 @@ export interface HonuaTimeSliderPlayback {
   step?(direction?: 1 | -1): void;
   /** Change the playback rate multiplier. Absent means the element hides the speed control. */
   setSpeed?(multiplier: number): void;
+  /** Change the window length, keeping the current start. Absent means the element hides window presets. */
+  setWindow?(windowMs: number): void;
   on(type: "tick", listener: (event: { window: HonuaTimeSliderWindow }) => void): { remove(): void };
   on(type: "play" | "pause" | "end", listener: () => void): { remove(): void };
   on(type: "error", listener: (error: unknown) => void): { remove(): void };
@@ -233,6 +235,42 @@ export interface HonuaTimeSliderMessages {
   readonly unavailable?: (reason: string) => string;
   /** Keyboard hint rendered under the transport controls. */
   readonly hint?: string;
+  /** Accessible name of the window preset control. */
+  readonly windowPresetLabel?: string;
+  /** Names one window preset option; `"all"` is the whole-extent state. */
+  readonly windowPresetOption?: (preset: HonuaTimeSliderWindowPreset) => string;
+  /** Screen-reader summary of the histogram for the current window. */
+  readonly histogramSummary?: (windowCount: number, totalCount: number) => string;
+}
+
+/**
+ * A window-length preset offered by `<honua-time-slider>`: a fixed window
+ * length in milliseconds, or `"all"` for one window spanning the whole extent.
+ */
+export type HonuaTimeSliderWindowPreset = number | "all";
+
+/** One histogram bucket drawn behind the time slider track. */
+export interface HonuaTimeSliderHistogramBin {
+  readonly start: number;
+  readonly end: number;
+  readonly count: number;
+}
+
+/**
+ * Supplies histogram counts on demand: receives equal-width buckets spanning
+ * the playback extent and returns one non-negative count per bucket, in order.
+ * The signal aborts when the extent, the counter, or the binding changes.
+ */
+export type HonuaTimeSliderHistogramCounter = (
+  buckets: readonly HonuaTimeSliderWindow[],
+  signal: AbortSignal,
+) => readonly number[] | Promise<readonly number[]>;
+
+/** Detail of the `honua-time-histogram-change` event. */
+export interface HonuaTimeHistogramChangeDetail {
+  readonly bins: readonly HonuaTimeSliderHistogramBin[];
+  /** Present when the count callback failed or returned unusable counts. */
+  readonly error?: unknown;
 }
 
 /** Detail of the `honua-time-change` event: the window moved. */
@@ -244,7 +282,9 @@ export interface HonuaTimeChangeDetail {
   readonly speed: number;
   readonly status: HonuaComponentStatus;
   /** What moved the window. `"tick"` is the controller's own frame timer. */
-  readonly source: "tick" | "scrub" | "step" | "keyboard";
+  readonly source: "tick" | "scrub" | "step" | "keyboard" | "preset";
+  /** The configured preset matching the current window length, when one does. */
+  readonly preset?: HonuaTimeSliderWindowPreset;
 }
 
 /** Detail of the `honua-time-playback-change` event: transport or rate changed. */
@@ -256,6 +296,10 @@ export interface HonuaTimePlaybackChangeDetail {
   readonly ended?: boolean;
   /** Present when the host declared the source unusable for playback. */
   readonly reason?: string;
+  /** Present when the controller reported a failure applying a window. */
+  readonly error?: unknown;
+  /** Present when `autoplay` was declined because the user prefers reduced motion. */
+  readonly autoplaySuppressed?: true;
 }
 
 export interface HonuaMapStatusMessages {

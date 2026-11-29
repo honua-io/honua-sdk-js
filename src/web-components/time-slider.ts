@@ -35,12 +35,31 @@
  * - `speeds` — comma-separated playback rate multipliers for the speed control
  *   (default `0.5,1,2,4`). The control is hidden entirely when the bound
  *   controller exposes no `setSpeed`.
+ * - `window-presets` — comma-separated window lengths offered by a preset
+ *   control, each a number with an optional unit (`ms`, `s`, `m`, `h`, `d`,
+ *   `w`; a bare number is milliseconds), plus `all` for one window spanning
+ *   the whole extent, e.g. `1d,7d,all`. No presets render without the
+ *   attribute, or when the bound controller exposes no `setWindow`. While
+ *   `all` is active, step and play are disabled: there is nowhere to move.
+ * - `histogram-buckets` — how many equal-width buckets the `histogramCounter`
+ *   is asked to count (default 24, at most 240).
+ * - `autoplay` — start playback once a controller is bound, unless the user
+ *   prefers reduced motion, in which case playback waits for an explicit Play.
+ *
+ * ## Histogram
+ * Assign `histogram` (precomputed bins) or `histogramCounter` (a callback
+ * given equal buckets over the extent) to draw feature counts behind the
+ * track. Bars overlapping the current window are highlighted, and the
+ * scrubber's accessible description names the count in those bars.
  *
  * ## Events
  * - `honua-time-change` — `CustomEvent<HonuaTimeChangeDetail>` whenever the
- *   window moves (controller tick, scrub, step, or keyboard).
+ *   window moves (controller tick, scrub, step, keyboard, or preset).
  * - `honua-time-playback-change` — `CustomEvent<HonuaTimePlaybackChangeDetail>`
- *   whenever transport or rate changes (play, pause, end, speed, binding).
+ *   whenever transport or rate changes (play, pause, end, speed, binding), when
+ *   the controller reports an apply error, and when `autoplay` is declined.
+ * - `honua-time-histogram-change` — `CustomEvent<HonuaTimeHistogramChangeDetail>`
+ *   when the `histogramCounter` resolves or fails.
  *
  * ## Accessibility
  * The scrubber follows the WAI-ARIA slider pattern: `role="slider"` with
@@ -67,10 +86,14 @@ import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import type {
   HonuaComponentStatus,
   HonuaTimeChangeDetail,
+  HonuaTimeHistogramChangeDetail,
   HonuaTimePlaybackChangeDetail,
+  HonuaTimeSliderHistogramBin,
+  HonuaTimeSliderHistogramCounter,
   HonuaTimeSliderMessages,
   HonuaTimeSliderPlayback,
   HonuaTimeSliderWindow,
+  HonuaTimeSliderWindowPreset,
 } from "./types.js";
 
 const globalDom = globalThis as typeof globalThis & {
@@ -78,6 +101,7 @@ const globalDom = globalThis as typeof globalThis & {
   CustomEvent?: typeof CustomEvent;
   customElements?: CustomElementRegistry;
   getComputedStyle?: (element: Element) => { direction?: string };
+  matchMedia?: (query: string) => { matches: boolean };
 };
 
 const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
@@ -85,12 +109,40 @@ const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} a
 const DEFAULT_SPEEDS: readonly number[] = [0.5, 1, 2, 4];
 /** Steps moved by PageUp / PageDown, per the WAI-ARIA slider pattern. */
 const LARGE_STEP = 10;
+const DEFAULT_HISTOGRAM_BUCKETS = 24;
+const MAX_HISTOGRAM_BUCKETS = 240;
+const WHOLE_EXTENT_PRESET = "all";
+const HISTOGRAM_SUMMARY_ID = "honua-time-slider-histogram-summary";
+
+const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 604_800_000,
+};
+
+/** Largest unit first, so a preset is named in the coarsest unit that divides it evenly. */
+const DURATION_NAMES: readonly (readonly [number, string])[] = [
+  [604_800_000, "week"],
+  [86_400_000, "day"],
+  [3_600_000, "hour"],
+  [60_000, "minute"],
+  [1000, "second"],
+];
 
 type TimeChangeSource = HonuaTimeChangeDetail["source"];
 
+interface PlaybackChangeExtra {
+  readonly ended?: true;
+  readonly error?: unknown;
+  readonly autoplaySuppressed?: true;
+}
+
 export class HonuaTimeSliderElement extends HTMLElementBase {
   public static get observedAttributes(): string[] {
-    return ["label", "unavailable-reason", "speeds"];
+    return ["label", "unavailable-reason", "speeds", "window-presets", "histogram-buckets", "autoplay"];
   }
 
   #playback: HonuaTimeSliderPlayback | undefined;
@@ -100,6 +152,13 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   #shape = "";
   #dragging = false;
   #disposeDrag: (() => void) | undefined;
+  #suppliedHistogram: readonly HonuaTimeSliderHistogramBin[] | undefined;
+  #histogramCounter: HonuaTimeSliderHistogramCounter | undefined;
+  #countedHistogram: readonly HonuaTimeSliderHistogramBin[] = [];
+  #histogramRequest: AbortController | undefined;
+  #renderedHistogram: readonly HonuaTimeSliderHistogramBin[] | undefined;
+  #renderedHistogramExtent: HonuaTimeSliderWindow | undefined;
+  #autoplayConsidered = false;
 
   // ── binding ────────────────────────────────────────────────
 
@@ -112,9 +171,12 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     if (this.#playback === playback) return;
     this.#unsubscribe();
     this.#playback = playback;
+    this.#autoplayConsidered = false;
     if (playback) this.#subscribe(playback);
     this.render();
     this.#dispatchPlaybackChange({});
+    this.#refreshHistogramCounts();
+    this.#considerAutoplay();
   }
 
   /** Binds a playback controller. Equivalent to assigning `.playback`. */
@@ -163,6 +225,64 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     else this.setAttribute("speeds", values.join(","));
   }
 
+  /** Window lengths offered by the preset control. Reflects the `window-presets` attribute. */
+  public get windowPresets(): readonly HonuaTimeSliderWindowPreset[] {
+    const declared = this.#attr("window-presets");
+    if (!declared) return [];
+    const presets: HonuaTimeSliderWindowPreset[] = [];
+    for (const token of declared.split(",")) {
+      const preset = parseWindowPreset(token);
+      if (preset !== undefined && !presets.includes(preset)) presets.push(preset);
+    }
+    return presets;
+  }
+
+  public set windowPresets(presets: readonly HonuaTimeSliderWindowPreset[] | undefined) {
+    if (typeof this.setAttribute !== "function") return;
+    if (!presets || presets.length === 0) this.removeAttribute?.("window-presets");
+    else this.setAttribute("window-presets", presets.join(","));
+  }
+
+  /** Precomputed histogram bins drawn behind the track; takes precedence over `histogramCounter`. */
+  public get histogram(): readonly HonuaTimeSliderHistogramBin[] | undefined {
+    return this.#suppliedHistogram;
+  }
+
+  public set histogram(bins: readonly HonuaTimeSliderHistogramBin[] | undefined) {
+    this.#suppliedHistogram = bins ? bins.filter(isUsableBin) : undefined;
+    this.#refreshHistogramCounts();
+    this.#sync();
+  }
+
+  /** Count callback used to build the histogram when no bins are supplied. */
+  public get histogramCounter(): HonuaTimeSliderHistogramCounter | undefined {
+    return this.#histogramCounter;
+  }
+
+  public set histogramCounter(counter: HonuaTimeSliderHistogramCounter | undefined) {
+    if (this.#histogramCounter === counter) return;
+    this.#histogramCounter = counter;
+    this.#refreshHistogramCounts();
+  }
+
+  /** Bucket count requested from `histogramCounter`. Reflects the `histogram-buckets` attribute. */
+  public get histogramBuckets(): number {
+    const declared = Number(this.#attr("histogram-buckets"));
+    if (!Number.isFinite(declared) || declared < 1) return DEFAULT_HISTOGRAM_BUCKETS;
+    return Math.min(MAX_HISTOGRAM_BUCKETS, Math.trunc(declared));
+  }
+
+  public set histogramBuckets(count: number | undefined) {
+    if (typeof this.setAttribute !== "function") return;
+    if (count === undefined) this.removeAttribute?.("histogram-buckets");
+    else this.setAttribute("histogram-buckets", String(count));
+  }
+
+  /** The bins currently drawn: the supplied ones, else the last counted ones. */
+  public get histogramBins(): readonly HonuaTimeSliderHistogramBin[] {
+    return this.#suppliedHistogram ?? this.#countedHistogram;
+  }
+
   // ── derived state ──────────────────────────────────────────
 
   /** `unsupported` when a reason is declared, `ready` when bound, else `idle`. */
@@ -189,6 +309,19 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     return this.#playback?.speed ?? 1;
   }
 
+  /**
+   * The configured preset matching the controller's current window: `"all"`
+   * when the window spans the whole extent, else the preset of equal length.
+   */
+  public get windowPreset(): HonuaTimeSliderWindowPreset | undefined {
+    const playback = this.#playback;
+    if (!playback) return undefined;
+    const presets = this.windowPresets;
+    if (presets.includes(WHOLE_EXTENT_PRESET) && spansExtent(playback)) return WHOLE_EXTENT_PRESET;
+    const windowMs = playback.window.end - playback.window.start;
+    return presets.find((preset) => preset === windowMs);
+  }
+
   /** Window-start position within the scrubbable range, 0..1. */
   public get progress(): number {
     const min = this.#min();
@@ -201,7 +334,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   // ── commands ───────────────────────────────────────────────
 
   public play(): void {
-    if (!this.#operable()) return;
+    if (!this.#movable()) return;
     this.#playback?.play();
   }
 
@@ -217,23 +350,29 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
 
   /** Moves the window `count` steps forward (positive) or back (negative). */
   public step(direction: 1 | -1 = 1, count = 1): void {
-    const playback = this.#playback;
-    if (!playback || !this.#operable()) return;
-    const repeats = Math.max(1, Math.trunc(count));
-    if (typeof playback.step === "function") {
-      for (let index = 0; index < repeats; index += 1) playback.step(direction);
-    } else {
-      playback.scrub(playback.window.start + direction * this.#stepMs() * repeats);
-    }
-    this.#afterWindowMove("step");
+    if (!this.#movable()) return;
+    this.#stepBy(direction, count, "step");
   }
 
   /** Jumps the window start to `epochMs`, clamped by the controller. */
   public scrubTo(epochMs: number): void {
     const playback = this.#playback;
-    if (!playback || !this.#operable() || !Number.isFinite(epochMs)) return;
+    if (!playback || !this.#movable() || !Number.isFinite(epochMs)) return;
     playback.scrub(epochMs);
     this.#afterWindowMove("scrub");
+  }
+
+  /**
+   * Applies a window preset through the controller's `setWindow`. Choosing
+   * `"all"` pauses playback and shows one window over the whole extent.
+   */
+  public selectWindowPreset(preset: HonuaTimeSliderWindowPreset): void {
+    const playback = this.#playback;
+    if (!playback || typeof playback.setWindow !== "function" || !this.#operable()) return;
+    if (preset !== WHOLE_EXTENT_PRESET && !(Number.isFinite(preset) && preset > 0)) return;
+    if (preset === WHOLE_EXTENT_PRESET && playback.playing) playback.pause();
+    playback.setWindow(preset === WHOLE_EXTENT_PRESET ? playback.extent.end - playback.extent.start : preset);
+    this.#afterWindowMove("preset");
   }
 
   /** Changes the playback rate multiplier when the controller supports it. */
@@ -248,8 +387,10 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
 
   // ── lifecycle ──────────────────────────────────────────────
 
-  public attributeChangedCallback(): void {
+  public attributeChangedCallback(name?: string): void {
     this.render();
+    if (name === "histogram-buckets") this.#refreshHistogramCounts();
+    if (name === "autoplay") this.#considerAutoplay();
   }
 
   public connectedCallback(): void {
@@ -259,6 +400,8 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     // a detach/reattach cycle neither strands a listener nor double-binds.
     if (this.#playback && this.#subscriptions.length === 0) this.#subscribe(this.#playback);
     this.render();
+    this.#refreshHistogramCounts();
+    this.#considerAutoplay();
   }
 
   public disconnectedCallback(): void {
@@ -266,7 +409,20 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     this.#disposeDrag?.();
     this.#disposeDrag = undefined;
     this.#dragging = false;
+    this.#histogramRequest?.abort();
+    this.#histogramRequest = undefined;
     this.#unsubscribe();
+  }
+
+  #considerAutoplay(): void {
+    if (this.#autoplayConsidered || !this.#connected || !this.#playback) return;
+    if (typeof this.hasAttribute !== "function" || !this.hasAttribute("autoplay")) return;
+    this.#autoplayConsidered = true;
+    if (prefersReducedMotion()) {
+      this.#dispatchPlaybackChange({ autoplaySuppressed: true });
+      return;
+    }
+    this.play();
   }
 
   #subscribe(playback: HonuaTimeSliderPlayback): void {
@@ -287,11 +443,59 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
         this.#sync();
         this.#dispatchPlaybackChange({ ended: true });
       }),
+      playback.on("error", (error) => {
+        this.#sync();
+        this.#dispatchPlaybackChange({ error });
+      }),
     ];
   }
 
   #unsubscribe(): void {
     for (const subscription of this.#subscriptions.splice(0)) subscription.remove();
+  }
+
+  // ── histogram counting ─────────────────────────────────────
+
+  /**
+   * Asks the counter for one count per equal bucket over the extent. Only the
+   * newest request may land: each refresh aborts the one before it, so a slow
+   * answer for a stale binding never overwrites a fresh one.
+   */
+  #refreshHistogramCounts(): void {
+    this.#histogramRequest?.abort();
+    this.#histogramRequest = undefined;
+    // Counts belong to the request that produced them: drop them before asking again.
+    if (this.#countedHistogram.length > 0) {
+      this.#countedHistogram = [];
+      this.#sync();
+    }
+    const counter = this.#histogramCounter;
+    const playback = this.#playback;
+    if (!counter || !playback || this.#suppliedHistogram || !this.#connected) return;
+    const buckets = equalBuckets(playback.extent, this.histogramBuckets);
+    const request = new AbortController();
+    this.#histogramRequest = request;
+    void Promise.resolve()
+      .then(() => counter(buckets, request.signal))
+      .then((counts) => {
+        if (request.signal.aborted) return;
+        this.#landHistogram(binsFromCounts(buckets, counts));
+      })
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        this.#landHistogram([], { error });
+      });
+  }
+
+  #landHistogram(bins: readonly HonuaTimeSliderHistogramBin[], failure?: { readonly error: unknown }): void {
+    this.#histogramRequest = undefined;
+    this.#countedHistogram = bins;
+    this.#sync();
+    if (!globalDom.CustomEvent || typeof this.dispatchEvent !== "function") return;
+    const detail: HonuaTimeHistogramChangeDetail = failure ? { bins, error: failure.error } : { bins };
+    this.dispatchEvent(
+      new globalDom.CustomEvent("honua-time-histogram-change", { bubbles: true, composed: true, detail }),
+    );
   }
 
   // ── rendering ──────────────────────────────────────────────
@@ -312,7 +516,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   protected render(): void {
     const root = this.shadowRoot;
     if (!root || !this.#connected) return;
-    const shape = `${this.#showSpeed() ? this.speeds.join(",") : "none"}`;
+    const shape = `${this.#showSpeed() ? this.speeds.join(",") : "none"}|${this.#offeredPresets().join(",")}`;
     if (shape !== this.#shape) {
       this.#shape = shape;
       renderCspSafeShadowHtml(root, this.#template());
@@ -331,6 +535,17 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
           </select>
         </label>`
       : "";
+    const presets = this.#offeredPresets();
+    const presetControl =
+      presets.length > 0
+        ? `
+        <label class="preset" part="window-preset">
+          <span data-time-preset-label></span>
+          <select data-time-preset>
+            ${presets.map((preset) => `<option value="${preset}"></option>`).join("")}
+          </select>
+        </label>`
+        : "";
     return `
       <style>${structuralStyles()}</style>
       <section class="panel" part="panel">
@@ -339,7 +554,10 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
           <span class="state" data-time-state></span>
         </div>
         <p class="window" part="window" data-time-window role="status" aria-live="polite"></p>
+        ${presetControl}
         <div class="track" part="track">
+          <div class="histogram" part="histogram" data-time-histogram aria-hidden="true" hidden></div>
+          <span class="visually-hidden" id="${HISTOGRAM_SUMMARY_ID}" data-time-histogram-summary></span>
           <div
             class="slider"
             part="slider"
@@ -375,6 +593,13 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     }
     const speed = root.querySelector<HTMLSelectElement>("[data-time-speed]");
     speed?.addEventListener("change", () => this.setSpeed(Number(speed.value)));
+    const preset = root.querySelector<HTMLSelectElement>("[data-time-preset]");
+    preset?.addEventListener("change", () => {
+      const chosen = parseWindowPreset(preset.value);
+      if (chosen !== undefined) this.selectWindowPreset(chosen);
+    });
+    this.#renderedHistogram = undefined;
+    this.#renderedHistogramExtent = undefined;
   }
 
   /** Updates every rendered value in place. Never replaces a node. */
@@ -385,6 +610,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     const label = this.#label();
     const status = this.status;
     const operable = this.#operable();
+    const movable = this.#movable();
     const playing = this.playing;
 
     root.querySelector("section")?.setAttribute("aria-label", label);
@@ -402,8 +628,8 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
       slider.setAttribute("aria-valuemax", String(max ?? 0));
       slider.setAttribute("aria-valuenow", String(now ?? min ?? 0));
       slider.setAttribute("aria-valuetext", this.#windowText());
-      slider.setAttribute("aria-disabled", String(!operable));
-      slider.setAttribute("tabindex", operable ? "0" : "-1");
+      slider.setAttribute("aria-disabled", String(!movable));
+      slider.setAttribute("tabindex", movable ? "0" : "-1");
       const fill = root.querySelector<HTMLElement>("[data-time-fill]");
       const thumb = root.querySelector<HTMLElement>("[data-time-thumb]");
       const percent = `${(this.progress * 100).toFixed(2)}%`;
@@ -417,13 +643,28 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     if (toggle) {
       setText(toggle, playing ? (messages.pause ?? "Pause") : (messages.play ?? "Play"));
       toggle.setAttribute("aria-pressed", String(playing));
-      toggle.disabled = !operable;
+      toggle.disabled = !movable;
     }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-time-step]")) {
       const backward = button.getAttribute("data-time-step") === "-1";
       setText(button, backward ? (messages.stepBackward ?? "Step back") : (messages.stepForward ?? "Step forward"));
-      button.disabled = !operable;
+      button.disabled = !movable;
     }
+
+    setText(root.querySelector("[data-time-preset-label]"), messages.windowPresetLabel ?? "Window");
+    const preset = root.querySelector<HTMLSelectElement>("[data-time-preset]");
+    if (preset) {
+      for (const option of preset.querySelectorAll<HTMLOptionElement>("option")) {
+        const value = parseWindowPreset(option.value);
+        if (value !== undefined) setText(option, messages.windowPresetOption?.(value) ?? describeWindowPreset(value));
+      }
+      const active = this.windowPreset;
+      if (active === undefined) preset.selectedIndex = -1;
+      else if (preset.value !== String(active)) preset.value = String(active);
+      preset.disabled = !operable;
+    }
+
+    this.#syncHistogram(root, slider);
 
     setText(root.querySelector("[data-time-speed-label]"), messages.speedLabel ?? "Speed");
     const speed = root.querySelector<HTMLSelectElement>("[data-time-speed]");
@@ -442,6 +683,44 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
       messages.hint ??
         "Arrow keys step the window, Page Up and Page Down move ten steps, Home and End jump to the ends.",
     );
+  }
+
+  /** Rebuilds the bars only when the bins change; a tick just re-marks which bars the window covers. */
+  #syncHistogram(root: ShadowRoot, slider: HTMLElement | null): void {
+    const container = root.querySelector<HTMLElement>("[data-time-histogram]");
+    const summary = root.querySelector("[data-time-histogram-summary]");
+    const playback = this.#playback;
+    if (!container) return;
+    const bins = playback ? this.histogramBins : [];
+    const extent = playback?.extent;
+    if (bins !== this.#renderedHistogram || !sameWindow(extent, this.#renderedHistogramExtent)) {
+      this.#renderedHistogram = bins;
+      this.#renderedHistogramExtent = extent;
+      container.replaceChildren(...histogramBars(container.ownerDocument, bins, extent));
+    }
+    container.hidden = bins.length === 0;
+    if (bins.length === 0 || !playback) {
+      setText(summary, "");
+      slider?.removeAttribute("aria-describedby");
+      return;
+    }
+    const window = playback.window;
+    let windowCount = 0;
+    let totalCount = 0;
+    for (const [index, bar] of [...container.children].entries()) {
+      const bin = bins[index];
+      if (!bin) continue;
+      const inWindow = bin.start < window.end && bin.end > window.start;
+      totalCount += bin.count;
+      if (inWindow) windowCount += bin.count;
+      bar.toggleAttribute("data-in-window", inWindow);
+    }
+    setText(
+      summary,
+      this.#messages.histogramSummary?.(windowCount, totalCount) ??
+        `${windowCount} of ${totalCount} features in the periods this window overlaps`,
+    );
+    slider?.setAttribute("aria-describedby", HISTOGRAM_SUMMARY_ID);
   }
 
   #statusText(status: HonuaComponentStatus): string {
@@ -466,7 +745,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   // ── interaction ────────────────────────────────────────────
 
   #onKeyDown(event: KeyboardEvent): void {
-    if (!this.#operable()) return;
+    if (!this.#movable()) return;
     const mirrored = this.#isRtl();
     let handled = true;
     switch (event.key) {
@@ -502,6 +781,10 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   }
 
   #keyboardStep(direction: 1 | -1, count: number): void {
+    this.#stepBy(direction, count, "keyboard");
+  }
+
+  #stepBy(direction: 1 | -1, count: number, source: TimeChangeSource): void {
     const playback = this.#playback;
     if (!playback) return;
     const repeats = Math.max(1, Math.trunc(count));
@@ -510,7 +793,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     } else {
       playback.scrub(playback.window.start + direction * this.#stepMs() * repeats);
     }
-    this.#afterWindowMove("keyboard");
+    this.#afterWindowMove(source);
   }
 
   #keyboardScrub(time: number | undefined): void {
@@ -520,7 +803,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   }
 
   #onPointerDown(event: PointerEvent): void {
-    if (!this.#operable() || typeof this.getBoundingClientRect !== "function") return;
+    if (!this.#movable() || typeof this.getBoundingClientRect !== "function") return;
     const slider = this.shadowRoot?.querySelector<HTMLElement>("[data-time-slider]");
     if (!slider) return;
     this.#dragging = true;
@@ -573,8 +856,18 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     return this.#playback !== undefined && !this.unavailableReason;
   }
 
+  /** Whether the window can move: operable and not showing the whole extent. */
+  #movable(): boolean {
+    return this.#operable() && this.windowPreset !== WHOLE_EXTENT_PRESET;
+  }
+
   #showSpeed(): boolean {
     return typeof this.#playback?.setSpeed === "function";
+  }
+
+  /** The configured presets, offered only when the controller can change the window length. */
+  #offeredPresets(): readonly HonuaTimeSliderWindowPreset[] {
+    return typeof this.#playback?.setWindow === "function" ? this.windowPresets : [];
   }
 
   #stepMs(): number {
@@ -615,6 +908,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   #dispatchChange(source: TimeChangeSource): void {
     const window = this.#playback?.window;
     if (!window || !globalDom.CustomEvent || typeof this.dispatchEvent !== "function") return;
+    const preset = this.windowPreset;
     const detail: HonuaTimeChangeDetail = {
       window,
       progress: this.progress,
@@ -622,18 +916,19 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
       speed: this.speed,
       status: this.status,
       source,
+      ...(preset === undefined ? {} : { preset }),
     };
     this.dispatchEvent(new globalDom.CustomEvent("honua-time-change", { bubbles: true, composed: true, detail }));
   }
 
-  #dispatchPlaybackChange(extra: { ended?: boolean }): void {
+  #dispatchPlaybackChange(extra: PlaybackChangeExtra): void {
     if (!globalDom.CustomEvent || typeof this.dispatchEvent !== "function") return;
     const reason = this.unavailableReason;
     const detail: HonuaTimePlaybackChangeDetail = {
       playing: this.playing,
       speed: this.speed,
       status: this.status,
-      ...(extra.ended ? { ended: true } : {}),
+      ...extra,
       ...(reason ? { reason } : {}),
     };
     this.dispatchEvent(
@@ -652,6 +947,88 @@ export function defineHonuaTimeSlider(registry = globalDom.customElements): void
 
 function setText(node: Element | null | undefined, value: string): void {
   if (node && node.textContent !== value) node.textContent = value;
+}
+
+/** Parses one `window-presets` token: `all`, or a positive number with an optional duration unit. */
+function parseWindowPreset(token: string): HonuaTimeSliderWindowPreset | undefined {
+  const trimmed = token.trim().toLowerCase();
+  if (trimmed === WHOLE_EXTENT_PRESET) return WHOLE_EXTENT_PRESET;
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?$/.exec(trimmed);
+  if (!match) return undefined;
+  const windowMs = Number(match[1]) * (DURATION_UNITS_MS[match[2] ?? "ms"] ?? 1);
+  return Number.isFinite(windowMs) && windowMs > 0 ? windowMs : undefined;
+}
+
+/** English default name of a preset, in the coarsest unit that divides it evenly. */
+function describeWindowPreset(preset: HonuaTimeSliderWindowPreset): string {
+  if (preset === WHOLE_EXTENT_PRESET) return "All";
+  for (const [unitMs, name] of DURATION_NAMES) {
+    if (preset >= unitMs && preset % unitMs === 0) {
+      const count = preset / unitMs;
+      return `${count} ${name}${count === 1 ? "" : "s"}`;
+    }
+  }
+  return `${preset} ms`;
+}
+
+function sameWindow(left: HonuaTimeSliderWindow | undefined, right: HonuaTimeSliderWindow | undefined): boolean {
+  return left?.start === right?.start && left?.end === right?.end;
+}
+
+function spansExtent(playback: HonuaTimeSliderPlayback): boolean {
+  return playback.window.start <= playback.extent.start && playback.window.end >= playback.extent.end;
+}
+
+function prefersReducedMotion(): boolean {
+  return globalDom.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
+function isUsableBin(bin: HonuaTimeSliderHistogramBin): boolean {
+  return Number.isFinite(bin.start) && Number.isFinite(bin.end) && bin.end > bin.start && bin.count >= 0;
+}
+
+function equalBuckets(extent: HonuaTimeSliderWindow, count: number): HonuaTimeSliderWindow[] {
+  const width = (extent.end - extent.start) / count;
+  return Array.from({ length: count }, (_, index) => ({
+    start: extent.start + index * width,
+    end: index === count - 1 ? extent.end : extent.start + (index + 1) * width,
+  }));
+}
+
+function binsFromCounts(
+  buckets: readonly HonuaTimeSliderWindow[],
+  counts: readonly number[],
+): HonuaTimeSliderHistogramBin[] {
+  if (
+    !Array.isArray(counts) ||
+    counts.length !== buckets.length ||
+    !counts.every((count) => Number.isFinite(count) && count >= 0)
+  ) {
+    throw new TypeError("The histogram counter must return one non-negative count per bucket.");
+  }
+  return buckets.map((bucket, index) => ({ ...bucket, count: counts[index] ?? 0 }));
+}
+
+/** One bar per bin, placed along the extent and scaled against the tallest bin. */
+function histogramBars(
+  document: Document,
+  bins: readonly HonuaTimeSliderHistogramBin[],
+  extent: HonuaTimeSliderWindow | undefined,
+): HTMLElement[] {
+  if (!extent || extent.end <= extent.start) return [];
+  const span = extent.end - extent.start;
+  const tallest = Math.max(1, ...bins.map((bin) => bin.count));
+  return bins.map((bin) => {
+    const bar = document.createElement("span");
+    bar.className = "histogram-bar";
+    bar.setAttribute("part", "histogram-bar");
+    const start = Math.max(bin.start, extent.start);
+    const end = Math.min(bin.end, extent.end);
+    bar.style.insetInlineStart = `${(((start - extent.start) / span) * 100).toFixed(3)}%`;
+    bar.style.inlineSize = `${((Math.max(0, end - start) / span) * 100).toFixed(3)}%`;
+    bar.style.blockSize = `${((bin.count / tallest) * 100).toFixed(1)}%`;
+    return bar;
+  });
 }
 
 /** Locale-neutral default instant format; override with `messages.instant`. */
@@ -714,7 +1091,30 @@ function structuralStyles(): string {
     .bar { align-items: center; display: flex; gap: 8px; justify-content: space-between; }
     .state { color: var(--honua-ui-muted); font-size: 12px; }
     .window { margin: 0; overflow-wrap: anywhere; }
-    .track { display: block; min-width: 0; padding-block: 4px; }
+    .track { display: block; min-width: 0; padding-block: 4px; position: relative; }
+    .preset { align-items: center; display: flex; gap: 8px; }
+    .preset select { flex: 1 1 auto; font: inherit; min-width: 0; }
+    .histogram {
+      block-size: 32px;
+      inline-size: 100%;
+      margin-block-end: 4px;
+      position: relative;
+    }
+    .histogram[hidden] { display: none; }
+    .histogram-bar {
+      background: var(--honua-ui-border);
+      inset-block-end: 0;
+      position: absolute;
+    }
+    .histogram-bar[data-in-window] { background: var(--honua-ui-accent); opacity: 0.6; }
+    .visually-hidden {
+      block-size: 1px;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      overflow: hidden;
+      position: absolute;
+      white-space: nowrap;
+    }
     .slider {
       background: var(--honua-ui-border);
       block-size: 6px;
@@ -760,6 +1160,8 @@ function structuralStyles(): string {
       .transport button { inline-size: 100%; }
       .speed { align-items: flex-start; flex-direction: column; }
       .speed select { inline-size: 100%; }
+      .preset { align-items: flex-start; flex-direction: column; }
+      .preset select { inline-size: 100%; }
     }
     @media (forced-colors: active), (prefers-contrast: more) {
       .panel { background: Canvas; border-color: CanvasText; color: CanvasText; }
@@ -773,6 +1175,8 @@ function structuralStyles(): string {
       .thumb { background: ButtonText; border-color: Canvas; }
       .slider:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
       .slider[aria-disabled="true"] { border-color: GrayText; }
+      .histogram-bar { background: GrayText; forced-color-adjust: none; }
+      .histogram-bar[data-in-window] { background: Highlight; opacity: 1; }
     }
   `;
 }

@@ -573,7 +573,9 @@ export const WIDGET_DISPOSITION_DOCUMENTATION: readonly WidgetDispositionData[] 
       "keyboard operation (arrows step, PageUp/PageDown move ten, Home/End jump, RTL-mirrored) and a " +
       "CSP-safe shadow tree built once so an active drag is never torn out from under the pointer. The " +
       "delta is in configuration surface, not behaviour: the element observes only `label`, " +
-      "`unavailable-reason`, and `speeds`, and takes everything else from the `playback` controller " +
+      "`unavailable-reason`, `speeds`, `window-presets` (fixed windows plus an `all` state), " +
+      "`histogram-buckets`, and `autoplay` (declined under reduced motion), and takes everything else " +
+      "from the `playback` controller " +
       "(`createTemporalPlayback`). ArcGIS's declarative `stops` modes (`count` / `interval` / `dates`), " +
       "`timeVisible`, `loop`, and `playRate` therefore have no attribute equivalents — they are " +
       "controller configuration. Stops derived from server time-info metadata should be verified per " +

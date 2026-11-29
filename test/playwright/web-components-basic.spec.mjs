@@ -99,6 +99,76 @@ test("time slider scrubber is keyboard-operable and drives the temporal playback
   }
 });
 
+test("time slider window presets, histogram and reduced-motion autoplay work in a real browser", async ({ page }) => {
+  const server = await startWebComponentsFixtureServer();
+  try {
+    await page.goto(server.url);
+    await expect.poll(async () => page.evaluate(() => window.__HONUA_WEB_COMPONENTS_DEMO__?.ready === true)).toBe(true);
+
+    const day = 24 * 60 * 60 * 1000;
+    await page.evaluate((dayMs) => {
+      const slider = document.querySelector("honua-time-slider#incident-time");
+      const start = slider.extent.start;
+      slider.setAttribute("window-presets", "1d,2d,all");
+      slider.histogram = Array.from({ length: 7 }, (_, index) => ({
+        start: start + index * 2 * dayMs,
+        end: start + (index + 1) * 2 * dayMs,
+        count: index + 1,
+      }));
+    }, day);
+
+    const host = page.locator("honua-time-slider#incident-time");
+    const scrubber = host.locator("[data-time-slider]");
+    const preset = host.locator("[data-time-preset]");
+    await expect(preset).toHaveValue(String(2 * day));
+    await expect(host.locator(".histogram-bar")).toHaveCount(7);
+    await expect(host.locator(".histogram-bar[data-in-window]")).toHaveCount(1);
+    await expect(scrubber).toHaveAttribute("aria-describedby", "honua-time-slider-histogram-summary");
+    await expect(host.locator("[data-time-histogram-summary]")).toHaveText("1 of 28 features in the periods this window overlaps");
+
+    await preset.focus();
+    await preset.selectOption("all");
+    await expect(scrubber).toHaveAttribute("aria-disabled", "true");
+    await expect(host.locator("[data-time-toggle]")).toBeDisabled();
+    await expect(host.locator(".histogram-bar[data-in-window]")).toHaveCount(7);
+    await expect(host.locator("[data-time-histogram-summary]")).toHaveText("28 of 28 features in the periods this window overlaps");
+
+    await preset.selectOption(String(day));
+    await expect(scrubber).toHaveAttribute("aria-disabled", "false");
+    await scrubber.focus();
+    await scrubber.press("End");
+    await expect(scrubber).toHaveAttribute("aria-valuenow", String(await scrubber.getAttribute("aria-valuemax")));
+    const presetEvents = await page.evaluate(() =>
+      (window.__HONUA_WEB_COMPONENTS_DEMO__?.events ?? []).filter((entry) => entry.startsWith("time:preset:")),
+    );
+    expect(presetEvents.length).toBeGreaterThanOrEqual(2);
+
+    const autoplayed = async () =>
+      page.evaluate(() => {
+        const bound = document.querySelector("honua-time-slider#incident-time").playback;
+        bound.pause();
+        const extra = document.createElement("honua-time-slider");
+        extra.setAttribute("autoplay", "");
+        let suppressed = false;
+        extra.addEventListener("honua-time-playback-change", (event) => {
+          if (event.detail.autoplaySuppressed) suppressed = true;
+        });
+        document.body.append(extra);
+        extra.playback = bound;
+        const result = { playing: bound.playing, suppressed };
+        bound.pause();
+        extra.remove();
+        return result;
+      });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await autoplayed()).toEqual({ playing: false, suppressed: true });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    expect(await autoplayed()).toEqual({ playing: true, suppressed: false });
+  } finally {
+    await server.close();
+  }
+});
+
 test("controller-driven layer list responds to focused Space and Enter activation", async ({ page }) => {
   const server = await startWebComponentsFixtureServer();
   try {

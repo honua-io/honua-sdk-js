@@ -133,10 +133,10 @@
     "components": 36,
     "gates": 18,
     "cells": 648,
-    "passing": 408,
+    "passing": 409,
     "failing": 51,
     "pending": 114,
-    "notApplicable": 75,
+    "notApplicable": 74,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2
   },
@@ -3747,10 +3747,10 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
         "pending": 1,
-        "notApplicable": 2
+        "notApplicable": 1
       },
       "gates": [
         {
@@ -3784,8 +3784,12 @@
         {
           "gate": "reduced-motion",
           "requirement": "REQ-004",
-          "status": "not-applicable",
-          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-basic.spec.mjs",
+            "test/web-components-time-slider-element.test.ts"
+          ],
+          "note": "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation."
         },
         {
           "gate": "high-contrast",
