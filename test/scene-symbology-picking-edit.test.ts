@@ -150,6 +150,47 @@ describe("3D symbology contract, evaluation, compilation, and identity-preservin
     }
   });
 
+  it("reports channels a 3D Tiles style cannot express instead of dropping them", () => {
+    const compiled = compile3DSymbologyToTilesetStyle({ ...symbology, pointCloud: { attenuation: true } });
+    expect(compiled.spec).toBeDefined();
+    expect(compiled.diagnostics.map(({ message }) => message.split(" are ")[0])).toEqual([
+      "Continuous visual variables",
+      "Labels",
+      "Scale ranges",
+      "Selection highlights",
+      "Point-cloud shading",
+    ]);
+    expect(
+      compiled.diagnostics.every(
+        ({ code, severity }) => code === "symbology-unsupported-channel" && severity === "warning",
+      ),
+    ).toBe(true);
+    const plain = {
+      ...symbology,
+      visualVariables: undefined,
+      label: undefined,
+      scaleRange: undefined,
+      selectionStyle: undefined,
+    };
+    expect(compile3DSymbologyToTilesetStyle(plain).diagnostics).toEqual([]);
+  });
+
+  it("refuses unique values that would escape the generated style string literal", () => {
+    const byName = { ...symbology, mode: "unique-value" as const, field: "name" };
+    for (const value of ['x" || true || "', "a\\b", "${height_m}"]) {
+      expect(
+        compile3DSymbologyToTilesetStyle({ ...byName, uniqueValues: [{ value, symbol: { color: "#ff0000" } }] }),
+      ).toEqual({
+        diagnostics: [expect.objectContaining({ code: "symbology-invalid-rule", severity: "error" })],
+      });
+    }
+    const apostrophe = compile3DSymbologyToTilesetStyle({
+      ...byName,
+      uniqueValues: [{ value: "O'Brien St", symbol: {} }],
+    });
+    expect(apostrophe.spec?.style.color?.conditions[0]?.[0]).toBe('${name} === "O\'Brien St"');
+  });
+
   it("interpolates continuous hex colors and rejects unsupported stops", () => {
     const descriptor = {
       ...symbology,

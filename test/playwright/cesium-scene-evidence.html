@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Honua packed-SDK scene evidence</title>
+    <link rel="stylesheet" href="/node_modules/cesium/Build/Cesium/Widgets/widgets.css" />
+    <link rel="stylesheet" href="/node_modules/maplibre-gl/dist/maplibre-gl.css" />
+    <style>
+      html, body { margin: 0; background: #05080f; }
+      .scene-host, .map-host { width: 480px; height: 320px; }
+    </style>
+    <script>
+      globalThis.CESIUM_BASE_URL = "/node_modules/cesium/Build/Cesium/";
+      globalThis.__sceneEvidence = {};
+    </script>
+    <script type="importmap">
+      {
+        "imports": {
+          "cesium": "/node_modules/cesium/Build/Cesium/index.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="hosts"></div>
+    <script type="module" src="/test/playwright/cesium-symbology-lane.mjs"></script>
+    <script type="module">
+      globalThis.__sceneEvidenceReady = true;
+    </script>
+  </body>
+</html>

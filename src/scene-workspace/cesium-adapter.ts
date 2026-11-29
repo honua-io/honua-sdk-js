@@ -501,8 +501,9 @@ export interface Honua3DStyleConditions {
  * advertises it in the tileset's root `extras.honua_style`; the `style.color`
  * / `style.show` blocks are pre-shaped for `Cesium3DTileStyle`.
  *
- * `style.color` and `style.show` are each optional — when a block is omitted
- * the corresponding aspect of the Cesium style is left untouched.
+ * `style.color`, `style.show` and `style.pointSize` are each optional — when a
+ * block is omitted the corresponding aspect of the Cesium style is left
+ * untouched. `pointSize` only affects point-cloud content.
  */
 export interface Honua3DStyleSpec {
   readonly encoding: "3d-tiles-styling";
@@ -514,6 +515,7 @@ export interface Honua3DStyleSpec {
   readonly style: {
     readonly color?: Honua3DStyleConditions;
     readonly show?: Honua3DStyleConditions;
+    readonly pointSize?: number;
   };
 }
 
@@ -604,7 +606,7 @@ export async function loadHonua3DStyle(
 
 /**
  * Build a Cesium `Cesium3DTileStyle` options object from a spec, including only
- * the blocks (`color` / `show`) that are present. The spec's blocks are already
+ * the blocks (`color` / `show` / `pointSize`) that are present. The spec's blocks are already
  * `Cesium3DTileStyle`-shaped, so they are passed through verbatim. Pure (no
  * Cesium import) so the block-selection logic is unit-testable.
  */
@@ -612,16 +614,17 @@ export function honua3DStyleToCesiumStyleOptions(spec: Honua3DStyleSpec): Record
   const options: Record<string, unknown> = {};
   if (spec.style.color) options.color = spec.style.color;
   if (spec.style.show) options.show = spec.style.show;
+  if (spec.style.pointSize !== undefined) options.pointSize = spec.style.pointSize;
   return options;
 }
 
 /**
  * Apply a Honua 3D styling spec to a tileset by constructing a
- * `Cesium3DTileStyle` (only from the present `color` / `show` blocks) and
+ * `Cesium3DTileStyle` (only from the present `color` / `show` / `pointSize` blocks) and
  * assigning it to `tileset.style`. Lazily loads Cesium the same way the rest of
  * the adapter does, so no static `import("cesium")` leaks into the 2D bundle.
  *
- * When the spec carries neither a `color` nor a `show` block, the tileset's
+ * When the spec carries none of those blocks, the tileset's
  * `style` is left untouched (nothing to apply).
  */
 export async function applyHonua3DStyle(
