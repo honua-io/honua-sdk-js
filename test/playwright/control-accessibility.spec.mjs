@@ -2,13 +2,21 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { build } from "esbuild";
 
-import { SCANNED_CONTROL_IDS } from "../helpers/control-accessibility-ids.mjs";
+import { ACCESSIBILITY_SCANNED_IDS as SCANNED_CONTROL_IDS } from "../../src/controls/qualification-accessibility.js";
 
 const STATES = ["default", "open", "error", "empty"];
 const THEMES = ["light", "dark"];
 const WCAG_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-/** Scanned components with nothing to operate: a read-only figure and the non-visual context host. */
-const READ_ONLY_CONTROLS = new Set(["web-components.indicator", "web-components.exploration"]);
+/** Scanned components with nothing to operate: read-only figures, lists and readouts, and the non-visual context host. */
+const READ_ONLY_CONTROLS = new Set([
+  "web-components.indicator",
+  "web-components.exploration",
+  "web-components.legend",
+  "web-components.scale-bar",
+  "web-components.attribution",
+  "web-components.attachments",
+  "web-components.directions",
+]);
 const PAGE =
   '<!doctype html><html lang="en"><head><title>Control accessibility</title></head><body><main style="font:16px system-ui;padding:16px"><h1>Control</h1></main></body></html>';
 
@@ -194,4 +202,98 @@ test("bookmarks, locate and nearby act on Enter", async ({ page }) => {
     await page.keyboard.press("Enter");
     await expect.poll(() => page.evaluate(() => window.seen.length), { message: control }).toBeGreaterThan(0);
   }
+});
+
+async function inspectionCalls(page) {
+  return page.evaluate(() => [...document.querySelector("[data-scanned]").inspection.calls]);
+}
+
+test("feature inspection follows its documented key map", async ({ page }) => {
+  await mount(page, { control: "web-components.feature-inspection", state: "open", theme: "light" });
+  await focusDeep(page, "[data-search-index='0']");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Escape");
+  expect(await inspectionCalls(page)).toEqual(["openSearchResult", "next", "previous", "navigate", "navigate", "close"]);
+  await page.keyboard.press("/");
+  expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain("input[type=search]");
+  await page.keyboard.type("P-2");
+  await page.keyboard.press("Enter");
+  expect(await inspectionCalls(page)).toContain("search");
+});
+
+async function fieldValue(page, name) {
+  return attribute(page, `[data-field='${name}']`, "value");
+}
+
+test("feature editor follows its documented key map", async ({ page }) => {
+  await mount(page, { control: "web-components.feature-editor", state: "open", theme: "light" });
+  await focusDeep(page, "[data-field='permit_no']");
+  await page.keyboard.press("End");
+  await page.keyboard.type("A");
+  await page.keyboard.press("Tab");
+  expect(await fieldValue(page, "permit_no")).toBe("P-1A");
+  await page.keyboard.press("Control+z");
+  expect(await fieldValue(page, "permit_no")).toBe("P-1");
+  await page.keyboard.press("Control+Shift+z");
+  expect(await fieldValue(page, "permit_no")).toBe("P-1A");
+  await page.keyboard.press("Escape");
+  expect(await attribute(page, "[data-status]", "textContent")).toMatch(/nothing was sent/i);
+});
+
+test("basemap switcher radios move with the arrow keys", async ({ page }) => {
+  await mount(page, { control: "controls.basemap-switcher", state: "default", theme: "light" });
+  await focusDeep(page, "[role='radio'][aria-checked='true']");
+  await page.keyboard.press("ArrowRight");
+  expect(await attribute(page, "[data-base-id='imagery']", "aria-checked")).toBe("true");
+  await page.keyboard.press("End");
+  expect(await attribute(page, "[data-base-id='topographic']", "aria-checked")).toBe("true");
+  await page.keyboard.press("Home");
+  expect(await attribute(page, "[data-base-id='streets']", "aria-checked")).toBe("true");
+});
+
+const CONTAINER_TEXT = "rgb(1, 2, 3)";
+
+async function hostTextColours(page) {
+  return page.evaluate((colour) => {
+    const control = window.honuaAccessibilityFixture.scannedControl();
+    const unset = getComputedStyle(control).color;
+    document.querySelector("main").style.setProperty("--honua-ui-fg", colour);
+    return { unset, themed: getComputedStyle(control).color };
+  }, CONTAINER_TEXT);
+}
+
+test("a text token set on the container reaches every rendered control", async ({ page }) => {
+  test.setTimeout(180_000);
+  const missed = [];
+  for (const control of SCANNED_CONTROL_IDS.filter((id) => id !== "web-components.exploration")) {
+    await mount(page, { control, state: "default", theme: "light" });
+    const colours = await hostTextColours(page);
+    if (colours.themed !== CONTAINER_TEXT) missed.push({ control, ...colours });
+  }
+  expect(missed).toEqual([]);
+});
+
+async function panelColours(page) {
+  return page.evaluate(() => {
+    const panel = window.honuaAccessibilityFixture.scannedControl().shadowRoot.querySelector(".panel");
+    const style = getComputedStyle(panel);
+    return { background: style.backgroundColor, border: style.borderTopColor };
+  });
+}
+
+test("container tokens win over a control's defaults, which apply only where nothing sets them", async ({ page }) => {
+  await mount(page, { control: "web-components.feature-editor", state: "default", theme: "light" });
+  expect(await panelColours(page)).toEqual({ background: "rgb(255, 255, 255)", border: "rgb(208, 213, 221)" });
+  await page.evaluate(() => {
+    const main = document.querySelector("main");
+    main.style.setProperty("--honua-ui-bg", "rgb(10, 20, 30)");
+    main.style.setProperty("--honua-ui-border", "rgb(40, 50, 60)");
+  });
+  expect(await panelColours(page)).toEqual({ background: "rgb(10, 20, 30)", border: "rgb(40, 50, 60)" });
+  await mount(page, { control: "web-components.feature-editor", state: "default", theme: "dark" });
+  expect(await panelColours(page)).toEqual({ background: "rgb(15, 23, 42)", border: "rgb(100, 116, 139)" });
 });

@@ -35,7 +35,7 @@
  * Nothing here is aspirational, and this matrix is a *different axis* from the
  * catalog's `supportTier`. The tier records the functional maturity whichever
  * feature issue (#680-#683) delivered on a component; this records the
- * cross-cutting gates, which no component has cleared yet. The verifier enforces
+ * cross-cutting gates. The verifier enforces
  * only the direction that is implied — clearing every gate requires the
  * production tier, since gate completion is the harder bar — and surfaces every
  * production-tier component's still-open gates rather than pretending the tier
@@ -1497,12 +1497,8 @@ function statusFor(gate: HonuaComponentQualificationGateId, id: string): HonuaCo
       ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
     };
   }
-  return {
-    ...base,
-    status: "pending",
-    evidence: [],
-    ...(declaration.pendingNote ? { note: declaration.pendingNote } : {}),
-  };
+  const pendingNote = declaration.pending?.find((group) => group.ids.includes(id))?.note ?? declaration.pendingNote;
+  return { ...base, status: "pending", evidence: [], ...(pendingNote ? { note: pendingNote } : {}) };
 }
 
 /** The full matrix row for one catalog id, or `undefined` for an unknown id. */
@@ -1562,7 +1558,7 @@ export function summarizeComponentQualification(id?: string): HonuaComponentQual
  * issue raised the component (#680-#683): `<honua-feature-editor>` is
  * production-tier because #680 delivered capability-aware editing, conflict
  * handling, snapping, and attachment staging on it. This function is the
- * **cross-cutting gate** axis, which no component has cleared yet.
+ * **cross-cutting gate** axis.
  *
  * `scripts/component-qualification.mjs` therefore enforces only the direction
  * that is actually implied: a component that has cleared every gate must be

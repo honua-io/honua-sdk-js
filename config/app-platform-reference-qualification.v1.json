@@ -6,8 +6,8 @@
   "expiresAt": "2027-02-10T19:16:30.625Z",
   "packageMode": "packed",
   "zeroEgress": true,
-  "evidenceDigest": "sha256:b3686a51b14d7b1568e6be2ee4a93f2c8ead413c306f41c14f889fbdaab9f8e4",
-  "maturityDigest": "sha256:42dffcf0afe345c765430ad479d57d03d6d980775f4d436e46e70b99e0e4c679",
+  "evidenceDigest": "sha256:99f06e2e33679425bad25da041888423c2fec3d4d9ffcd20fa7869928220b15e",
+  "maturityDigest": "sha256:78b01995b33fb722c70eeab5c5f21aa0db2a4ddc8a5cc8589da00603638cf428",
   "workbench": "test/fixtures/packed-app-platform-reference-workbench.mjs",
   "journey": [
     "connect",
@@ -137,18 +137,17 @@
       "id": "web-components.feature-inspection",
       "tag": "honua-feature-inspection",
       "maturity": "production-tier",
-      "productionQualified": false,
+      "productionQualified": true,
       "qualifiedGates": [
         "unit-contract",
         "browser-functional",
         "packed-journey",
+        "automated-axe",
         "deterministic-disposal",
         "duplicate-listener",
         "memory-leak"
       ],
       "openGates": [
-        "accessibility-scan",
-        "reference.automated-axe",
         "reference.manual-screen-reader"
       ],
       "gateEvidence": {
@@ -160,6 +159,9 @@
         ],
         "packed-journey": [
           "test/fixtures/packed-app-platform-reference-workbench.mjs"
+        ],
+        "automated-axe": [
+          "test/playwright/control-accessibility.spec.mjs"
         ],
         "deterministic-disposal": [
           "test/feature-inspection-qualification.test.ts"
@@ -185,17 +187,16 @@
       "id": "web-components.feature-editor",
       "tag": "honua-feature-editor",
       "maturity": "production-tier",
-      "productionQualified": false,
+      "productionQualified": true,
       "qualifiedGates": [
         "unit-contract",
         "packed-journey",
+        "automated-axe",
         "deterministic-disposal",
         "duplicate-listener",
         "memory-leak"
       ],
       "openGates": [
-        "accessibility-scan",
-        "reference.automated-axe",
         "reference.browser-functional",
         "reference.manual-screen-reader"
       ],
@@ -205,6 +206,9 @@
         ],
         "packed-journey": [
           "test/fixtures/packed-app-platform-reference-workbench.mjs"
+        ],
+        "automated-axe": [
+          "test/playwright/control-accessibility.spec.mjs"
         ],
         "deterministic-disposal": [
           "test/web-components-feature-editor-element.test.ts"
@@ -237,7 +241,7 @@
     "componentsWithUnitEvidence": 2,
     "componentsWithBrowserEvidence": 2,
     "componentsWithPackedJourneyEvidence": 2,
-    "openQualificationGates": 7,
+    "openQualificationGates": 3,
     "openBudgetGates": 1
   }
 }

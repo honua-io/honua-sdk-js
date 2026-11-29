@@ -139,12 +139,17 @@
     "components": 41,
     "gates": 19,
     "cells": 779,
-    "passing": 484,
+    "passing": 510,
     "failing": 50,
-    "pending": 154,
+    "pending": 128,
     "notApplicable": 91,
-    "productionQualifiedComponents": 0,
-    "productionTierComponents": 2
+    "productionQualifiedComponents": 2,
+    "productionTierComponents": 2,
+    "accessibilityScan": {
+      "passing": 38,
+      "failing": 0,
+      "unscanned": 3
+    }
   },
   "components": [
     {
@@ -249,7 +254,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -422,7 +427,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -507,7 +512,6 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -515,9 +519,9 @@
         "secure-export"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 9,
+        "pending": 8,
         "notApplicable": 1
       },
       "gates": [
@@ -581,8 +585,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -660,13 +667,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -675,9 +681,10 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/controls/basemap-switcher.test.ts"
+            "test/controls/basemap-switcher.test.ts",
+            "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "The native basemap switcher dispatches real ArrowLeft/ArrowRight/Home/End navigation events to its radiogroup and activates the focused choice with Enter and Space, asserting focus, checked state, and map selection."
+          "note": "The native basemap switcher dispatches real ArrowLeft/ArrowRight/Home/End navigation events to its radiogroup and activates the focused choice with Enter and Space, asserting focus, checked state, and map selection. In Chromium the arrow keys move the checked radio and Home and End jump to the first and last base."
         },
         {
           "gate": "screen-reader-semantics",
@@ -751,8 +758,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -937,7 +947,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -1113,7 +1123,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
         },
         {
           "gate": "visual-regression",
@@ -1292,7 +1302,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
         },
         {
           "gate": "visual-regression",
@@ -1380,13 +1390,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 1
       },
       "gates": [
@@ -1479,8 +1488,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -1567,13 +1579,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -1663,8 +1674,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -1751,13 +1765,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 12,
+        "passing": 13,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 5
       },
       "gates": [
@@ -1842,8 +1855,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -1927,13 +1943,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -2020,8 +2035,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -2109,14 +2127,12 @@
       "tag": "honua-feature-inspection",
       "source": "web-components",
       "supportTier": "production-tier",
-      "productionQualified": false,
-      "openGates": [
-        "accessibility-scan"
-      ],
+      "productionQualified": true,
+      "openGates": [],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
-        "pending": 1,
+        "pending": 0,
         "notApplicable": 2
       },
       "gates": [
@@ -2125,9 +2141,10 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/feature-inspection-qualification.test.ts"
+            "test/feature-inspection-qualification.test.ts",
+            "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Enter and Space activate search results, result navigation, refresh, close, attachment paging, and relationship paging from real keydown events; ArrowLeft/ArrowRight/Home/End navigate overlapping results, slash focuses search, Enter submits search, and Escape dismisses details with asserted state changes."
+          "note": "Enter and Space activate search results, result navigation, refresh, close, attachment paging, and relationship paging from real keydown events; ArrowLeft/ArrowRight/Home/End navigate overlapping results, slash focuses search, Enter submits search, and Escape dismisses details with asserted state changes. In Chromium a real Enter on a search result opens it, ArrowLeft and ArrowRight step through overlapping results, Home and End jump to the first and last, Escape closes the details, and / focuses the search box, where Enter searches."
         },
         {
           "gate": "screen-reader-semantics",
@@ -2201,8 +2218,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -2292,13 +2312,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 1
       },
       "gates": [
@@ -2388,8 +2407,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -2476,13 +2498,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -2567,8 +2588,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -2654,14 +2678,12 @@
       "tag": "honua-feature-editor",
       "source": "web-components",
       "supportTier": "production-tier",
-      "productionQualified": false,
-      "openGates": [
-        "accessibility-scan"
-      ],
+      "productionQualified": true,
+      "openGates": [],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
-        "pending": 1,
+        "pending": 0,
         "notApplicable": 2
       },
       "gates": [
@@ -2670,9 +2692,10 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
             "test/web-components-feature-editor-element.test.ts"
           ],
-          "note": "Ctrl+Z / Ctrl+Shift+Z drive undo and redo and Escape cancels the draft, each dispatched as a real KeyboardEvent with the resulting workflow state asserted. The events are dispatched at the shadow root rather than from a focused control, so the root-level handler is proven but focus-based delivery is not."
+          "note": "In Chromium a field typed into and left with Tab is recorded and focus moves on to the next field, Ctrl+Z and Ctrl+Shift+Z undo and redo it, and Escape cancels the draft without sending it. Ctrl+Z / Ctrl+Shift+Z drive undo and redo and Escape cancels the draft, each dispatched as a real KeyboardEvent with the resulting workflow state asserted. The events are dispatched at the shadow root rather than from a focused control, so the root-level handler is proven but focus-based delivery is not."
         },
         {
           "gate": "screen-reader-semantics",
@@ -2751,8 +2774,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -2942,7 +2968,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3030,13 +3056,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -3121,8 +3146,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3307,7 +3335,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3492,7 +3520,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3580,13 +3608,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -3671,8 +3698,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3857,7 +3887,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "note": "Not scanned yet: The measurement panel draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
         },
         {
           "gate": "visual-regression",
@@ -4047,7 +4077,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -4134,13 +4164,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -4225,8 +4254,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -4313,13 +4345,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 1
       },
       "gates": [
@@ -4404,8 +4435,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -4497,13 +4531,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -4588,8 +4621,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -4677,13 +4713,12 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
-        "pending": 2,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -4768,8 +4803,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -4864,16 +4902,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -4937,8 +4974,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5023,16 +5063,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5096,8 +5135,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5182,16 +5224,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5255,8 +5296,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5341,16 +5385,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5414,8 +5457,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5500,16 +5546,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5573,8 +5618,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5659,16 +5707,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5732,8 +5779,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5818,16 +5868,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -5891,8 +5940,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -5977,16 +6029,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -6050,8 +6101,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6136,16 +6190,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -6209,8 +6262,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6295,16 +6351,15 @@
         "responsive-layout",
         "localization",
         "rtl",
-        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
+        "passing": 6,
         "failing": 4,
-        "pending": 8,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -6368,8 +6423,11 @@
         {
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6528,7 +6586,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6700,7 +6758,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6870,7 +6928,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -7044,7 +7102,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -7204,7 +7262,7 @@
           "evidence": [
             "test/playwright/control-accessibility.spec.mjs"
           ],
-          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
