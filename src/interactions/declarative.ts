@@ -108,8 +108,20 @@ export interface HonuaInteractionMapComponent {
   setViewport?(viewport: HonuaInteractionViewport): void;
 }
 
+/** The payload a component hands to its own `selection` or `change` event source. */
+export type HonuaInteractionEventPayload = Readonly<Record<string, unknown>>;
+
+/** A component-owned event source: calls `listener` per event, returns the unsubscribe. */
+export type HonuaInteractionEventSource = (listener: (payload: HonuaInteractionEventPayload) => void) => Unsubscribe;
+
 /** A widget addressed as `widget:{id}`. */
 export interface HonuaInteractionWidgetComponent {
+  /**
+   * `selection` event source for a widget whose selection is not a feature
+   * selection, such as a chart's selected category. When absent, `selection`
+   * is read off the shared exploration selection slice.
+   */
+  subscribeSelection?: HonuaInteractionEventSource;
   /** `runWidgetQuery` target. There is no exploration-level fallback for this verb. */
   runQuery?(request: Readonly<Record<string, unknown>>): void;
   /** `setFilter` target. When absent, falls back to the shared exploration filter keyed by this ref's id. */
@@ -125,6 +137,12 @@ export interface HonuaInteractionWidgetComponent {
  * filter bar wired with that primitive needs no extra adapter here.
  */
 export interface HonuaInteractionControlComponent {
+  /**
+   * `change` event source for a control whose change is richer than one
+   * filter clause, such as a filter builder's whole expression. When absent,
+   * `change` is read off the shared exploration filter keyed by the control's id.
+   */
+  subscribeChange?: HonuaInteractionEventSource;
   /** `setVisibility` target. */
   setVisibility?(visible: boolean): void;
   /** `setFilter` target. When absent, falls back to the shared exploration filter keyed by this ref's id. */
@@ -425,6 +443,8 @@ class InteractionCompiler {
       case "selection": {
         if (source.kind !== "widget")
           return `\`selection\` is a widget event; \`${interaction.on.ref}\` is not a widget.`;
+        const ownSelection = source.component.subscribeSelection;
+        if (ownSelection) return ownSelection(emit);
         // Compiled onto the table/grid selection primitive: a widget publishes
         // and observes selection through the shared exploration slice.
         const unsubscribe = bindTableSelectionToExploration(this.#view).subscribe((selection) =>
@@ -435,6 +455,8 @@ class InteractionCompiler {
       case "change": {
         if (source.kind !== "control")
           return `\`change\` is a control event; \`${interaction.on.ref}\` is not a control.`;
+        const ownChange = source.component.subscribeChange;
+        if (ownChange) return ownChange(emit);
         // Compiled onto the filter-control primitive, keyed by the control's
         // own id — the same key `bindFilterControlsToExploration().setFilter`
         // writes, so a filter bar built on that primitive needs no adapter.

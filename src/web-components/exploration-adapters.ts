@@ -1,0 +1,276 @@
+/**
+ * How each control joins a shared exploration context when it carries an
+ * `exploration` attribute: what it publishes, what it follows, and which
+ * declarative-interaction event source it offers. `<honua-exploration>`
+ * (`./exploration-element.js`) looks the adapter up by tag; nothing here is
+ * app code, and no adapter writes to another control.
+ *
+ * @module
+ */
+
+import { watchAnalyticsStatistic } from "../analytics/statistics.js";
+import { geoJsonToGeoServices } from "../core/geoservices-geojson.js";
+import { spatialIntersects } from "../core/spatial-filter.js";
+import type { ExplorationViewController, FilterClause, ViewRole } from "../exploration/types.js";
+import type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";
+import type { HonuaInteractionEventPayload, HonuaInteractionEventSource } from "../interactions/declarative.js";
+import {
+  HONUA_CHART_SELECT_EVENT,
+  type HonuaChartSelectDetail,
+  chartSelectionFilterClause,
+} from "./chart-selection.js";
+import { bindMapLayerFilters, listenForDetail as listen } from "./exploration-controller-link.js";
+import {
+  type HonuaFeatureTable,
+  filterClauseToExplorationClause,
+  linkFeatureTableToExploration,
+} from "./feature-table-engine.js";
+import type { HonuaIndicatorElement } from "./indicator.js";
+import type { HonuaSketchChangeDetail, HonuaTimeChangeDetail, HonuaWebComponentController } from "./types.js";
+
+/** Releases one control's binding. */
+export type HonuaExplorationRelease = () => void;
+
+/** What every adapter is handed besides the element and its view. */
+export interface HonuaExplorationBindingScope {
+  /** Bind a controller once per context, however many controls share it. */
+  linkController(controller: HonuaWebComponentController): HonuaExplorationRelease;
+  /** Ask the context to recompile its interactions block (a map became ready, say). */
+  refresh(): void;
+}
+
+/** One control kind's participation in a shared exploration context. */
+export interface HonuaExplorationControlAdapter {
+  readonly role: ViewRole;
+  bind(
+    element: HTMLElement,
+    view: ExplorationViewController,
+    scope: HonuaExplorationBindingScope,
+  ): HonuaExplorationRelease;
+  /** The `widget:` `selection` source this control offers to an interactions block. */
+  readonly selectionSource?: (element: HTMLElement) => HonuaInteractionEventSource;
+  /** The `control:` `change` source this control offers to an interactions block. */
+  readonly changeSource?: (element: HTMLElement) => HonuaInteractionEventSource;
+}
+
+type ControllerHost = HTMLElement & { controller?: HonuaWebComponentController };
+
+function eventSource(type: string, toPayload: (detail: never) => HonuaInteractionEventPayload | undefined) {
+  return (element: HTMLElement): HonuaInteractionEventSource =>
+    (listener) =>
+      listen<never>(element, type, (detail) => {
+        const payload = toPayload(detail);
+        if (payload) listener(payload);
+      });
+}
+
+function rootTarget(element: HTMLElement): EventTarget {
+  const root = element.getRootNode?.();
+  return root && "addEventListener" in root ? root : element;
+}
+
+/** Link the element's controller now, or as soon as its map announces one. */
+function linkElementController(element: ControllerHost, scope: HonuaExplorationBindingScope): HonuaExplorationRelease {
+  let release: HonuaExplorationRelease | undefined;
+  const attach = (): void => {
+    if (release || !element.controller) return;
+    release = scope.linkController(element.controller);
+  };
+  attach();
+  const stopListening = listen(rootTarget(element), "honua-controller-ready", () => queueMicrotask(attach));
+  return () => {
+    stopListening();
+    release?.();
+  };
+}
+
+function controllerAdapter(role: ViewRole): HonuaExplorationControlAdapter {
+  return { role, bind: (element, _view, scope) => linkElementController(element, scope) };
+}
+
+const PRESENTATION_ONLY: HonuaExplorationControlAdapter = { role: "custom", bind: () => () => undefined };
+
+function bindMap(element: HTMLElement, view: ExplorationViewController, scope: HonuaExplorationBindingScope) {
+  const releaseController = linkElementController(element, scope);
+  const releaseLayers = bindMapLayerFilters(element, view, scope.refresh);
+  return () => {
+    releaseLayers();
+    releaseController();
+  };
+}
+
+function bindTable(element: HTMLElement, view: ExplorationViewController, scope: HonuaExplorationBindingScope) {
+  const table = (element as HTMLElement & { table?: HonuaFeatureTable<Record<string, unknown>> }).table;
+  return table ? linkFeatureTableToExploration(table, view) : linkElementController(element, scope);
+}
+
+/** The filter id a control publishes under: its element id, or its tag when it has none. */
+function filterIdFor(element: HTMLElement): string {
+  return element.id || element.localName;
+}
+
+type ChartHost = HTMLElement & { selection?: unknown; clearSelection?(): void };
+
+function bindChart(element: HTMLElement, view: ExplorationViewController) {
+  const chart = element as ChartHost;
+  const filterId = filterIdFor(element);
+  const field = element.getAttribute("filter-field");
+  const appliesTo = element.getAttribute("filter-sources")?.split(",").filter(Boolean);
+  const stopSelect = listen<HonuaChartSelectDetail>(element, HONUA_CHART_SELECT_EVENT, (detail) => {
+    if (!field) return;
+    if (detail.selected) view.setFilter(filterId, chartSelectionFilterClause(detail, field, appliesTo));
+    else if (view.state.filters[filterId]) view.clearFilter(filterId);
+  });
+  const stopFollow = view.subscribe("filters", (event) => {
+    if (field && chart.selection && !event.state.filters[filterId]) chart.clearSelection?.();
+  });
+  return () => {
+    stopSelect();
+    stopFollow();
+  };
+}
+
+type FilterBuilderHost = HTMLElement & { draft?: { readonly rows: readonly unknown[] } };
+
+/** Publish the builder's clauses, clear each id in `published` they omit, and return the ids now published. */
+function publishClauses(
+  view: ExplorationViewController,
+  clauses: readonly RegistryFilterClause[],
+  published: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const current = new Set<string>();
+  for (const clause of clauses) {
+    const shared = filterClauseToExplorationClause(clause);
+    if (!shared || clause.enabled === false) continue;
+    current.add(clause.id);
+    view.setFilter(clause.id, shared);
+  }
+  for (const id of published) if (!current.has(id)) view.clearFilter(id);
+  return current;
+}
+
+function bindFilterBuilder(element: HTMLElement, view: ExplorationViewController) {
+  const builder = element as FilterBuilderHost;
+  let published: ReadonlySet<string> = new Set();
+  const stopChange = listen<{ clauses: readonly RegistryFilterClause[] }>(element, "honua-filter-change", (detail) => {
+    published = publishClauses(view, detail.clauses, published);
+  });
+  const stopFollow = view.subscribe("filters", (event) => {
+    if (published.size === 0 || [...published].some((id) => event.state.filters[id])) return;
+    published = new Set();
+    if (builder.draft && builder.draft.rows.length > 0) builder.draft = { ...builder.draft, rows: [] };
+  });
+  return () => {
+    stopChange();
+    stopFollow();
+  };
+}
+
+/** The `between` clause a time window stands for, in ISO 8601 instants. */
+export function timeWindowFilterClause(field: string, window: { start: number; end: number }): FilterClause {
+  return {
+    field,
+    operator: "between",
+    value: [new Date(window.start).toISOString(), new Date(window.end).toISOString()],
+  };
+}
+
+type TimeSliderHost = HTMLElement & {
+  window?: { start: number; end: number };
+  playback?: { scrub(time: number): void };
+};
+
+/** Move the slider to a window another view wrote into its filter. */
+function followTimeFilter(slider: TimeSliderHost, clause: FilterClause | undefined): void {
+  const [start] = Array.isArray(clause?.value) ? clause.value : [];
+  const time = typeof start === "string" ? Date.parse(start) : Number.NaN;
+  if (Number.isFinite(time) && time !== slider.window?.start) slider.playback?.scrub(time);
+}
+
+function bindTimeSlider(element: HTMLElement, view: ExplorationViewController) {
+  const slider = element as TimeSliderHost;
+  const field = element.getAttribute("time-field");
+  if (!field) return () => undefined;
+  const filterId = filterIdFor(element);
+  if (slider.window) view.setFilter(filterId, timeWindowFilterClause(field, slider.window));
+  const stopChange = listen<HonuaTimeChangeDetail>(element, "honua-time-change", (detail) =>
+    view.setFilter(filterId, timeWindowFilterClause(field, detail.window)),
+  );
+  const stopFollow = view.subscribe("filters", (event) => followTimeFilter(slider, event.state.filters[filterId]));
+  return () => {
+    stopChange();
+    stopFollow();
+  };
+}
+
+function bindSketch(element: HTMLElement, view: ExplorationViewController, scope: HonuaExplorationBindingScope) {
+  const releaseController = linkElementController(element, scope);
+  const stopSketch = listen<HonuaSketchChangeDetail>(element, "honua-sketch-change", (detail) => {
+    const geometry = detail.result ? geoJsonToGeoServices(detail.result.geometry as never, { wkid: 4326 }) : null;
+    if (detail.mode === "polygon" && geometry) view.setSpatialFilter(spatialIntersects(geometry as never));
+  });
+  return () => {
+    stopSketch();
+    releaseController();
+  };
+}
+
+/** Watch the indicator's `statisticSource` against this context, for as long as it stays bound. */
+function bindIndicator(element: HTMLElement, view: ExplorationViewController) {
+  const indicator = element as HonuaIndicatorElement;
+  const source = indicator.statisticSource;
+  if (!source) return () => undefined;
+  const { widgets, statistic, ...options } = source;
+  const watch = watchAnalyticsStatistic(widgets, statistic, { ...options, view });
+  indicator.statistic = watch;
+  return () => {
+    if (indicator.statistic === watch) indicator.statistic = undefined;
+    watch.dispose();
+  };
+}
+
+type NearbySelect = { result: { layerId: string; featureId?: string | number; title: string } };
+
+function bindNearby(element: HTMLElement, view: ExplorationViewController) {
+  return listen<NearbySelect>(element, "honua-nearby-select", ({ result }) => {
+    if (result.featureId !== undefined)
+      view.select([{ sourceId: result.layerId, id: result.featureId }], { replace: true });
+  });
+}
+
+const chartSelection = eventSource(HONUA_CHART_SELECT_EVENT, (detail: HonuaChartSelectDetail) => ({ ...detail }));
+const nearbySelection = eventSource("honua-nearby-select", ({ result }: NearbySelect) => ({
+  sourceId: result.layerId,
+  featureId: result.featureId,
+  title: result.title,
+}));
+const filterChange = eventSource("honua-filter-change", (detail: { cql2: string; clauses: unknown[] }) => ({
+  cql2: detail.cql2,
+  clauses: detail.clauses,
+}));
+const timeChange = eventSource("honua-time-change", (detail: HonuaTimeChangeDetail) => ({
+  start: new Date(detail.window.start).toISOString(),
+  end: new Date(detail.window.end).toISOString(),
+  playing: detail.playing,
+}));
+
+/** Every control that can carry an `exploration` attribute, by tag. */
+export const HONUA_EXPLORATION_CONTROL_ADAPTERS: ReadonlyMap<string, HonuaExplorationControlAdapter> = new Map([
+  ["honua-map", { role: "map", bind: bindMap }],
+  ["honua-feature-table", { role: "grid", bind: bindTable }],
+  ["honua-chart", { role: "chart", bind: bindChart, selectionSource: chartSelection }],
+  ["honua-filter-builder", { role: "filter", bind: bindFilterBuilder, changeSource: filterChange }],
+  ["honua-time-slider", { role: "filter", bind: bindTimeSlider, changeSource: timeChange }],
+  ["honua-sketch-control", { role: "filter", bind: bindSketch }],
+  ["honua-nearby", { role: "detail", bind: bindNearby, selectionSource: nearbySelection }],
+  ["honua-search", controllerAdapter("custom")],
+  ["honua-layer-list", controllerAdapter("custom")],
+  ["honua-legend", controllerAdapter("custom")],
+  ["honua-bookmarks", controllerAdapter("custom")],
+  ["honua-locate-control", controllerAdapter("custom")],
+  ["honua-measure-control", controllerAdapter("custom")],
+  ["honua-editor", controllerAdapter("detail")],
+  ["honua-add-data", controllerAdapter("custom")],
+  ["honua-swipe-control", PRESENTATION_ONLY],
+  ["honua-indicator", { role: "custom", bind: bindIndicator }],
+]);

@@ -4,6 +4,8 @@
  * the linked charts.
  */
 
+import type { AnalyticsStatistic, AnalyticsStatisticsMode } from "../analytics/statistics.js";
+import type { WidgetSource } from "../contract/widget-source.js";
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
@@ -29,6 +31,19 @@ export interface HonuaIndicatorSnapshot {
 /** A watched statistic. `watchAnalyticsStatistic()` from `@honua/sdk-js/analytics` returns one. */
 export interface HonuaIndicatorStatistic extends HonuaIndicatorSnapshot {
   subscribe(listener: () => void): () => void;
+}
+
+/**
+ * The statistic a `<honua-exploration>` context watches for this indicator
+ * when the indicator names it in its `exploration` attribute.
+ */
+export interface HonuaIndicatorStatisticSource {
+  readonly widgets: WidgetSource;
+  readonly statistic: AnalyticsStatistic;
+  /** Stable lineage id of the watched figure. */
+  readonly artifactId: string;
+  /** @default "whole-layer" */
+  readonly mode?: AnalyticsStatisticsMode;
 }
 
 /** What the indicator is showing. */
@@ -74,6 +89,8 @@ export class HonuaIndicatorElement extends HTMLElementBase {
   }
 
   #statistic: HonuaIndicatorStatistic | undefined;
+  /** Watched for this indicator by the exploration context it is bound to. */
+  public statisticSource: HonuaIndicatorStatisticSource | undefined;
   #comparison: HonuaIndicatorStatistic | undefined;
   #messages: HonuaIndicatorMessages = {};
   #unsubscribers: Array<() => void> = [];

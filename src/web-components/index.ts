@@ -190,14 +190,30 @@ export {
   HonuaScaleRangeElement,
 } from "./widget-shell.js";
 export { HonuaIndicatorElement, indicatorState, indicatorValue } from "./indicator.js";
+export { POLITE_ANNOUNCEMENT_INTERVAL_MS } from "./polite-announcer.js";
 export type {
   HonuaIndicatorArtifact,
   HonuaIndicatorMessages,
   HonuaIndicatorSnapshot,
   HonuaIndicatorState,
   HonuaIndicatorStatistic,
+  HonuaIndicatorStatisticSource,
 } from "./indicator.js";
 export { HonuaNearbyElement } from "./nearby.js";
+export {
+  HONUA_CHART_SELECT_EVENT,
+  chartSelectionAt,
+  chartSelectionFilterClause,
+} from "./chart-selection.js";
+export type { HonuaChartBin, HonuaChartSelectDetail, HonuaChartSelection } from "./chart-selection.js";
+export { HonuaExplorationElement } from "./exploration-element.js";
+export { HONUA_EXPLORATION_CONTROL_ADAPTERS, timeWindowFilterClause } from "./exploration-adapters.js";
+export type {
+  HonuaExplorationBindingScope,
+  HonuaExplorationControlAdapter,
+  HonuaExplorationRelease,
+} from "./exploration-adapters.js";
+export { explorationLayerFilter, linkControllerToExploration } from "./exploration-controller-link.js";
 export { originFromEvent } from "./nearby-origin.js";
 export type {
   HonuaNearbyChangeDetail,

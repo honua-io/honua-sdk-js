@@ -520,6 +520,17 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     events: ["honua-add-data-change"],
     collidesWithIds: [],
   },
+  {
+    id: "web-components.exploration",
+    tag: "honua-exploration",
+    source: "web-components",
+    className: "HonuaExplorationElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: [],
+    events: [],
+    collidesWithIds: [],
+  },
 ];
 
 /** Looks up one catalog entry by its stable id. */

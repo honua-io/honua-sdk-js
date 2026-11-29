@@ -60,6 +60,8 @@ export { HonuaLayerListElement, defineHonuaLayerList } from "./layer-list.js";
 export { HonuaLegendDeriveError, deriveLegendEntries } from "./legend-derive.js";
 export type { HonuaLegendDeriveErrorCode } from "./legend-derive.js";
 export { HonuaLegendElement, defineHonuaLegend } from "./legend.js";
+export { HONUA_EXPLORATION_BINDING_AUDIT } from "./exploration-audit.js";
+export type { HonuaExplorationBindingAuditRow } from "./exploration-audit.js";
 export {
   HONUA_COMPONENT_QUALIFICATION_DATA_VERSION,
   HONUA_COMPONENT_QUALIFICATION_GATES,

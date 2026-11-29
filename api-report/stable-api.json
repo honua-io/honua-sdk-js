@@ -3476,8 +3476,8 @@
     {
       "subpath": "@honua/sdk-js/interactions",
       "types": "dist/src/interactions/index.d.ts",
-      "exportCount": 82,
-      "signatureSha256": "ad356fe538a045b71366320a8386e5e11b16a218d16b59c6c722df10260c783e",
+      "exportCount": 84,
+      "signatureSha256": "75edc8cef3b39af7b1145244cc1c2bb02853b862bca7f05425e202b94c967c77",
       "exports": [
         "ChartBucketSelection — interface",
         "ChartBucketSelectionOptions — interface",
@@ -3495,6 +3495,7 @@
         "FeatureStateSelectionSyncOptions — interface",
         "FeatureTarget — interface",
         "FilterControlsExplorationBinding — interface",
+        "HonuaCrossControlUpdate — interface",
         "HonuaHitFeature — interface",
         "HonuaHitTestDegradedReason — type",
         "HonuaHitTestDegradedState — interface",
@@ -3543,6 +3544,7 @@
         "createQueryTileDetailLoader — function",
         "createSelectionHandler — function",
         "extentToSpatialFilter — function",
+        "findImperativeCrossControlUpdates — function",
         "getFeatureState — function",
         "hitTestMap — function",
         "interactionQueryParamNames — function",

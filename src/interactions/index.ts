@@ -47,6 +47,8 @@ export {
   syncFeatureStateSelection,
 } from "./exploration-bindings.js";
 export { preparePrimaryDetailModel, prepareSelectionDetailModels } from "./detail-model.js";
+export { findImperativeCrossControlUpdates } from "./cross-control-lint.js";
+export type { HonuaCrossControlUpdate } from "./cross-control-lint.js";
 export {
   interactionQueryParamNames,
   parseInteractionQueryState,

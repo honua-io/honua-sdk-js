@@ -1132,7 +1132,11 @@ export function adaptHonuaControllerToAgentRuntime(
       };
     },
     getViewport: () => controller.getViewport?.(),
-    setViewport: (viewport) => controller.setViewport?.(viewport),
+    setViewport: (viewport) => {
+      if (controller.setViewport) controller.setViewport(viewport);
+      else if (viewport.bbox)
+        controller.context?.dispatch?.({ kind: "set-extent", extent: extentFromBbox(viewport.bbox) });
+    },
     getSelection: () => controller.getSelection?.() ?? controller.context?.state?.selection ?? [],
     setFilter: (id, clause) =>
       controller.context?.dispatch?.(clause ? { kind: "set-filter", id, clause } : { kind: "clear-filter", id }),
@@ -1779,6 +1783,10 @@ function safeToolExamples(
 function firstWidgetId(runtime: HonuaGeneratedAppRuntimeLikeForAgents, kind: string): string | undefined {
   const widget = runtime.manifest?.layout?.widgets?.find((entry) => entry.kind === kind);
   return typeof widget?.id === "string" ? widget.id : undefined;
+}
+
+function extentFromBbox(bbox: readonly [number, number, number, number]): HonuaExtent {
+  return { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] };
 }
 
 function bboxFromExtent(extent: HonuaExtent): readonly [number, number, number, number] {
