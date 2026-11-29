@@ -98,7 +98,11 @@ every pull request. For each scanned control it:
 
 The scan is the `accessibility-scan` gate of the component qualification
 matrix (`config/component-qualification.v1.json`), whose summary reports how
-many catalog entries pass, fail and are not yet scanned.
+many catalog entries pass, fail and are not yet scanned. A component's
+`productionQualified` flag, there and in the reference matrix
+(`config/app-platform-reference-qualification.v1.json`), covers the gates of
+the component matrix only; the reference matrix's own `reference.*` gates are
+a separate axis, listed in its `openGates`.
 `test/controls/accessibility-scan-coverage.test.ts` fails when a catalog
 entry is neither scanned nor recorded as a gap with a reason and an owner, so
 a new control cannot join the catalog without passing it. To add one, give it

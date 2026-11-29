@@ -115,6 +115,18 @@ chart.addEventListener("honua-chart-select", () => {
 });
 `;
 
+const CHAINED_ON_THE_NEXT_LINE = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+const rows = table
+  .getRows();
+const view = table
+chart.addEventListener("honua-chart-select", () => {
+  rows.push(1);
+  view.refresh();
+});
+`;
+
 const CHART_SELECT = { event: "honua-chart-select", source: "chart" } as const;
 
 describe("findImperativeCrossControlUpdates", () => {
@@ -207,6 +219,12 @@ describe("findImperativeCrossControlUpdates helper forms and look-alikes", () =>
       { line: 6, member: "reload" },
       { line: 7, member: "refresh" },
     ]);
+  });
+
+  it("treats a value chained on the next line as a result, not an alias", () => {
+    expect(
+      findImperativeCrossControlUpdates(CHAINED_ON_THE_NEXT_LINE).map(({ target, member }) => ({ target, member })),
+    ).toEqual([{ target: "view", member: "refresh" }]);
   });
 
   it("skips comments, including apostrophes and commented-out writes", () => {

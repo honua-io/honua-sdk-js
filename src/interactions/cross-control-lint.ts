@@ -193,8 +193,9 @@ function controlHandles(tokens: readonly Token[]): ReadonlyMap<string, ControlHa
     if (!DECLARATIONS.has(token.text) || !name || textAt(tokens, index + 2) !== "=") return;
     const assigned = handles.get(textAt(tokens, index + 3) ?? "");
     const terminator = tokens[index + 4];
-    const statementEnds =
-      !terminator || ALIAS_TERMINATORS.has(terminator.text) || terminator.line > (tokens[index + 3]?.line ?? 0);
+    const nextLineStatement =
+      terminator?.kind !== "punctuation" && (terminator?.line ?? 0) > (tokens[index + 3]?.line ?? 0);
+    const statementEnds = !terminator || ALIAS_TERMINATORS.has(terminator.text) || nextLineStatement;
     if (assigned && statementEnds) handles.set(name, assigned);
     const method = textAt(tokens, index + 5);
     if (textAt(tokens, index + 4) === "." && method && LOOKUPS.has(method))
