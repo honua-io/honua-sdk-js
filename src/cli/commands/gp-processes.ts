@@ -99,10 +99,11 @@ async function jobCommand(parsed: ParsedArgs, processes: HonuaOgcProcesses): Pro
   if (!jobId) throw new ArgError(GP_USAGE);
   const run = processes.job(jobId);
   switch (action) {
-    case "status":
-      await run.poll();
-      report(parsed, snapshotDocument("status", run));
+    case "status": {
+      const { error } = await run.poll();
+      report(parsed, { ...snapshotDocument("status", run), ...(error ? { error } : {}) });
       return;
+    }
     case "results":
       report(parsed, await awaitJobDocument("results", run, deadlineOf(parsed)));
       return;

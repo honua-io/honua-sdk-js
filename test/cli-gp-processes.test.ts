@@ -209,4 +209,10 @@ describe("honua gp unconfirmed outcomes", () => {
     expect(result.document).toMatchObject({ verb: "cancel", outcome: "successful" });
     expect(result.stderr).toContain("nothing was dismissed");
   });
+
+  it("carries the server's error when status reports a failed job", async () => {
+    const result = await gp(["job", "status", "job-1"], { jobStatus: "failed" });
+    expect(result.code).toBe(GP_EXIT_CODES.failed);
+    expect(result.document.error.message).toContain("Distance must be positive");
+  });
 });
