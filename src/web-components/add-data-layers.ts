@@ -7,7 +7,7 @@ import { type PmtilesModuleLike, describePmtilesArchive } from "../contract/pmti
 import { ensurePmtilesProtocol } from "../runtime/pmtiles-protocol.js";
 import {
   type HonuaOverlayLayer,
-  type HonuaOverlayMap,
+  type HonuaPanelOverlayMap,
   hideOverlay,
   raiseOverlay,
   removeOverlay,
@@ -15,7 +15,7 @@ import {
   showGeoJsonOverlay,
   showOverlay,
   showTileOverlay,
-} from "./map-overlay.js";
+} from "./panel-overlay.js";
 import {
   type HonuaSessionData,
   HonuaSessionDataError,
@@ -37,7 +37,7 @@ export interface HonuaSessionLayer {
 
 /** Where a layer is drawn, so it is removed from that map and controller even after they are replaced. */
 export interface SessionLayerTarget {
-  readonly map: HonuaOverlayMap;
+  readonly map: HonuaPanelOverlayMap;
   readonly controller: HonuaWebComponentController | undefined;
 }
 

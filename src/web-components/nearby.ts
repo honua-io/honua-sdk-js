@@ -7,7 +7,6 @@
 import type { IsochroneContour } from "../routing/isochrone.js";
 import { requestIsochrone } from "../routing/isochrone.js";
 import type { RoutingProvider } from "../routing/provider.js";
-import { type HonuaOverlayMap, removeGeoJsonOverlay, showGeoJsonOverlay } from "./map-overlay.js";
 import { ORIGIN_EVENT_TYPES, nearbyOriginEvents, originFromEvent } from "./nearby-origin.js";
 import {
   type HonuaNearbyLayer,
@@ -24,6 +23,7 @@ import {
   nearbyResultLabel,
   renderNearbyPanel,
 } from "./nearby-view.js";
+import { type HonuaPanelOverlayMap, removePanelGeoJsonOverlay, showGeoJsonOverlay } from "./panel-overlay.js";
 
 export type { HonuaNearbyOriginEvent } from "./nearby-origin.js";
 export type { HonuaNearbyMessages, HonuaNearbyStatus } from "./nearby-view.js";
@@ -90,7 +90,7 @@ export class HonuaNearbyElement extends HTMLElementBase {
   #search: AbortController | undefined;
   #eventTarget: EventTarget | undefined;
   #connected = false;
-  #map: HonuaOverlayMap | undefined;
+  #map: HonuaPanelOverlayMap | undefined;
   readonly #routeOverlayId: string;
   readonly #isochroneOverlayId: string;
 
@@ -102,11 +102,11 @@ export class HonuaNearbyElement extends HTMLElementBase {
   }
 
   /** Map to draw the selected route and travel-time areas on. Replacing it clears them from the previous map. */
-  public get map(): HonuaOverlayMap | undefined {
+  public get map(): HonuaPanelOverlayMap | undefined {
     return this.#map;
   }
 
-  public set map(map: HonuaOverlayMap | undefined) {
+  public set map(map: HonuaPanelOverlayMap | undefined) {
     if (map === this.#map) return;
     this.#removeOverlays();
     this.#map = map;
@@ -176,8 +176,8 @@ export class HonuaNearbyElement extends HTMLElementBase {
   }
 
   #removeOverlays(): void {
-    removeGeoJsonOverlay(this.#map, this.#routeOverlayId);
-    removeGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
+    removePanelGeoJsonOverlay(this.#map, this.#routeOverlayId);
+    removePanelGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
   }
 
   public attributeChangedCallback(name: string): void {
@@ -290,9 +290,9 @@ export class HonuaNearbyElement extends HTMLElementBase {
 
   /** Replace the drawn travel-time areas; a map that rejects them is reported as the isochrone error. */
   #drawIsochrones(): void {
-    removeGeoJsonOverlay(this.#map, this.#routeOverlayId);
+    removePanelGeoJsonOverlay(this.#map, this.#routeOverlayId);
     if (this.#isochrones.contours.length === 0) {
-      removeGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
+      removePanelGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
       return;
     }
     const features = this.#isochrones.contours.map((contour) => ({

@@ -15,7 +15,7 @@ import {
   syncSessionLayer,
 } from "./add-data-layers.js";
 import { type HonuaAddDataMessages, type HonuaAddDataStatus, addedText, renderAddDataPanel } from "./add-data-view.js";
-import { type HonuaOverlayMap, canDrawOverlay } from "./map-overlay.js";
+import { type HonuaPanelOverlayMap, canDrawOverlay } from "./panel-overlay.js";
 import {
   type HonuaGeoparquetSessionReader,
   type HonuaSessionData,
@@ -51,7 +51,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
     return ["label"];
   }
 
-  #map: HonuaOverlayMap | undefined;
+  #map: HonuaPanelOverlayMap | undefined;
   #controller: HonuaWebComponentController | undefined;
   #controllerSubscription: { remove(): void } | undefined;
   #messages: HonuaAddDataMessages = {};
@@ -73,11 +73,11 @@ export class HonuaAddDataElement extends HTMLElementBase {
    */
   public pmtiles: PmtilesModuleLike | undefined;
 
-  public get map(): HonuaOverlayMap | undefined {
+  public get map(): HonuaPanelOverlayMap | undefined {
     return this.#map;
   }
 
-  public set map(map: HonuaOverlayMap | undefined) {
+  public set map(map: HonuaPanelOverlayMap | undefined) {
     this.#map = map;
     this.render();
   }
@@ -222,7 +222,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
     const root = this.getRootNode?.() as Document | ShadowRoot | undefined;
     if (!forId || !root || !("getElementById" in root)) return;
     const host = root.getElementById(forId) as {
-      map?: HonuaOverlayMap;
+      map?: HonuaPanelOverlayMap;
       controller?: HonuaWebComponentController;
     } | null;
     this.#map ??= host?.map;

@@ -75,6 +75,7 @@
         "service-explorer.spec.mjs",
         "web-components-basic.spec.mjs",
         "web-components-csp.spec.mjs",
+        "web-components-map-controls.spec.mjs",
         "web-components-measurement.spec.mjs",
         "web-components-memory-leak.spec.mjs",
         "web-components-session-panels.spec.mjs"
