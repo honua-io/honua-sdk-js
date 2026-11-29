@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { type DeckGlHexbinRequest, createDeckGlAdapter, projectDeckGlHexbins } from "../src/deckgl/index.js";
+import {
+  DEFAULT_LOW_CONFIDENCE_COLOR,
+  type DeckGlHexbinRequest,
+  createDeckGlAdapter,
+  projectDeckGlHexbins,
+} from "../src/deckgl/index.js";
 
 class Layer {
   readonly id: string;
@@ -177,5 +182,179 @@ describe("bounded deck.gl hexbins", () => {
     expect(host.addLayer).toHaveBeenCalledOnce();
     expect(host.removeLayer).toHaveBeenCalledOnce();
     expect(() => projectDeckGlHexbins(renderer, request())).toThrowError(expect.objectContaining({ code: "disposed" }));
+  });
+});
+
+/** Three cells: rows 0-2 near (0, 0), rows 3-4 near (1, 1), row 5 alone near (2, 2). */
+const POSITIONS = new Float64Array([0, 0, 0.00001, 0, 0, 0.00001, 1, 1, 1.00001, 1, 2, 2]);
+const ASSESSED = new Float64Array([10, 20, Number.NaN, 5, 5, 100]);
+const OVER_PLAN = new Set([0, 1, 3, 5]);
+
+function measuredRequest(overrides: Partial<DeckGlHexbinRequest> = {}): DeckGlHexbinRequest {
+  return {
+    layerId: "density",
+    positions: POSITIONS,
+    radiusMeters: 100,
+    identity: { sourceId: "parcels", planId: "zoning", featureIds: [1, 2, 3, 4, 5, 6] },
+    ...overrides,
+  };
+}
+
+const share = {
+  kind: "share",
+  matches: (row: number) => OVER_PLAN.has(row),
+  label: "Share of parcels over plan",
+} as const;
+
+function cells(overrides: Partial<DeckGlHexbinRequest>) {
+  return projectDeckGlHexbins(adapter(), measuredRequest(overrides)).bins.map(
+    ({ value, numerator, denominator, count }) => ({
+      value,
+      numerator,
+      denominator,
+      count,
+    }),
+  );
+}
+
+function fillColors(result: ReturnType<typeof projectDeckGlHexbins>): number[][] {
+  const data = (result.projection.layer as Layer).props.data as { attributes: { getFillColor: { value: Uint8Array } } };
+  const colors = data.attributes.getFillColor.value;
+  return result.bins.map((_, index) => Array.from(colors.slice(index * 28, index * 28 + 4)));
+}
+
+describe("hexbin measures", () => {
+  it("counts by default", () => {
+    expect(cells({})).toEqual([
+      { value: 3, numerator: 3, denominator: 3, count: 3 },
+      { value: 2, numerator: 2, denominator: 2, count: 2 },
+      { value: 1, numerator: 1, denominator: 1, count: 1 },
+    ]);
+  });
+
+  it("sums a field, leaving missing values out of the denominator", () => {
+    expect(
+      cells({ measure: { kind: "sum", values: ASSESSED, label: "Assessed value" } }).map((cell) => cell.value),
+    ).toEqual([30, 10, 100]);
+  });
+
+  it("averages a field over the valued features", () => {
+    const measured = cells({ measure: { kind: "mean", values: ASSESSED, label: "Mean assessed value" } });
+    expect(measured.map(({ value, denominator }) => [value, denominator])).toEqual([
+      [15, 2],
+      [5, 2],
+      [100, 1],
+    ]);
+  });
+
+  it("shares the features matching a predicate with the cell's denominator", () => {
+    expect(cells({ measure: share }).map(({ numerator, denominator }) => `${numerator}/${denominator}`)).toEqual([
+      "2/3",
+      "1/2",
+      "1/1",
+    ]);
+  });
+});
+
+describe("minimum count", () => {
+  it("flags a one-feature cell as low confidence and fills it in the low-confidence color", () => {
+    const result = projectDeckGlHexbins(adapter(), measuredRequest({ measure: share, minCount: 2 }));
+    expect(result.bins.map((bin) => bin.lowConfidence)).toEqual([false, false, true]);
+    expect(fillColors(result)[2]).toEqual([...DEFAULT_LOW_CONFIDENCE_COLOR]);
+    expect(result.legend.lowConfidence).toEqual({
+      minCount: 2,
+      treatment: "flag",
+      label: "Fewer than 2 features",
+      color: DEFAULT_LOW_CONFIDENCE_COLOR,
+    });
+  });
+
+  it("hides a low-confidence cell but keeps it in the totals and keeps selections aligned", () => {
+    const result = projectDeckGlHexbins(
+      adapter(),
+      measuredRequest({ measure: share, minCount: 3, lowConfidence: "hide" }),
+    );
+    expect(result.bins.map((bin) => bin.count)).toEqual([3]);
+    expect(result.hiddenBins).toBe(2);
+    expect(result.selectionsForBin(0).map((selection) => selection.featureId)).toEqual([1, 2, 3]);
+    expect(result.totals).toMatchObject({ count: 6, numerator: 4, denominator: 6 });
+  });
+
+  it("rejects a minimum count below one", () => {
+    expect(() => projectDeckGlHexbins(adapter(), measuredRequest({ minCount: 0 }))).toThrow("minCount");
+  });
+});
+
+describe("hexbin totals", () => {
+  it.each([
+    [{ kind: "count" } as const, { numerator: 6, denominator: 6, value: 6 }],
+    [
+      { kind: "sum", values: ASSESSED, label: "Assessed value" } as const,
+      { numerator: 140, denominator: 5, value: 140 },
+    ],
+    [{ kind: "mean", values: ASSESSED, label: "Mean" } as const, { numerator: 140, denominator: 5, value: 28 }],
+    [share, { numerator: 4, denominator: 6, value: 4 / 6 }],
+  ])("cells add up to the layer totals for %j", (measure, expected) => {
+    const result = projectDeckGlHexbins(adapter(), measuredRequest({ measure }));
+    const added = result.bins.reduce((total, bin) => total + bin.numerator, 0);
+    expect(added).toBe(expected.numerator);
+    expect(result.totals).toEqual({ count: POSITIONS.length / 2, ...expected });
+  });
+});
+
+describe("hexbin legend", () => {
+  it("states the measure and the class breaks, and fills each cell from its class", () => {
+    const colors = [
+      [240, 240, 240, 255],
+      [120, 120, 200, 255],
+      [20, 20, 120, 255],
+    ] as const;
+    const result = projectDeckGlHexbins(
+      adapter(),
+      measuredRequest({ measure: share, classes: { breaks: [0.25, 0.75], colors } }),
+    );
+    expect(result.legend.measure).toBe("Share of parcels over plan");
+    expect(result.legend.classes.map((entry) => entry.label)).toEqual(["0%–25%", "25%–75%", "75%–100%"]);
+    expect(fillColors(result)).toEqual([[...colors[1]], [...colors[1]], [...colors[2]]]);
+  });
+
+  it("derives five equal-interval classes when none are given", () => {
+    const result = projectDeckGlHexbins(
+      adapter(),
+      measuredRequest({ measure: { kind: "sum", values: ASSESSED, label: "Assessed" } }),
+    );
+    expect(result.legend.classes).toHaveLength(5);
+    expect(result.legend.classes[0]).toMatchObject({ min: 10, label: "10–28" });
+    expect(result.legend.classes.at(-1)).toMatchObject({ max: 100 });
+  });
+});
+
+describe("hexbin request validation", () => {
+  it.each([
+    { measure: { kind: "sum", values: new Float64Array(2), label: "Short" } },
+    {
+      classes: {
+        breaks: [2, 1],
+        colors: [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+      },
+    },
+    { classes: { breaks: [1], colors: [[0, 0, 0, 0]] } },
+    { lowConfidenceColor: [0, 0, 0, 300] },
+    {
+      measure: { kind: "share", matches: () => true, label: "Share" },
+      classes: {
+        breaks: [1.5],
+        colors: [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+      },
+    },
+  ] as Partial<DeckGlHexbinRequest>[])("rejects %j", (overrides) => {
+    expect(() => projectDeckGlHexbins(adapter(), measuredRequest(overrides))).toThrow();
   });
 });

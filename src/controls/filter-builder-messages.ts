@@ -1,4 +1,19 @@
 import type { HonuaFilterBuilderOperator } from "./filter-builder-rows.js";
+import type {
+  HonuaFilterBuilderDistanceUnit,
+  HonuaFilterBuilderGeometrySource,
+  HonuaFilterBuilderSpatialOperator,
+} from "./filter-builder-spatial.js";
+import type { HonuaFilterBuilderMatch } from "./filter-builder.js";
+
+/** The parts of a spatial clause its description puts into words. */
+export interface HonuaFilterBuilderSpatialWords {
+  readonly operator: HonuaFilterBuilderSpatialOperator;
+  /** The geometry in words, for example "the selected parcel". */
+  readonly geometry: string;
+  /** The distance with its unit, for example "500 ft"; present for `within-distance`. */
+  readonly distance?: string;
+}
 
 /** Every string the filter builder shows or announces; assign a partial set through `element.messages`. */
 export interface HonuaFilterBuilderMessages {
@@ -37,12 +52,33 @@ export interface HonuaFilterBuilderMessages {
   readonly countUnavailable: string;
   readonly notApplied: string;
   readonly operators: Readonly<Record<HonuaFilterBuilderOperator, string>>;
+  readonly matchLabel: string;
+  readonly matchOptions: Readonly<Record<HonuaFilterBuilderMatch, string>>;
+  readonly spatialLegend: string;
+  readonly spatialOperatorLabel: (rowNumber: number) => string;
+  readonly geometryLabel: string;
+  readonly distanceLabel: string;
+  readonly unitLabel: string;
+  readonly addSpatialRow: string;
+  readonly removeSpatialRowLabel: (rowNumber: number) => string;
+  readonly noGeometry: string;
+  readonly spatialUnsupported: string;
+  readonly registryUnsupported: string;
+  readonly spatialOperators: Readonly<Record<HonuaFilterBuilderSpatialOperator, string>>;
+  readonly geometrySources: Readonly<Record<HonuaFilterBuilderGeometrySource, string>>;
+  readonly distanceUnits: Readonly<Record<HonuaFilterBuilderDistanceUnit, string>>;
+  readonly describeSpatial: (words: HonuaFilterBuilderSpatialWords) => string;
+}
+
+function describeSpatial({ operator, geometry, distance }: HonuaFilterBuilderSpatialWords): string {
+  if (operator === "within-distance") return `Within ${distance ?? "a distance"} of ${geometry}`;
+  return `${operator === "within" ? "Within" : "Intersects"} ${geometry}`;
 }
 
 export const FILTER_BUILDER_MESSAGES: HonuaFilterBuilderMessages = Object.freeze({
   formLabel: "Filter rows",
   noSource: "Choose a source to build filters.",
-  attributeLegend: "Attribute filters (all must match)",
+  attributeLegend: "Attribute filters",
   fieldLabel: (rowNumber: number) => `Field ${rowNumber}`,
   operatorLabel: "Operator",
   valueLabel: "Value",
@@ -88,4 +124,29 @@ export const FILTER_BUILDER_MESSAGES: HonuaFilterBuilderMessages = Object.freeze
     "is-null": "Is empty",
     "is-not-null": "Is not empty",
   }),
+  matchLabel: "Combine filters",
+  matchOptions: Object.freeze({ all: "Match all filters", any: "Match any filter" }),
+  spatialLegend: "Spatial filters",
+  spatialOperatorLabel: (rowNumber: number) => `Spatial relation ${rowNumber}`,
+  geometryLabel: "Geometry",
+  distanceLabel: "Distance",
+  unitLabel: "Unit",
+  addSpatialRow: "Add spatial filter",
+  removeSpatialRowLabel: (rowNumber: number) => `Remove spatial filter ${rowNumber}`,
+  noGeometry: "Sketch an area, move the map or select a feature to filter by location.",
+  spatialUnsupported: "This server does not advertise CQL2 spatial filtering for this relation, so it was not sent.",
+  registryUnsupported:
+    "Shared filters combine with AND and hold one area, so this filter was not applied. Match all filters and keep one intersects or within area.",
+  spatialOperators: Object.freeze({
+    intersects: "Intersects",
+    within: "Within",
+    "within-distance": "Within distance of",
+  }),
+  geometrySources: Object.freeze({
+    sketch: "the sketched area",
+    view: "the current map view",
+    selection: "the selection",
+  }),
+  distanceUnits: Object.freeze({ feet: "ft", meters: "m", kilometers: "km", miles: "mi" }),
+  describeSpatial,
 });

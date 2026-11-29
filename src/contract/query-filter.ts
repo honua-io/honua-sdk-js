@@ -93,7 +93,8 @@ export type QueryFilterSpatialPredicate =
   | "crosses"
   | "touches"
   | "overlaps"
-  | "bbox-intersects";
+  | "bbox-intersects"
+  | "within-distance";
 
 /** Canonical geometry operand: the value the spatial-filter builders emit. */
 export interface QueryFilterGeometryOperand {
@@ -111,6 +112,8 @@ export interface QueryFilterSpatialNode {
    * it from the adapter when omitted.
    */
   readonly property?: string;
+  /** Geodesic distance in meters; required by, and only allowed on, `within-distance`. */
+  readonly distanceMeters?: number;
 }
 
 export type QueryFilterTemporalPredicate = "before" | "after" | "during" | "time-intersects";
@@ -260,12 +263,13 @@ export const queryFilter = /* @__PURE__ */ Object.freeze({
   spatial: (
     operator: QueryFilterSpatialPredicate,
     geometry: QueryFilterGeometryOperand,
-    options: { property?: string } = {},
+    options: { property?: string; distanceMeters?: number } = {},
   ): QueryFilterSpatialNode => ({
     kind: "spatial",
     operator,
     geometry: { geometry: geometry.geometry, geometryType: geometry.geometryType },
     ...(options.property !== undefined ? { property: options.property } : {}),
+    ...(options.distanceMeters !== undefined ? { distanceMeters: options.distanceMeters } : {}),
   }),
   before: (field: string, instant: string): QueryFilterTemporalNode => ({
     kind: "temporal",
@@ -410,6 +414,7 @@ const QUERY_FILTER_OPERATORS: ReadonlySet<string> = new Set<QueryFilterOperatorI
   "touches",
   "overlaps",
   "bbox-intersects",
+  "within-distance",
   "before",
   "after",
   "during",
@@ -424,6 +429,7 @@ const QUERY_FILTER_SPATIAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilter
   "touches",
   "overlaps",
   "bbox-intersects",
+  "within-distance",
 ]);
 
 const QUERY_FILTER_TEMPORAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilterTemporalPredicate>([
@@ -437,7 +443,7 @@ const QUERY_FILTER_TEMPORAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilte
  * Narrow the evaluated `CapabilityConstraints` of one capability into the
  * allow lists this compiler understands.
  *
- * Vocabularies that the canonical AST cannot name (distance predicates,
+ * Vocabularies that the canonical AST cannot name (distance predicates other than `within-distance`,
  * extension identifiers) are dropped rather than translated, which fails closed
  * by construction: a profile that advertises only constructs outside the AST
  * yields an empty allow list, and every node of that kind is refused. Omitted
@@ -515,6 +521,7 @@ export function assertQueryFilter(filter: QueryFilterExpression, ctx: QueryFilte
         if (!node.geometry || typeof node.geometry !== "object" || typeof node.geometry.geometry !== "object") {
           refuseQueryFilterConstruct("filter.spatial.geometry", ctx);
         }
+        if (!hasValidSpatialDistance(node)) refuseQueryFilterConstruct("filter.spatial.distance", ctx);
         if (ctx.supportedSpatialPredicates && !ctx.supportedSpatialPredicates.includes(node.operator)) {
           refuseUnsupportedOperator(`filter.spatial.${node.operator}`, ctx);
         }
@@ -542,6 +549,11 @@ export function assertQueryFilter(filter: QueryFilterExpression, ctx: QueryFilte
     }
   };
   visit(filter, 1);
+}
+
+function hasValidSpatialDistance(node: QueryFilterSpatialNode): boolean {
+  if (node.operator !== "within-distance") return node.distanceMeters === undefined;
+  return typeof node.distanceMeters === "number" && Number.isFinite(node.distanceMeters) && node.distanceMeters >= 0;
 }
 
 function assertFieldName(name: unknown, ctx: QueryFilterContext, qualified = false): asserts name is string {
@@ -797,6 +809,7 @@ export const GEOSERVICES_SPATIAL_REL: Record<QueryFilterSpatialPredicate, GeoSer
   // schema-verified planner compiler uses. `esriSpatialRelEnvelopeIntersects`
   // would instead compare the *feature's* envelope and return a superset.
   "bbox-intersects": "esriSpatialRelIntersects",
+  "within-distance": undefined,
 };
 
 /**
@@ -987,6 +1000,7 @@ const CQL2_SPATIAL: Record<QueryFilterSpatialPredicate, string> = {
   touches: "S_TOUCHES",
   overlaps: "S_OVERLAPS",
   "bbox-intersects": "S_INTERSECTS",
+  "within-distance": "S_DWITHIN",
 };
 
 /**
@@ -1025,7 +1039,8 @@ export function compileQueryFilterToCql2Text(
       case "spatial": {
         const wkt = geometryToWkt(node.geometry.geometry, node.geometry.geometryType);
         const property = node.property ?? ctx.geometryProperty ?? "geometry";
-        return `${CQL2_SPATIAL[node.operator]}(${property}, ${wkt})`;
+        const distance = node.distanceMeters === undefined ? "" : `, ${node.distanceMeters}`;
+        return `${CQL2_SPATIAL[node.operator]}(${property}, ${wkt}${distance})`;
       }
       case "temporal": {
         const field = node.operand.name;

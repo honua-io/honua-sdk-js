@@ -1,3 +1,4 @@
+import { type DeckGlRgba, assertRgba } from "./hexbin-measure.js";
 import type { DeckGlHexbinRequest } from "./hexbin.js";
 import { HonuaDeckGlAdapterError } from "./types.js";
 
@@ -78,22 +79,19 @@ function roundHex(q: number, r: number): [number, number] {
   return [roundedQ, roundedR];
 }
 
-export function binGeometry(bins: readonly Bin[], request: DeckGlHexbinRequest) {
+/** Closed hexagon rings for `bins`, each filled with the color at its index. */
+export function binGeometry(bins: readonly Bin[], radiusMeters: number, binColors: readonly DeckGlRgba[]) {
   const positions = new Float64Array(bins.length * VERTICES_PER_BIN * 2);
   const colors = new Uint8Array(bins.length * VERTICES_PER_BIN * 4);
   const startIndices = new Uint32Array(bins.length + 1);
   for (let index = 0; index < bins.length; index++) {
     const bin = bins[index];
-    const color = request.color?.(bin.count) ?? [0, 120, 180, 210];
-    if (color.length !== 4 || !color.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255))
-      throw invalid("Hexbin colors must be RGBA bytes.");
+    const color = binColors[index];
+    assertRgba(color);
     startIndices[index] = index * VERTICES_PER_BIN;
     for (let vertex = 0; vertex < VERTICES_PER_BIN; vertex++) {
       const angle = ((vertex % 6) * 60 + 30) * DEGREES;
-      const point = unproject(
-        bin.x + request.radiusMeters * Math.cos(angle),
-        bin.y + request.radiusMeters * Math.sin(angle),
-      );
+      const point = unproject(bin.x + radiusMeters * Math.cos(angle), bin.y + radiusMeters * Math.sin(angle));
       positions.set(point, (index * VERTICES_PER_BIN + vertex) * 2);
       colors.set(color, (index * VERTICES_PER_BIN + vertex) * 4);
     }

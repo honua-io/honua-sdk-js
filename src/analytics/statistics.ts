@@ -31,6 +31,7 @@ import type {
 import { selectLinkedViewQueryProjection, subscribeExplorationSelector } from "../exploration/selectors.js";
 import type { ExplorationSlice, ExplorationState, ExplorationViewController } from "../exploration/types.js";
 import { analyticsClauseIds } from "./linked-state.js";
+import { SnapshotChannel } from "./snapshot-channel.js";
 import { HonuaAnalyticsError } from "./types.js";
 import type { AnalyticsArtifact, AnalyticsFilterClauseIds } from "./types.js";
 import {
@@ -214,7 +215,7 @@ export interface WatchAnalyticsStatisticOptions extends AnalyticsStatisticOption
   readonly view: ExplorationViewController;
 }
 
-function dependentSlices(mode: AnalyticsStatisticsMode): readonly ExplorationSlice[] {
+export function dependentSlices(mode: AnalyticsStatisticsMode): readonly ExplorationSlice[] {
   return mode === "in-view" ? ["filters", "spatialFilter", "extent"] : ["filters", "spatialFilter"];
 }
 
@@ -240,9 +241,8 @@ class StatisticWatch implements AnalyticsStatisticWatch {
   readonly #statistic: AnalyticsStatistic;
   readonly #view: ExplorationViewController;
   readonly #options: Omit<WatchAnalyticsStatisticOptions, "view">;
-  readonly #listeners = new Set<(snapshot: AnalyticsStatisticSnapshot) => void>();
   readonly #unsubscribe: () => void;
-  #snapshot: AnalyticsStatisticSnapshot = { status: "loading" };
+  readonly #channel = new SnapshotChannel<AnalyticsStatisticSnapshot>({ status: "loading" });
   #sequence: number;
   #inFlight: AbortController | undefined;
 
@@ -265,85 +265,55 @@ class StatisticWatch implements AnalyticsStatisticWatch {
   }
 
   public get status(): AnalyticsStatisticStatus {
-    return this.#snapshot.status;
+    return this.#channel.current.status;
   }
 
   public get artifact(): AnalyticsArtifact | undefined {
-    return this.#snapshot.artifact;
+    return this.#channel.current.artifact;
   }
 
   public get error(): unknown {
-    return this.#snapshot.error;
+    return this.#channel.current.error;
   }
 
   public subscribe(listener: (snapshot: AnalyticsStatisticSnapshot) => void): () => void {
-    listener(this.#snapshot);
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
+    return this.#channel.subscribe(listener);
   }
 
   public async refresh(): Promise<void> {
-    if (this.#snapshot.status === "disposed") return;
+    if (this.#channel.current.status === "disposed") return;
     this.#inFlight?.abort();
     const controller = new AbortController();
     this.#inFlight = controller;
     try {
-      this.#publish({ ...withoutError(this.#snapshot), status: "loading" });
+      this.#channel.publish({ ...withoutError(this.#channel.current), status: "loading" });
       const artifact = await requestAnalyticsStatistic(this.#widgets, this.#statistic, {
         ...this.#options,
         state: this.#view.state,
         sequence: this.#sequence++,
         signal: controller.signal,
       });
-      if (!controller.signal.aborted) this.#publish({ status: "ready", artifact });
+      if (!controller.signal.aborted) this.#channel.publish({ status: "ready", artifact });
     } catch (error) {
-      if (!controller.signal.aborted) this.#publish({ ...withoutError(this.#snapshot), status: "error", error });
+      if (!controller.signal.aborted)
+        this.#channel.publish({ ...withoutError(this.#channel.current), status: "error", error });
     } finally {
       if (this.#inFlight === controller) this.#inFlight = undefined;
     }
   }
 
   public dispose(): void {
-    if (this.#snapshot.status === "disposed") return;
+    if (this.#channel.current.status === "disposed") return;
     this.#unsubscribe();
     this.#inFlight?.abort();
     this.#inFlight = undefined;
-    this.#publish({ ...withoutError(this.#snapshot), status: "disposed" });
-    this.#listeners.clear();
-  }
-
-  /**
-   * Like DOM event listeners: a throwing listener is reported and never stops
-   * the others or the watch. A listener that publishes a newer snapshot (for
-   * example by disposing the watch) ends this delivery, so no listener sees an
-   * older state after a newer one.
-   */
-  #publish(next: AnalyticsStatisticSnapshot): void {
-    this.#snapshot = next;
-    for (const listener of [...this.#listeners]) {
-      if (this.#snapshot !== next) return;
-      try {
-        listener(next);
-      } catch (error) {
-        reportListenerError(error);
-      }
-    }
+    this.#channel.publish({ ...withoutError(this.#channel.current), status: "disposed" });
+    this.#channel.clear();
   }
 }
 
 function sameProjection(a: WidgetSourceProjection, b: WidgetSourceProjection): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function reportListenerError(error: unknown): void {
-  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
-  if (report) report(error);
-  else
-    queueMicrotask(() => {
-      throw error;
-    });
 }
 
 function withoutError(snapshot: AnalyticsStatisticSnapshot): AnalyticsStatisticSnapshot {

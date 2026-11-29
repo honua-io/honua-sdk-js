@@ -1229,13 +1229,49 @@ builder.addEventListener("honua-filter-change", (event) => {
 document.body.append(builder);
 ```
 
-All rows, the optional WGS84 extent, and the time range are combined with AND
+Rows, the optional WGS84 extent, and the time range are combined with AND
 through the canonical query compiler. The editor supports at most 32 rows,
 schema field names that are identifiers, typed numeric and boolean values,
 string patterns, null checks, and timestamps with an explicit timezone. Invalid
 input preserves the previously applied registry state and CQL2. Extents must be
 ordered west/south/east/north. An extent crossing the antimeridian requires a
 host-provided spatial editor that supports multiple extents.
+
+### Spatial clauses
+
+`spatialRows` hold `intersects`, `within` and `within-distance` clauses against
+a geometry the host offers in `references`: the current `sketch`, the current map
+`view`, or the current `selection`, each in the `envelope()` / `point()` /
+`polygon()` shape in WGS84 (the CQL2 output names no filter CRS, so other
+references are refused) with an optional `label` ("the selected parcel"). Each row
+describes itself in words, for example "Within 500 ft of the selected parcel".
+`match: "any"` joins attribute and spatial rows with OR; the extent and time range
+always narrow the result.
+
+```ts doc-test=skip reason="partial excerpt requires a sketch and a selected feature"
+builder.draft = {
+  sourceId: "parcels",
+  ownerId: "notification",
+  fields: [{ name: "zone", type: "string" }],
+  rows: [{ field: "zone", operator: "eq", value: "R1" }],
+  match: "any",
+  references: { selection: { ...point(-157.855, 21.305), label: "the selected parcel" } },
+  spatialRows: [{ operator: "within-distance", geometry: "selection", distance: 500, unit: "feet" }],
+  conformsTo: server.conformsTo,
+};
+// cql2: (zone = 'R1') OR (S_DWITHIN(geometry, POINT(-157.855 21.305), 152.4))
+```
+
+Text and JSON output use `S_INTERSECTS`, `S_WITHIN` and `S_DWITHIN` (distance in
+meters as the third argument; `S_DWITHIN` is outside CQL2 1.0).
+`readFilterBuilderSpatialCql2Json()` reads a written clause back into a row when
+its geometry is still on offer. Set `conformsTo` to the server's conformance list
+to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
+(point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
+`within-distance` need `spatial-functions`. A refused clause shows a message and
+sends no request. The shared registry ANDs its clauses and holds one area, so
+`applyFilterBuilder` refuses `match: "any"` across several rows, `within-distance`,
+and more than one area instead of narrowing them.
 
 Set `countRows` to an async `(query, signal) => number` callback to display a
 matching count. The callback and `honua-filter-change` detail contain this
