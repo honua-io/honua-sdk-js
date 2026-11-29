@@ -294,7 +294,7 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     supportTier: "survival-tier",
     canonical: true,
     requiredAdapters: ["web-component-controller"],
-    events: ["honua-locate-change", "honua-viewport-change"],
+    events: ["honua-locate-change", "honua-locate-position", "honua-viewport-change"],
     collidesWithIds: [],
   },
   {
@@ -330,7 +330,7 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     // is the required adapter: the element is a view over it and renders an
     // honest degraded panel until one is bound.
     requiredAdapters: ["temporal-playback-controller"],
-    events: ["honua-time-change", "honua-time-playback-change"],
+    events: ["honua-time-change", "honua-time-playback-change", "honua-time-histogram-change"],
     collidesWithIds: [],
   },
   {

@@ -5,6 +5,7 @@ import {
   resolveSnapCandidate,
   resolveSnappingConfig,
 } from "../contract/edit-snapping.js";
+import { listenForHonuaMapReady, resolveHonuaMapFromContext } from "../controls/element-utils.js";
 import type { HonuaClient } from "../core/client.js";
 import type { FilterClause } from "../filter-registry/index.js";
 import type { MapDocumentLocator } from "../runtime/index.js";
@@ -54,6 +55,8 @@ import {
   featureTableViewModel,
   legacyFeatureTableViewModel,
 } from "./feature-table-view.js";
+import { LOCATE_SHOW_POSITION_ATTRIBUTE, LOCATE_TRACK_ATTRIBUTE, LocateSession } from "./locate-control.js";
+import type { HonuaDistanceRankedFeature, HonuaLocatePosition, HonuaLocatePositionDetail } from "./locate-position.js";
 import {
   HonuaAttributionElement,
   HonuaCompassElement,
@@ -62,8 +65,10 @@ import {
   HonuaScaleBarElement,
   HonuaZoomElement,
 } from "./map-chrome.js";
+import type { HonuaOverlayMap } from "./map-overlay.js";
 import { HonuaMapLibreRenderer } from "./maplibre-renderer.js";
 import { HonuaMeasurementElement } from "./measurement.js";
+import type { HonuaTimeHistogramChangeDetail } from "./time-slider-histogram.js";
 import { HonuaTimeSliderElement } from "./time-slider.js";
 import type {
   CreateHonuaWebComponentControllerOptions,
@@ -2311,14 +2316,27 @@ export class HonuaBookmarksElement<T = Record<string, unknown>> extends HonuaEle
   }
 }
 
+/**
+ * `<honua-locate-control>` centers the shared map controller on a configured
+ * `latitude` / `longitude` pair or on the browser's geolocation. `track`
+ * watches the position, `show-position` draws a marker and accuracy ring on
+ * the bound map; the request and marker logic lives in {@link LocateSession}.
+ */
 export class HonuaLocateControlElement<T = Record<string, unknown>> extends HonuaElementBase<T> {
   static get observedAttributes(): string[] {
-    return ["for", "label", "latitude", "longitude", "zoom"];
+    return ["for", "label", "latitude", "longitude", "zoom", LOCATE_TRACK_ATTRIBUTE, LOCATE_SHOW_POSITION_ATTRIBUTE];
   }
 
-  #status: HonuaComponentStatus = "idle";
-  #message = "";
   #messages: HonuaLocateControlMessages = {};
+  #disposeMapReady: (() => void) | undefined;
+  readonly #session = new LocateSession({
+    getAttribute: (name) => this.getAttribute(name),
+    hasAttribute: (name) => this.hasAttribute(name),
+    messages: () => this.#messages,
+    dispatch: (type, detail) => this.dispatchTypedEvent(type, detail),
+    setViewport: (viewport) => this.controller?.setViewport(viewport),
+    changed: () => this.render(),
+  });
 
   /** Caller-supplied localized labels and state messages. */
   public get messages(): HonuaLocateControlMessages {
@@ -2330,102 +2348,102 @@ export class HonuaLocateControlElement<T = Record<string, unknown>> extends Honu
     this.render();
   }
 
-  public attributeChangedCallback(): void {
+  /** The map the position marker is drawn on; an assigned map stays bound across detach and reattach. */
+  public get map(): HonuaOverlayMap | undefined {
+    return this.#session.map;
+  }
+
+  public set map(map: HonuaOverlayMap | undefined) {
+    this.#session.assignMap(map);
+  }
+
+  /** The latest located position. */
+  public get position(): HonuaLocatePosition | undefined {
+    return this.#session.position;
+  }
+
+  /** Whether a position watch is running. */
+  public get tracking(): boolean {
+    return this.#session.tracking;
+  }
+
+  /** Ranks features nearest first from the latest position; input order when nothing is located yet. */
+  public sortByDistance<F extends { readonly geometry?: unknown }>(
+    features: readonly F[],
+  ): HonuaDistanceRankedFeature<F>[] {
+    return this.#session.ranked(features);
+  }
+
+  /** Requests one fix, or starts the position watch when `track` is set. Replaces any request in progress. */
+  public locate(): void {
+    this.#session.locate();
+  }
+
+  /** Stops a running position watch. The last position and its marker stay. */
+  public stopTracking(): void {
+    this.#session.stopTracking();
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this.#disposeMapReady ??= listenForHonuaMapReady(this, (map) => {
+      if (!this.getAttribute("for") && this.#session.map) return;
+      this.#session.adoptMap(map as HonuaOverlayMap);
+    });
+    if (this.#session.map) this.#session.syncOverlay();
+    else this.#session.adoptMap(resolveHonuaMapFromContext(this) as HonuaOverlayMap | undefined);
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#disposeMapReady?.();
+    this.#disposeMapReady = undefined;
+    this.#session.detach();
+  }
+
+  public attributeChangedCallback(name?: string): void {
     this.resolveControllerFromContext();
+    if (name === "for") this.#session.adoptMap(resolveHonuaMapFromContext(this) as HonuaOverlayMap | undefined);
+    if (name === LOCATE_TRACK_ATTRIBUTE && !this.hasAttribute(LOCATE_TRACK_ATTRIBUTE)) this.stopTracking();
+    if (name === LOCATE_SHOW_POSITION_ATTRIBUTE) this.#session.syncOverlay();
     this.render();
   }
 
   protected render(): void {
     const label = this.getAttribute("label") ?? "Locate";
-    const supported = this.hasConfiguredLocation() || Boolean(globalThis.navigator?.geolocation);
-    const status = supported ? this.#status : "unsupported";
-    const statusLabel = this.#messages.status?.[status] ?? status;
-    const message =
-      this.#message ||
-      (supported
-        ? (this.#messages.initial ?? "Centers the shared map controller.")
-        : (this.#messages.unavailable ?? "Geolocation is unavailable."));
+    const session = this.#session;
+    const supported = session.supported;
+    const status = supported ? session.status : "unsupported";
+    const reason = session.reason ? ` data-locate-reason="${session.reason}"` : "";
+    const tracks = this.hasAttribute(LOCATE_TRACK_ATTRIBUTE);
     this.setShadowHtml(`
       <style>${baseStyles()}${controlPanelStyles()}</style>
-      <section class="control-panel" part="panel" aria-label="${escapeHtml(label)}">
+      <section class="control-panel" part="panel" aria-label="${escapeHtml(label)}"${reason}>
         <div class="control-panel__bar">
           <h2>${escapeHtml(label)}</h2>
-          <span>${escapeHtml(statusLabel)}</span>
+          <span>${escapeHtml(this.#messages.status?.[status] ?? status)}</span>
         </div>
-        <button type="button" data-locate="action" ${supported ? "" : "disabled"}>${escapeHtml(
-          this.#messages.actionLabel ?? "Use location",
-        )}</button>
-        <p class="empty" role="status">${escapeHtml(message)}</p>
+        <button type="button" data-locate="action" ${tracks ? `aria-pressed="${session.tracking}"` : ""} ${
+          supported ? "" : "disabled"
+        }>${escapeHtml(this.#actionLabel())}</button>
+        <p class="empty" role="status">${escapeHtml(session.message || this.#idleMessage())}</p>
       </section>
     `);
     this.shadowRoot?.querySelector<HTMLButtonElement>("button[data-locate]")?.addEventListener("click", () => {
-      void this.locate();
+      if (this.tracking) this.stopTracking();
+      else this.locate();
     });
   }
 
-  private async locate(): Promise<void> {
-    const configured = this.configuredViewport();
-    if (configured) {
-      this.applyLocation(configured);
-      return;
-    }
-    const geolocation = globalThis.navigator?.geolocation;
-    if (!geolocation) {
-      this.#status = "unsupported";
-      this.#message = this.#messages.unavailable ?? "Geolocation is unavailable.";
-      this.dispatchTypedEvent<HonuaLocateChangeDetail>("honua-locate-change", {
-        status: "unsupported",
-        message: this.#message,
-      });
-      this.render();
-      return;
-    }
-    this.#status = "loading";
-    this.#message = this.#messages.requesting ?? "Requesting location.";
-    this.render();
-    geolocation.getCurrentPosition(
-      (position) => {
-        this.applyLocation({
-          center: [position.coords.longitude, position.coords.latitude],
-          zoom: this.zoom(),
-        });
-      },
-      (error) => {
-        this.#status = "error";
-        this.#message = this.#messages.error?.(error) ?? error.message;
-        this.dispatchTypedEvent<HonuaLocateChangeDetail>("honua-locate-change", {
-          status: "error",
-          error,
-          message: error.message,
-        });
-        this.render();
-      },
-    );
+  #actionLabel(): string {
+    if (this.tracking) return this.#messages.stopTrackingLabel ?? "Stop tracking";
+    if (this.hasAttribute(LOCATE_TRACK_ATTRIBUTE)) return this.#messages.trackLabel ?? "Track location";
+    return this.#messages.actionLabel ?? "Use location";
   }
 
-  private applyLocation(viewport: HonuaViewportState): void {
-    this.#status = "ready";
-    this.#message = this.#messages.applied ?? "Location applied.";
-    this.controller?.setViewport(viewport);
-    this.dispatchTypedEvent<HonuaLocateChangeDetail>("honua-locate-change", { status: "ready", viewport });
-    this.dispatchTypedEvent<HonuaViewportChangeDetail>("honua-viewport-change", viewport);
-    this.render();
-  }
-
-  private hasConfiguredLocation(): boolean {
-    return this.configuredViewport() !== undefined;
-  }
-
-  private configuredViewport(): HonuaViewportState | undefined {
-    const latitude = Number(this.getAttribute("latitude"));
-    const longitude = Number(this.getAttribute("longitude"));
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return undefined;
-    return { center: [longitude, latitude], zoom: this.zoom() };
-  }
-
-  private zoom(): number {
-    const zoom = Number(this.getAttribute("zoom"));
-    return Number.isFinite(zoom) ? zoom : 14;
+  #idleMessage(): string {
+    if (this.#session.supported) return this.#messages.initial ?? "Centers the shared map controller.";
+    return this.#messages.unavailable ?? "Geolocation is unavailable.";
   }
 }
 
@@ -3959,9 +3977,11 @@ declare global {
     "honua-basemap-change": CustomEvent<HonuaBasemapChangeDetail>;
     "honua-bookmark-change": CustomEvent<HonuaBookmarkChangeDetail>;
     "honua-locate-change": CustomEvent<HonuaLocateChangeDetail>;
+    "honua-locate-position": CustomEvent<HonuaLocatePositionDetail>;
     "honua-measure-change": CustomEvent<HonuaMeasureChangeDetail>;
     "honua-time-change": CustomEvent<HonuaTimeChangeDetail>;
     "honua-time-playback-change": CustomEvent<HonuaTimePlaybackChangeDetail>;
+    "honua-time-histogram-change": CustomEvent<HonuaTimeHistogramChangeDetail>;
     "honua-sketch-change": CustomEvent<HonuaSketchChangeDetail>;
     "honua-export": CustomEvent<HonuaExportDetail>;
     "honua-fullscreen-change": CustomEvent<HonuaFullscreenChangeDetail>;

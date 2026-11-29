@@ -5,6 +5,9 @@ import type { HonuaHitTestOptions, HonuaHitTestResult, HonuaPointerInput } from 
 import type { HonuaMapDocument, HonuaMapDocumentLegendEntry } from "../runtime/index.js";
 import type { HonuaLayerSpecification } from "../style/index.js";
 import type { HonuaExportKind } from "./export.js";
+import type { HonuaLocateFailureReason, HonuaLocatePosition } from "./locate-position.js";
+import type { HonuaOverlayMap } from "./map-overlay.js";
+import type { HonuaTimeSliderWindowPreset } from "./time-slider-presets.js";
 
 export type HonuaComponentStatus = "idle" | "loading" | "ready" | "error" | "unsupported";
 
@@ -23,6 +26,18 @@ export interface HonuaLocateControlMessages {
   readonly unavailable?: string;
   readonly applied?: string;
   readonly error?: (error: unknown) => string;
+  /** Button label while `track` is set and no watch is running. */
+  readonly trackLabel?: string;
+  /** Button label while a position watch is running. */
+  readonly stopTrackingLabel?: string;
+  /** Status while a position watch is running. */
+  readonly tracking?: string;
+  /** Status when the user or browser denied location permission. */
+  readonly denied?: string;
+  /** Status when the device could not determine a position. */
+  readonly positionUnavailable?: string;
+  /** Status when no position arrived in time. */
+  readonly timeout?: string;
 }
 
 /**
@@ -199,6 +214,8 @@ export interface HonuaTimeSliderPlayback {
   step?(direction?: 1 | -1): void;
   /** Change the playback rate multiplier. Absent means the element hides the speed control. */
   setSpeed?(multiplier: number): void;
+  /** Change the window length, keeping the current start. Absent means the element hides window presets. */
+  setWindow?(windowMs: number): void;
   on(type: "tick", listener: (event: { window: HonuaTimeSliderWindow }) => void): { remove(): void };
   on(type: "play" | "pause" | "end", listener: () => void): { remove(): void };
   on(type: "error", listener: (error: unknown) => void): { remove(): void };
@@ -233,6 +250,12 @@ export interface HonuaTimeSliderMessages {
   readonly unavailable?: (reason: string) => string;
   /** Keyboard hint rendered under the transport controls. */
   readonly hint?: string;
+  /** Accessible name of the window preset control. */
+  readonly windowPresetLabel?: string;
+  /** Names one window preset option; `"all"` is the whole-extent state. */
+  readonly windowPresetOption?: (preset: HonuaTimeSliderWindowPreset) => string;
+  /** Screen-reader summary of the histogram for the current window. */
+  readonly histogramSummary?: (windowCount: number, totalCount: number) => string;
 }
 
 /** Detail of the `honua-time-change` event: the window moved. */
@@ -244,7 +267,9 @@ export interface HonuaTimeChangeDetail {
   readonly speed: number;
   readonly status: HonuaComponentStatus;
   /** What moved the window. `"tick"` is the controller's own frame timer. */
-  readonly source: "tick" | "scrub" | "step" | "keyboard";
+  readonly source: "tick" | "scrub" | "step" | "keyboard" | "preset";
+  /** The configured preset matching the current window length, when one does. */
+  readonly preset?: HonuaTimeSliderWindowPreset;
 }
 
 /** Detail of the `honua-time-playback-change` event: transport or rate changed. */
@@ -256,6 +281,10 @@ export interface HonuaTimePlaybackChangeDetail {
   readonly ended?: boolean;
   /** Present when the host declared the source unusable for playback. */
   readonly reason?: string;
+  /** Present when the controller reported a failure applying a window. */
+  readonly error?: unknown;
+  /** Present when `autoplay` was declined because the user prefers reduced motion. */
+  readonly autoplaySuppressed?: true;
 }
 
 export interface HonuaMapStatusMessages {
@@ -674,6 +703,10 @@ export interface HonuaLocateChangeDetail {
   viewport?: HonuaViewportState;
   error?: unknown;
   message?: string;
+  /** The applied position, on `ready`. */
+  position?: HonuaLocatePosition;
+  /** Why geolocation failed, on `error`. */
+  reason?: HonuaLocateFailureReason;
 }
 
 export type HonuaMeasureMode = "off" | "distance" | "area";
@@ -742,18 +775,11 @@ export interface HonuaMeasureControlMessages {
  * interface, and tests can pass a plain stub (matching the duck-typing
  * posture of the `@honua/app-platform/controls` kit and `src/runtime/runtime.ts`).
  */
-export interface HonuaMeasurementMap {
+export interface HonuaMeasurementMap extends HonuaOverlayMap {
   /** Subscribes to map events (`click`, `dblclick`). */
   on(type: string, listener: (event?: unknown) => void): unknown;
   /** Unsubscribes a listener registered with `on`. */
   off?(type: string, listener: (event?: unknown) => void): unknown;
-  /** Optional style access used to render the in-progress sketch overlay. */
-  addSource?(id: string, source: unknown): void;
-  getSource?(id: string): unknown;
-  addLayer?(layer: unknown, beforeId?: string): void;
-  removeLayer?(id: string): void;
-  getLayer?(id: string): unknown;
-  removeSource?(id: string): void;
   /**
    * Optional double-click-zoom handle disabled while a drawing mode is active.
    * When `isEnabled` exists, zoom is re-enabled afterwards only if it was

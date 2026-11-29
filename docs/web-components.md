@@ -228,6 +228,31 @@ present, otherwise it requests browser geolocation. If neither path is
 available it renders an explicit unsupported state and emits
 `honua-locate-change` with `status: "unsupported"`.
 
+```html
+<honua-locate-control for="map" track show-position></honua-locate-control>
+```
+
+- `track` watches the position instead of taking one fix. The first fix
+  centers the map; later fixes move only the marker. The button becomes a
+  pressed "Stop tracking" toggle while the watch runs (`stopTracking()` ends it
+  from code).
+- `show-position` draws a position marker and, when the fix reports one, an
+  accuracy ring (a circle of the reported accuracy in metres) on the bound
+  MapLibre map: the `map` property, or the `honua-map-ready` map of the `for`
+  target.
+- Every fix fires `honua-locate-position` with
+  `{ position: { longitude, latitude, accuracy?, timestamp? }, tracking }`;
+  `honua-locate-change` carries the same `position` on `ready`.
+- `element.sortByDistance(features)` (or the standalone
+  `sortFeaturesByDistance(features, position)`) returns
+  `{ feature, distanceMeters }` entries nearest first. Points measure exactly,
+  lines and polygons to their nearest vertex, GeoJSON and GeoServices
+  geometries alike; features without geometry sort last.
+- Denied, unavailable and timed-out requests render a visible status, mark
+  the panel `data-locate-reason="denied" | "unavailable" | "timeout"`, and
+  report the same `reason` on `honua-locate-change`. Localize them with the
+  `denied`, `positionUnavailable` and `timeout` messages.
+
 `honua-measure-control` and `honua-sketch-control` expose accessible mode
 buttons and typed events (`honua-measure-change`, `honua-sketch-change`). Until
 a geometry editing or measurement adapter is attached to the shared controller,
@@ -361,11 +386,52 @@ document.querySelector("honua-time-slider")!.playback = playback;
 ```
 
 Attributes: `label`, `speeds` (comma-separated rate multipliers, default
-`0.5,1,2,4`), and `unavailable-reason`. Set `unavailable-reason` when the
+`0.5,1,2,4`), `window-presets`, `histogram-buckets`, `autoplay`, and
+`unavailable-reason`. Set `unavailable-reason` when the
 mounted source has no usable temporal metadata: the panel still renders, names
 the reason, and disables every transport control rather than offering a
 scrubber that cannot move anything. The speed control is hidden entirely when
 the bound controller exposes no `setSpeed`.
+
+Window presets: `window-presets` lists the window lengths a preset control
+offers, each a number with an optional unit (`ms`, `s`, `m`, `h`, `d`, `w`; a
+bare number is milliseconds), plus `all` for one window over the whole extent:
+
+```html
+<honua-time-slider label="Incident time" window-presets="1d,7d,all"></honua-time-slider>
+```
+
+Presets go through the controller's `setWindow`, so they render only when the
+bound controller has one (`createTemporalPlayback` does). Choosing `all`
+pauses playback and disables step, play and the scrubber until a fixed preset
+is chosen again. `windowPreset` reads the preset matching the current window,
+`selectWindowPreset(preset)` applies one, and `honua-time-change` reports
+`source: "preset"` plus the matching `preset`.
+
+Histogram: assign `histogram` (an array of `{ start, end, count }` bins in
+epoch milliseconds) or `histogramCounter` (a callback that receives
+`histogram-buckets` equal buckets over the extent, default 24, and an
+`AbortSignal`, and returns one count per bucket). Bars are drawn above the
+scrubber, the bars the window overlaps are highlighted, and the scrubber's
+accessible description reads "N of M features in the periods this window
+overlaps" (whole bins, so N can exceed the window's exact count;
+`messages.histogramSummary` overrides it). A newer request aborts an older
+one. When the callback fails or returns the wrong number of counts, no bars are
+drawn and `honua-time-histogram-change` carries the `error`.
+
+```ts doc-test=skip reason="partial excerpt requires application host context"
+const slider = document.querySelector("honua-time-slider")!;
+slider.histogramCounter = async (buckets, signal) =>
+  Promise.all(buckets.map((bucket) => countIncidents(bucket.start, bucket.end, signal)));
+```
+
+Playback events: `honua-time-playback-change` fires on play, pause, end
+(`ended: true`), rate changes, binding, a controller apply failure (`error`)
+and a declined autoplay (`autoplaySuppressed: true`). The `autoplay`
+attribute starts playback once a controller is bound, except when the user
+prefers reduced motion, where playback waits for an explicit Play. The element
+itself declares no transitions or animations.
+`createTemporalPlayback` remains `@experimental`.
 
 The scrubber follows the WAI-ARIA slider pattern — `role="slider"` with
 `aria-valuemin` / `aria-valuemax` / `aria-valuenow` in epoch milliseconds, a
@@ -840,6 +906,36 @@ Two lifecycle details worth knowing:
 Events: `honua-feature-edit-change` (redacted snapshot on every state change)
 and `honua-feature-edit-commit` (the submit outcome, including `transported`).
 
+## Swipe compare
+
+`honua-swipe-control` (from `@honua/app-platform/controls`) clips the top of
+two stacked MapLibre maps along a draggable divider. The host positions both
+maps; the control only clips and draws the divider.
+
+```html
+<div class="compare">
+  <div id="before-map"></div>
+  <div id="after-map"></div>
+  <honua-swipe-control sync-cameras bottom-label="2020" top-label="2025" label="Compare years"></honua-swipe-control>
+</div>
+```
+
+```ts doc-test=skip reason="partial excerpt requires two mounted maps"
+document.querySelector("honua-swipe-control")!.connect(afterMap, beforeMap);
+```
+
+- `sync-cameras` keeps center, zoom, bearing and pitch in step: moving either
+  map moves the other, and the copy never echoes back. The bottom map takes
+  the top map's camera when sync starts. Maps without camera methods are left
+  unsynchronised.
+- `bottom-label` / `top-label` draw side labels against the handle: the bottom
+  map's label on the side it shows through, the top map's on the other. They
+  also set the divider's `aria-valuetext`, e.g. "2020 30%, 2025 70%".
+- The control stacks above map overlays; override the stacking order with the
+  `--honua-swipe-z-index` custom property (default 10).
+- The divider is an ARIA slider: arrows step 1 (Shift steps 10), Page Up /
+  Page Down step 10, Home / End jump to the ends.
+
 ## Production qualification matrix
 
 Production support for the component kit is tracked as a matrix rather than a
@@ -853,7 +949,7 @@ clearing every gate.
 <!-- component-qualification:start -->
 <!-- GENERATED by scripts/component-qualification.mjs from src/controls/qualification.ts. Do not edit by hand; run npm run qualification:components. -->
 
-648 cells across 36 components x 18 gates: **416 passing**, 44 failing, 113 pending, 75 not applicable.
+648 cells across 36 components x 18 gates: **417 passing**, 44 failing, 113 pending, 74 not applicable.
 
 2 of 36 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
 
@@ -880,7 +976,7 @@ clearing every gate.
 | `honua-locate-control` (web-components) | survival | pass | pass | pass | pass | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-measure-control` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-measurement` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
-| `honua-time-slider` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-time-slider` (web-components) | survival | pass | pass | pass | pass | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-sketch-control` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-print-export` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | pass | pass |
 | `honua-map-status` (web-components) | survival | pass | pass | pass | n/a | pass | pass | pass | pass | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |

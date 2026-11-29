@@ -356,6 +356,7 @@ const LIFECYCLE_HARNESS_IDS = [
 ] as const;
 
 const LIFECYCLE_HARNESS = "test/web-components-lifecycle-gates.test.ts";
+const SWIPE_SUITE = "test/controls/swipe-control.test.ts";
 const SSR_IMPORT_SUITE = "test/web-components-ssr-import.test.ts";
 const BROWSER_SPEC = "test/playwright/web-components-basic.spec.mjs";
 
@@ -476,8 +477,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
-        note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change.",
+        evidence: [SWIPE_SUITE, "test/controls/swipe-control-camera-sync.test.ts"],
+        note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change; PageUp/PageDown are dispatched as real KeyboardEvents and asserted to move ten steps in the ArrowUp/ArrowDown directions in both orientations.",
       },
       {
         ids: [FEATURE_TABLE],
@@ -556,6 +557,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: ["controls.swipe-control", "controls.layer-list"],
         evidence: ["test/controls/accessibility.test.ts"],
         note: "The native controls expose explicit accessible structure: a labelled slider with bounded value state and a labelled group containing native checkbox controls paired with their visible labels.",
+      },
+      {
+        ids: ["controls.swipe-control"],
+        evidence: ["test/controls/swipe-control-camera-sync.test.ts"],
+        note: "With top-label/bottom-label set, the divider's aria-valuetext names each labelled map's visible share and tracks the position; the visual side labels are aria-hidden and the attribute is removed when no side is labelled.",
       },
       {
         ids: ["controls.basemap-switcher"],
@@ -661,10 +667,21 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: ["test/runtime/runtime.test.ts"],
         note: "The shared runtime forces animated bounding-box camera transitions to animate:false when the map container reports prefers-reduced-motion: reduce, covering all four web components that delegate camera commits through this path.",
       },
+      {
+        ids: [TIME_SLIDER],
+        evidence: [
+          TIME_SLIDER_SUITE,
+          "test/web-components-time-slider-presets-histogram.test.ts",
+          "test/playwright/web-components-map-controls.spec.mjs",
+        ],
+        note: "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation.",
+      },
     ],
     notApplicable: [
       {
-        ids: ALL_IDS.filter((id) => !CAMERA_MOVING_IDS.includes(id as (typeof CAMERA_MOVING_IDS)[number])),
+        ids: ALL_IDS.filter(
+          (id) => id !== TIME_SLIDER && !CAMERA_MOVING_IDS.includes(id as (typeof CAMERA_MOVING_IDS)[number]),
+        ),
         note: "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added.",
       },
     ],
@@ -874,11 +891,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control", "controls.legend", "controls.layer-list"],
-        evidence: [
-          "test/controls/swipe-control.test.ts",
-          "test/controls/legend.test.ts",
-          "test/controls/layer-list.test.ts",
-        ],
+        evidence: [SWIPE_SUITE, "test/controls/legend.test.ts", "test/controls/layer-list.test.ts"],
         note: "The native controls constrain their panel and row widths, allow flex children to shrink, and wrap unbroken labels without narrow-container overflow, asserted from each emitted stylesheet.",
       },
       {
@@ -964,7 +977,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "The swipe control has no default accessible label and reflects caller-supplied label text through its public property/attribute into aria-label, asserted with French and German labels.",
       },
       {
@@ -1102,7 +1115,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "The swipe control uses logical divider positioning, reverses inline pointer and keyboard movement in RTL, and asserts the RTL clip path and Home/End semantics in focused tests.",
       },
       {
@@ -1315,7 +1328,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "Disconnecting during an active drag removes the pointermove, pointerup, and pointercancel listeners it installed.",
       },
       {
@@ -1376,7 +1389,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "Repeated position rerenders leave one keyboard handler on the divider, evidenced by exactly one change event from one ArrowRight interaction.",
       },
       {

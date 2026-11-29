@@ -133,10 +133,10 @@
     "components": 36,
     "gates": 18,
     "cells": 648,
-    "passing": 416,
+    "passing": 417,
     "failing": 44,
     "pending": 113,
-    "notApplicable": 75,
+    "notApplicable": 74,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2
   },
@@ -811,18 +811,20 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
+            "test/controls/swipe-control-camera-sync.test.ts",
             "test/controls/swipe-control.test.ts"
           ],
-          "note": "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change."
+          "note": "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change; PageUp/PageDown are dispatched as real KeyboardEvents and asserted to move ten steps in the ArrowUp/ArrowDown directions in both orientations."
         },
         {
           "gate": "screen-reader-semantics",
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/controls/accessibility.test.ts"
+            "test/controls/accessibility.test.ts",
+            "test/controls/swipe-control-camera-sync.test.ts"
           ],
-          "note": "The native controls expose explicit accessible structure: a labelled slider with bounded value state and a labelled group containing native checkbox controls paired with their visible labels."
+          "note": "The native controls expose explicit accessible structure: a labelled slider with bounded value state and a labelled group containing native checkbox controls paired with their visible labels. With top-label/bottom-label set, the divider's aria-valuetext names each labelled map's visible share and tracks the position; the visual side labels are aria-hidden and the attribute is removed when no side is labelled."
         },
         {
           "gate": "focus-restoration",
@@ -3767,10 +3769,10 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
         "pending": 1,
-        "notApplicable": 2
+        "notApplicable": 1
       },
       "gates": [
         {
@@ -3804,8 +3806,13 @@
         {
           "gate": "reduced-motion",
           "requirement": "REQ-004",
-          "status": "not-applicable",
-          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-map-controls.spec.mjs",
+            "test/web-components-time-slider-element.test.ts",
+            "test/web-components-time-slider-presets-histogram.test.ts"
+          ],
+          "note": "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation."
         },
         {
           "gate": "high-contrast",

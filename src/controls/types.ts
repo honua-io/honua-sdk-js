@@ -175,11 +175,30 @@ export interface HonuaLayerListChangeDetail {
  * `<honua-swipe-control>`. The control only needs each map's canvas
  * container so it can apply a CSS `clip-path` to the top map; any MapLibre-GL
  * `Map` instance satisfies this interface, and tests can pass a plain stub
- * (same posture as {@link HonuaBasemapSwitcherMap}).
+ * (same posture as {@link HonuaBasemapSwitcherMap}). The camera members are
+ * used only with `sync-cameras`.
  */
 export interface HonuaSwipeMap {
   /** Returns the map's outermost container element (clip target). */
   getContainer(): HTMLElement;
+  /** Subscribes to `move`, fired on every camera change. */
+  on?(type: "move", listener: () => void): unknown;
+  /** Unsubscribes a listener registered with `on`. */
+  off?(type: "move", listener: () => void): unknown;
+  getCenter?(): { readonly lng: number; readonly lat: number };
+  getZoom?(): number;
+  getBearing?(): number;
+  getPitch?(): number;
+  /** Moves the camera without animation. */
+  jumpTo?(camera: HonuaSwipeCamera): unknown;
+}
+
+/** The camera `<honua-swipe-control>` copies between its maps under `sync-cameras`. */
+export interface HonuaSwipeCamera {
+  readonly center: [number, number];
+  readonly zoom: number;
+  readonly bearing: number;
+  readonly pitch: number;
 }
 
 /**

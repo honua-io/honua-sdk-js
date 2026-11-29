@@ -74,6 +74,7 @@ const TAG_ATTRIBUTES: Readonly<Record<string, Readonly<Record<string, string>>>>
     ]),
   },
   "honua-editor": { source: "incidents" },
+  "honua-locate-control": { latitude: "21.31", longitude: "-157.86" },
 };
 
 /**

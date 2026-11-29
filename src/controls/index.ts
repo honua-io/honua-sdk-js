@@ -107,6 +107,7 @@ export type {
   HonuaLegendSection,
   HonuaLegendSwatchColor,
   HonuaLegendSwatchShape,
+  HonuaSwipeCamera,
   HonuaSwipeChangeDetail,
   HonuaSwipeMap,
   HonuaSwipeOrientation,
