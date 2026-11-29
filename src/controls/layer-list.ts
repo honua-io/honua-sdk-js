@@ -56,6 +56,7 @@ import {
   renderShadowRoot,
   resolveHonuaMapFromContext,
 } from "./element-utils.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 import type { HonuaLayerListChangeDetail, HonuaLayerListMap, HonuaLayerListOverlay } from "./types.js";
 
 /**
@@ -413,6 +414,7 @@ function cssEscape(value: string): string {
 function structuralStyles(): string {
   return `
     :host {
+      ${HOST_TEXT_TOKEN}
       display: block;
       box-sizing: border-box;
       min-width: 0;

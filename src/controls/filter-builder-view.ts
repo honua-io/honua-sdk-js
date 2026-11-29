@@ -10,9 +10,10 @@ import {
 } from "./filter-builder-spatial-view.js";
 import { filterBuilderHasRoomForRow } from "./filter-builder.js";
 import type { HonuaFilterBuilderDraft, HonuaFilterBuilderField, HonuaFilterBuilderRow } from "./filter-builder.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 
 export const FILTER_BUILDER_CSS = `
-:host { display:block; max-inline-size:100%; min-inline-size:0; font:inherit; container-type:inline-size; }
+:host { display:block; ${HOST_TEXT_TOKEN} max-inline-size:100%; min-inline-size:0; font:inherit; container-type:inline-size; }
 form { display:grid; grid-template-columns:minmax(0,1fr); gap:1em; } fieldset { min-inline-size:0; border:1px solid #9ba6b1; padding:0.75em; }
 .row, .bounds { display:flex; flex-wrap:wrap; gap:0.5em; align-items:end; }
 label { display:grid; gap:0.25em; min-inline-size:0; max-inline-size:100%; } input, select, textarea, button { font:inherit; min-block-size:44px; box-sizing:border-box; max-inline-size:100%; }

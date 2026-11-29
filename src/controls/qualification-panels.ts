@@ -21,6 +21,8 @@ export interface GateDeclaration {
   readonly passing?: readonly QualificationGroup[];
   readonly failing?: readonly QualificationGroup[];
   readonly notApplicable?: readonly QualificationGroup[];
+  /** Pending cells with a note of their own, in place of `pendingNote`. */
+  readonly pending?: readonly QualificationGroup[];
   /** Note attached to every cell this gate leaves at `pending`. */
   readonly pendingNote?: string;
 }

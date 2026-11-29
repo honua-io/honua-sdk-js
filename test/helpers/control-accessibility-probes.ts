@@ -8,10 +8,13 @@
 type Rgba = readonly [number, number, number, number];
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])';
 const BOUNDED_PARTS =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea, [role="slider"], [data-time-thumb]';
 const NON_TEXT_MINIMUM = 3;
+/** Composite widgets whose items leave the Tab order on purpose and are reached with the arrow keys. */
+const COMPOSITE_WIDGETS =
+  '[role="radiogroup"], [role="listbox"], [role="grid"], [role="toolbar"], [role="menu"], [role="tablist"], [role="tree"]';
 
 export function scannedControl(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-scanned]");
@@ -29,12 +32,16 @@ function rendered(element: Element): boolean {
   return element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
 }
 
-/** Every focusable, rendered part of the scanned control, in document order per root. */
+function rovingItem(element: Element): boolean {
+  return element.getAttribute("tabindex") === "-1" && element.closest(COMPOSITE_WIDGETS) !== null;
+}
+
+/** Every Tab stop of the scanned control, in document order per root; roving composite items are excluded. */
 export function focusables(): HTMLElement[] {
   const control = scannedControl();
   if (!control) return [];
   return shadowTree(control).flatMap((root) =>
-    [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => rendered(element)),
+    [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => rendered(element) && !rovingItem(element)),
   );
 }
 
@@ -92,6 +99,8 @@ export function backgroundBehind(element: Element | null): Rgba {
 
 function focusIndicatorVisible(element: Element): boolean {
   const style = getComputedStyle(element);
+  // Chromium draws an `auto` outline in two tones, dark inside light, so one keeps 3:1 on any background;
+  // the computed `outline-color` reports only one of them.
   if (style.outlineStyle === "auto") return true;
   const behind = backgroundBehind(parentOf(element));
   const ring =
@@ -203,5 +212,7 @@ export function focusInControl(selector: string): void {
 
 export function attributeInControl(selector: string, name: string): string | null | undefined {
   const element = findInControl(selector);
-  return name === "textContent" ? element?.textContent : element?.getAttribute(name);
+  if (name === "textContent") return element?.textContent;
+  if (name === "value") return (element as HTMLInputElement | null)?.value;
+  return element?.getAttribute(name);
 }

@@ -205,11 +205,7 @@ function analyzeClass(sourceFile, node, tagName, entry, checker) {
       throw new Error(`${tagName}: renders part="${match[1]}" without an @csspart tag`);
     }
   }
-  const hostBlock = /:host\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
-  const cssProperties = [...hostBlock.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((match) => ({
-    name: match[1],
-    default: match[2].trim(),
-  }));
+  const cssProperties = themeTokensRead(sourceFile);
 
   return compact({
     kind: "class",
@@ -225,6 +221,26 @@ function analyzeClass(sourceFile, node, tagName, entry, checker) {
     cssProperties,
     source: { href: `${SOURCE_BASE_URL}${entry.source}` },
   });
+}
+
+const THEME_TOKENS_SOURCE = "src/controls/theme-tokens.ts";
+
+/** The `--honua-ui-*` tokens and their light defaults, as `src/controls/theme-tokens.ts` declares them. */
+function themeTokenDefaults() {
+  const text = fs.readFileSync(path.join(root, THEME_TOKENS_SOURCE), "utf8");
+  return new Map([...text.matchAll(/"(--honua-ui-[a-z-]+)": "([^"]+)"/g)].map((match) => [match[1], match[2]]));
+}
+
+/** The theme tokens an element's styles read: in its own module and the local style modules it imports. */
+function themeTokensRead(sourceFile) {
+  const directory = path.dirname(sourceFile.fileName);
+  const imported = [...sourceFile.getFullText().matchAll(/from "(\.\/[a-z-]*styles?)\.js"/g)].map((match) =>
+    fs.readFileSync(path.join(directory, `${match[1]}.ts`), "utf8"),
+  );
+  const text = [sourceFile.getFullText(), ...imported].join("\n");
+  const defaults = themeTokenDefaults();
+  const read = new Set([...text.matchAll(/var\((--honua-ui-[a-z-]+)\)/g)].map((match) => match[1]));
+  return [...defaults].filter(([name]) => read.has(name)).map(([name, value]) => ({ name, default: value }));
 }
 
 function observedAttributes(sourceFile, node) {

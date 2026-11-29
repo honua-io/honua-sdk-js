@@ -49,7 +49,9 @@
  * @module
  */
 
+import { themedCss } from "../controls/theme-tokens.js";
 import { area as geodesicArea, length as geodesicLength } from "../geometry/index.js";
+import { directionalControlStyles } from "./control-host-styles.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { type GeoJsonOverlay, removeGeoJsonOverlay, upsertGeoJsonOverlay } from "./map-overlay.js";
 import { claimMapPointer } from "./map-pointer-claim.js";
@@ -734,38 +736,7 @@ function modeLabel(mode: string): string {
 
 /** Structural styles themable via the shared `--honua-ui-*` custom properties. */
 function structuralStyles(): string {
-  return `
-    :host {
-      --honua-ui-bg: #ffffff;
-      --honua-ui-fg: #172033;
-      --honua-ui-muted: #667085;
-      --honua-ui-border: #d0d5dd;
-      --honua-ui-accent: #1d4ed8;
-      --honua-ui-accent-fg: #ffffff;
-      box-sizing: border-box;
-      color: var(--honua-ui-fg);
-      direction: inherit;
-      display: block;
-      font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    :host([dir="rtl"]) { direction: rtl; }
-    *, *::before, *::after { box-sizing: inherit; }
-    button {
-      border: 1px solid var(--honua-ui-border);
-      background: var(--honua-ui-bg);
-      border-radius: 6px;
-      color: inherit;
-      cursor: pointer;
-      font: inherit;
-      min-height: 32px;
-      padding: 0 10px;
-    }
-    button:disabled { cursor: not-allowed; opacity: 0.55; }
-    button[aria-pressed="true"] {
-      background: var(--honua-ui-accent);
-      border-color: var(--honua-ui-accent);
-      color: var(--honua-ui-accent-fg);
-    }
+  return `${directionalControlStyles()}${themedCss`
     h2 { font-size: 14px; margin: 0; }
     .panel {
       background: var(--honua-ui-bg);
@@ -801,7 +772,7 @@ function structuralStyles(): string {
       button:disabled { color: GrayText; }
       button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
     }
-  `;
+  `}`;
 }
 
 function escapeHtml(value: string): string {

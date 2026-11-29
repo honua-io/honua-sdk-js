@@ -16,3 +16,17 @@ export interface CommandContext {
 }
 
 export type CommandHandler = (parsed: ParsedArgs, ctx: CommandContext) => Promise<void>;
+
+/**
+ * A handler finished and printed its result, but the result is not success.
+ * The CLI exits with {@link exitCode} instead of the generic failure code.
+ */
+export class CommandExitError extends Error {
+  public readonly exitCode: number;
+
+  public constructor(exitCode: number, message: string) {
+    super(message);
+    this.name = "CommandExitError";
+    this.exitCode = exitCode;
+  }
+}

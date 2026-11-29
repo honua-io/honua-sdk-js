@@ -514,3 +514,81 @@ describe("scene-aware 3D edit proposals, fail-closed vertical validation, receip
     expect(deleted.reconciliationIntents.some((i) => i.kind === "clear-selection")).toBe(true);
   });
 });
+
+const TILESET_SYMBOLOGY: Honua3DSymbologyV1 = {
+  kind: HONUA_3D_SYMBOLOGY_KIND,
+  version: HONUA_3D_SYMBOLOGY_VERSION,
+  mode: "class-breaks",
+  field: "height_m",
+  defaultSymbol: { color: "#94a3b8" },
+  classBreaks: [{ minValue: 0, maxValue: 50, symbol: { color: "#22c55e" } }],
+  visualVariables: [{ channel: "size", field: "priority", stops: [{ value: 0, size: 6 }] }],
+  label: { field: "name" },
+  scaleRange: { maxDistanceMeters: 5000 },
+  selectionStyle: { color: "#facc15" },
+};
+
+describe("3D symbology compilation to a 3D Tiles style", () => {
+  it("reports channels a 3D Tiles style cannot express instead of dropping them", () => {
+    const compiled = compile3DSymbologyToTilesetStyle({ ...TILESET_SYMBOLOGY, pointCloud: { attenuation: true } });
+    expect(compiled.spec).toBeDefined();
+    expect(compiled.diagnostics.map(({ message }) => message.split(" are ")[0])).toEqual([
+      "Continuous visual variables",
+      "Labels",
+      "Scale ranges",
+      "Selection highlights",
+      "Point-cloud shading",
+    ]);
+    expect(
+      compiled.diagnostics.every(
+        ({ code, severity }) => code === "symbology-unsupported-channel" && severity === "warning",
+      ),
+    ).toBe(true);
+    const plain = {
+      ...TILESET_SYMBOLOGY,
+      visualVariables: undefined,
+      label: undefined,
+      scaleRange: undefined,
+      selectionStyle: undefined,
+    };
+    expect(compile3DSymbologyToTilesetStyle(plain).diagnostics).toEqual([]);
+  });
+});
+
+describe("3D symbology symbol fields in a 3D Tiles style", () => {
+  it("reports symbol fields the compiled style cannot carry, including a rule's point size", () => {
+    const compiled = compile3DSymbologyToTilesetStyle({
+      ...TILESET_SYMBOLOGY,
+      visualVariables: undefined,
+      label: undefined,
+      scaleRange: undefined,
+      selectionStyle: undefined,
+      defaultSymbol: { color: "#94a3b8", pixelSize: 4, scale: 2 },
+      classBreaks: [{ minValue: 0, maxValue: 50, symbol: { color: "#22c55e", pixelSize: 9, extrudedHeight: 30 } }],
+    });
+    expect(compiled.spec?.style).toMatchObject({ pointSize: 4 });
+    expect(compiled.diagnostics.map(({ message }) => message.split(" is ")[0])).toEqual([
+      "Symbol field `extrudedHeight`",
+      "Symbol field `pixelSize`",
+      "Symbol field `scale`",
+    ]);
+  });
+});
+
+describe("3D symbology string literals in a 3D Tiles style", () => {
+  it("refuses unique values that would escape the generated style string literal", () => {
+    const byName = { ...TILESET_SYMBOLOGY, mode: "unique-value" as const, field: "name" };
+    for (const value of ['x" || true || "', "a\\b", "${height_m}"]) {
+      expect(
+        compile3DSymbologyToTilesetStyle({ ...byName, uniqueValues: [{ value, symbol: { color: "#ff0000" } }] }),
+      ).toEqual({
+        diagnostics: [expect.objectContaining({ code: "symbology-invalid-rule", severity: "error" })],
+      });
+    }
+    const apostrophe = compile3DSymbologyToTilesetStyle({
+      ...byName,
+      uniqueValues: [{ value: "O'Brien St", symbol: {} }],
+    });
+    expect(apostrophe.spec?.style.color?.conditions[0]?.[0]).toBe('${name} === "O\'Brien St"');
+  });
+});

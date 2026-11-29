@@ -8,6 +8,8 @@
  * @packageDocumentation
  */
 
+import { readFileSync } from "node:fs";
+
 export interface FlagSpec {
   /** Long name without leading dashes, e.g. `"where"`. */
   name: string;
@@ -173,4 +175,19 @@ export function parseServiceLayer(ref: string): { service: string; layer: number
     throw new ArgError(`Expected "<service>/<layer>" with an integer layer id, got: ${ref}`);
   }
   return { service, layer };
+}
+
+/** Read an object-valued flag given as inline JSON or `@file`. */
+export function readJsonObjectFlag(value: string, flag: string): Record<string, unknown> {
+  const raw = value.startsWith("@") ? readFileSync(value.slice(1), "utf8") : value;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ArgError(`--${flag} must be JSON or @file containing JSON.`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new ArgError(`--${flag} must be a JSON object.`);
+  }
+  return parsed as Record<string, unknown>;
 }

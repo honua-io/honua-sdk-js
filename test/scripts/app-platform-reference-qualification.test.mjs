@@ -30,10 +30,10 @@ test("derives supported component rows from maturity metadata and reviewed evide
   const inspection = result.matrix.components.find((component) => component.id === "web-components.feature-inspection");
   const editor = result.matrix.components.find((component) => component.id === "web-components.feature-editor");
   assert.ok(inspection.qualifiedGates.includes("browser-functional"));
-  assert.ok(inspection.openGates.includes("reference.automated-axe"));
+  assert.ok(inspection.qualifiedGates.includes("automated-axe"));
   assert.ok(inspection.openGates.includes("reference.manual-screen-reader"));
   assert.ok(editor.openGates.includes("reference.browser-functional"));
-  assert.ok(editor.openGates.includes("reference.automated-axe"));
+  assert.ok(editor.qualifiedGates.includes("automated-axe"));
   assert.ok(editor.openGates.includes("reference.manual-screen-reader"));
   assert.ok(!editor.qualifiedGates.includes("browser-functional"));
   assert.equal(result.matrix.budgets.find((budget) => budget.id === "retained-heap").status, "open");

@@ -8,6 +8,7 @@
  * @module
  */
 
+import { themedCss } from "../controls/theme-tokens.js";
 import type { HonuaChartDatum, HonuaChartModel } from "./types.js";
 
 /** Series colours when a datum names none; each can be themed with `--honua-chart-series-<n>`. */
@@ -110,7 +111,7 @@ function round(value: number): number {
 
 /** Layout and selection styles for the drawn shapes and the swatches in their mark list. */
 export function chartShapeStyles(): string {
-  return `
+  return themedCss`
     .chart-plot { block-size: auto; display: block; inline-size: 100%; margin-block: 8px 0; max-block-size: 160px; overflow: visible; }
     .line-path { fill: none; stroke: var(--honua-ui-accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
     .point, .slice { cursor: pointer; fill: var(--bar-color); stroke: var(--honua-ui-bg); stroke-width: 1; vector-effect: non-scaling-stroke; }

@@ -16,50 +16,15 @@ import {
   sceneRetireCommand,
 } from "../src/control-plane/index.js";
 import { HonuaClient } from "../src/index.js";
+import { makeRecorder } from "./helpers/cli-http-recorder.js";
+import { compileSchemaFile } from "./helpers/schema-file-validator.js";
+
+const validateSceneDocument = compileSchemaFile("schemas/honua-scene-cli-output.v1.json");
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-interface RecordedHttp {
-  readonly method: string;
-  readonly path: string;
-  readonly headers: Record<string, string>;
-  readonly body: unknown;
-}
-
-function makeRecorder(
-  handler: (req: RecordedHttp) => { status?: number; body?: unknown; headers?: Record<string, string> },
-): { readonly requests: RecordedHttp[]; readonly fetchFn: typeof fetch } {
-  const requests: RecordedHttp[] = [];
-  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input));
-    const headers: Record<string, string> = {};
-    if (init?.headers) {
-      const entries =
-        init.headers instanceof Headers
-          ? [...init.headers.entries()]
-          : Array.isArray(init.headers)
-            ? init.headers
-            : Object.entries(init.headers);
-      for (const [k, v] of entries) headers[k.toLowerCase()] = v;
-    }
-    const req: RecordedHttp = {
-      method: init?.method ?? "GET",
-      path: `${url.pathname}${url.search}`,
-      headers,
-      body: typeof init?.body === "string" && init.body ? JSON.parse(init.body) : init?.body,
-    };
-    requests.push(req);
-    const reply = handler(req);
-    return new Response(reply.status === 204 ? null : JSON.stringify(reply.body ?? {}), {
-      status: reply.status ?? 200,
-      headers: { "content-type": "application/json", ...reply.headers },
-    });
-  }) as unknown as typeof fetch;
-  return { requests, fetchFn };
-}
 
 function captureStreams(): { readonly stdout: string[]; readonly stderr: string[] } {
   const stdout: string[] = [];
@@ -161,7 +126,9 @@ describe("scene catalog commands and CLI", () => {
         const out = captureStreams();
         const code = await run(["scene", ...args, "--json", "--base-url", "https://scenes.test"]);
         expect(code, out.stderr.join("")).toBe(0);
-        return JSON.parse(out.stdout.join(""));
+        const document = JSON.parse(out.stdout.join(""));
+        expect(validateSceneDocument(document), JSON.stringify(validateSceneDocument.errors)).toBe(true);
+        return document;
       };
       const archive = await cli([
         "import",
@@ -174,8 +141,8 @@ describe("scene catalog commands and CLI", () => {
         "--wait",
         "--yes",
       ]);
-      expect(archive.output.jobId).toBe("job-cli-1");
-      expect(archive.finalJob.status).toBe("succeeded");
+      expect(archive.receipt.output.jobId).toBe("job-cli-1");
+      expect(archive.job.status).toBe("succeeded");
       const archiveForm = requests[0]?.body as FormData;
       expect(archiveForm.get("async")).toBe("true");
       expect(archiveForm.get("sceneId")).toBe("downtown");
@@ -196,15 +163,15 @@ describe("scene catalog commands and CLI", () => {
         "--yes",
       ]);
       const modelForm = requests.find(({ path }) => path.endsWith("/ingest/model"))?.body as FormData;
-      expect(model.output.tilesetUrl).toBe(url);
+      expect(model.receipt.output.tilesetUrl).toBe(url);
       expect(modelForm.get("async")).toBeNull();
       expect(modelForm.get("longitude")).toBe("-157.82");
       expect(modelForm.get("latitude")).toBe("21.3");
       expect((modelForm.get("file") as File).name).toBe("downtown.glb");
       expect((await cli(["list"])).scenes[0].sceneId).toBe("downtown");
-      expect((await cli(["get", "downtown"])).sceneId).toBe("downtown");
-      expect((await cli(["resolve", "downtown"])).output.accessAffordance.method).toBe("POST");
-      expect((await cli(["retire", datasetId, "--yes"])).output.retired).toBe(true);
+      expect((await cli(["get", "downtown"])).scene.sceneId).toBe("downtown");
+      expect((await cli(["resolve", "downtown"])).receipt.output.accessAffordance.method).toBe("POST");
+      expect((await cli(["retire", datasetId, "--yes"])).receipt.output.retired).toBe(true);
 
       const runtime = createHonuaCommandRuntime({
         client: new HonuaClient({ baseUrl: "https://scenes.test", fetchFn }),
@@ -222,7 +189,7 @@ describe("scene catalog commands and CLI", () => {
     const runScene = (args: string[]) => run(["scene", ...args, "--json", "--base-url", "https://scenes.test"]);
     const out = captureStreams();
     expect(await runScene(["import", "missing.zip", "--format", "3d-tiles", "--dry-run"])).toBe(0);
-    expect(JSON.parse(out.stdout.join("")).status).toBe("dry-run");
+    expect(JSON.parse(out.stdout.join("")).receipt.status).toBe("dry-run");
     for (const args of [
       ["upload", "missing.zip"],
       ["cancel", "job-cli-1"],

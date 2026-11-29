@@ -36,6 +36,7 @@
 
 import {
   HONUA_COMMANDS,
+  HONUA_SCENE_COMMANDS,
   type HonuaAnyCommand,
   HonuaCommandError,
   type HonuaCommandIdentity,
@@ -153,6 +154,20 @@ export function controlPlaneCommandAnnotations(command: HonuaAnyCommand) {
 }
 
 /**
+ * The commands an MCP host publishes by default: the shared catalog plus the
+ * read-only scene commands (job status and endpoint resolution).
+ *
+ * Scene retirement stays off the agent surface: it removes a published scene,
+ * and nothing in the command routes that change through the one human
+ * approval agent-made changes require. The CLI keeps it behind an operator's
+ * explicit `--yes`.
+ */
+export const MCP_CONTROL_PLANE_COMMANDS: readonly HonuaAnyCommand[] = [
+  ...(Object.values(HONUA_COMMANDS) as readonly HonuaAnyCommand[]),
+  ...(Object.values(HONUA_SCENE_COMMANDS) as readonly HonuaAnyCommand[]).filter((command) => command.mode === "read"),
+];
+
+/**
  * Register one MCP tool per catalog command.
  *
  * Opt-in, exactly like the NL map-control tools: the platform-free standalone
@@ -162,7 +177,7 @@ export function controlPlaneCommandAnnotations(command: HonuaAnyCommand) {
 export function registerControlPlaneCommandTools(
   server: McpServer,
   host: ControlPlaneCommandMcpHost,
-  commands: readonly HonuaAnyCommand[] = Object.values(HONUA_COMMANDS) as readonly HonuaAnyCommand[],
+  commands: readonly HonuaAnyCommand[] = MCP_CONTROL_PLANE_COMMANDS,
 ): void {
   for (const command of commands) {
     server.registerTool(
