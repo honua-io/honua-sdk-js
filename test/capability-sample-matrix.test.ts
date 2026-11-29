@@ -240,26 +240,6 @@ describe("capability-to-sample matrix contract", () => {
     );
   });
 
-  it("projects the warehouse and agent claims as experimental with no qualifying sample", async () => {
-    const inputs = await canonicalInputs();
-    const matrix = generateCapabilitySampleMatrix(
-      inputs.catalog,
-      inputs.packageJson,
-      inputs.supportTruth,
-      inputs.qualificationEvidence,
-    );
-    for (const id of [
-      "warehouse-governed-source-honua-facade",
-      "nl-map-control-client-only",
-      "studio-agent-honua-facade",
-    ]) {
-      expect(matrix.supportClaims.find((claim) => claim.id === id)).toMatchObject({
-        supportStatus: "experimental",
-        coverage: { qualifyingSampleIds: [] },
-      });
-    }
-  });
-
   it("requires receipt-backed catalog promotion and keeps ambiguous protocol joins non-qualified", async () => {
     const inputs = await canonicalInputs();
     const catalog = structuredClone(inputs.catalog);
@@ -653,5 +633,27 @@ describe("capability-to-sample matrix contract", () => {
     expect(() =>
       generateCapabilitySampleMatrix(inputs.catalog, inputs.packageJson, badApiReference, inputs.qualificationEvidence),
     ).toThrow("API references missing package export ./not-exported");
+  });
+});
+
+describe("experimental support claims in the capability matrix", () => {
+  it("projects the warehouse and agent claims as experimental with no qualifying sample", async () => {
+    const inputs = await canonicalInputs();
+    const matrix = generateCapabilitySampleMatrix(
+      inputs.catalog,
+      inputs.packageJson,
+      inputs.supportTruth,
+      inputs.qualificationEvidence,
+    );
+    for (const id of [
+      "warehouse-governed-source-honua-facade",
+      "nl-map-control-client-only",
+      "studio-agent-honua-facade",
+    ]) {
+      expect(matrix.supportClaims.find((claim) => claim.id === id)).toMatchObject({
+        supportStatus: "experimental",
+        coverage: { qualifyingSampleIds: [] },
+      });
+    }
   });
 });
