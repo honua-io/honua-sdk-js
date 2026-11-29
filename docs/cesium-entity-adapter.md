@@ -190,11 +190,14 @@ primitives alone; `mountCesiumScene` is additive.
 
 `mountSourceToCesium`, `projectSourceToCesium`, and `mountCesiumScene` stay
 `@experimental` for the life of `@honua/app-platform` 0.1.x. The refresh diff and
-the single scene owner are in place; the one remaining reason the surface is not
-beta is that there is no symbology surface. Points are 8 px, lines are 2 px wide,
-and colours are Cesium's defaults, and adding styling means new required shapes
-on both `projectSourceToCesium` and `mountSourceToCesium` rather than purely
-additive ones. Bounded materialization is deliberately kept as-is: the entity
+the single scene owner are in place. The mount itself still draws 8 px points,
+2 px lines, and Cesium's default colours; styling is applied afterwards by the
+experimental `honua.3d-symbology` surface (`applyEntityStyleUpdate`), which
+restyles the mounted entities in place without replacing an `Entity` or the
+current selection, and is proven against real Cesium in
+`test/playwright/cesium-scene-symbology.spec.mjs`. Folding that styling into
+`projectSourceToCesium` and `mountSourceToCesium` adds required shapes rather
+than purely additive ones, so the promotion waits for the next version boundary. Bounded materialization is deliberately kept as-is: the entity
 ceiling is a fail-closed backstop, not a paging strategy.
 
 ## Deliberate non-goals for this slice

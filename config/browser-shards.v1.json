@@ -30,7 +30,10 @@
       "name": "Browser: heavyweight map, 3D, and Kepler",
       "owns": "The expensive rendering surfaces: Kepler analytics, Cesium scenes, terrain and imagery rasters, and the large-payload geospatial formats behind them. This is the slowest shard by design, so isolating it is what keeps a Kepler regression from replaying every cheap browser test.",
       "specs": [
+        "cesium-protected-scene.spec.mjs",
         "cesium-scene-adapter-fixtures.spec.mjs",
+        "cesium-scene-edit.spec.mjs",
+        "cesium-scene-symbology.spec.mjs",
         "cog-default-fetch.spec.mjs",
         "coverages-wcs-basic.spec.mjs",
         "imagery-cog-quickstart.spec.mjs",

@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 87508,
-      "sha256": "sha256:69495f3380e2d434c13d95182064b26a6d16237ed278a738e8fe9bd67e1cf7fd"
+      "bytes": 90218,
+      "sha256": "sha256:068b1ace7cc6332d4c68c4f46d028779cb2f7bcb3ff86a0dfef71c5d26814995"
     }
   ],
   "profiles": {
@@ -535,10 +535,10 @@
     }
   },
   "digests": {
-    "inputs": "sha256:da0160fbbfa8124963bca90fb7ffec7d1116bb2d631c92ad65a6c63e18edfbc9",
+    "inputs": "sha256:396b80464a9afd7035959b779346b3c3a2e5b8adfcdc347222fd1914e49d7934",
     "capabilityProfile": "sha256:d15915e7453d6f400c08ea196f5070f159c4333bb81d67bbea2be9c3b8b2d3df",
     "supportProfile": "sha256:0c3850a0cade28442b3f66a8afcd21f6a2b621ad666a53fabcc9ab0ab83595fb",
-    "rows": "sha256:f82b0591539557b7bbddcfb6c833044433770c1bcb3bc60e9b95b658abc43080"
+    "rows": "sha256:854eee364ff75033b023df567e1703ad4fbf426604add10367bff48423697967"
   },
   "summary": {
     "rows": 297,
@@ -5841,9 +5841,12 @@
         "pointer": "/supportClaims/27"
       },
       "evidence": [
+        "cesium-protected-scene-browser",
         "cesium-scene-adapter-browser",
         "cesium-scene-adapter-fixtures",
+        "cesium-scene-edit-browser",
         "cesium-scene-mount-fixtures",
+        "cesium-scene-symbology-browser",
         "scene-bundle-isolation",
         "scene-primitive-diagnostics-fixtures",
         "scene-state-sync-fixtures",
