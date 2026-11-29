@@ -9,6 +9,7 @@ import type { WidgetSource } from "../contract/widget-source.js";
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
+import { PoliteAnnouncer } from "./polite-announcer.js";
 
 const HTMLElementBase: typeof HTMLElement =
   (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
@@ -66,6 +67,7 @@ section { display: grid; gap: 0.25rem; padding-block: 0.5rem; padding-inline: 0.
 h3 { margin: 0; font-size: 0.875rem; font-weight: 600; }
 [part="value"] { margin: 0; font-size: 2rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
 [part="comparison"], [part="status"] { margin: 0; font-size: 0.875rem; }
+[part="announcement"] { block-size: 1px; clip-path: inset(50%); inline-size: 1px; margin: 0; overflow: hidden; position: absolute; white-space: nowrap; }
 `;
 
 /** The headline number of an aggregate artifact; `null` when it has no value. */
@@ -95,6 +97,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
   #messages: HonuaIndicatorMessages = {};
   #unsubscribers: Array<() => void> = [];
   #connected = false;
+  readonly #announcer = new PoliteAnnouncer();
 
   /** Watched aggregate statistic that supplies the headline value. */
   public get statistic(): HonuaIndicatorStatistic | undefined {
@@ -136,6 +139,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
 
   public disconnectedCallback(): void {
     this.#connected = false;
+    this.#announcer.cancel();
     this.#unsubscribeAll();
   }
 
@@ -159,19 +163,33 @@ export class HonuaIndicatorElement extends HTMLElementBase {
   }
 
   private render(): void {
-    if (!this.#connected) return;
-    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-    const root = this.shadowRoot;
+    const root = this.#skeleton();
     if (!root) return;
     const state = this.state;
     const artifact = this.#statistic?.artifact;
     const label = this.getAttribute("label") ?? this.#messages.label ?? measureLabel(artifact) ?? "Indicator";
+    const section = root.querySelector("section");
+    section?.setAttribute("aria-label", label);
+    section?.setAttribute("aria-busy", String(state === "loading"));
+    section?.setAttribute("data-state", state);
+    const heading = root.querySelector("h3");
+    if (heading) heading.textContent = label;
+    const body = root.querySelector("[part=body]");
+    if (body) body.innerHTML = this.#body(state, artifact);
+    if (state === "ready" || state === "empty") this.#announcer.announce(`${label}: ${figureText(body)}`);
+  }
+
+  /** The shadow root with its persistent section and live region, built once per root. */
+  #skeleton(): ShadowRoot | undefined {
+    if (!this.#connected) return undefined;
+    const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    if (root.querySelector("[part=announcement]")) return root;
     renderCspSafeShadowHtml(
       root,
-      `<style>${STYLES}</style><section part="indicator" aria-label="${escapeHtml(label)}" aria-busy="${String(
-        state === "loading",
-      )}" data-state="${state}"><h3 part="label">${escapeHtml(label)}</h3>${this.#body(state, artifact)}</section>`,
+      `<style>${STYLES}</style><section part="indicator"><h3 part="label"></h3><div part="body"></div></section><p part="announcement" role="status" aria-live="polite" aria-atomic="true"></p>`,
     );
+    this.#announcer.attach(root.querySelector("[part=announcement]"));
+    return root;
   }
 
   #body(state: HonuaIndicatorState, artifact: HonuaIndicatorArtifact | undefined): string {
@@ -188,7 +206,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
       case "empty":
         return status(messages.empty ?? "No value.");
       case "ready":
-        return `<p part="value" role="status" aria-live="polite">${escapeHtml(this.#formatValue(artifact))}</p>${this.#comparisonLine(
+        return `<p part="value">${escapeHtml(this.#formatValue(artifact))}</p>${this.#comparisonLine(
           indicatorValue(artifact),
         )}`;
     }
@@ -238,6 +256,11 @@ function measureLabel(artifact: HonuaIndicatorArtifact | undefined): string | un
   return artifact?.title ?? artifact?.measure.label;
 }
 
+/** The figure and comparison lines, as one announcement. */
+function figureText(body: Element | null): string {
+  return [...(body?.querySelectorAll("p") ?? [])].map((line) => line.textContent ?? "").join(", ");
+}
+
 function status(text: string): string {
-  return `<p part="status" role="status" aria-live="polite">${escapeHtml(text)}</p>`;
+  return `<p part="status">${escapeHtml(text)}</p>`;
 }

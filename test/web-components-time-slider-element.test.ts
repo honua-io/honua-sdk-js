@@ -510,3 +510,14 @@ describe("<honua-time-slider>", () => {
     }
   });
 });
+
+it("<honua-time-slider> keeps the window readout silent while playing and polite once paused", () => {
+  const playback = createFakePlayback();
+  const element = mount(playback);
+  const readout = () => shadow(element).querySelector("[data-time-window]");
+  playback.play();
+  playback.emit("tick");
+  expect(readout()?.getAttribute("aria-live")).toBe("off");
+  playback.pause();
+  expect(readout()?.getAttribute("aria-live")).toBe("polite");
+});

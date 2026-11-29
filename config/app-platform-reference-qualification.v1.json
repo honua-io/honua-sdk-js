@@ -6,8 +6,8 @@
   "expiresAt": "2027-02-10T19:16:30.625Z",
   "packageMode": "packed",
   "zeroEgress": true,
-  "evidenceDigest": "sha256:464b0a31ea8adb8ce346d65ea3b081045c29f10141c9113bd7c34888707209ee",
-  "maturityDigest": "sha256:366c31b200f49f5f08e243311ffef1addf24811cd4471495301c4e93674adb7a",
+  "evidenceDigest": "sha256:648073e6e15f562aa05fce11b116850c4beb9122b1eff801825ab61a95066a1b",
+  "maturityDigest": "sha256:0aa048af4c2d3541fa546f2b68a22cfce28e963b0b0ff6c39e7694521d352851",
   "workbench": "test/fixtures/packed-app-platform-reference-workbench.mjs",
   "journey": [
     "connect",
@@ -124,7 +124,7 @@
     {
       "id": "bundle-gzip",
       "status": "verified",
-      "limit": 401337,
+      "limit": 447655,
       "unit": "bytes",
       "evidence": [
         "bundle-budgets.json",
@@ -137,7 +137,7 @@
       "id": "web-components.feature-inspection",
       "tag": "honua-feature-inspection",
       "maturity": "production-tier",
-      "productionQualified": true,
+      "productionQualified": false,
       "qualifiedGates": [
         "unit-contract",
         "browser-functional",
@@ -147,6 +147,7 @@
         "memory-leak"
       ],
       "openGates": [
+        "accessibility-scan",
         "reference.automated-axe",
         "reference.manual-screen-reader"
       ],
@@ -184,7 +185,7 @@
       "id": "web-components.feature-editor",
       "tag": "honua-feature-editor",
       "maturity": "production-tier",
-      "productionQualified": true,
+      "productionQualified": false,
       "qualifiedGates": [
         "unit-contract",
         "packed-journey",
@@ -193,6 +194,7 @@
         "memory-leak"
       ],
       "openGates": [
+        "accessibility-scan",
         "reference.automated-axe",
         "reference.browser-functional",
         "reference.manual-screen-reader"
@@ -235,7 +237,7 @@
     "componentsWithUnitEvidence": 2,
     "componentsWithBrowserEvidence": 2,
     "componentsWithPackedJourneyEvidence": 2,
-    "openQualificationGates": 5,
+    "openQualificationGates": 7,
     "openBudgetGates": 1
   }
 }

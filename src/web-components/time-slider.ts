@@ -60,7 +60,8 @@
  * back (mirrored on the inline axis under `dir="rtl"`), PageUp/PageDown move
  * ten steps, Home/End jump to the first/last window. Transport is a
  * `role="group"` of buttons with `aria-pressed` on the play/pause toggle, and
- * the window readout is a `role="status"` live region.
+ * the window readout is a `role="status"` live region, silent while playback
+ * runs so ticks are not announced one by one, and polite once it stops.
  *
  * Rendering is CSP-safe (`renderCspSafeShadowHtml`) and the shadow tree is
  * built exactly once: state updates mutate the existing nodes in place, so
@@ -511,7 +512,9 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     root.querySelector("section")?.setAttribute("aria-label", label);
     setText(root.querySelector("[data-time-heading]"), label);
     setText(root.querySelector("[data-time-state]"), this.#statusText(this.status));
-    setText(root.querySelector("[data-time-window]"), this.#windowText());
+    const windowReadout = root.querySelector("[data-time-window]");
+    windowReadout?.setAttribute("aria-live", this.playing ? "off" : "polite");
+    setText(windowReadout, this.#windowText());
     this.#syncScrubber(root, label);
     this.#syncTransport(root, label);
     const presetControl = syncWindowPresetControl(root, messages, this.windowPreset);

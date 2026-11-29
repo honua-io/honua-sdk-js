@@ -17,8 +17,8 @@ const MAX_SEARCH_DELAY_MS = 5_000;
 export const CATALOG_PICKER_CSS = `:host{display:block;font:inherit;color:inherit;max-inline-size:100%;container-type:inline-size}
 *{box-sizing:border-box}form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}
 label{display:grid;gap:.25rem;flex:1;min-inline-size:min(12rem,100%)}
-input,button{font:inherit;color:inherit;min-block-size:2.75rem}input{inline-size:100%;min-inline-size:0}
-button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+input,button{font:inherit;min-block-size:2.75rem}input{inline-size:100%;min-inline-size:0;color:FieldText;background:Field}
+button{cursor:pointer;color:ButtonText;background:ButtonFace}button:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 ul{list-style:none;padding:0;display:grid;gap:.5rem}li button{inline-size:100%;text-align:start;padding:.5rem;overflow-wrap:anywhere}
 li button[aria-current="true"]{border:2px solid currentColor;font-weight:600}
 .marker{display:inline-block;margin-inline-start:.5rem;padding-inline:.25rem;border:1px solid currentColor;font-size:.875em}
