@@ -14,7 +14,7 @@ import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
  *
  * @experimental
  */
-export type RoutingCapability = "route" | "isochrone";
+export type RoutingCapability = "route" | "isochrone" | "matrix";
 
 /**
  * Identifies which provider produced a route and carries that provider's
@@ -92,6 +92,11 @@ export interface RoutingProvider {
   isochrone?(
     request: import("./isochrone.js").IsochroneRequest,
   ): Promise<import("./isochrone.js").ProviderIsochroneResult>;
+
+  /** Optional one-origin travel costs to many destinations in one request; inspect capabilities first. */
+  matrix?(
+    request: import("./matrix.js").TravelMatrixRequest,
+  ): Promise<import("./matrix.js").ProviderTravelMatrixResult>;
 }
 
 /**

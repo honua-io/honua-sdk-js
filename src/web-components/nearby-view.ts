@@ -2,7 +2,7 @@
 
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
-import type { HonuaNearbyLayerResult, HonuaNearbyResult } from "./nearby-search.js";
+import type { HonuaNearbyLayerResult, HonuaNearbyRanking, HonuaNearbyResult } from "./nearby-search.js";
 import { localeNumberFormat } from "./number-format.js";
 
 export type HonuaNearbyStatus = "idle" | "searching" | "ready" | "error";
@@ -13,6 +13,14 @@ export interface HonuaNearbyMessages {
   readonly idle?: string;
   readonly searching?: string;
   readonly distanceOnly?: string;
+  /** Ready text with routing, ranked by travel time. */
+  readonly rankedByTravelTime?: string;
+  /** Ready text with routing, ranked by straight-line distance. */
+  readonly rankedByDistance?: string;
+  /** Appended to a result the routing provider found no route to. */
+  readonly noRoute?: string;
+  /** Shown when travel-time areas were asked for but the routing provider does not offer them. */
+  readonly travelTimeAreasUnsupported?: string;
   readonly empty?: string;
   readonly error?: (error: unknown) => string;
   readonly layerError?: (layerTitle: string) => string;
@@ -33,6 +41,9 @@ export interface NearbyView extends NearbyWording {
   readonly error: unknown;
   /** True when a routing provider adds travel times. */
   readonly routed: boolean;
+  readonly ranking: HonuaNearbyRanking;
+  /** True when travel-time areas were asked for and the provider does not advertise them. */
+  readonly travelTimeAreasUnsupported: boolean;
 }
 
 const METERS_PER_KILOMETER = 1000;
@@ -58,7 +69,7 @@ export function renderNearbyPanel(
     root,
     `<style>${STYLES}</style><section part="nearby" aria-label="${escapeHtml(view.label)}" aria-busy="${String(
       view.status === "searching",
-    )}" data-status="${view.status}"><h3 part="label">${escapeHtml(view.label)}</h3>${statusLine}${layerLists(view)}</section>`,
+    )}" data-status="${view.status}"><h3 part="label">${escapeHtml(view.label)}</h3>${statusLine}${travelTimeAreasLine(view)}${layerLists(view)}</section>`,
   );
   root.querySelectorAll<HTMLButtonElement>("button[data-result]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -87,8 +98,17 @@ function readyText(view: NearbyView): string {
   if (view.results.every((layer) => layer.results.length === 0 && layer.error === undefined)) {
     return view.messages.empty ?? "Nothing was found nearby.";
   }
-  if (view.routed) return "";
-  return view.messages.distanceOnly ?? "Straight-line distances; no routing provider is configured.";
+  if (!view.routed) return view.messages.distanceOnly ?? "Straight-line distances; no routing provider is configured.";
+  return view.ranking === "travel-time"
+    ? (view.messages.rankedByTravelTime ?? "Ranked by travel time; distances are straight-line.")
+    : (view.messages.rankedByDistance ?? "Ranked by straight-line distance; times are travel time.");
+}
+
+function travelTimeAreasLine(view: NearbyView): string {
+  if (view.status !== "ready" || !view.travelTimeAreasUnsupported) return "";
+  const text =
+    view.messages.travelTimeAreasUnsupported ?? "Travel-time areas are not available from this routing provider.";
+  return `<p part="travel-time-areas" role="status">${escapeHtml(text)}</p>`;
 }
 
 function layerLists(view: NearbyView): string {
@@ -117,6 +137,7 @@ function layerList(layer: HonuaNearbyLayerResult, layerIndex: number, wording: N
 export function nearbyResultLabel(result: HonuaNearbyResult, wording: NearbyWording): string {
   const parts = [result.title, formatDistance(result.distanceMeters, wording)];
   if (result.route) parts.push(formatTravelTime(result.route.durationSeconds, wording));
+  if (result.unreachable) parts.push(wording.messages.noRoute ?? "no route");
   return parts.join(" · ");
 }
 

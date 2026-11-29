@@ -71,6 +71,7 @@ import type { HonuaOverlayMap } from "./map-overlay.js";
 import { HonuaMapLibreRenderer } from "./maplibre-renderer.js";
 import { HonuaMeasurementElement } from "./measurement.js";
 import { HonuaNearbyElement } from "./nearby.js";
+import { HonuaSunStudyElement } from "./sun-study.js";
 import type { HonuaTimeHistogramChangeDetail } from "./time-slider-histogram.js";
 import { HonuaTimeSliderElement } from "./time-slider.js";
 import type {
@@ -3126,6 +3127,7 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-indicator", HonuaIndicatorElement],
     ["honua-nearby", HonuaNearbyElement],
     ["honua-add-data", HonuaAddDataElement],
+    ["honua-sun-study", HonuaSunStudyElement],
   ],
 );
 
@@ -3963,6 +3965,7 @@ declare global {
     "honua-indicator": HonuaIndicatorElement;
     "honua-nearby": HonuaNearbyElement;
     "honua-add-data": HonuaAddDataElement;
+    "honua-sun-study": HonuaSunStudyElement;
   }
 
   interface HTMLElementEventMap {

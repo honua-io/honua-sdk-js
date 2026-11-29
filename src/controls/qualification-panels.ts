@@ -31,11 +31,20 @@ const NEARBY = "web-components.nearby";
 const NEARBY_SUITE = "test/web-components-nearby-element.test.ts";
 const ADD_DATA = "web-components.add-data";
 const ADD_DATA_SUITE = "test/web-components-add-data-element.test.ts";
+const SUN_STUDY = "web-components.sun-study";
+const SUN_STUDY_SUITE = "test/web-components-sun-study-element.test.ts";
 
-export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA];
+export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA, SUN_STUDY];
 
 const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGateId, GateDeclaration>>> = {
   "keyboard-behavior": {
+    passing: [
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "Date, time-of-day and shadow controls are native date, range and checkbox inputs and play is a native button, so each is reachable and operable from the keyboard; the suite drives each through its input or change event.",
+      },
+    ],
     notApplicable: [
       {
         ids: [INDICATOR],
@@ -60,9 +69,21 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
         evidence: [ADD_DATA_SUITE],
         note: "A labelled section, a file input and a URL input each with an associated label, a role=status aria-live=polite status line that becomes role=alert on failure, and remove actions as native buttons named by their visible text.",
       },
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "A labelled section, labelled date, range and checkbox inputs, a range aria-valuetext of the clock time, play as an aria-pressed button, and the sun reading in a role=status region that is polite when paused and silent while playing.",
+      },
     ],
   },
   "focus-restoration": {
+    passing: [
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "Readings are written into the rendered inputs in place, so the focused time slider keeps focus while the time changes and while play advances it.",
+      },
+    ],
     failing: [
       {
         ids: [NEARBY],
@@ -97,6 +118,11 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
         evidence: [ADD_DATA_SUITE],
         note: "Label, file and URL field labels, the add and remove actions, and idle, reading, added, removed and error text resolve through HonuaAddDataMessages; German rendering is asserted.",
       },
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "Label, field labels, play and pause, the time-zone line and the day, night and no-location readings resolve through HonuaSunStudyMessages, and angles format with the locale attribute; German rendering is asserted.",
+      },
     ],
   },
   "zero-console-error": {
@@ -115,6 +141,11 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
         ids: [ADD_DATA],
         evidence: [ADD_DATA_SUITE],
         note: "console.error and console.warn are spied across GeoJSON, PMTiles, URL, invalid, over-limit, missing-map, removal and disconnect cases; neither is called.",
+      },
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "console.error and console.warn are spied across day, night, play, quality, map-rejection, message and disconnect cases; neither is called.",
       },
     ],
   },
@@ -135,6 +166,11 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
         evidence: [ADD_DATA_SUITE],
         note: "Disconnecting removes every session layer and source it drew from the map it drew them on, removes its controller layer-list entries, and releases its controller subscription (asserted by counting the subscription's remove call); an add still reading when the panel is removed draws nothing.",
       },
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "Disconnecting stops play (no tick after detach) and removes the shadow and night layers and sources from the map; replacing the map clears them from the previous one.",
+      },
     ],
   },
   "duplicate-listener": {
@@ -153,6 +189,11 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
         ids: [ADD_DATA],
         evidence: [ADD_DATA_SUITE],
         note: "After repeated label re-renders, one drop adds exactly one layer and one map source.",
+      },
+      {
+        ids: [SUN_STUDY],
+        evidence: [SUN_STUDY_SUITE],
+        note: "After repeated label re-renders, one click on play starts exactly one timer and one input on the slider emits exactly one honua-sun-change.",
       },
     ],
   },

@@ -21,6 +21,7 @@ const ALL_SLICES: ReadonlyArray<ExplorationSlice> = [
   "grouping",
   "aggregation",
   "preset",
+  "tourStop",
 ];
 
 const NO_SLICES: ReadonlyArray<ExplorationSlice> = [];

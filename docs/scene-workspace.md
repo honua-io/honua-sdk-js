@@ -981,6 +981,116 @@ forward.
 - **Playback history.** The controller keeps only the current window by
   construction; the SDK caches no past windows and pre-fetches nothing.
 
+## Sun and shadow study
+
+`applyMapLibreSunStudy(map, { date, location, buildings, quality, beforeLayerId })`
+computes the sun for an instant and a scene location and applies it to a MapLibre
+scene. `computeSunPosition(date, location)` is the solar algorithm on its own: the
+NOAA solar position equations (after Meeus), self-contained, with the standard
+refraction correction, so the altitude is the apparent one. It is tested against
+rows of the NOAA solar calculation spreadsheet (40° N 105° W, 21 June 2010 at
+08:00, 13:00 and 19:00 UTC−6) and the worked example of the NREL Solar Position
+Algorithm report (17 October 2003, Golden, Colorado); all four agree to better
+than 0.01°, well inside the one-degree bar.
+
+```ts doc-test=compile
+import { applyMapLibreSunStudy, type MapLibreSunStudyTarget, type ShadowBuildingCollection } from "@honua/app-platform/scene-workspace";
+declare const map: MapLibreSunStudyTarget;
+declare const buildings: ShadowBuildingCollection;
+const result = applyMapLibreSunStudy(map, {
+  date: new Date("2026-06-21T15:00:00-10:00"),
+  location: { longitude: -157.8583, latitude: 21.3069 },
+  buildings,
+  beforeLayerId: "buildings",
+});
+console.log(result.phase, result.sun.azimuthDegrees, result.sun.altitudeDegrees, result.shadowCount);
+```
+
+How it renders, and what it does not do:
+
+- **Light.** The style light is set with `anchor: "map"` and
+  `position: [1.5, azimuth, 90 − altitude]`, so extrusion faces are shaded from
+  the sun's direction (warmer light below 10° altitude).
+- **Shadows are projected footprints, not cast shadows.** MapLibre's light only
+  shades extrusion faces; the renderer has no shadow maps. `buildingShadows()`
+  draws each building's ground shadow as a polygon: the footprint is moved away
+  from the sun by `height / tan(altitude)` (and by `min_height / tan(altitude)`
+  for its base), and the shadow is the convex hull of the two outlines, drawn as
+  a translucent fill below the extrusion layer. This is exact for convex
+  footprints on flat ground. A concave footprint's hull also covers its inside
+  corner, shadows ignore terrain relief, a shadow falling on another building is
+  drawn on the ground beneath it, and overlapping shadows draw darker. Below 2°
+  altitude shadows stop lengthening.
+- **Night.** When the sun's apparent altitude is at or below zero there are no
+  shadows; the light is dimmed to a blue night tone and a night tint is drawn
+  over the map.
+- **Quality.** `quality: "light-only"` (the `<honua-sun-study>` "Show shadows"
+  checkbox) removes the shadow layer and only moves the light.
+
+Measured frame rate, 5,000 extruded buildings on a 1280×720 canvas at pitch 60
+while the camera orbits (headless Chromium 145 in WSL2 on an Intel Core Ultra 7
+165H with no GPU passthrough, so WebGL ran on the Mesa llvmpipe and SwiftShader
+software rasterizers; no hardware GPU was available to measure):
+
+| Scene | llvmpipe | SwiftShader |
+|---|---|---|
+| Extrusions only, no study | 45–48 fps | 33 fps |
+| Light only, time advancing every 250 ms | 53–58 fps | 33 fps |
+| Shadows on, time fixed | 21–22 fps | 15 fps |
+| Shadows on, time advancing every 250 ms (play) | 18–20 fps | 10 fps |
+| Shadows on, time advancing every frame | 13–18 fps | 13 fps |
+
+Computing the 5,000 shadow polygons takes 18–26 ms per update. On these software
+rasterizers the cost is the translucent shadow fill, so a slow device should use
+the light-only quality; a hardware GPU has not been measured.
+
+## Guided flyover
+
+A flyover is a camera tour through named stops, defined as data in the bookmark
+format: each stop is `{ id, label, viewport: { center, zoom, pitch?, bearing? } }`
+plus an optional `caption` and `dwellMs`. `createFlyoverPlayer()` drives a MapLibre
+map through it.
+
+```ts doc-test=compile
+import { createExplorationContext } from "@honua/sdk-js/exploration";
+import {
+  type FlyoverCameraTarget,
+  createFlyoverLiveRegion,
+  createFlyoverPlayer,
+  flyoverFromBookmarks,
+} from "@honua/app-platform/scene-workspace";
+declare const map: FlyoverCameraTarget;
+const exploration = createExplorationContext({ datasetId: "harbor", sourceIds: [] });
+const flyover = flyoverFromBookmarks("harbor-tour", [
+  { id: "pier", label: "Pier", caption: "Fuel pier and cranes.", dwellMs: 8000, viewport: { center: [-157.87, 21.31], zoom: 16, pitch: 60 } },
+  { id: "reef", label: "Reef", viewport: { center: [-157.86, 21.29], zoom: 14 } },
+]);
+const region = createFlyoverLiveRegion(document.body);
+const player = createFlyoverPlayer({ flyover, camera: map, exploration, announce: region.announce });
+player.play();
+```
+
+- `play()`, `pause()`, `resume()` and `jumpTo(idOrIndex)` control the tour;
+  `state` is `{ status: "idle" | "playing" | "paused" | "ended", index, stop?, pausedBy? }`
+  and `subscribe()` reports each change. Pausing stops a flight in progress
+  (`map.stop()`), and a listener that pauses or moves the tour on arrival is
+  honoured before the next stop is scheduled. Each stop flies for `flightMs` (default
+  4000) and then dwells for its `dwellMs` (default `defaultDwellMs`, 6000).
+- Any user gesture on the map (`mousedown`, `touchstart`, `wheel`, or a
+  drag/zoom/rotate/pitch start that carries an input event) pauses the tour with
+  `pausedBy: "gesture"`, so the person can take over; the tour's own camera moves
+  do not pause it. `resume()` flies back to the current stop and carries on.
+- When `prefers-reduced-motion: reduce` matches (or `prefersReducedMotion()`
+  returns true) each flight is a cut (`jumpTo`) instead.
+- Each arrival dispatches `set-tour-stop` to the exploration context, so linked
+  views see `state.tourStop` (`{ tourId, stopId, index, count, label, caption? }`),
+  and passes "Stop 2 of 5: Pier. Fuel pier and cranes." to `announce`.
+  `createFlyoverLiveRegion(host)` is a visually hidden polite `role=status`
+  region for it. `dispose()` releases the map listeners and clears the stop.
+- `flyoverToBookmarks()` and `flyoverFromBookmarks(id, arrayOrJson)` save and
+  load the tour in the bookmark format, so the same JSON is a `<honua-bookmarks>`
+  `bookmarks` attribute; plain bookmarks load as stops without caption or dwell.
+
 ## Demo Fit
 
 The incident operations dashboard can use this workspace when the map expands
