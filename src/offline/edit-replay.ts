@@ -17,6 +17,12 @@ import {
   normalizeOfflineReplaySyncConflictBinding,
   projectOfflineReplaySyncConflict,
 } from "./replay-conflict.js";
+import type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
+import {
+  type OfflineEditReplayPreflight,
+  type OfflineEditReplayPreflightVerdict,
+  runOfflineEditReplayPreflight,
+} from "./replay-preflight.js";
 
 export const HONUA_OFFLINE_EDIT_REPLAY_VERSION = "1.0" as const;
 
@@ -32,6 +38,7 @@ const OPTION_KEYS = new Set([
   "signal",
   "replica",
   "conflictPolicy",
+  "preflight",
 ]);
 const COMMON_ACKNOWLEDGEMENT_KEYS = ["kind", "editId", "requestFingerprint", "idempotencyKey"] as const;
 const APPLIED_ACKNOWLEDGEMENT_KEYS = new Set([...COMMON_ACKNOWLEDGEMENT_KEYS, "serverOperationId", "serverGeneration"]);
@@ -48,6 +55,8 @@ export interface OfflineEditReplayRequest extends OfflineEditReplayIdentity {
   readonly version: typeof HONUA_OFFLINE_EDIT_REPLAY_VERSION;
   readonly sourceId: string;
   readonly edit: OfflineFeatureEdit;
+  /** The edit's pins, so a transport that can send a conditional write on `baseVersion` does. */
+  readonly pins?: OfflineEditPins;
 }
 
 export interface OfflineEditAppliedAcknowledgement extends OfflineEditReplayIdentity {
@@ -103,17 +112,24 @@ export interface ReplayOfflineEditPassOptions extends OfflineEditQueuePartition 
    */
   readonly replica?: OfflineReplaySyncConflictBinding;
   /**
-   * The replica's reconciliation policy, declared explicitly.
+   * The replica's reconciliation policy. Required: there is no default, so no
+   * pass falls into a conflict behaviour nobody chose.
    *
-   * Declaring it is how an application finds out that the SDK cannot carry the
-   * policy out: `client-wins` and `last-writer-wins` need a server to decide the
-   * outcome, so the pass refuses before it claims anything, naming the policy
+   * `client-wins` and `last-writer-wins` need a server to decide the outcome,
+   * so the pass refuses before it claims anything, naming the policy
    * (`HonuaOfflineConflictAdjudicationError`). `manual` retains conflicts for
-   * review — which is also what an omitted policy does — and `server-wins`
-   * closes each conflict against the local edit and abandons it. See
-   * `OFFLINE_REPLAY_CONFLICT_POLICIES` and `docs/offline-regions.md`.
+   * review and `server-wins` closes each conflict against the local edit and
+   * abandons it. See `OFFLINE_REPLAY_CONFLICT_POLICIES` and
+   * `docs/offline-regions.md`.
    */
-  readonly conflictPolicy?: ReplicaConflictPolicy;
+  readonly conflictPolicy: ReplicaConflictPolicy;
+  /**
+   * Fresh authorization and remote-state observation, run for every claimed
+   * edit before the transport. Required: a pass never delivers an edit on the
+   * strength of the authorization it was queued under. See
+   * {@link OfflineEditReplayPreflight}.
+   */
+  readonly preflight: OfflineEditReplayPreflight;
 }
 
 /** What a declared policy did to one conflicted edit. */
@@ -135,10 +151,14 @@ export interface OfflineEditReplayConflictPolicyReceiptV1 {
 }
 
 export type OfflineEditReplayUnacknowledgedReason =
+  | "authorization-changed"
   | "cancelled"
   | "identity-mismatch"
   | "invalid-acknowledgement"
+  | "invalid-preflight"
+  | "lease-expired"
   | "missing-lease"
+  | "preflight-failed"
   | "repeated-claim"
   | "transition-rejected"
   | "transport-threw";
@@ -147,6 +167,8 @@ export interface OfflineEditReplayItemReceipt {
   readonly editId: `sha256:${string}`;
   readonly outcome: "applied" | "retryable" | "conflicted" | "unacknowledged";
   readonly reasonCode?: OfflineEditReplayUnacknowledgedReason;
+  /** Present when the preflight, not the server, held the edit back as a conflict. */
+  readonly conflictClass?: OfflineEditConflictClass;
   /**
    * Present only for a `conflicted` outcome when the pass was given a replica
    * binding. It carries either the projected sync conflict or a typed refusal —
@@ -155,10 +177,7 @@ export interface OfflineEditReplayItemReceipt {
    * `localResolution` describe what the policy actually did.
    */
   readonly syncConflict?: OfflineReplaySyncConflictProjectionV1;
-  /**
-   * Present only for a `conflicted` outcome when the pass declared a conflict
-   * policy. A refused policy never reaches a receipt: the pass throws first.
-   */
+  /** Present for every `conflicted` outcome. A refused policy never reaches a receipt: the pass throws first. */
   readonly conflictPolicy?: OfflineEditReplayConflictPolicyReceiptV1;
 }
 
@@ -180,7 +199,8 @@ interface NormalizedReplayOptions extends OfflineEditQueuePartition {
   readonly leaseDurationMs: number;
   readonly signal?: AbortSignal;
   readonly replica?: OfflineReplaySyncConflictBinding;
-  readonly policy?: OfflineReplayConflictPolicyRuleV1;
+  readonly policy: OfflineReplayConflictPolicyRuleV1;
+  readonly preflight: OfflineEditReplayPreflight;
 }
 
 class AcknowledgementError extends Error {
@@ -203,129 +223,195 @@ export async function replayOfflineEditPass(
   const normalized = captureOptions(options);
   if (normalized.signal?.aborted) return createReceipt([], 0, "cancelled");
 
+  const pass: ReplayPass = { queue, transport, options: normalized, touchedEditIds: new Set() };
   const outcomes: OfflineEditReplayItemReceipt[] = [];
-  const invokedEditIds = new Set<string>();
   let invokedCount = 0;
   let stoppedReason: "cancelled" | undefined;
-
   while (outcomes.length < normalized.limit) {
     if (normalized.signal?.aborted) {
       stoppedReason = "cancelled";
       break;
     }
-    const [queued] = (
-      await queue.claimReady({
-        authorizationScopeDigest: normalized.authorizationScopeDigest,
-        sourceId: normalized.sourceId,
-        workerId: normalized.workerId,
-        limit: 1,
-        leaseDurationMs: normalized.leaseDurationMs,
-      })
-    ).slice(0, 1);
+    const queued = await claimNext(pass);
     if (!queued) break;
-    if (normalized.signal?.aborted) {
-      outcomes.push(unacknowledged(queued.id, "cancelled"));
-      stoppedReason = "cancelled";
+    const step = await replayClaimed(pass, queued);
+    outcomes.push(step.receipt);
+    if (step.invoked) invokedCount += 1;
+    if (step.stop) {
+      if (step.receipt.reasonCode === "cancelled") stoppedReason = "cancelled";
       break;
     }
-    if (invokedEditIds.has(queued.id)) {
-      outcomes.push(unacknowledged(queued.id, "repeated-claim"));
-      break;
-    }
-    const leaseToken = queued.lease?.token;
-    if (!leaseToken) {
-      outcomes.push(unacknowledged(queued.id, "missing-lease"));
-      break;
-    }
-
-    let rawAcknowledgement: unknown;
-    invokedCount += 1;
-    invokedEditIds.add(queued.id);
-    try {
-      rawAcknowledgement = await transport(replayRequest(queued), transportContext(normalized.signal));
-    } catch {
-      const cancelled = normalized.signal?.aborted === true;
-      outcomes.push(unacknowledged(queued.id, cancelled ? "cancelled" : "transport-threw"));
-      if (cancelled) stoppedReason = "cancelled";
-      break;
-    }
-
-    let acknowledgement: OfflineEditReplayAcknowledgement;
-    try {
-      acknowledgement = captureAcknowledgement(rawAcknowledgement, queued);
-    } catch (error) {
-      outcomes.push(
-        unacknowledged(queued.id, error instanceof AcknowledgementError ? error.code : "invalid-acknowledgement"),
-      );
-      break;
-    }
-
-    let conflicted: OfflineQueuedEdit | undefined;
-    try {
-      if (acknowledgement.kind === "applied") {
-        await queue.markApplied(queued.id, leaseToken, {
-          serverOperationId: acknowledgement.serverOperationId,
-          ...(acknowledgement.serverGeneration === undefined
-            ? {}
-            : { serverGeneration: acknowledgement.serverGeneration }),
-        });
-      } else if (acknowledgement.kind === "retryable") {
-        await queue.markRetry(queued.id, leaseToken, {
-          retryAt: acknowledgement.retryAt,
-          reasonCode: acknowledgement.reasonCode,
-        });
-      } else {
-        conflicted = await queue.markConflicted(queued.id, leaseToken, {
-          conflictId: acknowledgement.conflictId,
-          ...(acknowledgement.serverGeneration === undefined
-            ? {}
-            : { serverGeneration: acknowledgement.serverGeneration }),
-        });
-      }
-    } catch {
-      outcomes.push(unacknowledged(queued.id, "transition-rejected"));
-      break;
-    }
-    // Both run outside the transition guard on purpose: the durable conflict
-    // write has already succeeded, so neither a policy that cannot land nor a
-    // projection refusal may be reported as a rejected transition.
-    const policy = conflicted === undefined ? undefined : await applyConflictPolicy(queue, normalized, conflicted);
-    const resolved = policy?.record ?? conflicted;
-    const syncConflict =
-      resolved === undefined || normalized.replica === undefined
-        ? undefined
-        : projectOfflineReplaySyncConflict({ edit: resolved, replica: normalized.replica });
-    outcomes.push(
-      deepFreeze({
-        editId: queued.id,
-        outcome: acknowledgement.kind,
-        ...(syncConflict === undefined ? {} : { syncConflict }),
-        ...(policy === undefined ? {} : { conflictPolicy: policy.receipt }),
-      }),
-    );
   }
-
   return createReceipt(outcomes, invokedCount, stoppedReason);
+}
+
+interface ReplayPass {
+  readonly queue: OfflineEditQueue;
+  readonly transport: OfflineEditReplayTransport;
+  readonly options: NormalizedReplayOptions;
+  readonly touchedEditIds: Set<string>;
+}
+
+interface ReplayStep {
+  readonly receipt: OfflineEditReplayItemReceipt;
+  readonly stop: boolean;
+  /** Whether the transport was called for this edit. */
+  readonly invoked: boolean;
+}
+
+type Delivery =
+  | {
+      readonly kind: "unacknowledged";
+      readonly reason: OfflineEditReplayUnacknowledgedReason;
+      readonly invoked: boolean;
+    }
+  | {
+      readonly kind: "acknowledged";
+      readonly acknowledgement: OfflineEditReplayAcknowledgement;
+      readonly conflictClass?: OfflineEditConflictClass;
+      readonly invoked: boolean;
+    };
+
+async function claimNext(pass: ReplayPass): Promise<OfflineQueuedEdit | undefined> {
+  const { options } = pass;
+  const [queued] = (
+    await pass.queue.claimReady({
+      authorizationScopeDigest: options.authorizationScopeDigest,
+      sourceId: options.sourceId,
+      workerId: options.workerId,
+      limit: 1,
+      leaseDurationMs: options.leaseDurationMs,
+    })
+  ).slice(0, 1);
+  return queued;
+}
+
+async function replayClaimed(pass: ReplayPass, queued: OfflineQueuedEdit): Promise<ReplayStep> {
+  if (pass.options.signal?.aborted) return stopStep(queued.id, "cancelled");
+  if (pass.touchedEditIds.has(queued.id)) return stopStep(queued.id, "repeated-claim");
+  const leaseToken = queued.lease?.token;
+  if (!leaseToken) return stopStep(queued.id, "missing-lease");
+  pass.touchedEditIds.add(queued.id);
+  const delivery = await deliver(pass, queued);
+  const { invoked } = delivery;
+  if (delivery.kind === "unacknowledged") return { ...stopStep(queued.id, delivery.reason), invoked };
+  let conflicted: OfflineQueuedEdit | undefined;
+  try {
+    conflicted = await recordAcknowledgement(pass.queue, { queued, leaseToken, delivery });
+  } catch {
+    return { ...stopStep(queued.id, "transition-rejected"), invoked };
+  }
+  // Both run outside the transition guard on purpose: the durable conflict
+  // write has already succeeded, so neither a policy that cannot land nor a
+  // projection refusal may be reported as a rejected transition.
+  const policy = conflicted === undefined ? undefined : await applyConflictPolicy(pass, conflicted);
+  const resolved = policy?.record ?? conflicted;
+  const replica = pass.options.replica;
+  const syncConflict =
+    resolved === undefined || replica === undefined
+      ? undefined
+      : projectOfflineReplaySyncConflict({ edit: resolved, replica });
+  const receipt = deepFreeze({
+    editId: queued.id,
+    outcome: delivery.acknowledgement.kind,
+    ...(delivery.conflictClass === undefined ? {} : { conflictClass: delivery.conflictClass }),
+    ...(syncConflict === undefined ? {} : { syncConflict }),
+    ...(policy === undefined ? {} : { conflictPolicy: policy.receipt }),
+  });
+  return { receipt, stop: false, invoked };
+}
+
+/** Fresh checks first; the transport is reached only when they all hold. */
+async function deliver(pass: ReplayPass, queued: OfflineQueuedEdit): Promise<Delivery> {
+  const { signal } = pass.options;
+  const leaseDeadline = performance.now() + pass.options.leaseDurationMs;
+  const verdict = await runOfflineEditReplayPreflight(pass.options.preflight, queued, signal);
+  if (verdict.kind === "stop") return { kind: "unacknowledged", reason: verdict.reason, invoked: false };
+  // A preflight that outlived the lease may race a worker that reclaimed the edit.
+  if (performance.now() >= leaseDeadline) return { kind: "unacknowledged", reason: "lease-expired", invoked: false };
+  if (verdict.kind === "conflict") return preflightConflict(queued, verdict);
+  let rawAcknowledgement: unknown;
+  try {
+    rawAcknowledgement = await pass.transport(replayRequest(queued), transportContext(signal));
+  } catch {
+    const reason = signal?.aborted === true ? "cancelled" : "transport-threw";
+    return { kind: "unacknowledged", reason, invoked: true };
+  }
+  try {
+    const acknowledgement = captureAcknowledgement(rawAcknowledgement, queued);
+    return { kind: "acknowledged", acknowledgement, invoked: true };
+  } catch (error) {
+    const reason = error instanceof AcknowledgementError ? error.code : "invalid-acknowledgement";
+    return { kind: "unacknowledged", reason, invoked: true };
+  }
+}
+
+function preflightConflict(
+  queued: OfflineQueuedEdit,
+  verdict: Extract<OfflineEditReplayPreflightVerdict, { kind: "conflict" }>,
+): Delivery {
+  const acknowledgement: OfflineEditConflictedAcknowledgement = {
+    kind: "conflicted",
+    editId: queued.id,
+    requestFingerprint: queued.requestFingerprint,
+    idempotencyKey: queued.idempotencyKey,
+    conflictId: `preflight:${verdict.conflictClass}:${queued.id}:${queued.attemptCount}`,
+    ...(verdict.observedVersion === undefined ? {} : { serverGeneration: verdict.observedVersion }),
+  };
+  return { kind: "acknowledged", acknowledgement, conflictClass: verdict.conflictClass, invoked: false };
+}
+
+async function recordAcknowledgement(
+  queue: OfflineEditQueue,
+  input: {
+    readonly queued: OfflineQueuedEdit;
+    readonly leaseToken: string;
+    readonly delivery: Extract<Delivery, { kind: "acknowledged" }>;
+  },
+): Promise<OfflineQueuedEdit | undefined> {
+  const { queued, leaseToken, delivery } = input;
+  const acknowledgement = delivery.acknowledgement;
+  const serverGeneration =
+    acknowledgement.kind === "retryable" || acknowledgement.serverGeneration === undefined
+      ? {}
+      : { serverGeneration: acknowledgement.serverGeneration };
+  if (acknowledgement.kind === "applied") {
+    await queue.markApplied(queued.id, leaseToken, {
+      serverOperationId: acknowledgement.serverOperationId,
+      ...serverGeneration,
+    });
+    return undefined;
+  }
+  if (acknowledgement.kind === "retryable") {
+    const { retryAt, reasonCode } = acknowledgement;
+    await queue.markRetry(queued.id, leaseToken, { retryAt, reasonCode });
+    return undefined;
+  }
+  return queue.markConflicted(queued.id, leaseToken, {
+    conflictId: acknowledgement.conflictId,
+    ...serverGeneration,
+    ...(delivery.conflictClass === undefined ? {} : { conflictClass: delivery.conflictClass }),
+  });
+}
+
+function stopStep(editId: `sha256:${string}`, reason: OfflineEditReplayUnacknowledgedReason): ReplayStep {
+  return { receipt: unacknowledged(editId, reason), stop: true, invoked: false };
 }
 
 /**
  * Carry out the declared policy on one freshly conflicted edit.
  *
- * `manual` — and an omitted policy, which behaves the same way — decides
- * nothing, so there is nothing to do beyond saying so. `server-wins` closes the
+ * `manual` decides nothing, so there is nothing to do beyond saying so. `server-wins` closes the
  * conflict against the local edit through the queue's own reviewed-resolution
  * transition, so a policy-driven closure and a reviewer-driven one leave
  * identical durable state and identical audit history.
  */
 async function applyConflictPolicy(
-  queue: OfflineEditQueue,
-  options: NormalizedReplayOptions,
+  pass: ReplayPass,
   conflicted: OfflineQueuedEdit,
-): Promise<
-  { readonly receipt: OfflineEditReplayConflictPolicyReceiptV1; readonly record?: OfflineQueuedEdit } | undefined
-> {
+): Promise<{ readonly receipt: OfflineEditReplayConflictPolicyReceiptV1; readonly record?: OfflineQueuedEdit }> {
+  const { queue, options } = pass;
   const policy = options.policy;
-  if (policy === undefined) return undefined;
   if (policy.action !== "discard-local-edit" || policy.choice === undefined || !conflicted.conflict) {
     return { receipt: Object.freeze({ policy: policy.policy, outcome: "retained-for-review" }) };
   }
@@ -367,10 +453,9 @@ function captureOptions(value: ReplayOfflineEditPassOptions): NormalizedReplayOp
       : normalizeOfflineReplaySyncConflictBinding(record.replica, "options.replica");
   // Refused before the first claim: a pass either honours the policy it was
   // given for every conflict it meets, or it does nothing at all.
-  const policy =
-    record.conflictPolicy === undefined
-      ? undefined
-      : requireHonourableOfflineReplayConflictPolicy(record.conflictPolicy, "options.conflictPolicy");
+  const policy = requireHonourableOfflineReplayConflictPolicy(record.conflictPolicy, "options.conflictPolicy");
+  const preflight = record.preflight;
+  if (typeof preflight !== "function") invalid("options.preflight must be a function.", "options.preflight");
   return {
     authorizationScopeDigest,
     sourceId,
@@ -379,7 +464,8 @@ function captureOptions(value: ReplayOfflineEditPassOptions): NormalizedReplayOp
     leaseDurationMs,
     ...(signal === undefined ? {} : { signal }),
     ...(replica === undefined ? {} : { replica }),
-    ...(policy === undefined ? {} : { policy }),
+    policy,
+    preflight: preflight as OfflineEditReplayPreflight,
   };
 }
 
@@ -391,7 +477,15 @@ function replayRequest(queued: OfflineQueuedEdit): OfflineEditReplayRequest {
     idempotencyKey: queued.idempotencyKey,
     sourceId: queued.sourceId,
     edit: queued.edit,
+    ...(queued.pins === undefined ? {} : { pins: effectivePins(queued.pins, queued) }),
   });
+}
+
+/** After a keep-local decision the write is conditional on the remote version the reviewer accepted. */
+function effectivePins(pins: OfflineEditPins, queued: OfflineQueuedEdit): OfflineEditPins {
+  const resolution = queued.conflictResolution;
+  const accepted = resolution?.choice === "accept-client" ? resolution.acceptedRemoteVersion : undefined;
+  return accepted === undefined ? pins : { ...pins, baseVersion: accepted };
 }
 
 function transportContext(signal: AbortSignal | undefined): OfflineEditReplayTransportContext {

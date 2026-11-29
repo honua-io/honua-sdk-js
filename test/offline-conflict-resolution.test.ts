@@ -32,11 +32,9 @@ import {
   createFixtureReplicaSyncTransport,
   createHonuaReplicaSync,
 } from "../src/replica-sync/index.js";
+import { AUTHORIZATION_SCOPE, PARTITION, PASS_OPTIONS } from "./helpers/offline-replay-preflight.js";
 
-const AUTHORIZATION_SCOPE = `sha256:${"a".repeat(64)}` as const;
-const PARTITION = { authorizationScopeDigest: AUTHORIZATION_SCOPE, sourceId: "incidents" } as const;
 const REPLICA = { replicaId: "replica-field-crew-7", datasetId: "public-safety" } as const;
-const PASS_OPTIONS = { ...PARTITION, workerId: "replay-worker", limit: 100, leaseDurationMs: 60_000 } as const;
 const NOW = "2026-08-01T10:00:00.000Z";
 const CONFLICT_ID = "server-conflict-1";
 
@@ -221,7 +219,7 @@ describe("replay pass conflict policy", () => {
     ).rejects.toBeInstanceOf(HonuaOfflineEditQueueError);
   });
 
-  it("retains conflicts for review under manual, exactly as an omitted policy does", async () => {
+  it("retains conflicts for review under manual", async () => {
     const store = queue();
     await store.enqueue({ ...PARTITION, idempotencyKey: "close-incident-1", edit: fieldEdit() });
     const receipt = await replayOfflineEditPass(store, conflictingTransport(), {
@@ -277,12 +275,14 @@ describe("replay pass conflict policy", () => {
     expect(projection.unavailable).toContainEqual({ member: "resolution", reason: "server-owned" });
   });
 
-  it("leaves receipts unchanged when no policy is declared", async () => {
+  it("refuses a pass that declares no policy before it claims anything", async () => {
     const store = queue();
     await store.enqueue({ ...PARTITION, idempotencyKey: "close-incident-1", edit: fieldEdit() });
-    const receipt = await replayOfflineEditPass(store, conflictingTransport(), { ...PASS_OPTIONS, replica: REPLICA });
-    expect(receipt.outcomes[0]?.conflictPolicy).toBeUndefined();
-    expect((await store.list(PARTITION))[0]?.state).toBe("conflicted");
+    const { conflictPolicy: _omitted, ...undeclared } = PASS_OPTIONS;
+    await expect(
+      replayOfflineEditPass(store, conflictingTransport(), undeclared as unknown as typeof PASS_OPTIONS),
+    ).rejects.toMatchObject({ code: "invalid-edit", path: "options.conflictPolicy" });
+    expect((await store.list(PARTITION))[0]?.state).toBe("pending");
   });
 });
 

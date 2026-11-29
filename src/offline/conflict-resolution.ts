@@ -42,7 +42,9 @@ import {
   type OfflineEditConflictResolutionDisposition,
   type OfflineEditQueue,
   type OfflineEditQueuePartition,
+  type OfflineQueuedEdit,
 } from "./edit-queue.js";
+import type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
 
 /** Stable discriminator and version for offline conflict-resolution receipts. */
 export const HONUA_OFFLINE_CONFLICT_RESOLUTION_KIND = "honua.offline-conflict-resolution" as const;
@@ -153,7 +155,9 @@ export type OfflineConflictAdjudicationCode =
   /** The replica's conflict policy needs a server to decide the outcome. */
   | "server-adjudicated-policy"
   /** The reviewer's resolution needs a server to commit the outcome. */
-  | "server-adjudicated-resolution";
+  | "server-adjudicated-resolution"
+  /** Keeping the local edit cannot be shown safe for this conflict class. */
+  | "unsafe-local-decision";
 
 /**
  * A conflict outcome the SDK will not decide locally.
@@ -335,6 +339,234 @@ export async function recordOfflineConflictResolution(
     acknowledgement: recorded.acknowledgement,
     resolvedAt: recorded.resolvedAt,
     state: updated.state,
+  });
+}
+
+/** A reviewer's decision, in workflow terms rather than the contract's choice spelling. */
+export type OfflineEditAdjudicationDecision = "keep-local" | "keep-remote" | "discard";
+
+export const HONUA_OFFLINE_EDIT_ADJUDICATION_KIND = "honua.offline-edit-adjudication" as const;
+export const HONUA_OFFLINE_EDIT_ADJUDICATION_VERSION = "1.0" as const;
+
+export interface AdjudicateOfflineEditConflictOptions extends OfflineEditQueuePartition {
+  readonly editId: `sha256:${string}`;
+  /** The conflict the reviewer looked at; a newer conflict on the edit refuses the decision. */
+  readonly conflictId: string;
+  readonly decision: OfflineEditAdjudicationDecision;
+  /** Opaque non-secret reviewer identity, recorded as provenance. */
+  readonly decidedBy: string;
+  readonly note?: string;
+}
+
+/** Who decided what, against which observed state. */
+export interface OfflineEditAdjudicationProvenanceV1 {
+  readonly decidedBy: string;
+  readonly decidedAt: string;
+  readonly note?: string;
+  readonly conflictClass?: OfflineEditConflictClass;
+  /** The remote version the conflict observed; `keep-local` accepts writing over exactly this one. */
+  readonly observedRemoteVersion?: string;
+  readonly pins?: OfflineEditPins;
+  readonly acknowledgement: OfflineEditConflictResolutionAcknowledgement;
+}
+
+/** Edits that depended on the adjudicated one and were retired with it. */
+export interface OfflineEditAdjudicationLinkedEditsV1 {
+  readonly cancelled: readonly `sha256:${string}`[];
+  /** `bounded` when the partition held more records than one bounded listing reads. */
+  readonly scan: "complete" | "bounded";
+}
+
+export interface OfflineEditAdjudicationReceiptV1 {
+  readonly kind: typeof HONUA_OFFLINE_EDIT_ADJUDICATION_KIND;
+  readonly version: typeof HONUA_OFFLINE_EDIT_ADJUDICATION_VERSION;
+  readonly editId: `sha256:${string}`;
+  readonly conflictId: string;
+  readonly decision: OfflineEditAdjudicationDecision;
+  readonly choice: OfflineEditConflictResolutionChoice;
+  readonly state: "pending" | "cancelled";
+  readonly provenance: OfflineEditAdjudicationProvenanceV1;
+  readonly linkedEdits: OfflineEditAdjudicationLinkedEditsV1;
+}
+
+const DECISION_CHOICES: Readonly<Record<OfflineEditAdjudicationDecision, OfflineEditConflictResolutionChoice>> =
+  Object.freeze({ "keep-local": "accept-client", "keep-remote": "accept-server", discard: "discard" });
+const ADJUDICATION_KEYS = new Set([
+  "authorizationScopeDigest",
+  "sourceId",
+  "editId",
+  "conflictId",
+  "decision",
+  "decidedBy",
+  "note",
+]);
+const LINKED_SCAN_LIMIT = 100;
+const LINKED_CANCELLATION_REASON = "dependency-abandoned";
+
+/**
+ * Close one conflicted queued edit with a reviewer's decision and update the
+ * state linked to it.
+ *
+ * `keep-local` requeues the edit. After a `remote-modified` conflict it also
+ * records the observed remote version as accepted, so the next preflight lets
+ * the edit replace exactly that version and still stops it if the remote
+ * moves again. It is refused (`unsafe-local-decision`) where keeping the edit
+ * cannot be shown safe: a deleted remote feature, or a schema or plan that
+ * changed under the edit. `keep-remote` and `discard` abandon the edit and
+ * cancel every pending edit that depended on it; repeating the same decision
+ * after a partial failure finishes those cancellations. A merge is not offered: the
+ * contract-level refusal in {@link recordOfflineConflictResolution} applies.
+ */
+export async function adjudicateOfflineEditConflict(
+  queue: OfflineEditQueue,
+  options: AdjudicateOfflineEditConflictOptions,
+): Promise<OfflineEditAdjudicationReceiptV1> {
+  if (!queue || typeof queue.resolveConflict !== "function") invalid("queue must implement OfflineEditQueue.", "queue");
+  const input = captureAdjudication(options);
+  const partition = { authorizationScopeDigest: input.authorizationScopeDigest, sourceId: input.sourceId };
+  const current = await queue.get(input.editId, partition);
+  const updated = isRecordedDecision(current, input) ? current : await resolve(queue, { input, current });
+  const linkedEdits =
+    updated.state === "cancelled"
+      ? await cancelDependents(queue, partition, updated.id)
+      : Object.freeze({ cancelled: [], scan: "complete" as const });
+  return adjudicationReceipt({ input, updated, linkedEdits });
+}
+
+/**
+ * The same decision already closed this conflict, so a retry only finishes the
+ * linked-state update a failed earlier attempt left incomplete.
+ */
+function isRecordedDecision(
+  edit: OfflineQueuedEdit | undefined,
+  input: AdjudicateOfflineEditConflictOptions,
+): edit is OfflineQueuedEdit {
+  const recorded = edit?.conflictResolution;
+  return (
+    edit?.conflict === undefined &&
+    recorded?.conflictId === input.conflictId &&
+    recorded.choice === DECISION_CHOICES[input.decision]
+  );
+}
+
+async function resolve(
+  queue: OfflineEditQueue,
+  attempt: { readonly input: AdjudicateOfflineEditConflictOptions; readonly current: OfflineQueuedEdit | undefined },
+): Promise<OfflineQueuedEdit> {
+  const { input, current } = attempt;
+  if (!current?.conflict) {
+    throw new HonuaOfflineEditQueueError("invalid-transition", "The edit carries no open conflict.", {
+      editId: input.editId,
+    });
+  }
+  const acceptedRemoteVersion = keepLocalAcceptance(current, input.decision);
+  return queue.resolveConflict(
+    input.editId,
+    { authorizationScopeDigest: input.authorizationScopeDigest, sourceId: input.sourceId },
+    {
+      conflictId: input.conflictId,
+      choice: DECISION_CHOICES[input.decision],
+      resolvedBy: input.decidedBy,
+      ...(input.note === undefined ? {} : { note: input.note }),
+      ...(acceptedRemoteVersion === undefined ? {} : { acceptedRemoteVersion }),
+    },
+  );
+}
+
+function captureAdjudication(value: unknown): AdjudicateOfflineEditConflictOptions {
+  const record = argumentRecord(value, "options");
+  allowedArgumentKeys(record, ADJUDICATION_KEYS, "options");
+  const decision = record.decision;
+  if (typeof decision !== "string" || !Object.hasOwn(DECISION_CHOICES, decision)) {
+    invalid("options.decision must be keep-local, keep-remote, or discard.", "options.decision");
+  }
+  return Object.freeze({
+    authorizationScopeDigest: argumentDigest(record.authorizationScopeDigest, "options.authorizationScopeDigest"),
+    sourceId: argumentString(record.sourceId, "options.sourceId"),
+    editId: argumentDigest(record.editId, "options.editId"),
+    conflictId: argumentString(record.conflictId, "options.conflictId"),
+    decision: decision as OfflineEditAdjudicationDecision,
+    decidedBy: argumentString(record.decidedBy, "options.decidedBy"),
+    ...(record.note === undefined ? {} : { note: argumentString(record.note, "options.note") }),
+  });
+}
+
+/** The remote version `keep-local` accepts, or a refusal when keeping the edit is unsafe. */
+function keepLocalAcceptance(edit: OfflineQueuedEdit, decision: OfflineEditAdjudicationDecision): string | undefined {
+  const conflictClass = edit.conflict?.conflictClass;
+  if (decision !== "keep-local" || conflictClass === undefined) return undefined;
+  if (conflictClass === "remote-modified" && edit.conflict?.serverGeneration !== undefined) {
+    return edit.conflict.serverGeneration;
+  }
+  throw new HonuaOfflineConflictAdjudicationError(
+    "unsafe-local-decision",
+    `Keeping the local edit after a "${conflictClass}" conflict cannot be shown safe; keep the remote state or discard the edit and author it again.`,
+    { path: "options.decision" },
+  );
+}
+
+/** Cancel every pending edit that transitively depended on an abandoned one. */
+async function cancelDependents(
+  queue: OfflineEditQueue,
+  partition: OfflineEditQueuePartition,
+  abandonedId: `sha256:${string}`,
+): Promise<OfflineEditAdjudicationLinkedEditsV1> {
+  const [listed, counts] = await Promise.all([
+    queue.list({ ...partition, limit: LINKED_SCAN_LIMIT }),
+    queue.countByState(partition),
+  ]);
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const abandoned = new Set<string>([abandonedId]);
+  const cancelled: `sha256:${string}`[] = [];
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const record of listed) {
+      if (abandoned.has(record.id) || !isRetirable(record, abandoned)) continue;
+      await queue.cancel(record.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
+      abandoned.add(record.id);
+      cancelled.push(record.id);
+      changed = true;
+    }
+  }
+  return Object.freeze({ cancelled: Object.freeze(cancelled), scan: total > listed.length ? "bounded" : "complete" });
+}
+
+function isRetirable(record: OfflineQueuedEdit, abandoned: ReadonlySet<string>): boolean {
+  if (record.state !== "pending" && record.state !== "retryable") return false;
+  return record.dependencyIds.some((id) => abandoned.has(id));
+}
+
+function adjudicationReceipt(parts: {
+  readonly input: AdjudicateOfflineEditConflictOptions;
+  readonly updated: OfflineQueuedEdit;
+  readonly linkedEdits: OfflineEditAdjudicationLinkedEditsV1;
+}): OfflineEditAdjudicationReceiptV1 {
+  const { input, updated, linkedEdits } = parts;
+  const recorded = updated.conflictResolution;
+  if (!recorded || (updated.state !== "pending" && updated.state !== "cancelled")) {
+    throw new HonuaOfflineEditQueueError("invalid-transition", "The queue did not record the decision.", {
+      editId: input.editId,
+    });
+  }
+  const provenance: OfflineEditAdjudicationProvenanceV1 = {
+    decidedBy: input.decidedBy,
+    decidedAt: recorded.resolvedAt,
+    ...(input.note === undefined ? {} : { note: input.note }),
+    ...(recorded.conflictClass === undefined ? {} : { conflictClass: recorded.conflictClass }),
+    ...(recorded.serverGeneration === undefined ? {} : { observedRemoteVersion: recorded.serverGeneration }),
+    ...(updated.pins === undefined ? {} : { pins: updated.pins }),
+    acknowledgement: recorded.acknowledgement,
+  };
+  return deepFreeze({
+    kind: HONUA_OFFLINE_EDIT_ADJUDICATION_KIND,
+    version: HONUA_OFFLINE_EDIT_ADJUDICATION_VERSION,
+    editId: updated.id,
+    conflictId: recorded.conflictId,
+    decision: input.decision,
+    choice: recorded.choice,
+    state: updated.state,
+    provenance,
+    linkedEdits,
   });
 }
 
