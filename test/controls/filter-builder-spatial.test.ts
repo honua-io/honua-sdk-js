@@ -148,7 +148,12 @@ describe("servers that do not advertise spatial conformance", () => {
     expect(() => compileSpatial({ operator: "within", geometry: "view" }, { conformsTo })).toThrow(
       HonuaCapabilityNotSupportedError,
     );
-    expect(compileSpatial({ operator: "intersects", geometry: "view" }, { conformsTo }).cql2).toContain("S_INTERSECTS");
+    expect(compileSpatial({ operator: "intersects", geometry: "selection" }, { conformsTo }).cql2).toContain(
+      "S_INTERSECTS",
+    );
+    expect(() => compileSpatial({ operator: "intersects", geometry: "view" }, { conformsTo })).toThrow(
+      HonuaCapabilityNotSupportedError,
+    );
   });
 });
 
@@ -163,6 +168,13 @@ describe("spatial clause validation and words", () => {
     { operator: "intersects", geometry: "elsewhere" },
   ])("rejects %j", (row) => {
     expect(() => compileSpatial(row as unknown as HonuaFilterBuilderSpatialRow)).toThrow();
+  });
+
+  test("a reference outside WGS84 is refused rather than sent without its CRS", () => {
+    const mercator = { sketch: envelope(-17_580_000, 2_420_000, -17_570_000, 2_430_000, { wkid: 3857 }) };
+    expect(() => compileSpatial({ operator: "intersects", geometry: "sketch" }, { references: mercator })).toThrow(
+      "WGS84",
+    );
   });
 
   test("a missing reference geometry is refused", () => {

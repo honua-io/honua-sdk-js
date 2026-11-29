@@ -53,7 +53,7 @@ const METERS_PER_UNIT: Readonly<Record<HonuaFilterBuilderDistanceUnit, number>> 
   miles: 1609.344,
 };
 const CQL2_CONFORMANCE_PATH = "/spec/cql2/1.0/conf/";
-const POINT_OR_BOX = new Set(["esriGeometryPoint", "esriGeometryEnvelope"]);
+const WGS84_WKIDS = new Set([4326, 4979]);
 
 /** Distance in meters, rounded to the micrometre so unit conversions round-trip. */
 export function filterBuilderDistanceMeters(distance: number, unit: HonuaFilterBuilderDistanceUnit): number {
@@ -74,8 +74,9 @@ function advertises(conformsTo: readonly string[], conformanceClass: string): bo
 }
 
 /**
- * Whether a server's `conformsTo` list admits a spatial clause. `S_INTERSECTS` on a point or box needs
- * basic-spatial-functions, on other geometry basic-spatial-functions-plus; `S_WITHIN` needs spatial-functions.
+ * Whether a server's `conformsTo` list admits a spatial clause. `S_INTERSECTS` on a point needs
+ * basic-spatial-functions, on other geometry (the text output writes a box as a polygon)
+ * basic-spatial-functions-plus; `S_WITHIN` needs spatial-functions.
  * `S_DWITHIN` is outside CQL2 1.0, so it is offered only beside the full spatial-functions class.
  */
 export function filterBuilderSupportsSpatial(
@@ -86,7 +87,7 @@ export function filterBuilderSupportsSpatial(
   if (advertises(conformsTo, "spatial-functions")) return true;
   if (operator !== "intersects") return false;
   if (advertises(conformsTo, "basic-spatial-functions-plus")) return true;
-  return POINT_OR_BOX.has(geometryType) && advertises(conformsTo, "basic-spatial-functions");
+  return geometryType === "esriGeometryPoint" && advertises(conformsTo, "basic-spatial-functions");
 }
 
 /** Spatial operators a draft can offer: every operator when the host gave no conformance evidence. */
@@ -108,6 +109,16 @@ export function findFilterBuilderReference(
   return reference;
 }
 
+/** CQL2 output carries no filter CRS, so a reference must already be in WGS84 longitude/latitude. */
+function assertWgs84(reference: HonuaFilterBuilderReferenceGeometry): void {
+  const spatialReference = reference.geometry.spatialReference as
+    | { readonly wkid?: number; readonly latestWkid?: number }
+    | undefined;
+  const wkid = spatialReference?.latestWkid ?? spatialReference?.wkid;
+  if (wkid !== undefined && !WGS84_WKIDS.has(wkid))
+    throw new Error("Spatial filters need a WGS84 geometry; project the sketch, view or selection first.");
+}
+
 export interface FilterBuilderSpatialScope {
   readonly references?: HonuaFilterBuilderReferences;
   readonly conformsTo?: readonly string[];
@@ -120,6 +131,7 @@ export function compileFilterBuilderSpatialRow(
 ): QueryFilterSpatialNode {
   if (!FILTER_BUILDER_SPATIAL_OPERATORS.includes(row.operator)) throw new Error("Choose a spatial operator.");
   const reference = findFilterBuilderReference(row, scope.references);
+  assertWgs84(reference);
   if (scope.conformsTo && !filterBuilderSupportsSpatial(scope.conformsTo, row.operator, reference.geometryType))
     throw new HonuaCapabilityNotSupportedError(`filter.spatial.${row.operator}`, scope.protocol);
   const geometry = { geometry: reference.geometry, geometryType: reference.geometryType };

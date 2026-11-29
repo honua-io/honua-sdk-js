@@ -1195,7 +1195,8 @@ host-provided spatial editor that supports multiple extents.
 `spatialRows` hold `intersects`, `within` and `within-distance` clauses against
 a geometry the host offers in `references`: the current `sketch`, the current map
 `view`, or the current `selection`, each in the `envelope()` / `point()` /
-`polygon()` shape with an optional `label` ("the selected parcel"). Each row
+`polygon()` shape in WGS84 (the CQL2 output names no filter CRS, so other
+references are refused) with an optional `label` ("the selected parcel"). Each row
 describes itself in words, for example "Within 500 ft of the selected parcel".
 `match: "any"` joins attribute and spatial rows with OR; the extent and time range
 always narrow the result.
@@ -1219,7 +1220,7 @@ meters as the third argument; `S_DWITHIN` is outside CQL2 1.0).
 `readFilterBuilderSpatialCql2Json()` reads a written clause back into a row when
 its geometry is still on offer. Set `conformsTo` to the server's conformance list
 to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
-(point or box) or `basic-spatial-functions-plus`, and `within` and
+(point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
 `within-distance` need `spatial-functions`. A refused clause shows a message and
 sends no request. The shared registry ANDs its clauses and holds one area, so
 `applyFilterBuilder` refuses `match: "any"` across several rows, `within-distance`,
