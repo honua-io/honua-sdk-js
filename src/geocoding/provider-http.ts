@@ -37,6 +37,29 @@ export interface ProviderRequestInit extends ProviderTransportOptions {
  * @internal
  */
 export async function providerGetJson<T>(url: string, init: ProviderRequestInit): Promise<T> {
+  return providerRequestJson<T>(url, { method: "GET" }, init);
+}
+
+/**
+ * POST a JSON body and read a JSON document with the same typed error mapping as {@link providerGetJson}.
+ *
+ * @internal
+ */
+export async function providerPostJson<T>(url: string, body: unknown, init: ProviderRequestInit): Promise<T> {
+  return providerRequestJson<T>(
+    url,
+    { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } },
+    init,
+  );
+}
+
+interface ProviderRequestShape {
+  readonly method: "GET" | "POST";
+  readonly body?: string;
+  readonly headers?: Record<string, string>;
+}
+
+async function providerRequestJson<T>(url: string, shape: ProviderRequestShape, init: ProviderRequestInit): Promise<T> {
   // Bind to `globalThis` at call time: invoking an unbound `window.fetch`
   // throws "TypeError: Illegal invocation" in browsers.
   const fetchFn = (init.fetchFn ?? fetch).bind(globalThis);
@@ -55,8 +78,9 @@ export async function providerGetJson<T>(url: string, init: ProviderRequestInit)
 
   try {
     const response = await fetchFn(url, {
-      method: "GET",
-      headers: { Accept: "application/json", ...init.headers },
+      method: shape.method,
+      headers: { Accept: "application/json", ...shape.headers, ...init.headers },
+      ...(shape.body === undefined ? {} : { body: shape.body }),
       signal: controller.signal,
     });
     return await readProviderResponse<T>(response, init.label);

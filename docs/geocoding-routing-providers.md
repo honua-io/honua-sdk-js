@@ -36,7 +36,7 @@ Three rules apply to every adapter:
 
 | Provider | geocode | reverse | suggest | route | Notes |
 |----------|---------|---------|---------|-------|-------|
-| `honua` (facade) | ✓ | ✓ | ✓ | ✓ | Wraps `HonuaGeocodingClient` / the client-compat route solver |
+| `honua` (facade) | ✓ | ✓ | ✓ | ✓ | Wraps `HonuaGeocodingClient` / the client-compat route solver; `isochrone` when the server's routing description lists it |
 | `nominatim` | ✓ | ✓ | — (throws typed error) | | No typeahead endpoint; the OSMF policy forbids autocomplete traffic |
 | `photon` | ✓ | ✓ | ✓ | | Typeahead-first engine |
 | `pelias` | ✓ | ✓ | ✓ (`/v1/autocomplete`) | | Hosted instances usually need an `apiKey` |
@@ -175,9 +175,10 @@ need it directly.
 
 ### Travel-time polygons
 
-Valhalla exposes the `isochrone` capability; OSRM and the Honua facade currently
-expose routes only. Configure an endpoint you are entitled to use; the SDK does
-not select a public service or grant permission to call one.
+Valhalla exposes the `isochrone` capability, and so does the Honua provider when the
+server offers drive-time areas to the caller; OSRM exposes routes only. Configure an
+endpoint you are entitled to use; the SDK does not select a public service or grant
+permission to call one.
 
 ```ts doc-test=compile
 import { valhallaRoutingProvider, requestIsochrone } from "@honua/sdk-js/routing";
@@ -191,7 +192,8 @@ const result = await requestIsochrone(provider, {
 console.log(result.contours, result.provenance.attribution);
 ```
 
-Thresholds are one to four distinct positive minutes. Results contain each
+Thresholds are one to four distinct positive limits, given as `minutes` or (where the
+provider supports it) `meters`, never both. Valhalla takes minutes. Results contain each
 requested contour as a WGS84 Polygon or MultiPolygon, sorted by minutes, with
 provider attribution and policy metadata. Missing, clamped or malformed contours
 fail explicitly; no empty or approximate reachability result is substituted.
@@ -202,15 +204,30 @@ Caller cancellation and provider timeouts use the SDK's typed errors.
 in words rather than catch an error: it checks the provider's advertised
 capabilities first and, when travel-time (drive-time) areas are not offered,
 returns `{ status: "unsupported", capability: "isochrone", providerId }` without
-making a request. Supported providers return `{ status: "ready", contours, provenance }`.
-The Honua facade is route-only today, so a drive-time request against it always
-takes the unsupported path.
+making a request. Supported providers return `{ status: "ready", contours, unreachable?, provenance }`.
+A server that refuses the request answers with a typed outcome instead of an error:
+`"not-entitled"` (402), `"no-network"` (501, no road network to solve over) and
+`"busy"` (503, with `retryAfterSeconds` when the server sends `Retry-After`).
+
+### Honua drive-time areas
+
+`connectHonuaRoutingProvider({ baseUrl, solve?, fetchFn?, timeoutMs?, signal? })` reads
+the server's routing description (`GET /api/v1/routing`) and declares `isochrone` only
+when the description lists it and reports the areas available to this caller. Requests
+are checked against the bounds the description reports (limits per request, largest
+minutes and meters, travel modes) before anything is sent, with a `RangeError` that
+names the bound. SDK travel modes map to the server's names: `auto` to `driving`,
+`pedestrian` to `walking`, `bicycle` to `cycling`. An area the server returns with no
+geometry (too little of the network is reachable within that limit) is listed in
+`unreachable`, never drawn. Without `solve` the provider offers drive-time areas only;
+`honuaRoutingProvider(solve)` stays route-only.
 
 ```ts doc-test=compile
-import { honuaRoutingProvider, requestTravelTimeAreas } from "@honua/sdk-js/routing";
-const provider = honuaRoutingProvider(async () => ({ path: [], totalLengthMeters: 0, totalTimeSeconds: 0 }));
-const outcome = await requestTravelTimeAreas(provider, { origin: { longitude: -156.47, latitude: 20.88 }, minutes: [10] });
-if (outcome.status === "unsupported") console.log(`${outcome.providerId} does not offer travel-time areas.`);
+import { connectHonuaRoutingProvider, requestTravelTimeAreas } from "@honua/sdk-js/routing";
+const provider = await connectHonuaRoutingProvider({ baseUrl: "https://your-honua-server.example.com" });
+const outcome = await requestTravelTimeAreas(provider, { origin: { longitude: -156.47, latitude: 20.88 }, minutes: [5, 10] });
+if (outcome.status === "ready") console.log(outcome.contours, outcome.unreachable);
+else console.log(`No travel-time areas: ${outcome.status}`);
 ```
 
 These are configured-provider travel-time estimates, not evacuation guidance.
