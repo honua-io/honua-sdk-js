@@ -27,9 +27,8 @@ export interface HonuaCrossControlUpdate {
   readonly member: string;
 }
 
-const CONTROL_HANDLE =
-  /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:document|[A-Za-z_$][\w$]*)\s*\.\s*(?:querySelector|getElementById|createElement)\s*(?:<[^>]*>)?\s*\(/g;
-const HONUA_LISTENER = /([A-Za-z_$][\w$]*)\s*\.\s*addEventListener\s*\(\s*["'`](honua-[\w-]+)["'`]\s*,/g;
+const LOOKUPS = new Set(["querySelector", "getElementById", "createElement"]);
+const DECLARATIONS = new Set(["const", "let", "var"]);
 const READ_ONLY_MEMBERS = new Set([
   "getAttribute",
   "hasAttribute",
@@ -44,43 +43,90 @@ const READ_ONLY_MEMBERS = new Set([
   "dispatchEvent",
 ]);
 
-function controlHandles(source: string): ReadonlySet<string> {
-  return new Set([...source.matchAll(CONTROL_HANDLE)].map((match) => match[1] as string));
+interface Token {
+  readonly text: string;
+  readonly offset: number;
+  readonly kind: "identifier" | "string" | "punctuation";
 }
 
-/** The handler that starts at `from`: a braced body, or the expression of an arrow without braces. */
-function handlerBody(source: string, from: number): { readonly body: string; readonly offset: number } {
-  const arrow = /^\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*/.exec(source.slice(from));
-  const start = from + (arrow?.[0].length ?? 0);
-  if (arrow && source[start] !== "{") {
-    const end = source.slice(start).search(/[;\n]/);
-    return { body: source.slice(start, end < 0 ? undefined : start + end), offset: start };
+const IDENTIFIER = /[A-Za-z_$][\w$]*/y;
+const QUOTES = new Set(['"', "'", "`"]);
+
+/** The offset just past the string literal that opens at `start`. */
+function stringEnd(source: string, start: number): number {
+  const quote = source[start];
+  let index = start + 1;
+  while (index < source.length && source[index] !== quote) index += source[index] === "\\" ? 2 : 1;
+  return index + 1;
+}
+
+/** Identifiers, string literals and single punctuation characters, in order; whitespace is dropped. */
+function tokenize(source: string): Token[] {
+  const tokens: Token[] = [];
+  let index = 0;
+  while (index < source.length) {
+    const character = source[index] as string;
+    IDENTIFIER.lastIndex = index;
+    const identifier = IDENTIFIER.exec(source)?.[0];
+    if (identifier) {
+      tokens.push({ text: identifier, offset: index, kind: "identifier" });
+      index += identifier.length;
+    } else if (QUOTES.has(character)) {
+      const end = stringEnd(source, index);
+      tokens.push({ text: source.slice(index + 1, end - 1), offset: index, kind: "string" });
+      index = end;
+    } else {
+      if (character.trim()) tokens.push({ text: character, offset: index, kind: "punctuation" });
+      index += 1;
+    }
   }
-  return bracedBody(source, source.indexOf("{", start));
+  return tokens;
 }
 
-function bracedBody(source: string, open: number): { readonly body: string; readonly offset: number } {
-  if (open < 0) return { body: "", offset: 0 };
+function textAt(tokens: readonly Token[], index: number): string | undefined {
+  return tokens[index]?.text;
+}
+
+/** Variables assigned a control from `querySelector`, `getElementById` or `createElement`. */
+function controlHandles(tokens: readonly Token[]): ReadonlySet<string> {
+  const handles = new Set<string>();
+  tokens.forEach((token, index) => {
+    const lookup = textAt(tokens, index + 5);
+    if (!DECLARATIONS.has(token.text) || textAt(tokens, index + 2) !== "=" || textAt(tokens, index + 4) !== ".") return;
+    if (lookup && LOOKUPS.has(lookup)) handles.add(textAt(tokens, index + 1) as string);
+  });
+  return handles;
+}
+
+/** The index of the `)` that closes the `(` at `open`. */
+function closingParen(tokens: readonly Token[], open: number): number {
   let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === "{") depth += 1;
-    else if (character === "}") depth -= 1;
-    if (depth === 0) return { body: source.slice(open + 1, index), offset: open + 1 };
+  for (let index = open; index < tokens.length; index += 1) {
+    if (tokens[index]?.text === "(") depth += 1;
+    else if (tokens[index]?.text === ")") depth -= 1;
+    if (depth === 0) return index;
   }
-  return { body: "", offset: open + 1 };
+  return tokens.length;
+}
+
+/** A write `target.member…(` or `target.member… =` starting at `index`, if there is one. */
+function writeAt(tokens: readonly Token[], index: number): { target: string; member: string } | undefined {
+  if (
+    tokens[index]?.kind !== "identifier" ||
+    textAt(tokens, index + 1) !== "." ||
+    tokens[index + 2]?.kind !== "identifier"
+  )
+    return undefined;
+  let next = index + 3;
+  while (textAt(tokens, next) === "." && tokens[next + 1]?.kind === "identifier") next += 2;
+  const after = textAt(tokens, next);
+  const assigns = after === "=" && textAt(tokens, next + 1) !== "=" && textAt(tokens, next + 1) !== ">";
+  if (after !== "(" && !assigns) return undefined;
+  return { target: textAt(tokens, index) as string, member: textAt(tokens, index + 2) as string };
 }
 
 function lineAt(source: string, offset: number): number {
   return source.slice(0, offset).split("\n").length;
-}
-
-function writesIn(body: string, handles: ReadonlySet<string>, sourceHandle: string) {
-  const writes = /([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*(\(|=(?!=))/g;
-  return [...body.matchAll(writes)].filter((match) => {
-    const [, target = "", member = ""] = match;
-    return target !== sourceHandle && handles.has(target) && !READ_ONLY_MEMBERS.has(member);
-  });
 }
 
 /**
@@ -89,21 +135,21 @@ function writesIn(body: string, handles: ReadonlySet<string>, sourceHandle: stri
  * interactions block reports none.
  */
 export function findImperativeCrossControlUpdates(source: string): readonly HonuaCrossControlUpdate[] {
-  const handles = controlHandles(source);
+  const tokens = tokenize(source);
+  const handles = controlHandles(tokens);
   const findings: HonuaCrossControlUpdate[] = [];
-  for (const listener of source.matchAll(HONUA_LISTENER)) {
-    const [statement, sourceHandle = "", event = ""] = listener;
-    if (!handles.has(sourceHandle)) continue;
-    const { body, offset } = handlerBody(source, (listener.index ?? 0) + statement.length);
-    for (const write of writesIn(body, handles, sourceHandle)) {
-      findings.push({
-        line: lineAt(source, offset + (write.index ?? 0)),
-        event,
-        source: sourceHandle,
-        target: write[1] as string,
-        member: write[2] as string,
-      });
+  tokens.forEach((token, index) => {
+    const event = tokens[index + 4];
+    const isListener = textAt(tokens, index + 2) === "addEventListener" && textAt(tokens, index + 3) === "(";
+    if (!isListener || !handles.has(token.text) || event?.kind !== "string" || !event.text.startsWith("honua-")) return;
+    const end = closingParen(tokens, index + 3);
+    for (let cursor = index + 5; cursor < end; cursor += 1) {
+      const write = writeAt(tokens, cursor);
+      if (!write || write.target === token.text || !handles.has(write.target) || READ_ONLY_MEMBERS.has(write.member))
+        continue;
+      const offset = tokens[cursor]?.offset ?? 0;
+      findings.push({ line: lineAt(source, offset), event: event.text, source: token.text, ...write });
     }
-  }
+  });
   return findings;
 }

@@ -53,4 +53,11 @@ window.addEventListener("honua-chart-select", () => { chart.clearSelection(); })
 `;
     expect(findImperativeCrossControlUpdates(source)).toEqual([]);
   });
+
+  it("scans adversarial input in linear time", () => {
+    const started = Date.now();
+    findImperativeCrossControlUpdates(`let\t$=$.createElement${"\t".repeat(50_000)}`);
+    findImperativeCrossControlUpdates("$".repeat(50_000));
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
 });
