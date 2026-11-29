@@ -30,6 +30,7 @@ import type { HonuaMetadataRequestOptions } from "./cache-state.js";
 import type { HonuaClient } from "./client.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { JobRunLifecycle } from "./job-run-lifecycle.js";
+import type { HonuaOgcAggregateResponse, OgcAggregateRequest } from "./ogc-aggregate.js";
 import type { OgcApiLayoutMode } from "./ogc-endpoint-layout.js";
 import { encodeServiceIdPath, numericPathSegment, restLayerPath } from "./path-utils.js";
 import type {
@@ -1270,6 +1271,18 @@ export class HonuaOgcFeatureCollection {
   public async items(request: HonuaOgcCollectionItemsRequest = {}): Promise<HonuaOgcFeatureCollectionResponse> {
     const layout = await this.layout();
     return this.client.listOgcItems({
+      ...request,
+      collectionId: this.collectionId,
+      ...(layout ? { layout } : {}),
+    });
+  }
+
+  /** Named figures over the features the query matches, in one request (Honua aggregate extension). */
+  public async aggregate(
+    request: Omit<OgcAggregateRequest, "collectionId" | "layout">,
+  ): Promise<HonuaOgcAggregateResponse> {
+    const layout = await this.layout();
+    return this.client.aggregateOgcItems({
       ...request,
       collectionId: this.collectionId,
       ...(layout ? { layout } : {}),

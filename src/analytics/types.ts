@@ -605,6 +605,7 @@ export type HonuaAnalyticsErrorCode =
   | "adapter-not-registered"
   | "duplicate-adapter"
   | "missing-peer"
+  | "figure-failed"
   | "disposed";
 
 /**

@@ -4545,7 +4545,8 @@ function extractExtentEnvelope(response: unknown): {
   return { extent, count };
 }
 
-function toOgcRequest<T>(request: Query<T> | undefined, descriptor: SourceDescriptor): Record<string, unknown> {
+/** @internal */
+export function toOgcRequest<T>(request: Query<T> | undefined, descriptor: SourceDescriptor): Record<string, unknown> {
   if (!request) return {};
   const out: Record<string, unknown> = {};
   const cql2 = compileCql2QueryFilter(request, descriptor);

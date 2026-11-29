@@ -9,7 +9,11 @@
 
 import { analyticsClauseIds } from "../analytics/linked-state.js";
 import { SnapshotChannel } from "../analytics/snapshot-channel.js";
-import { type AnalyticsStatisticsBatchWatch, watchAnalyticsStatistics } from "../analytics/statistics-batch-watch.js";
+import {
+  type AnalyticsStatisticsBatchWatch,
+  analyticsFigureSnapshot,
+  watchAnalyticsStatistics,
+} from "../analytics/statistics-batch-watch.js";
 import type { AnalyticsBatchFigure, AnalyticsBatchFigures } from "../analytics/statistics-batch.js";
 import type { AnalyticsStatisticSnapshot, AnalyticsStatisticsMode } from "../analytics/statistics.js";
 import type { WidgetSource } from "../contract/widget-source.js";
@@ -62,15 +66,6 @@ interface PanelGroup {
 interface RunningBatch {
   readonly watch: AnalyticsStatisticsBatchWatch;
   readonly stopWatching: () => void;
-}
-
-function figureSnapshot(watch: AnalyticsStatisticsBatchWatch, figureId: string): AnalyticsStatisticSnapshot {
-  const artifact = watch.artifacts[figureId];
-  return {
-    status: watch.status,
-    ...(artifact ? { artifact } : {}),
-    ...(watch.error === undefined ? {} : { error: watch.error }),
-  };
 }
 
 /** A rebuilt batch starts without artifacts; keep showing the last one until it answers, so a selection survives. */
@@ -163,7 +158,7 @@ export class PanelStatisticsPool {
     });
     const stopWatching = watch.subscribe(() => {
       for (const [figureId, channel] of group.members)
-        channel.publish(keptWhileLoading(channel, figureSnapshot(watch, figureId)));
+        channel.publish(keptWhileLoading(channel, analyticsFigureSnapshot(watch, figureId)));
     });
     this.#running.set(group, { watch, stopWatching });
   }
