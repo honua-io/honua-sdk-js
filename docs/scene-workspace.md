@@ -1044,6 +1044,51 @@ Computing the 5,000 shadow polygons takes 18–26 ms per update. On these softwa
 rasterizers the cost is the translucent shadow fill, so a slow device should use
 the light-only quality; a hardware GPU has not been measured.
 
+## Guided flyover
+
+A flyover is a camera tour through named stops, defined as data in the bookmark
+format: each stop is `{ id, label, viewport: { center, zoom, pitch?, bearing? } }`
+plus an optional `caption` and `dwellMs`. `createFlyoverPlayer()` drives a MapLibre
+map through it.
+
+```ts doc-test=compile
+import { createExplorationContext } from "@honua/sdk-js/exploration";
+import {
+  type FlyoverCameraTarget,
+  createFlyoverLiveRegion,
+  createFlyoverPlayer,
+  flyoverFromBookmarks,
+} from "@honua/app-platform/scene-workspace";
+declare const map: FlyoverCameraTarget;
+const exploration = createExplorationContext({ datasetId: "harbor", sourceIds: [] });
+const flyover = flyoverFromBookmarks("harbor-tour", [
+  { id: "pier", label: "Pier", caption: "Fuel pier and cranes.", dwellMs: 8000, viewport: { center: [-157.87, 21.31], zoom: 16, pitch: 60 } },
+  { id: "reef", label: "Reef", viewport: { center: [-157.86, 21.29], zoom: 14 } },
+]);
+const region = createFlyoverLiveRegion(document.body);
+const player = createFlyoverPlayer({ flyover, camera: map, exploration, announce: region.announce });
+player.play();
+```
+
+- `play()`, `pause()`, `resume()` and `jumpTo(idOrIndex)` control the tour;
+  `state` is `{ status: "idle" | "playing" | "paused" | "ended", index, stop?, pausedBy? }`
+  and `subscribe()` reports each change. Each stop flies for `flightMs` (default
+  4000) and then dwells for its `dwellMs` (default `defaultDwellMs`, 6000).
+- Any user gesture on the map (`mousedown`, `touchstart`, `wheel`, or a
+  drag/zoom/rotate/pitch start that carries an input event) pauses the tour with
+  `pausedBy: "gesture"`, so the person can take over; the tour's own camera moves
+  do not pause it. `resume()` flies back to the current stop and carries on.
+- When `prefers-reduced-motion: reduce` matches (or `prefersReducedMotion()`
+  returns true) each flight is a cut (`jumpTo`) instead.
+- Each arrival dispatches `set-tour-stop` to the exploration context, so linked
+  views see `state.tourStop` (`{ tourId, stopId, index, count, label, caption? }`),
+  and passes "Stop 2 of 5: Pier. Fuel pier and cranes." to `announce`.
+  `createFlyoverLiveRegion(host)` is a visually hidden polite `role=status`
+  region for it. `dispose()` releases the map listeners and clears the stop.
+- `flyoverToBookmarks()` and `flyoverFromBookmarks(id, arrayOrJson)` save and
+  load the tour in the bookmark format, so the same JSON is a `<honua-bookmarks>`
+  `bookmarks` attribute; plain bookmarks load as stops without caption or dwell.
+
 ## Demo Fit
 
 The incident operations dashboard can use this workspace when the map expands

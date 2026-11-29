@@ -714,6 +714,7 @@ describe("exploration / SLICES", () => {
       "grouping",
       "aggregation",
       "preset",
+      "tourStop",
     ];
     for (const key of stateKeys) expect(SLICES).toContain(key);
   });
