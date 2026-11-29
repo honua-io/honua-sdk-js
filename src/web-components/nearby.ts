@@ -48,6 +48,8 @@ export interface HonuaNearbyChangeDetail {
 export interface HonuaNearbySelectDetail {
   readonly origin: HonuaNearbyOrigin;
   readonly result: HonuaNearbyResult;
+  /** Why the route could not be drawn on the map, when the map rejected it. */
+  readonly routeDrawError?: unknown;
 }
 
 /** Anything with a writable `route`, such as `<honua-directions>`. */
@@ -191,13 +193,27 @@ export class HonuaNearbyElement extends HTMLElementBase {
       const line = { type: "LineString", coordinates: result.route.geometry };
       if (this.directions)
         this.directions.route = { summary: nearbyResultLabel(result, this.#wording()), polyline: line };
+    }
+    const routeDrawError = result.route ? this.#drawRoute(result.route.geometry) : undefined;
+    this.#dispatch<HonuaNearbySelectDetail>("honua-nearby-select", {
+      origin,
+      result,
+      ...(routeDrawError === undefined ? {} : { routeDrawError }),
+    });
+  }
+
+  /** Draw the selected route; a map that rejects it (for example mid style reload) is reported, not thrown. */
+  #drawRoute(coordinates: readonly (readonly number[])[]): unknown {
+    try {
       showGeoJsonOverlay(this.#map, {
         id: this.#routeOverlayId,
-        data: line,
+        data: { type: "LineString", coordinates },
         paint: { color: OVERLAY_COLOR, lineWidth: 4 },
       });
+      return undefined;
+    } catch (error) {
+      return error;
     }
-    this.#dispatch<HonuaNearbySelectDetail>("honua-nearby-select", { origin, result });
   }
 
   /** Search again for the current origin; only while connected, so a detached panel starts no work. */

@@ -70,6 +70,8 @@ const DEFAULT_LIMIT = 3;
 const DEFAULT_RADIUS_METERS = 2000;
 const DEFAULT_MAX_CANDIDATES = 200;
 const METERS_PER_DEGREE_LATITUDE = 111_320;
+/** Widens the query envelope so no feature within the great-circle radius falls outside it. */
+const ENVELOPE_MARGIN = 1.1;
 const RADIANS_PER_DEGREE = Math.PI / (FULL_TURN_DEGREES / 2);
 /** Keeps the longitude span finite at the poles. */
 const MIN_COSINE = 1e-6;
@@ -114,7 +116,8 @@ async function searchLayer(
       .filter((candidate): candidate is HonuaNearbyResult => !!candidate && candidate.distanceMeters <= radius)
       .sort((a, b) => a.distanceMeters - b.distanceMeters)
       .slice(0, layer.limit ?? DEFAULT_LIMIT);
-    const results = options.routing ? await withRoutes(origin, closest, options.routing) : closest;
+    const results = options.routing ? await withRoutes(origin, closest, options) : closest;
+    options.signal?.throwIfAborted();
     return { layerId: layer.id, title: layer.title, results: rank(results, options.rankBy) };
   } catch (error) {
     return { layerId: layer.id, title: layer.title, results: [], error };
@@ -123,10 +126,11 @@ async function searchLayer(
 
 /** The WGS84 envelope around the origin, split in two where it crosses the antimeridian. */
 function searchEnvelopes([longitude, latitude]: HonuaNearbyOrigin, radiusMeters: number) {
-  const latitudeDelta = radiusMeters / METERS_PER_DEGREE_LATITUDE;
+  const queryRadius = radiusMeters * ENVELOPE_MARGIN;
+  const latitudeDelta = queryRadius / METERS_PER_DEGREE_LATITUDE;
   const metersPerDegreeLongitude =
     METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos(latitude * RADIANS_PER_DEGREE), MIN_COSINE);
-  const longitudeDelta = Math.min(MAX_LONGITUDE, radiusMeters / metersPerDegreeLongitude);
+  const longitudeDelta = Math.min(MAX_LONGITUDE, queryRadius / metersPerDegreeLongitude);
   const south = Math.max(-MAX_LATITUDE, latitude - latitudeDelta);
   const north = Math.min(MAX_LATITUDE, latitude + latitudeDelta);
   const west = longitude - longitudeDelta;
@@ -193,22 +197,34 @@ function nearestVertex(
 async function withRoutes(
   origin: HonuaNearbyOrigin,
   results: readonly HonuaNearbyResult[],
-  routing: RoutingProvider,
+  { routing, signal }: FindNearbyFeaturesOptions,
 ): Promise<readonly HonuaNearbyResult[]> {
-  if (!routing.capabilities.includes("route")) return results;
+  if (!routing?.capabilities.includes("route")) return results;
   return Promise.all(
     results.map(async (result) => {
       try {
-        const route = await routing.route([
+        const trip = routing.route([
           { longitude: origin[0], latitude: origin[1] },
           { longitude: result.location[0], latitude: result.location[1] },
         ]);
+        const route = await untilAborted(trip, signal);
         return { ...result, route };
       } catch (routeError) {
         return { ...result, routeError };
       }
     }),
   );
+}
+
+/** Settle with `promise`, or reject as soon as `signal` aborts (the provider takes no signal of its own). */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 function rank(

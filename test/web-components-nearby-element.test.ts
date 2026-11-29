@@ -236,3 +236,21 @@ it("<honua-nearby>: emits exactly one selection per click after repeated renders
   shadow(element).querySelector<HTMLButtonElement>("button[part=result]")?.click();
   expect(selections).toHaveLength(1);
 });
+
+it("<honua-nearby>: reports a route the map rejects on the selection instead of throwing", async () => {
+  const element = mount();
+  element.map = {
+    getSource: () => undefined,
+    addSource: () => {
+      throw new Error("style is loading");
+    },
+    addLayer: () => undefined,
+  };
+  element.routing = routing(["route"]);
+  element.origin = ORIGIN;
+  await flush();
+  const selections: HonuaNearbySelectDetail[] = [];
+  element.addEventListener("honua-nearby-select", (event) => selections.push(event.detail));
+  shadow(element).querySelector<HTMLButtonElement>("button[part=result]")?.click();
+  expect(selections[0]?.routeDrawError).toBeInstanceOf(Error);
+});

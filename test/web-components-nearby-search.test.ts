@@ -104,3 +104,26 @@ it("originFromEvent: ignores events the control is not configured for and unusab
   const failedLocate = new CustomEvent("honua-locate-change", { detail: { status: "error" } });
   expect(originFromEvent(failedLocate, all)).toBeUndefined();
 });
+
+it("findNearbyFeatures: queries an envelope wide enough for a feature at the radius edge", async () => {
+  const requests: Query[] = [];
+  const source = featureSource([{ attributes: { name: "Edge" }, geometry: { x: 0, y: 0.01798 } }], requests);
+  await findNearbyFeatures([0, 0], [{ id: "edge", title: "Edge", source }]);
+  const envelope = requests[0]?.spatialFilter?.geometry as { ymax: number; xmax: number };
+  expect(envelope.ymax).toBeGreaterThan(0.01798);
+  expect(envelope.xmax).toBeGreaterThan(0.01798);
+});
+
+it("findNearbyFeatures: stops waiting on a routing provider once the search is aborted", async () => {
+  const provider = routing();
+  provider.route.mockImplementation(() => new Promise(() => undefined));
+  const abort = new AbortController();
+  const pending = findNearbyFeatures(ORIGIN, [{ id: "s", title: "S", source: featureSource(SCHOOLS) }], {
+    routing: provider,
+    signal: abort.signal,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  abort.abort();
+  const [layer] = await pending;
+  expect(layer?.error).toBeDefined();
+});
