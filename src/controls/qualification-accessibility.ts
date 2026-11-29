@@ -58,7 +58,7 @@ export interface AccessibilityScanGap {
   readonly owner: string;
 }
 
-const SCAN_GAP_OWNER = "SDK maintainers, tracked in honua-io/honua-sdk-js#2830";
+const SCAN_GAP_OWNER = "SDK maintainers";
 const MAP_STYLE_GAP =
   "This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for.";
 

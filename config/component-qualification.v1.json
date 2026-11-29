@@ -1123,7 +1123,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
+          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers."
         },
         {
           "gate": "visual-regression",
@@ -1302,7 +1302,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
+          "note": "Not scanned yet: This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. Owner: SDK maintainers."
         },
         {
           "gate": "visual-regression",
@@ -3887,7 +3887,7 @@
           "gate": "accessibility-scan",
           "requirement": "REQ-004",
           "status": "pending",
-          "note": "Not scanned yet: The measurement panel draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks. Owner: SDK maintainers, tracked in honua-io/honua-sdk-js#2830."
+          "note": "Not scanned yet: The measurement panel draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks. Owner: SDK maintainers."
         },
         {
           "gate": "visual-regression",

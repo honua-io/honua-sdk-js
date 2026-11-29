@@ -94,6 +94,16 @@ chart.addEventListener("honua-chart-select", () => {
 });
 `;
 
+const ASYNC_HELPERS_AND_BRACKET_STRINGS = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+const refresh = async () => { console.log("}"); table.refresh(); };
+const reload = async function () { table.reload(); };
+chart.addEventListener("honua-chart-select", () => { console.log("{"); reload(); });
+chart.addEventListener("honua-chart-change", refresh);
+table.clear();
+`;
+
 const CHART_SELECT = { event: "honua-chart-select", source: "chart" } as const;
 
 describe("findImperativeCrossControlUpdates", () => {
@@ -174,6 +184,17 @@ describe("findImperativeCrossControlUpdates helper forms and look-alikes", () =>
       { line: 9, member: "refresh", via: "refresh" },
       { line: 10, member: "zoomTo", via: "zoom" },
       { line: 12, member: "refresh", via: "onChange" },
+    ]);
+  });
+
+  it("follows async helpers and ignores brackets inside strings", () => {
+    const found = findImperativeCrossControlUpdates(ASYNC_HELPERS_AND_BRACKET_STRINGS).map(({ line, member }) => ({
+      line,
+      member,
+    }));
+    expect(found).toEqual([
+      { line: 6, member: "reload" },
+      { line: 7, member: "refresh" },
     ]);
   });
 

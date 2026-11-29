@@ -131,6 +131,7 @@ function matchBrackets(tokens: readonly Token[]): ReadonlyMap<number, number> {
   const closes = new Map<number, number>();
   const open: number[] = [];
   tokens.forEach((token, index) => {
+    if (token.kind !== "punctuation") return;
     if (OPENERS.has(token.text)) open.push(index);
     else if (CLOSERS.has(token.text)) {
       const start = open.pop();
@@ -212,8 +213,14 @@ function bodyEnd(scan: Pick<Scan, "tokens" | "closes">, start: number): number {
 function helperParametersAt(tokens: readonly Token[], index: number): number | undefined {
   if (textAt(tokens, index) === "function") return index + 2;
   if (!DECLARATIONS.has(textAt(tokens, index) ?? "") || textAt(tokens, index + 2) !== "=") return undefined;
-  if (textAt(tokens, index + 3) !== "function") return index + 3;
-  return textAt(tokens, index + 4) === "(" ? index + 4 : index + 5;
+  const initializer = initializerStart(tokens, index);
+  if (textAt(tokens, initializer) !== "function") return initializer;
+  return textAt(tokens, initializer + 1) === "(" ? initializer + 1 : initializer + 2;
+}
+
+/** The first token of the value a declaration at `index` assigns, past an `async` modifier. */
+function initializerStart(tokens: readonly Token[], index: number): number {
+  return textAt(tokens, index + 3) === "async" ? index + 4 : index + 3;
 }
 
 function arrowAt(tokens: readonly Token[], index: number): boolean {
@@ -250,14 +257,19 @@ function helperAt(scan: HelperScan, index: number): [string, Helper] | undefined
   const { tokens, closes } = scan;
   const name = tokens[index + 1];
   if (name?.kind !== "identifier") return;
-  const single = tokens[index + 3];
-  if (DECLARATIONS.has(textAt(tokens, index) ?? "") && single?.kind === "identifier" && arrowAt(tokens, index + 4))
-    return [name.text, helperWithBody(scan, [single.text], index + 6)];
+  const initializer = initializerStart(tokens, index);
+  const single = tokens[initializer];
+  if (
+    DECLARATIONS.has(textAt(tokens, index) ?? "") &&
+    single?.kind === "identifier" &&
+    arrowAt(tokens, initializer + 1)
+  )
+    return [name.text, helperWithBody(scan, [single.text], initializer + 3)];
   const open = helperParametersAt(tokens, index);
   const close = open === undefined ? undefined : closes.get(open);
   if (open === undefined || close === undefined || textAt(tokens, open) !== "(") return;
   const { start, arrow } = bodyStart(scan, close);
-  const isFunction = textAt(tokens, index) === "function" || textAt(tokens, index + 3) === "function";
+  const isFunction = textAt(tokens, index) === "function" || textAt(tokens, initializer) === "function";
   if ((!arrow && !isFunction) || (!arrow && textAt(tokens, start) !== "{")) return;
   return [name.text, helperWithBody(scan, parameterNames(tokens, open, close), start)];
 }
