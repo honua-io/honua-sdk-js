@@ -281,6 +281,132 @@ unsupported event when the browser does not expose `requestFullscreen()`.
 `actions` JSON array and emits `honua-action`. Empty panels render a visible
 unsupported state so apps do not appear to lose configured controls.
 
+## Indicator
+
+`honua-indicator` shows one figure from an aggregate statistic watched with
+`watchAnalyticsStatistic()` (`@honua/sdk-js/analytics`), so it reads the same
+linked state as the charts. Set `statistic` to the watch and, optionally,
+`comparison` to a second watch (for example the whole-layer figure beside an
+in-view one) to show the share.
+
+```html
+<honua-indicator id="parcels" label="Parcels in view" unit="parcels"></honua-indicator>
+```
+
+```ts doc-test=skip reason="requires watched statistics"
+const indicator = document.querySelector("honua-indicator")!;
+indicator.statistic = inView;
+indicator.comparison = total;
+```
+
+Attributes: `label` (defaults to the artifact title or measure label), `unit`
+and `locale` (number formatting). The rendered section carries
+`data-state="unbound|loading|empty|error|ready"` and `aria-busy` while loading;
+the figure is a polite live region and failures render as an alert. `messages`
+(`HonuaIndicatorMessages`) replaces every visible string, including the
+comparison line. Style it through the `indicator`, `label`, `value`,
+`comparison` and `status` parts. The element subscribes while connected and
+never disposes the watches it was given.
+
+## Nearby
+
+`honua-nearby` answers "what is near this place". It takes its origin from
+`honua-search` (`honua-geocode-select`) and `honua-locate-control`
+(`honua-locate-change`) by default; add `click` to `origin-events` to follow
+`honua-map-click` too, or set the `origin` property (WGS84
+`[longitude, latitude]`) directly.
+
+```html
+<honua-nearby label="Near this property" origin-events="search locate click" isochrone-minutes="5,10"></honua-nearby>
+<honua-directions></honua-directions>
+```
+
+```ts doc-test=skip reason="requires connected sources and a routing provider"
+const nearby = document.querySelector("honua-nearby")!;
+nearby.layers = [
+  { id: "schools", title: "Schools", source: schools, titleField: "name", limit: 3, searchRadiusMeters: 3000 },
+  { id: "parks", title: "Parks", source: parks, titleField: "park_name" },
+];
+nearby.routing = valhallaRoutingProvider({ baseUrl }); // optional
+nearby.directions = document.querySelector("honua-directions")!;
+nearby.map = mapElement.map;
+nearby.addEventListener("honua-nearby-select", (event) => console.log(event.detail.result));
+```
+
+Each layer is queried once (twice where it crosses the antimeridian) with a bounded envelope around the origin
+(`searchRadiusMeters`, default 2000; `maxCandidates`, default 200) and the
+closest `limit` (default 3) features are listed with straight-line distance.
+Points are measured exactly; lines and polygons to their nearest vertex, and a
+polygon containing the origin is at zero. With a routing provider each result
+also carries its route and travel time, and `rank-by="travel-time"` orders by
+it. Without one the control says the distances are straight-line. A layer that
+fails reports its own error while the others still list results.
+
+Selecting a result emits `honua-nearby-select` (`{ origin, result }`), gives the
+route to `directions` and draws it on `map`. `isochrone-minutes` requests
+travel-time areas through `requestIsochrone()` when the provider supports them;
+they are drawn on `map` and reported on `honua-nearby-change`
+(`{ status, origin, layers, isochrones?, isochroneError?, error? }`).
+`findNearbyFeatures(origin, layers, { routing, rankBy, signal })` is the same
+search without the element. `messages` (`HonuaNearbyMessages`) replaces every
+visible string and the distance and travel-time formats; `locale` sets number
+formatting.
+
+## Add data
+
+`honua-add-data` lets an app user drop or choose a file, or paste a URL, and see
+it on the map and in `honua-layer-list` for this session only. Files are read in
+the browser and URLs are only downloaded; nothing is uploaded, and nothing is
+kept after the page closes.
+
+```html
+<honua-map id="map"></honua-map>
+<honua-layer-list for="map"></honua-layer-list>
+<honua-add-data for="map"></honua-add-data>
+```
+
+```ts doc-test=skip reason="requires a mounted map"
+import { createGeoparquetSessionReader } from "@honua/sdk-js/geoparquet";
+
+const addData = document.querySelector("honua-add-data")!;
+addData.geoparquet = createGeoparquetSessionReader(); // only needed for GeoParquet
+addData.pmtiles = PMTiles; // `import { PMTiles } from "pmtiles"`; bundled apps need it for PMTiles
+addData.limits = { maxBytes: 20 * 1024 * 1024, maxFeatures: 20_000 };
+addData.addEventListener("honua-add-data-change", (event) => console.log(event.detail));
+```
+
+| Input | File | URL |
+| --- | --- | --- |
+| GeoJSON (`.geojson`, `.json`) | read locally | downloaded with GET, credentials omitted |
+| CSV with `lat`/`latitude`/`y` and `lon`/`lng`/`longitude`/`x` columns (`.csv`) | read locally | downloaded |
+| GeoParquet (`.parquet`, `.geoparquet`) | read in DuckDB-WASM through `geoparquet` | read in DuckDB-WASM by URL |
+| PMTiles (`.pmtiles`) | drawn from an object URL | drawn by URL (`pmtiles://`) |
+
+`for` resolves the map and controller from a `honua-map` when data is added, so
+the panel can connect before the map is ready; `map` and `controller` can also
+be set directly. A layer is removed from the map it was drawn on, and an add
+still reading when the panel is removed draws nothing. Each layer is one GeoJSON source with
+fill, line and circle layers (or one vector layer set per PMTiles source layer,
+or a raster layer), added to the controller with `metadata.session: true`.
+Visibility and opacity changes from the layer list apply to all of its style
+layers; session layers draw above the map package and are not reordered.
+
+Limits default to 50 MiB and 50,000 features (`DEFAULT_SESSION_DATA_LIMITS`).
+The byte limit applies to data read into memory: GeoJSON, CSV and local
+GeoParquet files are refused before they are read, and GeoJSON and CSV downloads
+stop at the limit. PMTiles archives (files and URLs) and GeoParquet URLs are read
+by range requests as the map or DuckDB needs them, so only the feature limit
+applies to GeoParquet. GeoJSON must use WGS84 longitude/latitude, with lines of at
+least two positions and closed polygon rings; CSV rows without valid coordinates
+are skipped and counted, and a stray quote in a field is refused. Every failure is reported as a
+`HonuaSessionDataError` with a `code` (`unsupported-format`, `too-large`,
+`too-many-features`, `invalid-content`, `invalid-url`, `unreachable`,
+`reader-missing`, `map-unavailable`) on `honua-add-data-change`
+(`{ status, layer?, error? }`) and in the status line; nothing throws to the
+page. `addFile()`, `addUrl()` and `removeLayer()` drive it from code, and
+`readSessionDataFile()` / `readSessionDataUrl()` read data without the element.
+`messages` (`HonuaAddDataMessages`) replaces every visible string.
+
 ## Measurement
 
 `honua-measurement` measures distance and area directly on a MapLibre map, with
@@ -949,9 +1075,9 @@ clearing every gate.
 <!-- component-qualification:start -->
 <!-- GENERATED by scripts/component-qualification.mjs from src/controls/qualification.ts. Do not edit by hand; run npm run qualification:components. -->
 
-648 cells across 36 components x 18 gates: **417 passing**, 44 failing, 113 pending, 74 not applicable.
+702 cells across 39 components x 18 gates: **447 passing**, 49 failing, 124 pending, 82 not applicable.
 
-2 of 36 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
+2 of 39 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
 
 | Component | Tier | keyboard-behavior | screen-reader-semantics | focus-restoration | reduced-motion | high-contrast | responsive-layout | localization | pseudo-locale | rtl | visual-regression | strict-csp | zero-console-error | deterministic-disposal | duplicate-listener | memory-leak | ssr-import | secure-export | bundle-budget |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -991,6 +1117,9 @@ clearing every gate.
 | `honua-attachments` (web-components) | survival | pending | pending | pending | n/a | FAIL | FAIL | FAIL | pass | FAIL | pending | pass | pending | pending | pending | pass | pass | n/a | pass |
 | `honua-scale-range` (web-components) | survival | pending | pending | pending | n/a | FAIL | FAIL | FAIL | pass | FAIL | pending | pass | pending | pending | pending | pass | pass | n/a | pass |
 | `honua-directions` (web-components) | survival | pending | pending | pending | n/a | FAIL | FAIL | FAIL | pass | FAIL | pending | pass | pending | pending | pending | pass | pass | n/a | pass |
+| `honua-indicator` (web-components) | survival | n/a | pass | n/a | n/a | pending | FAIL | pass | pass | pending | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-nearby` (web-components) | survival | pending | pass | FAIL | n/a | pending | FAIL | pass | pass | pending | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-add-data` (web-components) | survival | pending | pass | FAIL | n/a | pending | FAIL | pass | pass | pending | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 
 Gate definitions and per-cell evidence and notes live in
 [`config/component-qualification.v1.json`](../config/component-qualification.v1.json).

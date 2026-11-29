@@ -476,6 +476,13 @@ export interface HonuaWebComponentController<T = Record<string, unknown>> {
    * implements it.
    */
   moveLayer?(layerId: string, beforeId?: string): void;
+  /**
+   * Adds a layer the map already draws, such as a session layer from
+   * `<honua-add-data>`, to the layer stack. Replaces a layer with the same id.
+   */
+  addLayer?(layer: HonuaLayerModel): void;
+  /** Removes a layer from the layer stack. */
+  removeLayer?(layerId: string): void;
   setViewport(viewport: HonuaViewportState): void;
   setFilter(filter: HonuaFilterState): void;
   selectFeature(selection: HonuaSelectionState<T>): void;

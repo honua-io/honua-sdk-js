@@ -245,6 +245,46 @@ The adapter:
 `projectAnalyticsArtifactToUplot()` is the pure projection underneath, so the
 whole artifact-to-options mapping is unit-testable without a canvas.
 
+## Dashboard statistics: whole-layer and in-view
+
+`requestAnalyticsStatistic()` runs one statistic (`aggregate`, `category`,
+`histogram` or `time-series`) through the widget source and returns the
+accepted artifact. `watchAnalyticsStatistic()` keeps it current against the
+shared exploration state:
+
+- `mode: "whole-layer"` (the default) covers every feature matching the shared
+  filters and spatial filter, and ignores the viewport.
+- `mode: "in-view"` also restricts to the viewport extent and recalculates when
+  it changes. A shared spatial filter, when set, takes precedence over the
+  extent, as it does for the other linked views.
+
+Each change aborts the superseded request and issues one new request, pushed
+down when the source supports it (the provenance records which). A change that
+leaves the statistic's own projection untouched issues none. A statistic never
+filters itself: the clauses its own binding writes (`analyticsClauseIds(artifactId)`)
+are left out of its projection, so selecting a bar filters the map and the other
+widgets but not the chart that was clicked.
+
+```ts doc-test=skip reason="requires a connected Source and a mounted exploration view"
+import { createWidgetSource } from "@honua/sdk-js/contract";
+import { watchAnalyticsStatistic } from "@honua/sdk-js/analytics";
+
+const widgets = createWidgetSource(source);
+const inView = watchAnalyticsStatistic(widgets, { kind: "aggregate" }, { view, mode: "in-view", artifactId: "parcels-in-view" });
+const total = watchAnalyticsStatistic(widgets, { kind: "aggregate" }, { view, artifactId: "parcels-total" });
+const byZone = watchAnalyticsStatistic(widgets, { kind: "category", field: "zone" }, { view, mode: "in-view", artifactId: "by-zone" });
+
+// Any chart library: read the artifact marks on every ready snapshot.
+byZone.subscribe(({ status, artifact }) => {
+  if (status === "ready" && artifact?.kind === "category") myChart.setData(artifact.marks);
+});
+```
+
+`inView` and `total` feed `<honua-indicator>` (see the web components guide);
+`byZone.artifact` can seed `createAnalyticsLinkedSession()`, whose `accept()`
+takes each later artifact in sequence order. Call `dispose()` on a watch to
+abort its request and stop listening.
+
 ## Bundle cost
 
 The `/analytics` barrel exports no adapters, and the µPlot adapter lives on its

@@ -1,7 +1,9 @@
 /**
- * GeoJSON overlays that elements draw on a bound MapLibre map. Overlays are
- * cosmetic: on a stub without style access, or when the style rejects a
- * mutation, they are skipped and the element's own state is unaffected.
+ * Overlays that elements draw on a bound MapLibre map: a source and the style
+ * layers that draw it. `drawOverlay` reports a map that rejects the overlay;
+ * `upsertGeoJsonOverlay` is for cosmetic overlays (a measurement sketch, a
+ * position marker), which are skipped on a stub without style access or when
+ * the style rejects a mutation, leaving the element's own state unaffected.
  *
  * @module
  */
@@ -24,14 +26,30 @@ export interface HonuaOverlayMap {
 export interface OverlayLayer {
   readonly id: string;
   readonly type: string;
+  /** Vector tile layer the style layer draws, for tile overlays. */
+  readonly "source-layer"?: string;
   readonly filter?: unknown;
   readonly paint?: Readonly<Record<string, unknown>>;
 }
 
-/** A GeoJSON source and the layers that draw it, bottom layer first. */
+/** A source and the layers that draw it, bottom layer first. */
 export interface GeoJsonOverlay {
   readonly sourceId: string;
   readonly layers: readonly OverlayLayer[];
+}
+
+/**
+ * Adds the overlay's source and layers. When the map rejects any of them, what
+ * was added is removed again and the error is rethrown.
+ */
+export function drawOverlay(map: HonuaOverlayMap, overlay: GeoJsonOverlay, source: unknown): void {
+  try {
+    map.addSource?.(overlay.sourceId, source);
+    for (const layer of overlay.layers) map.addLayer?.({ ...layer, source: overlay.sourceId });
+  } catch (error) {
+    removeGeoJsonOverlay(map, overlay);
+    throw error;
+  }
 }
 
 /** Replaces the overlay source's data, or adds the source and its layers the first time. */
@@ -43,8 +61,7 @@ export function upsertGeoJsonOverlay(map: HonuaOverlayMap, overlay: GeoJsonOverl
       existing.setData(data);
       return;
     }
-    map.addSource(overlay.sourceId, { type: "geojson", data });
-    for (const layer of overlay.layers) map.addLayer?.({ ...layer, source: overlay.sourceId });
+    drawOverlay(map, overlay, { type: "geojson", data });
   } catch {
     // Overlay rendering is cosmetic; the element's state never depends on it.
   }

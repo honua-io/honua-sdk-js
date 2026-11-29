@@ -61,6 +61,7 @@
  */
 
 import { HONUA_COMPONENT_CATALOG, type HonuaComponentCatalogEntry } from "./catalog.js";
+import { type GateDeclaration, PANEL_IDS, withPanelDeclarations } from "./qualification-panels.js";
 
 /**
  * Bumped whenever a gate is added/removed or a status vocabulary changes, so
@@ -407,21 +408,7 @@ const CAMERA_MOVING_IDS = [
   "web-components.locate-control",
 ] as const;
 
-interface QualificationGroup {
-  readonly ids: readonly string[];
-  readonly evidence?: readonly string[];
-  readonly note?: string;
-}
-
-interface GateDeclaration {
-  readonly passing?: readonly QualificationGroup[];
-  readonly failing?: readonly QualificationGroup[];
-  readonly notApplicable?: readonly QualificationGroup[];
-  /** Note attached to every cell this gate leaves at `pending`. */
-  readonly pendingNote?: string;
-}
-
-const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDeclaration>> = {
+const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDeclaration>> = withPanelDeclarations({
   "keyboard-behavior": {
     passing: [
       {
@@ -837,7 +824,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== TIME_SLIDER &&
             id !== FILTER_BUILDER &&
             id !== CATALOG_PICKER &&
-            id !== "web-components.map",
+            id !== "web-components.map" &&
+            !PANEL_IDS.includes(id),
         ),
         note: "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette.",
       },
@@ -1085,6 +1073,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
           TIME_SLIDER,
           FILTER_BUILDER,
           CATALOG_PICKER,
+          ...PANEL_IDS,
         ),
         note: "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit.",
       },
@@ -1199,6 +1188,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
           "web-components.print-export",
           "web-components.action-panel",
           TIME_SLIDER,
+          ...PANEL_IDS,
         ),
         note: "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl.",
       },
@@ -1468,7 +1458,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
     ],
   },
-};
+});
 
 // ── expansion + queries ──────────────────────────────────────────────────
 

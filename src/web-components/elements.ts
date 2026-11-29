@@ -10,6 +10,7 @@ import type { HonuaClient } from "../core/client.js";
 import type { FilterClause } from "../filter-registry/index.js";
 import type { MapDocumentLocator } from "../runtime/index.js";
 import { type HistogramStats, histogramBins, histogramRangeFilter } from "../widget-capabilities.js";
+import { HonuaAddDataElement } from "./add-data.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
 import { createHonuaWebComponentController } from "./controller.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
@@ -55,6 +56,7 @@ import {
   featureTableViewModel,
   legacyFeatureTableViewModel,
 } from "./feature-table-view.js";
+import { HonuaIndicatorElement } from "./indicator.js";
 import { LOCATE_SHOW_POSITION_ATTRIBUTE, LOCATE_TRACK_ATTRIBUTE, LocateSession } from "./locate-control.js";
 import type { HonuaDistanceRankedFeature, HonuaLocatePosition, HonuaLocatePositionDetail } from "./locate-position.js";
 import {
@@ -68,6 +70,7 @@ import {
 import type { HonuaOverlayMap } from "./map-overlay.js";
 import { HonuaMapLibreRenderer } from "./maplibre-renderer.js";
 import { HonuaMeasurementElement } from "./measurement.js";
+import { HonuaNearbyElement } from "./nearby.js";
 import type { HonuaTimeHistogramChangeDetail } from "./time-slider-histogram.js";
 import { HonuaTimeSliderElement } from "./time-slider.js";
 import type {
@@ -3120,6 +3123,9 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-attachments", HonuaAttachmentsElement],
     ["honua-scale-range", HonuaScaleRangeElement],
     ["honua-directions", HonuaDirectionsElement],
+    ["honua-indicator", HonuaIndicatorElement],
+    ["honua-nearby", HonuaNearbyElement],
+    ["honua-add-data", HonuaAddDataElement],
   ],
 );
 
@@ -3954,6 +3960,9 @@ declare global {
     "honua-attachments": HonuaAttachmentsElement;
     "honua-scale-range": HonuaScaleRangeElement;
     "honua-directions": HonuaDirectionsElement;
+    "honua-indicator": HonuaIndicatorElement;
+    "honua-nearby": HonuaNearbyElement;
+    "honua-add-data": HonuaAddDataElement;
   }
 
   interface HTMLElementEventMap {

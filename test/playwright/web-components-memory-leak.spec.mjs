@@ -29,6 +29,9 @@ const HOSTS = {
   "web-components.print-export": "honua-print-export",
   "web-components.map-status": "honua-map-status",
   "web-components.action-panel": "honua-action-panel",
+  "web-components.indicator": "honua-indicator",
+  "web-components.nearby": "honua-nearby",
+  "web-components.add-data": "honua-add-data",
 };
 
 test("detached catalog components are collectible", async ({ page }) => {
