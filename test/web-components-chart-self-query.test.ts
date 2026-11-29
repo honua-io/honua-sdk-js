@@ -147,3 +147,18 @@ it("<honua-chart> self-query: says in words when its source cannot apply the sha
   expect(chart.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe(sentence);
   expect(indicator.shadowRoot?.querySelector("[role=alert]")?.textContent).toBe(sentence);
 });
+
+it("<honua-chart> self-query: keeps its selection and raw category values when another panel joins the batch", async () => {
+  const { chart, exploration, widgets, releaseAll } = await dashboard();
+  expect(chart.chartModel?.data?.map((datum) => datum.key)).toEqual(["R1", "C2"]);
+  chart.shadowRoot?.querySelector<HTMLButtonElement>('[data-chart-mark="0"]')?.click();
+  await flush();
+  const late = append<HonuaIndicatorElement>("honua-indicator", { exploration: "view" });
+  late.statisticSource = { widgets, figure: { kind: "sum", field: "parcels" }, figureId: "late" };
+  late.setAttribute("exploration", "view");
+  await flush();
+  releaseAll();
+  await flush();
+  expect(chart.selection?.category).toBe("R1");
+  expect(exploration.context.state.filters[panelSelectionFilterId({ figureId: "byZone" })]).toBeDefined();
+});

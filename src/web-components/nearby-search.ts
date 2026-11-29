@@ -204,8 +204,9 @@ type RankedLayer = Pick<HonuaNearbyLayerResult, "results" | "rankedBy" | "travel
 async function routedLayer(candidates: readonly HonuaNearbyResult[], search: RoutedSearch): Promise<RankedLayer> {
   try {
     return { results: await routedResults(candidates, search), rankedBy: search.rankBy ?? "distance" };
-  } catch (travelTimeError) {
+  } catch (reason) {
     search.signal?.throwIfAborted();
+    const travelTimeError = reason ?? new Error("The travel matrix request failed.");
     return { results: candidates.slice(0, search.limit), rankedBy: "distance", travelTimeError };
   }
 }

@@ -102,3 +102,13 @@ it("<honua-nearby>: asks the matrix again on the next search and returns to trav
   ]);
   expect(layerText(element, "layer-fallback")).toEqual([]);
 });
+
+it("<honua-nearby>: still says it fell back when the matrix request rejects without a reason", async () => {
+  const provider = routing(["route", "matrix"]);
+  provider.matrix.mockImplementation(() => Promise.reject(undefined));
+  const { element, changes } = mountRankedByTravelTime(provider);
+  element.origin = ORIGIN;
+  await flush();
+  expect(changes.at(-1)?.layers.every((layer) => layer.travelTimeError instanceof Error)).toBe(true);
+  expect(layerText(element, "layer-fallback")).toHaveLength(2);
+});

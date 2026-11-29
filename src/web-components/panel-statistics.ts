@@ -73,6 +73,15 @@ function figureSnapshot(watch: AnalyticsStatisticsBatchWatch, figureId: string):
   };
 }
 
+/** A rebuilt batch starts without artifacts; keep showing the last one until it answers, so a selection survives. */
+function keptWhileLoading(
+  channel: SnapshotChannel<AnalyticsStatisticSnapshot>,
+  next: AnalyticsStatisticSnapshot,
+): AnalyticsStatisticSnapshot {
+  const kept = channel.current.artifact;
+  return next.status === "loading" && !next.artifact && kept ? { status: "loading", artifact: kept } : next;
+}
+
 function channelStatistic(channel: SnapshotChannel<AnalyticsStatisticSnapshot>): HonuaIndicatorStatistic {
   return {
     get status() {
@@ -143,7 +152,7 @@ export class PanelStatisticsPool {
   #rebuild(group: PanelGroup): void {
     this.#stop(group);
     if (group.members.size === 0) {
-      this.#groups.get(group.widgets)?.delete(group.mode);
+      this.#forget(group);
       return;
     }
     const figures: AnalyticsBatchFigures = Object.fromEntries(group.figures);
@@ -153,9 +162,16 @@ export class PanelStatisticsPool {
       mode: group.mode,
     });
     const stopWatching = watch.subscribe(() => {
-      for (const [figureId, channel] of group.members) channel.publish(figureSnapshot(watch, figureId));
+      for (const [figureId, channel] of group.members)
+        channel.publish(keptWhileLoading(channel, figureSnapshot(watch, figureId)));
     });
     this.#running.set(group, { watch, stopWatching });
+  }
+
+  #forget(group: PanelGroup): void {
+    const modes = this.#groups.get(group.widgets);
+    modes?.delete(group.mode);
+    if (modes?.size === 0) this.#groups.delete(group.widgets);
   }
 
   #stop(group: PanelGroup): void {

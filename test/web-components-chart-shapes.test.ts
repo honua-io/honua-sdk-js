@@ -93,3 +93,18 @@ it("<honua-chart> pie: gives each slice its own series colour unless the datum n
   expect(styles).toContain("--bar-color: var(--honua-chart-series-2, #e69f00)");
   expect(styles).toContain("--bar-color: #123456");
 });
+
+it("<honua-chart> pie: keeps a visible wedge for a tiny share", () => {
+  const chart = document.createElement("honua-chart") as HonuaChartElement;
+  chart.chartModel = {
+    ...TRIPS,
+    data: [
+      { label: "Bus", value: 99_999 },
+      { label: "Ferry", value: 1 },
+    ],
+  };
+  document.body.append(chart);
+  const [, ferry] = shapes(chart, "path.slice").map((slice) => slice.getAttribute("d"));
+  expect(ferry).toMatch(/^M 0 0 L /);
+  expect(ferry).not.toBe("M 0 0 L 0 -1 A 1 1 0 0 1 0 -1 Z");
+});

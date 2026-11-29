@@ -590,15 +590,24 @@ function appliesExplicitlyToSource(clause: FilterClause, sourceId: SourceId): bo
 }
 
 function shareableClause(clause: FilterClause): FilterClause {
-  const normalized = normalizeClause(clause);
-  if (normalized.value === undefined) return normalized;
-  const maxBytes = normalized.valuePolicy?.maxSerializedBytes ?? 2048;
-  const encoded = stableStringify(normalized.value);
-  if (normalized.valuePolicy?.secret || encoded.length > maxBytes) {
-    const { value: _value, ...withoutValue } = normalized;
-    return withoutValue;
-  }
-  return normalized;
+  return withoutWithheldExpression(withoutWithheldValue(normalizeClause(clause)));
+}
+
+function withoutWithheldValue(clause: FilterClause): FilterClause {
+  if (clause.value === undefined) return clause;
+  const maxBytes = clause.valuePolicy?.maxSerializedBytes ?? 2048;
+  if (!clause.valuePolicy?.secret && stableStringify(clause.value).length <= maxBytes) return clause;
+  const { value: _value, ...withoutValue } = clause;
+  return withoutValue;
+}
+
+/** A secret expression, or one over an explicit size limit, is withheld; large areas stay in cache keys by default. */
+function withoutWithheldExpression(clause: FilterClause): FilterClause {
+  if (clause.expression === undefined) return clause;
+  const maxBytes = clause.valuePolicy?.maxSerializedBytes ?? Number.POSITIVE_INFINITY;
+  if (!clause.valuePolicy?.secret && stableStringify(clause.expression).length <= maxBytes) return clause;
+  const { expression: _expression, ...withoutExpression } = clause;
+  return withoutExpression;
 }
 
 function normalizeClauses(input: readonly FilterClause[]): readonly FilterClause[] {
@@ -688,7 +697,14 @@ function isFilterClause(value: unknown): value is FilterClause {
     validOptional(record.enabled, (enabled) => typeof enabled === "boolean") &&
     validOptional(record.cacheable, (cacheable) => typeof cacheable === "boolean") &&
     validOptional(record.spatialScope, isRecord) &&
-    validOptional(record.expression, (expression) => isRecord(expression) && typeof expression.kind === "string") &&
+    validOptional(
+      record.expression,
+      (expression) =>
+        isRecord(expression) &&
+        typeof expression.kind === "string" &&
+        record.field === undefined &&
+        record.operator === undefined,
+    ) &&
     validOptional(record.valuePolicy, isFilterValuePolicy)
   );
 }

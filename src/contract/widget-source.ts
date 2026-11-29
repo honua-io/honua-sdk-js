@@ -1109,12 +1109,13 @@ async function tryRunOdataApply<T>(
   readonly rows?: ReadonlyArray<Record<string, unknown>>;
   readonly degraded?: readonly DegradedReason[];
 }> {
-  if (resolved.query.spatialFilter) {
+  if (resolved.query.spatialFilter || resolved.query.filter) {
     return {
       degraded: [
         {
           capability: "queryAggregate",
-          reason: "OData $apply pushdown cannot combine with spatialFilter yet; widget source used client fallback.",
+          reason:
+            "OData $apply pushdown cannot combine with a spatial or canonical filter yet; widget source used client fallback.",
           protocol: source.descriptor.protocol,
           sourceId: source.descriptor.id,
         },

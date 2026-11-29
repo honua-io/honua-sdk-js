@@ -2133,10 +2133,10 @@ export function explorationClauseToFilterClause(id: string, clause: ExplorationF
 export function filterClauseToExplorationClause(clause: FilterClause): ExplorationFilterClause | undefined {
   const appliesTo =
     Array.isArray(clause.sourceScope) && clause.sourceScope.length > 0 ? { appliesTo: [...clause.sourceScope] } : {};
-  if (clause.expression) return { expression: clause.expression, ...appliesTo };
-  if (clause.field === undefined || clause.operator === undefined) return undefined;
   const policy = clause.valuePolicy;
   if (policy?.secret === true) return undefined;
+  if (clause.expression) return { expression: clause.expression, ...appliesTo };
+  if (clause.field === undefined || clause.operator === undefined) return undefined;
   if (policy?.maxSerializedBytes !== undefined && clause.value !== undefined) {
     let serialized: string;
     try {

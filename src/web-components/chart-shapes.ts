@@ -17,6 +17,7 @@ const LINE_WIDTH = 100;
 const LINE_HEIGHT = 40;
 const LINE_INSET = 3;
 const FULL_SLICE = 0.9999;
+const MIN_DRAWN_SHARE = 0.02;
 const FULL_TURN = 2 * Math.PI;
 
 /** Whether `kind` draws a shape beside its marks rather than a bar inside each. */
@@ -68,14 +69,20 @@ function lineShapes(data: readonly HonuaChartDatum[]): string {
   return path + dots;
 }
 
-function pieShapes(data: readonly HonuaChartDatum[]): string {
+/** Each positive value's share of the turn, with a visible minimum so a tiny slice keeps a wedge to click. */
+function drawnShares(data: readonly HonuaChartDatum[]): readonly number[] {
   const values = data.map((datum) => Math.max(0, datum.value));
   const total = values.reduce((sum, value) => sum + value, 0);
-  if (total <= 0) return "";
+  if (total <= 0) return values.map(() => 0);
+  const widened = values.map((value) => (value > 0 ? Math.max(value / total, MIN_DRAWN_SHARE) : 0));
+  const widenedTotal = widened.reduce((sum, share) => sum + share, 0);
+  return widened.map((share) => share / widenedTotal);
+}
+
+function pieShapes(data: readonly HonuaChartDatum[]): string {
   let start = 0;
-  return values
-    .map((value, index) => {
-      const share = value / total;
+  return drawnShares(data)
+    .map((share, index) => {
       const d = slicePath(start, share);
       start += share;
       return share > 0 ? `<path class="slice bar-${index}" data-chart-shape="${index}" d="${d}"></path>` : "";
