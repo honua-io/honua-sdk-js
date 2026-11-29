@@ -17,8 +17,10 @@
  * not helpers that call helpers, imported functions or methods; and it does
  * not see writes through destructuring, computed members (`table["filter"]`),
  * compound assignment (`+=`), a control written without a variable
- * (`document.querySelector("honua-map").zoomTo()`), or a helper whose return
- * type annotation is an object literal type.
+ * (`document.querySelector("honua-map").zoomTo()`), a helper whose return
+ * type annotation is an object literal type, or code inside a template
+ * literal's `${…}`; a regular expression literal containing a quote or a
+ * bracket can hide the code after it.
  *
  * @module
  */
@@ -89,8 +91,22 @@ function stringEnd(source: string, start: number): number {
   return index + 1;
 }
 
-/** The token that starts at `index` (`undefined` for whitespace) and the offset after it. */
+/** The offset just past a line or block comment that opens at `start`, or `start` when none does. */
+function commentEnd(source: string, start: number): number {
+  if (source[start] !== "/") return start;
+  if (source[start + 1] === "/") {
+    const newline = source.indexOf("\n", start);
+    return newline < 0 ? source.length : newline;
+  }
+  if (source[start + 1] !== "*") return start;
+  const close = source.indexOf("*/", start + 2);
+  return close < 0 ? source.length : close + 2;
+}
+
+/** The token that starts at `index` (`undefined` for whitespace and comments) and the offset after it. */
 function tokenAt(source: string, index: number, line: number): { readonly token?: Token; readonly end: number } {
+  const afterComment = commentEnd(source, index);
+  if (afterComment > index) return { end: afterComment };
   const character = source[index] as string;
   IDENTIFIER.lastIndex = index;
   const identifier = IDENTIFIER.exec(source)?.[0];

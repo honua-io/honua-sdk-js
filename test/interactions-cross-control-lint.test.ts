@@ -104,6 +104,17 @@ chart.addEventListener("honua-chart-change", refresh);
 table.clear();
 `;
 
+const COMMENTS = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+// don't refresh the table from the chart here
+/* the map isn't bound yet */
+chart.addEventListener("honua-chart-select", () => {
+  // table.refresh();
+  table.clear();
+});
+`;
+
 const CHART_SELECT = { event: "honua-chart-select", source: "chart" } as const;
 
 describe("findImperativeCrossControlUpdates", () => {
@@ -195,6 +206,12 @@ describe("findImperativeCrossControlUpdates helper forms and look-alikes", () =>
     expect(found).toEqual([
       { line: 6, member: "reload" },
       { line: 7, member: "refresh" },
+    ]);
+  });
+
+  it("skips comments, including apostrophes and commented-out writes", () => {
+    expect(findImperativeCrossControlUpdates(COMMENTS).map(({ line, member }) => ({ line, member }))).toEqual([
+      { line: 8, member: "clear" },
     ]);
   });
 

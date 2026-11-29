@@ -221,8 +221,10 @@ control's name is treated as that control, except a helper's own parameter. It
 does not follow helpers that call helpers, imported functions or methods, and it
 does not see writes through destructuring, computed members
 (`table["filter"]`), compound assignment (`+=`), a control written without a
-variable (`document.querySelector("honua-map").zoomTo()`), or a helper whose
-return type annotation is an object literal type.
+variable (`document.querySelector("honua-map").zoomTo()`), a helper whose
+return type annotation is an object literal type, or code inside a template
+literal's `${…}`. Comments are skipped; a regular expression literal that
+contains a quote or a bracket can hide the code after it.
 
 ## Agents act on the same state
 
