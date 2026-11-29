@@ -493,11 +493,16 @@ export type {
 export {
   HONUA_FEATURE_MUTATION_RECEIPT_KIND,
   HONUA_FEATURE_MUTATION_RECEIPT_VERSION,
+  createHonuaFeatureMutationEchoLedger,
   createHonuaFeatureMutationReceipt,
   createHonuaFeatureMutationReconciler,
 } from "./feature-mutation.js";
 export type {
   CreateHonuaFeatureMutationReceiptInput,
+  HonuaFeatureMutationEcho,
+  HonuaFeatureMutationEchoIdentity,
+  HonuaFeatureMutationEchoLedger,
+  HonuaFeatureMutationEchoMatch,
   HonuaFeatureMutationInvalidationTarget,
   HonuaFeatureMutationOperation,
   HonuaFeatureMutationParticipant,

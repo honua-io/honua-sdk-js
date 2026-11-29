@@ -327,6 +327,56 @@ edit commit. Unsupported sketch, attachment, relationship, conflict, or
 annotation persistence capabilities remain visible in the returned
 snapshot instead of being hidden by component state.
 
+### Attachment transfers
+
+`uploadAttachment(source, request, options)`, `downloadAttachment(source,
+target, options)` and `deleteAttachments(source, request, options)` wrap
+`Source.attachments` with one progress shape, caller limits, cancellation, and
+typed failures. Every call takes `limits: { maxBytes, allowedContentTypes? }`
+(delete takes none), an optional `onProgress`, and an optional `signal`.
+
+- **Limits are checked before anything is sent.** An oversized payload or a
+  media type outside `allowedContentTypes` throws
+  `HonuaAttachmentTransferError` with `reason: "limit-exceeded"` or
+  `"content-type-refused"`. A download is refused on a declared
+  `content-length` over the limit and stops reading the moment it passes it.
+  A string payload has no media type unless the request names one, so an
+  allow-list refuses it.
+- **Progress is honest.** Each `AttachmentTransferProgress` carries
+  `operation`, `phase` (`validating`, `transferring`, `completed`, `failed`,
+  `aborted`), `loadedBytes`, `totalBytes`, and `determinate`. Native gRPC
+  uploads report bytes after the server acknowledges each chunk (through
+  `AttachmentAdd.onProgress`), downloads report bytes read, and REST uploads,
+  which have no byte acknowledgement, stay indeterminate until they complete.
+- **Success is never reported early.** `completed` is emitted only after the
+  server accepted the operation. A rejected outcome throws `rejected`; a
+  401/403/498/499 outcome, HTTP 401/403, an auth error, or gRPC
+  PERMISSION_DENIED/UNAUTHENTICATED throws `authorization-lost`; an aborted
+  signal throws `aborted`; anything else `transport-failed`. A delete with
+  some requested ids rejected or missing from the server's outcomes resolves
+  `status: "partial"`; one with none deleted throws.
+- **Downloads need signed URLs.** A source whose attachment namespace has no
+  `downloadUrl` throws `HonuaCapabilityNotSupportedError`.
+
+### Undo after commit
+
+The session's undo rewinds staged state. Undoing a committed edit sends a
+second, compensating edit, so `planCompensatingEdit(edit)` first decides
+whether one exists, without I/O:
+
+| Committed edit | Compensation | Refused when |
+| --- | --- | --- |
+| create | delete the created feature | no committed id (`missing-committed-id`) |
+| update | write the full prior feature (`before`, as read) back | a changed member has no prior value (`missing-prior-value`) |
+| delete | none | always (`delete-not-reversible`: re-adding mints a new identity) |
+| attachment add | delete the added attachment | no committed attachment id |
+| attachment update or delete | none | always (`attachment-content-not-retained`) |
+
+`undoCommittedEdit(source, plan)` sends nothing for a refused plan and reports
+`undone` only when the server accepted every compensating row; otherwise
+`partial-failure` (with the rejected rows), `authorization-lost`, or `failed`.
+The compensating edit is a new mutation: give it its own mutation receipt.
+
 `Source.queryAll()` and `Source.stream()` drain every page the server
 returns — the built-in adapters override the core helpers' 100-page
 default so a large `queryAll()` is not silently truncated. Callers who

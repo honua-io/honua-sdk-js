@@ -1016,7 +1016,12 @@ What the element derives, and what it refuses:
   credential-free `mutationReceipt`. Feed it to
   `createHonuaFeatureMutationReconciler(...)` to update the configured map,
   table, details, counts, selection, tile, query, and offline owners once. The
-  receipt's `mutationId` also deduplicates the matching realtime echo.
+  receipt's `mutationId` also deduplicates the matching realtime echo: record
+  the receipt in `createHonuaFeatureMutationEchoLedger()` with the request
+  correlation id or the version the write produced, look each realtime event
+  up with `ledger.match(...)`, and reconcile the matched receipt, which the
+  reconciler then reports as `duplicate`. A bare feature id never matches, so
+  another writer's change to the same feature is still applied.
 - **Review before transport.** `workflow.preflight()` is a dry-run contract for
   approval UI and audit logs. It validates the current draft and returns only a
   credential-free operation/source/identity summary plus changed field names,

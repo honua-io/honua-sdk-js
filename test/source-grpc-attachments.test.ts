@@ -72,6 +72,32 @@ describe("native Source.attachments", () => {
   });
 });
 
+describe("native Source.attachments upload progress", () => {
+  it("reports bytes only after the server acknowledged each chunk", async () => {
+    const { api } = fixture();
+    const progress: { loadedBytes: number; totalBytes: number }[] = [];
+    await api.add({
+      parentId: 17,
+      attachment: new Blob([new Uint8Array([1, 2, 3])]),
+      onProgress: (bytes) => progress.push(bytes),
+    });
+    expect(progress).toEqual([{ loadedBytes: 3, totalBytes: 3 }]);
+  });
+
+  it("reports a unary upload once it is committed", async () => {
+    const { client, api, attachment } = fixture();
+    client.describeLayer.mockResolvedValue({ layer: { attachmentLimits: { maxUnaryUploadBytes: 10n } } });
+    client.attachments.upload.mockResolvedValue({ attachment });
+    const progress: { loadedBytes: number; totalBytes: number }[] = [];
+    await api.add({
+      parentId: 17,
+      attachment: new Blob([new Uint8Array([1, 2])]),
+      onProgress: (b) => progress.push(b),
+    });
+    expect(progress).toEqual([{ loadedBytes: 2, totalBytes: 2 }]);
+  });
+});
+
 describe("native Source.attachments query guards", () => {
   it("rejects nonadvancing pagination and unsupported queries", async () => {
     const { client, api } = fixture();

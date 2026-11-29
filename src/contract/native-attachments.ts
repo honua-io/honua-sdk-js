@@ -65,6 +65,7 @@ interface ChunkedUpload {
   content: Uint8Array<ArrayBuffer>;
   layerMaxChunkBytes: bigint;
   options: CallSignal;
+  onProgress?: AttachmentAdd["onProgress"];
 }
 
 /** Bytes for the next chunk, clamped in bigint so INT64_MAX-style sentinels never pass through Number(). */
@@ -184,10 +185,12 @@ class NativeAttachmentApi implements AttachmentApi {
     if (limits.maxFileBytes > 0n && upload.sizeBytes > limits.maxFileBytes)
       throw new RangeError("Attachment exceeds the layer file limit.");
     const unary = limits.maxUnaryUploadBytes > 0n && upload.sizeBytes <= limits.maxUnaryUploadBytes;
+    const onProgress = request.onProgress;
     const attachment = unary
       ? (await this.client.attachments.upload({ upload, content }, options)).attachment
-      : await this.uploadChunks({ upload, content, layerMaxChunkBytes: limits.maxChunkBytes, options });
+      : await this.uploadChunks({ upload, content, layerMaxChunkBytes: limits.maxChunkBytes, options, onProgress });
     if (!attachment) throw new Error("Native upload returned no committed attachment.");
+    if (unary) onProgress?.({ loadedBytes: content.length, totalBytes: content.length });
     return { parentId: request.parentId, attachmentId: attachment.attachmentId.toString(), success: true };
   }
 
@@ -237,6 +240,7 @@ class NativeAttachmentApi implements AttachmentApi {
       if (!next || next.sessionId !== session.sessionId || next.nextOffsetBytes !== offset + BigInt(chunk.length))
         throw new Error("Native upload returned an invalid next offset.");
       session = next;
+      chunked.onProgress?.({ loadedBytes: Number(next.nextOffsetBytes), totalBytes: content.length });
     }
     if (session.nextOffsetBytes !== total) throw new Error("Native upload offset exceeds content length.");
     return session;

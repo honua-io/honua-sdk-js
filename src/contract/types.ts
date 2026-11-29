@@ -886,6 +886,14 @@ export interface AttachmentAdd {
   name?: string;
   contentType?: string;
   signal?: AbortSignal;
+  /** Called after the server acknowledges uploaded bytes; adapters without byte-level acknowledgement never call it. */
+  onProgress?: (progress: AttachmentUploadProgress) => void;
+}
+
+/** Bytes of one upload the server has acknowledged so far. */
+export interface AttachmentUploadProgress {
+  loadedBytes: number;
+  totalBytes: number;
 }
 
 /** Update an existing attachment in place. */

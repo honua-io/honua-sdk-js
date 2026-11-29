@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "Editing attachment lifecycle and committed undo add the attachment transfer helpers (progress, limits, abort, typed failures) and the compensating-edit planner to /contract, measured at 417130 minified bytes; four attachment error codes join the compact runtime classification table, measuring tree-shake:error-leaf at 17607 minified / 4656 gzip and tree-shake:pmtiles-lifecycle at 36153 minified bytes. Only those exceeded metrics are reset to ceil(actual * 1.1); every other ceiling is unchanged.",
   "/web-components gzip was reset for #2816: bindHonuaChartToStatistic feeds honua-chart from a statistics batch, on top of the trunk work merged into this branch. report:bundle-sizes measures 402105 gzip bytes, 768 over the prior ceiling; only this metric changes, to 442316, ceil(actual * 1.1), in bundle-budgets.json and config/app-platform-reference-evidence.v1.json, with the app-platform qualification regenerated.",
   "/analytics min and gzip were reset for #2816: statistics batches request several figures together and a batch watch debounces in-view changes and drops superseded answers. report:bundle-sizes measures 53466 minified and 16701 gzip bytes, 1275 and 829 over the prior ceilings; only these metrics change, to 58813 and 18372, ceil(actual * 1.1).",
   "/routing min and gzip were reset for closest facilities and typed travel-time outcomes: findClosestFacilities, requestTravelTimeAreas and the OSRM /table and Valhalla /sources_to_targets matrix adapters measure 33918 minified / 10090 gzip bytes, 1311 and 367 over the prior ceilings; both become ceil(actual * 1.1), 37310 and 11099. The subpath stays out of the root and browser barrels, and every other ceiling holds.",
@@ -142,7 +143,7 @@
    "gzip": 284741
   },
   "/contract": {
-   "min": 410199,
+   "min": 458844,
    "gzip": 121698
   },
   "/source-schema": {
@@ -318,8 +319,8 @@
    "gzip": 11569
   },
   "tree-shake:error-leaf": {
-   "min": 17484,
-   "gzip": 4648
+   "min": 19368,
+   "gzip": 5122
   },
   "tree-shake:error-registry": {
    "min": 18942,
@@ -330,7 +331,7 @@
    "gzip": 101098
   },
   "tree-shake:pmtiles-lifecycle": {
-   "min": 35990,
+   "min": 39769,
    "gzip": 10223
   }
  }
