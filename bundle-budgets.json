@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "/controls and /web-components min were reset for #2803, #2804 and #2805: honua-indicator, honua-nearby and honua-add-data join the web-components kit, which /controls folds in through the registry's dynamic import. On top of the merged filter builder and catalog picker work, report:bundle-sizes measures /controls at 1321942 and /web-components at 1432766 minified bytes, 16306 and 3888 over the prior ceilings; only these metrics change, to 1454137 and 1576043, ceil(actual * 1.1). Gzip stays inside both ceilings.",
   "/analytics min and gzip were reset for #2803: dashboard statistics add whole-layer and in-view statistic requests and a watch that recalculates on shared-state changes. report:bundle-sizes measures 47446 minified and 14429 gzip bytes, 901 and 218 over the prior ceilings; only these metrics change, to 52191 and 15872, ceil(actual * 1.1).",
   "/map min and gzip were reset for #2573: MapLibre source mounting now refuses coordinates outside WGS84 longitude/latitude with the remedy instead of drawing nothing. CI at f83d2b80 measures 203170 minified and 57814 gzip bytes, 170 and 314 over the prior ceilings. Only these two metrics change to ceil(actual * 1.1): 223487 and 63596. Every other entrypoint ceiling is unchanged.",
   "Native gRPC-Web attachments (#2517) add the unary and chunked-upload attachment facade and signed download URLs. CI at bdeb3269 measures /contract at 110634 and /web-components at 364851 gzip bytes; only these exceeded gzip ceilings are reset to ceil(actual * 1.1): 121698 and 401337. Minified ceilings and every other entrypoint stay unchanged.",
@@ -242,11 +243,11 @@
    "gzip": 21763
   },
   "/controls": {
-   "min": 1305636,
+   "min": 1454137,
    "gzip": 352780
   },
   "/web-components": {
-   "min": 1428878,
+   "min": 1576043,
    "gzip": 401337
   },
   "/kepler": {
