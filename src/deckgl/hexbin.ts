@@ -151,7 +151,7 @@ function styleCells(request: DeckGlHexbinRequest, shown: readonly MeasuredCell[]
     summary.lowConfidence || summary.value === null ? [] : [summary.value],
   );
   const classes = request.classes ?? defaultHexbinClasses(confidentValues);
-  validateHexbinClasses(classes);
+  validateHexbinClasses(classes, measured.measure.kind);
   const lowConfidenceColor = request.lowConfidenceColor ?? DEFAULT_LOW_CONFIDENCE_COLOR;
   assertRgba(lowConfidenceColor);
   const colors = shown.map(({ summary }): DeckGlRgba => {

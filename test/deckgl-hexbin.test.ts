@@ -344,6 +344,16 @@ describe("hexbin request validation", () => {
     },
     { classes: { breaks: [1], colors: [[0, 0, 0, 0]] } },
     { lowConfidenceColor: [0, 0, 0, 300] },
+    {
+      measure: { kind: "share", matches: () => true, label: "Share" },
+      classes: {
+        breaks: [1.5],
+        colors: [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+      },
+    },
   ] as Partial<DeckGlHexbinRequest>[])("rejects %j", (overrides) => {
     expect(() => projectDeckGlHexbins(adapter(), measuredRequest(overrides))).toThrow();
   });

@@ -124,12 +124,15 @@ export function defaultHexbinClasses(values: readonly number[]): DeckGlHexbinCla
   return { breaks: colors.slice(1).map((_, index) => min + step * (index + 1)), colors };
 }
 
-export function validateHexbinClasses(classes: DeckGlHexbinClasses): void {
+/** A share is a 0..1 fraction, so its breaks must fall inside that range. */
+export function validateHexbinClasses(classes: DeckGlHexbinClasses, kind: DeckGlHexbinMeasureKind): void {
   const ascending = classes.breaks.every(
     (value, index) => Number.isFinite(value) && (index === 0 || value > classes.breaks[index - 1]),
   );
   if (!ascending || classes.colors.length !== classes.breaks.length + 1)
     throw invalid("Hexbin class breaks must ascend, with one more color than breaks.");
+  if (kind === "share" && classes.breaks.some((value) => value <= 0 || value >= 1))
+    throw invalid("Share class breaks must lie between 0 and 1.");
   for (const color of classes.colors) assertRgba(color);
 }
 
