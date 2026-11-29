@@ -10,6 +10,7 @@
 import type { WidgetSource, WidgetSourceProjection } from "../contract/widget-source.js";
 import { subscribeExplorationSelector } from "../exploration/selectors.js";
 import type { ExplorationState, ExplorationViewController } from "../exploration/types.js";
+import { SnapshotChannel } from "./snapshot-channel.js";
 import {
   type AnalyticsBatchFigures,
   type AnalyticsStatisticsBatchOptions,
@@ -21,7 +22,6 @@ import {
   type AnalyticsStatisticsMode,
   analyticsStatisticProjection,
   dependentSlices,
-  reportListenerError,
 } from "./statistics.js";
 import type { AnalyticsArtifact } from "./types.js";
 
@@ -92,9 +92,8 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   readonly #view: ExplorationViewController;
   readonly #options: AnalyticsStatisticsBatchOptions;
   readonly #debounceMs: number;
-  readonly #listeners = new Set<(snapshot: AnalyticsStatisticsBatchSnapshot) => void>();
   readonly #unsubscribe: () => void;
-  #snapshot: AnalyticsStatisticsBatchSnapshot = { status: "loading", artifacts: {} };
+  readonly #channel = new SnapshotChannel<AnalyticsStatisticsBatchSnapshot>({ status: "loading", artifacts: {} });
   #sequence: number;
   #inFlight: AbortController | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -120,19 +119,19 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 
   public get status(): AnalyticsStatisticStatus {
-    return this.#snapshot.status;
+    return this.#channel.current.status;
   }
 
   public get artifacts(): Readonly<Record<string, AnalyticsArtifact>> {
-    return this.#snapshot.artifacts;
+    return this.#channel.current.artifacts;
   }
 
   public get requests(): number | undefined {
-    return this.#snapshot.requests;
+    return this.#channel.current.requests;
   }
 
   public get error(): unknown {
-    return this.#snapshot.error;
+    return this.#channel.current.error;
   }
 
   public figure(id: string): AnalyticsFigureWatch {
@@ -141,41 +140,37 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 
   public subscribe(listener: (snapshot: AnalyticsStatisticsBatchSnapshot) => void): () => void {
-    listener(this.#snapshot);
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
+    return this.#channel.subscribe(listener);
   }
 
   public async refresh(): Promise<void> {
-    if (this.#snapshot.status === "disposed") return;
+    if (this.#channel.current.status === "disposed") return;
     this.#cancelPending();
     const controller = new AbortController();
     this.#inFlight = controller;
     try {
-      this.#publish({ ...this.#settled(), status: "loading" });
+      this.#channel.publish({ ...this.#settled(), status: "loading" });
       const batch = await requestAnalyticsStatistics(this.#widgets, this.#figures, {
         ...this.#options,
         state: this.#view.state,
         sequence: this.#sequence++,
         signal: controller.signal,
       });
-      if (this.#inFlight === controller) this.#publish({ status: "ready", ...batch });
+      if (this.#inFlight === controller) this.#channel.publish({ status: "ready", ...batch });
     } catch (error) {
       controller.abort();
-      if (this.#inFlight === controller) this.#publish({ ...this.#settled(), status: "error", error });
+      if (this.#inFlight === controller) this.#channel.publish({ ...this.#settled(), status: "error", error });
     } finally {
       if (this.#inFlight === controller) this.#inFlight = undefined;
     }
   }
 
   public dispose(): void {
-    if (this.#snapshot.status === "disposed") return;
+    if (this.#channel.current.status === "disposed") return;
     this.#unsubscribe();
     this.#cancelPending();
-    this.#publish({ ...this.#settled(), status: "disposed" });
-    this.#listeners.clear();
+    this.#channel.publish({ ...this.#settled(), status: "disposed" });
+    this.#channel.clear();
   }
 
   /** The in-flight batch answers a projection that just changed, so it is aborted before the debounce starts. */
@@ -196,21 +191,8 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 
   #settled(): AnalyticsStatisticsBatchSnapshot {
-    const { artifacts, requests } = this.#snapshot;
-    return { status: this.#snapshot.status, artifacts, ...(requests === undefined ? {} : { requests }) };
-  }
-
-  /** A listener that publishes a newer snapshot ends this delivery, so none sees an older state after a newer one. */
-  #publish(next: AnalyticsStatisticsBatchSnapshot): void {
-    this.#snapshot = next;
-    for (const listener of [...this.#listeners]) {
-      if (this.#snapshot !== next) return;
-      try {
-        listener(next);
-      } catch (error) {
-        reportListenerError(error);
-      }
-    }
+    const { artifacts, requests } = this.#channel.current;
+    return { status: this.#channel.current.status, artifacts, ...(requests === undefined ? {} : { requests }) };
   }
 }
 
