@@ -216,6 +216,12 @@ describe("honua 3d symbology — option building + apply", () => {
     ).toEqual({ show: COLOR_AND_SHOW.style.show });
   });
 
+  it("passes a point-cloud pointSize through to the Cesium style options", () => {
+    expect(
+      honua3DStyleToCesiumStyleOptions({ encoding: "3d-tiles-styling", version: "1.0", style: { pointSize: 6 } }),
+    ).toEqual({ pointSize: 6 });
+  });
+
   it("applies a color+show spec, building a Cesium3DTileStyle with both blocks", async () => {
     const tileset = createTileset();
     await applyHonua3DStyle(tileset, COLOR_AND_SHOW);

@@ -1052,6 +1052,24 @@
       "freshnessPolicy": "release-gated"
     },
     {
+      "id": "cesium-scene-symbology-browser",
+      "kind": "integration",
+      "path": "test/playwright/cesium-scene-symbology.spec.mjs",
+      "freshnessPolicy": "release-gated"
+    },
+    {
+      "id": "cesium-protected-scene-browser",
+      "kind": "integration",
+      "path": "test/playwright/cesium-protected-scene.spec.mjs",
+      "freshnessPolicy": "release-gated"
+    },
+    {
+      "id": "cesium-scene-edit-browser",
+      "kind": "integration",
+      "path": "test/playwright/cesium-scene-edit.spec.mjs",
+      "freshnessPolicy": "release-gated"
+    },
+    {
       "id": "scene-bundle-isolation",
       "kind": "fixture",
       "path": "scripts/verify-split-packages.mjs",
@@ -2435,7 +2453,7 @@
       "status": "beta",
       "backendNeeded": "None (optional `cesium` peer)",
       "api": "@honua/app-platform/scene-workspace",
-      "notes": "Renderer-neutral scene state plus the Cesium primitive adapter and its bounded mount lifecycle for quantized-mesh terrain, imagery, 3D Tiles, and glTF/GLB model layers. Cesium is a lazily imported optional peer, so core and 2D consumers never load it. Beyond the unit fixtures, the adapter is proven against the real cesium package in headless Chromium with bounded teardown budgets; that browser matrix covers camera, quantized-mesh terrain (the adapter's only materialized terrain protocol), every declared imagery protocol (url-template, WMS, WMTS, single-tile, and both ArcGIS endpoint shapes) with the request each provider puts on the wire, glTF/GLB models, 3D-Tiles tilesets including a .pnts point cloud and the honua_style sidecar, an undeclared imagery protocol, and an unmaterialized model format. Unit fixtures additionally cover the fail-closed Terrain-RGB, raster DEM, ImageServer, and custom terrain rows. The browser lane also records a documented final-canvas GC floor whose listener budget is itself proven by an injected per-cycle leak (#928, #1055). Honua Server scene discovery, the elevation/analysis widgets, and the bounded Source-to-entity slice stay experimental — the entity slice now with its own real-Cesium browser evidence, a refresh that diffs instead of rebuilding (an unchanged feature keeps the same live Entity), the `mountCesiumScene` single owner over both mounts, and a recorded tier decision naming symbology as the one remaining blocker (#1050), not for want of proof — see the surface tiers table.",
+      "notes": "Renderer-neutral scene state plus the Cesium primitive adapter and its bounded mount lifecycle for quantized-mesh terrain, imagery, 3D Tiles, and glTF/GLB model layers. Cesium is a lazily imported optional peer, so core and 2D consumers never load it. Beyond the unit fixtures, the adapter is proven against the real cesium package in headless Chromium with bounded teardown budgets; that browser matrix covers camera, quantized-mesh terrain (the adapter's only materialized terrain protocol), every declared imagery protocol (url-template, WMS, WMTS, single-tile, and both ArcGIS endpoint shapes) with the request each provider puts on the wire, glTF/GLB models, 3D-Tiles tilesets including a .pnts point cloud and the honua_style sidecar, an undeclared imagery protocol, and an unmaterialized model format. Unit fixtures additionally cover the fail-closed Terrain-RGB, raster DEM, ImageServer, and custom terrain rows. The browser lane also records a documented final-canvas GC floor whose listener budget is itself proven by an injected per-cycle leak (#928, #1055). Honua Server scene discovery, the elevation/analysis widgets, and the bounded Source-to-entity slice stay experimental — the entity slice now with its own real-Cesium browser evidence, a refresh that diffs instead of rebuilding (an unchanged feature keeps the same live Entity), the `mountCesiumScene` single owner over both mounts, and a recorded tier decision (#1050) whose symbology blocker is now a separate experimental surface with its own real-Cesium browser evidence, alongside protected nested scenes and scene-aware placement edits, all run on the packed SDK tarball — see the surface tiers table.",
       "evidence": [
         "scene-workspace-fixtures",
         "scene-state-sync-fixtures",
@@ -2443,6 +2461,9 @@
         "cesium-scene-adapter-fixtures",
         "cesium-scene-mount-fixtures",
         "cesium-scene-adapter-browser",
+        "cesium-scene-symbology-browser",
+        "cesium-protected-scene-browser",
+        "cesium-scene-edit-browser",
         "scene-bundle-isolation"
       ]
     },
@@ -2942,7 +2963,34 @@
           },
           {
             "status": "experimental",
-            "reason": "Protected scene asset sessions, COPC range readers, quantized-mesh terrain decoding, renderer-neutral 3D symbology, normalized picking/bookmarks, and scene-aware edit proposals are newly introduced 3D scene capabilities held experimental while contract and browser evidence mature.",
+            "reason": "The renderer-neutral `honua.3d-symbology` v1 contract carries real-Cesium browser evidence on the packed SDK tarball (`cesium-scene-symbology-browser`): simple, unique-value, class-break, continuous color/size/scale, label, scale-range, and selection rows restyle live points, lines, extruded polygons, and models in place (read back off the live objects, the GPU pick pass, and the colour buffer) without replacing an `Entity` or dropping `viewer.selectedEntity`; a point cloud and a glTF tileset take the compiled `honua_style` spec through Cesium's own expression engine; hostile filters, colors, fields, and string-splicing unique values fail closed without executing; and channels a 3D Tiles style cannot express are reported as `symbology-unsupported-channel` warnings. Time is not a symbology channel: availability comes from the source's time binding and survives a style update. Held experimental until a release promotes it: the contract adds required shapes to the Source-to-Cesium entity slice, whose 0.1.x commitment is additive only.",
+            "exports": [
+              "EntityStyleUpdateResult",
+              "EvaluateEntitySymbologyOptions",
+              "EvaluatedEntitySymbology",
+              "HONUA_3D_SYMBOLOGY_KIND",
+              "HONUA_3D_SYMBOLOGY_VERSION",
+              "Honua3DSymbologyV1",
+              "Scene3DClassBreakRule",
+              "Scene3DLabelStyle",
+              "Scene3DScaleRange",
+              "Scene3DSelectionHighlightStyle",
+              "Scene3DSymbolStyle",
+              "Scene3DSymbologyDiagnostic",
+              "Scene3DUniqueValueRule",
+              "Scene3DVisualVariable",
+              "Scene3DVisualVariableStop",
+              "StyleableCesiumEntityCollection",
+              "applyEntityStyleUpdate",
+              "compile3DSymbologyToTilesetStyle",
+              "evaluateEntitySymbology",
+              "validate3DSymbology",
+              "validate3DSymbologyExpression"
+            ]
+          },
+          {
+            "status": "experimental",
+            "reason": "Protected scene asset sessions, COPC range readers, quantized-mesh terrain decoding, normalized picking/bookmarks, and scene-aware edit proposals are newly introduced 3D scene capabilities held experimental while their server contracts mature. Two of them carry real-Cesium browser evidence on the packed SDK tarball: a protected nested tileset (root and nested tilesets, glTF, external texture, style sidecar) renders through a scoped session with 401-rotation, concurrent, forced, `refreshAfter`, cancelled, 403, and disposal paths and no credential in URLs, logs, errors, or persisted state (`cesium-protected-scene-browser`), and one placement edit round-trips through review, `Source.applyEdits`, and reconciliation across a live map, globe, and store, with unsupported and remotely deleted edits refused without mutation (`cesium-scene-edit-browser`). The protected session waits on the server's versioned credential-transport contract; it uses the header transport the envelope advertises today.",
             "exports": [
               "CesiumResourceDescriptor",
               "CopcByteRange",
@@ -2955,12 +3003,6 @@
               "CreateProtectedSceneAssetSessionOptions",
               "CreateSceneEditProposalOptions",
               "DecodedQuantizedMeshTile",
-              "EntityStyleUpdateResult",
-              "EvaluateEntitySymbologyOptions",
-              "EvaluatedEntitySymbology",
-              "HONUA_3D_SYMBOLOGY_KIND",
-              "HONUA_3D_SYMBOLOGY_VERSION",
-              "Honua3DSymbologyV1",
               "HonuaQuantizedMeshError",
               "HonuaSceneAccessSessionError",
               "NormalizeCesiumPickOptions",
@@ -2978,15 +3020,6 @@
               "QuantizedMeshTerrainClientOptions",
               "QuantizedMeshTileCoord",
               "QuantizedMeshValidationResult",
-              "Scene3DClassBreakRule",
-              "Scene3DLabelStyle",
-              "Scene3DScaleRange",
-              "Scene3DSelectionHighlightStyle",
-              "Scene3DSymbolStyle",
-              "Scene3DSymbologyDiagnostic",
-              "Scene3DUniqueValueRule",
-              "Scene3DVisualVariable",
-              "Scene3DVisualVariableStop",
               "SceneAccessAffordance",
               "SceneAccessCredentialTransport",
               "SceneAccessEnvelopePayload",
@@ -3009,20 +3042,16 @@
               "ScenePlacementEditProposal",
               "SceneProtectedAssetSession",
               "SceneRealtimeFeatureEvent",
-              "StyleableCesiumEntityCollection",
-              "applyEntityStyleUpdate",
               "applySceneEditProposal",
               "approveSceneEditProposal",
               "buildSceneCopcUrl",
               "captureSceneBookmark",
-              "compile3DSymbologyToTilesetStyle",
               "createCopcRangeClient",
               "createProtectedSceneAssetSession",
               "createQuantizedMeshTerrainClient",
               "createSceneEditProposal",
               "decodeQuantizedMeshTile",
               "encodeQuantizedMeshTile",
-              "evaluateEntitySymbology",
               "isQuantizedMeshTileAvailable",
               "normalizeCesiumPick",
               "parseCopcInfoVlr",
@@ -3034,14 +3063,12 @@
               "resolveQuantizedMeshTileUrl",
               "sampleQuantizedMeshElevation",
               "serializeSceneBookmark",
-              "validate3DSymbology",
-              "validate3DSymbologyExpression",
               "validateQuantizedMeshTile"
             ]
           },
           {
             "status": "experimental",
-            "reason": "The accepted-plan `Source` to Cesium entity lifecycle carries real-Cesium browser evidence since issue #1050 — entities materialize onto a live `Viewer` through the public path, Cesium's own availability decides what is drawn, the entity ceiling fails closed, and disposal returns the collection to baseline inside the primitive lane's measured budgets. Two of the three named promotion blockers are now cleared: `refresh()` is a real diff (identity is the projected entity id qualified by geometry kind, configuration is an order-independent fingerprint, unfingerprintable means changed), so a byte-identical feature keeps the *same* live `Entity` and a `viewer.selectedEntity` set on it survives — asserted by object identity on a live collection — and `mountCesiumScene` is the single owner that composes the entity mount with the primitive mount so one `dispose()` releases both in a measured order. The slice stays experimental for the life of 0.1.x for the remaining blocker: there is no symbology surface, and adding one means new required shapes rather than purely additive ones. See docs/cesium-entity-adapter.md#tier-decision-issue-1050.",
+            "reason": "The accepted-plan `Source` to Cesium entity lifecycle carries real-Cesium browser evidence since issue #1050 — entities materialize onto a live `Viewer` through the public path, Cesium's own availability decides what is drawn, the entity ceiling fails closed, and disposal returns the collection to baseline inside the primitive lane's measured budgets. Two of the three named promotion blockers are now cleared: `refresh()` is a real diff (identity is the projected entity id qualified by geometry kind, configuration is an order-independent fingerprint, unfingerprintable means changed), so a byte-identical feature keeps the *same* live `Entity` and a `viewer.selectedEntity` set on it survives — asserted by object identity on a live collection — and `mountCesiumScene` is the single owner that composes the entity mount with the primitive mount so one `dispose()` releases both in a measured order. The third blocker, a symbology surface, now exists with its own browser evidence (see the symbology tier row); because it adds required shapes rather than purely additive ones, the slice stays experimental for the life of 0.1.x and is promotable at the next version boundary. See docs/cesium-entity-adapter.md#tier-decision-issue-1050.",
             "exports": [
               "CESIUM_ENTITY_REBUILD_BOUNDARIES",
               "CesiumEntityAdapterErrorCode",

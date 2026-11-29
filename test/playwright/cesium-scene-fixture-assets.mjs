@@ -90,12 +90,91 @@ export function buildTriangleGlb() {
     ],
   };
 
+  return encodeGlb(gltf, binary);
+}
+
+/**
+ * A horizontal textured quad (glTF is y-up, so it lies in the x/-z plane) whose
+ * base-colour texture is an *external* image next to the `.glb` rather than an
+ * embedded buffer view.
+ *
+ * Cesium resolves that image against the model's own resource, so serving it
+ * proves the texture request is derived from the tile's resource — which is the
+ * only way a protected scene's credential transport can reach it.
+ */
+export function buildTexturedQuadGlb(imageUri) {
+  const positions = new Float32Array([0, 0, 0, 40, 0, 0, 40, 0, -40, 0, 0, -40]);
+  const texcoords = new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]);
+  const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const views = [positions, texcoords, indices].map((array) =>
+    Buffer.from(array.buffer, array.byteOffset, array.byteLength),
+  );
+  const binary = padTo4(Buffer.concat(views), 0x00);
+  return encodeGlb(texturedQuadDocument(imageUri, views, binary.byteLength), binary);
+}
+
+function texturedQuadDocument(imageUri, views, binaryByteLength) {
+  let byteOffset = 0;
+  const bufferViews = views.map((view, index) => {
+    const entry = { buffer: 0, byteOffset, byteLength: view.byteLength };
+    byteOffset += view.byteLength;
+    return { ...entry, target: index === 2 ? ELEMENT_ARRAY_BUFFER_TARGET : ARRAY_BUFFER_TARGET };
+  });
+  return {
+    asset: { version: "2.0", generator: "honua-sdk-js scene fixture" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "honua-fixture-textured-quad" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+    materials: [
+      {
+        doubleSided: true,
+        pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 },
+      },
+    ],
+    textures: [{ source: 0, sampler: 0 }],
+    samplers: [{}],
+    images: [{ uri: imageUri, mimeType: "image/png" }],
+    buffers: [{ byteLength: binaryByteLength }],
+    bufferViews,
+    accessors: [
+      { bufferView: 0, componentType: COMPONENT_TYPE_FLOAT, count: 4, type: "VEC3", min: [0, 0, -40], max: [40, 0, 0] },
+      { bufferView: 1, componentType: COMPONENT_TYPE_FLOAT, count: 4, type: "VEC2" },
+      { bufferView: 2, componentType: COMPONENT_TYPE_UNSIGNED_SHORT, count: 6, type: "SCALAR" },
+    ],
+  };
+}
+
+function encodeGlb(gltf, binary) {
   const jsonChunk = padTo4(Buffer.from(JSON.stringify(gltf), "utf8"), 0x20);
   const header = Buffer.alloc(12);
   header.writeUInt32LE(GLTF_MAGIC, 0);
   header.writeUInt32LE(2, 4);
   header.writeUInt32LE(12 + 8 + jsonChunk.byteLength + 8 + binary.byteLength, 8);
   return Buffer.concat([header, chunk(jsonChunk, JSON_CHUNK_TYPE), chunk(binary, BIN_CHUNK_TYPE)]);
+}
+
+const WGS84_SEMI_MAJOR_AXIS = 6_378_137;
+const WGS84_FIRST_ECCENTRICITY_SQUARED = 6.69437999014e-3;
+
+/**
+ * The column-major east-north-up frame at a geodetic position, as a 3D-Tiles
+ * `root.transform`. Lets a tileset carry its own placement, the way a server
+ * publishes one, instead of relying on the adapter's model-layer position.
+ */
+export function eastNorthUpTransform({ longitude, latitude, height = 0 }) {
+  const lambda = (longitude * Math.PI) / 180;
+  const phi = (latitude * Math.PI) / 180;
+  const radius = WGS84_SEMI_MAJOR_AXIS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * Math.sin(phi) ** 2);
+  const origin = [
+    (radius + height) * Math.cos(phi) * Math.cos(lambda),
+    (radius + height) * Math.cos(phi) * Math.sin(lambda),
+    (radius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED) + height) * Math.sin(phi),
+  ];
+  const east = [-Math.sin(lambda), Math.cos(lambda), 0];
+  const north = [-Math.sin(phi) * Math.cos(lambda), -Math.sin(phi) * Math.sin(lambda), Math.cos(phi)];
+  const up = [Math.cos(phi) * Math.cos(lambda), Math.cos(phi) * Math.sin(lambda), Math.sin(phi)];
+  return [...east, 0, ...north, 0, ...up, 0, ...origin, 1];
 }
 
 /**

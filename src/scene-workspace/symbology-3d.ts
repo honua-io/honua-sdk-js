@@ -337,13 +337,19 @@ export function evaluateEntitySymbology(
 /**
  * Compile a {@link Honua3DSymbologyV1} descriptor into the canonical
  * `honua_style` / {@link Honua3DStyleSpec} contract for 3D Tiles.
- * Fails closed when any rule or expression is hostile or invalid.
+ * Fails closed when any rule or expression is hostile or invalid, or when a
+ * unique value cannot be written as a safe style-language string literal.
+ * Channels a 3D Tiles style cannot express (continuous visual variables,
+ * labels, scale ranges, selection highlights, point-cloud shading, and symbol
+ * fields other than color, opacity, visibility, and the default point size) are
+ * reported as `symbology-unsupported-channel` warnings rather than dropped
+ * silently.
  */
 export function compile3DSymbologyToTilesetStyle(symbology: Honua3DSymbologyV1): {
   readonly spec?: Honua3DStyleSpec;
   readonly diagnostics: readonly Scene3DSymbologyDiagnostic[];
 } {
-  const diagnostics = validate3DSymbology(symbology);
+  const diagnostics = [...validate3DSymbology(symbology), ...tilesetLiteralDiagnostics(symbology)];
   if (diagnostics.some((entry) => entry.severity === "error")) {
     return { diagnostics };
   }
@@ -372,7 +378,53 @@ export function compile3DSymbologyToTilesetStyle(symbology: Honua3DSymbologyV1):
       ...(symbology.defaultSymbol.pixelSize !== undefined ? { pointSize: symbology.defaultSymbol.pixelSize } : {}),
     },
   };
-  return { spec, diagnostics };
+  return { spec, diagnostics: [...diagnostics, ...tilesetUnsupportedChannelDiagnostics(symbology)] };
+}
+
+const TILESET_UNSUPPORTED_CHANNELS = [
+  ["visualVariables", "Continuous visual variables"],
+  ["label", "Labels"],
+  ["scaleRange", "Scale ranges"],
+  ["selectionStyle", "Selection highlights"],
+  ["pointCloud", "Point-cloud shading"],
+] as const satisfies readonly (readonly [keyof Honua3DSymbologyV1, string])[];
+
+/** Symbol fields a compiled style keeps: per-rule color, opacity and visibility, and the default point size. */
+const TILESET_COMPILED_SYMBOL_FIELDS = new Set(["color", "opacity", "visible"]);
+
+function tilesetUnsupportedChannelDiagnostics(symbology: Honua3DSymbologyV1): Scene3DSymbologyDiagnostic[] {
+  const channels = TILESET_UNSUPPORTED_CHANNELS.filter(([channel]) => symbology[channel] !== undefined).map(
+    ([, name]) => `${name} are not expressible in a 3D Tiles style and were not compiled.`,
+  );
+  const fields = droppedSymbolFields(symbology).map(
+    (field) => `Symbol field \`${field}\` is not expressible in a 3D Tiles style and was not compiled.`,
+  );
+  return [...channels, ...fields].map((message) => ({
+    code: "symbology-unsupported-channel",
+    severity: "warning",
+    message,
+  }));
+}
+
+function droppedSymbolFields(symbology: Honua3DSymbologyV1): string[] {
+  const { pixelSize: _defaultPointSize, ...defaultFields } = symbology.defaultSymbol;
+  const rules = [...(symbology.uniqueValues ?? []), ...(symbology.classBreaks ?? [])].map((rule) => rule.symbol);
+  const fields = [defaultFields, ...rules].flatMap((symbol) => Object.keys(symbol));
+  return [...new Set(fields)].filter((field) => !TILESET_COMPILED_SYMBOL_FIELDS.has(field)).sort();
+}
+
+/** A double quote or backslash could end the generated string literal; `${` would splice in a feature variable. */
+const UNSAFE_STYLE_LITERAL_RE = /["\\]|\$\{/;
+
+function tilesetLiteralDiagnostics(symbology: Honua3DSymbologyV1): Scene3DSymbologyDiagnostic[] {
+  const unsafe = (symbology.uniqueValues ?? []).filter(
+    (rule) => typeof rule.value === "string" && UNSAFE_STYLE_LITERAL_RE.test(rule.value),
+  );
+  return unsafe.map(() => ({
+    code: "symbology-invalid-rule",
+    severity: "error",
+    message: "A unique value contains a double quote, backslash, or `${` and cannot be compiled to a 3D Tiles style.",
+  }));
 }
 
 function tilesetStyleRules(symbology: Honua3DSymbologyV1): [string, Scene3DSymbolStyle][] {

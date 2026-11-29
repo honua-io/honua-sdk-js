@@ -691,9 +691,11 @@ first, in reverse acquisition order, then the primitive plan.
 `mountScenePrimitivesToCesium` is unchanged and still owns primitives alone.
 
 The slice stays `experimental` regardless, and the reason is recorded rather than
-implied: with the refresh diff and the single owner landed, the one remaining
-blocker is that there is no symbology surface, and adding it means new required
-shapes rather than purely additive ones. See
+implied: with the refresh diff and the single owner landed, styling comes from
+the separate experimental symbology surface (`applyEntityStyleUpdate`, which
+restyles mounted entities in place), and folding it into the mount adds required
+shapes rather than purely additive ones, so promotion waits for the next version
+boundary. See
 [Support status](./cesium-entity-adapter.md#support-status).
 
 ### Cesium layer disposal
