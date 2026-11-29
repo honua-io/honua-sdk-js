@@ -149,6 +149,31 @@ describe("findNearbyFeatures", () => {
     expect(results[1]?.results).toHaveLength(2);
   });
 
+  it("searches both sides of the antimeridian", async () => {
+    const requests: Query[] = [];
+    const source = featureSource([{ attributes: { name: "East" }, geometry: { x: -179.999, y: 0 } }], requests);
+    const [layer] = await findNearbyFeatures([179.999, 0], [{ id: "a", title: "A", source }]);
+    expect(requests).toHaveLength(2);
+    expect(layer?.results[0]?.distanceMeters).toBeCloseTo(222, 0);
+  });
+
+  it("does not route after the search was aborted", async () => {
+    const provider = routing();
+    const abort = new AbortController();
+    const source = {
+      query: async () => {
+        abort.abort();
+        return { features: SCHOOLS, exceededTransferLimit: false };
+      },
+    };
+    const [layer] = await findNearbyFeatures(ORIGIN, [{ id: "s", title: "S", source }], {
+      routing: provider,
+      signal: abort.signal,
+    });
+    expect(provider.route).not.toHaveBeenCalled();
+    expect(layer?.error).toBeDefined();
+  });
+
   it("rejects an origin outside WGS84", async () => {
     expect(isNearbyOrigin([200, 0])).toBe(false);
     expect(isNearbyOrigin([Number.NaN, 0])).toBe(false);
@@ -260,7 +285,10 @@ describe("<honua-nearby>", () => {
       summary: "Near School · 104 m · 10 min",
       polyline: { type: "LineString" },
     });
-    expect(map.addSource).toHaveBeenCalledWith("honua-nearby-route", expect.objectContaining({ type: "geojson" }));
+    expect(map.addSource).toHaveBeenCalledWith(
+      expect.stringMatching(/^honua-nearby-\d+-route$/),
+      expect.objectContaining({ type: "geojson" }),
+    );
   });
 
   it("requests travel-time areas when isochrone minutes are set and reports them", async () => {
@@ -341,8 +369,8 @@ describe("<honua-nearby>", () => {
     await flush();
     element.remove();
     expect(signal?.aborted).toBe(true);
-    expect(removeSource).toHaveBeenCalledWith("honua-nearby-route");
-    expect(removeSource).toHaveBeenCalledWith("honua-nearby-isochrone");
+    expect(removeSource).toHaveBeenCalledWith(expect.stringMatching(/^honua-nearby-\d+-route$/));
+    expect(removeSource).toHaveBeenCalledWith(expect.stringMatching(/^honua-nearby-\d+-isochrone$/));
 
     document.dispatchEvent(
       new CustomEvent("honua-geocode-select", { detail: { candidate: { longitude: 1, latitude: 2 } } }),
@@ -354,6 +382,41 @@ describe("<honua-nearby>", () => {
     );
     expect(element.origin).toEqual([1, 2]);
     element.remove();
+  });
+
+  it("starts no search while detached and searches again on reconnect", async () => {
+    const requests: Query[] = [];
+    const element = document.createElement("honua-nearby");
+    element.layers = [{ id: "schools", title: "Schools", source: featureSource(SCHOOLS, requests) }];
+    element.origin = ORIGIN;
+    await flush();
+    expect(requests).toHaveLength(0);
+    document.body.append(element);
+    await flush();
+    expect(requests).toHaveLength(1);
+    expect(element.status).toBe("ready");
+    element.remove();
+  });
+
+  it("keeps overlays per instance and falls back to the default locale for an invalid tag", async () => {
+    const first = mount();
+    const second = mount();
+    const removed: string[] = [];
+    const map = {
+      getLayer: () => ({}),
+      getSource: () => ({}),
+      removeLayer: () => undefined,
+      removeSource: (id: string) => removed.push(id),
+    };
+    first.map = map;
+    second.map = map;
+    removed.length = 0;
+    first.remove();
+    expect(new Set(removed.map((id) => id.split("-")[2])).size).toBe(1);
+    second.setAttribute("locale", "en_US");
+    second.origin = ORIGIN;
+    await flush();
+    expect(shadow(second).querySelector("button[part=result]")?.textContent).toBe("Near School · 104 m");
   });
 
   it("emits exactly one selection per click after repeated renders", async () => {

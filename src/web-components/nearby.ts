@@ -19,6 +19,7 @@ import {
   findNearbyFeatures,
   isNearbyOrigin,
 } from "./nearby-search.js";
+import { localeNumberFormat } from "./number-format.js";
 
 const globalDom = globalThis as typeof globalThis & {
   HTMLElement?: typeof HTMLElement;
@@ -70,8 +71,7 @@ interface TravelTimeAreas {
   readonly error?: unknown;
 }
 
-const ROUTE_OVERLAY_ID = "honua-nearby-route";
-const ISOCHRONE_OVERLAY_ID = "honua-nearby-isochrone";
+let nearbyInstances = 0;
 const OVERLAY_COLOR = "#2563eb";
 
 const STYLES = `
@@ -98,9 +98,29 @@ export class HonuaNearbyElement extends HTMLElementBase {
   #search: AbortController | undefined;
   #eventTarget: EventTarget | undefined;
   #connected = false;
+  #map: HonuaOverlayMap | undefined;
+  readonly #routeOverlayId: string;
+  readonly #isochroneOverlayId: string;
 
-  /** Map to draw the selected route and travel-time areas on. */
-  public map: HonuaOverlayMap | undefined;
+  public constructor() {
+    super();
+    nearbyInstances += 1;
+    this.#routeOverlayId = `honua-nearby-${nearbyInstances}-route`;
+    this.#isochroneOverlayId = `honua-nearby-${nearbyInstances}-isochrone`;
+  }
+
+  /** Map to draw the selected route and travel-time areas on. Replacing it clears them from the previous map. */
+  public get map(): HonuaOverlayMap | undefined {
+    return this.#map;
+  }
+
+  public set map(map: HonuaOverlayMap | undefined) {
+    if (map === this.#map) return;
+    this.#removeOverlays();
+    this.#map = map;
+    this.#drawIsochrones();
+  }
+
   /** Directions control that receives the selected route. */
   public directions: HonuaNearbyDirectionsTarget | undefined;
 
@@ -152,7 +172,7 @@ export class HonuaNearbyElement extends HTMLElementBase {
   public connectedCallback(): void {
     this.#connected = true;
     this.#listen();
-    this.render();
+    void this.#refresh();
   }
 
   public disconnectedCallback(): void {
@@ -160,8 +180,12 @@ export class HonuaNearbyElement extends HTMLElementBase {
     this.#unlisten();
     this.#search?.abort();
     this.#search = undefined;
-    removeGeoJsonOverlay(this.map, ROUTE_OVERLAY_ID);
-    removeGeoJsonOverlay(this.map, ISOCHRONE_OVERLAY_ID);
+    this.#removeOverlays();
+  }
+
+  #removeOverlays(): void {
+    removeGeoJsonOverlay(this.#map, this.#routeOverlayId);
+    removeGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
   }
 
   public attributeChangedCallback(name: string): void {
@@ -176,13 +200,20 @@ export class HonuaNearbyElement extends HTMLElementBase {
     if (result.route) {
       const line = { type: "LineString", coordinates: result.route.geometry };
       if (this.directions) this.directions.route = { summary: this.#resultLabel(result), polyline: line };
-      showGeoJsonOverlay(this.map, ROUTE_OVERLAY_ID, line, { color: OVERLAY_COLOR, lineWidth: 4 });
+      showGeoJsonOverlay(this.#map, {
+        id: this.#routeOverlayId,
+        data: line,
+        paint: { color: OVERLAY_COLOR, lineWidth: 4 },
+      });
     }
     this.#dispatch<HonuaNearbySelectDetail>("honua-nearby-select", { origin, result });
   }
 
+  /** Search again for the current origin; only while connected, so a detached panel starts no work. */
   async #refresh(): Promise<void> {
     this.#search?.abort();
+    this.#search = undefined;
+    if (!this.#connected) return;
     const origin = this.#origin;
     if (!origin) {
       this.#settle("idle", [], { contours: [] });
@@ -246,20 +277,22 @@ export class HonuaNearbyElement extends HTMLElementBase {
     this.#error = error;
     this.#drawIsochrones();
     this.render();
+    const areas = this.#isochrones;
     this.#dispatch<HonuaNearbyChangeDetail>("honua-nearby-change", {
       status,
       ...(this.#origin ? { origin: this.#origin } : {}),
       layers,
-      ...(isochrones.contours.length > 0 ? { isochrones: isochrones.contours } : {}),
-      ...(isochrones.error === undefined ? {} : { isochroneError: isochrones.error }),
+      ...(areas.contours.length > 0 ? { isochrones: areas.contours } : {}),
+      ...(areas.error === undefined ? {} : { isochroneError: areas.error }),
       ...(error === undefined ? {} : { error }),
     });
   }
 
+  /** Replace the drawn travel-time areas; a map that rejects them is reported as the isochrone error. */
   #drawIsochrones(): void {
-    removeGeoJsonOverlay(this.map, ROUTE_OVERLAY_ID);
+    removeGeoJsonOverlay(this.#map, this.#routeOverlayId);
     if (this.#isochrones.contours.length === 0) {
-      removeGeoJsonOverlay(this.map, ISOCHRONE_OVERLAY_ID);
+      removeGeoJsonOverlay(this.#map, this.#isochroneOverlayId);
       return;
     }
     const features = this.#isochrones.contours.map((contour) => ({
@@ -267,12 +300,15 @@ export class HonuaNearbyElement extends HTMLElementBase {
       properties: { minutes: contour.minutes },
       geometry: contour.geometry,
     }));
-    showGeoJsonOverlay(
-      this.map,
-      ISOCHRONE_OVERLAY_ID,
-      { type: "FeatureCollection", features },
-      { color: OVERLAY_COLOR },
-    );
+    try {
+      showGeoJsonOverlay(this.#map, {
+        id: this.#isochroneOverlayId,
+        data: { type: "FeatureCollection", features },
+        paint: { color: OVERLAY_COLOR },
+      });
+    } catch (error) {
+      this.#isochrones = { ...this.#isochrones, error };
+    }
   }
 
   #ranking(): HonuaNearbyRanking {
@@ -391,20 +427,21 @@ export class HonuaNearbyElement extends HTMLElementBase {
 
   #formatDistance(meters: number): string {
     if (this.#messages.distance) return this.#messages.distance(meters);
-    const locale = this.getAttribute("locale") ?? undefined;
+    const locale = this.getAttribute("locale");
     return meters < 1000
-      ? new Intl.NumberFormat(locale, { style: "unit", unit: "meter", maximumFractionDigits: 0 }).format(meters)
-      : new Intl.NumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(
+      ? localeNumberFormat(locale, { style: "unit", unit: "meter", maximumFractionDigits: 0 }).format(meters)
+      : localeNumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(
           meters / 1000,
         );
   }
 
   #formatTravelTime(seconds: number): string {
     if (this.#messages.travelTime) return this.#messages.travelTime(seconds);
-    const locale = this.getAttribute("locale") ?? undefined;
-    return new Intl.NumberFormat(locale, { style: "unit", unit: "minute", maximumFractionDigits: 0 }).format(
-      Math.max(1, Math.round(seconds / 60)),
-    );
+    return localeNumberFormat(this.getAttribute("locale"), {
+      style: "unit",
+      unit: "minute",
+      maximumFractionDigits: 0,
+    }).format(Math.max(1, Math.round(seconds / 60)));
   }
 }
 

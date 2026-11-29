@@ -2,8 +2,8 @@
  * Closest features to a place, per configured layer, by straight-line distance
  * and, when a routing provider is configured, by travel time.
  *
- * Each layer is queried once with a bounded envelope around the origin in
- * WGS84; distances are computed in the browser. A point's distance is exact
+ * Each layer is queried with a bounded WGS84 envelope around the origin (two
+ * envelopes where it crosses the antimeridian); distances are computed in the browser. A point's distance is exact
  * great-circle distance; a line or polygon is measured to its nearest vertex,
  * and a polygon that contains the origin is at distance zero.
  */
@@ -101,14 +101,20 @@ async function searchLayer(
 ): Promise<HonuaNearbyLayerResult> {
   const radius = layer.searchRadiusMeters ?? DEFAULT_RADIUS_METERS;
   try {
-    const result = await layer.source.query({
-      spatialFilter: searchEnvelope(origin, radius),
-      returnGeometry: true,
-      outSr: 4326,
-      pagination: { limit: layer.maxCandidates ?? DEFAULT_MAX_CANDIDATES },
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
-    const closest = result.features
+    const pages = await Promise.all(
+      searchEnvelopes(origin, radius).map((spatialFilter) =>
+        layer.source.query({
+          spatialFilter,
+          returnGeometry: true,
+          outSr: 4326,
+          pagination: { limit: layer.maxCandidates ?? DEFAULT_MAX_CANDIDATES },
+          ...(options.signal ? { signal: options.signal } : {}),
+        }),
+      ),
+    );
+    options.signal?.throwIfAborted();
+    const closest = pages
+      .flatMap((page) => page.features)
       .map((feature) => measuredResult(origin, layer, feature.attributes, feature.geometry))
       .filter((candidate): candidate is HonuaNearbyResult => !!candidate && candidate.distanceMeters <= radius)
       .sort((a, b) => a.distanceMeters - b.distanceMeters)
@@ -120,16 +126,20 @@ async function searchLayer(
   }
 }
 
-function searchEnvelope([longitude, latitude]: HonuaNearbyOrigin, radiusMeters: number) {
+/** The WGS84 envelope around the origin, split in two where it crosses the antimeridian. */
+function searchEnvelopes([longitude, latitude]: HonuaNearbyOrigin, radiusMeters: number) {
   const latitudeDelta = radiusMeters / METERS_PER_DEGREE_LATITUDE;
-  const longitudeDelta =
-    radiusMeters / (METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos((latitude * Math.PI) / 180), 1e-6));
-  return envelope(
-    Math.max(-180, longitude - longitudeDelta),
-    Math.max(-90, latitude - latitudeDelta),
-    Math.min(180, longitude + longitudeDelta),
-    Math.min(90, latitude + latitudeDelta),
+  const longitudeDelta = Math.min(
+    180,
+    radiusMeters / (METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos((latitude * Math.PI) / 180), 1e-6)),
   );
+  const south = Math.max(-90, latitude - latitudeDelta);
+  const north = Math.min(90, latitude + latitudeDelta);
+  const west = longitude - longitudeDelta;
+  const east = longitude + longitudeDelta;
+  if (west < -180) return [envelope(-180, south, east, north), envelope(west + 360, south, 180, north)];
+  if (east > 180) return [envelope(west, south, 180, north), envelope(-180, south, east - 360, north)];
+  return [envelope(west, south, east, north)];
 }
 
 function measuredResult(
