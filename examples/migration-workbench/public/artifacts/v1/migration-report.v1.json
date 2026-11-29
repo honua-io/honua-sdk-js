@@ -20,10 +20,10 @@
     "transformationEngine": {
       "path": "dist/src/migration/cli.js",
       "preparedArtifactFormat": "honua.prepared-sdk-artifact.v1",
-      "buildInputsSha256": "4c684ded498e8d336d4ffa63a2faec458ab84a620b4f49e0329cc22c7484c71f",
-      "buildInputFileCount": 2864,
-      "distSrcSha256": "5c1162f21d0f00c8d8de0ed7dda2033f6bdba1e1ca3b9572751f739256b58936",
-      "distSrcFileCount": 2460,
+      "buildInputsSha256": "6049946460a0f1c2d055c3fd036ffdf5817439c1b77ec7d72729330db49e16d3",
+      "buildInputFileCount": 2949,
+      "distSrcSha256": "53fbabd6136cfa57fcd09db62043a03b84d0eaeca0207df2ff952bae899c8f1f",
+      "distSrcFileCount": 2559,
       "digestScope": "Complete prepared SDK build inputs plus verified canonical dist/src transformation entries; adopted outputs outside dist/src are excluded."
     },
     "generatedTargetExecution": {
