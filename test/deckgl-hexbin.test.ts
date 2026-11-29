@@ -285,7 +285,7 @@ describe("minimum count", () => {
   });
 });
 
-describe("totals and legend", () => {
+describe("hexbin totals", () => {
   it.each([
     [{ kind: "count" } as const, { numerator: 6, denominator: 6, value: 6 }],
     [
@@ -300,7 +300,9 @@ describe("totals and legend", () => {
     expect(added).toBe(expected.numerator);
     expect(result.totals).toEqual({ count: POSITIONS.length / 2, ...expected });
   });
+});
 
+describe("hexbin legend", () => {
   it("states the measure and the class breaks, and fills each cell from its class", () => {
     const colors = [
       [240, 240, 240, 255],

@@ -81,7 +81,9 @@ describe("spatial clause serialisation", () => {
       args: [{ property: "geometry" }, { type: "Point", coordinates: [-157.855, 21.305] }, 152.4],
     });
   });
+});
 
+describe("spatial clause round-trip", () => {
   test.each([
     { operator: "intersects", geometry: "sketch" },
     { operator: "within", geometry: "view" },
