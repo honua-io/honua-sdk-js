@@ -906,6 +906,36 @@ Two lifecycle details worth knowing:
 Events: `honua-feature-edit-change` (redacted snapshot on every state change)
 and `honua-feature-edit-commit` (the submit outcome, including `transported`).
 
+## Swipe compare
+
+`honua-swipe-control` (from `@honua/app-platform/controls`) clips the top of
+two stacked MapLibre maps along a draggable divider. The host positions both
+maps; the control only clips and draws the divider.
+
+```html
+<div class="compare">
+  <div id="before-map"></div>
+  <div id="after-map"></div>
+  <honua-swipe-control sync-cameras bottom-label="2020" top-label="2025" label="Compare years"></honua-swipe-control>
+</div>
+```
+
+```ts doc-test=skip reason="partial excerpt requires two mounted maps"
+document.querySelector("honua-swipe-control")!.connect(afterMap, beforeMap);
+```
+
+- `sync-cameras` keeps center, zoom, bearing and pitch in step: moving either
+  map moves the other, and the copy never echoes back. The bottom map takes
+  the top map's camera when sync starts. Maps without camera methods are left
+  unsynchronised.
+- `bottom-label` / `top-label` draw side labels against the handle: the bottom
+  map's label on the side it shows through, the top map's on the other. They
+  also set the divider's `aria-valuetext`, e.g. "2020 30%, 2025 70%".
+- The control stacks above map overlays; override the stacking order with the
+  `--honua-swipe-z-index` custom property (default 10).
+- The divider is an ARIA slider: arrows step 1 (Shift steps 10), Page Up /
+  Page Down step 10, Home / End jump to the ends.
+
 ## Production qualification matrix
 
 Production support for the component kit is tracked as a matrix rather than a

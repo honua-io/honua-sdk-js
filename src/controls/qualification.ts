@@ -471,8 +471,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
-        note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change.",
+        evidence: ["test/controls/swipe-control.test.ts", "test/controls/swipe-control-camera-sync.test.ts"],
+        note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change; PageUp/PageDown are dispatched as real KeyboardEvents and asserted to move ten steps in the ArrowUp/ArrowDown directions in both orientations.",
       },
       {
         ids: [FEATURE_TABLE],
@@ -551,6 +551,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: ["controls.swipe-control", "controls.layer-list"],
         evidence: ["test/controls/accessibility.test.ts"],
         note: "The native controls expose explicit accessible structure: a labelled slider with bounded value state and a labelled group containing native checkbox controls paired with their visible labels.",
+      },
+      {
+        ids: ["controls.swipe-control"],
+        evidence: ["test/controls/swipe-control-camera-sync.test.ts"],
+        note: "With top-label/bottom-label set, the divider's aria-valuetext names each labelled map's visible share and tracks the position; the visual side labels are aria-hidden and the attribute is removed when no side is labelled.",
       },
       {
         ids: ["controls.basemap-switcher"],
