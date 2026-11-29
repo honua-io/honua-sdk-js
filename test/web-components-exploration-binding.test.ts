@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createHonuaAiMapKit } from "../src/agent-tools/index.js";
 import type { Query, Result, Source } from "../src/contract/types.js";
@@ -94,10 +94,21 @@ function timeChange(start: number, end: number): CustomEvent {
   return new CustomEvent("honua-time-change", { detail: { window: { start, end }, playing: false } });
 }
 
+let consoleErrors: ReturnType<typeof vi.spyOn>;
+let consoleWarnings: ReturnType<typeof vi.spyOn>;
+
 beforeEach(() => {
   defineHonuaWebComponents();
   defineHonuaFilterBuilder();
   document.body.replaceChildren();
+  consoleErrors = vi.spyOn(console, "error");
+  consoleWarnings = vi.spyOn(console, "warn");
+});
+
+afterEach(() => {
+  expect(consoleErrors).not.toHaveBeenCalled();
+  expect(consoleWarnings).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
 });
 
 it("<honua-exploration> attribute binding: binds every control that names it, and no other", async () => {

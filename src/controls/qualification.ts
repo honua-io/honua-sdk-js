@@ -955,7 +955,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== TIME_SLIDER &&
             id !== FILTER_BUILDER &&
             id !== CATALOG_PICKER &&
-            id !== "web-components.measurement",
+            id !== "web-components.measurement" &&
+            id !== "web-components.exploration",
         ),
         note: "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists.",
       },

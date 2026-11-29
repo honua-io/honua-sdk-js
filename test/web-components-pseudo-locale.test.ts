@@ -79,6 +79,9 @@ function defineNativeTestElements(): void {
   }
 }
 
+/** Catalog entries with no rendered text to localize: the exploration context host draws nothing. */
+const RENDERS_NOTHING: ReadonlySet<string> = new Set(["web-components.exploration"]);
+
 function shadow(element: HTMLElement): ShadowRoot {
   if (!element.shadowRoot) throw new Error("component did not attach a shadow root");
   return element.shadowRoot;
@@ -101,6 +104,10 @@ describe("component catalog pseudo-locale render gate", () => {
       if (!element) throw new Error(`missing pseudo-locale factory for ${entry.id}`);
       element.setAttribute(entry.id === "controls.legend" ? "heading" : "label", localizedLabel);
       document.body.append(element);
+      if (RENDERS_NOTHING.has(entry.id)) {
+        expect(element.shadowRoot, entry.id).toBeNull();
+        continue;
+      }
 
       const root = shadow(element);
       try {

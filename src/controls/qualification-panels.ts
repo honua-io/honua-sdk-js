@@ -32,7 +32,45 @@ const NEARBY_SUITE = "test/web-components-nearby-element.test.ts";
 const ADD_DATA = "web-components.add-data";
 const ADD_DATA_SUITE = "test/web-components-add-data-element.test.ts";
 
-export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA];
+/** `<honua-exploration>` renders nothing: it hosts the shared context its controls bind to. */
+const EXPLORATION = "web-components.exploration";
+const EXPLORATION_SUITE = "test/web-components-exploration-binding.test.ts";
+const RENDERS_NOTHING =
+  "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify.";
+
+export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA, EXPLORATION];
+
+const RENDERS_NOTHING_GROUP: QualificationGroup = { ids: [EXPLORATION], note: RENDERS_NOTHING };
+const NOTHING_RENDERED: GateDeclaration = { notApplicable: [RENDERS_NOTHING_GROUP] };
+
+const EXPLORATION_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGateId, GateDeclaration>>> = {
+  "keyboard-behavior": NOTHING_RENDERED,
+  "screen-reader-semantics": NOTHING_RENDERED,
+  "focus-restoration": NOTHING_RENDERED,
+  "high-contrast": NOTHING_RENDERED,
+  "responsive-layout": NOTHING_RENDERED,
+  localization: NOTHING_RENDERED,
+  rtl: NOTHING_RENDERED,
+  "visual-regression": NOTHING_RENDERED,
+  "zero-console-error": {
+    passing: [
+      {
+        ids: [EXPLORATION],
+        evidence: [EXPLORATION_SUITE],
+        note: "Binding, rebinding and unbinding controls and compiling its interactions block log nothing; the suite fails on any console error.",
+      },
+    ],
+  },
+  "deterministic-disposal": {
+    passing: [
+      {
+        ids: [EXPLORATION],
+        evidence: [EXPLORATION_SUITE],
+        note: "A control removed from the document is released from the context, and an indicator's watched statistic is disposed and cleared when it unbinds.",
+      },
+    ],
+  },
+};
 
 const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGateId, GateDeclaration>>> = {
   "keyboard-behavior": {
@@ -163,7 +201,7 @@ export function withPanelDeclarations<D extends Readonly<Record<HonuaComponentQu
   declarations: D,
 ): D {
   const merged: Record<string, GateDeclaration> = { ...declarations };
-  for (const [gate, panels] of Object.entries(PANEL_DECLARATIONS)) {
+  for (const [gate, panels] of [...Object.entries(PANEL_DECLARATIONS), ...Object.entries(EXPLORATION_DECLARATIONS)]) {
     const base = merged[gate] ?? {};
     merged[gate] = {
       ...base,

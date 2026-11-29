@@ -139,10 +139,10 @@
     "components": 40,
     "gates": 19,
     "cells": 760,
-    "passing": 469,
-    "failing": 53,
-    "pending": 157,
-    "notApplicable": 81,
+    "passing": 471,
+    "failing": 49,
+    "pending": 151,
+    "notApplicable": 89,
     "productionQualifiedComponents": 0,
     "productionTierComponents": 2
   },
@@ -6957,42 +6957,32 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "keyboard-behavior",
-        "screen-reader-semantics",
-        "focus-restoration",
-        "high-contrast",
-        "responsive-layout",
-        "localization",
-        "rtl",
-        "visual-regression",
-        "zero-console-error",
-        "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 6,
-        "failing": 4,
-        "pending": 7,
-        "notApplicable": 2
+        "passing": 8,
+        "failing": 0,
+        "pending": 1,
+        "notApplicable": 10
       },
       "gates": [
         {
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "screen-reader-semantics",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No role, accessible-name, or ARIA-state assertion exists for this component. Several are exercised by role-based Playwright locators on the browser fixture page, which depends on accessible names but does not assert the full semantic contract."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "focus-restoration",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "The controls kit renders through its own template path rather than the web-components base class's capture/restore helper, and no test asserts focus survives a re-render there."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "reduced-motion",
@@ -7003,20 +6993,20 @@
         {
           "gate": "high-contrast",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "responsive-layout",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "localization",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "pseudo-locale",
@@ -7030,8 +7020,8 @@
         {
           "gate": "rtl",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "accessibility-scan",
@@ -7045,8 +7035,8 @@
         {
           "gate": "visual-regression",
           "requirement": "REQ-005",
-          "status": "pending",
-          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
         },
         {
           "gate": "strict-csp",
@@ -7060,14 +7050,20 @@
         {
           "gate": "zero-console-error",
           "requirement": "REQ-005",
-          "status": "pending",
-          "note": "Only uncaught-exception capture (Playwright pageerror) covers this component; the repo's console-error assertion helper is not applied to any component spec."
+          "status": "passing",
+          "evidence": [
+            "test/web-components-exploration-binding.test.ts"
+          ],
+          "note": "Binding, rebinding and unbinding controls and compiling its interactions block log nothing; the suite fails on any console error."
         },
         {
           "gate": "deterministic-disposal",
           "requirement": "REQ-005",
-          "status": "pending",
-          "note": "Nothing asserts what this component releases when it is disconnected."
+          "status": "passing",
+          "evidence": [
+            "test/web-components-exploration-binding.test.ts"
+          ],
+          "note": "A control removed from the document is released from the context, and an indicator's watched statistic is disposed and cleared when it unbinds."
         },
         {
           "gate": "duplicate-listener",
