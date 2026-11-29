@@ -169,7 +169,9 @@ describe("spatial clause validation and words", () => {
   ])("rejects %j", (row) => {
     expect(() => compileSpatial(row as unknown as HonuaFilterBuilderSpatialRow)).toThrow();
   });
+});
 
+describe("spatial references and scope", () => {
   test("a reference outside WGS84 is refused rather than sent without its CRS", () => {
     const mercator = { sketch: envelope(-17_580_000, 2_420_000, -17_570_000, 2_430_000, { wkid: 3857 }) };
     expect(() => compileSpatial({ operator: "intersects", geometry: "sketch" }, { references: mercator })).toThrow(
