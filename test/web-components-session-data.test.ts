@@ -201,3 +201,36 @@ it("readSessionDataUrl: reports unreachable URLs, HTTP errors and non-http schem
   expect((await failure(readSessionDataUrl("file:///etc/data.csv"))).code).toBe("invalid-url");
   expect((await failure(readSessionDataUrl("not a url"))).code).toBe("invalid-url");
 });
+
+it("parseCsvFeatures: refuses a stray quote inside an unquoted field", () => {
+  expect(() => parseCsvFeatures("s.csv", 'lat,lon,name\n21,-157,o"ops\n', 10)).toThrow(/malformed quoted field/);
+});
+
+it("parseGeoJsonFeatures: refuses a one-position line and an open polygon ring", () => {
+  const line = JSON.stringify({ type: "LineString", coordinates: [[0, 0]] });
+  expect(() => parseGeoJsonFeatures("line", line, 10)).toThrow(/WGS84/);
+  const open = JSON.stringify({
+    type: "Polygon",
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+    ],
+  });
+  expect(() => parseGeoJsonFeatures("open", open, 10)).toThrow(/WGS84/);
+  const closed = JSON.stringify({
+    type: "Polygon",
+    coordinates: [
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+      ],
+    ],
+  });
+  expect(parseGeoJsonFeatures("closed", closed, 10).features).toHaveLength(1);
+});

@@ -262,3 +262,53 @@ it("<honua-add-data>: adds exactly one layer per drop after repeated renders", a
   await vi.waitFor(() => expect(element.layers).toHaveLength(1));
   expect(map.addSource).toHaveBeenCalledTimes(1);
 });
+
+it("<honua-add-data>: draws nothing for an add that finishes after the panel was removed and reconnected", async () => {
+  const { element, map, controller, changes } = mount();
+  let release: (text: string) => void = () => undefined;
+  const slow: HonuaSessionFile = {
+    ...file("parks.geojson", POINTS),
+    text: () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  };
+  const pending = element.addFile(slow);
+  element.remove();
+  document.body.append(element);
+  release(POINTS);
+  await expect(pending).resolves.toBeUndefined();
+  expect(map.addSource).not.toHaveBeenCalled();
+  expect(controller.getState().layers.map((model) => model.id)).toEqual(["roads"]);
+  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+});
+
+it("<honua-add-data>: refuses a map that cannot add style layers", async () => {
+  const { element, changes } = mount();
+  element.map = { addSource: vi.fn(), getSource: vi.fn() };
+  await expect(element.addFile(file("parks.geojson", POINTS))).resolves.toBeUndefined();
+  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+});
+
+it("<honua-add-data>: leaves nothing drawn or listed when the controller rejects the layer", async () => {
+  const { element, map, controller, changes } = mount();
+  vi.spyOn(controller, "addLayer").mockImplementationOnce(() => {
+    throw new Error("layer list unavailable");
+  });
+  await element.addFile(file("parks.geojson", POINTS));
+  expect(changes.at(-1)?.status).toBe("error");
+  expect(map.sources.size).toBe(0);
+  expect(map.layers.size).toBe(0);
+  expect(element.layers).toEqual([]);
+});
+
+it("<honua-add-data>: keeps session layers on top when a package layer moves onto one", async () => {
+  const { element, map, controller } = mount();
+  controller.addLayer?.({ id: "parcels", title: "Parcels", visible: true });
+  const moveLayer = vi.fn();
+  Object.assign(map, { moveLayer });
+  const layer = await element.addFile(file("parks.geojson", POINTS));
+  controller.moveLayer?.("roads", layer?.id);
+  expect(controller.getState().layers.map((model) => model.id)).toEqual(["parcels", "roads", layer?.id]);
+  expect(moveLayer).toHaveBeenCalledWith(`${layer?.id}:circle`);
+});

@@ -124,3 +124,14 @@ function makeRuntimeLike(overrides: Partial<HonuaWebComponentRuntimeLike>): Honu
     ...overrides,
   };
 }
+
+it("moveLayer keeps session layers in place and sends a package layer moved onto one to the top of the package", () => {
+  const moveLayer = vi.fn();
+  const runtime = { moveLayer } as unknown as HonuaWebComponentRuntimeLike;
+  const controller = new HonuaInMemoryWebComponentController({ runtime, layers: LAYERS });
+  controller.addLayer({ id: "session:a-1", title: "A", visible: true, metadata: { session: true } });
+  controller.moveLayer("session:a-1", "base");
+  controller.moveLayer("base", "session:a-1");
+  expect(controller.getState().layers.map((layer) => layer.id)).toEqual(["mid", "top", "base", "session:a-1"]);
+  expect(moveLayer).toHaveBeenCalledWith("base", undefined);
+});

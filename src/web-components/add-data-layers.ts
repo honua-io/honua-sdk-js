@@ -9,6 +9,7 @@ import {
   type HonuaOverlayLayer,
   type HonuaOverlayMap,
   hideOverlay,
+  raiseOverlay,
   removeOverlay,
   setOverlayOpacity,
   showGeoJsonOverlay,
@@ -80,7 +81,11 @@ export async function attachSessionLayer(
   if (data.kind === "tiles") return { ...base, ...(await attachArchive(data, { id, target, options })) };
   options.assertLive();
   const overlay = showGeoJsonOverlay(target.map, { id, data: data.data, paint: SESSION_PAINT });
-  target.controller?.addLayer?.(layerModel({ id, title: data.name, type: "geojson", format: data.format }));
+  listSessionLayer(target, {
+    id,
+    overlay,
+    model: layerModel({ id, title: data.name, type: "geojson", format: data.format }),
+  });
   return {
     ...base,
     overlay,
@@ -111,13 +116,32 @@ async function attachArchive(
       paint: SESSION_PAINT,
     });
     const type = overlay[0]?.type ?? "raster";
-    target.controller?.addLayer?.(layerModel({ id, title: data.name, type, format: data.format }));
+    listSessionLayer(target, { id, overlay, model: layerModel({ id, title: data.name, type, format: data.format }) });
     return { overlay, ...(data.release ? { release: data.release } : {}) };
   } catch (cause) {
     data.release?.();
     if (cause instanceof HonuaSessionDataError) throw cause;
     throw invalidContent(`"${data.name}" could not be opened as a PMTiles archive.`, { cause });
   }
+}
+
+/** Add the drawn layer to the layer list; when the controller rejects it, nothing is left drawn or listed. */
+function listSessionLayer(
+  target: SessionLayerTarget,
+  layer: { readonly id: string; readonly overlay: readonly HonuaOverlayLayer[]; readonly model: HonuaLayerModel },
+): void {
+  try {
+    target.controller?.addLayer?.(layer.model);
+  } catch (error) {
+    removeOverlay(target.map, layer.id, layer.overlay);
+    target.controller?.removeLayer?.(layer.id);
+    throw error;
+  }
+}
+
+/** Keep session layers above the map package after a package layer moved to the top of the map. */
+export function raiseSessionLayers(layers: readonly AttachedSessionLayer[]): void {
+  for (const layer of layers) raiseOverlay(layer.target.map, layer.overlay);
 }
 
 /** Remove a layer from the map and controller it was attached to and release its archive URL. */

@@ -367,9 +367,13 @@ Visibility and opacity changes from the layer list apply to all of its style
 layers; session layers draw above the map package and are not reordered.
 
 Limits default to 50 MiB and 50,000 features (`DEFAULT_SESSION_DATA_LIMITS`).
-Over-limit files are refused before they are read and downloads stop at the
-byte limit. GeoJSON must use WGS84 longitude/latitude; CSV rows without valid
-coordinates are skipped and counted. Every failure is reported as a
+The byte limit applies to data read into memory: GeoJSON, CSV and local
+GeoParquet files are refused before they are read, and GeoJSON and CSV downloads
+stop at the limit. PMTiles archives (files and URLs) and GeoParquet URLs are read
+by range requests as the map or DuckDB needs them, so only the feature limit
+applies to GeoParquet. GeoJSON must use WGS84 longitude/latitude, with lines of at
+least two positions and closed polygon rings; CSV rows without valid coordinates
+are skipped and counted, and a stray quote in a field is refused. Every failure is reported as a
 `HonuaSessionDataError` with a `code` (`unsupported-format`, `too-large`,
 `too-many-features`, `invalid-content`, `invalid-url`, `unreachable`,
 `reader-missing`, `map-unavailable`) on `honua-add-data-change`

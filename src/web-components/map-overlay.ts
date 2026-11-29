@@ -16,6 +16,7 @@ export interface HonuaOverlayMap {
   removeLayer?(id: string): void;
   setLayoutProperty?(layerId: string, name: string, value: unknown): void;
   setPaintProperty?(layerId: string, name: string, value: unknown): void;
+  moveLayer?(layerId: string, beforeId?: string): void;
 }
 
 /** Paint for one overlay, as CSS colors. */
@@ -114,7 +115,8 @@ function addVectorLayers(
   return layers;
 }
 
-function canDraw(
+/** True when the map can draw overlays (adds sources and style layers). */
+export function canDrawOverlay(
   map: HonuaOverlayMap | undefined,
 ): map is Required<Pick<HonuaOverlayMap, "addSource" | "addLayer" | "getSource">> & HonuaOverlayMap {
   return (
@@ -134,7 +136,7 @@ export function showGeoJsonOverlay(
   map: HonuaOverlayMap | undefined,
   overlay: HonuaGeoJsonOverlay,
 ): readonly HonuaOverlayLayer[] {
-  if (!canDraw(map)) return [];
+  if (!canDrawOverlay(map)) return [];
   const { id, data, paint } = overlay;
   const existing = map.getSource(id) as { setData?(data: unknown): void } | undefined;
   if (existing?.setData) {
@@ -165,7 +167,7 @@ export function showTileOverlay(
   map: HonuaOverlayMap | undefined,
   overlay: HonuaTileOverlay,
 ): readonly HonuaOverlayLayer[] {
-  if (!canDraw(map)) return [];
+  if (!canDrawOverlay(map)) return [];
   const { id, url, tileType, paint } = overlay;
   const sourceLayers = overlay.vectorLayers ?? [];
   if (tileType === "vector" && sourceLayers.length === 0) {
@@ -244,5 +246,12 @@ export function setOverlayOpacity(
     if (map?.getLayer?.(layer.id)) {
       map.setPaintProperty?.(layer.id, OPACITY_PROPERTIES[layer.type], layer.baseOpacity * opacity);
     }
+  }
+}
+
+/** Move every style layer of an overlay to the top of the map, keeping their relative order. */
+export function raiseOverlay(map: HonuaOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
+  for (const layer of layers) {
+    if (map?.getLayer?.(layer.id)) map.moveLayer?.(layer.id);
   }
 }

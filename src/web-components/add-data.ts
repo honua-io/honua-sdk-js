@@ -10,11 +10,12 @@ import {
   type HonuaSessionLayer,
   attachSessionLayer,
   detachSessionLayer,
+  raiseSessionLayers,
   sessionLayerSummary,
   syncSessionLayer,
 } from "./add-data-layers.js";
 import { type HonuaAddDataMessages, type HonuaAddDataStatus, addedText, renderAddDataPanel } from "./add-data-view.js";
-import type { HonuaOverlayMap } from "./map-overlay.js";
+import { type HonuaOverlayMap, canDrawOverlay } from "./map-overlay.js";
 import {
   type HonuaGeoparquetSessionReader,
   type HonuaSessionData,
@@ -58,6 +59,9 @@ export class HonuaAddDataElement extends HTMLElementBase {
   #status: HonuaAddDataStatus = "idle";
   #statusText = "";
   #connected = false;
+  /** Incremented on every disconnect, so an add started before it cannot draw after a reconnect. */
+  #connection = 0;
+  #packageOrder = "";
 
   /** GeoParquet reader, for example `createGeoparquetSessionReader()` from `@honua/sdk-js/geoparquet`. */
   public geoparquet: HonuaGeoparquetSessionReader | undefined;
@@ -118,6 +122,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
 
   public disconnectedCallback(): void {
     this.#connected = false;
+    this.#connection += 1;
     this.#controllerSubscription?.remove();
     this.#controllerSubscription = undefined;
     for (const layer of this.#layers) detachSessionLayer(layer);
@@ -158,7 +163,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
   async #add(read: () => Promise<HonuaSessionData>): Promise<HonuaSessionLayer | undefined> {
     this.#resolveFromFor();
     const map = this.#map;
-    if (!map?.addSource) {
+    if (!canDrawOverlay(map)) {
       const noMap = this.#messages.noMap ?? "No map is available to add data to.";
       this.#fail(new HonuaSessionDataError("map-unavailable", noMap));
       return undefined;
@@ -166,15 +171,14 @@ export class HonuaAddDataElement extends HTMLElementBase {
     this.#status = "reading";
     this.#statusText = this.#messages.reading ?? "Reading…";
     this.render();
+    const target = { map, controller: this.#controller };
+    const assertLive = this.#liveCheck();
     try {
-      const layer = await attachSessionLayer(
-        await read(),
-        { map, controller: this.#controller },
-        {
-          ...(this.pmtiles ? { pmtiles: this.pmtiles } : {}),
-          assertLive: () => this.#assertConnected(),
-        },
-      );
+      const data = await read();
+      const layer = await attachSessionLayer(data, target, {
+        ...(this.pmtiles ? { pmtiles: this.pmtiles } : {}),
+        assertLive,
+      });
       this.#layers = [...this.#layers, layer];
       const added = sessionLayerSummary(layer);
       this.#report({ status: "added", text: this.#messages.added?.(added) ?? addedText(added), layer: added });
@@ -189,11 +193,14 @@ export class HonuaAddDataElement extends HTMLElementBase {
     }
   }
 
-  /** A panel removed while reading must not draw afterwards: nothing would remove the layer. */
-  #assertConnected(): void {
-    if (!this.#connected) {
-      throw new HonuaSessionDataError("map-unavailable", "The panel was removed before the data was added.");
-    }
+  /** A panel removed while reading must not draw afterwards, even once reconnected: nothing would remove the layer. */
+  #liveCheck(): () => void {
+    const connection = this.#connection;
+    return () => {
+      if (!this.#connected || connection !== this.#connection) {
+        throw new HonuaSessionDataError("map-unavailable", "The panel was removed before the data was added.");
+      }
+    };
   }
 
   #syncLayerState(models: readonly HonuaLayerModel[]): void {
@@ -201,6 +208,12 @@ export class HonuaAddDataElement extends HTMLElementBase {
       const model = models.find((candidate) => candidate.id === layer.id);
       return model ? syncSessionLayer(layer, model) : layer;
     });
+    const packageOrder = models
+      .filter((model) => model.metadata?.session !== true)
+      .map((model) => model.id)
+      .join("\n");
+    if (packageOrder !== this.#packageOrder && this.#packageOrder !== "") raiseSessionLayers(this.#layers);
+    this.#packageOrder = packageOrder;
   }
 
   /** `for` names a `<honua-map>`; it is read again when data is added, so a map that becomes ready later is used. */

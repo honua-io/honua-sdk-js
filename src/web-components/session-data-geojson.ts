@@ -73,7 +73,37 @@ function isWgs84Geometry(geometry: HonuaSessionFeature["geometry"] | undefined):
       geometry.geometries.every((member) => isWgs84Geometry(member as HonuaSessionFeature["geometry"]))
     );
   }
-  return positionsAreWgs84(geometry.coordinates, COORDINATE_DEPTHS[geometry.type] ?? 0);
+  return (
+    positionsAreWgs84(geometry.coordinates, COORDINATE_DEPTHS[geometry.type] ?? 0) &&
+    hasEnoughPositions(geometry.type, geometry.coordinates as readonly unknown[])
+  );
+}
+
+const MIN_LINE_POSITIONS = 2;
+const MIN_RING_POSITIONS = 4;
+
+type Line = readonly (readonly number[])[];
+
+/** Lines need two positions; polygon rings need four and must close on their first position. */
+function hasEnoughPositions(type: string, coordinates: readonly unknown[]): boolean {
+  switch (type) {
+    case "LineString":
+      return coordinates.length >= MIN_LINE_POSITIONS;
+    case "MultiLineString":
+      return (coordinates as readonly Line[]).every((line) => line.length >= MIN_LINE_POSITIONS);
+    case "Polygon":
+      return (coordinates as readonly Line[]).every(isClosedRing);
+    case "MultiPolygon":
+      return (coordinates as readonly (readonly Line[])[]).every((polygon) => polygon.every(isClosedRing));
+    default:
+      return true;
+  }
+}
+
+function isClosedRing(ring: Line): boolean {
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  return ring.length >= MIN_RING_POSITIONS && first?.[0] === last?.[0] && first?.[1] === last?.[1];
 }
 
 /** True when `value` nests non-empty arrays `depth` deep down to WGS84 positions. */

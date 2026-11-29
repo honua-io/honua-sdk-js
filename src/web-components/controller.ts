@@ -128,16 +128,20 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
   }
 
   public moveLayer(layerId: string, beforeId?: string): void {
-    if (layerId === beforeId || this.#movesSessionLayer(layerId, beforeId)) return;
+    if (layerId === beforeId || this.#isSessionLayer(layerId)) return;
+    const packageBeforeId = beforeId !== undefined && this.#isSessionLayer(beforeId) ? undefined : beforeId;
     const layers = this.#state.layers.map(copyLayerModel);
     const fromIndex = layers.findIndex((layer) => layer.id === layerId);
     if (fromIndex === -1) return;
     const moved = layers.splice(fromIndex, 1)[0];
     if (!moved) return;
-    const targetIndex = beforeId === undefined ? layers.length : layers.findIndex((layer) => layer.id === beforeId);
+    const targetIndex =
+      packageBeforeId === undefined
+        ? packageLayerCount(layers)
+        : layers.findIndex((layer) => layer.id === packageBeforeId);
     if (targetIndex === -1) return;
     layers.splice(targetIndex, 0, moved);
-    this.#runtime?.moveLayer?.(layerId, beforeId);
+    this.#runtime?.moveLayer?.(layerId, packageBeforeId);
     this.#state = { ...this.#state, layers };
     this.#notify();
   }
@@ -154,11 +158,13 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     this.#notify();
   }
 
-  /** Session layers draw above the map package, outside the runtime's layer order, so they are not reordered. */
-  #movesSessionLayer(layerId: string, beforeId: string | undefined): boolean {
-    return this.#state.layers.some(
-      (layer) => (layer.id === layerId || layer.id === beforeId) && layer.metadata?.session === true,
-    );
+  /**
+   * Session layers draw above the map package, outside the runtime's layer
+   * order: they are not reordered, and a package layer moved onto one goes to
+   * the top of the package layers instead.
+   */
+  #isSessionLayer(layerId: string): boolean {
+    return this.#state.layers.some((layer) => layer.id === layerId && isSessionLayer(layer));
   }
 
   public setViewport(viewport: HonuaViewportState): void {
@@ -695,6 +701,16 @@ function featureStateKey(target: HonuaFeatureStateTarget): string {
   return `${target.sourceId}\u0000${target.sourceLayer ?? ""}\u0000${typeof target.featureId}:${String(
     target.featureId,
   )}`;
+}
+
+function isSessionLayer(layer: HonuaLayerModel): boolean {
+  return layer.metadata?.session === true;
+}
+
+/** Package layers come first in the stack; session layers follow them. */
+function packageLayerCount(layers: readonly HonuaLayerModel[]): number {
+  const firstSession = layers.findIndex(isSessionLayer);
+  return firstSession === -1 ? layers.length : firstSession;
 }
 
 function copyLayerModel(layer: HonuaLayerModel): HonuaLayerModel {

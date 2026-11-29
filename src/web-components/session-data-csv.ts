@@ -17,7 +17,7 @@ export function parseCsvFeatures(
   text: string,
   maxFeatures: number,
 ): { readonly data: HonuaSessionFeatureCollection; readonly skippedRows: number } {
-  const [header, ...rows] = parseCsvRows(text).filter((row) => row.some((cell) => cell.trim() !== ""));
+  const [header, ...rows] = parseCsvRows(name, text).filter((row) => row.some((cell) => cell.trim() !== ""));
   const columns = (header ?? []).map((cell) => cell.trim());
   const latitudeIndex = columnIndex(columns, LATITUDE_COLUMNS);
   const longitudeIndex = columnIndex(columns, LONGITUDE_COLUMNS);
@@ -68,15 +68,21 @@ function csvValue(cell: string | undefined): string | number | null {
 }
 
 /** One RFC 4180 field (quoted fields may hold commas, doubled quotes and line breaks) and the separator after it. */
-const CSV_FIELD = /("(?:[^"]|"")*"|[^,\r\n"]*)(,|\r\n|\n|\r|$)/g;
+const CSV_FIELD = /("(?:[^"]|"")*"|[^,\r\n"]*)(,|\r\n|\n|\r|$)/y;
 
-function parseCsvRows(source: string): string[][] {
+/** Split RFC 4180 text into rows; a stray quote inside an unquoted field is refused rather than skipped. */
+function parseCsvRows(name: string, source: string): string[][] {
   const text = source.startsWith("\uFEFF") ? source.slice(1) : source;
   const rows: string[][] = [];
   let row: string[] = [];
-  for (const [whole, field = "", separator] of text.matchAll(CSV_FIELD)) {
-    if (whole === "") break;
+  let index = 0;
+  while (index < text.length || row.length > 0) {
+    CSV_FIELD.lastIndex = index;
+    const match = CSV_FIELD.exec(text);
+    if (!match) throw invalidContent(`"${name}" has a malformed quoted field near character ${index + 1}.`);
+    const [whole, field = "", separator = ""] = match;
     row.push(field.startsWith('"') ? field.slice(1, -1).replaceAll('""', '"') : field);
+    index += whole.length;
     if (separator === ",") continue;
     rows.push(row);
     row = [];
