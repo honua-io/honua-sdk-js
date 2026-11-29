@@ -181,9 +181,9 @@ describe("capability-to-sample matrix contract", () => {
     expect(matrix.protocolOperations).toHaveLength(
       inputs.supportTruth.protocols.length * inputs.supportTruth.protocolOperations.length,
     );
-    // The 35 existing claims plus Preview alert draft validation. Adding this
-    // experimental surface must not invent a qualified sample or GA support.
-    expect(matrix.supportClaims).toHaveLength(36);
+    // Experimental claims, such as Preview alert draft validation, must not
+    // invent a qualified sample or GA support.
+    expect(matrix.supportClaims).toHaveLength(39);
     expect(matrix.supportClaims.find((claim) => claim.id === "alerts-draft-evaluation-preview")).toMatchObject({
       supportStatus: "experimental",
       coverage: { qualifyingSampleIds: [] },
@@ -238,6 +238,26 @@ describe("capability-to-sample matrix contract", () => {
     expect(new Set(matrix.gaps.map((gap) => gap.coverageState))).toEqual(
       new Set(["partial", "planned", "experimental", "unsupported"]),
     );
+  });
+
+  it("projects the warehouse and agent claims as experimental with no qualifying sample", async () => {
+    const inputs = await canonicalInputs();
+    const matrix = generateCapabilitySampleMatrix(
+      inputs.catalog,
+      inputs.packageJson,
+      inputs.supportTruth,
+      inputs.qualificationEvidence,
+    );
+    for (const id of [
+      "warehouse-governed-source-honua-facade",
+      "nl-map-control-client-only",
+      "studio-agent-honua-facade",
+    ]) {
+      expect(matrix.supportClaims.find((claim) => claim.id === id)).toMatchObject({
+        supportStatus: "experimental",
+        coverage: { qualifyingSampleIds: [] },
+      });
+    }
   });
 
   it("requires receipt-backed catalog promotion and keeps ambiguous protocol joins non-qualified", async () => {
