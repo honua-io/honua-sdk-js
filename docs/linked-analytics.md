@@ -301,8 +301,7 @@ batch is one plus one per grouped field and histogram.
 same watch shares one batch per change: `watch.figure(id)` is a statistic
 `<honua-indicator>` accepts and any chart can subscribe to. In-view batches wait
 `DEFAULT_IN_VIEW_DEBOUNCE_MS` (150 ms, `debounceMs` to change it) for the
-viewport to settle; a newer batch aborts the older one, and an answer that is no
-longer the latest is dropped.
+viewport to settle; a newer batch aborts the older one and drops its answer.
 
 ```ts doc-test=skip reason="requires a connected Source and a mounted exploration view"
 import { watchAnalyticsStatistics } from "@honua/sdk-js/analytics";

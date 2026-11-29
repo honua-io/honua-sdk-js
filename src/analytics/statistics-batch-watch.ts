@@ -62,8 +62,8 @@ export interface WatchAnalyticsStatisticsOptions extends AnalyticsStatisticsBatc
 
 /**
  * Watch a batch of figures. A change to the slices they depend on schedules one batch after the
- * debounce; a newer batch aborts the older one, and a response that is no longer the latest is
- * dropped, so a stale result never replaces a newer one.
+ * debounce; a newer batch aborts the older one and its response is dropped, so a stale result
+ * never replaces a newer one.
  */
 export function watchAnalyticsStatistics(
   widgets: WidgetSource,
