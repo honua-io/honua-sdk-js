@@ -9,7 +9,15 @@ import { HonuaPublicationError } from "./errors.js";
 import type { PublicFieldGuard } from "./guard.js";
 import type { Publication } from "./open.js";
 import type { PublicationParquet } from "./parquet.js";
-import { isRangeNotServed, megabytes } from "./range-reader.js";
+import {
+  type PublicationRangeRead,
+  PublicationReadMeter,
+  type RangeMeter,
+  isRangeNotServed,
+  megabytes,
+} from "./range-reader.js";
+
+export type { PublicationRangeRead } from "./range-reader.js";
 
 /** Most a browser identity lookup may cost before it is answered elsewhere. */
 export interface PublicationQueryBudget {
@@ -35,6 +43,7 @@ export interface PublicationQueryLimit {
 /** GeoParquet row groups an identity lookup must read, and what reading them costs on a cold source. */
 export interface PublicationLookupPlan {
   readonly rowGroups: readonly number[];
+  readonly totalRowGroups: number;
   /** The first read of the file's tail, which holds the footer. */
   readonly footerBytes: number;
   /** Footer read, bloom-filter reads and row-group reads together. */
@@ -43,15 +52,28 @@ export interface PublicationLookupPlan {
 
 /** GeoParquet row groups a spatial bbox query must read after bbox-statistics pruning. */
 export interface PublicationBboxPlan extends PublicationLookupPlan {
-  readonly totalRowGroups: number;
   readonly prunedRowGroups: number;
   readonly usedBboxStats: boolean;
+}
+
+/** What one query actually cost the browser: the ranges it fetched from the GeoParquet artifact. */
+export interface PublicationReadReport {
+  readonly fileBytes: number;
+  readonly rangeCount: number;
+  readonly bytesRead: number;
+  /** Completed fetches in order; a cold query includes the footer. Memory-served and interrupted reads are not listed. */
+  readonly ranges: readonly PublicationRangeRead[];
+  /** Row groups read to answer in the browser; 0 when the live service answered. */
+  readonly rowGroupsScanned: number;
+  /** Row groups the footer statistics or bloom filters ruled out without reading them. */
+  readonly rowGroupsSkipped: number;
 }
 
 export interface PublicationLookup<T = Record<string, unknown>> {
   readonly result: Result<T>;
   readonly answeredBy: "geoparquet" | "server";
   readonly plan: PublicationLookupPlan;
+  readonly reads: PublicationReadReport;
   readonly elapsedMs: number;
   readonly limit?: PublicationQueryLimit;
 }
@@ -60,12 +82,15 @@ export interface PublicationBboxResult<T = Record<string, unknown>> {
   readonly result: Result<T>;
   readonly answeredBy: "geoparquet" | "server";
   readonly plan: PublicationBboxPlan;
+  readonly reads: PublicationReadReport;
   readonly elapsedMs: number;
   readonly limit?: PublicationQueryLimit;
 }
 
 export interface PublicationLookupOptions {
   readonly signal?: AbortSignal;
+  /** Called with each byte range a lookup or bbox query fetches, as it arrives. */
+  readonly onRange?: (range: PublicationRangeRead) => void;
 }
 
 /** What the lookup needs from the paired source it belongs to. */
@@ -82,6 +107,7 @@ type MeasuredLimit = Omit<PublicationQueryLimit, "message">;
 
 const EMPTY_PLAN: PublicationLookupPlan = Object.freeze({
   rowGroups: Object.freeze([]),
+  totalRowGroups: 0,
   footerBytes: 0,
   plannedBytes: 0,
 });
@@ -138,15 +164,17 @@ type QueryAnswer<T, Plan extends PublicationLookupPlan> = Omit<PublicationLookup
   readonly plan: Plan;
 };
 
+type UnmeteredAnswer<T, Plan extends PublicationLookupPlan> = Omit<QueryAnswer<T, Plan>, "reads">;
+
 interface LookupOperation<T, Plan extends PublicationLookupPlan> {
   readonly label: string;
   readonly emptyPlan: Plan;
-  prepare(signal: AbortSignal): Promise<{ readonly plan: Plan; read(): Promise<Result<T>> }>;
+  prepare(signal: AbortSignal, meter: RangeMeter): Promise<{ readonly plan: Plan; read(): Promise<Result<T>> }>;
   readonly serverQuery: Query<T>;
 }
 
 type BrowserOutcome<T, Plan extends PublicationLookupPlan> =
-  | { readonly answer: QueryAnswer<T, Plan> }
+  | { readonly answer: UnmeteredAnswer<T, Plan> }
   | { readonly fallback: MeasuredLimit; readonly plan: Plan };
 
 function overBudget<T, Plan extends PublicationLookupPlan>(
@@ -160,14 +188,26 @@ function overBudget<T, Plan extends PublicationLookupPlan>(
   });
 }
 
+/** What the browser read for one query, and the plan it made before any fallback. */
+interface BrowserReading {
+  readonly meter: PublicationReadMeter;
+  plan?: PublicationLookupPlan;
+}
+
+interface BrowserAttempt<T, Plan extends PublicationLookupPlan> {
+  readonly operation: LookupOperation<T, Plan>;
+  readonly clock: ReturnType<typeof budgetClock>;
+  readonly reading: BrowserReading;
+}
+
 async function readInBrowser<T, Plan extends PublicationLookupPlan>(
   context: LookupContext,
-  operation: LookupOperation<T, Plan>,
-  clock: ReturnType<typeof budgetClock>,
+  { operation, clock, reading }: BrowserAttempt<T, Plan>,
 ): Promise<BrowserOutcome<T, Plan>> {
   const started = performance.now();
-  const prepared = await settleOrAbort(operation.prepare(clock.signal), clock.signal);
+  const prepared = await settleOrAbort(operation.prepare(clock.signal, reading.meter), clock.signal);
   const { plan } = prepared;
+  reading.plan = plan;
   if (plan.plannedBytes > context.budget.maxBytes) {
     return overBudget(context, operation.label, {
       fallback: { kind: "bytes", budget: context.budget.maxBytes, observed: plan.plannedBytes },
@@ -193,11 +233,11 @@ async function readInBrowser<T, Plan extends PublicationLookupPlan>(
 /** A host without range support would cost the whole file, so the lookup leaves the browser with limit kind `ranges`. */
 async function answerInBrowser<T, Plan extends PublicationLookupPlan>(
   context: LookupContext,
-  operation: LookupOperation<T, Plan>,
-  clock: ReturnType<typeof budgetClock>,
+  attempt: BrowserAttempt<T, Plan>,
 ): Promise<BrowserOutcome<T, Plan>> {
+  const { operation } = attempt;
   try {
-    return await readInBrowser(context, operation, clock);
+    return await readInBrowser(context, attempt);
   } catch (error) {
     if (!isRangeNotServed(error)) throw error;
     const observed = Number(error.detail?.fileBytes);
@@ -219,7 +259,7 @@ interface ServerRequest<T, Plan extends PublicationLookupPlan> {
 async function answerFromServer<T, Plan extends PublicationLookupPlan>(
   context: LookupContext,
   request: ServerRequest<T, Plan>,
-): Promise<QueryAnswer<T, Plan>> {
+): Promise<UnmeteredAnswer<T, Plan>> {
   const { operation, signal } = request;
   const limit: PublicationQueryLimit = {
     ...request.fallback,
@@ -259,9 +299,10 @@ async function lookupWithinBudget<T, Plan extends PublicationLookupPlan>(
   if (callerSignal?.aborted) throw new HonuaAbortError();
   const started = performance.now();
   const clock = budgetClock(context, callerSignal);
+  const reading: BrowserReading = { meter: new PublicationReadMeter(options.onRange) };
   let outcome: BrowserOutcome<T, Plan>;
   try {
-    outcome = await answerInBrowser(context, operation, clock);
+    outcome = await answerInBrowser(context, { operation, clock, reading });
   } catch (error) {
     if (callerSignal?.aborted) throw new HonuaAbortError();
     if (!(clock.expired() && context.serverSource)) throw error;
@@ -273,8 +314,26 @@ async function lookupWithinBudget<T, Plan extends PublicationLookupPlan>(
   } finally {
     clock.stop();
   }
-  if ("answer" in outcome) return outcome.answer;
-  return answerFromServer(context, { operation, ...outcome, started, signal: callerSignal });
+  const answer =
+    "answer" in outcome
+      ? outcome.answer
+      : await answerFromServer(context, { operation, ...outcome, started, signal: callerSignal });
+  return Object.freeze({ ...answer, reads: readReport(context, answer, reading) });
+}
+
+function readReport(
+  context: LookupContext,
+  answer: UnmeteredAnswer<unknown, PublicationLookupPlan>,
+  { meter, plan = answer.plan }: BrowserReading,
+): PublicationReadReport {
+  return Object.freeze({
+    fileBytes: context.publication.queryArtifact.bytes,
+    rangeCount: meter.ranges.length,
+    bytesRead: meter.bytes,
+    ranges: meter.ranges,
+    rowGroupsScanned: answer.answeredBy === "geoparquet" ? plan.rowGroups.length : 0,
+    rowGroupsSkipped: plan.totalRowGroups - plan.rowGroups.length,
+  });
 }
 
 /** Answer an identity lookup from GeoParquet within the budget, or from the live service when over it. */
@@ -291,7 +350,7 @@ export async function lookupIdentity<T>(
     {
       label: value,
       emptyPlan: EMPTY_PLAN,
-      prepare: (signal) => context.parquet.prepareLookup<T>(value, signal),
+      prepare: (signal, meter) => context.parquet.prepareLookup<T>(value, signal, meter),
       serverQuery: { filter: queryFilter.eq(field, value) },
     },
     options,
@@ -328,7 +387,7 @@ export async function queryBboxWithinBudget<T>(
     {
       label: `bbox [${bbox.join(",")}]`,
       emptyPlan: EMPTY_BBOX_PLAN,
-      prepare: (signal) => context.parquet.prepareBboxQuery<T>(bbox, signal),
+      prepare: (signal, meter) => context.parquet.prepareBboxQuery<T>(bbox, signal, meter),
       serverQuery: { spatialFilter: envelope(...bbox) },
     },
     options,

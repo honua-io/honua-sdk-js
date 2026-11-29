@@ -91,7 +91,7 @@
       "chromium"
     ],
     "evidenceDigest": "sha256:464b0a31ea8adb8ce346d65ea3b081045c29f10141c9113bd7c34888707209ee",
-    "maturityDigest": "sha256:dd0d78337b63b759193dc3eae9979c213848b8ab54ced6e1f01678dea54a4e20"
+    "maturityDigest": "sha256:034b69fa5480cd4433b9efcd73be72937514a935adb786798c90390186d43007"
   },
   "inputs": [
     {
@@ -102,7 +102,7 @@
     {
       "path": "config/app-platform-reference-qualification.v1.json",
       "bytes": 6811,
-      "sha256": "sha256:8272dcc53359223f4702d85b88563b1c520ce4c9f1ccec11650f62239ea9dfb9"
+      "sha256": "sha256:fb68964dd61b4a5d70544b1423397463bf728e7c5d1a04948100824616e32a85"
     },
     {
       "path": "config/capability-crosswalk.v1.json",
@@ -535,7 +535,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:384af096e4557bc4ef0be49e2a3c4d7e34a0176d21134ee4fabc6476f2a3de75",
+    "inputs": "sha256:28a46fee51291f2d1c95dc6170eb41bc660b7d53fb49b139e600a74c02f12359",
     "capabilityProfile": "sha256:d15915e7453d6f400c08ea196f5070f159c4333bb81d67bbea2be9c3b8b2d3df",
     "supportProfile": "sha256:0c3850a0cade28442b3f66a8afcd21f6a2b621ad666a53fabcc9ab0ab83595fb",
     "rows": "sha256:f82b0591539557b7bbddcfb6c833044433770c1bcb3bc60e9b95b658abc43080"

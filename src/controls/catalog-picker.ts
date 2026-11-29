@@ -2,6 +2,12 @@ import type { Dataset, Source } from "../contract/types.js";
 import type { HonuaClient } from "../core/client.js";
 import type { HonuaOgcRecordResponse } from "../core/types.js";
 import type { DataToMapLibreMap, MountSourceOptions, mountSource } from "../map/data-to-map-bridge.js";
+import {
+  type HonuaCatalogFacet,
+  type HonuaCatalogFacetKind,
+  catalogFacetMatches,
+  catalogFacets,
+} from "./catalog-picker-facets.js";
 
 /** A mounted selection shared by the map, table, and analytics consumers. */
 export interface HonuaCatalogSelection {
@@ -25,12 +31,18 @@ export interface HonuaCatalogPickerState {
   readonly status: HonuaCatalogPickerStatus;
   readonly records: readonly HonuaOgcRecordResponse[];
   readonly selection?: HonuaCatalogSelection;
+  /** Facets of the current results, present when the picker was created with `facets`. */
+  readonly facets?: readonly HonuaCatalogFacet[];
+  /** Indexes into `records` of the results that match every selected facet value. */
+  readonly matching?: readonly number[];
 }
 
 export interface HonuaCatalogPickerOptions {
   readonly client: Pick<HonuaClient, "searchOgcRecords">;
   readonly collectionId: string;
   readonly basePath?: string;
+  /** Facets to derive from each page of results, in display order. */
+  readonly facets?: readonly HonuaCatalogFacetKind[];
   /** Resolve through the caller's approved discovery and source-to-map adapters. */
   readonly resolve: (record: HonuaOgcRecordResponse, signal: AbortSignal) => Promise<HonuaCatalogSelection | undefined>;
 }
@@ -87,6 +99,7 @@ export class HonuaCatalogPicker {
   #request: AbortController | undefined;
   #disposed = false;
   readonly #ownedSelections = new Set<HonuaCatalogSelection>();
+  readonly #facetSelection = new Map<HonuaCatalogFacetKind, Set<string>>();
 
   public constructor(options: HonuaCatalogPickerOptions) {
     if (!options.collectionId.trim()) throw new TypeError("A catalog collection is required.");
@@ -160,6 +173,16 @@ export class HonuaCatalogPicker {
     }
   }
 
+  /** Select or clear one facet value; values of one facet widen the results, separate facets narrow them. */
+  public toggleFacet(kind: HonuaCatalogFacetKind, value: string): void {
+    this.#assertActive();
+    if (!this.#options.facets?.includes(kind)) throw new RangeError("Choose a facet this picker shows.");
+    const selected = this.#facetSelection.get(kind) ?? new Set<string>();
+    if (!selected.delete(value)) selected.add(value);
+    this.#facetSelection.set(kind, selected);
+    this.#update(this.#state);
+  }
+
   public dispose(): void {
     this.#disposed = true;
     this.#request?.abort();
@@ -197,10 +220,17 @@ export class HonuaCatalogPicker {
   }
 
   #update(state: HonuaCatalogPickerState): void {
+    const kinds = this.#options.facets;
     // Search retains the mounted analysis selection until a replacement succeeds.
     this.#state = Object.freeze({
       ...state,
       ...(this.#state.selection && !state.selection ? { selection: this.#state.selection } : {}),
+      ...(kinds?.length
+        ? {
+            facets: Object.freeze(catalogFacets(state.records, kinds, this.#facetSelection)),
+            matching: Object.freeze(catalogFacetMatches(state.records, this.#facetSelection)),
+          }
+        : {}),
     });
     for (const listener of this.#listeners) listener(this.#state);
   }

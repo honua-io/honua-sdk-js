@@ -58,6 +58,7 @@
         "columnar-query-quickstart.spec.mjs",
         "data-export.spec.mjs",
         "deckgl-hexbin.spec.mjs",
+        "filter-builder.spec.mjs",
         "geocoding-quickstart.spec.mjs",
         "migration-browser-installed-package.spec.mjs",
         "migration-browser-maplibre.spec.mjs",
