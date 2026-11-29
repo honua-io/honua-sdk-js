@@ -319,8 +319,9 @@ EXAMPLES
 export async function run(argv: ReadonlyArray<string>, ctxOverride: Partial<CommandContext> = {}): Promise<number> {
   const command = argv[0];
 
-  // The engine owns its arguments, including repeated parameters and --help.
-  // Do not parse these as server flags or fall back to a remote submission.
+  // Except for the server verbs `execute` and `job`, which the devkit does not
+  // define, the engine owns its arguments, including repeated parameters and
+  // --help. Do not parse those as server flags or fall back to a remote submission.
   if (command === "gp" && !NATIVE_GP_VERBS.has(argv[1] ?? "")) {
     return gpCommand(argv.slice(1));
   }

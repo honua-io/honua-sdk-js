@@ -246,7 +246,7 @@ function exitCodeFor({ verb, outcome }: GpJobDocument): number {
   if (outcome === "timeout") return GP_EXIT_CODES.timeout;
   if (outcome === "interrupted") return GP_EXIT_CODES.interrupted;
   if (outcome === "failed") return GP_EXIT_CODES.failed;
-  if (verb === "cancel") return isJobTerminal(outcome) ? 0 : GP_EXIT_CODES.failed;
+  if (verb === "cancel") return outcome === "dismissed" ? 0 : GP_EXIT_CODES.failed;
   if (outcome === "dismissed") return GP_EXIT_CODES.failed;
   return 0;
 }
@@ -262,6 +262,8 @@ function outcomeMessage(document: GpJobDocument): string {
     case "interrupted":
       return `Stopped waiting for job ${job}; it is still ${document.status} on the server.`;
     default:
-      return `Job ${job} ended ${document.status}.`;
+      return document.verb === "cancel"
+        ? `Job ${job} had already ended ${document.status}; nothing was dismissed.`
+        : `Job ${job} ended ${document.status}.`;
   }
 }

@@ -24,7 +24,7 @@ interface ServerScript {
   readonly jobStatus: string;
   readonly synchronous?: boolean;
   readonly acceptedStatus?: string;
-  readonly dismissal?: "confirmed" | "missing";
+  readonly dismissal?: "confirmed" | "missing" | "completed";
 }
 
 function processServer(script: ServerScript) {
@@ -46,6 +46,7 @@ function processServer(script: ServerScript) {
 
 function dismissalReply(script: ServerScript) {
   if (script.dismissal === "missing") return { status: 404, body: { title: "Job not found" } };
+  if (script.dismissal === "completed") return { status: 409, body: { title: "Cannot dismiss completed job" } };
   return { body: { jobID: "job-1", status: "dismissed" } };
 }
 
@@ -200,5 +201,12 @@ describe("honua gp unconfirmed outcomes", () => {
     });
     expect(result.code).toBe(GP_EXIT_CODES.failed);
     expect(result.document).toMatchObject({ outcome: "failed", error: { message: expect.any(String) } });
+  });
+
+  it("exits nonzero when cancelling a job that had already finished", async () => {
+    const result = await gp(["job", "cancel", "job-1", "--yes"], { jobStatus: "successful", dismissal: "completed" });
+    expect(result.code).toBe(GP_EXIT_CODES.failed);
+    expect(result.document).toMatchObject({ verb: "cancel", outcome: "successful" });
+    expect(result.stderr).toContain("nothing was dismissed");
   });
 });
