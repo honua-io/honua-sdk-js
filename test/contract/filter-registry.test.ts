@@ -368,3 +368,60 @@ describe("filter registry", () => {
     ]);
   });
 });
+
+const ANY_OF = {
+  kind: "boolean",
+  operator: "or",
+  args: [
+    {
+      kind: "comparison",
+      operator: "eq",
+      left: { kind: "property", name: "zone" },
+      right: { kind: "literal", value: "R1" },
+    },
+    {
+      kind: "comparison",
+      operator: "gt",
+      left: { kind: "property", name: "value" },
+      right: { kind: "literal", value: 500 },
+    },
+  ],
+} as const;
+
+it("expression clauses: withholds a secret expression from shared state but keeps a large one in the cache key", () => {
+  const registry = createFilterRegistry();
+  registry.upsert({
+    id: "secret",
+    owner: { kind: "control", id: "b" },
+    expression: ANY_OF,
+    valuePolicy: { secret: true },
+  });
+  registry.upsert({ id: "open", owner: { kind: "control", id: "b" }, expression: ANY_OF });
+  const shared = parseFilterRegistry(serializeFilterRegistry(registry.snapshot)).clauses;
+  expect(shared.find((clause) => clause.id === "secret")?.expression).toBeUndefined();
+  expect(shared.find((clause) => clause.id === "open")?.expression).toEqual(ANY_OF);
+});
+
+it("expression clauses: refuses a clause that carries both a field comparison and an expression", () => {
+  const registry = createFilterRegistry();
+  expect(() =>
+    registry.upsert({
+      id: "both",
+      owner: { kind: "control", id: "b" },
+      field: "zone",
+      operator: "=",
+      value: "R1",
+      expression: ANY_OF,
+    }),
+  ).toThrow("Invalid filter registry clause");
+});
+
+it("expression clauses: compiles an attribute-only expression into the runtime style filter", () => {
+  const registry = createFilterRegistry({
+    initialClauses: [{ id: "any", owner: { kind: "control", id: "b" }, expression: ANY_OF }],
+  });
+  const projection = projectFilterRegistryToQuery(registry.snapshot);
+  expect(projection.runtimeFilter).toEqual(["any", ["==", ["get", "zone"], "R1"], [">", ["get", "value"], 500]]);
+  expect(projection.runtimeFilterGaps).toBeUndefined();
+  expect(projection.query.filter).toEqual(ANY_OF);
+});

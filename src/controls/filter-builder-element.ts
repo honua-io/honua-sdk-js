@@ -6,12 +6,7 @@ import { FILTER_BUILDER_MESSAGES, type HonuaFilterBuilderMessages } from "./filt
 import { type HonuaFilterBuilderChoice, filterBuilderOperatorsFor } from "./filter-builder-rows.js";
 import { newFilterBuilderSpatialRow } from "./filter-builder-spatial-view.js";
 import { FILTER_BUILDER_CSS, filterBuilderMarkup, readFilterBuilderDraft } from "./filter-builder-view.js";
-import {
-  REGISTRY_EXPRESSION_CAPABILITY,
-  applyFilterBuilder,
-  compileFilterBuilder,
-  filterBuilderHasRoomForRow,
-} from "./filter-builder.js";
+import { applyFilterBuilder, compileFilterBuilder, filterBuilderHasRoomForRow } from "./filter-builder.js";
 import type {
   HonuaFilterBuilderDraft,
   HonuaFilterBuilderField,
@@ -367,10 +362,7 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
 }
 
 function notAppliedMessage(error: unknown, messages: HonuaFilterBuilderMessages): string {
-  if (!(error instanceof HonuaCapabilityNotSupportedError)) return messages.notApplied;
-  return error.capability === REGISTRY_EXPRESSION_CAPABILITY
-    ? messages.registryUnsupported
-    : messages.spatialUnsupported;
+  return error instanceof HonuaCapabilityNotSupportedError ? messages.spatialUnsupported : messages.notApplied;
 }
 
 /** Remember the focused control and its caret so a re-render can put both back. */

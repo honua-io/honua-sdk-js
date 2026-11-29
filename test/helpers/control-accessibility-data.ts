@@ -103,14 +103,14 @@ export function filterRows(state: ControlState) {
   return [{ field: "zone", operator: "eq", value: "R1" }];
 }
 
-export function chartModel(state: ControlState) {
+export function chartModel(state: ControlState, kind: "bar" | "line" | "pie" = "bar") {
   if (state === "empty") return { id: "zones", title: "Parcels by zone", kind: "bar", status: "ready", data: [] };
   if (state === "error")
     return { id: "zones", title: "Parcels by zone", kind: "bar", status: "error", message: "Chart query failed." };
   return {
     id: "zones",
     title: "Parcels by zone",
-    kind: "bar",
+    kind,
     status: "ready",
     data: [
       { label: "Residential", value: 120 },

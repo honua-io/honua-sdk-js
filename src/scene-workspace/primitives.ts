@@ -14,7 +14,7 @@
 
 import { isCredentialQueryName } from "../connect-url-safety.js";
 import type { FeatureId, SourceId } from "../contract/types.js";
-import type { FilterClause } from "../exploration/index.js";
+import type { FieldFilterClause, FilterClause } from "../exploration/index.js";
 import type { SceneStateSyncFidelity } from "./state-sync.js";
 import type { SceneCameraState, SceneLayerState, SceneStoreState } from "./types.js";
 
@@ -2061,10 +2061,10 @@ function assertSceneModelPrimitiveSerializable(primitive: SceneModelLayerPrimiti
 export interface MapLibreFilterOmission {
   /** Key the clause was published under. */
   readonly key: string;
-  /** Operator that has no legacy-filter expression, or none for this value shape. */
-  readonly operator: FilterClause["operator"];
-  /** Field the clause addressed. */
-  readonly field: string;
+  /** Operator that has no legacy-filter expression, or none for this value shape; absent for an expression clause. */
+  readonly operator?: FieldFilterClause["operator"];
+  /** Field the clause addressed; absent for an expression clause. */
+  readonly field?: string;
 }
 
 /** A compiled 2D filter alongside the eligible clauses it could not express. */
@@ -2102,9 +2102,12 @@ export function compileMapLibreFilterSet(
   const omitted: MapLibreFilterOmission[] = [];
   for (const [key, clause] of Object.entries(filters)) {
     if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
-    const expression = clauseToMapLibreFilter(clause);
+    const expression = clause.expression === undefined ? clauseToMapLibreFilter(clause) : undefined;
     if (Array.isArray(expression)) compiled.push(expression);
-    else omitted.push(Object.freeze({ key, operator: clause.operator, field: clause.field }));
+    else
+      omitted.push(
+        Object.freeze(clause.field === undefined ? { key } : { key, operator: clause.operator, field: clause.field }),
+      );
   }
   return Object.freeze({
     filter: compiled.length === 0 ? ["all"] : ["all", ...compiled],

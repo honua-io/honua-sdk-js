@@ -58,6 +58,10 @@ export interface HonuaNearbyLayerResult {
   readonly results: readonly HonuaNearbyResult[];
   /** The layer query failure; other layers still report their results. */
   readonly error?: unknown;
+  /** The measure the results are ranked by; absent when the layer query failed. */
+  readonly rankedBy?: HonuaNearbyRanking;
+  /** Why the travel matrix or routes failed; the layer is then ranked by straight-line distance. */
+  readonly travelTimeError?: unknown;
 }
 
 export type HonuaNearbyRanking = "distance" | "travel-time";
@@ -122,11 +126,11 @@ async function searchLayer(
       .filter((candidate): candidate is HonuaNearbyResult => !!candidate && candidate.distanceMeters <= radius)
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
     const limit = layer.limit ?? DEFAULT_LIMIT;
-    const results = options.routing?.capabilities.includes("route")
-      ? await routedResults(candidates, { ...options, origin, limit, routing: options.routing })
-      : candidates.slice(0, limit);
+    const ranked: RankedLayer = options.routing?.capabilities.includes("route")
+      ? await routedLayer(candidates, { ...options, origin, limit, routing: options.routing })
+      : { results: candidates.slice(0, limit), rankedBy: "distance" };
     options.signal?.throwIfAborted();
-    return { layerId: layer.id, title: layer.title, results };
+    return { layerId: layer.id, title: layer.title, ...ranked };
   } catch (error) {
     return { layerId: layer.id, title: layer.title, results: [], error };
   }
@@ -192,6 +196,19 @@ interface RoutedSearch extends FindNearbyFeaturesOptions {
   readonly origin: HonuaNearbyOrigin;
   readonly limit: number;
   readonly routing: RoutingProvider;
+}
+
+type RankedLayer = Pick<HonuaNearbyLayerResult, "results" | "rankedBy" | "travelTimeError">;
+
+/** Rank by the routing provider, or by straight-line distance when its travel matrix request fails. */
+async function routedLayer(candidates: readonly HonuaNearbyResult[], search: RoutedSearch): Promise<RankedLayer> {
+  try {
+    return { results: await routedResults(candidates, search), rankedBy: search.rankBy ?? "distance" };
+  } catch (reason) {
+    search.signal?.throwIfAborted();
+    const travelTimeError = reason ?? new Error("The travel matrix request failed.");
+    return { results: candidates.slice(0, search.limit), rankedBy: "distance", travelTimeError };
+  }
 }
 
 /**

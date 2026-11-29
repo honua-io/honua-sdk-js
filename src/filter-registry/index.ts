@@ -21,6 +21,7 @@
  */
 
 import {
+  andQueryFilters,
   compileQueryFilterToCql2Text,
   compileQueryFilterToOData,
   compileQueryFilterToSql92,
@@ -47,7 +48,14 @@ import type {
   FeatureSelectionTarget,
   FilterOperator,
 } from "../exploration/types.js";
+import {
+  type RuntimeStyleFilterExpression,
+  queryFilterToRuntimeStyleFilter,
+  runtimeStyleFilterGap,
+} from "./runtime-expression.js";
 import { sqlIdentifier, sqlLiteral } from "./sql-text.js";
+
+export type { RuntimeStyleFilterExpression } from "./runtime-expression.js";
 
 export type FilterRegistryOwner =
   | { readonly kind: "map"; readonly id: string }
@@ -61,7 +69,6 @@ export type FilterLifecycle = "persistent" | "session" | "transient";
 export type FilterEffect = "filter" | "crossfilter" | "selection" | "search" | "spatial-mask";
 export type FilterSourceScope = "all" | readonly SourceId[];
 export type FilterRuntimeApplyMode = "server" | "runtime" | "client";
-export type RuntimeStyleFilterExpression = readonly unknown[];
 
 export interface FilterValuePolicy {
   /** Omit this value from URL/share serialization. */
@@ -85,6 +92,8 @@ export interface FilterClause {
   readonly operator?: FilterOperator;
   readonly value?: unknown;
   readonly spatialScope?: RegistrySpatialScope;
+  /** A canonical filter one field comparison cannot hold (an any-of group, a distance, several areas); ANDed with the rest. */
+  readonly expression?: QueryFilterExpression;
   readonly lifecycle?: FilterLifecycle;
   readonly effect?: FilterEffect;
   readonly enabled?: boolean;
@@ -154,6 +163,8 @@ export interface FilterRegistryQueryProjection {
   readonly projection: WidgetSourceProjection;
   readonly linkedView: LinkedViewQueryProjection;
   readonly runtimeFilter?: RuntimeStyleFilterExpression;
+  /** One sentence per active clause `runtimeFilter` leaves out; the source query still applies it. */
+  readonly runtimeFilterGaps?: readonly string[];
   readonly degraded?: readonly DegradedReason[];
   readonly cacheKey: string;
   readonly cacheable: boolean;
@@ -300,12 +311,14 @@ export function projectFilterRegistryToQuery(
   options: FilterRegistryQueryProjectionOptions = {},
 ): FilterRegistryQueryProjection {
   const active = selectActiveFilterClauses(snapshot, options);
-  const filters = toProjectionFilters(active);
-  const linkedViewFilters = toLinkedViewFilters(active);
+  const filters = toLinkedViewFilters(active);
   const where = compileWhere(active, options.source?.protocol);
   const spatialFilter = firstSpatialFilter(active);
+  const filter = andQueryFilters(options.baseQuery?.filter, ...active.map((clause) => clause.expression));
+  const runtimeFilterGaps = describeRuntimeStyleFilterGaps(active);
   const query: Query = {
     ...(options.baseQuery ?? {}),
+    ...(filter ? { filter } : {}),
     ...(combineWhere(options.baseQuery?.where, where) ? { where: combineWhere(options.baseQuery?.where, where) } : {}),
     ...((options.baseQuery?.spatialFilter ?? spatialFilter)
       ? { spatialFilter: options.baseQuery?.spatialFilter ?? spatialFilter }
@@ -316,7 +329,7 @@ export function projectFilterRegistryToQuery(
     ...(spatialFilter ? { spatialFilter } : {}),
   };
   const linkedView: LinkedViewQueryProjection = {
-    filters: linkedViewFilters,
+    filters,
     ...(spatialFilter ? { spatialFilter } : {}),
     orderBy: (query.orderBy ?? []) as readonly SortSpec[],
     pagination: (query.pagination ?? {}) as PaginationSpec,
@@ -332,6 +345,7 @@ export function projectFilterRegistryToQuery(
     projection,
     linkedView,
     runtimeFilter: compileRuntimeStyleFilter(active),
+    ...(runtimeFilterGaps.length > 0 ? { runtimeFilterGaps } : {}),
     ...(degraded.length > 0 ? { degraded } : {}),
     cacheKey: serializeFilterRegistry(snapshot, { sourceId: options.sourceId }),
     cacheable: active.every((clause) => clause.cacheable !== false && clause.lifecycle !== "transient"),
@@ -355,14 +369,24 @@ export function projectFilterRegistryToLinkedView(
   return projectFilterRegistryToQuery(snapshot, options).linkedView;
 }
 
-/** Compile active field clauses into a MapLibre-compatible expression tree. */
+/** Compile active field and attribute-only expression clauses into a MapLibre-compatible expression tree. */
 export function compileRuntimeStyleFilter(clauses: readonly FilterClause[]): RuntimeStyleFilterExpression | undefined {
   const parts = clauses
-    .filter((clause) => (clause.enabled ?? true) && clause.field && clause.operator)
-    .map(compileRuntimeClause)
+    .filter((clause) => clause.enabled ?? true)
+    .map((clause) =>
+      clause.expression ? queryFilterToRuntimeStyleFilter(clause.expression) : compileRuntimeClause(clause),
+    )
     .filter((entry): entry is RuntimeStyleFilterExpression => entry !== undefined);
   if (parts.length === 0) return undefined;
   return parts.length === 1 ? parts[0] : (["all", ...parts] as const);
+}
+
+/** One sentence per enabled expression clause a MapLibre style filter cannot evaluate. */
+export function describeRuntimeStyleFilterGaps(clauses: readonly FilterClause[]): readonly string[] {
+  return clauses
+    .filter((clause) => clause.enabled ?? true)
+    .flatMap((clause) => (clause.expression ? [runtimeStyleFilterGap(clause.id, clause.expression)] : []))
+    .filter((gap): gap is string => gap !== undefined);
 }
 
 /** Deterministic URL/cache serialization. Secret or large values are omitted. */
@@ -391,30 +415,18 @@ export function parseFilterRegistry(value: string | null | undefined): FilterReg
   }
 }
 
-function toProjectionFilters(clauses: readonly FilterClause[]): NonNullable<WidgetSourceProjection["filters"]> {
-  const out: Record<string, NonNullable<WidgetSourceProjection["filters"]>[string]> = {};
-  for (const clause of clauses) {
-    if (!clause.field || !clause.operator) continue;
-    out[clause.id] = {
-      field: clause.field,
-      operator: clause.operator,
-      ...(clause.value !== undefined ? { value: clause.value } : {}),
-      ...(Array.isArray(clause.sourceScope) ? { appliesTo: clause.sourceScope } : {}),
-    };
-  }
-  return out;
-}
-
 function toLinkedViewFilters(clauses: readonly FilterClause[]): Readonly<Record<string, ExplorationFilterClause>> {
   const out: Record<string, ExplorationFilterClause> = {};
   for (const clause of clauses) {
-    if (!clause.field || !clause.operator) continue;
-    out[clause.id] = {
-      field: clause.field,
-      operator: clause.operator,
-      ...(clause.value !== undefined ? { value: clause.value } : {}),
-      ...(Array.isArray(clause.sourceScope) ? { appliesTo: clause.sourceScope } : {}),
-    };
+    const scope = Array.isArray(clause.sourceScope) ? { appliesTo: clause.sourceScope } : {};
+    if (clause.expression) out[clause.id] = { expression: clause.expression, ...scope };
+    else if (clause.field && clause.operator)
+      out[clause.id] = {
+        field: clause.field,
+        operator: clause.operator,
+        ...(clause.value !== undefined ? { value: clause.value } : {}),
+        ...scope,
+      };
   }
   return out;
 }
@@ -578,15 +590,24 @@ function appliesExplicitlyToSource(clause: FilterClause, sourceId: SourceId): bo
 }
 
 function shareableClause(clause: FilterClause): FilterClause {
-  const normalized = normalizeClause(clause);
-  if (normalized.value === undefined) return normalized;
-  const maxBytes = normalized.valuePolicy?.maxSerializedBytes ?? 2048;
-  const encoded = stableStringify(normalized.value);
-  if (normalized.valuePolicy?.secret || encoded.length > maxBytes) {
-    const { value: _value, ...withoutValue } = normalized;
-    return withoutValue;
-  }
-  return normalized;
+  return withoutWithheldExpression(withoutWithheldValue(normalizeClause(clause)));
+}
+
+function withoutWithheldValue(clause: FilterClause): FilterClause {
+  if (clause.value === undefined) return clause;
+  const maxBytes = clause.valuePolicy?.maxSerializedBytes ?? 2048;
+  if (!clause.valuePolicy?.secret && stableStringify(clause.value).length <= maxBytes) return clause;
+  const { value: _value, ...withoutValue } = clause;
+  return withoutValue;
+}
+
+/** A secret expression, or one over an explicit size limit, is withheld; large areas stay in cache keys by default. */
+function withoutWithheldExpression(clause: FilterClause): FilterClause {
+  if (clause.expression === undefined) return clause;
+  const maxBytes = clause.valuePolicy?.maxSerializedBytes ?? Number.POSITIVE_INFINITY;
+  if (!clause.valuePolicy?.secret && stableStringify(clause.expression).length <= maxBytes) return clause;
+  const { expression: _expression, ...withoutExpression } = clause;
+  return withoutExpression;
 }
 
 function normalizeClauses(input: readonly FilterClause[]): readonly FilterClause[] {
@@ -605,6 +626,7 @@ function normalizeClause(clause: FilterClause): FilterClause {
     ...(clause.operator !== undefined ? { operator: clause.operator } : {}),
     ...(clause.value !== undefined ? { value: cloneJsonLike(clause.value) } : {}),
     ...(clause.spatialScope !== undefined ? { spatialScope: cloneJsonLike(clause.spatialScope) } : {}),
+    ...(clause.expression !== undefined ? { expression: cloneJsonLike(clause.expression) } : {}),
     enabled: clause.enabled ?? true,
     lifecycle: clause.lifecycle ?? "session",
     effect: clause.effect ?? (clause.spatialScope ? "spatial-mask" : "filter"),
@@ -675,6 +697,14 @@ function isFilterClause(value: unknown): value is FilterClause {
     validOptional(record.enabled, (enabled) => typeof enabled === "boolean") &&
     validOptional(record.cacheable, (cacheable) => typeof cacheable === "boolean") &&
     validOptional(record.spatialScope, isRecord) &&
+    validOptional(
+      record.expression,
+      (expression) =>
+        isRecord(expression) &&
+        typeof expression.kind === "string" &&
+        record.field === undefined &&
+        record.operator === undefined,
+    ) &&
     validOptional(record.valuePolicy, isFilterValuePolicy)
   );
 }

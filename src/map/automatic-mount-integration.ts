@@ -21,6 +21,7 @@ import {
   type FilterRegistryUnsubscribe,
   type RuntimeStyleFilterExpression,
   compileRuntimeStyleFilter,
+  describeRuntimeStyleFilterGaps,
   selectActiveFilterClauses,
 } from "../filter-registry/index.js";
 import type {
@@ -76,6 +77,7 @@ export interface AutomaticMapLibreIntegrationMap extends HonuaHitTestMap {
 export type AutomaticMapLibreIntegrationDiagnosticCode =
   | "filter-applied"
   | "filter-registry-bound"
+  | "filter-unapplied"
   | "selection-changed"
   | "hover-changed"
   | "realtime-feature-state"
@@ -318,8 +320,11 @@ export function attachAutomaticMapLibreInteractions(
     },
     bindFilterRegistry(registry, bindOptions = {}) {
       assertLive();
-      const project = (clauses: readonly FilterClause[]): void =>
+      const project = (clauses: readonly FilterClause[]): void => {
         applyFilterToLayers(compileRuntimeStyleFilter(clauses));
+        for (const message of describeRuntimeStyleFilterGaps(clauses))
+          diagnostics.push({ code: "filter-unapplied", severity: "warning", message });
+      };
       registryUnsubscribe?.();
       const unsubscribe = registry.subscribe((event) => {
         project(selectActiveFilterClauses(event.snapshot, bindOptions));

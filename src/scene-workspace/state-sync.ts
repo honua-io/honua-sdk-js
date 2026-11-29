@@ -11,7 +11,7 @@
  * @module
  */
 
-import type { FeatureSelectionTarget, FilterClause } from "../exploration/index.js";
+import type { FeatureSelectionTarget, FieldFilterClause, FilterClause } from "../exploration/index.js";
 import type { SceneCameraState, SceneDetailState, SceneStoreSlice, SceneTimelineState } from "./types.js";
 
 export const SCENE_STATE_SYNC_KIND = "honua.scene-state-sync" as const;
@@ -1360,7 +1360,7 @@ function nonNegativeInteger(value: unknown, label: string): number {
   return value as number;
 }
 
-function normalizeFilterOperator(value: unknown): FilterClause["operator"] {
+function normalizeFilterOperator(value: unknown): FieldFilterClause["operator"] {
   const operators = [
     "=",
     "!=",
@@ -1375,9 +1375,9 @@ function normalizeFilterOperator(value: unknown): FilterClause["operator"] {
     "is-null",
     "is-not-null",
   ] as const;
-  if (!operators.includes(value as FilterClause["operator"]))
+  if (!operators.includes(value as FieldFilterClause["operator"]))
     throw new HonuaSceneStateSyncError("invalid-input", "filter operator is invalid");
-  return value as FilterClause["operator"];
+  return value as FieldFilterClause["operator"];
 }
 
 function isRealtimeStatus(value: unknown): value is SceneStateSyncRealtimeValue["status"] {

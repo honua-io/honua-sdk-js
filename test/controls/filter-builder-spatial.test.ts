@@ -238,11 +238,18 @@ describe("shared registry", () => {
     },
     { spatialRows: [{ operator: "within-distance", geometry: "selection", distance: 5 }] },
     { spatialRows: [{ operator: "intersects", geometry: "sketch" }], extent: [-158, 21, -157, 22] },
-  ])("refuses a draft it would narrow: %j", (draft) => {
-    const registry = createFilterRegistry();
-    expect(() => applyFilterBuilder(registry, { ...base, ...draft })).toThrow(HonuaCapabilityNotSupportedError);
-    expect(registry.snapshot.clauses).toEqual([]);
-  });
+  ])(
+    "shares a draft no field clause can hold, through serialisation, as the filter the builder queries: %j",
+    (draft) => {
+      const registry = createFilterRegistry();
+      const { query } = applyFilterBuilder(registry, { ...base, ...draft });
+      const restored = parseFilterRegistry(serializeFilterRegistry(registry.snapshot));
+      const shared = projectFilterRegistryToQuery(restored, { sourceId: "parcels" }).query;
+      const [rows, extent] = draft.extent && query.filter?.kind === "boolean" ? query.filter.args : [query.filter];
+      expect(shared.filter).toEqual(rows);
+      expect(shared.spatialFilter?.geometry).toEqual(extent?.kind === "spatial" ? extent.geometry.geometry : undefined);
+    },
+  );
 });
 
 describe("canonical within-distance predicate", () => {

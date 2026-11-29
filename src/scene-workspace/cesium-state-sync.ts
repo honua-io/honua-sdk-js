@@ -355,6 +355,7 @@ export function createCesiumStateSyncPort(
   }
 
   function matches(entity: CesiumStateSyncEntity, clause: FilterClause): boolean {
+    if (clause.expression !== undefined) return true;
     const value = entityProperty(entity, clause.field);
     switch (clause.operator) {
       case "=":

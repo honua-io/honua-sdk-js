@@ -10,7 +10,11 @@ import { type HonuaBbox, bboxFromExtent, extentFromBbox } from "../core/extent-b
 import { isSourceQualifiedSelectionTarget, sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import type { LinkedViewQueryProjection } from "../exploration/selectors.js";
 import type { ExplorationViewController, FeatureSelectionTarget } from "../exploration/types.js";
-import { compileRuntimeStyleFilter } from "../filter-registry/index.js";
+import {
+  type FilterClause,
+  compileRuntimeStyleFilter,
+  describeRuntimeStyleFilterGaps,
+} from "../filter-registry/index.js";
 import { type MapLayerFilterTarget, syncMapLayerFilterToExploration } from "../interactions/exploration-bindings.js";
 import { explorationClauseToFilterClause } from "./feature-table-engine.js";
 import type { HonuaSelectionState, HonuaWebComponentController } from "./types.js";
@@ -100,10 +104,32 @@ export function linkControllerToExploration(
   };
 }
 
+/** Name of the event `<honua-map>` dispatches each time it applies the shared filters to a layer. */
+export const HONUA_MAP_FILTER_GAPS_EVENT = "honua-map-filter-gaps";
+
+/** Detail of `honua-map-filter-gaps`: one sentence per shared filter the layer's style cannot apply. */
+export interface HonuaMapFilterGapsDetail {
+  readonly layerId: string;
+  readonly gaps: readonly string[];
+}
+
+function layerClauses(projection: LinkedViewQueryProjection): readonly FilterClause[] {
+  return Object.entries(projection.filters).map(([id, clause]) => explorationClauseToFilterClause(id, clause));
+}
+
 /** The MapLibre filter expression for the shared filters, or `null` to clear the layer's filter. */
 export function explorationLayerFilter(projection: LinkedViewQueryProjection): unknown {
-  const clauses = Object.entries(projection.filters).map(([id, clause]) => explorationClauseToFilterClause(id, clause));
-  return compileRuntimeStyleFilter(clauses) ?? null;
+  return compileRuntimeStyleFilter(layerClauses(projection)) ?? null;
+}
+
+/** Translate the shared filters for one layer and say, on the element, which of them the style leaves out. */
+function announcingLayerFilter(element: HTMLElement, layerId: string) {
+  return (projection: LinkedViewQueryProjection): unknown => {
+    const gaps = describeRuntimeStyleFilterGaps(layerClauses(projection));
+    const detail: HonuaMapFilterGapsDetail = { layerId, gaps };
+    element.dispatchEvent(new CustomEvent(HONUA_MAP_FILTER_GAPS_EVENT, { detail, bubbles: true, composed: true }));
+    return explorationLayerFilter(projection);
+  };
 }
 
 type LayerFilterMap = MapLayerFilterTarget & { getLayer?(id: string): { source?: unknown } | undefined };
@@ -138,7 +164,8 @@ export function bindMapLayerFilters(
     handles = layerIds.map((layerId) => {
       const source = map.getLayer?.(layerId)?.source;
       const sourceId = typeof source === "string" ? source : undefined;
-      return syncMapLayerFilterToExploration(map, view, { layerId, sourceId, translate: explorationLayerFilter });
+      const translate = announcingLayerFilter(element, layerId);
+      return syncMapLayerFilterToExploration(map, view, { layerId, sourceId, translate });
     });
     onAttached();
   };
