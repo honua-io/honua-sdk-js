@@ -77,6 +77,7 @@ test("add data follows the layer list checkbox and reports a malformed file", as
     const uploads = recordNonGetRequests(page);
     await mountAddData(page);
     await chooseFile(page, "parks.geojson", PARKS);
+    await expect(page.locator("#session-add-data [part=status]")).toHaveText(/^Added parks\.geojson/);
     const layerId = await page.evaluate(() => document.querySelector("#session-add-data").layers[0].id);
     await page.locator("honua-layer-list").getByRole("checkbox", { name: /parks\.geojson/ }).click();
     await expect
