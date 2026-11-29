@@ -471,7 +471,8 @@ example (`npm run demo:quickstart:mock`); see
 
 ## Command-line client (`honua`)
 
-Install the SDK before any `honua` command. `honua gp` does not talk to a
+Install the SDK before any `honua` command. Apart from `honua gp execute` and
+`honua gp job`, which run server processes, `honua gp` does not talk to a
 server and does not download an engine: it runs `honua-gp-devkit` from `PATH`,
 or the executable named by `HONUA_GP_CLI`. The
 [GP authoring guide](https://docs.honua.io/guides/query-analyze/gp-devkit-authoring)
@@ -562,6 +563,9 @@ honua tiles maui-parcels 12/267/1805 -o tile.png
 
 Create, inspect or remove cloud-native exports with `honua export`. See the
 [export CLI guide](docs/cli-exports.md) for `--public`, publication waits and failure handling.
+Import, follow, resolve and retire 3D scenes with `honua scene` ([scene CLI guide](docs/scene-cli.md)).
+Run server geoprocessing with `honua gp execute` and `honua gp job`
+([terminal section of the geoprocessing guide](docs/geoprocessing.md#run-a-process-from-the-terminal)).
 
 Render a map image of a bounding box:
 

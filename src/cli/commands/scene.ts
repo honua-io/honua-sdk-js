@@ -28,6 +28,19 @@ const SCENE_USAGE = `Usage:
   honua scene status <jobId> [--wait] [--timeout-ms <ms>] [--json]
   honua scene retire <datasetId> [--dry-run] [--yes] [--json]`;
 
+/** Format tag of every `honua scene --json` document (`schemas/honua-scene-cli-output.v1.json`). */
+export const SCENE_CLI_OUTPUT_FORMAT = "honua.scene-cli-output.v1";
+
+type SceneVerb = "list" | "get" | "resolve" | "import" | "status" | "retire";
+
+function sceneDocument(verb: SceneVerb, body: Record<string, unknown>): Record<string, unknown> {
+  return { format: SCENE_CLI_OUTPUT_FORMAT, verb, ...body };
+}
+
+function printSceneJson(verb: SceneVerb, body: Record<string, unknown>): void {
+  printLine(renderJson(sceneDocument(verb, body)));
+}
+
 /** Parse `honua scene status` flags into shared command input + invocation. */
 export function sceneJobInvocation(parsed: ParsedArgs): {
   readonly input: SceneJobStatusInput;
@@ -91,7 +104,7 @@ async function handleSceneList(parsed: ParsedArgs, ctx: CommandContext): Promise
   const client = createClient(ctx);
   const scenes = await listScenes(client.pipelineRequestJson.bind(client));
   if (getBoolean(parsed, "json")) {
-    printLine(renderJson({ scenes }));
+    printSceneJson("list", { scenes });
     return;
   }
   const rows = scenes.map((scene) => ({
@@ -116,7 +129,7 @@ async function handleSceneGet(parsed: ParsedArgs, ctx: CommandContext): Promise<
   const client = createClient(ctx);
   const scene = await getScene(client.pipelineRequestJson.bind(client), sceneId);
   if (getBoolean(parsed, "json")) {
-    printLine(renderJson(scene));
+    printSceneJson("get", { scene });
     return;
   }
   printLine(
@@ -142,6 +155,7 @@ async function handleSceneResolve(parsed: ParsedArgs, ctx: CommandContext): Prom
     parsed,
     ctx,
     heading: statusHeading("Scene resolved", "Scene resolve"),
+    jsonDocument: (receipt) => sceneDocument("resolve", { receipt }),
     detail: (receipt) => ({
       scene: receipt.output?.sceneId ?? input.sceneId,
       tilesetUrl: receipt.output?.tilesetUrl ?? "(none)",
@@ -247,6 +261,7 @@ async function handleSceneImport(parsed: ParsedArgs, ctx: CommandContext): Promi
       throw new Error("Server did not return a created scene or an accepted scene job.");
     },
   };
+  const timeoutMs = getNumber(parsed, "timeout-ms");
   const runtime = createCommandRuntime(ctx);
   const receipt = await runtime.execute(command, input, invocation);
   const waitForCompletion = getBoolean(parsed, "wait");
@@ -254,7 +269,7 @@ async function handleSceneImport(parsed: ParsedArgs, ctx: CommandContext): Promi
   if (waitForCompletion && receipt.status === "ok" && receipt.output?.jobId) {
     const jobId = receipt.output.jobId;
     finalJob = await pollSceneJobUntilTerminal({
-      timeoutMs: getNumber(parsed, "timeout-ms"),
+      timeoutMs,
       fetchStatus: async () => {
         const pollReceipt = await runtime.execute(sceneJobStatusCommand, { jobId }, { transport: "cli" });
         if (!pollReceipt.output) throw new Error(`Scene job ${jobId} returned empty status.`);
@@ -263,7 +278,7 @@ async function handleSceneImport(parsed: ParsedArgs, ctx: CommandContext): Promi
     });
   }
   if (getBoolean(parsed, "json")) {
-    printLine(renderJson(finalJob ? { ...receipt, finalJob } : receipt));
+    printSceneJson("import", { receipt, ...(finalJob ? { job: finalJob } : {}) });
   } else {
     printLine(
       renderDetail(
@@ -300,6 +315,7 @@ async function handleSceneStatus(parsed: ParsedArgs, ctx: CommandContext): Promi
       parsed,
       ctx,
       heading: statusHeading("Scene job status", "Scene job status"),
+      jsonDocument: (receipt) => sceneDocument("status", { receipt }),
       detail: (receipt) => ({
         jobId: receipt.output?.id ?? input.jobId,
         jobStatus: receipt.output?.status ?? "(unknown)",
@@ -316,10 +332,11 @@ async function handleSceneStatus(parsed: ParsedArgs, ctx: CommandContext): Promi
       return pollReceipt.output;
     },
   });
-  const output = getBoolean(parsed, "json")
-    ? renderJson({ job: finalJob })
-    : renderDetail({ jobId: finalJob.id, jobStatus: finalJob.status }, { title: "Scene job completed" });
-  printLine(output);
+  if (getBoolean(parsed, "json")) {
+    printSceneJson("status", { job: finalJob });
+    return;
+  }
+  printLine(renderDetail({ jobId: finalJob.id, jobStatus: finalJob.status }, { title: "Scene job completed" }));
 }
 
 async function handleSceneRetire(parsed: ParsedArgs, ctx: CommandContext): Promise<void> {
@@ -332,6 +349,7 @@ async function handleSceneRetire(parsed: ParsedArgs, ctx: CommandContext): Promi
     parsed,
     ctx,
     heading: statusHeading("Scene retired", "Scene retire"),
+    jsonDocument: (receipt) => sceneDocument("retire", { receipt }),
     confirm: "honua scene retire deactivates a published scene. Re-run with --yes, or preview with --dry-run.",
     detail: (receipt) => ({
       sceneId: receipt.output?.sceneId ?? input.sceneId,

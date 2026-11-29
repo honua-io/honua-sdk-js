@@ -1,9 +1,9 @@
 /** Scene catalog and asynchronous job commands over the shared command runtime. */
 import type { QueryMethod } from "../../core/types.js";
 import { type HonuaSceneResolution, resolveScene } from "../../scene-workspace/scene-discovery.js";
-import type { HonuaControlPlaneJob, HonuaControlPlaneResult, HonuaEntityValidators } from "../types.js";
-import { HonuaCommandError } from "./errors.js";
-import type { HonuaAnyCommand, HonuaCommand, HonuaCommandContext, HonuaCommandResourceRef } from "./types.js";
+import type { HonuaControlPlaneJob, HonuaEntityValidators } from "../types.js";
+import { HonuaCommandError, unwrapCommandResult } from "./errors.js";
+import type { HonuaAnyCommand, HonuaCommand, HonuaCommandResourceRef } from "./types.js";
 
 /** Input for {@link sceneJobStatusCommand}. */
 export interface SceneJobStatusInput {
@@ -40,7 +40,7 @@ export const sceneJobStatusCommand: HonuaCommand<SceneJobStatusInput, HonuaContr
       path: `/scenes/jobs/${encodeURIComponent(context.input.jobId)}`,
       ...context.requestOptions(),
     });
-    const payload = unwrapControlPlaneResult(result, this.id, context);
+    const payload = unwrapCommandResult(result, this.id, context);
     const job: HonuaControlPlaneJob = { ...payload, id: payload.jobId };
     return {
       output: job,
@@ -90,7 +90,7 @@ export const sceneResolveCommand: HonuaCommand<SceneIdCommandInput, SceneResolve
   async execute(context) {
     const resolved = await resolveScene(async <T>(method: QueryMethod, path: string) => {
       const result = await context.controlPlane.raw<T>({ method, path, ...context.requestOptions() });
-      return unwrapControlPlaneResult(result, this.id, context);
+      return unwrapCommandResult(result, this.id, context);
     }, context.input.sceneId);
     return {
       output: resolved,
@@ -141,7 +141,7 @@ export const sceneRetireCommand: HonuaCommand<SceneIdCommandInput, SceneRetireOu
       path: `/scenes/${encodeURIComponent(context.input.sceneId)}`,
       ...context.requestOptions(),
     });
-    unwrapControlPlaneResult(result, this.id, context);
+    unwrapCommandResult(result, this.id, context);
     return {
       output: { sceneId: context.input.sceneId, retired: true },
       resourceRef: sceneRef(context.input.sceneId),
@@ -207,20 +207,6 @@ export const HONUA_SCENE_COMMANDS = {
 
 function sceneRef(sceneId: string): HonuaCommandResourceRef {
   return { type: "scene", id: sceneId };
-}
-
-function unwrapControlPlaneResult<T>(
-  result: HonuaControlPlaneResult<T>,
-  commandId: string,
-  context: HonuaCommandContext<unknown>,
-): T {
-  if (result.supported) return result.value;
-  throw new HonuaCommandError("transport", commandId, result.reason, {
-    correlationId: context.correlationId,
-    idempotencyKey: context.idempotencyKey,
-    ...(result.statusCode !== undefined ? { statusCode: result.statusCode } : {}),
-    ...(result.problem ? { problem: result.problem } : {}),
-  });
 }
 
 function validatorsOf(value: HonuaEntityValidators | undefined): HonuaEntityValidators | undefined {

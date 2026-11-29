@@ -32,7 +32,7 @@ import { requireSecureCredentialEndpoint } from "../src/credential-endpoint.js";
 import { clampLimit } from "../src/helpers.js";
 import { createBootstrapServer, createServer, resolveRuntimeOptions } from "../src/index.js";
 import { resolveProxyOptions } from "../src/proxy.js";
-import { controlPlaneCommandToolName } from "../src/tools/control-plane-command.js";
+import { MCP_CONTROL_PLANE_COMMANDS, controlPlaneCommandToolName } from "../src/tools/control-plane-command.js";
 import * as docsSearch from "../src/tools/docs-search.js";
 import { asClient, createMockClient } from "./test-helpers.js";
 
@@ -412,7 +412,7 @@ describe("MCP security eval :: the generated control-plane command tools", () =>
     try {
       const catalog = await session.client.listTools();
       const commandTools = catalog.tools.filter((tool) => tool.name.startsWith("honua_command_"));
-      expect(commandTools.length).toBe(HONUA_COMMAND_IDS.length);
+      expect(commandTools.length).toBe(MCP_CONTROL_PLANE_COMMANDS.length);
       for (const tool of commandTools) {
         const top = Object.keys(((tool.inputSchema as Record<string, unknown>).properties ?? {}) as object);
         expect(top.sort(), `${tool.name} exposes only the invocation fields`).toEqual(

@@ -157,6 +157,53 @@ surface advertises it today - not the server's `/mcp`, not
 through `honua_plan_analysis` → `honua_validate_plan` → `honua_execute_plan` on
 a deployment's `/mcp`, or through the runner on this page over HTTP.
 
+## Run a process from the terminal
+
+`honua gp execute` and `honua gp job` run against the server's OGC API -
+Processes endpoint through this client. Every other `honua gp` verb (`list`,
+`describe`, `run`, ...) still goes to the separately installed devkit.
+
+```bash
+honua gp execute geometry.buffer \
+  --input 'geometry={"type":"Point","coordinates":[-157.8583,21.3069]}' \
+  --input distance=100 --wait --timeout-ms 120000 --json
+honua gp execute geometry.buffer --inputs @buffer-inputs.json --mode async --json
+honua gp job status <jobId> --json
+honua gp job results <jobId> --timeout-ms 120000 --json
+honua gp job cancel <jobId> --yes --json
+```
+
+- Inputs come from `--inputs <json|@file>` and repeated `--input <name>=<value>`;
+  a value that parses as JSON is sent as JSON. Before submitting, the CLI reads
+  the process description and refuses unknown inputs and missing required
+  inputs (`minOccurs` above zero) with exit code 2.
+- `--mode` is gated against the process's `jobControlOptions` exactly as
+  `execute()` is. Without `--wait` an asynchronous job is reported as accepted
+  and the command returns; a synchronous result is printed at once.
+- Waiting always has a deadline: `--timeout-ms`, or five minutes by default.
+
+With `--json` the command prints one document that conforms to
+[`schemas/honua-gp-job-output.v1.json`](../schemas/honua-gp-job-output.v1.json).
+`status` is the last status the server reported; `outcome` also says whether
+the CLI stopped waiting. A failed job is never reported as success:
+
+| `outcome` | Meaning | Exit code |
+|---|---|---|
+| `successful` | Terminal success; `outputs` holds the actual result document | 0 |
+| `accepted`, `running` | Submitted or observed without waiting | 0 |
+| `failed` | Terminal failure; `error` holds the server's code and message | 1 |
+| `dismissed` | Dismissed on the server (exit 0 after `job cancel`) | 1 |
+| `timeout` | The deadline passed; the job keeps running on the server | 124 |
+| `interrupted` | The caller pressed Ctrl-C while waiting; the job keeps running | 130 |
+
+`job cancel` exits 0 only when the server reports the job `dismissed`. A job
+that had already ended `successful` or `failed` is left as it is, and the
+command exits 1.
+
+A deadline or an interrupt never dismisses the job. Dismiss it explicitly with
+`honua gp job cancel <jobId> --yes`. A server that cannot dismiss the job
+answers with an error and a nonzero exit, never a reported success.
+
 ## Capability and failure behavior
 
 - A requested execution mode missing from `jobControlOptions` raises
