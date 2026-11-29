@@ -206,3 +206,36 @@ it("flyover: rejects tours that cannot play", () => {
   const offWorld = [{ id: "a", label: "A", viewport: { center: [0, 95], zoom: 3 } }];
   expect(() => flyoverFromBookmarks("bad", offWorld)).toThrow(RangeError);
 });
+
+it("flyover: pausing mid-flight stops the camera, and a pause from an arrival listener holds the tour", () => {
+  const { camera } = fakeCamera();
+  const stop = vi.fn();
+  const player = createFlyoverPlayer({
+    flyover: TOUR,
+    camera: { ...camera, stop },
+    flightMs: 500,
+    prefersReducedMotion: () => false,
+  });
+  player.play();
+  player.pause();
+  expect(stop).toHaveBeenCalledTimes(1);
+  const holding = createFlyoverPlayer({ flyover: TOUR, camera, flightMs: 0, prefersReducedMotion: () => false });
+  holding.subscribe((state) => {
+    if (state.status === "playing") holding.pause();
+  });
+  holding.play();
+  vi.advanceTimersByTime(60_000);
+  expect(holding.state).toMatchObject({ status: "paused", index: 0 });
+  const disposing = createFlyoverPlayer({
+    flyover: TOUR,
+    camera,
+    announce: () => disposing.dispose(),
+    prefersReducedMotion: () => true,
+  });
+  disposing.play();
+  vi.advanceTimersByTime(60_000);
+  expect(disposing.state.index).toBe(0);
+  expect(camera.jumpTo).toHaveBeenCalledTimes(1);
+  player.dispose();
+  holding.dispose();
+});

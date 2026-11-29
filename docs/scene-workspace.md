@@ -1072,7 +1072,9 @@ player.play();
 
 - `play()`, `pause()`, `resume()` and `jumpTo(idOrIndex)` control the tour;
   `state` is `{ status: "idle" | "playing" | "paused" | "ended", index, stop?, pausedBy? }`
-  and `subscribe()` reports each change. Each stop flies for `flightMs` (default
+  and `subscribe()` reports each change. Pausing stops a flight in progress
+  (`map.stop()`), and a listener that pauses or moves the tour on arrival is
+  honoured before the next stop is scheduled. Each stop flies for `flightMs` (default
   4000) and then dwells for its `dwellMs` (default `defaultDwellMs`, 6000).
 - Any user gesture on the map (`mousedown`, `touchstart`, `wheel`, or a
   drag/zoom/rotate/pitch start that carries an input event) pauses the tour with

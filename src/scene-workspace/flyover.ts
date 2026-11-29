@@ -47,6 +47,8 @@ export type FlyoverGestureEvent =
 export interface FlyoverCameraTarget {
   flyTo(options: CameraOptions & { duration: number; essential?: boolean }): unknown;
   jumpTo(options: CameraOptions): unknown;
+  /** Stop a camera animation in progress, so a paused tour does not keep flying. */
+  stop?(): unknown;
   on(type: FlyoverGestureEvent, listener: (event?: { readonly originalEvent?: unknown }) => void): unknown;
   off(type: FlyoverGestureEvent, listener: (event?: { readonly originalEvent?: unknown }) => void): unknown;
 }
@@ -127,6 +129,7 @@ class FlyoverTour {
   readonly #listeners = new Set<(state: FlyoverPlayerState) => void>();
   readonly #gestureListeners = new Map<FlyoverGestureEvent, (event?: { readonly originalEvent?: unknown }) => void>();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #disposed = false;
 
   constructor(options: CreateFlyoverPlayerOptions) {
     this.#options = options;
@@ -148,6 +151,7 @@ class FlyoverTour {
   pause(pausedBy: "user" | "gesture"): void {
     if (this.state.status !== "playing") return;
     this.#clearTimer();
+    this.#options.camera.stop?.();
     this.#setState({ ...this.state, status: "paused", pausedBy });
   }
 
@@ -171,21 +175,30 @@ class FlyoverTour {
   }
 
   dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
     this.#clearTimer();
+    this.#options.camera.stop?.();
     for (const [type, listener] of this.#gestureListeners) this.#options.camera.off(type, listener);
     this.#gestureListeners.clear();
     if (this.state.index >= 0) this.#options.exploration?.dispatch({ kind: "set-tour-stop", tourStop: undefined });
     this.#listeners.clear();
   }
 
-  /** Move to stop `index`, publish and announce it, and when playing schedule the next stop. */
+  /**
+   * Move to stop `index`, publish and announce it, and when playing schedule the next stop, unless a listener
+   * or the announcer paused, moved or disposed the tour in the meantime.
+   */
   #arrive(index: number, status: "playing" | "paused"): void {
+    if (this.#disposed) return;
     this.#clearTimer();
     const stop = this.#options.flyover.stops[index] as FlyoverStop;
     const flightMs = this.#moveTo(stop);
     this.#setState({ status, index, stop });
     this.#publish(index, stop);
-    if (status !== "playing") return;
+    const unchanged =
+      !this.#disposed && this.#timer === undefined && this.state.status === "playing" && this.state.index === index;
+    if (status !== "playing" || !unchanged) return;
     const dwellMs = stop.dwellMs ?? this.#options.defaultDwellMs ?? DEFAULT_DWELL_MS;
     this.#timer = setTimeout(() => this.#advance(), flightMs + dwellMs);
   }
