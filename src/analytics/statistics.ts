@@ -214,7 +214,7 @@ export interface WatchAnalyticsStatisticOptions extends AnalyticsStatisticOption
   readonly view: ExplorationViewController;
 }
 
-function dependentSlices(mode: AnalyticsStatisticsMode): readonly ExplorationSlice[] {
+export function dependentSlices(mode: AnalyticsStatisticsMode): readonly ExplorationSlice[] {
   return mode === "in-view" ? ["filters", "spatialFilter", "extent"] : ["filters", "spatialFilter"];
 }
 
@@ -333,11 +333,11 @@ class StatisticWatch implements AnalyticsStatisticWatch {
   }
 }
 
-function sameProjection(a: WidgetSourceProjection, b: WidgetSourceProjection): boolean {
+export function sameProjection(a: WidgetSourceProjection, b: WidgetSourceProjection): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function reportListenerError(error: unknown): void {
+export function reportListenerError(error: unknown): void {
   const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
   if (report) report(error);
   else
@@ -346,6 +346,6 @@ function reportListenerError(error: unknown): void {
     });
 }
 
-function withoutError(snapshot: AnalyticsStatisticSnapshot): AnalyticsStatisticSnapshot {
+export function withoutError(snapshot: AnalyticsStatisticSnapshot): AnalyticsStatisticSnapshot {
   return snapshot.artifact ? { status: snapshot.status, artifact: snapshot.artifact } : { status: snapshot.status };
 }

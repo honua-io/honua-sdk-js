@@ -127,6 +127,16 @@ export interface WidgetFormulaRequest<T = Record<string, unknown>> extends Widge
   readonly metric: AggregationMetric;
 }
 
+export interface WidgetFormulasRequest<T = Record<string, unknown>> extends WidgetSourceRequestBase<T> {
+  readonly metrics: readonly AggregationMetric[];
+}
+
+/** One result per requested metric, in request order, and how many requests produced them. */
+export interface WidgetFormulasResult {
+  readonly results: readonly WidgetFormulaResult[];
+  readonly requests: number;
+}
+
 export interface WidgetCategoriesRequest<T = Record<string, unknown>> extends WidgetSourceRequestBase<T> {
   readonly field: string;
   readonly limit?: number;
@@ -263,6 +273,8 @@ export interface WidgetSource<T = Record<string, unknown>> {
   readonly source: Source<T>;
   count(request?: WidgetCountRequest<T>): Promise<WidgetCountResult>;
   formula(request: WidgetFormulaRequest<T>): Promise<WidgetFormulaResult>;
+  /** Several metrics over one query; optional so existing implementations keep satisfying the interface. */
+  formulas?(request: WidgetFormulasRequest<T>): Promise<WidgetFormulasResult>;
   categories(request: WidgetCategoriesRequest<T>): Promise<WidgetCategoriesResult>;
   histogram(request: WidgetHistogramRequest<T>): Promise<WidgetHistogramResult>;
   timeSeries(request: WidgetTimeSeriesRequest<T>): Promise<WidgetTimeSeriesResult>;
@@ -325,6 +337,7 @@ export function createWidgetSource<T = Record<string, unknown>>(
     source,
     count: (request = {}) => count(source, options, request),
     formula: (request) => formula(source, options, request),
+    formulas: (request) => formulas(source, options, request),
     categories: (request) => categories(source, options, request, "categories"),
     histogram: (request) => histogram(source, options, request),
     timeSeries: (request) => timeSeries(source, options, request),
@@ -456,6 +469,36 @@ async function formula<T>(
     metric: request.metric,
     label: alias,
   };
+}
+
+/** One aggregate request when the source pushes aggregates down; otherwise one formula per metric. */
+async function formulas<T>(
+  source: Source<T>,
+  options: WidgetSourceOptions,
+  request: WidgetFormulasRequest<T>,
+): Promise<WidgetFormulasResult> {
+  throwIfAborted(request.signal);
+  const { metrics, ...shared } = request;
+  if (!source.capabilities.has("queryAggregate") || metrics.length < 2) {
+    const results = await Promise.all(metrics.map((metric) => formula(source, options, { ...shared, metric })));
+    return { results, requests: results.length };
+  }
+  const resolved = resolveWidgetQuery(source, request);
+  const aliases = metrics.map((metric, index) => `${metricAlias(metric)}_${index}`);
+  const result = await source.queryAggregate({
+    ...resolved.query,
+    aggregation: { metrics: metrics.map((metric, index) => ({ ...metric, alias: aliases[index] })) },
+    signal: request.signal ?? resolved.query.signal,
+  });
+  const base = baseResponse(source, "formula", "server", request, resolved, options, result.degraded);
+  const row = result.aggregateRows?.[0];
+  const results = metrics.map((metric, index) => ({
+    ...base,
+    value: nullableNumeric(row?.[aliases[index]]),
+    metric,
+    label: metricAlias(metric),
+  }));
+  return { results, requests: 1 };
 }
 
 async function categories<T>(

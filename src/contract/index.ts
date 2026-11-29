@@ -277,6 +277,8 @@ export type {
   WidgetCountResult,
   WidgetFormulaRequest,
   WidgetFormulaResult,
+  WidgetFormulasRequest,
+  WidgetFormulasResult,
   WidgetHistogramBin,
   WidgetHistogramRequest,
   WidgetHistogramResult,

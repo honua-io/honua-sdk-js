@@ -285,6 +285,42 @@ byZone.subscribe(({ status, artifact }) => {
 takes each later artifact in sequence order. Call `dispose()` on a watch to
 abort its request and stop listening.
 
+### Several figures in one batch
+
+`requestAnalyticsStatistics()` takes figures keyed by id (`count`, `sum`, `mean`,
+`min`, `max`, `distinct`, `grouped-count`, `histogram`) over one source and one
+shared filter state, and returns one artifact per id plus `requests`, the number
+of widget-source requests it sent. Scalar figures share one aggregate request
+when the source pushes aggregates down (`queryAggregate`, the GeoServices
+`outStatistics` list); without it each scalar falls back to its own request.
+Grouped counts and distinct values take one request per field and order, and
+each histogram takes one, so a batch of scalars only is one request and a mixed
+batch is one plus one per grouped field and histogram.
+
+`watchAnalyticsStatistics()` keeps a batch current. Every component bound to the
+same watch shares one batch per change: `watch.figure(id)` is a statistic
+`<honua-indicator>` accepts and any chart can subscribe to. In-view batches wait
+`DEFAULT_IN_VIEW_DEBOUNCE_MS` (150 ms, `debounceMs` to change it) for the
+viewport to settle; a newer batch aborts the older one, and an answer that is no
+longer the latest is dropped.
+
+```ts doc-test=skip reason="requires a connected Source and a mounted exploration view"
+import { watchAnalyticsStatistics } from "@honua/sdk-js/analytics";
+
+const inspections = watchAnalyticsStatistics(
+  widgets,
+  {
+    open: { kind: "count" },
+    meanAge: { kind: "mean", field: "age_years" },
+    byCondition: { kind: "grouped-count", field: "condition" },
+  },
+  { view, mode: "in-view", artifactId: "inspections" },
+);
+openIndicator.statistic = inspections.figure("open");
+ageIndicator.statistic = inspections.figure("meanAge");
+inspections.figure("byCondition").subscribe(({ artifact }) => artifact && myChart.setData(artifact.marks));
+```
+
 ## Bundle cost
 
 The `/analytics` barrel exports no adapters, and the µPlot adapter lives on its

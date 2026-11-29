@@ -193,3 +193,20 @@ export type {
   RequestAnalyticsStatisticOptions,
   WatchAnalyticsStatisticOptions,
 } from "./statistics.js";
+
+export { requestAnalyticsStatistics } from "./statistics-batch.js";
+export type {
+  AnalyticsBatchFigure,
+  AnalyticsBatchFigures,
+  AnalyticsScalarFigureKind,
+  AnalyticsStatisticsBatch,
+  AnalyticsStatisticsBatchOptions,
+  RequestAnalyticsStatisticsOptions,
+} from "./statistics-batch.js";
+export { DEFAULT_IN_VIEW_DEBOUNCE_MS, watchAnalyticsStatistics } from "./statistics-batch-watch.js";
+export type {
+  AnalyticsFigureWatch,
+  AnalyticsStatisticsBatchSnapshot,
+  AnalyticsStatisticsBatchWatch,
+  WatchAnalyticsStatisticsOptions,
+} from "./statistics-batch-watch.js";
