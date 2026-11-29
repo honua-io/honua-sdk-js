@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 95632,
-      "sha256": "sha256:25d769b1237a37a28fb5e1e8f18020c5abc0384177cd5b86b6ca5fbbadfcef14"
+      "bytes": 96239,
+      "sha256": "sha256:71c91a704628e9f6a2499747a65e30ce8cadb253a38b4be098a3aaea868a4009"
     }
   ],
   "profiles": {
@@ -540,22 +540,22 @@
     }
   },
   "digests": {
-    "inputs": "sha256:9691c6280a3afd72632a7355fb8469342e7e83f6f7f7ea359e6a88872ebb4f67",
+    "inputs": "sha256:5de0cfc18d28b129ce70dc310ab9ab9e8b30e66736a67eb338540a72b7f27a42",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
-    "rows": "sha256:aa665ad263b72e40caf8415c11148bca78ffe234a63ecad7438ad2cd05aaadd1"
+    "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"
   },
   "summary": {
-    "rows": 302,
+    "rows": 301,
     "counting": 224,
-    "visibleNonCounting": 78,
+    "visibleNonCounting": 77,
     "renderer": 2,
     "portableMapArtifact": 48,
     "rendererFromPortableMapArtifact": 2,
     "byTier": {
       "supported": 230,
       "beta": 24,
-      "experimental": 35,
+      "experimental": 34,
       "facade-required": 5,
       "deprecated": 1,
       "unmapped": 7
@@ -563,7 +563,7 @@
     "byFamily": {
       "protocol-certification": 67,
       "protocol-operation": 74,
-      "sdk-operation": 95,
+      "sdk-operation": 94,
       "terminal-journey": 66
     }
   },
@@ -5992,7 +5992,9 @@
         "pointer": "/supportClaims/38"
       },
       "evidence": [
-        "studio-agent-session-fixtures"
+        "studio-agent-session-fixtures",
+        "studio-agent-tool-list-fixtures",
+        "studio-agent-transcript-fixtures"
       ],
       "counts": false,
       "environmentSkipAllowed": true
@@ -6059,28 +6061,6 @@
       },
       "evidence": [
         "unified-raster-fixtures"
-      ],
-      "counts": false,
-      "environmentSkipAllowed": true
-    },
-    {
-      "cappedBy": null,
-      "id": "sdk-operation:warehouse-governed-source-honua-facade:discovery",
-      "family": "sdk-operation",
-      "subject": "warehouse-governed-source-honua-facade",
-      "label": "Governed warehouse sources",
-      "operation": "discovery",
-      "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
-      "protocol": null,
-      "environment": "honua-facade",
-      "executionMode": "facade",
-      "source": {
-        "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/22"
-      },
-      "evidence": [
-        "warehouse-governed-source-fixtures"
       ],
       "counts": false,
       "environmentSkipAllowed": true

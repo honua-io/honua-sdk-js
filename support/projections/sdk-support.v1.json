@@ -1004,6 +1004,18 @@
       "freshnessPolicy": "release-gated"
     },
     {
+      "id": "studio-agent-tool-list-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-tool-list-changed.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
+      "id": "studio-agent-transcript-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-transcript-verifier.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
       "id": "warehouse-governed-source-fixtures",
       "kind": "fixture",
       "path": "test/warehouse-analytics-conformance.test.ts",
@@ -2370,20 +2382,19 @@
       "id": "warehouse-governed-source-honua-facade",
       "label": "Governed warehouse sources",
       "operations": [
-        "discovery",
         "query",
         "stream"
       ],
       "environment": "honua-facade",
       "executionMode": "facade",
       "status": "experimental",
-      "backendNeeded": "Honua Server with a registered warehouse connection that publishes the governed source capability contract",
+      "backendNeeded": "Honua Server with a registered warehouse connection; the caller supplies the server-published capability document and the query transport",
       "serverAttach": {
         "disposition": "inherent",
         "rationale": "The governed connection, its credentials, and its row, field, and policy scope live in Honua Server, and the browser descriptor cannot represent a credential or raw vendor SQL. The open-endpoint alternative for the same data is an exported object read through the client-only GeoParquet columnar claim."
       },
       "api": "@honua/sdk-js/columnar-workflow validateWarehouseSourceCapabilities(), createGovernedWarehouseSource()",
-      "notes": "Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed.",
+      "notes": "Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. The caller fetches that document and supplies the query transport; the SDK has no built-in Honua Server request path for either. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed.",
       "evidence": [
         "warehouse-governed-source-fixtures"
       ]
@@ -2692,15 +2703,17 @@
       "environment": "honua-facade",
       "executionMode": "transport",
       "status": "experimental",
-      "backendNeeded": "Honua Server with the Studio AI proxy and the Studio MCP tool plane enabled",
+      "backendNeeded": "Honua Server with the Studio AI proxy for the default transport; the Studio MCP tool plane is optional when tool discovery is disabled",
       "serverAttach": {
         "disposition": "inherent",
-        "rationale": "The session streams chat turns from Honua Server's Studio AI proxy and calls the composition tools Honua Server advertises on its MCP plane; no third-party endpoint serves either contract. The open-endpoint path to agent-built maps is the natural-language map control with an application-supplied model callback."
+        "rationale": "The default transports stream chat turns from Honua Server's Studio AI proxy and call the composition tools Honua Server advertises on its MCP plane; no third-party endpoint serves either contract. The open-endpoint path to agent-built maps is the natural-language map control with an application-supplied model callback."
       },
       "api": "@honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, McpClient",
       "notes": "Streams a turn, dispatches local agent-tool calls through a kit and server-discovered composition tools through MCP, and repeats until the model stops; a certification session dispatches a model-selected tool only after one verified transcript provenance event. Fixture-proven against recorded proxy and MCP exchanges; no live server run is recorded in CI. Stays experimental. Promotion needs every one of: (1) a recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt; (2) the deprecated fixed tool-name table and its guard give way to a server-sourced default baseline and are removed; (3) Honua Server declares the Studio AI proxy and Studio tool contracts stable; (4) an API symbol review is recorded. Target package on promotion: @honua/sdk-js, because the stable `./cli` bounded qualification imports its MCP client and a move to @honua/app-platform would recreate a stable-to-app-platform import edge.",
       "evidence": [
-        "studio-agent-session-fixtures"
+        "studio-agent-session-fixtures",
+        "studio-agent-tool-list-fixtures",
+        "studio-agent-transcript-fixtures"
       ]
     }
   ],

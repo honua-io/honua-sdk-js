@@ -19,7 +19,7 @@ Each row proposes one of three calls:
 - **Keep experimental:** the evidence that would justify a stable promise does
   not exist yet. The last column names what is missing.
 - **Remove:** delete the entrypoint outright, with no compatibility shim
-  (Honua is pre-GA and has no SDK users to protect).
+  (there is no compatibility commitment before GA).
 
 "Unit files" counts test files that import the entrypoint's source. Every
 experimental entrypoint also passes the runtime and type import smoke from the
@@ -46,21 +46,21 @@ does exist is symbol-level and is listed in
 | `./geoparquet` | Keep experimental | 18 unit files; samples `nl-map-control` and `overture-geoparquet`; [geoparquet.md](../geoparquet.md); ceiling | Its claims are `experimental`; #385 REQ-004 keeps columnar surfaces experimental until their evidence issues close |
 | `./geoparquet/node` | Keep experimental | 3 unit files including an installed Node consumer | Moves with `./geoparquet`; Node-only, so no browser ceiling applies |
 | `./columnar-workflow` | Keep experimental | 5 unit files; samples `columnar-query-quickstart` and `stac-imagery-browser`; [capability matrix](../columnar-workflow-capability-matrix.md) | Its claims are `experimental`, including the governed warehouse slice (#1306, server attach, fixture-only); REQ-004; no ceiling |
-| `./query-planner` | Keep experimental | 41 unit files; samples `ai-spatial-app-builder`, `nl-map-control`, `spatial-analytics-workbench`; the MCP server imports it; packed WFS protocol runtime and type smoke; ceiling; [query-planner.md](../query-planner.md); the stable `./contract`, `./map` and `./realtime` import it internally | [query-planner.md](../query-planner.md) keeps the full subpath experimental until the remaining compiler and columnar slices land. Then an API review table. This is the next graduation to aim for: `./nl-map-control` waits on it |
+| `./query-planner` | Keep experimental | 41 unit files; samples `ai-spatial-app-builder`, `nl-map-control`, `spatial-analytics-workbench`; the MCP server imports it; packed WFS protocol runtime and type smoke; ceiling; [query-planner.md](../query-planner.md); the stable `./contract`, `./map`, `./realtime` and `./cli` import it internally | [query-planner.md](../query-planner.md) keeps the full subpath experimental until the remaining compiler and columnar slices land. Then an API review table. This is the next graduation to aim for: `./nl-map-control` waits on it |
 | `./source-schema` | Keep experimental | 11 unit files; sample `nl-map-control`; [source-schema-v2-migration.md](../source-schema-v2-migration.md); ceiling | The [v2 source contract](./vendor-neutral-source-contract-v2.md) is still proposed for acceptance |
 | `./source-capabilities` | Keep experimental | 5 unit files; [source-capabilities.md](../source-capabilities.md); ceiling | Same contract as `./source-schema`; no sample |
 | `./source-capability-discovery` | Keep experimental | 2 unit files; [source-capabilities.md](../source-capabilities.md); ceiling | Same contract as `./source-schema`; no sample |
 | `./cloud-native-discovery` | Keep experimental | 1 unit file; [guide](../cloud-native-source-discovery.md); used by `./pmtiles` and `./stac` | One test file; no ceiling; no sample |
-| `./plugin` | Keep experimental | 34 unit files; packed plugin registry smoke; [plugin certification](../plugin-manifest-certification.md); ceiling | REQ-004 keeps plugin surfaces experimental |
+| `./plugin` | Keep experimental | 13 unit files; packed plugin registry smoke; [plugin certification](../plugin-manifest-certification.md); ceiling | REQ-004 keeps plugin surfaces experimental |
 | `./pmtiles-protocol-plugin.js` | Keep experimental | `test/plugin-pmtiles-protocol-seam.test.ts` and the plugin fixtures; INSTALL.md row | Moves with `./plugin`; it is the module a plugin manifest names |
 | `./deckgl` | Keep experimental | 11 unit files; `deckgl-hexbin` browser spec; [deckgl-adapter.md](../deckgl-adapter.md); ceiling; hexbins by share, sum or mean (#2817) | REQ-004 keeps deck.gl experimental; optional third-party peer; no sample in `examples/` |
 | `./kepler` | Keep experimental | 8 unit files; sample `spatial-analytics-workbench`; [bridge guide](../kepler-workspace-bridge.md); ceiling | Optional third-party peer; no browser spec |
-| `./analytics` | Keep experimental | 16 unit files; `analytics-uplot` browser spec; [linked-analytics.md](../linked-analytics.md); ceiling; backs `<honua-indicator>` and the statistics panel | The statistics contract changed this week (#2803, #2816). Graduate after one release with no breaking change |
+| `./analytics` | Keep experimental | 16 unit files; `analytics-uplot` browser spec; [linked-analytics.md](../linked-analytics.md); ceiling; backs `<honua-indicator>` and the statistics panel | The statistics contract changed in the week of 23 November 2026 (#2803, #2816). Graduate after one release with no breaking change |
 | `./analytics/uplot` | Keep experimental | 3 unit files; `analytics-uplot` browser spec; ceiling | Moves with `./analytics`; optional third-party peer |
 | `./offline` | Keep experimental | 16 unit files; `offline-indexeddb` browser spec; [offline-regions.md](../offline-regions.md); ceiling; used by the offline feature editor | REQ-004; offline editing waits on server cursor and conflict contracts ([execution plan](./sdk-1.0-execution-plan.md)) |
 | `./diagnostics` | Keep experimental | 2 unit files; [diagnostic-bundles.md](../diagnostic-bundles.md); used by `honua doctor` in the stable `./cli` | Two test files; no ceiling |
 | `./nl-map-control` | Keep experimental | 4 unit files; `nl-map-control` browser spec and sample; ceiling | Every row of [its promotion criteria](../nl-map-control.md#promotion-criteria), also recorded in the `nl-map-control-client-only` claim (#1459) |
-| `./routing` | Keep experimental | 6 unit files; [providers guide](../geocoding-routing-providers.md); ceiling; backs `<honua-nearby>`; closest facilities (#2818) | Results depend on a third-party routing provider; the contract changed this week (#2818, #2824) |
+| `./routing` | Keep experimental | 6 unit files; [providers guide](../geocoding-routing-providers.md); ceiling; backs `<honua-nearby>`; closest facilities (#2818) | Results depend on a third-party routing provider; the contract changed in the week of 23 November 2026 (#2818) |
 | `./interactions/declarative` | Keep experimental | 1 unit file; INSTALL.md row; ceiling; used by the exploration host components | One test file and no guide page; it compiles an external interaction standard that may still move |
 | `./studio-agent` | Keep experimental | 6 unit files; ceiling | Every row of [its promotion criteria](../studio-ai-wire.md#promotion-criteria), also recorded in the `studio-agent-honua-facade` claim (#1459) |
 | `./local-install` | Keep experimental | 6 unit files; used by the stable `./cli` and the MCP server | No guide page; Node-only, so no browser ceiling; the generated MCP pin it writes follows the release lineage (`npm run verify:mcp-pin`) |
@@ -110,7 +110,7 @@ forwarders. Handwritten source still carries 27 `@deprecated` symbols:
 | `src/client-compat/deprecated-aliases.ts` | 4 | Remove once `@honua/honua-migrate` releases on the new names. Its pinned `0.3.0-beta.0` still imports these aliases ([split packages](../split-packages.md#renamed-exports-in-030)). Their JSDoc says "Removed in 0.4.0" although they are present at 0.5.x |
 | `src/studio/lifecycle-types.ts` | 12 | Remove: the fields are not in the canonical Studio OpenAPI contract |
 | `src/studio-agent/mcp-protocol.ts`, `src/studio-agent/session.ts` | 4 | Remove as part of the `./studio-agent` promotion criteria |
-| `src/contract/types.ts`, `src/query-planner/semantic-compat.ts` | 4 | Keep for now: they carry raw source-native `where` text for application conversion, which stays a release priority |
+| `src/contract/types.ts`, `src/query-planner/semantic-compat.ts` | 4 | Keep for now: two carry raw source-native `where` text for application conversion, which stays a release priority, and two are the related-record and attachment filter escape hatches until semantic filtering covers them |
 | `src/source-capability-types.ts` | 1 | Remove: only tests use the alias |
 | `src/operate/client.ts` | 1 | Remove: the server has no persisted-rule test route |
 | `src/core/types.ts` | 1 | Keep: it tolerates a server response field, not an SDK name |
