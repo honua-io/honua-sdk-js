@@ -8,6 +8,7 @@
  * @module
  */
 
+import type { QueryFilterExpression } from "../contract/query-filter.js";
 import type { AggregationSpec, FeatureId, PaginationSpec, SortSpec, SourceId } from "../contract/types.js";
 import type { SpatialFilter } from "../core/spatial-filter.js";
 import type { HonuaExtent } from "../core/types.js";
@@ -35,16 +36,39 @@ export type FilterOperator =
   | "is-not-null";
 
 /**
- * One global filter clause keyed by field. A `FilterClause` is value-only —
- * adapters build the protocol-specific WHERE / CQL2 / $filter expression
- * from `field`, `operator`, and `value` together.
+ * One global filter clause on a field. Adapters build the protocol-specific
+ * WHERE / CQL2 / $filter expression from `field`, `operator`, and `value`
+ * together.
  */
-export interface FilterClause {
+export interface FieldFilterClause {
   field: string;
   operator: FilterOperator;
   value?: unknown;
   /** Optional list of source ids the clause applies to. Empty = all sources. */
   appliesTo?: ReadonlyArray<SourceId>;
+  expression?: never;
+}
+
+/**
+ * A filter no single field comparison can hold: an any-of group, a
+ * within-distance clause, or several areas. Like every clause it narrows the
+ * other clauses (they are all combined with AND).
+ */
+export interface ExpressionFilterClause {
+  expression: QueryFilterExpression;
+  /** Optional list of source ids the clause applies to. Empty = all sources. */
+  appliesTo?: ReadonlyArray<SourceId>;
+  field?: never;
+  operator?: never;
+  value?: never;
+}
+
+/** One global filter clause: a field comparison, or a canonical filter expression. */
+export type FilterClause = FieldFilterClause | ExpressionFilterClause;
+
+/** Whether a clause carries a canonical filter expression rather than one field comparison. */
+export function isExpressionFilterClause(clause: FilterClause): clause is ExpressionFilterClause {
+  return clause.expression !== undefined;
 }
 
 // ── State ─────────────────────────────────────────────────────

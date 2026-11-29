@@ -918,6 +918,7 @@ export function createHonuaFeatureTable<T = Record<string, unknown>>(
     const spatialFilter = combined.filter;
     const query: Query<T> = {
       ...(projected.where !== undefined ? { where: projected.where } : {}),
+      ...(projected.query.filter ? { filter: projected.query.filter } : {}),
       ...(spatialFilter ? { spatialFilter } : {}),
       ...(outFields ? { outFields } : {}),
       ...(tableQueryOrder(sort, identityField).length > 0 ? { orderBy: tableQueryOrder(sort, identityField) } : {}),
@@ -2108,12 +2109,17 @@ export function linkFeatureTableToExploration<T>(
  * table-owned filters.
  */
 export function explorationClauseToFilterClause(id: string, clause: ExplorationFilterClause): FilterClause {
+  const condition = clause.expression
+    ? { expression: clause.expression }
+    : {
+        field: clause.field,
+        operator: clause.operator,
+        ...(clause.value === undefined ? {} : { value: clause.value }),
+      };
   return {
     id,
     owner: { kind: "table", id: "honua-feature-table" },
-    field: clause.field,
-    operator: clause.operator,
-    ...(clause.value === undefined ? {} : { value: clause.value }),
+    ...condition,
     ...(clause.appliesTo && clause.appliesTo.length > 0 ? { sourceScope: [...clause.appliesTo] } : {}),
     effect: "filter",
   };
@@ -2125,6 +2131,9 @@ export function explorationClauseToFilterClause(id: string, clause: ExplorationF
  * example spatial masks without a field/operator pair) remain table-local.
  */
 export function filterClauseToExplorationClause(clause: FilterClause): ExplorationFilterClause | undefined {
+  const appliesTo =
+    Array.isArray(clause.sourceScope) && clause.sourceScope.length > 0 ? { appliesTo: [...clause.sourceScope] } : {};
+  if (clause.expression) return { expression: clause.expression, ...appliesTo };
   if (clause.field === undefined || clause.operator === undefined) return undefined;
   const policy = clause.valuePolicy;
   if (policy?.secret === true) return undefined;
@@ -2141,9 +2150,7 @@ export function filterClauseToExplorationClause(clause: FilterClause): Explorati
     field: clause.field,
     operator: clause.operator,
     ...(clause.value === undefined ? {} : { value: clause.value }),
-    ...(Array.isArray(clause.sourceScope) && clause.sourceScope.length > 0
-      ? { appliesTo: [...clause.sourceScope] }
-      : {}),
+    ...appliesTo,
   };
 }
 

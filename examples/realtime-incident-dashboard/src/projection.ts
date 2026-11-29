@@ -138,6 +138,7 @@ function incidentInExtent(incident: IncidentFeature, extent: HonuaExtent | undef
 }
 
 function matchesClause(incident: IncidentFeature, clause: FilterClause): boolean {
+  if (clause.expression !== undefined) return true;
   if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(INCIDENT_SOURCE_ID)) {
     return true;
   }

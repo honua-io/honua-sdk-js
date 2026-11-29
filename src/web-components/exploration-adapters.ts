@@ -8,8 +8,13 @@
  * @module
  */
 
+import {
+  GEOSERVICES_SPATIAL_REL,
+  type QueryFilterExpression,
+  type QueryFilterSpatialPredicate,
+} from "../contract/query-filter.js";
 import { geoJsonToGeoServices } from "../core/geoservices-geojson.js";
-import { spatialIntersects } from "../core/spatial-filter.js";
+import { type SpatialFilter, spatialIntersects } from "../core/spatial-filter.js";
 import type { ExplorationViewController, FilterClause, ViewRole } from "../exploration/types.js";
 import type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";
 import type { HonuaInteractionEventPayload, HonuaInteractionEventSource } from "../interactions/declarative.js";
@@ -133,6 +138,25 @@ function bindChart(element: HTMLElement, view: ExplorationViewController) {
 
 type FilterBuilderHost = HTMLElement & { draft?: { readonly rows: readonly unknown[] } };
 
+/** An area clause as the spatial predicate it stands for, or `undefined` for a relation no predicate matches. */
+function areaExpression(area: SpatialFilter): QueryFilterExpression | undefined {
+  const relation = area.spatialRel ?? "esriSpatialRelIntersects";
+  const predicates = Object.keys(GEOSERVICES_SPATIAL_REL) as QueryFilterSpatialPredicate[];
+  const operator = predicates.find((predicate) => GEOSERVICES_SPATIAL_REL[predicate] === relation);
+  return operator
+    ? { kind: "spatial", operator, geometry: { geometry: area.geometry, geometryType: area.geometryType } }
+    : undefined;
+}
+
+/** The shared form of one builder clause; an area becomes an expression so the context keeps it. */
+function sharedBuilderClause(clause: RegistryFilterClause): FilterClause | undefined {
+  const area = clause.field === undefined && !clause.expression ? clause.spatialScope?.filter : undefined;
+  const expression = area && areaExpression(area);
+  if (!expression) return filterClauseToExplorationClause(clause);
+  const scope = clause.sourceScope;
+  return { expression, ...(Array.isArray(scope) && scope.length > 0 ? { appliesTo: [...scope] } : {}) };
+}
+
 /** Publish the builder's clauses, clear each id in `published` they omit, and return the ids now published. */
 function publishClauses(
   view: ExplorationViewController,
@@ -141,7 +165,7 @@ function publishClauses(
 ): ReadonlySet<string> {
   const current = new Set<string>();
   for (const clause of clauses) {
-    const shared = filterClauseToExplorationClause(clause);
+    const shared = sharedBuilderClause(clause);
     if (!shared || clause.enabled === false) continue;
     current.add(clause.id);
     view.setFilter(clause.id, shared);

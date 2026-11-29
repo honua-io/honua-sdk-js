@@ -128,6 +128,7 @@ export {
 export {
   compileRuntimeStyleFilter,
   createFilterRegistry,
+  describeRuntimeStyleFilterGaps,
   parseFilterRegistry,
   projectFilterRegistryToLinkedView,
   projectFilterRegistryToQuery,

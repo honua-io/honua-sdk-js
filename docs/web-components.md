@@ -1275,9 +1275,14 @@ its geometry is still on offer. Set `conformsTo` to the server's conformance lis
 to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
 (point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
 `within-distance` need `spatial-functions`. A refused clause shows a message and
-sends no request. The shared registry ANDs its clauses and holds one area, so
-`applyFilterBuilder` refuses `match: "any"` across several rows, `within-distance`,
-and more than one area instead of narrowing them.
+sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
+cannot hold (`match: "any"` across several rows, `within-distance`, or more than one
+area) as one `expression` clause holding the same filter the builder queries, so a
+draft the builder can query is never refused. In a `<honua-exploration>` context
+the builder publishes those clauses, and each area, as `expression` filters: the
+indicator, chart statistics and feature table send them as `Query.filter`, and a
+map layer applies the attribute-only ones and dispatches `honua-map-filter-gaps`
+(`{ layerId, gaps }`) with a sentence for each filter its style cannot apply.
 
 Set `countRows` to an async `(query, signal) => number` callback to display a
 matching count. The callback and `honua-filter-change` detail contain this

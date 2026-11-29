@@ -15,6 +15,7 @@ import type { SpatialFilter } from "../core/spatial-filter.js";
 import type { HonuaExtent, HonuaTypedFeature } from "../core/types.js";
 import { buildAnalyticsSourceCacheKey, normalizeAnalyticsSourceDescriptor } from "./analytics-sources.js";
 import type { AnalyticsSourceDescriptor } from "./analytics-sources.js";
+import { type QueryFilterExpression, andQueryFilters } from "./query-filter.js";
 import type {
   AggregationFn,
   AggregationHistogramBucketSpec,
@@ -89,7 +90,18 @@ export interface WidgetSourceProjection {
   readonly aggregation?: AggregationSpec;
 }
 
-export interface WidgetSourceFilterClause {
+/** One projected filter: a field comparison, or a canonical expression the widget query carries as `Query.filter`. */
+export type WidgetSourceFilterClause = WidgetSourceFieldFilterClause | WidgetSourceExpressionFilterClause;
+
+export interface WidgetSourceExpressionFilterClause {
+  readonly expression: QueryFilterExpression;
+  readonly appliesTo?: readonly SourceId[];
+  readonly field?: never;
+  readonly operator?: never;
+  readonly value?: never;
+}
+
+export interface WidgetSourceFieldFilterClause {
   readonly field: string;
   readonly operator:
     | "="
@@ -106,6 +118,7 @@ export interface WidgetSourceFilterClause {
     | "is-not-null";
   readonly value?: unknown;
   readonly appliesTo?: readonly SourceId[];
+  readonly expression?: never;
 }
 
 export interface WidgetSourceRequestBase<T = Record<string, unknown>> {
@@ -960,10 +973,12 @@ function resolveWidgetQuery<T>(
   const query = request.query ?? {};
   const projectionWhere = compileProjectionWhere(projection?.filters, source.descriptor.id);
   const where = combineWhere(combineWhere(query.where, projectionWhere), extraWhere);
+  const filter = andQueryFilters(query.filter, projectionExpression(projection?.filters, source.descriptor.id));
   const spatialFilter = query.spatialFilter ?? projection?.spatialFilter ?? spatialFilterFromExtent(projection?.extent);
   const out: Query<T> = {
     ...query,
     ...(where ? { where } : {}),
+    ...(filter ? { filter } : {}),
     ...(spatialFilter ? { spatialFilter } : {}),
     ...((query.orderBy ?? projection?.orderBy) ? { orderBy: query.orderBy ?? projection?.orderBy } : {}),
     ...((query.outFields ?? projection?.outFields) ? { outFields: query.outFields ?? projection?.outFields } : {}),
@@ -1499,15 +1514,30 @@ function compileProjectionWhere(
   sourceId: SourceId,
 ): string | undefined {
   const parts: string[] = [];
-  for (const clause of Object.values(filters ?? {})) {
-    if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
-    const compiled = compileClause(clause);
+  for (const clause of clausesForSource(filters, sourceId)) {
+    const compiled = clause.expression === undefined ? compileClause(clause) : undefined;
     if (compiled) parts.push(compiled);
   }
   return parts.length > 0 ? parts.map((part) => `(${part})`).join(" AND ") : undefined;
 }
 
-function compileClause(clause: WidgetSourceFilterClause): string | undefined {
+function projectionExpression(
+  filters: Readonly<Record<string, WidgetSourceFilterClause>> | undefined,
+  sourceId: SourceId,
+): QueryFilterExpression | undefined {
+  return andQueryFilters(...clausesForSource(filters, sourceId).map((clause) => clause.expression));
+}
+
+function clausesForSource(
+  filters: Readonly<Record<string, WidgetSourceFilterClause>> | undefined,
+  sourceId: SourceId,
+): readonly WidgetSourceFilterClause[] {
+  return Object.values(filters ?? {}).filter(
+    (clause) => !clause.appliesTo || clause.appliesTo.length === 0 || clause.appliesTo.includes(sourceId),
+  );
+}
+
+function compileClause(clause: WidgetSourceFieldFilterClause): string | undefined {
   const field = clause.field;
   switch (clause.operator) {
     case "=":

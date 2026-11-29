@@ -215,7 +215,12 @@ export type {
   HonuaExplorationControlAdapter,
   HonuaExplorationRelease,
 } from "./exploration-adapters.js";
-export { explorationLayerFilter, linkControllerToExploration } from "./exploration-controller-link.js";
+export {
+  HONUA_MAP_FILTER_GAPS_EVENT,
+  type HonuaMapFilterGapsDetail,
+  explorationLayerFilter,
+  linkControllerToExploration,
+} from "./exploration-controller-link.js";
 export { originFromEvent } from "./nearby-origin.js";
 export type {
   HonuaNearbyChangeDetail,
