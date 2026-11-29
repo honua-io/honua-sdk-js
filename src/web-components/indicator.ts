@@ -6,6 +6,7 @@
 
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
+import { localeNumberFormat } from "./number-format.js";
 
 const HTMLElementBase: typeof HTMLElement =
   (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
@@ -192,7 +193,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     const share =
       reference === 0
         ? ""
-        : new Intl.NumberFormat(this.#locale(), { style: "percent", maximumFractionDigits: 1 }).format(
+        : localeNumberFormat(this.getAttribute("locale"), { style: "percent", maximumFractionDigits: 1 }).format(
             value / reference,
           );
     const line = this.#messages.comparison?.(share, formattedReference) ?? `${share} of ${formattedReference}`.trim();
@@ -200,13 +201,9 @@ export class HonuaIndicatorElement extends HTMLElementBase {
   }
 
   #format(value: number, precision: number | undefined): string {
-    return new Intl.NumberFormat(this.#locale(), {
+    return localeNumberFormat(this.getAttribute("locale"), {
       maximumFractionDigits: precision ?? (Number.isInteger(value) ? 0 : 2),
     }).format(value);
-  }
-
-  #locale(): string | undefined {
-    return this.getAttribute("locale") ?? undefined;
   }
 }
 

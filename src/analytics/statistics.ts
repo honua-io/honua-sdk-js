@@ -218,88 +218,115 @@ export function watchAnalyticsStatistic(
   statistic: AnalyticsStatistic,
   options: WatchAnalyticsStatisticOptions,
 ): AnalyticsStatisticWatch {
-  const { view, ...statisticOptions } = options;
-  const mode = options.mode ?? "whole-layer";
-  const sourceId = widgets.source.descriptor.id;
-  const listeners = new Set<(snapshot: AnalyticsStatisticSnapshot) => void>();
-  let snapshot: AnalyticsStatisticSnapshot = { status: "loading" };
-  let sequence = options.sequence ?? 0;
-  let inFlight: AbortController | undefined;
-  let lastProjectionKey: string | undefined;
+  return new StatisticWatch(widgets, statistic, options);
+}
 
-  function publish(next: AnalyticsStatisticSnapshot): void {
-    snapshot = next;
-    for (const listener of [...listeners]) listener(snapshot);
+class StatisticWatch implements AnalyticsStatisticWatch {
+  public readonly mode: AnalyticsStatisticsMode;
+  readonly #widgets: WidgetSource;
+  readonly #statistic: AnalyticsStatistic;
+  readonly #view: ExplorationViewController;
+  readonly #options: Omit<WatchAnalyticsStatisticOptions, "view">;
+  readonly #listeners = new Set<(snapshot: AnalyticsStatisticSnapshot) => void>();
+  readonly #unsubscribe: () => void;
+  #snapshot: AnalyticsStatisticSnapshot = { status: "loading" };
+  #sequence: number;
+  #inFlight: AbortController | undefined;
+  #lastProjectionKey: string | undefined;
+
+  public constructor(widgets: WidgetSource, statistic: AnalyticsStatistic, options: WatchAnalyticsStatisticOptions) {
+    const { view, ...statisticOptions } = options;
+    this.mode = options.mode ?? "whole-layer";
+    this.#widgets = widgets;
+    this.#statistic = statistic;
+    this.#view = view;
+    this.#options = { ...statisticOptions, mode: this.mode };
+    this.#sequence = options.sequence ?? 0;
+    this.#unsubscribe = view.subscribe(
+      dependentSlices(this.mode),
+      (event) => {
+        if (this.#projectionKey(event.state) !== this.#lastProjectionKey) void this.refresh();
+      },
+      { includeSelf: true },
+    );
+    void this.refresh();
   }
 
-  async function run(): Promise<void> {
-    if (snapshot.status === "disposed") return;
-    inFlight?.abort();
+  public get status(): AnalyticsStatisticStatus {
+    return this.#snapshot.status;
+  }
+
+  public get artifact(): AnalyticsArtifact | undefined {
+    return this.#snapshot.artifact;
+  }
+
+  public get error(): unknown {
+    return this.#snapshot.error;
+  }
+
+  public subscribe(listener: (snapshot: AnalyticsStatisticSnapshot) => void): () => void {
+    listener(this.#snapshot);
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  public async refresh(): Promise<void> {
+    if (this.#snapshot.status === "disposed") return;
+    this.#inFlight?.abort();
     const controller = new AbortController();
-    inFlight = controller;
-    lastProjectionKey = projectionKey(view.state);
-    publish({ ...withoutError(snapshot), status: "loading" });
+    this.#inFlight = controller;
     try {
-      const artifact = await requestAnalyticsStatistic(widgets, statistic, {
-        ...statisticOptions,
-        mode,
-        state: view.state,
-        sequence: sequence++,
+      this.#lastProjectionKey = this.#projectionKey(this.#view.state);
+      this.#publish({ ...withoutError(this.#snapshot), status: "loading" });
+      const artifact = await requestAnalyticsStatistic(this.#widgets, this.#statistic, {
+        ...this.#options,
+        state: this.#view.state,
+        sequence: this.#sequence++,
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return;
-      publish({ status: "ready", artifact });
+      if (!controller.signal.aborted) this.#publish({ status: "ready", artifact });
     } catch (error) {
-      if (controller.signal.aborted) return;
-      publish({ ...withoutError(snapshot), status: "error", error });
+      if (!controller.signal.aborted) this.#publish({ ...withoutError(this.#snapshot), status: "error", error });
     } finally {
-      if (inFlight === controller) inFlight = undefined;
+      if (this.#inFlight === controller) this.#inFlight = undefined;
     }
   }
 
-  function projectionKey(state: ExplorationState): string {
-    return JSON.stringify(analyticsStatisticProjection(state, sourceId, { ...statisticOptions, mode }));
+  public dispose(): void {
+    if (this.#snapshot.status === "disposed") return;
+    this.#unsubscribe();
+    this.#inFlight?.abort();
+    this.#inFlight = undefined;
+    this.#publish({ ...withoutError(this.#snapshot), status: "disposed" });
+    this.#listeners.clear();
   }
 
-  const unsubscribe = view.subscribe(
-    dependentSlices(mode),
-    (event) => {
-      if (projectionKey(event.state) === lastProjectionKey) return;
-      void run();
-    },
-    { includeSelf: true },
-  );
+  /** Like DOM event listeners: a throwing listener is reported and never stops the others or the watch. */
+  #publish(next: AnalyticsStatisticSnapshot): void {
+    this.#snapshot = next;
+    for (const listener of [...this.#listeners]) {
+      try {
+        listener(next);
+      } catch (error) {
+        reportListenerError(error);
+      }
+    }
+  }
 
-  void run();
+  #projectionKey(state: ExplorationState): string {
+    return JSON.stringify(analyticsStatisticProjection(state, this.#widgets.source.descriptor.id, this.#options));
+  }
+}
 
-  return {
-    mode,
-    get status() {
-      return snapshot.status;
-    },
-    get artifact() {
-      return snapshot.artifact;
-    },
-    get error() {
-      return snapshot.error;
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      listener(snapshot);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    refresh: run,
-    dispose() {
-      if (snapshot.status === "disposed") return;
-      unsubscribe();
-      inFlight?.abort();
-      inFlight = undefined;
-      publish({ ...withoutError(snapshot), status: "disposed" });
-      listeners.clear();
-    },
-  };
+function reportListenerError(error: unknown): void {
+  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
+  if (report) report(error);
+  else
+    queueMicrotask(() => {
+      throw error;
+    });
 }
 
 function withoutError(snapshot: AnalyticsStatisticSnapshot): AnalyticsStatisticSnapshot {

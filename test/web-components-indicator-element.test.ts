@@ -175,6 +175,13 @@ describe("<honua-indicator>", () => {
     expect(root(element).querySelector("[role=alert]")?.textContent).toBe("Kennzahl nicht verfügbar.");
   });
 
+  it("formats with the default locale when the locale attribute is not a valid tag", () => {
+    const element = mount();
+    element.setAttribute("locale", "en_US");
+    element.statistic = manualWatch({ status: "ready", artifact: aggregate(1204) });
+    expect(root(element).querySelector("[part=value]")?.textContent).toBe("1,204");
+  });
+
   it("releases every statistic subscription on disconnect and takes exactly one on reconnect", () => {
     const statistic = manualWatch({ status: "ready", artifact: aggregate(3) });
     const comparison = manualWatch({ status: "ready", artifact: aggregate(9) });

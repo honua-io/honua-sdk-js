@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   analyticsClauseIds,
@@ -267,6 +267,27 @@ describe("watchAnalyticsStatistic", () => {
     expect(watch.status).toBe("error");
     expect(watch.error).toBeInstanceOf(Error);
     expect(watch.artifact?.marks[0]?.value).toBe(3);
+  });
+
+  it("keeps refreshing and notifying when a listener throws", async () => {
+    const reportError = vi.fn();
+    vi.stubGlobal("reportError", reportError);
+    const { watch, queries } = await setup("whole-layer");
+    const seen: string[] = [];
+    let initial = true;
+    watch.subscribe((snapshot) => {
+      if (!initial && snapshot.status === "loading") throw new Error("listener failed");
+      initial = false;
+    });
+    watch.subscribe((snapshot) => seen.push(snapshot.status));
+    const refresh = watch.refresh();
+    await flush();
+    queries.at(-1)?.settle([{ widget_count: 2 }]);
+    await refresh;
+    expect(watch.status).toBe("ready");
+    expect(seen).toContain("ready");
+    expect(reportError).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("aborts the in-flight request and stops listening on dispose", async () => {
