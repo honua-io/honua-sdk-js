@@ -10,7 +10,7 @@ import {
 } from "../src/analytics/index.js";
 import { queryFilter } from "../src/contract/query-filter.js";
 import { createExplorationContext } from "../src/exploration/context.js";
-import { aggregateFixture, aggregateManifest } from "./helpers/honua-aggregate-fixtures.js";
+import { aggregateFixture, aggregateManifest, manifestWithoutAggregate } from "./helpers/honua-aggregate-fixtures.js";
 
 const ACCEPTED_AT = "2026-11-29T12:00:00.000Z";
 const DASHBOARD: AnalyticsBatchFigures = {
@@ -71,8 +71,10 @@ describe("a batch over a server that lists query.aggregate", () => {
     expect(batch.artifacts.idSum?.provenance).toMatchObject({ computedBy: "server", pushdown: true });
     expect(batch.artifacts.total?.identity.cacheKey).not.toBe(batch.artifacts.idSum?.identity.cacheKey);
   });
+});
 
-  it("fails a figure the server could not compute alone", async () => {
+describe("a figure the server could not compute", () => {
+  it("fails alone", async () => {
     const { batch } = await batchOver({
       total: { kind: "count" },
       textSum: { kind: "sum", field: "name" },
@@ -137,18 +139,17 @@ describe("server limits split or cap a batch instead of failing it", () => {
   });
 });
 
+function inViewState() {
+  const ctx = createExplorationContext({ datasetId: "seed", sourceIds: ["layer-0"] });
+  const view = ctx.connectView({ id: "dashboard", role: "chart" });
+  view.setFilter("category", { field: "category", operator: "=", value: "test" });
+  view.setFilter("window", {
+    expression: queryFilter.during("timestamp", "2023-01-01T00:00:00Z", "2023-03-01T00:00:00Z"),
+  });
+  view.setExtent({ xmin: -122.6, ymin: 37.4, xmax: -122.2, ymax: 37.9, spatialReference: { wkid: 4326 } });
+  return view;
+}
 describe("the shared state travels on the aggregate query string", () => {
-  function inViewState() {
-    const ctx = createExplorationContext({ datasetId: "seed", sourceIds: ["layer-0"] });
-    const view = ctx.connectView({ id: "dashboard", role: "chart" });
-    view.setFilter("category", { field: "category", operator: "=", value: "test" });
-    view.setFilter("window", {
-      expression: queryFilter.during("timestamp", "2023-01-01T00:00:00Z", "2023-03-01T00:00:00Z"),
-    });
-    view.setExtent({ xmin: -122.6, ymin: 37.4, xmax: -122.2, ymax: 37.9, spatialReference: { wkid: 4326 } });
-    return view;
-  }
-
   it("carries field and expression filters, the time window and the in-view extent", async () => {
     const fixture = aggregateFixture();
     const widgets = withServerFigures(fixture.widgets, aggregateManifest());
@@ -167,8 +168,10 @@ describe("the shared state travels on the aggregate query string", () => {
       [...(params?.keys() ?? [])].every((key) => ["filter", "filter-lang", "bbox", "datetime"].includes(key)),
     ).toBe(true);
   });
+});
 
-  it("keeps one figure's own selection out of its own request, so projections split the batch", async () => {
+describe("a figure's own selection", () => {
+  it("stays out of its own request, so projections split the batch", async () => {
     const fixture = aggregateFixture();
     const widgets = withServerFigures(fixture.widgets, aggregateManifest());
     const view = inViewState();
@@ -188,6 +191,6 @@ describe("the shared state travels on the aggregate query string", () => {
 describe("a server without query.aggregate", () => {
   it("leaves the widget source as it was, so each figure keeps its own request", async () => {
     const fixture = aggregateFixture();
-    expect(withServerFigures(fixture.widgets, aggregateManifest({}, false))).toBe(fixture.widgets);
+    expect(withServerFigures(fixture.widgets, manifestWithoutAggregate())).toBe(fixture.widgets);
   });
 });

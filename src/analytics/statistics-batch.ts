@@ -13,7 +13,12 @@
  */
 
 import type { AggregationFn, AggregationMetric } from "../contract/types.js";
-import type { WidgetFigure, WidgetFigureOutcome } from "../contract/widget-source-figures.js";
+import type {
+  WidgetFigure,
+  WidgetFigureOutcome,
+  WidgetFigureResult,
+  WidgetFiguresResult,
+} from "../contract/widget-source-figures.js";
 import type {
   WidgetCountResult,
   WidgetFormulaResult,
@@ -141,9 +146,15 @@ export async function requestAnalyticsStatistics(
     ...groupByRequest(call, grouped).map((group) => requestGrouped(call, group)),
     ...histograms.map((entry) => requestHistogram(call, entry)),
   ]);
+  return combinedBatch(results);
+}
+
+function combinedBatch(results: readonly FigureResult[]): AnalyticsStatisticsBatch {
+  const failures = results.flatMap((result) => result.failures ?? []);
   return {
     artifacts: Object.fromEntries(results.flatMap((result) => result.artifacts)),
     requests: results.reduce((total, result) => total + result.requests, 0),
+    ...(failures.length > 0 ? { failures: Object.fromEntries(failures) } : {}),
   };
 }
 
@@ -308,15 +319,10 @@ async function requestServerFigureBatch(
         ...requestBase(call, projection),
         figures: Object.fromEntries(group.map(([id, figure]) => [id, serverFigure(figure)])),
       });
-      return figureResults(call, group, response.figures, response.requests);
+      return figureResults(call, group, response);
     }),
   );
-  const failures = results.flatMap((result) => result.failures ?? []);
-  return {
-    artifacts: Object.fromEntries(results.flatMap((result) => result.artifacts)),
-    requests: results.reduce((total, result) => total + result.requests, 0),
-    ...(failures.length > 0 ? { failures: Object.fromEntries(failures) } : {}),
-  };
+  return combinedBatch(results);
 }
 
 /** A distinct list is a grouped count in value order, so it keeps the counts the per-field request returns. */
@@ -325,28 +331,19 @@ function serverFigure(figure: AnalyticsBatchFigure): WidgetFigure {
   return figure;
 }
 
-function figureResults(
-  call: BatchCall,
-  group: readonly FigureEntry[],
-  outcomes: Readonly<Record<string, WidgetFigureOutcome>>,
-  requests: number,
-): FigureResult {
+function figureResults(call: BatchCall, group: readonly FigureEntry[], response: WidgetFiguresResult): FigureResult {
   const artifacts: (readonly [string, AnalyticsArtifact])[] = [];
   const failures: (readonly [string, HonuaAnalyticsError])[] = [];
-  for (const [id, figure] of group) {
-    const outcome = outcomes[id];
-    if (outcome?.status === "ok") artifacts.push([id, figureArtifact(call, id, figure, outcome.result)]);
+  for (const entry of group) {
+    const [id] = entry;
+    const outcome = response.figures[id];
+    if (outcome?.status === "ok") artifacts.push([id, figureArtifact(call, entry, outcome.result)]);
     else failures.push([id, figureFailure(id, outcome)]);
   }
-  return { artifacts, requests, failures };
+  return { artifacts, requests: response.requests, failures };
 }
 
-function figureArtifact(
-  call: BatchCall,
-  id: string,
-  figure: AnalyticsBatchFigure,
-  result: Extract<WidgetFigureOutcome, { status: "ok" }>["result"],
-): AnalyticsArtifact {
+function figureArtifact(call: BatchCall, [id, figure]: FigureEntry, result: WidgetFigureResult): AnalyticsArtifact {
   const accept = acceptOptionsFor(call.options, id);
   if (result.kind === "categories") {
     const orderBy = figure.kind === "grouped-count" ? (figure.orderBy ?? "count-desc") : "value-asc";

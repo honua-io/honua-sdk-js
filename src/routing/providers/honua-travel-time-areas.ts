@@ -56,6 +56,7 @@ export interface HonuaRoutingDescription {
 const ROUTING_PATH = "/api/v1/routing";
 const TRAVEL_TIME_AREAS_PATH = `${ROUTING_PATH}/travel-time-areas`;
 const ISOCHRONE_CAPABILITY = "isochrone";
+const HTTP_OK = 200;
 const LIMIT_KINDS: readonly IsochroneLimitKind[] = ["minutes", "meters"];
 
 /** The server's name for each SDK travel mode. */
@@ -199,5 +200,5 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function invalidResponse(data: unknown, expected: string): HonuaHttpError {
-  return new HonuaHttpError(200, `Honua routing response must contain ${expected}.`, data);
+  return new HonuaHttpError(HTTP_OK, `Honua routing response must contain ${expected}.`, data);
 }

@@ -98,14 +98,28 @@ export function aggregateFixture() {
   return { widgets, calls, fetchFn };
 }
 
-export function aggregateManifest(analysis: Record<string, number> = {}, available = true): StudioCapabilityManifest {
+const AGGREGATE_CAPABILITY = {
+  id: "query.aggregate",
+  category: "query",
+  lifecycle: "ga",
+  optInRequired: false,
+  supported: true,
+};
+
+export function aggregateManifest(analysis: Record<string, number> = {}): StudioCapabilityManifest {
   return {
     schemaVersion: "honua.capability_manifest.v1",
-    capabilities: [
-      { id: "query.aggregate", category: "query", lifecycle: "ga", optInRequired: false, supported: true, available },
-    ],
+    capabilities: [{ ...AGGREGATE_CAPABILITY, available: true }],
     limits: {
       analysis: { maxAggregateFigures: 20, maxAggregateGroups: 1000, maxAggregateHistogramBins: 200, ...analysis },
     },
+  };
+}
+
+/** A manifest that lists the aggregate route as supported but unavailable, for example without PostGIS. */
+export function manifestWithoutAggregate(): StudioCapabilityManifest {
+  return {
+    schemaVersion: "honua.capability_manifest.v1",
+    capabilities: [{ ...AGGREGATE_CAPABILITY, available: false }],
   };
 }

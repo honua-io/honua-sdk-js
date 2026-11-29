@@ -99,6 +99,11 @@ export interface TravelTimeAreasReady extends ProviderIsochroneResult {
 export type TravelTimeAreasOutcome = TravelTimeAreasReady | TravelTimeAreasUnavailable;
 
 const MILLISECONDS_PER_SECOND = 1000;
+const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_NOT_IMPLEMENTED = 501;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const MAX_LONGITUDE = 180;
+const MAX_LATITUDE = 90;
 
 /**
  * Check what the provider advertises before asking it for travel-time (drive-time) areas, and return a typed
@@ -125,9 +130,9 @@ export async function requestTravelTimeAreas(
 
 function unavailableFromHttpError(error: unknown, providerId: string): TravelTimeAreasUnavailable | undefined {
   if (!(error instanceof HonuaHttpError)) return undefined;
-  if (error.statusCode === 402) return { status: "not-entitled", providerId };
-  if (error.statusCode === 501) return { status: "no-network", providerId };
-  if (error.statusCode !== 503) return undefined;
+  if (error.statusCode === HTTP_PAYMENT_REQUIRED) return { status: "not-entitled", providerId };
+  if (error.statusCode === HTTP_NOT_IMPLEMENTED) return { status: "no-network", providerId };
+  if (error.statusCode !== HTTP_SERVICE_UNAVAILABLE) return undefined;
   const retryAfterMs = error.receipt.retryAfterMs;
   return {
     status: "busy",
@@ -150,17 +155,13 @@ export function isochroneLimits(request: IsochroneRequest): IsochroneLimits {
 }
 
 const MAX_ISOCHRONE_LIMITS = 4;
+/** Three distinct positions plus the closing repeat of the first. */
+const MIN_CLOSED_RING_POSITIONS = 4;
 const TRAVEL_MODES: readonly IsochroneTravelMode[] = ["auto", "bicycle", "pedestrian"];
 
 /** @internal */
 export function assertIsochroneRequest(request: IsochroneRequest): void {
-  const { longitude, latitude } = request.origin;
-  if (
-    !Number.isFinite(longitude) ||
-    Math.abs(longitude) > 180 ||
-    !Number.isFinite(latitude) ||
-    Math.abs(latitude) > 90
-  ) {
+  if (!isWgs84Position([request.origin.longitude, request.origin.latitude])) {
     throw new RangeError("Isochrone origin must be a finite WGS84 longitude/latitude.");
   }
   if (request.minutes !== undefined && request.meters !== undefined) {
@@ -200,14 +201,14 @@ function isWgs84Position(position: unknown): boolean {
     Array.isArray(position) &&
     position.length === 2 &&
     Number.isFinite(position[0]) &&
-    Math.abs(position[0]) <= 180 &&
+    Math.abs(position[0]) <= MAX_LONGITUDE &&
     Number.isFinite(position[1]) &&
-    Math.abs(position[1]) <= 90
+    Math.abs(position[1]) <= MAX_LATITUDE
   );
 }
 
 function isClosedRing(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length < 4 || !value.every(isWgs84Position)) return false;
+  if (!Array.isArray(value) || value.length < MIN_CLOSED_RING_POSITIONS || !value.every(isWgs84Position)) return false;
   const first = value[0];
   const last = value[value.length - 1];
   return first[0] === last[0] && first[1] === last[1];

@@ -90,7 +90,9 @@ describe("drive-time area requests", () => {
     expect(sentBody(fetchFn)).toEqual({ origin, meters: [800], travelMode: "driving" });
     expect(outcome.status === "ready" && outcome.contours).toEqual([DRIVING_METER_AREAS.areas[0]]);
   });
+});
 
+describe("drive-time area responses", () => {
   it("reports an area with no geometry as nothing reachable rather than drawing it", async () => {
     const body = {
       travelMode: "driving",
