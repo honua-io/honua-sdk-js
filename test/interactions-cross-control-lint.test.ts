@@ -220,7 +220,9 @@ describe("findImperativeCrossControlUpdates helper forms and look-alikes", () =>
       { line: 7, member: "refresh" },
     ]);
   });
+});
 
+describe("findImperativeCrossControlUpdates source layout", () => {
   it("treats a value chained on the next line as a result, not an alias", () => {
     expect(
       findImperativeCrossControlUpdates(CHAINED_ON_THE_NEXT_LINE).map(({ target, member }) => ({ target, member })),
