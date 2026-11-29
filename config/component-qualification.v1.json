@@ -130,13 +130,13 @@
     }
   ],
   "summary": {
-    "components": 39,
+    "components": 40,
     "gates": 18,
-    "cells": 702,
-    "passing": 447,
-    "failing": 49,
-    "pending": 124,
-    "notApplicable": 82,
+    "cells": 720,
+    "passing": 459,
+    "failing": 50,
+    "pending": 127,
+    "notApplicable": 84,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2
   },
@@ -6596,6 +6596,171 @@
             "test/web-components-add-data-element.test.ts"
           ],
           "note": "After repeated label re-renders, one drop adds exactly one layer and one map source."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.sun-study",
+      "tag": "honua-sun-study",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 12,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 2
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "Date, time-of-day and shadow controls are native date, range and checkbox inputs and play is a native button, so each is reachable and operable from the keyboard; the suite drives each through its input or change event."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "A labelled section, labelled date, range and checkbox inputs, a range aria-valuetext of the clock time, play as an aria-pressed button, and the sun reading in a role=status region that is polite when paused and silent while playing."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "Readings are written into the rendered inputs in place, so the focused time slider keeps focus while the time changes and while play advances it."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "Label, field labels, play and pause, the time-zone line and the day, night and no-location readings resolve through HonuaSunStudyMessages, and angles format with the locale attribute; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across day, night, play, quality, map-rejection, message and disconnect cases; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "Disconnecting stops play (no tick after detach) and removes the shadow and night layers and sources from the map; replacing the map clears them from the previous one."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-sun-study-element.test.ts"
+          ],
+          "note": "After repeated label re-renders, one click on play starts exactly one timer and one input on the slider emits exactly one honua-sun-change."
         },
         {
           "gate": "memory-leak",

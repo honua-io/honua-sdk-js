@@ -981,6 +981,69 @@ forward.
 - **Playback history.** The controller keeps only the current window by
   construction; the SDK caches no past windows and pre-fetches nothing.
 
+## Sun and shadow study
+
+`applyMapLibreSunStudy(map, { date, location, buildings, quality, beforeLayerId })`
+computes the sun for an instant and a scene location and applies it to a MapLibre
+scene. `computeSunPosition(date, location)` is the solar algorithm on its own: the
+NOAA solar position equations (after Meeus), self-contained, with the standard
+refraction correction, so the altitude is the apparent one. It is tested against
+rows of the NOAA solar calculation spreadsheet (40° N 105° W, 21 June 2010 at
+08:00, 13:00 and 19:00 UTC−6) and the worked example of the NREL Solar Position
+Algorithm report (17 October 2003, Golden, Colorado); all four agree to better
+than 0.01°, well inside the one-degree bar.
+
+```ts doc-test=compile
+import { applyMapLibreSunStudy, type MapLibreSunStudyTarget, type ShadowBuildingCollection } from "@honua/app-platform/scene-workspace";
+declare const map: MapLibreSunStudyTarget;
+declare const buildings: ShadowBuildingCollection;
+const result = applyMapLibreSunStudy(map, {
+  date: new Date("2026-06-21T15:00:00-10:00"),
+  location: { longitude: -157.8583, latitude: 21.3069 },
+  buildings,
+  beforeLayerId: "buildings",
+});
+console.log(result.phase, result.sun.azimuthDegrees, result.sun.altitudeDegrees, result.shadowCount);
+```
+
+How it renders, and what it does not do:
+
+- **Light.** The style light is set with `anchor: "map"` and
+  `position: [1.5, azimuth, 90 − altitude]`, so extrusion faces are shaded from
+  the sun's direction (warmer light below 10° altitude).
+- **Shadows are projected footprints, not cast shadows.** MapLibre's light only
+  shades extrusion faces; the renderer has no shadow maps. `buildingShadows()`
+  draws each building's ground shadow as a polygon: the footprint is moved away
+  from the sun by `height / tan(altitude)` (and by `min_height / tan(altitude)`
+  for its base), and the shadow is the convex hull of the two outlines, drawn as
+  a translucent fill below the extrusion layer. This is exact for convex
+  footprints on flat ground. A concave footprint's hull also covers its inside
+  corner, shadows ignore terrain relief, a shadow falling on another building is
+  drawn on the ground beneath it, and overlapping shadows draw darker. Below 2°
+  altitude shadows stop lengthening.
+- **Night.** When the sun's apparent altitude is at or below zero there are no
+  shadows; the light is dimmed to a blue night tone and a night tint is drawn
+  over the map.
+- **Quality.** `quality: "light-only"` (the `<honua-sun-study>` "Show shadows"
+  checkbox) removes the shadow layer and only moves the light.
+
+Measured frame rate, 5,000 extruded buildings on a 1280×720 canvas at pitch 60
+while the camera orbits (headless Chromium 145 in WSL2 on an Intel Core Ultra 7
+165H with no GPU passthrough, so WebGL ran on the Mesa llvmpipe and SwiftShader
+software rasterizers; no hardware GPU was available to measure):
+
+| Scene | llvmpipe | SwiftShader |
+|---|---|---|
+| Extrusions only, no study | 45–48 fps | 33 fps |
+| Light only, time advancing every 250 ms | 53–58 fps | 33 fps |
+| Shadows on, time fixed | 21–22 fps | 15 fps |
+| Shadows on, time advancing every 250 ms (play) | 18–20 fps | 10 fps |
+| Shadows on, time advancing every frame | 13–18 fps | 13 fps |
+
+Computing the 5,000 shadow polygons takes 18–26 ms per update. On these software
+rasterizers the cost is the translucent shadow fill, so a slow device should use
+the light-only quality; a hardware GPU has not been measured.
+
 ## Demo Fit
 
 The incident operations dashboard can use this workspace when the map expands
