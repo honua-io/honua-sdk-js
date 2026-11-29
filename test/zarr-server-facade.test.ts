@@ -58,6 +58,18 @@ function recordingClient(respond: (request: Request) => Response, apiKey?: strin
   return { zarr: createZarrClient(client), requests, fetchFn };
 }
 
+function json(value: unknown): Response {
+  return new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
+}
+
+/** Answer the layer's registration list with `layer`, and every other request with `tile`. */
+function layerFacade(
+  tile: (request: Request) => Response,
+  layer: readonly ZarrStoreRegistration[] = [scanned],
+): (request: Request) => Response {
+  return (request) => (new URL(request.url).pathname === "/api/v1/admin/zarr-stores" ? json(layer) : tile(request));
+}
+
 function withVariable(change: Partial<ZarrVariableMetadata>, zarrFormat: 2 | 3 = 3): ZarrStoreRegistration {
   return { ...scanned, zarrFormat, variables: [{ ...temperature, ...change }] };
 }
@@ -70,14 +82,17 @@ function problem(status: number, title: string): Response {
 }
 
 describe("Zarr server facade: bounded server execution", () => {
-  it("sends exactly one bounded tile request for the registration's own layer and nothing else", async () => {
-    const { zarr, requests } = recordingClient(pngResponse);
+  it("reads the layer's registrations, then sends one bounded tile request and nothing else", async () => {
+    const { zarr, requests } = recordingClient(layerFacade(pngResponse));
 
     const result = await zarr.tileForRegistration(scanned, { ...TILE, variable: "temperature" });
 
     expect(result).toMatchObject({ status: 200, contentType: "image/png", bytes: PNG });
-    expect(requests).toHaveLength(1);
-    const [request] = requests;
+    expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
+      "GET /api/v1/admin/zarr-stores",
+      "GET /api/v1/datacubes/7/tiles/WorldCRS84Quad/2/1/1",
+    ]);
+    const request = requests[1];
     const url = new URL(request?.url ?? "");
     expect(request?.method).toBe("GET");
     expect(url.pathname).toBe("/api/v1/datacubes/7/tiles/WorldCRS84Quad/2/1/1");
@@ -87,15 +102,17 @@ describe("Zarr server facade: bounded server execution", () => {
 
   it("stops reading a streamed tile body at the byte ceiling when no length is declared", async () => {
     const { zarr } = recordingClient(
-      () =>
-        new Response(
-          new ReadableStream({
-            pull(controller) {
-              controller.enqueue(new Uint8Array(1024));
-            },
-          }),
-          { headers: { "Content-Type": "image/png" } },
-        ),
+      layerFacade(
+        () =>
+          new Response(
+            new ReadableStream({
+              pull(controller) {
+                controller.enqueue(new Uint8Array(1024));
+              },
+            }),
+            { headers: { "Content-Type": "image/png" } },
+          ),
+      ),
     );
 
     await expect(zarr.tileForRegistration(scanned, { ...TILE, maxResponseBytes: 4096 })).rejects.toMatchObject({
@@ -116,7 +133,7 @@ describe("Zarr server facade: unsupported layouts fail before transfer", () => {
     ["a pending scan", { ...scanned, zarrFormat: null, variables: null }, "metadata-pending"],
     ["a projected store", { ...scanned, srid: 3857 }, "spatial-reference-mismatch"],
   ] as const)("refuses %s with no request", async (_case, registration, code) => {
-    const { zarr, fetchFn } = recordingClient(pngResponse);
+    const { zarr, fetchFn } = recordingClient(layerFacade(pngResponse));
 
     await expect(zarr.tileForRegistration(registration, TILE)).rejects.toMatchObject({ code });
     expect(fetchFn).not.toHaveBeenCalled();
@@ -127,7 +144,7 @@ describe("Zarr server facade: unsupported layouts fail before transfer", () => {
       ...scanned,
       variables: [temperature, { ...temperature, name: "mask", compressor: "zstd" }],
     };
-    const { zarr, fetchFn } = recordingClient(pngResponse);
+    const { zarr, fetchFn } = recordingClient(layerFacade(pngResponse));
 
     await expect(zarr.tileForRegistration(withAuxiliary, { ...TILE, variable: "mask" })).rejects.toMatchObject({
       code: "unsupported-codec",
@@ -137,12 +154,42 @@ describe("Zarr server facade: unsupported layouts fail before transfer", () => {
   });
 });
 
+describe("Zarr server facade: the tile comes from the registration asked for", () => {
+  it("refuses when the layer serves another scanned store first", async () => {
+    const other = { ...scanned, id: 40, name: "salinity" };
+    const { zarr, requests } = recordingClient(layerFacade(pngResponse, [other, scanned]));
+
+    await expect(zarr.tileForRegistration(scanned, TILE)).rejects.toMatchObject({
+      code: "registration-not-served",
+      detail: { layerId: 7, registrationId: 41, servedRegistrationId: 40 },
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("re-assesses the store's current metadata before the tile request", async () => {
+    const rescanned = withVariable({ compressor: "blosc" });
+    const { zarr, requests } = recordingClient(layerFacade(pngResponse, [rescanned]));
+
+    await expect(zarr.tileForRegistration(scanned, TILE)).rejects.toMatchObject({ code: "unsupported-codec" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("refuses a tile matrix SRID that contradicts the named tile matrix set", async () => {
+    const { zarr, fetchFn } = recordingClient(layerFacade(pngResponse));
+
+    await expect(
+      zarr.tileForRegistration(scanned, { ...TILE, tileMatrixSetId: "WebMercatorQuad", tileMatrixSrid: 4326 }),
+    ).rejects.toMatchObject({ code: "spatial-reference-mismatch", detail: { expectedSrid: 3857 } });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("Zarr server facade: protected access fails closed", () => {
   it.each([
     [401, "Credential expired"],
     [403, "Layer belongs to another tenant"],
     [404, "Not found"],
-  ])("surfaces a %i tile refusal as a typed service error with no tile bytes", async (status, title) => {
+  ])("surfaces a %i refusal as a typed service error with no tile bytes", async (status, title) => {
     const { zarr, requests } = recordingClient(() => problem(status, title), "expired-fixture-key");
 
     const failure = await zarr.tileForRegistration(scanned, TILE).catch((error: unknown) => error);
@@ -160,7 +207,7 @@ describe("Zarr server facade: protected access fails closed", () => {
   });
 
   it("keeps the credential out of the tile handoff URL", () => {
-    const { zarr } = recordingClient(pngResponse, "fixture-key");
+    const { zarr } = recordingClient(layerFacade(pngResponse), "fixture-key");
 
     expect(zarr.tileUrl({ ...TILE, layerId: 7 })).not.toContain("fixture-key");
   });

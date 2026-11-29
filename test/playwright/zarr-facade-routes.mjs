@@ -1,5 +1,6 @@
 /**
- * A Honua Zarr server facade on loopback: registration reads and bounded PNG
+ * A Honua Zarr server facade on loopback: registration reads, the layer's
+ * registration list (in the order the server picks the tiled store) and bounded PNG
  * tiles behind an API key, with an expired key, another tenant's registration
  * and an oversized tile. Every request is recorded for the spec.
  *
@@ -54,7 +55,10 @@ const REGISTRATIONS = new Map([
   [ZARR_REGISTRATIONS.blosc, registration(ZARR_REGISTRATIONS.blosc, { compressor: "blosc" })],
   [ZARR_REGISTRATIONS.bigEndian, registration(ZARR_REGISTRATIONS.bigEndian, { dataType: ">f4", compressor: null }, 2)],
   [ZARR_REGISTRATIONS.sharded, registration(ZARR_REGISTRATIONS.sharded, { compressor: "sharding_indexed" })],
+  [ZARR_REGISTRATIONS.shadowed, registration(ZARR_REGISTRATIONS.shadowed)],
 ]);
+
+const LIST_PATH = "/api/v1/admin/zarr-stores";
 
 function problem(exchange, status, title) {
   exchange.send(status, Buffer.from(JSON.stringify({ status, title })), "application/problem+json");
@@ -68,6 +72,7 @@ function tileBytes(pathname) {
 
 function answer(exchange) {
   const { pathname } = exchange.url;
+  if (pathname === LIST_PATH) return exchange.sendJson(200, [...REGISTRATIONS.values()]);
   const match = REGISTRATION_PATH.exec(pathname);
   if (match && Number(match[1]) === ZARR_REGISTRATIONS.otherTenant) return problem(exchange, 403, "Registration belongs to another tenant");
   if (match) {
@@ -83,7 +88,7 @@ export function createZarrFacadeRoutes() {
     calls,
     handle(exchange) {
       const { pathname } = exchange.url;
-      if (!REGISTRATION_PATH.test(pathname) && !pathname.startsWith(TILE_PREFIX)) return false;
+      if (pathname !== LIST_PATH && !REGISTRATION_PATH.test(pathname) && !pathname.startsWith(TILE_PREFIX)) return false;
       const key = exchange.request.headers["x-api-key"];
       calls.push({ method: exchange.request.method, pathname, key });
       if (key === ZARR_CREDENTIALS.expired) problem(exchange, 401, "Credential expired");

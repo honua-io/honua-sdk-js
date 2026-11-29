@@ -88,6 +88,15 @@ const tile = await zarr.tile({
   handoff is considered ready.
 - A positive storage SRID is required because the current tile handoff cannot
   reproject between the coverage and tile matrix set.
+- `tileForRegistration(registration, { tileMatrixSetId, z, x, y, storageExtent, tileMatrixSrid, ... })`
+  is the fail-closed form of `assess()` plus `tile()`. It refuses before any
+  tile request when the registration is not ready, when `tileMatrixSrid`
+  contradicts a well-known tile matrix set (`WebMercatorQuad` is EPSG:3857,
+  `WorldCRS84Quad` EPSG:4326, `WorldMercatorWGS84Quad` EPSG:3395), or when the
+  layer's registration list shows the server would tile a different store
+  (`registration-not-served`): the server tiles the first scanned store on a
+  layer. The listed store's current metadata is assessed again before the tile
+  request.
 
 `HonuaZarrClient` does not fetch chunks from S3, Azure Blob Storage, or the
 local filesystem. `assess().directObjectStoreRead` therefore remains

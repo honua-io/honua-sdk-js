@@ -198,18 +198,32 @@ export class HonuaZarrClient {
 
   /**
    * Fetch one tile for a scanned registration. Readiness is assessed first, so an unsupported codec,
-   * dtype, layout, version or spatial reference fails with its stable code before any request is sent.
+   * dtype, layout, version or spatial reference fails with its stable code before any tile request.
+   * The server tiles the first scanned store on a layer, so the layer's registrations are read next:
+   * when that store is not this registration, or its fresh metadata is no longer ready, the call
+   * refuses instead of returning another store's pixels.
    */
   public async tileForRegistration(
     registration: ZarrStoreRegistration,
     request: ZarrRegisteredTileRequest,
   ): Promise<ZarrTileResult> {
     const { storageExtent, tileMatrixSrid, ...tileRequest } = request;
-    this.assertTileReady(registration, {
+    assertKnownTileMatrixSrid(request.tileMatrixSetId, tileMatrixSrid);
+    const readiness = {
       storageExtent,
       tileMatrixSrid,
       ...(request.variable !== undefined ? { variable: request.variable } : {}),
-    });
+    };
+    this.assertTileReady(registration, readiness);
+    const served = (await this.list(registration.layerId, request.signal)).find(isScanned);
+    if (served?.id !== registration.id) {
+      throw new HonuaZarrError(
+        "registration-not-served",
+        `Layer ${registration.layerId} tiles registration ${String(served?.id ?? "none")}, not ${registration.id}.`,
+        { layerId: registration.layerId, registrationId: registration.id, servedRegistrationId: served?.id ?? null },
+      );
+    }
+    this.assertTileReady(served, readiness);
     return this.tile({ ...tileRequest, layerId: registration.layerId });
   }
 
@@ -321,6 +335,28 @@ function assessVariable(variable: ZarrVariableMetadata, zarrFormat: number, fail
       message: `Variable "${variable.name}" does not expose one named dimension and chunk extent per shape axis.`,
     });
   }
+}
+
+/** SRIDs of the registered tile matrix sets whose CRS is fixed by their identifier. */
+const TILE_MATRIX_SET_SRIDS: ReadonlyMap<string, number> = new Map([
+  ["WebMercatorQuad", 3857],
+  ["WorldCRS84Quad", 4326],
+  ["WorldMercatorWGS84Quad", 3395],
+]);
+
+function assertKnownTileMatrixSrid(tileMatrixSetId: string, tileMatrixSrid: number): void {
+  const known = TILE_MATRIX_SET_SRIDS.get(tileMatrixSetId);
+  if (known !== undefined && known !== tileMatrixSrid) {
+    throw new HonuaZarrError(
+      "spatial-reference-mismatch",
+      `Tile matrix set ${tileMatrixSetId} is EPSG:${known}, not EPSG:${tileMatrixSrid}.`,
+      { tileMatrixSetId, tileMatrixSrid, expectedSrid: known },
+    );
+  }
+}
+
+function isScanned(registration: ZarrStoreRegistration): boolean {
+  return registration.zarrFormat !== null && registration.variables !== null;
 }
 
 function selectTileVariable(

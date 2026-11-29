@@ -1,8 +1,8 @@
 /**
  * The packed SDK's Zarr server facade client in a browser, against the
  * loopback facade: one bounded tile for a scanned store, and fail-closed
- * outcomes for unsupported layouts, an expired key, another tenant's store
- * and an oversized tile.
+ * outcomes for unsupported layouts, an expired key, another tenant's store,
+ * a store the layer does not serve and an oversized tile.
  *
  * @module
  */
@@ -40,6 +40,7 @@ async function runZarrFacade() {
     unsupported,
     expired: await outcome(() => facade(ZARR_CREDENTIALS.expired).tileForRegistration(ready, ZARR_TILE)),
     otherTenant: await outcome(() => signedIn.get(ZARR_REGISTRATIONS.otherTenant)),
+    shadowed: await outcome(async () => signedIn.tileForRegistration(await signedIn.get(ZARR_REGISTRATIONS.shadowed), ZARR_TILE)),
     oversized: await outcome(() =>
       signedIn.tileForRegistration(ready, { ...ZARR_TILE, z: ZARR_OVERSIZED_ZOOM, maxResponseBytes: ZARR_TILE_CEILING_BYTES }),
     ),

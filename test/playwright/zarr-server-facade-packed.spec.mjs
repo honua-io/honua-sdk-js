@@ -2,7 +2,8 @@
  * The Zarr server facade client from the packed SDK, in a browser, against a
  * loopback Honua facade. A scanned store yields one bounded tile request;
  * unsupported layouts fail before any tile request; an expired key, another
- * tenant's store and an oversized tile fail closed with typed errors.
+ * tenant's store, a store the layer does not serve and an oversized tile fail
+ * closed with typed errors.
  *
  * Run alone: `npm run build && npx playwright test test/playwright/zarr-server-facade-packed.spec.mjs`.
  */
@@ -33,14 +34,18 @@ test("the packed Zarr facade client tiles a scanned store and fails closed every
     });
     expect(report.expired).toMatchObject({ resolved: false, name: "HonuaZarrServiceError", code: "service-error", statusCode: 401 });
     expect(report.otherTenant).toMatchObject({ resolved: false, code: "service-error", statusCode: 403 });
+    expect(report.shadowed).toMatchObject({ resolved: false, code: "registration-not-served", detail: { servedRegistrationId: 41 } });
     expect(report.oversized).toMatchObject({ resolved: false, code: "response-too-large", detail: { limit: ZARR_TILE_CEILING_BYTES } });
     const tiles = tileCalls(routes);
-    expect(tiles.map(({ pathname }) => pathname), "unsupported stores never reach the tile endpoint").toEqual([
-      `${TILE_PATH}/2/1/1`,
+    expect(tiles.map(({ pathname }) => pathname), "only the served store reaches the tile endpoint").toEqual([
       `${TILE_PATH}/2/1/1`,
       `${TILE_PATH}/9/1/1`,
     ]);
-    expect(tiles.map(({ key }) => key)).toEqual([ZARR_CREDENTIALS.valid, ZARR_CREDENTIALS.expired, ZARR_CREDENTIALS.valid]);
+    expect(tiles.map(({ key }) => key)).toEqual([ZARR_CREDENTIALS.valid, ZARR_CREDENTIALS.valid]);
+    const expiredCalls = routes.calls.filter(({ key }) => key === ZARR_CREDENTIALS.expired);
+    expect(expiredCalls.map(({ pathname }) => pathname), "the expired key stops at the registration list").toEqual([
+      "/api/v1/admin/zarr-stores",
+    ]);
     expect(routes.calls.every(({ method }) => method === "GET")).toBe(true);
     expect(consoleErrors(harness.consoleMessages).filter((text) => !/responded with a status of 40[13]/.test(text))).toEqual([]);
     expect(harness.pageErrors).toEqual([]);

@@ -9,13 +9,17 @@ export const ZARR_CREDENTIALS = Object.freeze({ valid: "fixture-zarr-key-5c1d", 
 
 export const ZARR_LAYER_ID = 7;
 
-/** Registration ids: one tileable store, three the server contract cannot tile, and another tenant's store. */
+/**
+ * Registration ids: the tileable store the layer serves, three the server contract cannot tile, another
+ * tenant's store, and a second tileable store on the same layer that the server does not serve.
+ */
 export const ZARR_REGISTRATIONS = Object.freeze({
   ready: 41,
   blosc: 42,
   bigEndian: 43,
   sharded: 44,
   otherTenant: 45,
+  shadowed: 46,
 });
 
 export const ZARR_TILE = Object.freeze({
