@@ -24,7 +24,9 @@ The main SDK tarball ships compiled runtime modules and declarations, the two
 browser bundles, licenses, package metadata, the raster registry, supported-surface
 metadata, public contract schemas, and migration compatibility guidance. Migration
 implementation ships in `@honua/honua-migrate`; the legacy SDK subpath and command
-forward to that package. Sample catalogs and consumer evidence
+forward to that package. The web components ship only in `@honua/app-platform`
+(`@honua/app-platform/web-components`); no `@honua/sdk-js` entry point reaches
+them, so the runtime tarball leaves `dist/src/web-components` out. Sample catalogs and consumer evidence
 stay in the repository and independently published [sample bundles](./sample-bundles.md).
 Gallery consumers resolve their handoff projections from commit-pinned source
 URLs; sample archives carry their own content hashes and publication attestations.
