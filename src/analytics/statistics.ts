@@ -28,7 +28,7 @@ import type {
   WidgetTimeSeriesInterval,
   WidgetTimeSeriesIntervalUnit,
 } from "../contract/widget-source.js";
-import { selectLinkedViewQueryProjection } from "../exploration/selectors.js";
+import { selectLinkedViewQueryProjection, subscribeExplorationSelector } from "../exploration/selectors.js";
 import type { ExplorationSlice, ExplorationState, ExplorationViewController } from "../exploration/types.js";
 import { analyticsClauseIds } from "./linked-state.js";
 import { HonuaAnalyticsError } from "./types.js";
@@ -245,7 +245,6 @@ class StatisticWatch implements AnalyticsStatisticWatch {
   #snapshot: AnalyticsStatisticSnapshot = { status: "loading" };
   #sequence: number;
   #inFlight: AbortController | undefined;
-  #lastProjectionKey: string | undefined;
 
   public constructor(widgets: WidgetSource, statistic: AnalyticsStatistic, options: WatchAnalyticsStatisticOptions) {
     const { view, ...statisticOptions } = options;
@@ -255,12 +254,12 @@ class StatisticWatch implements AnalyticsStatisticWatch {
     this.#view = view;
     this.#options = { ...statisticOptions, mode: this.mode };
     this.#sequence = options.sequence ?? 0;
-    this.#unsubscribe = view.subscribe(
+    this.#unsubscribe = subscribeExplorationSelector(
+      view,
       dependentSlices(this.mode),
-      (event) => {
-        if (this.#projectionKey(event.state) !== this.#lastProjectionKey) void this.refresh();
-      },
-      { includeSelf: true },
+      (state) => analyticsStatisticProjection(state, widgets.source.descriptor.id, this.#options),
+      () => void this.refresh(),
+      { includeSelf: true, equals: sameProjection },
     );
     void this.refresh();
   }
@@ -291,7 +290,6 @@ class StatisticWatch implements AnalyticsStatisticWatch {
     const controller = new AbortController();
     this.#inFlight = controller;
     try {
-      this.#lastProjectionKey = this.#projectionKey(this.#view.state);
       this.#publish({ ...withoutError(this.#snapshot), status: "loading" });
       const artifact = await requestAnalyticsStatistic(this.#widgets, this.#statistic, {
         ...this.#options,
@@ -316,10 +314,16 @@ class StatisticWatch implements AnalyticsStatisticWatch {
     this.#listeners.clear();
   }
 
-  /** Like DOM event listeners: a throwing listener is reported and never stops the others or the watch. */
+  /**
+   * Like DOM event listeners: a throwing listener is reported and never stops
+   * the others or the watch. A listener that publishes a newer snapshot (for
+   * example by disposing the watch) ends this delivery, so no listener sees an
+   * older state after a newer one.
+   */
   #publish(next: AnalyticsStatisticSnapshot): void {
     this.#snapshot = next;
     for (const listener of [...this.#listeners]) {
+      if (this.#snapshot !== next) return;
       try {
         listener(next);
       } catch (error) {
@@ -327,10 +331,10 @@ class StatisticWatch implements AnalyticsStatisticWatch {
       }
     }
   }
+}
 
-  #projectionKey(state: ExplorationState): string {
-    return JSON.stringify(analyticsStatisticProjection(state, this.#widgets.source.descriptor.id, this.#options));
-  }
+function sameProjection(a: WidgetSourceProjection, b: WidgetSourceProjection): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function reportListenerError(error: unknown): void {

@@ -199,3 +199,13 @@ it("<honua-indicator>: releases every statistic subscription on disconnect and t
   expect(root(element).querySelector("[part=value]")?.textContent).toBe("4");
   element.remove();
 });
+
+it("<honua-indicator>: ignores an unusable precision on the measure", () => {
+  const element = mount();
+  const artifact = aggregate(12.345);
+  element.statistic = manualWatch({
+    status: "ready",
+    artifact: { ...artifact, measure: { ...artifact.measure, precision: -1 } } as AnalyticsArtifact,
+  });
+  expect(root(element).querySelector("[part=value]")?.textContent).toBe("12.35");
+});

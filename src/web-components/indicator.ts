@@ -201,9 +201,20 @@ export class HonuaIndicatorElement extends HTMLElementBase {
 
   #format(value: number, precision: number | undefined): string {
     return localeNumberFormat(this.getAttribute("locale"), {
-      maximumFractionDigits: precision ?? (Number.isInteger(value) ? 0 : 2),
+      maximumFractionDigits: fractionDigits(value, precision),
     }).format(value);
   }
+}
+
+const MAX_FRACTION_DIGITS = 20;
+const DEFAULT_FRACTION_DIGITS = 2;
+
+/** The artifact's precision when it is a usable digit count, else 0 for integers and 2 otherwise. */
+function fractionDigits(value: number, precision: number | undefined): number {
+  if (precision !== undefined && Number.isInteger(precision) && precision >= 0 && precision <= MAX_FRACTION_DIGITS) {
+    return precision;
+  }
+  return Number.isInteger(value) ? 0 : DEFAULT_FRACTION_DIGITS;
 }
 
 function measureLabel(artifact: HonuaIndicatorArtifact | undefined): string | undefined {

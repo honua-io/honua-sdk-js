@@ -297,3 +297,16 @@ it("watchAnalyticsStatistic: aborts the in-flight request and stops listening on
   await watch.refresh();
   expect(queries).toHaveLength(1);
 });
+
+it("watchAnalyticsStatistic: never delivers ready after a listener disposed the watch", async () => {
+  const { watch, queries } = await setup("whole-layer");
+  const seen: string[] = [];
+  watch.subscribe((snapshot) => {
+    if (snapshot.status === "ready") watch.dispose();
+  });
+  watch.subscribe((snapshot) => seen.push(snapshot.status));
+  queries[0]?.settle([{ widget_count: 1 }]);
+  await flush();
+  expect(seen.at(-1)).toBe("disposed");
+  expect(seen).not.toContain("ready");
+});
