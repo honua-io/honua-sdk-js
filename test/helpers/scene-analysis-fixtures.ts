@@ -17,7 +17,10 @@ export const CESIUM_STUB = {
   },
 };
 
+type SceneGlobe = NonNullable<SceneMeasurementViewer["scene"]["globe"]>;
+
 export type FakeSceneViewer = SceneMeasurementViewer & {
+  readonly scene: SceneMeasurementViewer["scene"] & { readonly globe: SceneGlobe };
   readonly drawn: Set<unknown>;
   /** The ground the centre of the view shows, or `undefined` for sky. */
   ground: SceneAnalysisPosition | undefined;

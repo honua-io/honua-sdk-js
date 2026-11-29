@@ -156,3 +156,37 @@ it("sceneBookmarkId: slugs a label and keeps ids unique", () => {
   expect(sceneBookmarkId("ʻĀina Haina", new Set())).toBe("ʻāina-haina");
   expect(sceneBookmarkId("—", new Set())).toBe("view");
 });
+
+it("<honua-scene-bookmarks>: refuses duplicate ids and times a scene clock cannot take, leaving the list as it was", () => {
+  const element = mount(harbourStore());
+  element.saveView("Harbour");
+  const before = element.bookmarks;
+  const view = { label: "Ridge", camera: RIDGE_VIEW };
+  expect(() =>
+    element.importBookmarks(
+      JSON.stringify([
+        { id: "ridge", ...view },
+        { id: "ridge", ...view },
+      ]),
+    ),
+  ).toThrow(/appears more than once/);
+  expect(() => {
+    element.bookmarks = [...before, { ...before[0]!, label: "Copy" }];
+  }).toThrow(RangeError);
+  const badTime = { id: "ridge", ...view, time: { currentTime: "dusk" } };
+  expect(() => element.importBookmarks(JSON.stringify([badTime]))).toThrow(/ISO 8601/);
+  const backwards = {
+    id: "ridge",
+    ...view,
+    time: { startTime: "2026-06-22T00:00:00Z", endTime: "2026-06-21T00:00:00Z" },
+  };
+  expect(() => element.importBookmarks(JSON.stringify([backwards]))).toThrow(/before time.endTime/);
+  expect(element.bookmarks).toBe(before);
+});
+
+it("<honua-scene-bookmarks>: renders each view's summary through the replaceable message", () => {
+  const element = mount(harbourStore());
+  element.messages = { summary: (bookmark) => `Ansicht ${bookmark.label} in ${bookmark.camera.height} m Höhe` };
+  element.saveView("Hafen");
+  expect(shadowPart(element, "list").textContent).toContain("Ansicht Hafen in 1200 m Höhe");
+});

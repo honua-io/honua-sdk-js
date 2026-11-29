@@ -7159,7 +7159,7 @@
           "evidence": [
             "test/web-components-scene-measurement-element.test.ts"
           ],
-          "note": "A labelled section, labelled inputs and select, the points as a labelled ordered list, the result in a role=status aria-live=polite region with its CRS and datum line, and refusals in a role=alert region."
+          "note": "A labelled section, labelled inputs and select, the points as a labelled ordered list, the result with its CRS, datum and missing-height note in one atomic role=status aria-live=polite region, and refusals in a role=alert region."
         },
         {
           "gate": "focus-restoration",
@@ -7168,7 +7168,7 @@
           "evidence": [
             "test/web-components-scene-measurement-element.test.ts"
           ],
-          "note": "Results are written into the rendered controls in place; after a point is added the form resets and focus returns to the longitude field."
+          "note": "Results are written into the rendered controls in place; after a point is added the form resets and focus returns to the longitude field, and when remove-last or clear disables the focused button focus moves to the longitude field."
         },
         {
           "gate": "reduced-motion",
@@ -7194,7 +7194,7 @@
           "evidence": [
             "test/web-components-scene-measurement-element.test.ts"
           ],
-          "note": "Label, field labels, actions, the needs-points, result, provenance, missing-height, invalid-point, no-viewer and no-ground text resolve through HonuaSceneMeasurementMessages, and coordinates format with the locale attribute; German rendering is asserted."
+          "note": "Label, field labels, actions, point entries, the needs-points, result, area-problem, provenance, missing-height, invalid-point, invalid-height, no-viewer, ground-loading and no-ground text resolve through HonuaSceneMeasurementMessages, and coordinates format with the locale attribute; German rendering is asserted."
         },
         {
           "gate": "pseudo-locale",
@@ -7251,7 +7251,7 @@
           "evidence": [
             "test/web-components-scene-measurement-element.test.ts"
           ],
-          "note": "Clearing, replacing the viewer and disconnecting each remove every entity the panel drew; a drawing still in flight when superseded is removed on arrival."
+          "note": "Clearing, replacing the viewer and disconnecting each remove every entity the panel drew; a drawing still waiting for Cesium when superseded never adds an entity, and a render refused part way removes what it added."
         },
         {
           "gate": "duplicate-listener",
@@ -7368,7 +7368,7 @@
           "evidence": [
             "test/web-components-scene-bookmarks-element.test.ts"
           ],
-          "note": "Label, name field, save, go-to, remove, empty, saved, restored, removed, imported and refusal text resolve through HonuaSceneBookmarksMessages, and the pose summary formats with the locale attribute; German rendering is asserted."
+          "note": "Label, name field, save, go-to, remove, empty, saved, restored, removed, imported, refusal and per-view summary text resolve through HonuaSceneBookmarksMessages, and the default pose summary formats with the locale attribute; German rendering is asserted."
         },
         {
           "gate": "pseudo-locale",

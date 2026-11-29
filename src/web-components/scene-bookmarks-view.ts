@@ -17,6 +17,8 @@ export interface HonuaSceneBookmarksMessages {
   readonly applied?: (label: string) => string;
   readonly removed?: (label: string) => string;
   readonly imported?: (count: number) => string;
+  /** The line under each saved view describing its camera, frame and time. */
+  readonly summary?: (bookmark: SceneBookmark) => string;
   readonly noCamera?: string;
   readonly noStore?: string;
   readonly needsName?: string;
@@ -113,7 +115,7 @@ export function updateSceneBookmarksList(
     ...bookmarks.map((bookmark) => {
       const item = document.createElement("li");
       const summary = document.createElement("span");
-      summary.textContent = sceneBookmarkSummary(bookmark, view.locale);
+      summary.textContent = view.messages.summary?.(bookmark) ?? sceneBookmarkSummary(bookmark, view.locale);
       const buttons = document.createElement("div");
       buttons.className = "actions";
       buttons.append(

@@ -249,6 +249,7 @@ export { HonuaSceneMeasurementElement, pickSceneViewCentre } from "./scene-measu
 export type {
   HonuaSceneMeasurementChangeDetail,
   HonuaSceneMeasurementMessages,
+  SceneAreaProblem,
   SceneMeasurementMode,
   SceneMeasurementViewer,
 } from "./scene-measurement.js";

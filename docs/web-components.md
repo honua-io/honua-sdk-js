@@ -477,13 +477,18 @@ measure.viewer = viewer; // a Cesium Viewer: the line is drawn into viewer.entit
 measure.addEventListener("honua-scene-measurement-change", (event) => console.log(event.detail.measurement));
 ```
 
-The result is computed in the browser by `measureScenePositions()` (slant
-distance on a sphere, spherical polygon area; against Cesium's WGS84 geometry it
-agrees within 0.1%). Every result states its CRS and vertical datum, and when a
+The result is computed in the browser by `measureScenePositions()`: slant
+distance on a sphere and spherical polygon area. On the 620 m segment of the
+real-Cesium evidence lane it agrees with Cesium's WGS84 chord within 0.1%; being
+spherical, the gap grows with length (about 0.7% for a one-degree north–south
+line at the equator). Every result states its CRS and vertical datum, and when a
 point has no height the result says it is not authoritative instead of quietly
-measuring at 0 m. The view-centre pick refuses while the globe's tiles are still
-loading, because the ground it would return is a coarse approximation. Results
-are announced in a `role=status` line; refusals use `role=alert`.
+measuring at 0 m. An area outline that crosses itself or goes round a pole has
+no single area, so the panel says so instead of reporting a number. The view-centre pick refuses while the globe's tiles are still
+loading, because the ground it would return is a coarse approximation, and is
+unavailable on a viewer without a globe. The result and its CRS, datum and
+missing-height note are announced together in one `role=status` region;
+refusals use `role=alert`.
 `addPosition()`, `addViewCentre()`, `removeLastPosition()`, `clear()` and the
 `positions` property drive it from code; `messages`
 (`HonuaSceneMeasurementMessages`) replaces every visible string. Clearing,

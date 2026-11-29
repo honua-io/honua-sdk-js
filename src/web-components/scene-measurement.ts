@@ -7,6 +7,7 @@
 
 import {
   type CesiumEntityCollectionLike,
+  type SceneAnalysisCesiumModule,
   type SceneAnalysisOverlay,
   type SceneAnalysisPosition,
   type SceneMeasurement,
@@ -14,18 +15,19 @@ import {
   renderMeasurement,
 } from "../scene-workspace/analysis-widgets.js";
 import { HONUA_MEASURE_AREA_UNITS, HONUA_MEASURE_DISTANCE_UNITS } from "./measurement-units.js";
+import { type SceneAreaProblem, sceneAreaProblem } from "./scene-measurement-area.js";
 import {
   type HonuaSceneMeasurementMessages,
   SCENE_MEASUREMENT_MINIMUM_POINTS,
   type SceneMeasurementControls,
   type SceneMeasurementMode,
   renderSceneMeasurementPanel,
-  sceneMeasurementText,
   updateSceneMeasurementPanel,
 } from "./scene-measurement-view.js";
 import type { HonuaMeasureAreaUnit, HonuaMeasureDistanceUnit } from "./types.js";
 
 export type { HonuaSceneMeasurementMessages, SceneMeasurementMode } from "./scene-measurement-view.js";
+export type { SceneAreaProblem } from "./scene-measurement-area.js";
 
 const globalDom = globalThis as typeof globalThis & {
   HTMLElement?: typeof HTMLElement;
@@ -46,7 +48,8 @@ export interface SceneMeasurementViewer {
   readonly camera: { getPickRay(windowPosition: { readonly x: number; readonly y: number }): unknown };
   readonly scene: {
     readonly canvas: { readonly clientWidth: number; readonly clientHeight: number };
-    readonly globe: {
+    /** Absent in a viewer created without a globe; the view-centre pick is then unavailable. */
+    readonly globe?: {
       /** `false` while terrain tiles are still loading, when the picked ground is a coarse approximation. */
       readonly tilesLoaded?: boolean;
       pick(ray: unknown, scene: unknown): unknown;
@@ -62,8 +65,10 @@ export interface SceneMeasurementViewer {
 export interface HonuaSceneMeasurementChangeDetail {
   readonly mode: SceneMeasurementMode;
   readonly positions: readonly SceneAnalysisPosition[];
-  /** Present once the mode has enough points. */
+  /** Present once the mode has enough points and, for an area, a ring with a single area. */
   readonly measurement?: SceneMeasurement;
+  /** Why an area ring has no reportable area. */
+  readonly areaProblem?: SceneAreaProblem;
   /** The announced result text. */
   readonly text: string;
   /** Why the viewer rejected the drawing; the measurement is still reported. */
@@ -73,6 +78,7 @@ export interface HonuaSceneMeasurementChangeDetail {
 /** Ground position under the centre of the view, or `undefined` when the centre shows sky or no loaded ground. */
 export function pickSceneViewCentre(viewer: SceneMeasurementViewer): SceneAnalysisPosition | undefined {
   const { canvas, globe } = viewer.scene;
+  if (!globe) return undefined;
   const ray = viewer.camera.getPickRay({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
   const hit = ray === undefined ? undefined : globe.pick(ray, viewer.scene);
   const cartographic = hit === undefined ? undefined : globe.ellipsoid.cartesianToCartographic(hit);
@@ -118,7 +124,7 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
 
   public set viewer(viewer: SceneMeasurementViewer | undefined) {
     if (viewer === this.#viewer) return;
-    this.#clearOverlay();
+    this.#cancelDrawing();
     this.#viewer = viewer;
     this.#measure();
   }
@@ -151,11 +157,17 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
     this.#measure();
   }
 
-  /** The current measurement, once the mode has enough points. */
+  /** The current measurement, once the mode has enough points and an area ring has a single area. */
   public get measurement(): SceneMeasurement | undefined {
-    return this.#positions.length >= SCENE_MEASUREMENT_MINIMUM_POINTS[this.mode]
-      ? measureScenePositions(this.#positions, this.mode)
-      : undefined;
+    const { mode } = this;
+    if (this.#positions.length < SCENE_MEASUREMENT_MINIMUM_POINTS[mode] || this.areaProblem) return undefined;
+    return measureScenePositions(this.#positions, mode);
+  }
+
+  /** Why the area ring has no single area (it crosses itself or goes round a pole), in area mode. */
+  public get areaProblem(): SceneAreaProblem | undefined {
+    const enough = this.#positions.length >= SCENE_MEASUREMENT_MINIMUM_POINTS.area;
+    return this.mode === "area" && enough ? sceneAreaProblem(this.#positions) : undefined;
   }
 
   public addPosition(position: SceneAnalysisPosition): void {
@@ -166,7 +178,7 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
   public addViewCentre(): SceneAnalysisPosition | undefined {
     const viewer = this.#viewer;
     if (!viewer) return this.#alert(this.#messages.noViewer ?? "Attach a scene viewer first.");
-    if (viewer.scene.globe.tilesLoaded === false) {
+    if (viewer.scene.globe?.tilesLoaded === false) {
       return this.#alert(this.#messages.groundLoading ?? "The ground is still loading; try again once it has drawn.");
     }
     const position = pickSceneViewCentre(viewer);
@@ -189,7 +201,7 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
   }
 
   public disconnectedCallback(): void {
-    this.#clearOverlay();
+    this.#cancelDrawing();
     this.#controls = undefined;
   }
 
@@ -221,6 +233,11 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
 
   #addTypedPoint(controls: SceneMeasurementControls): void {
     const height = controls.height.value.trim();
+    if (controls.height.validity.badInput) {
+      this.#alert(this.#messages.invalidHeight ?? "Enter the height as a number of metres, or leave it empty.");
+      controls.height.focus();
+      return;
+    }
     const position = {
       longitude: controls.longitude.valueAsNumber,
       latitude: controls.latitude.valueAsNumber,
@@ -246,45 +263,56 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
       mode: this.mode,
       positions: this.#positions,
       measurement: this.measurement,
+      areaProblem: this.areaProblem,
       unit: oneOf<HonuaMeasureDistanceUnit>(this.getAttribute("unit"), HONUA_MEASURE_DISTANCE_UNITS, "auto"),
       areaUnit: oneOf<HonuaMeasureAreaUnit>(this.getAttribute("area-unit"), HONUA_MEASURE_AREA_UNITS, "auto"),
-      canPickViewCentre: this.#viewer !== undefined,
+      canPickViewCentre: this.#viewer?.scene.globe !== undefined,
       locale: this.getAttribute("locale"),
     };
     this.#controls.error.textContent = "";
-    updateSceneMeasurementPanel(this.#controls, reading, this.#messages);
+    const text = updateSceneMeasurementPanel(this.#controls, reading, this.#messages);
+    this.#keepFocusOnAControl(this.#controls);
     const detail = {
       mode: reading.mode,
       positions: reading.positions,
-      text: sceneMeasurementText(reading, this.#messages),
+      text,
       ...(reading.measurement ? { measurement: reading.measurement } : {}),
+      ...(reading.areaProblem ? { areaProblem: reading.areaProblem } : {}),
     };
     void this.#draw(detail);
   }
 
-  /** Replace the drawn overlay, then report; a later change supersedes a drawing still in flight. */
+  /** A button disabled while focused (remove-last or clear on the last point) hands focus to the first field. */
+  #keepFocusOnAControl(controls: SceneMeasurementControls): void {
+    const focused = this.shadowRoot?.activeElement as HTMLButtonElement | null | undefined;
+    if (focused?.disabled === true) controls.longitude.focus();
+  }
+
+  /**
+   * Replace the drawn overlay, then report. Cesium loads first; a change, viewer swap or disconnect
+   * while it loads supersedes the drawing, which then never touches the viewer.
+   */
   async #draw(detail: HonuaSceneMeasurementChangeDetail): Promise<void> {
-    const drawing = ++this.#drawing;
-    this.#clearOverlay();
+    this.#cancelDrawing();
+    const drawing = this.#drawing;
     const viewer = this.#viewer;
     if (!viewer || !detail.measurement) {
       this.#dispatch(detail);
       return;
     }
     try {
-      const overlay = await renderMeasurement(viewer.entities, detail.measurement);
-      if (drawing !== this.#drawing || viewer !== this.#viewer || !this.isConnected) {
-        overlay.remove();
-        return;
-      }
-      this.#overlay = overlay;
+      const cesium = (await import("cesium")) as unknown as SceneAnalysisCesiumModule;
+      if (drawing !== this.#drawing) return;
+      this.#overlay = await renderMeasurement(viewer.entities, detail.measurement, cesium);
       this.#dispatch(detail);
     } catch (renderError) {
       if (drawing === this.#drawing) this.#dispatch({ ...detail, renderError });
     }
   }
 
-  #clearOverlay(): void {
+  /** Remove what was drawn and supersede any drawing still waiting for Cesium. */
+  #cancelDrawing(): void {
+    this.#drawing += 1;
     this.#overlay?.remove();
     this.#overlay = undefined;
   }

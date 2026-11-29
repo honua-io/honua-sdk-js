@@ -706,18 +706,27 @@ function flattenHeights(positions: readonly SceneAnalysisPosition[]): number[] {
   return out;
 }
 
-function makeOverlay(
+/**
+ * Add one analysis render's entities as a single overlay. When the collection refuses one part way
+ * through, the entities already added are removed before the failure propagates, so a failed render
+ * leaves nothing behind.
+ */
+function addOverlay(
   kind: SceneAnalysisOverlay["kind"],
   entities: CesiumEntityCollectionLike,
-  added: readonly unknown[],
+  specs: readonly unknown[],
 ): SceneAnalysisOverlay {
-  return {
-    kind,
-    entities: added,
-    remove() {
-      for (const entity of added) entities.remove(entity);
-    },
+  const added: unknown[] = [];
+  const remove = (): void => {
+    for (const entity of added) entities.remove(entity);
   };
+  try {
+    for (const spec of specs) added.push(entities.add(spec));
+  } catch (error) {
+    remove();
+    throw error;
+  }
+  return { kind, entities: added, remove };
 }
 
 /**
@@ -733,29 +742,21 @@ export async function renderLineOfSight(
   cesium?: SceneAnalysisCesiumModule,
 ): Promise<SceneAnalysisOverlay> {
   const mod = cesium ?? (await loadAnalysisCesium());
-  const added: unknown[] = [];
-  const sightline = entities.add({
+  const sightline = {
     name: "line-of-sight",
     polyline: {
       positions: mod.Cartesian3.fromDegreesArrayHeights(flattenHeights([request.observer, request.target])),
       width: 3,
       material: result.visible ? mod.Color.LIME : mod.Color.RED,
     },
-  });
-  added.push(sightline);
-  if (result.obstruction) {
-    const marker = entities.add({
-      name: "line-of-sight-obstruction",
-      position: mod.Cartesian3.fromDegrees(
-        result.obstruction.longitude,
-        result.obstruction.latitude,
-        result.obstruction.height ?? 0,
-      ),
-      point: { pixelSize: 10, color: mod.Color.YELLOW },
-    });
-    added.push(marker);
-  }
-  return makeOverlay("line-of-sight", entities, added);
+  };
+  const { obstruction } = result;
+  const marker = obstruction && {
+    name: "line-of-sight-obstruction",
+    position: mod.Cartesian3.fromDegrees(obstruction.longitude, obstruction.latitude, obstruction.height ?? 0),
+    point: { pixelSize: 10, color: mod.Color.YELLOW },
+  };
+  return addOverlay("line-of-sight", entities, marker ? [sightline, marker] : [sightline]);
 }
 
 /**
@@ -770,20 +771,16 @@ export async function renderViewshed(
   cesium?: SceneAnalysisCesiumModule,
 ): Promise<SceneAnalysisOverlay> {
   const mod = cesium ?? (await loadAnalysisCesium());
-  const added: unknown[] = [];
-  for (const sample of result.samples) {
-    const point = entities.add({
-      name: sample.visible ? "viewshed-visible" : "viewshed-obstructed",
-      position: mod.Cartesian3.fromDegrees(
-        sample.position.longitude,
-        sample.position.latitude,
-        sample.position.height ?? 0,
-      ),
-      point: { pixelSize: 4, color: sample.visible ? mod.Color.LIME : mod.Color.RED },
-    });
-    added.push(point);
-  }
-  return makeOverlay("viewshed", entities, added);
+  const points = result.samples.map((sample) => ({
+    name: sample.visible ? "viewshed-visible" : "viewshed-obstructed",
+    position: mod.Cartesian3.fromDegrees(
+      sample.position.longitude,
+      sample.position.latitude,
+      sample.position.height ?? 0,
+    ),
+    point: { pixelSize: 4, color: sample.visible ? mod.Color.LIME : mod.Color.RED },
+  }));
+  return addOverlay("viewshed", entities, points);
 }
 
 /**
@@ -800,7 +797,7 @@ export async function renderElevationProfilePolyline(
   cesium?: SceneAnalysisCesiumModule,
 ): Promise<SceneAnalysisOverlay> {
   const mod = cesium ?? (await loadAnalysisCesium());
-  const line = entities.add({
+  const line = {
     name: "elevation-profile",
     polyline: {
       positions: mod.Cartesian3.fromDegreesArrayHeights(flattenHeights(polyline)),
@@ -808,8 +805,8 @@ export async function renderElevationProfilePolyline(
       material: mod.Color.fromCssColorString("#1e90ff"),
       clampToGround: true,
     },
-  });
-  return makeOverlay("elevation-profile", entities, [line]);
+  };
+  return addOverlay("elevation-profile", entities, [line]);
 }
 
 /**
@@ -824,11 +821,11 @@ export async function renderMeasurement(
   cesium?: SceneAnalysisCesiumModule,
 ): Promise<SceneAnalysisOverlay> {
   const mod = cesium ?? (await loadAnalysisCesium());
-  const added: unknown[] = [];
+  const specs: unknown[] = [];
   const positions = measurement.positions;
   if (positions.length >= 2) {
     const closed = measurement.mode === "area" ? [...positions, positions[0] as SceneAnalysisPosition] : positions;
-    const line = entities.add({
+    specs.push({
       name: "measurement-line",
       polyline: {
         positions: mod.Cartesian3.fromDegreesArrayHeights(flattenHeights(closed)),
@@ -836,18 +833,16 @@ export async function renderMeasurement(
         material: mod.Color.YELLOW,
       },
     });
-    added.push(line);
   }
   const last = positions[positions.length - 1];
   if (last) {
-    const label = entities.add({
+    specs.push({
       name: "measurement-label",
       position: mod.Cartesian3.fromDegrees(last.longitude, last.latitude, last.height ?? 0),
       label: { text: formatMeasurementLabel(measurement) },
     });
-    added.push(label);
   }
-  return makeOverlay("measurement", entities, added);
+  return addOverlay("measurement", entities, specs);
 }
 
 /**

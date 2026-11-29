@@ -112,7 +112,25 @@ function parseBookmarkTime(raw: unknown): SceneTimelineState | undefined {
     ...(typeof t.progress === "number" && Number.isFinite(t.progress) ? { progress: t.progress } : {}),
     ...(typeof t.speed === "number" && Number.isFinite(t.speed) ? { speed: t.speed } : {}),
   };
+  assertApplicableTime(time);
   return hasTimelineFields(time) ? time : undefined;
+}
+
+/** Refuse instants a scene clock cannot take, so a restored bookmark never reports a time it did not set. */
+function assertApplicableTime(time: SceneTimelineState): void {
+  const instants = { currentTime: time.currentTime, startTime: time.startTime, endTime: time.endTime };
+  for (const [field, value] of Object.entries(instants)) {
+    if (value !== undefined && Number.isNaN(Date.parse(value))) {
+      throw new Error(`Scene bookmark time.${field} must be an ISO 8601 instant.`);
+    }
+  }
+  if (
+    time.startTime !== undefined &&
+    time.endTime !== undefined &&
+    Date.parse(time.startTime) >= Date.parse(time.endTime)
+  ) {
+    throw new Error("Scene bookmark time.startTime must be before time.endTime.");
+  }
 }
 
 function hasTimelineFields(timeline: SceneTimelineState): boolean {

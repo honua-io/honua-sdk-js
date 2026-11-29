@@ -50,6 +50,16 @@ export function sceneBookmarkId(label: string, taken: ReadonlySet<string>): stri
   return id;
 }
 
+/** The bookmarks unchanged, or a refusal naming the first id that appears twice. */
+function uniqueBookmarks(bookmarks: readonly SceneBookmark[]): readonly SceneBookmark[] {
+  const seen = new Set<string>();
+  for (const { id } of bookmarks) {
+    if (seen.has(id)) throw new RangeError(`Scene bookmark id "${id}" appears more than once.`);
+    seen.add(id);
+  }
+  return bookmarks;
+}
+
 export class HonuaSceneBookmarksElement extends HTMLElementBase {
   public static get observedAttributes(): string[] {
     return ["label", "projection", "vertical-datum", "locale"];
@@ -76,9 +86,9 @@ export class HonuaSceneBookmarksElement extends HTMLElementBase {
     return this.#bookmarks;
   }
 
-  /** Replace the list; each entry is validated as a scene bookmark. */
+  /** Replace the list; each entry is validated as a scene bookmark and ids must be unique. */
   public set bookmarks(bookmarks: readonly SceneBookmark[]) {
-    this.#setBookmarks(bookmarks.map((bookmark) => parseSceneBookmark(bookmark)));
+    this.#setBookmarks(uniqueBookmarks(bookmarks.map((bookmark) => parseSceneBookmark(bookmark))));
   }
 
   public get messages(): HonuaSceneBookmarksMessages {
@@ -140,7 +150,7 @@ export class HonuaSceneBookmarksElement extends HTMLElementBase {
   public importBookmarks(json: string): readonly SceneBookmark[] {
     const parsed: unknown = JSON.parse(json);
     if (!Array.isArray(parsed)) throw new TypeError("Scene bookmarks must be a JSON array.");
-    const imported = parsed.map((entry) => parseSceneBookmark(entry));
+    const imported = uniqueBookmarks(parsed.map((entry) => parseSceneBookmark(entry)));
     const replaced = new Set(imported.map((bookmark) => bookmark.id));
     this.#setBookmarks([...this.#bookmarks.filter((saved) => !replaced.has(saved.id)), ...imported]);
     const count = imported.length;

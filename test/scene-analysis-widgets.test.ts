@@ -218,6 +218,22 @@ describe("scene analysis: measurement widget", () => {
     expect(entities.added).toHaveLength(0);
   });
 
+  it("removes what it already drew when the collection refuses part of the render", async () => {
+    const entities = createMockEntities();
+    const add = entities.add.bind(entities);
+    let calls = 0;
+    entities.add = (entity: unknown) => {
+      calls += 1;
+      if (calls === 2) throw new Error("scene destroyed");
+      return add(entity);
+    };
+
+    await expect(renderMeasurement(entities, measureScenePositions([HONOLULU, DIAMOND_HEAD]))).rejects.toThrow(
+      "scene destroyed",
+    );
+    expect(entities.added).toHaveLength(0);
+  });
+
   it("closes the ring for an area measurement render", async () => {
     const entities = createMockEntities();
     const ring: SceneAnalysisPosition[] = [

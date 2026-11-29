@@ -62,8 +62,10 @@ it("<honua-scene-measurement>: measures typed points with the slant distance and
   typePoint(element, PIER);
   const expected = slantDistanceMeters(HARBOUR, PIER);
   expect(element.measurement?.lengthMeters).toBeCloseTo(expected, 6);
-  expect(shadowPart(element, "status").textContent).toBe(`${expected.toFixed(1)} m over 2 points`);
+  expect(shadowPart(element, "result").textContent).toBe(`${expected.toFixed(1)} m over 2 points`);
   expect(shadowPart(element, "status").getAttribute("role")).toBe("status");
+  expect(shadowPart(element, "status").getAttribute("aria-atomic")).toBe("true");
+  expect(shadowPart(element, "status").textContent).toContain("EPSG:4326");
   expect(shadowPart(element, "provenance").textContent).toBe(
     "Measured in the browser on EPSG:4326, heights ellipsoidal-wgs84 (assumed).",
   );
@@ -78,7 +80,7 @@ it("<honua-scene-measurement>: adds a point from the keyboard and returns focus 
   expect(element.positions).toEqual([HARBOUR]);
   expect(element.shadowRoot?.activeElement).toBe(longitude);
   expect(longitude.value).toBe("");
-  expect(shadowPart(element, "status").textContent).toBe("Add at least 2 points to measure.");
+  expect(shadowPart(element, "result").textContent).toBe("Add at least 2 points to measure.");
 });
 
 it("<honua-scene-measurement>: refuses an out-of-range point with an alert and keeps the list", () => {
@@ -101,17 +103,17 @@ it("<honua-scene-measurement>: never presents a measurement with missing heights
   });
   expect(provenance.hasAttribute("data-degraded")).toBe(true);
   expect(provenance.textContent).toMatch(/Not authoritative: 1 of the points have no height/);
-  expect(shadowPart(element, "status").textContent).toBe("−10.0 m over 2 points");
+  expect(shadowPart(element, "result").textContent).toBe("−10.0 m over 2 points");
 });
 
 it("<honua-scene-measurement>: area needs three points and reports the spherical area", () => {
   const element = mount({ mode: "area", "area-unit": "square-meters" });
   element.positions = [HARBOUR, PIER];
-  expect(shadowPart(element, "status").textContent).toBe("Add at least 3 points to measure.");
+  expect(shadowPart(element, "result").textContent).toBe("Add at least 3 points to measure.");
   expect(element.measurement).toBeUndefined();
   element.addPosition(TOWER);
   const area = measureScenePositions([HARBOUR, PIER, TOWER], "area").areaSquareMeters ?? 0;
-  expect(shadowPart(element, "status").textContent).toBe(`${area.toFixed(1)} m² over 3 points`);
+  expect(shadowPart(element, "result").textContent).toBe(`${area.toFixed(1)} m² over 3 points`);
   shadowPart<HTMLSelectElement>(element, "mode").value = "distance";
   shadowPart(element, "mode").dispatchEvent(new Event("change"));
   expect(element.mode).toBe("distance");
@@ -194,7 +196,74 @@ it("<honua-scene-measurement>: renders replaceable text and binds each control o
   expect(shadowPart(element, "add-point").textContent).toBe("Punkt hinzufügen");
   typePoint(element, HARBOUR);
   expect(element.positions).toHaveLength(1);
-  expect(shadowPart(element, "status").textContent).toBe("Mindestens 2 Punkte hinzufügen.");
+  expect(shadowPart(element, "result").textContent).toBe("Mindestens 2 Punkte hinzufügen.");
   shadowPart<HTMLButtonElement>(element, "remove-last").click();
   expect(element.positions).toEqual([]);
+});
+
+it("<honua-scene-measurement>: refuses an area for a ring that crosses itself or goes round a pole", () => {
+  const element = mount({ mode: "area" });
+  const seen = changes(element);
+  element.positions = [
+    { longitude: 0, latitude: 0 },
+    { longitude: 1, latitude: 1 },
+    { longitude: 1, latitude: 0 },
+    { longitude: 0, latitude: 1 },
+  ];
+  expect(element.measurement).toBeUndefined();
+  expect(seen.at(-1)).toMatchObject({ areaProblem: "self-intersecting" });
+  expect(shadowPart(element, "result").textContent).toBe("The outline crosses itself, so it has no single area.");
+  element.positions = [0, 120, -120].map((longitude) => ({ longitude, latitude: 89 }));
+  expect(element.areaProblem).toBe("encloses-pole");
+  expect(shadowPart(element, "result").textContent).toBe(
+    "The outline goes round a pole, so its area cannot be measured here.",
+  );
+  element.mode = "distance";
+  expect(element.measurement?.lengthMeters).toBeGreaterThan(0);
+});
+
+it("<honua-scene-measurement>: a superseded drawing never touches the viewer", async () => {
+  const element = mount();
+  const first = fakeSceneViewer();
+  element.viewer = first;
+  element.positions = [HARBOUR, PIER];
+  const second = fakeSceneViewer();
+  element.viewer = second;
+  element.positions = [HARBOUR, TOWER];
+  element.remove();
+  await settleDrawing();
+  expect(first.entities.add).not.toHaveBeenCalled();
+  expect(second.entities.add).not.toHaveBeenCalled();
+});
+
+it("<honua-scene-measurement>: keeps typed input but no view-centre pick on a viewer without a globe", () => {
+  const element = mount();
+  const { globe: _globe, ...sceneWithoutGlobe } = fakeSceneViewer().scene;
+  element.viewer = { ...fakeSceneViewer(), scene: sceneWithoutGlobe };
+  expect(shadowPart<HTMLButtonElement>(element, "view-centre").disabled).toBe(true);
+  expect(element.addViewCentre()).toBeUndefined();
+  typePoint(element, HARBOUR);
+  expect(element.positions).toEqual([HARBOUR]);
+});
+
+it("<honua-scene-measurement>: refuses a malformed height instead of treating it as missing", () => {
+  const element = mount();
+  const height = shadowPart<HTMLInputElement>(element, "point-height");
+  Object.defineProperty(height, "validity", { value: { badInput: true } });
+  shadowPart<HTMLInputElement>(element, "longitude").value = "-157.858";
+  shadowPart<HTMLInputElement>(element, "latitude").value = "21.307";
+  shadowPart<HTMLFormElement>(element, "point-form").requestSubmit();
+  expect(element.positions).toEqual([]);
+  expect(shadowPart(element, "error").textContent).toBe("Enter the height as a number of metres, or leave it empty.");
+  expect(element.shadowRoot?.activeElement).toBe(height);
+});
+
+it("<honua-scene-measurement>: moves focus to the first field when clearing disables the focused button", () => {
+  const element = mount();
+  element.positions = [HARBOUR];
+  const clear = shadowPart<HTMLButtonElement>(element, "clear");
+  clear.focus();
+  clear.click();
+  expect(clear.disabled).toBe(true);
+  expect(element.shadowRoot?.activeElement).toBe(shadowPart(element, "longitude"));
 });

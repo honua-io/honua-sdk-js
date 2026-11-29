@@ -98,7 +98,7 @@ function readSceneControls() {
   return {
     positions: measurement.positions,
     measurement: measurement.measurement,
-    status: measurement.shadowRoot.querySelector("[part=status]").textContent,
+    status: measurement.shadowRoot.querySelector("[part=result]").textContent,
     provenance: measurement.shadowRoot.querySelector("[part=provenance]").textContent,
     drawnEntities: viewer.entities.values.map((entity) => entity.name),
     keyToResultMs: reported ? reported.at - controls.pressedAt : undefined,

@@ -5,6 +5,7 @@ import type { SceneAnalysisPosition, SceneMeasurement } from "../scene-workspace
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { formatAreaValue, formatDistanceValue } from "./measurement-units.js";
 import { localeNumberFormat } from "./number-format.js";
+import type { SceneAreaProblem } from "./scene-measurement-area.js";
 import type { HonuaMeasureAreaUnit, HonuaMeasureDistanceUnit } from "./types.js";
 
 export type SceneMeasurementMode = SceneMeasurement["mode"];
@@ -25,10 +26,14 @@ export interface HonuaSceneMeasurementMessages {
   readonly clear?: string;
   readonly points?: string;
   readonly needsPoints?: (required: number) => string;
+  readonly areaProblem?: (problem: SceneAreaProblem) => string;
+  /** One entry of the points list. */
+  readonly point?: (position: SceneAnalysisPosition) => string;
   readonly result?: (value: string, pointCount: number) => string;
   readonly provenance?: (crs: string, verticalDatum: string) => string;
   readonly heightsMissing?: (missing: number) => string;
   readonly invalidPoint?: string;
+  readonly invalidHeight?: string;
   readonly noViewer?: string;
   readonly noGround?: string;
   readonly groundLoading?: string;
@@ -44,7 +49,7 @@ export interface SceneMeasurementControls {
   readonly removeLast: HTMLButtonElement;
   readonly clear: HTMLButtonElement;
   readonly points: HTMLOListElement;
-  readonly status: HTMLParagraphElement;
+  readonly result: HTMLParagraphElement;
   readonly provenance: HTMLParagraphElement;
   readonly error: HTMLParagraphElement;
 }
@@ -53,6 +58,7 @@ export interface SceneMeasurementReading {
   readonly mode: SceneMeasurementMode;
   readonly positions: readonly SceneAnalysisPosition[];
   readonly measurement: SceneMeasurement | undefined;
+  readonly areaProblem: SceneAreaProblem | undefined;
   readonly unit: HonuaMeasureDistanceUnit;
   readonly areaUnit: HonuaMeasureAreaUnit;
   readonly canPickViewCentre: boolean;
@@ -111,7 +117,7 @@ export function renderSceneMeasurementPanel(
       `<div class="actions"><button type="button" part="remove-last">${escapeHtml(messages.removeLast ?? "Remove last point")}</button>`,
       `<button type="button" part="clear">${escapeHtml(messages.clear ?? "Clear")}</button></div>`,
       `<ol part="points" aria-label="${escapeHtml(messages.points ?? "Points")}"></ol>`,
-      `<p part="status" role="status" aria-live="polite"></p><p part="provenance"></p>`,
+      `<div part="status" role="status" aria-live="polite" aria-atomic="true"><p part="result"></p><p part="provenance"></p></div>`,
       `<p part="error" role="alert"></p></section>`,
     ].join(""),
   );
@@ -130,18 +136,21 @@ function sceneMeasurementControls(root: ShadowRoot): SceneMeasurementControls {
     removeLast: part("remove-last"),
     clear: part("clear"),
     points: part("points"),
-    status: part("status"),
+    result: part("result"),
     provenance: part("provenance"),
     error: part("error"),
   };
 }
 
-/** Write the current reading into the rendered controls without replacing them, so focus stays put. */
+/**
+ * Write the current reading into the rendered controls without replacing them, so focus stays put.
+ * Returns the announced result text.
+ */
 export function updateSceneMeasurementPanel(
   controls: SceneMeasurementControls,
   reading: SceneMeasurementReading,
   messages: HonuaSceneMeasurementMessages,
-): void {
+): string {
   controls.mode.value = reading.mode;
   controls.viewCentre.disabled = !reading.canPickViewCentre;
   controls.viewCentre.title = reading.canPickViewCentre ? "" : (messages.noViewer ?? "Attach a scene viewer first.");
@@ -151,27 +160,32 @@ export function updateSceneMeasurementPanel(
   controls.points.replaceChildren(
     ...reading.positions.map((position) => {
       const item = controls.points.ownerDocument.createElement("li");
-      item.textContent = positionText(position, number);
+      item.textContent = messages.point?.(position) ?? positionText(position, number);
       return item;
     }),
   );
-  controls.status.textContent = sceneMeasurementText(reading, messages);
+  const text = sceneMeasurementText(reading, messages);
+  controls.result.textContent = text;
   controls.provenance.textContent = provenanceText(reading, messages);
   controls.provenance.toggleAttribute("data-degraded", reading.measurement?.provenance?.degraded === true);
+  return text;
 }
+
+const AREA_PROBLEM_TEXT: Readonly<Record<SceneAreaProblem, string>> = {
+  "self-intersecting": "The outline crosses itself, so it has no single area.",
+  "encloses-pole": "The outline goes round a pole, so its area cannot be measured here.",
+};
 
 function positionText(position: SceneAnalysisPosition, number: Intl.NumberFormat): string {
   const height = position.height === undefined ? "no height" : `${number.format(position.height)} m`;
   return `${number.format(position.latitude)}, ${number.format(position.longitude)}, ${height}`;
 }
 
-/** The headline result, or how many more points the mode needs. */
-export function sceneMeasurementText(
-  reading: SceneMeasurementReading,
-  messages: HonuaSceneMeasurementMessages,
-): string {
+/** The headline result, why an area has none, or how many more points the mode needs. */
+function sceneMeasurementText(reading: SceneMeasurementReading, messages: HonuaSceneMeasurementMessages): string {
   const required = SCENE_MEASUREMENT_MINIMUM_POINTS[reading.mode];
-  const { measurement } = reading;
+  const { measurement, areaProblem } = reading;
+  if (areaProblem) return messages.areaProblem?.(areaProblem) ?? AREA_PROBLEM_TEXT[areaProblem];
   if (!measurement || reading.positions.length < required) {
     return messages.needsPoints?.(required) ?? `Add at least ${required} points to measure.`;
   }
