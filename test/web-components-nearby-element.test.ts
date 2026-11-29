@@ -81,7 +81,9 @@ it("<honua-nearby>: selects a result: emits the event, fills the directions cont
   element.routing = routing(["route"]);
   element.origin = ORIGIN;
   await flush();
-  expect(shadow(element).querySelector("[part=status]")?.textContent).toBe("");
+  expect(shadow(element).querySelector("[part=status]")?.textContent).toBe(
+    "Ranked by straight-line distance; times are travel time.",
+  );
 
   const selections: HonuaNearbySelectDetail[] = [];
   element.addEventListener("honua-nearby-select", (event) => selections.push(event.detail));

@@ -40,8 +40,8 @@ Three rules apply to every adapter:
 | `nominatim` | ✓ | ✓ | — (throws typed error) | | No typeahead endpoint; the OSMF policy forbids autocomplete traffic |
 | `photon` | ✓ | ✓ | ✓ | | Typeahead-first engine |
 | `pelias` | ✓ | ✓ | ✓ (`/v1/autocomplete`) | | Hosted instances usually need an `apiKey` |
-| `osrm` | | | | ✓ | OSRM HTTP API v1, GeoJSON geometry |
-| `valhalla` | | | | ✓ | 1e-6 encoded polylines, decoded for you |
+| `osrm` | | | | ✓ | OSRM HTTP API v1, GeoJSON geometry; `matrix` through `/table` |
+| `valhalla` | | | | ✓ | 1e-6 encoded polylines, decoded for you; `isochrone`, and `matrix` through `/sources_to_targets` |
 
 ## Geocoding
 
@@ -198,10 +198,53 @@ fail explicitly; no empty or approximate reachability result is substituted.
 Unsupported providers throw `HonuaCapabilityNotSupportedError` before fetching.
 Caller cancellation and provider timeouts use the SDK's typed errors.
 
+`requestTravelTimeAreas()` is the same request for callers that want to say so
+in words rather than catch an error: it checks the provider's advertised
+capabilities first and, when travel-time (drive-time) areas are not offered,
+returns `{ status: "unsupported", capability: "isochrone", providerId }` without
+making a request. Supported providers return `{ status: "ready", contours, provenance }`.
+The Honua facade is route-only today, so a drive-time request against it always
+takes the unsupported path.
+
+```ts doc-test=compile
+import { honuaRoutingProvider, requestTravelTimeAreas } from "@honua/sdk-js/routing";
+const provider = honuaRoutingProvider(async () => ({ path: [], totalLengthMeters: 0, totalTimeSeconds: 0 }));
+const outcome = await requestTravelTimeAreas(provider, { origin: { longitude: -156.47, latitude: 20.88 }, minutes: [10] });
+if (outcome.status === "unsupported") console.log(`${outcome.providerId} does not offer travel-time areas.`);
+```
+
 These are configured-provider travel-time estimates, not evacuation guidance.
 The emergency demo remains gated on an approved endpoint and an executed Maui
 scenario; this SDK adapter alone does not establish operational suitability.
 See the [Valhalla isochrone API](https://valhalla.github.io/valhalla/api/isochrone/).
+
+### Closest facilities
+
+`findClosestFacilities(provider, { origin, destinations, rankBy, routeCount, signal })`
+ranks candidate destinations by network travel time (`rankBy: "travel-time"`,
+the default) or network distance (`"travel-distance"`) and returns the full route
+to the top `routeCount` (default 1) reachable destinations. It uses as few
+requests as the provider allows: where the provider advertises `matrix` (OSRM,
+Valhalla) one matrix request ranks every destination and only the top
+destinations are routed; otherwise each destination is routed once and those
+routes rank them. `method` and `requestCount` on the result say which happened.
+Destinations the provider cannot reach have no `cost` and rank last; equal costs
+are ordered by the other measure, then by request order. A failed route reports
+`routeError` on its destination instead of failing the whole ranking.
+
+```ts doc-test=compile
+import { findClosestFacilities, osrmRoutingProvider } from "@honua/sdk-js/routing";
+const provider = osrmRoutingProvider({ baseUrl: "https://osrm.example.org" });
+const { facilities, method, requestCount } = await findClosestFacilities(provider, {
+  origin: { longitude: -157.858, latitude: 21.306 },
+  destinations: [
+    { longitude: -157.84, latitude: 21.31, name: "Station 1" },
+    { longitude: -157.82, latitude: 21.29, name: "Station 2" },
+  ],
+  routeCount: 1,
+});
+console.log(method, requestCount, facilities[0]?.destination.name, facilities[0]?.cost?.durationSeconds);
+```
 
 ### Honua facade + client-compat bridge
 

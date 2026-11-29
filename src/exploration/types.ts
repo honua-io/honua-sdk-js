@@ -81,6 +81,20 @@ export interface ExplorationState {
   readonly aggregation?: AggregationSpec;
   /** Active linked-view preset name. */
   readonly preset: LinkedViewPresetName;
+  /** The stop a guided scene tour is showing, for views that follow or caption it. */
+  readonly tourStop?: ExplorationTourStop;
+}
+
+/** One stop of a guided scene tour, as shared with linked views. */
+export interface ExplorationTourStop {
+  readonly tourId: string;
+  readonly stopId: string;
+  /** Zero-based position of the stop in the tour. */
+  readonly index: number;
+  /** Number of stops in the tour. */
+  readonly count: number;
+  readonly label: string;
+  readonly caption?: string;
 }
 
 /** Initial empty state used when none is provided. */
@@ -112,7 +126,8 @@ export type ExplorationSlice =
   | "visibleFields"
   | "grouping"
   | "aggregation"
-  | "preset";
+  | "preset"
+  | "tourStop";
 
 /** All slice keys, in declaration order. */
 export const SLICES: readonly ExplorationSlice[] = [
@@ -127,6 +142,7 @@ export const SLICES: readonly ExplorationSlice[] = [
   "grouping",
   "aggregation",
   "preset",
+  "tourStop",
 ] as const;
 
 // ── Intents ───────────────────────────────────────────────────
@@ -152,7 +168,8 @@ export type ExplorationIntent =
   | SetGroupingIntent
   | SetAggregationIntent
   | ApplyPresetIntent
-  | SnapshotRestoreIntent;
+  | SnapshotRestoreIntent
+  | SetTourStopIntent;
 
 interface IntentBase {
   readonly viewId?: string;
@@ -220,6 +237,12 @@ export interface SetAggregationIntent extends IntentBase {
 export interface ApplyPresetIntent extends IntentBase {
   readonly kind: "apply-preset";
   readonly preset: LinkedViewPresetName;
+}
+
+/** Publish, or with `undefined` clear, the stop a guided scene tour is showing. */
+export interface SetTourStopIntent extends IntentBase {
+  readonly kind: "set-tour-stop";
+  readonly tourStop: ExplorationTourStop | undefined;
 }
 
 export interface SnapshotRestoreIntent extends IntentBase {

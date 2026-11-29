@@ -37,6 +37,7 @@ interface ExplorationState {
   readonly grouping: ReadonlyArray<string>;
   readonly aggregation?: AggregationSpec;
   readonly preset: LinkedViewPresetName;
+  readonly tourStop?: ExplorationTourStop;
 }
 ```
 
@@ -63,6 +64,7 @@ the linked-view preset table.
 | `set-grouping` | `grouping` | Group-by keys for chart / pivot views. |
 | `set-aggregation` | `aggregation` | Mirror of `Query.aggregation`. |
 | `apply-preset` | `preset` | Switch the linked-view preset. |
+| `set-tour-stop` | `tourStop` | The stop a guided scene tour is showing (`{ tourId, stopId, index, count, label, caption? }`), or `undefined` to clear it; published by the scene flyover player. |
 | `snapshot-restore` | (whatever changed) | Atomically swap state to a prior snapshot. |
 
 ## Linked-view presets

@@ -52,6 +52,7 @@ const HOSTS = {
   "web-components.indicator": "honua-indicator",
   "web-components.nearby": "honua-nearby",
   "web-components.add-data": "honua-add-data",
+  "web-components.sun-study": "honua-sun-study",
 };
 
 function componentIds() {

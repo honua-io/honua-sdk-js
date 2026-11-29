@@ -40,6 +40,37 @@ export async function requestIsochrone(
   return provider.isochrone(request);
 }
 
+/** The provider does not advertise travel-time areas; no request was made. @experimental */
+export interface TravelTimeAreasUnsupported {
+  readonly status: "unsupported";
+  readonly capability: "isochrone";
+  readonly providerId: string;
+}
+
+/** Travel-time areas the provider computed. @experimental */
+export interface TravelTimeAreasReady extends ProviderIsochroneResult {
+  readonly status: "ready";
+}
+
+/** @experimental */
+export type TravelTimeAreasOutcome = TravelTimeAreasReady | TravelTimeAreasUnsupported;
+
+/**
+ * Check what the provider advertises before asking it for travel-time (drive-time) areas, and return a typed
+ * `"unsupported"` outcome instead of throwing when it cannot produce them. Request failures still reject.
+ *
+ * @experimental
+ */
+export async function requestTravelTimeAreas(
+  provider: RoutingProvider,
+  request: IsochroneRequest,
+): Promise<TravelTimeAreasOutcome> {
+  if (!provider.capabilities.includes("isochrone") || !provider.isochrone) {
+    return { status: "unsupported", capability: "isochrone", providerId: provider.id };
+  }
+  return { status: "ready", ...(await provider.isochrone(request)) };
+}
+
 /** @internal */
 export function assertIsochroneRequest(request: IsochroneRequest): void {
   const { longitude, latitude } = request.origin;

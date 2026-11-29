@@ -16,6 +16,7 @@ import type {
   ExplorationIntent,
   ExplorationSlice,
   ExplorationState,
+  ExplorationTourStop,
   FeatureSelectionTarget,
   FilterClause,
 } from "./types.js";
@@ -131,6 +132,14 @@ export function reduce(state: ExplorationState, intent: ExplorationIntent): Redu
     case "apply-preset": {
       if (state.preset === intent.preset) return { state, changedSlices: EMPTY };
       return { state: { ...state, preset: intent.preset }, changedSlices: only("preset") };
+    }
+    case "set-tour-stop": {
+      if (tourStopsEqual(state.tourStop, intent.tourStop)) return { state, changedSlices: EMPTY };
+      const { tourStop: _previous, ...rest } = state;
+      return {
+        state: intent.tourStop ? { ...rest, tourStop: { ...intent.tourStop } } : rest,
+        changedSlices: only("tourStop"),
+      };
     }
     case "snapshot-restore": {
       const next = intent.snapshot.state;
@@ -295,7 +304,21 @@ function diffSlices(prev: ExplorationState, next: ExplorationState): Set<Explora
   if (!sequenceEqual(prev.grouping, next.grouping)) changed.add("grouping");
   if (!aggregationEqual(prev.aggregation, next.aggregation)) changed.add("aggregation");
   if (prev.preset !== next.preset) changed.add("preset");
+  if (!tourStopsEqual(prev.tourStop, next.tourStop)) changed.add("tourStop");
   return changed;
+}
+
+function tourStopsEqual(a: ExplorationTourStop | undefined, b: ExplorationTourStop | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.tourId === b.tourId &&
+    a.stopId === b.stopId &&
+    a.index === b.index &&
+    a.count === b.count &&
+    a.label === b.label &&
+    a.caption === b.caption
+  );
 }
 
 function aggregationEqual(a: AggregationSpec | undefined, b: AggregationSpec | undefined): boolean {

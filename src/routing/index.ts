@@ -62,5 +62,22 @@ export type {
   IsochroneRoutingProvider,
   ProviderIsochroneResult,
   IsochroneContour,
+  TravelTimeAreasOutcome,
+  TravelTimeAreasReady,
+  TravelTimeAreasUnsupported,
 } from "./isochrone.js";
-export { requestIsochrone } from "./isochrone.js";
+export { requestIsochrone, requestTravelTimeAreas } from "./isochrone.js";
+export type {
+  MatrixRoutingProvider,
+  ProviderTravelMatrixResult,
+  TravelCost,
+  TravelMatrixRequest,
+} from "./matrix.js";
+export { supportsTravelMatrix } from "./matrix.js";
+export type {
+  ClosestFacilitiesRequest,
+  ClosestFacilitiesResult,
+  ClosestFacility,
+  ClosestFacilityRanking,
+} from "./closest-facilities.js";
+export { findClosestFacilities } from "./closest-facilities.js";

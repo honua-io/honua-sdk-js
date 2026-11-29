@@ -13,15 +13,16 @@
 import type { CapabilityPolicy } from "../../contract/types.js";
 import { HonuaHttpError } from "../../core/errors.js";
 import { type ProviderTransportOptions, providerGetJson, trimProviderBaseUrl } from "../../geocoding/provider-http.js";
+import type { MatrixRoutingProvider } from "../matrix.js";
 import {
   type ProviderRouteResult,
   type RouteWaypoint,
   type RoutingCapability,
   type RoutingProvenance,
-  type RoutingProvider,
   assertRouteWaypoints,
   assertRoutingCapability,
 } from "../provider.js";
+import { osrmTravelMatrix } from "./osrm-matrix.js";
 
 /** Options for {@link osrmRoutingProvider}. @experimental */
 export interface OsrmProviderOptions extends ProviderTransportOptions {
@@ -53,14 +54,14 @@ interface OsrmRouteResponse {
 
 const OSRM_ATTRIBUTION = "Route data © OpenStreetMap contributors, ODbL 1.0";
 const OSRM_USAGE_POLICY_URL = "https://routing.openstreetmap.de/about.html";
-const OSRM_CAPABILITIES: ReadonlyArray<RoutingCapability> = ["route"];
+const OSRM_CAPABILITIES: ReadonlyArray<RoutingCapability> = ["route", "matrix"];
 
 /**
  * Create a {@link RoutingProvider} backed by an OSRM instance.
  *
  * @experimental
  */
-export function osrmRoutingProvider(options: OsrmProviderOptions): RoutingProvider {
+export function osrmRoutingProvider(options: OsrmProviderOptions): MatrixRoutingProvider {
   const baseUrl = trimProviderBaseUrl(options.baseUrl);
   const profile = options.profile ?? "driving";
   const policy = options.capabilityPolicy ?? "strict";
@@ -75,6 +76,8 @@ export function osrmRoutingProvider(options: OsrmProviderOptions): RoutingProvid
     capabilities: OSRM_CAPABILITIES,
     attribution: provenance.attribution,
     usagePolicyUrl: provenance.usagePolicyUrl,
+
+    matrix: (request) => osrmTravelMatrix({ baseUrl, profile, provenance, transport: options }, request),
 
     async route(waypoints: ReadonlyArray<RouteWaypoint>): Promise<ProviderRouteResult> {
       assertRoutingCapability({ id: "osrm", capabilities: OSRM_CAPABILITIES }, "route", policy);
