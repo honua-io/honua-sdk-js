@@ -12,7 +12,7 @@
 import { HonuaCommandError } from "../control-plane/index.js";
 import { ArgError, getBoolean, getString, parseArgs } from "./args.js";
 import type { FlagSpec, ParsedArgs } from "./args.js";
-import type { CommandContext, CommandHandler } from "./command.js";
+import { type CommandContext, CommandExitError, type CommandHandler } from "./command.js";
 import { adminCommand } from "./commands/admin.js";
 import { layersCommand, servicesCommand } from "./commands/catalog.js";
 import { connectionCommand, importCommand } from "./commands/control-plane.js";
@@ -20,6 +20,7 @@ import { doctorCommand } from "./commands/doctor.js";
 import { explainCommand } from "./commands/explain.js";
 import { exportCommand } from "./commands/export.js";
 import { geocodeCommand } from "./commands/geocode.js";
+import { NATIVE_GP_VERBS, gpProcessCommand } from "./commands/gp-processes.js";
 import { gpCommand } from "./commands/gp.js";
 import { loginCommand, logoutCommand, whoamiCommand } from "./commands/login.js";
 import { mapCommand, tilesCommand } from "./commands/map.js";
@@ -97,6 +98,9 @@ const GLOBAL_FLAGS: FlagSpec[] = [
   { name: "catalog-receipt" },
   { name: "service-id" },
   { name: "layer-id" },
+  { name: "inputs" },
+  { name: "input", multiple: true },
+  { name: "mode" },
   { name: "style-evidence" },
   { name: "style-png" },
   { name: "package" },
@@ -146,6 +150,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   layers: layersCommand,
   query: queryCommand,
   scene: sceneCommand,
+  gp: gpProcessCommand,
   explain: explainCommand,
   export: exportCommand,
   stac: stacCommand,
@@ -171,6 +176,13 @@ CATALOG
 LOCAL GP DEVELOPMENT
   honua gp <command> [options]                Delegate to the installed honua-gp-devkit
       No server URL required. Install the devkit separately or set HONUA_GP_CLI.
+
+SERVER GEOPROCESSING (OGC API - Processes)
+  honua gp execute <processId> [--inputs <json|@file>] [--input <name>=<value> ...]
+      [--mode async|sync] [--wait] [--timeout-ms <ms>] [--json]
+  honua gp job status|results|cancel <jobId> [--timeout-ms <ms>] [--yes] [--json]
+      Inputs are checked against the process description before submission. Exit codes:
+      0 success or accepted, 1 failed or dismissed, 2 usage, 124 deadline, 130 interrupted.
 
 DATA
   honua query <service>/<layer> [options]     Query features (the workhorse verb)
@@ -309,7 +321,7 @@ export async function run(argv: ReadonlyArray<string>, ctxOverride: Partial<Comm
 
   // The engine owns its arguments, including repeated parameters and --help.
   // Do not parse these as server flags or fall back to a remote submission.
-  if (command === "gp") {
+  if (command === "gp" && !NATIVE_GP_VERBS.has(argv[1] ?? "")) {
     return gpCommand(argv.slice(1));
   }
 
@@ -366,6 +378,7 @@ export async function run(argv: ReadonlyArray<string>, ctxOverride: Partial<Comm
     } else {
       printLine(`error: ${message}`, process.stderr);
     }
+    if (err instanceof CommandExitError) return err.exitCode;
     if (err instanceof ArgError) return 2;
     if (err instanceof HonuaCommandError && (err.kind === "validation" || err.kind === "authorization")) return 2;
     return 1;
