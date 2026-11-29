@@ -26,8 +26,8 @@ experimental entrypoint also passes the runtime and type import smoke from the
 packed tarball (`npm run verify:packed-sdk`), so that check is not repeated per
 row. A ceiling is a per-entrypoint row in [`bundle-budgets.json`](../../bundle-budgets.json).
 
-No row proposes **Remove**. Every experimental entrypoint has a first-party
-consumer, a guide page or both, so none is dead surface. The removal work that
+No row proposes **Remove**. Every experimental entrypoint has tests and either
+a first-party consumer or a documentation entry, so none is dead surface. The removal work that
 does exist is symbol-level and is listed in
 [Deprecated symbols](#deprecated-symbols).
 
