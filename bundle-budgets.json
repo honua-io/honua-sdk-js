@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "/analytics min and gzip were reset for #2816: statistics batches request several figures together and a batch watch debounces in-view changes and drops superseded answers. report:bundle-sizes measures 53466 minified and 16701 gzip bytes, 1275 and 829 over the prior ceilings; only these metrics change, to 58813 and 18372, ceil(actual * 1.1).",
   "/controls and /web-components min were reset for #2803, #2804 and #2805: honua-indicator, honua-nearby and honua-add-data join the web-components kit, which /controls folds in through the registry's dynamic import. On top of the merged filter builder and catalog picker work, report:bundle-sizes measures /controls at 1321942 and /web-components at 1432766 minified bytes, 16306 and 3888 over the prior ceilings; these change to 1454137 and 1576043, ceil(actual * 1.1). After the time slider, locate and swipe work also merged, /controls measures 359451 gzip bytes, 6671 over its prior gzip ceiling, which becomes 395397; /web-components gzip stays inside its ceiling.",
   "/analytics min and gzip were reset for #2803: dashboard statistics add whole-layer and in-view statistic requests and a watch that recalculates on shared-state changes. report:bundle-sizes measures 47446 minified and 14429 gzip bytes, 901 and 218 over the prior ceilings; only these metrics change, to 52191 and 15872, ceil(actual * 1.1).",
   "/map min and gzip were reset for #2573: MapLibre source mounting now refuses coordinates outside WGS84 longitude/latitude with the remedy instead of drawing nothing. CI at f83d2b80 measures 203170 minified and 57814 gzip bytes, 170 and 314 over the prior ceilings. Only these two metrics change to ceil(actual * 1.1): 223487 and 63596. Every other entrypoint ceiling is unchanged.",
@@ -255,8 +256,8 @@
    "gzip": 18572
   },
   "/analytics": {
-   "min": 52191,
-   "gzip": 15872
+   "min": 58813,
+   "gzip": 18372
   },
   "/analytics/uplot": {
    "min": 16418,
