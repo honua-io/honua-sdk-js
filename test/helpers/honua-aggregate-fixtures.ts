@@ -52,6 +52,22 @@ export const RECORDED_FIGURES: Readonly<Record<string, unknown>> = {
   },
 };
 
+/** The seed layer's features, for figures that read `/items` instead of the aggregate route. */
+const SEED_ITEMS = {
+  type: "FeatureCollection",
+  numberMatched: 5,
+  features: [1, 2, 3, 4, 5].map((objectid) => ({
+    type: "Feature",
+    id: objectid,
+    properties: { objectid, category: objectid % 2 === 1 ? "test" : "sample" },
+    geometry: null,
+  })),
+};
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+}
+
 interface WireFigure {
   readonly kind: string;
   readonly field?: string;
@@ -74,12 +90,13 @@ export function aggregateFixture() {
   const calls: AggregateCall[] = [];
   const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith("/items")) return jsonResponse(SEED_ITEMS);
     const { figures } = JSON.parse(String(init?.body)) as { figures: AggregateCall["figures"] };
     calls.push({ url, figures });
     const answers = Object.fromEntries(
       Object.entries(figures).map(([name, figure]) => [name, RECORDED_FIGURES[recordedKey(figure)]]),
     );
-    return new Response(JSON.stringify({ figures: answers }), { headers: { "Content-Type": "application/json" } });
+    return jsonResponse({ figures: answers });
   });
   const client = new HonuaClient({ baseUrl: "https://gis.example.test", fetchFn });
   const dataset = createDataset({

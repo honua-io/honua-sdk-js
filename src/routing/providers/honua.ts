@@ -19,7 +19,7 @@
  */
 
 import type { CapabilityPolicy } from "../../contract/types.js";
-import { HonuaCapabilityNotSupportedError } from "../../core/errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../../core/errors.js";
 import type { IsochroneRequest } from "../isochrone.js";
 import {
   type ProviderRouteLeg,
@@ -32,6 +32,7 @@ import {
   assertRoutingCapability,
 } from "../provider.js";
 import {
+  type HonuaRoutingDescription,
   type HonuaRoutingServiceOptions,
   type HonuaTravelTimeAreasContext,
   describeHonuaRouting,
@@ -128,12 +129,27 @@ export async function connectHonuaRoutingProvider(
     ...(fetchFn ? { fetchFn } : {}),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
   };
-  const description = await describeHonuaRouting({ ...service, ...(signal ? { signal } : {}) });
+  const description = await describeRoutingOrNone({ ...service, ...(signal ? { signal } : {}) }, solve);
   return createHonuaRoutingProvider({
     ...(solve ? { solve } : {}),
     options: providerOptions,
-    ...(honuaOffersTravelTimeAreas(description) ? { travelTimeAreas: { service, description } } : {}),
+    ...(description && honuaOffersTravelTimeAreas(description) ? { travelTimeAreas: { service, description } } : {}),
   });
+}
+
+const HTTP_NOT_FOUND = 404;
+
+/** A server without the routing description still routes through `solve`; any other failure rejects. */
+async function describeRoutingOrNone(
+  options: HonuaRoutingServiceOptions & { readonly signal?: AbortSignal },
+  solve: CompatRouteSolver | undefined,
+): Promise<HonuaRoutingDescription | undefined> {
+  try {
+    return await describeHonuaRouting(options);
+  } catch (error) {
+    if (solve && error instanceof HonuaHttpError && error.statusCode === HTTP_NOT_FOUND) return undefined;
+    throw error;
+  }
 }
 
 interface HonuaRoutingParts {

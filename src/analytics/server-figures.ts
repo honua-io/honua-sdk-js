@@ -18,6 +18,7 @@ import type {
 import {
   type ResolvedWidgetQuery,
   type WidgetSource,
+  type WidgetSourceOptions,
   type WidgetSourceRequestBase,
   baseResponse,
   formatNumber,
@@ -51,19 +52,26 @@ interface ServerFigures {
   readonly source: Source<never>;
   readonly collection: OgcFeaturesAggregateAdapter;
   readonly limits: ServerFigureLimits;
+  /** The options the widget source was created with: realtime, cache hints, TTL, freshness. */
+  readonly options: WidgetSourceOptions;
 }
 
 /**
  * The widget source with `figures()` added when the manifest lists the aggregate capability and the source is an
  * OGC API Features collection; otherwise the widget source unchanged, so batches keep their per-figure requests.
  */
-export function withServerFigures<T>(widgets: WidgetSource<T>, manifest: StudioCapabilityManifest): WidgetSource<T> {
+export function withServerFigures<T>(
+  widgets: WidgetSource<T>,
+  manifest: StudioCapabilityManifest,
+  widgetSourceOptions: WidgetSourceOptions = {},
+): WidgetSource<T> {
   const collection = widgets.source.protocol("ogc-features-aggregate");
   if (!collection || !hasCapability(manifest, SERVER_FIGURES_CAPABILITY)) return widgets;
   const figures: ServerFigures = {
     source: widgets.source as Source<never>,
     collection,
     limits: serverFigureLimits(manifest),
+    options: widgetSourceOptions,
   };
   return { ...widgets, figures: (request) => requestServerFigures(figures, request) };
 }
@@ -132,24 +140,36 @@ interface BoundedSpec {
   readonly degraded: readonly DegradedReason[];
 }
 
-/** A grouped count or histogram asking for more than the server allows is capped and says so, never failed. */
+/** Limits and bins are whole numbers from 1 up to the server's bound; asking past the bound is capped and says so. */
 function boundedSpec(figure: WidgetFigure, { limits, source }: ServerFigures): BoundedSpec {
-  if (figure.kind === "grouped-count" && figure.limit !== undefined && figure.limit > limits.maxGroups)
-    return capped(
-      { ...figure, limit: limits.maxGroups },
-      source,
-      `${figure.limit} groups asked for; the server lists at most ${limits.maxGroups}.`,
-    );
-  if (figure.kind === "histogram" && figure.bins !== undefined && figure.bins > limits.maxHistogramBins)
-    return capped(
-      { ...figure, bins: limits.maxHistogramBins },
-      source,
-      `${figure.bins} histogram bins asked for; the server computes at most ${limits.maxHistogramBins}.`,
-    );
+  if (figure.kind === "grouped-count" && figure.limit !== undefined)
+    return withinBound({ ...figure, limit: wholeAtLeastOne(figure.limit, limits.maxGroups) }, source, {
+      asked: figure.limit,
+      bound: limits.maxGroups,
+      reason: `${figure.limit} groups asked for; the server lists at most ${limits.maxGroups}.`,
+    });
+  if (figure.kind === "histogram" && figure.bins !== undefined)
+    return withinBound({ ...figure, bins: wholeAtLeastOne(figure.bins, limits.maxHistogramBins) }, source, {
+      asked: figure.bins,
+      bound: limits.maxHistogramBins,
+      reason: `${figure.bins} histogram bins asked for; the server computes at most ${limits.maxHistogramBins}.`,
+    });
   return { spec: figure, degraded: [] };
 }
 
-function capped(spec: OgcAggregateFigureSpec, source: Source<never>, reason: string): BoundedSpec {
+function wholeAtLeastOne(value: number, bound: number): number {
+  return Number.isFinite(value) ? Math.min(bound, Math.max(1, Math.trunc(value))) : 1;
+}
+
+interface BoundCheck {
+  readonly asked: number;
+  readonly bound: number;
+  readonly reason: string;
+}
+
+function withinBound(spec: OgcAggregateFigureSpec, source: Source<never>, check: BoundCheck): BoundedSpec {
+  if (check.asked <= check.bound) return { spec, degraded: [] };
+  const reason = check.reason;
   return {
     spec,
     degraded: [
@@ -204,7 +224,15 @@ function responseBase<K extends "count" | "formula" | "categories" | "histogram"
 ) {
   const keyParts = [...(base.cache?.keyParts ?? []), `figure:${name}`, JSON.stringify(figure)];
   const request = { ...base, cache: { ...base.cache, keyParts } } as WidgetSourceRequestBase<never>;
-  return baseResponse(context.source, kind, "server", request, resolved, {}, boundedSpec(figure, context).degraded);
+  return baseResponse(
+    context.source,
+    kind,
+    "server",
+    request,
+    resolved,
+    context.options,
+    boundedSpec(figure, context).degraded,
+  );
 }
 
 function categoryBuckets(answer: OgcAggregateFigureResult) {

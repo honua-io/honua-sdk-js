@@ -131,13 +131,17 @@ function assertWithinServerBounds(
     throw new RangeError(
       `This server's largest travel-time area is ${largest} ${kind}; ${over} ${kind} was asked for.`,
     );
-  if (request.travelMode === undefined) return undefined;
-  const travelMode = SERVER_TRAVEL_MODES[request.travelMode];
-  if (!bounds.travelModes.includes(travelMode))
-    throw new RangeError(
-      `This server's road network has no ${travelMode} travel mode; it offers ${bounds.travelModes.join(", ") || "none"}.`,
-    );
-  return travelMode;
+  return request.travelMode === undefined ? undefined : serverTravelMode(request.travelMode, bounds.travelModes);
+}
+
+/** The server's name for the mode, matched as the server does (ignoring case); a server listing no modes takes any. */
+function serverTravelMode(mode: IsochroneTravelMode, offered: readonly string[]): string {
+  const wanted = SERVER_TRAVEL_MODES[mode];
+  if (offered.length === 0) return wanted;
+  const match = offered.find((name) => name.toLowerCase() === wanted);
+  if (match === undefined)
+    throw new RangeError(`This server's road network has no ${wanted} travel mode; it offers ${offered.join(", ")}.`);
+  return match;
 }
 
 type AreasResult = Pick<ProviderIsochroneResult, "contours" | "unreachable">;

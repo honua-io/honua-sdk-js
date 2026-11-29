@@ -197,13 +197,8 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 
   #settled(): AnalyticsStatisticsBatchSnapshot {
-    const { status, artifacts, requests, failures } = this.#channel.current;
-    return {
-      status,
-      artifacts,
-      ...(requests === undefined ? {} : { requests }),
-      ...(failures === undefined ? {} : { failures }),
-    };
+    const { artifacts, requests } = this.#channel.current;
+    return { status: this.#channel.current.status, artifacts, ...(requests === undefined ? {} : { requests }) };
   }
 }
 

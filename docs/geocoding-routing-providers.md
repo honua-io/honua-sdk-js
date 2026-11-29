@@ -217,7 +217,9 @@ when the description lists it and reports the areas available to this caller. Re
 are checked against the bounds the description reports (limits per request, largest
 minutes and meters, travel modes) before anything is sent, with a `RangeError` that
 names the bound. SDK travel modes map to the server's names: `auto` to `driving`,
-`pedestrian` to `walking`, `bicycle` to `cycling`. An area the server returns with no
+`pedestrian` to `walking`, `bicycle` to `cycling`, matched against the server's modes
+ignoring case (a server that lists none takes the mode as sent). A server with no routing
+description (404) still gives a route-only provider when `solve` is passed. An area the server returns with no
 geometry (too little of the network is reachable within that limit) is listed in
 `unreachable`, never drawn. Without `solve` the provider offers drive-time areas only;
 `honuaRoutingProvider(solve)` stays route-only.

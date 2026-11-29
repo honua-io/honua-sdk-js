@@ -300,7 +300,8 @@ the clauses its own binding wrote, so a scalar figure that wrote a selection run
 in its own request.
 
 When the server's capability manifest lists `query.aggregate`,
-`withServerFigures(widgets, manifest)` gives an OGC API Features widget source a
+`withServerFigures(widgets, manifest, widgetSourceOptions?)` (pass the options the widget
+source was created with, so realtime, TTL and cache hints carry over) gives an OGC API Features widget source a
 `figures()` method and the batch sends every figure that shares a filter state and
 extent as one request to the collection's aggregate route (distinct values as a
 value-ordered grouped count). Field and expression filters, the time window and the
@@ -311,7 +312,8 @@ and the other figures still return; `watch.figure(id).error` carries it. The ser
 bounds under `limits.analysis` are respected without failing the batch: past
 `maxAggregateFigures` the figures go in further requests (all counted in `requests`),
 and a grouped count or histogram asking for more than `maxAggregateGroups` or
-`maxAggregateHistogramBins` is capped there with a degradation note. A manifest
+`maxAggregateHistogramBins` is capped there with a degradation note. A histogram with only
+one of `min` and `max`, which the route does not take, keeps its own request. A manifest
 without the capability leaves the widget source unchanged.
 
 `watchAnalyticsStatistics()` keeps a batch current. Every component bound to the

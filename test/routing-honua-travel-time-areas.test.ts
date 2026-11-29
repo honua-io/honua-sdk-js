@@ -163,3 +163,34 @@ describe("server refusals are typed outcomes", () => {
     await expect(requestTravelTimeAreas(provider, { origin, minutes: [5] })).rejects.toBeInstanceOf(HonuaHttpError);
   });
 });
+
+describe("travel modes and servers without a routing description", () => {
+  it("matches the server's mode names regardless of case and sends the server's spelling", async () => {
+    const modes = {
+      ...ROUTING_DESCRIPTION,
+      travelTimeAreas: { ...ROUTING_DESCRIPTION.travelTimeAreas, travelModes: ["Walking"] },
+    };
+    const { provider, fetchFn } = await connect({ body: WALKING_MINUTE_AREAS }, { body: modes });
+    await requestTravelTimeAreas(provider, { origin, minutes: [10, 5], travelMode: "pedestrian" });
+    expect(sentBody(fetchFn)).toMatchObject({ travelMode: "Walking" });
+  });
+
+  it("leaves the mode to the server when it lists none", async () => {
+    const none = {
+      ...ROUTING_DESCRIPTION,
+      travelTimeAreas: { ...ROUTING_DESCRIPTION.travelTimeAreas, travelModes: [] },
+    };
+    const { provider, fetchFn } = await connect({ body: DRIVING_METER_AREAS }, { body: none });
+    await requestTravelTimeAreas(provider, { origin, meters: [800], travelMode: "bicycle" });
+    expect(sentBody(fetchFn)).toMatchObject({ travelMode: "cycling" });
+  });
+
+  it("routes through the solver when the server has no routing description, and rejects without one", async () => {
+    const missing = { status: 404, body: { title: "Not Found" } };
+    const { provider } = await connect({ body: {} }, missing);
+    expect(provider.capabilities).toEqual(["route"]);
+    await expect(
+      connectHonuaRoutingProvider({ baseUrl: HONUA_BASE_URL, fetchFn: honuaRoutingFetch({ body: {} }, missing) }),
+    ).rejects.toBeInstanceOf(HonuaHttpError);
+  });
+});

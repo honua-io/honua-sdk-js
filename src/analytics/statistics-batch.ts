@@ -133,7 +133,27 @@ export async function requestAnalyticsStatistics(
 ): Promise<AnalyticsStatisticsBatch> {
   const entries: readonly FigureEntry[] = Object.entries(figures);
   const call: BatchCall = { widgets, options };
-  if (widgets.figures) return requestServerFigureBatch(call, entries);
+  if (!widgets.figures) return combinedBatch(await requestEachFigure(call, entries));
+  const results = await Promise.all([
+    requestServerFigures(
+      call,
+      entries.filter(([, figure]) => serverCanExpress(figure)),
+    ),
+    requestEachFigure(
+      call,
+      entries.filter(([, figure]) => !serverCanExpress(figure)),
+    ),
+  ]);
+  return combinedBatch(results.flat());
+}
+
+/** The aggregate route takes a histogram range as both bounds or neither; a single bound keeps its own request. */
+function serverCanExpress(figure: AnalyticsBatchFigure): boolean {
+  return figure.kind !== "histogram" || (figure.min === undefined) === (figure.max === undefined);
+}
+
+async function requestEachFigure(call: BatchCall, entries: readonly FigureEntry[]): Promise<readonly FigureResult[]> {
+  if (entries.length === 0) return [];
   const scalars = entries.filter(
     (entry): entry is readonly [string, ScalarFigure] => entry[1].kind in AGGREGATION_FUNCTIONS,
   );
@@ -146,7 +166,7 @@ export async function requestAnalyticsStatistics(
     ...groupByRequest(call, grouped).map((group) => requestGrouped(call, group)),
     ...histograms.map((entry) => requestHistogram(call, entry)),
   ]);
-  return combinedBatch(results);
+  return results;
 }
 
 function combinedBatch(results: readonly FigureResult[]): AnalyticsStatisticsBatch {
@@ -308,10 +328,10 @@ async function requestHistogram(
 }
 
 /** One figure request per distinct projection; the widget source splits it further only past the server's limit. */
-async function requestServerFigureBatch(
+async function requestServerFigures(
   call: BatchCall,
   entries: readonly FigureEntry[],
-): Promise<AnalyticsStatisticsBatch> {
+): Promise<readonly FigureResult[]> {
   const figures = call.widgets.figures as NonNullable<WidgetSource["figures"]>;
   const results = await Promise.all(
     byProjection(call, entries).map(async ({ projection, entries: group }) => {
@@ -322,7 +342,7 @@ async function requestServerFigureBatch(
       return figureResults(call, group, response);
     }),
   );
-  return combinedBatch(results);
+  return results;
 }
 
 /** A distinct list is a grouped count in value order, so it keeps the counts the per-field request returns. */

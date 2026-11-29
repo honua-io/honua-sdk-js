@@ -194,3 +194,29 @@ describe("a server without query.aggregate", () => {
     expect(withServerFigures(fixture.widgets, manifestWithoutAggregate())).toBe(fixture.widgets);
   });
 });
+
+describe("figures the aggregate route cannot take as given", () => {
+  it("keeps a one-sided histogram on its own request and normalizes zero bins and limits", async () => {
+    const { batch, calls } = await batchOver({
+      total: { kind: "count" },
+      fromOne: { kind: "histogram", field: "objectid", bins: 2, min: 1 },
+      noBins: { kind: "histogram", field: "objectid", bins: 0 },
+      noGroups: { kind: "grouped-count", field: "category", limit: 0 },
+    });
+    expect(Object.values(calls[0]?.figures ?? {})).toEqual([
+      { kind: "count" },
+      { kind: "histogram", field: "objectid", bins: 1 },
+      { kind: "grouped-count", field: "category", limit: 1 },
+    ]);
+    expect(Object.keys(batch.artifacts).sort()).toEqual(["fromOne", "noBins", "noGroups", "total"]);
+    expect(batch.artifacts.fromOne?.provenance.computedBy).toBe("client");
+  });
+
+  it("keeps the widget source's realtime and cache options on each figure", async () => {
+    const fixture = aggregateFixture();
+    const widgets = withServerFigures(fixture.widgets, aggregateManifest(), { realtime: true, ttlMs: 5000 });
+    const batch = await requestAnalyticsStatistics(widgets, { total: { kind: "count" } }, { artifactId: "kpi" });
+    expect(batch.artifacts.total?.identity.freshness.authority).toBe("live");
+    expect(batch.artifacts.total?.identity.freshness.staleAfter).toBeDefined();
+  });
+});
