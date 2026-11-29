@@ -162,10 +162,10 @@ async function forbiddenAndDisposed(context) {
   const crossOrigin = await rejectionOf(() =>
     session.fetchAsset({ url: `${otherPort}${PROTECTED_SCENE.pathPrefix}${PROTECTED_SCENE.rootTileset}` }),
   );
-  context.sceneBeforeDispose = sceneSurface(context.view);
+  const sceneBeforeDispose = sceneSurface(context.view);
   context.view.dispose();
   const disposed = await rejectionOf(() => session.fetchAsset({ url: assetUrl(PROTECTED_SCENE.rootTileset) }));
-  return { forbidden, crossOrigin, disposed, statusAfterDispose: session.snapshot().status };
+  return { forbidden, crossOrigin, disposed, statusAfterDispose: session.snapshot().status, sceneBeforeDispose };
 }
 
 async function persistedState() {
@@ -183,13 +183,13 @@ function sceneSurface(view) {
   return JSON.stringify({ scene: view.scene, layers: view.layers, diagnostics: view.diagnostics });
 }
 
-async function credentialSurfaces(context, session) {
+async function credentialSurfaces(context, session, sceneBeforeDispose) {
   return {
     snapshot: JSON.stringify(session.snapshot()),
     json: JSON.stringify(session),
     text: String(session),
     events: context.events.join("\n"),
-    scene: context.sceneBeforeDispose,
+    scene: sceneBeforeDispose,
     errors: JSON.stringify(context.errors),
     resourceTimingUrls: performance.getEntriesByType("resource").map((entry) => entry.name),
     persisted: await persistedState(),
@@ -208,7 +208,7 @@ async function runProtectedScene() {
     const expiry = await expiryWithoutRefresh(session);
     const terminal = await forbiddenAndDisposed(context);
     context.errors.push(terminal.forbidden, terminal.crossOrigin, terminal.disposed, cancelled.rejection, expiry.rejection);
-    const surfaces = await credentialSurfaces(context, session);
+    const surfaces = await credentialSurfaces(context, session, terminal.sceneBeforeDispose);
     return { nested, concurrent, cancelled, refreshAfter, expiry, terminal, surfaces };
   } catch (error) {
     return { failure: errorSummary(error) };
