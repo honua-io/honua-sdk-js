@@ -142,6 +142,14 @@ export interface HonuaFeatureEditorMessages {
 export interface HonuaChartMessages {
   readonly label?: string;
   readonly noData?: string;
+  /** Instruction shown above the marks. */
+  readonly selectionHint?: string;
+  /** Visible marker on the selected mark. */
+  readonly selectedLabel?: string;
+  /** Announcement when a mark is selected. */
+  readonly selected?: (label: string, value: number) => string;
+  /** Announcement when the selection is cleared. */
+  readonly selectionCleared?: string;
 }
 
 export interface HonuaBasemapControlMessages {
@@ -401,6 +409,12 @@ export interface HonuaChartDatum {
   label: string;
   value: number;
   color?: string;
+  /** Category value the mark stands for, when it differs from the label. */
+  key?: string | number;
+  /** Series the mark belongs to, for multi-series charts. */
+  series?: string;
+  /** Value range the mark covers, for histogram bars. */
+  bin?: { readonly min: number; readonly max: number };
 }
 
 export interface HonuaChartModel {

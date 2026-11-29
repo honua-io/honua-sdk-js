@@ -102,6 +102,7 @@ const FOCUS_RESTORING_TAGS = new Set<string>([
   "honua-action-panel",
   "honua-locate-control",
   "honua-map-status",
+  "honua-chart",
   // Not `honua-search`: its submit button carries no id/name/data-* so focus on
   // *that* control is lost. Its text input is the case that matters and is
   // covered by the dedicated text-field suite below, which is why the matrix
@@ -109,13 +110,13 @@ const FOCUS_RESTORING_TAGS = new Set<string>([
 ]);
 
 /**
- * Tags that render no interactive control in any state — a legend and a chart
- * are read-only presentations. The interaction-driven gates
+ * Tags that render no interactive control in any state — a legend is a
+ * read-only presentation. The interaction-driven gates
  * (`duplicate-listener`, focus restoration) have nothing to bind to, which the
  * matrix records as `not-applicable` rather than `passing`. Their disposal and
  * console gates still apply and are still asserted.
  */
-const DISPLAY_ONLY_TAGS = new Set<string>(["honua-legend", "honua-chart"]);
+const DISPLAY_ONLY_TAGS = new Set<string>(["honua-legend"]);
 
 interface TrackedController {
   readonly controller: HonuaWebComponentController;
