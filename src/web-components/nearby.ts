@@ -362,7 +362,6 @@ export class HonuaNearbyElement extends HTMLElementBase {
         results: this.#results,
         error: this.#error,
         routed: this.#routing?.capabilities.includes("route") === true,
-        ranking: this.#ranking(),
         travelTimeAreasUnsupported: this.#isochrones.unsupported !== undefined,
       },
       (result) => this.select(result),

@@ -2,7 +2,7 @@
 
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
-import type { HonuaNearbyLayerResult, HonuaNearbyRanking, HonuaNearbyResult } from "./nearby-search.js";
+import type { HonuaNearbyLayerResult, HonuaNearbyResult } from "./nearby-search.js";
 import { localeNumberFormat } from "./number-format.js";
 
 export type HonuaNearbyStatus = "idle" | "searching" | "ready" | "error";
@@ -17,6 +17,8 @@ export interface HonuaNearbyMessages {
   readonly rankedByTravelTime?: string;
   /** Ready text with routing, ranked by straight-line distance. */
   readonly rankedByDistance?: string;
+  /** Shown under a layer ranked by straight-line distance because its travel times could not be found. */
+  readonly travelTimeFallback?: (layerTitle: string) => string;
   /** Appended to a result the routing provider found no route to. */
   readonly noRoute?: string;
   /** Shown when travel-time areas were asked for but the routing provider does not offer them. */
@@ -41,7 +43,6 @@ export interface NearbyView extends NearbyWording {
   readonly error: unknown;
   /** True when a routing provider adds travel times. */
   readonly routed: boolean;
-  readonly ranking: HonuaNearbyRanking;
   /** True when travel-time areas were asked for and the provider does not advertise them. */
   readonly travelTimeAreasUnsupported: boolean;
 }
@@ -99,7 +100,7 @@ function readyText(view: NearbyView): string {
     return view.messages.empty ?? "Nothing was found nearby.";
   }
   if (!view.routed) return view.messages.distanceOnly ?? "Straight-line distances; no routing provider is configured.";
-  return view.ranking === "travel-time"
+  return view.results.some((layer) => layer.rankedBy === "travel-time")
     ? (view.messages.rankedByTravelTime ?? "Ranked by travel time; distances are straight-line.")
     : (view.messages.rankedByDistance ?? "Ranked by straight-line distance; times are travel time.");
 }
@@ -122,6 +123,13 @@ function layerList(layer: HonuaNearbyLayerResult, layerIndex: number, wording: N
     const text = wording.messages.layerError?.(layer.title) ?? `${layer.title} could not be searched.`;
     return `${heading}<p part="layer-error" role="alert">${escapeHtml(text)}</p>`;
   }
+  const fallback =
+    layer.travelTimeError === undefined
+      ? ""
+      : `<p part="layer-fallback">${escapeHtml(
+          wording.messages.travelTimeFallback?.(layer.title) ??
+            `Travel times for ${layer.title} are unavailable, so it is ranked by straight-line distance.`,
+        )}</p>`;
   const items = layer.results
     .map(
       (result, resultIndex) =>
@@ -130,7 +138,7 @@ function layerList(layer: HonuaNearbyLayerResult, layerIndex: number, wording: N
         )}</button></li>`,
     )
     .join("");
-  return `${heading}<ol part="results">${items}</ol>`;
+  return `${heading}${fallback}<ol part="results">${items}</ol>`;
 }
 
 /** "Title · distance · travel time" for one result. */
