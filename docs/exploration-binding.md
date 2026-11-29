@@ -34,9 +34,9 @@ Per-control attributes:
 | Control | Attribute | Effect |
 |---|---|---|
 | `honua-map` | `exploration-layers` | Comma-separated layer ids the shared filters are applied to as MapLibre filters (a clause with `appliesTo` reaches only layers drawing one of those sources). |
-| `honua-chart` | `filter-field`, `filter-sources` | A selected mark becomes a filter on `filter-field` under the chart's `id`: `=` the category, or `between` a histogram bin. |
+| `honua-chart` | `filter-field`, `filter-sources` (and the `statisticSource` property) | A selected mark becomes a filter on `filter-field` under the chart's `id`: `=` the category, or `between` a histogram bin. With `statisticSource` the chart queries its own figure (see below) and the filter goes under `panelSelectionFilterId(source)`. |
 | `honua-time-slider` | `time-field` | The window becomes a `between` filter on `time-field` in ISO 8601 instants, under the slider's `id`; a window another view writes there moves the slider. |
-| `honua-indicator` | (`statisticSource` property) | The context watches `{ widgets, statistic, artifactId, mode? }` with `watchAnalyticsStatistic` and shows it; the watch is disposed when the indicator unbinds. |
+| `honua-indicator` | (`statisticSource` property) | The context watches `{ widgets, statistic, artifactId, mode? }` with `watchAnalyticsStatistic` and shows it, or, for `{ widgets, figure, figureId, mode? }`, joins the shared batch below; the watch is released when the indicator unbinds. |
 
 Controls that share a map controller (layer list, legend, search, bookmarks,
 locate, measure, editor, add data, and a table without a bounded engine)
@@ -52,6 +52,41 @@ where `category` is the datum's `key` (or its label) and `series` its `series`
 clears it and emits `{ selected: false, chartId }`. Bound to a context with
 `filter-field`, the selection is published as a filter, and the chart clears
 its selection when another view removes that filter.
+
+`kind: "line"` draws a line through a point per mark and `kind: "pie"` a slice
+per mark sized by its share (clockwise from the top, a series colour each,
+themeable as `--honua-chart-series-1` to `-6`). The drawing is `aria-hidden`;
+the same mark buttons sit beside it with a colour swatch, so selection, the
+event and the keyboard (Tab, Enter or Space, Escape) are the same as for bars.
+Clicking a point or slice selects it too, and the selected one is outlined.
+
+## Charts that query their own data
+
+Give a bound chart a `statisticSource` (`HonuaChartStatisticSource`) and it
+queries its own figure instead of drawing the app's model:
+
+```ts doc-test=skip reason="needs a widget source"
+chart.statisticSource = {
+  widgets,                                       // createWidgetSource(parcels)
+  figure: { kind: "grouped-count", field: "zone" },
+  figureId: "byZone",                            // unique in the context
+  mode: "in-view",                               // default "whole-layer"
+  kind: "pie",
+};
+indicator.statisticSource = { widgets, figure: { kind: "count" }, figureId: "parcels", mode: "in-view" };
+```
+
+Every chart and indicator in the context that names a figure over the same
+`widgets` and `mode` joins one `watchAnalyticsStatistics` batch, so a change to
+the filters, the time window (a time slider's filter) or, in in-view mode, the
+extent sends one set of requests for all of them, and a superseded answer is
+dropped. The chart's selection is published under
+`panelSelectionFilterId(source)`, which its own figure leaves out: selecting a
+slice filters the other panels and the map but not the chart itself. When the
+source cannot evaluate part of the shared filter (a distance its protocol has
+no predicate for, say) the query fails closed and the chart and indicator say
+so: "This source cannot apply part of the shared filter (…), so the figure is
+not shown."
 
 ## Interactions block
 
@@ -214,7 +249,7 @@ in step with the catalog and the adapters.
 | `web-components.search` | yes | `selection`, `extent` | none | none | `setFilter` | Publishes through its map controller; it does not follow shared filters. |
 | `web-components.editor` | yes | none | `selection` | none | `setFilter` | Follows the shared selection through its map controller. |
 | `web-components.feature-editor` | no | none | none | none | none | Edits a source directly; its selection arrives through its own adapter. |
-| `web-components.chart` | yes | `filters` | `filters` | `selection` | `setFilter` | The data comes from the app's chart model; the chart does not re-query when other filters change. |
+| `web-components.chart` | yes | `filters` | `filters`, `spatialFilter`, `extent` | `selection` | `setFilter` | Re-queries only when it names a figure in statisticSource; otherwise it draws the app's chart model. It follows the extent only in in-view mode. |
 | `web-components.basemap-control` | no | none | none | none | none | The basemap is presentation state with no exploration slice. |
 | `web-components.bookmarks` | yes | `extent` | none | none | `setFilter` | Publishes the bookmarked view through its map controller. |
 | `web-components.locate-control` | yes | `extent` | none | none | `setFilter` | Publishes the located view through its map controller. |

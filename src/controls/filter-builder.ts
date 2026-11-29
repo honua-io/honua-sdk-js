@@ -79,8 +79,6 @@ const REGISTRY_OPERATORS = {
   "is-not-null": "is-not-null",
 } as const;
 export const FILTER_BUILDER_MAX_ROWS = 32;
-/** The capability a registry refusal names when the draft needs more than ANDed clauses and one area. */
-export const REGISTRY_EXPRESSION_CAPABILITY = "filter-registry.expression";
 
 const SPATIAL_RELATIONS = {
   intersects: "esriSpatialRelIntersects",
@@ -112,15 +110,17 @@ export function compileFilterBuilder(draft: HonuaFilterBuilderDraft): HonuaFilte
     ...draft.rows.map((row) => compileAttributePart(row, draft.fields)),
     ...spatialRows.map((row) => compileSpatialPart(row, draft, context.protocol)),
   ];
-  const parts = [...matched, ...compileScopeParts(draft)];
+  const group = matchedGroup(matched, draft.match);
+  const shared = needsExpressionClause(draft) ? [expressionPart(group)] : matched;
+  const parts = [...shared, ...compileScopeParts(draft)];
   const clauses = parts.map(({ clause }, index) => ({
     ...clause,
     id: `filter-builder:${draft.ownerId}:${index}`,
     owner: { kind: "control" as const, id: draft.ownerId },
     sourceScope: [draft.sourceId],
   }));
-  const scopeNodes = parts.slice(matched.length).map(({ node }) => node);
-  const filter = combine([...matchedGroup(matched, draft.match), ...scopeNodes], "and");
+  const scopeNodes = parts.slice(shared.length).map(({ node }) => node);
+  const filter = combine([...group, ...scopeNodes], "and");
   if (!filter) return { query: {}, cql2: "", clauses };
   return {
     query: { filter },
@@ -202,16 +202,20 @@ function compileScopeParts(draft: HonuaFilterBuilderDraft): readonly CompiledDra
 }
 
 /**
- * The shared registry ANDs its clauses and applies one area per source, so a draft that matches any row,
- * measures a distance or combines several areas is refused there instead of being narrowed silently.
+ * Field clauses are ANDed and a source takes one area from `spatialScope`, so a draft that matches any row,
+ * measures a distance or combines several areas shares its rows as one expression clause instead.
  */
-function assertRegistryExpressible(draft: HonuaFilterBuilderDraft): void {
+function needsExpressionClause(draft: HonuaFilterBuilderDraft): boolean {
   const spatialRows = draft.spatialRows ?? [];
   const matchedRows = draft.rows.length + spatialRows.length;
   const areas = spatialRows.length + (draft.extent ? 1 : 0);
   const measuresDistance = spatialRows.some((row) => row.operator === "within-distance");
-  if ((draft.match === "any" && matchedRows > 1) || areas > 1 || measuresDistance)
-    throw new HonuaCapabilityNotSupportedError(REGISTRY_EXPRESSION_CAPABILITY, "filter-registry", draft.sourceId);
+  return (draft.match === "any" && matchedRows > 1) || areas > 1 || measuresDistance;
+}
+
+function expressionPart(group: readonly QueryFilterExpression[]): CompiledDraftPart {
+  const node = combine(group, "and") as QueryFilterExpression;
+  return { node, clause: { expression: node } };
 }
 
 /** Replace only this builder owner's clauses after the entire draft validates. */
@@ -220,7 +224,6 @@ export function applyFilterBuilder(
   draft: HonuaFilterBuilderDraft,
 ): HonuaFilterBuilderProjection {
   const projection = compileFilterBuilder(draft);
-  assertRegistryExpressible(draft);
   const others = registry.snapshot.clauses.filter(
     (clause) => clause.owner.kind !== "control" || clause.owner.id !== draft.ownerId,
   );

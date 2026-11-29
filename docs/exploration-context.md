@@ -41,6 +41,14 @@ interface ExplorationState {
 }
 ```
 
+A `FilterClause` is either a field comparison (`{ field, operator, value?,
+appliesTo? }`) or an `ExpressionFilterClause` (`{ expression, appliesTo? }`)
+holding a canonical `QueryFilterExpression`: an any-of group, a within-distance
+clause, or several areas. All clauses combine with AND; `isExpressionFilterClause()`
+tells the two apart. Widget statistics and the feature table send expressions
+as `Query.filter`; a consumer that evaluates field clauses itself must handle or
+report the expression form.
+
 Every reducer transition returns a new top-level state object. Field
 mutations preserve referential equality of unchanged slices, so a listener
 that holds `prev.filters` can compare with `===` to decide whether to

@@ -20,6 +20,7 @@
 export {
   EMPTY_STATE,
   SLICES,
+  isExpressionFilterClause,
 } from "./types.js";
 
 export type {
@@ -40,7 +41,9 @@ export type {
   ExplorationViewListener,
   ExplorationViewSubscribeOptions,
   ExplorationViewSubscription,
+  ExpressionFilterClause,
   FeatureSelectionTarget,
+  FieldFilterClause,
   FilterClause,
   FilterOperator,
   LinkedViewPolicy,
