@@ -123,7 +123,7 @@ async function searchLayer(
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
     const limit = layer.limit ?? DEFAULT_LIMIT;
     const results = options.routing?.capabilities.includes("route")
-      ? await routedResults(origin, candidates, limit, { ...options, routing: options.routing })
+      ? await routedResults(candidates, { ...options, origin, limit, routing: options.routing })
       : candidates.slice(0, limit);
     options.signal?.throwIfAborted();
     return { layerId: layer.id, title: layer.title, results };
@@ -188,15 +188,19 @@ function featureTitle(
   return value === undefined || value === null || value === "" ? undefined : String(value);
 }
 
+interface RoutedSearch extends FindNearbyFeaturesOptions {
+  readonly origin: HonuaNearbyOrigin;
+  readonly limit: number;
+  readonly routing: RoutingProvider;
+}
+
 /**
  * Route the closest candidates. Ranking by travel time lets a matrix-capable provider rank more straight-line
  * candidates in one request; ranking by distance keeps the straight-line order.
  */
 async function routedResults(
-  origin: HonuaNearbyOrigin,
   candidates: readonly HonuaNearbyResult[],
-  limit: number,
-  { routing, rankBy, signal }: FindNearbyFeaturesOptions & { readonly routing: RoutingProvider },
+  { origin, limit, routing, rankBy, signal }: RoutedSearch,
 ): Promise<readonly HonuaNearbyResult[]> {
   const byTravelTime = rankBy === "travel-time";
   const pool = candidates.slice(0, byTravelTime && supportsTravelMatrix(routing) ? MATRIX_CANDIDATE_LIMIT : limit);

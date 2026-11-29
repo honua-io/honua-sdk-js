@@ -116,8 +116,9 @@ function convexHull(points: readonly Position[]): Position[] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o: Position, a: Position, b: Position) =>
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const chain = (input: readonly Position[]) =>
-    input.reduce<Position[]>((hull, point) => {
+  const chain = (input: readonly Position[]) => {
+    const hull: Position[] = [];
+    for (const point of input) {
       while (
         hull.length >= 2 &&
         cross(hull[hull.length - 2] as Position, hull[hull.length - 1] as Position, point) <= 0
@@ -125,8 +126,9 @@ function convexHull(points: readonly Position[]): Position[] {
         hull.pop();
       }
       hull.push(point);
-      return hull;
-    }, []);
+    }
+    return hull;
+  };
   const lower = chain(sorted);
   const upper = chain([...sorted].reverse());
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
