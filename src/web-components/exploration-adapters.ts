@@ -8,7 +8,6 @@
  * @module
  */
 
-import { watchAnalyticsStatistic } from "../analytics/statistics.js";
 import { geoJsonToGeoServices } from "../core/geoservices-geojson.js";
 import { spatialIntersects } from "../core/spatial-filter.js";
 import type { ExplorationViewController, FilterClause, ViewRole } from "../exploration/types.js";
@@ -72,13 +71,15 @@ function rootTarget(element: HTMLElement): EventTarget {
 /** Link the element's controller now, or as soon as its map announces one. */
 function linkElementController(element: ControllerHost, scope: HonuaExplorationBindingScope): HonuaExplorationRelease {
   let release: HonuaExplorationRelease | undefined;
+  let bound = true;
   const attach = (): void => {
-    if (release || !element.controller) return;
+    if (!bound || release || !element.controller) return;
     release = scope.linkController(element.controller);
   };
   attach();
   const stopListening = listen(rootTarget(element), "honua-controller-ready", () => queueMicrotask(attach));
   return () => {
+    bound = false;
     stopListening();
     release?.();
   };
@@ -180,11 +181,11 @@ type TimeSliderHost = HTMLElement & {
   playback?: { scrub(time: number): void };
 };
 
-/** Move the slider to a window another view wrote into its filter. */
-function followTimeFilter(slider: TimeSliderHost, clause: FilterClause | undefined): void {
+/** The window start another view wrote into the slider's filter, when it differs from the slider's own. */
+function followedStart(slider: TimeSliderHost, clause: FilterClause | undefined): number | undefined {
   const [start] = Array.isArray(clause?.value) ? clause.value : [];
   const time = typeof start === "string" ? Date.parse(start) : Number.NaN;
-  if (Number.isFinite(time) && time !== slider.window?.start) slider.playback?.scrub(time);
+  return Number.isFinite(time) && time !== slider.window?.start ? time : undefined;
 }
 
 function bindTimeSlider(element: HTMLElement, view: ExplorationViewController) {
@@ -192,11 +193,16 @@ function bindTimeSlider(element: HTMLElement, view: ExplorationViewController) {
   const field = element.getAttribute("time-field");
   if (!field) return () => undefined;
   const filterId = filterIdFor(element);
+  let following: number | undefined;
   if (slider.window) view.setFilter(filterId, timeWindowFilterClause(field, slider.window));
-  const stopChange = listen<HonuaTimeChangeDetail>(element, "honua-time-change", (detail) =>
-    view.setFilter(filterId, timeWindowFilterClause(field, detail.window)),
-  );
-  const stopFollow = view.subscribe("filters", (event) => followTimeFilter(slider, event.state.filters[filterId]));
+  const stopChange = listen<HonuaTimeChangeDetail>(element, "honua-time-change", (detail) => {
+    if (detail.window.start === following) following = undefined;
+    else view.setFilter(filterId, timeWindowFilterClause(field, detail.window));
+  });
+  const stopFollow = view.subscribe("filters", (event) => {
+    following = followedStart(slider, event.state.filters[filterId]);
+    if (following !== undefined) slider.playback?.scrub(following);
+  });
   return () => {
     stopChange();
     stopFollow();
@@ -215,18 +221,8 @@ function bindSketch(element: HTMLElement, view: ExplorationViewController, scope
   };
 }
 
-/** Watch the indicator's `statisticSource` against this context, for as long as it stays bound. */
 function bindIndicator(element: HTMLElement, view: ExplorationViewController) {
-  const indicator = element as HonuaIndicatorElement;
-  const source = indicator.statisticSource;
-  if (!source) return () => undefined;
-  const { widgets, statistic, ...options } = source;
-  const watch = watchAnalyticsStatistic(widgets, statistic, { ...options, view });
-  indicator.statistic = watch;
-  return () => {
-    if (indicator.statistic === watch) indicator.statistic = undefined;
-    watch.dispose();
-  };
+  return (element as HonuaIndicatorElement).followExploration(view);
 }
 
 type NearbySelect = { result: { layerId: string; featureId?: string | number; title: string } };

@@ -48,6 +48,7 @@ export class HonuaExplorationElement extends HTMLElementBase {
   #compiled: HonuaCompiledInteractions | undefined;
   #interactionView: ExplorationViewController | undefined;
   #observer: MutationObserver | undefined;
+  #views = 0;
   readonly #bound = new Map<HTMLElement, HonuaExplorationRelease>();
   readonly #controllers = new Map<HonuaWebComponentController, ControllerLink>();
 
@@ -98,16 +99,16 @@ export class HonuaExplorationElement extends HTMLElementBase {
   }
 
   public connectedCallback(): void {
+    if (typeof MutationObserver !== "undefined") {
+      this.#observer = new MutationObserver(() => this.#scan());
+      this.#observer.observe(this.getRootNode(), {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["exploration", "id"],
+      });
+    }
     this.#scan();
-    const root = this.getRootNode();
-    if (typeof MutationObserver === "undefined") return;
-    this.#observer = new MutationObserver(() => this.#scan());
-    this.#observer.observe(root, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["exploration", "id"],
-    });
   }
 
   public disconnectedCallback(): void {
@@ -134,12 +135,18 @@ export class HonuaExplorationElement extends HTMLElementBase {
   #bind(element: HTMLElement): void {
     const adapter = HONUA_EXPLORATION_CONTROL_ADAPTERS.get(element.localName);
     if (!adapter) return;
-    const view = this.context.connectView({ id: element.id || element.localName, role: adapter.role });
+    const view = this.context.connectView({ id: this.#viewId(element.id || element.localName), role: adapter.role });
     const release = adapter.bind(element, view, this.#scope());
     this.#bound.set(element, () => {
       release();
       view.unbind();
     });
+  }
+
+  /** A view id no other binding of this context holds, however many controls share a name. */
+  #viewId(name: string): string {
+    this.#views += 1;
+    return `${name}#${this.#views}`;
   }
 
   #scope(): HonuaExplorationBindingScope {
@@ -152,7 +159,7 @@ export class HonuaExplorationElement extends HTMLElementBase {
   #linkController(controller: HonuaWebComponentController): HonuaExplorationRelease {
     let link = this.#controllers.get(controller);
     if (!link) {
-      const view = this.context.connectView({ id: "honua-map-controller", role: "map" });
+      const view = this.context.connectView({ id: this.#viewId("honua-map-controller"), role: "map" });
       const unlink = linkControllerToExploration(controller, view);
       const release = (): void => {
         unlink();
@@ -176,8 +183,11 @@ export class HonuaExplorationElement extends HTMLElementBase {
     this.#compiled = undefined;
     const block = this.interactions;
     if (block === undefined || !this.isConnected) return;
-    this.#interactionView ??= this.context.connectView({ id: "interactions", role: "custom" });
-    const components: HonuaInteractionComponents = explorationInteractionComponents(this.boundControls);
+    this.#interactionView ??= this.context.connectView({ id: this.#viewId("interactions"), role: "custom" });
+    const components: HonuaInteractionComponents = explorationInteractionComponents(
+      this.boundControls,
+      this.#interactionView,
+    );
     this.#compiled = compileHonuaInteractions(block, { view: this.#interactionView, components });
   }
 

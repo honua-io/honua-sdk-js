@@ -6,8 +6,8 @@
  * @module
  */
 
-import type { HonuaExtent } from "../core/types.js";
-import { isSourceQualifiedSelectionTarget } from "../exploration/selection.js";
+import { type HonuaBbox, bboxFromExtent, extentFromBbox } from "../core/extent-bbox.js";
+import { isSourceQualifiedSelectionTarget, sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import type { LinkedViewQueryProjection } from "../exploration/selectors.js";
 import type { ExplorationViewController, FeatureSelectionTarget } from "../exploration/types.js";
 import { compileRuntimeStyleFilter } from "../filter-registry/index.js";
@@ -22,28 +22,22 @@ export function listenForDetail<D>(target: EventTarget, type: string, handler: (
   return () => target.removeEventListener(type, listener);
 }
 
-type Bbox = readonly [number, number, number, number];
-
 function selectionKey(selection: HonuaSelectionState | undefined): string {
-  return selection?.featureId === undefined ? "" : `${selection.sourceId ?? ""}\u0000${String(selection.featureId)}`;
+  if (selection?.featureId === undefined) return "";
+  return [selection.sourceId ?? "", selection.sourceLayer ?? "", String(selection.featureId)].join("\u0000");
 }
 
-function bboxKey(bbox: Bbox | undefined): string {
+function bboxKey(bbox: HonuaBbox | undefined): string {
   return bbox ? bbox.join(",") : "";
-}
-
-function extentFromBbox(bbox: Bbox | undefined): HonuaExtent | undefined {
-  return bbox ? { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] } : undefined;
-}
-
-function bboxFromExtent(extent: HonuaExtent | undefined): Bbox | undefined {
-  return extent ? [extent.xmin, extent.ymin, extent.xmax, extent.ymax] : undefined;
 }
 
 function publishSelection(view: ExplorationViewController, selection: HonuaSelectionState | undefined): void {
   if (selection?.featureId === undefined) view.deselect();
   else if (selection.sourceId === undefined) view.select([selection.featureId], { replace: true });
-  else view.select([{ sourceId: selection.sourceId, id: selection.featureId }], { replace: true });
+  else {
+    const layer = selection.sourceLayer ? { sourceLayer: selection.sourceLayer } : {};
+    view.select([sourceFeatureSelectionTarget(selection.sourceId, selection.featureId, layer)], { replace: true });
+  }
 }
 
 function applySelection(controller: HonuaWebComponentController, targets: ReadonlyArray<FeatureSelectionTarget>): void {
@@ -58,30 +52,41 @@ function applySelection(controller: HonuaWebComponentController, targets: Readon
   else controller.selectFeature({ featureId: first });
 }
 
+/** Bring a controller joining a populated context up to its selection and extent. */
+function applyContextState(controller: HonuaWebComponentController, view: ExplorationViewController): void {
+  const { selection, extent } = view.state;
+  if (selection.length > 0) applySelection(controller, selection);
+  if (extent) controller.setViewport({ bbox: bboxFromExtent(extent) });
+}
+
 /**
  * Keep a controller's selection and viewport in step with an exploration view
- * in both directions. Every control sharing the controller follows along.
+ * in both directions. Every control sharing the controller follows along. A
+ * controller joining a context that already has a selection or extent takes it.
  */
 export function linkControllerToExploration(
   controller: HonuaWebComponentController,
   view: ExplorationViewController,
 ): () => void {
-  let applying = false;
+  let applying = true;
+  applyContextState(controller, view);
   let lastSelection = selectionKey(controller.getState().selection);
   let lastBbox = bboxKey(controller.getState().viewport.bbox);
+  applying = false;
   const subscription = controller.subscribe((state) => {
     if (applying) return;
     const selection = selectionKey(state.selection);
     if (selection !== lastSelection) publishSelection(view, state.selection);
-    if (bboxKey(state.viewport.bbox) !== lastBbox) view.setExtent(extentFromBbox(state.viewport.bbox));
+    const bbox = state.viewport.bbox;
+    if (bboxKey(bbox) !== lastBbox) view.setExtent(bbox ? extentFromBbox(bbox) : undefined);
     lastSelection = selection;
-    lastBbox = bboxKey(state.viewport.bbox);
+    lastBbox = bboxKey(bbox);
   });
   const unsubscribe = view.subscribe(["selection", "extent"], (event) => {
     applying = true;
     try {
       if (event.changedSlices.has("selection")) applySelection(controller, event.state.selection);
-      const bbox = bboxFromExtent(event.state.extent);
+      const bbox = event.state.extent ? bboxFromExtent(event.state.extent) : undefined;
       if (event.changedSlices.has("extent") && bbox && bboxKey(bbox) !== lastBbox) controller.setViewport({ bbox });
       lastSelection = selectionKey(controller.getState().selection);
       lastBbox = bboxKey(controller.getState().viewport.bbox);
@@ -123,10 +128,13 @@ export function bindMapLayerFilters(
 ): () => void {
   const layerIds = explorationLayerIds(element);
   if (layerIds.length === 0) return () => undefined;
+  let attached: LayerFilterMap | undefined;
   let handles: { remove(): void }[] = [];
   const attach = (): void => {
     const map = (element as HTMLElement & { map?: LayerFilterMap }).map;
-    if (!map || handles.length > 0) return;
+    if (!map || map === attached) return;
+    for (const handle of handles) handle.remove();
+    attached = map;
     handles = layerIds.map((layerId) => {
       const source = map.getLayer?.(layerId)?.source;
       const sourceId = typeof source === "string" ? source : undefined;

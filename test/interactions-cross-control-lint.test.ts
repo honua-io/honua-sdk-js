@@ -29,6 +29,17 @@ describe("findImperativeCrossControlUpdates", () => {
     ]);
   });
 
+  it("reports a write from an arrow handler without braces", () => {
+    const source = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+chart.addEventListener("honua-chart-select", () => table.refresh());
+`;
+    expect(findImperativeCrossControlUpdates(source)).toEqual([
+      { line: 4, event: "honua-chart-select", source: "chart", target: "table", member: "refresh" },
+    ]);
+  });
+
   it("reports nothing for an app wired by context binding and reads only", () => {
     expect(findImperativeCrossControlUpdates(DECLARATIVE)).toEqual([]);
   });

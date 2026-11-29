@@ -57,9 +57,13 @@ its selection when another view removes that filter.
 
 A `<script type="application/json">` child of `<honua-exploration>` (or its
 `interactions` property) is compiled with `compileHonuaInteractions` against
-the bound controls: the bound map is `map`, each layer named in
-`exploration-layers` is `layer:{id}`, and every bound control with an `id` is
-both `widget:{id}` and `control:{id}`. `compiledInteractions` reports what
+the bound controls: the bound map is `map`; each layer named in
+`exploration-layers` is `layer:{id}`, carrying its style source and source
+layer, and a `setFilter` on it is scoped to that source unless the arguments
+name `appliesTo`; a bound control with an `id` is `widget:{id}` when it is a
+source of `selection` and `control:{id}` when it is a source of `change` (a
+reference to anything else fails to resolve rather than listening to another
+control). `compiledInteractions` reports what
 bound, what this runtime cannot honour, and any issues.
 
 | Control | Event it is a source of | Payload |

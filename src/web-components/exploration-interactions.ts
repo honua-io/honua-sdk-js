@@ -7,6 +7,7 @@
  * @module
  */
 
+import type { ExplorationViewController, FilterClause } from "../exploration/types.js";
 import type {
   HonuaInteractionComponents,
   HonuaInteractionControlComponent,
@@ -25,28 +26,58 @@ function mapComponent(map: MapHost): HonuaInteractionMapComponent {
   return { setViewport: (viewport) => map.controller?.setViewport(viewport as HonuaViewportState) };
 }
 
-function layerComponents(map: MapHost): Record<string, HonuaInteractionLayerComponent> {
-  const layers: Record<string, HonuaInteractionLayerComponent> = {};
-  const interactive = map.map as InteractiveMap | undefined;
-  for (const id of explorationLayerIds(map)) {
-    layers[id] = interactive ? { map: interactive, layerId: id } : { layerId: id };
-  }
-  return layers;
+type InteractionMap = InteractiveMap & {
+  getLayer?(id: string): { source?: unknown; "source-layer"?: unknown } | undefined;
+};
+
+/** A `layer:{id}` component: the style layer's source and source layer, and a filter scoped to that source. */
+function layerComponent(map: InteractionMap | undefined, layerId: string, view: ExplorationViewController) {
+  const layer = map?.getLayer?.(layerId);
+  const sourceId = typeof layer?.source === "string" ? layer.source : undefined;
+  const sourceLayer = typeof layer?.["source-layer"] === "string" ? layer["source-layer"] : undefined;
+  const setFilter = (clause: FilterClause | undefined): void => {
+    if (!clause) view.clearFilter(layerId);
+    else view.setFilter(layerId, { ...clause, appliesTo: clause.appliesTo ?? (sourceId ? [sourceId] : undefined) });
+  };
+  return {
+    layerId,
+    setFilter,
+    ...(map ? { map } : {}),
+    ...(sourceId ? { sourceId } : {}),
+    ...(sourceLayer ? { sourceLayer } : {}),
+  } satisfies HonuaInteractionLayerComponent;
 }
 
-/** Build the components an interactions block can reference from the bound controls. */
-export function explorationInteractionComponents(controls: readonly HTMLElement[]): HonuaInteractionComponents {
+function layerComponents(
+  map: MapHost,
+  view: ExplorationViewController,
+): Record<string, HonuaInteractionLayerComponent> {
+  const interactive = map.map as InteractionMap | undefined;
+  return Object.fromEntries(explorationLayerIds(map).map((id) => [id, layerComponent(interactive, id, view)]));
+}
+
+/**
+ * Build the components an interactions block can reference from the bound
+ * controls. A control is a `widget:` only when it is a source of `selection`,
+ * and a `control:` only when it is a source of `change`, so a block naming
+ * another event source fails to resolve rather than listening to someone else.
+ */
+export function explorationInteractionComponents(
+  controls: readonly HTMLElement[],
+  view: ExplorationViewController,
+): HonuaInteractionComponents {
   const widgets: Record<string, HonuaInteractionWidgetComponent> = {};
   const members: Record<string, HonuaInteractionControlComponent> = {};
   const map = controls.find((element) => element.localName === "honua-map") as MapHost | undefined;
   for (const element of controls) {
-    if (!element.id) continue;
     const adapter = HONUA_EXPLORATION_CONTROL_ADAPTERS.get(element.localName);
-    widgets[element.id] = adapter?.selectionSource ? { subscribeSelection: adapter.selectionSource(element) } : {};
-    members[element.id] = adapter?.changeSource ? { subscribeChange: adapter.changeSource(element) } : {};
+    if (!element.id || !adapter) continue;
+    if (adapter.selectionSource) widgets[element.id] = { subscribeSelection: adapter.selectionSource(element) };
+    else if (element.localName === "honua-feature-table") widgets[element.id] = {};
+    if (adapter.changeSource) members[element.id] = { subscribeChange: adapter.changeSource(element) };
   }
   return {
-    ...(map ? { map: mapComponent(map), layers: layerComponents(map) } : {}),
+    ...(map ? { map: mapComponent(map), layers: layerComponents(map, view) } : {}),
     widgets,
     controls: members,
   };

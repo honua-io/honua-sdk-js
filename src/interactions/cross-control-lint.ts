@@ -48,10 +48,19 @@ function controlHandles(source: string): ReadonlySet<string> {
   return new Set([...source.matchAll(CONTROL_HANDLE)].map((match) => match[1] as string));
 }
 
-/** The handler body that starts at the first `{` after `from`, with its offset; empty when unbalanced. */
+/** The handler that starts at `from`: a braced body, or the expression of an arrow without braces. */
 function handlerBody(source: string, from: number): { readonly body: string; readonly offset: number } {
-  const open = source.indexOf("{", from);
-  if (open < 0) return { body: "", offset: from };
+  const arrow = /^\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*/.exec(source.slice(from));
+  const start = from + (arrow?.[0].length ?? 0);
+  if (arrow && source[start] !== "{") {
+    const end = source.slice(start).search(/[;\n]/);
+    return { body: source.slice(start, end < 0 ? undefined : start + end), offset: start };
+  }
+  return bracedBody(source, source.indexOf("{", start));
+}
+
+function bracedBody(source: string, open: number): { readonly body: string; readonly offset: number } {
+  if (open < 0) return { body: "", offset: 0 };
   let depth = 0;
   for (let index = open; index < source.length; index += 1) {
     const character = source[index];

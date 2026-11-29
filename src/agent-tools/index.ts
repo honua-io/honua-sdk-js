@@ -25,6 +25,7 @@ import {
   type SourceId,
 } from "../contract/index.js";
 import { type HonuaErrorCode, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+import { bboxFromExtent, extentFromBbox } from "../core/extent-bbox.js";
 import type { HonuaExtent } from "../core/types.js";
 import {
   type FeatureSelectionTarget,
@@ -1107,6 +1108,19 @@ export async function createHonuaAgentSystemPrompt(
   ].join("\n");
 }
 
+/** Move the controller's map, or, without one, the shared exploration extent to the viewport's bbox. */
+function setControllerViewport(controller: HonuaControllerLike, viewport: HonuaAgentViewport): unknown {
+  if (controller.setViewport) return controller.setViewport(viewport);
+  if (!viewport.bbox) {
+    throw new HonuaAgentToolError(
+      "missing-runtime-method",
+      "Without a controller setViewport, the shared exploration context moves only to a bbox.",
+      { tool: "setViewport" },
+    );
+  }
+  return controller.context?.dispatch?.({ kind: "set-extent", extent: extentFromBbox(viewport.bbox) });
+}
+
 export function adaptHonuaControllerToAgentRuntime(
   controller: HonuaControllerLike,
   options: {
@@ -1132,11 +1146,7 @@ export function adaptHonuaControllerToAgentRuntime(
       };
     },
     getViewport: () => controller.getViewport?.(),
-    setViewport: (viewport) => {
-      if (controller.setViewport) controller.setViewport(viewport);
-      else if (viewport.bbox)
-        controller.context?.dispatch?.({ kind: "set-extent", extent: extentFromBbox(viewport.bbox) });
-    },
+    setViewport: (viewport) => setControllerViewport(controller, viewport),
     getSelection: () => controller.getSelection?.() ?? controller.context?.state?.selection ?? [],
     setFilter: (id, clause) =>
       controller.context?.dispatch?.(clause ? { kind: "set-filter", id, clause } : { kind: "clear-filter", id }),
@@ -1783,12 +1793,4 @@ function safeToolExamples(
 function firstWidgetId(runtime: HonuaGeneratedAppRuntimeLikeForAgents, kind: string): string | undefined {
   const widget = runtime.manifest?.layout?.widgets?.find((entry) => entry.kind === kind);
   return typeof widget?.id === "string" ? widget.id : undefined;
-}
-
-function extentFromBbox(bbox: readonly [number, number, number, number]): HonuaExtent {
-  return { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] };
-}
-
-function bboxFromExtent(extent: HonuaExtent): readonly [number, number, number, number] {
-  return [extent.xmin, extent.ymin, extent.xmax, extent.ymax];
 }

@@ -39,6 +39,7 @@
  */
 
 import type { FeatureId, SourceId } from "../contract/types.js";
+import { extentFromBbox } from "../core/extent-bbox.js";
 import type { HonuaExtent } from "../core/types.js";
 import { sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import { subscribeExplorationSelector } from "../exploration/selectors.js";
@@ -440,36 +441,14 @@ class InteractionCompiler {
         });
         return () => handle.remove();
       }
-      case "selection": {
+      case "selection":
         if (source.kind !== "widget")
           return `\`selection\` is a widget event; \`${interaction.on.ref}\` is not a widget.`;
-        const ownSelection = source.component.subscribeSelection;
-        if (ownSelection) return ownSelection(emit);
-        // Compiled onto the table/grid selection primitive: a widget publishes
-        // and observes selection through the shared exploration slice.
-        const unsubscribe = bindTableSelectionToExploration(this.#view).subscribe((selection) =>
-          emit(selectionPayload(selection)),
-        );
-        return unsubscribe;
-      }
-      case "change": {
+        return this.#compileWidgetSelection(source.component, emit);
+      case "change":
         if (source.kind !== "control")
           return `\`change\` is a control event; \`${interaction.on.ref}\` is not a control.`;
-        const ownChange = source.component.subscribeChange;
-        if (ownChange) return ownChange(emit);
-        // Compiled onto the filter-control primitive, keyed by the control's
-        // own id — the same key `bindFilterControlsToExploration().setFilter`
-        // writes, so a filter bar built on that primitive needs no adapter.
-        const controlId = source.id;
-        let previous = this.#view.state.filters[controlId];
-        const unsubscribe = bindFilterControlsToExploration(this.#view).subscribe((filters) => {
-          const clause = filters[controlId];
-          if (clause === previous) return;
-          previous = clause;
-          emit(changePayload(controlId, clause, filters));
-        });
-        return unsubscribe;
-      }
+        return this.#compileControlChange(source.id, source.component, emit);
       case "viewportChange": {
         if (source.kind !== "map") return "`viewportChange` is a map event; only `map` publishes it.";
         // Compiled onto the shared extent slice — the slice
@@ -484,6 +463,32 @@ class InteractionCompiler {
         return unsubscribe;
       }
     }
+  }
+
+  /** A widget's own selection source, or the shared exploration selection a table publishes into. */
+  #compileWidgetSelection(widget: HonuaInteractionWidgetComponent, emit: (payload: unknown) => void): () => void {
+    if (widget.subscribeSelection) return widget.subscribeSelection(emit);
+    return bindTableSelectionToExploration(this.#view).subscribe((selection) => emit(selectionPayload(selection)));
+  }
+
+  /**
+   * A control's own change source, or the shared filter keyed by the control's
+   * id — the key `bindFilterControlsToExploration().setFilter` writes, so a
+   * filter bar built on that primitive needs no adapter.
+   */
+  #compileControlChange(
+    controlId: string,
+    control: HonuaInteractionControlComponent,
+    emit: (payload: unknown) => void,
+  ): () => void {
+    if (control.subscribeChange) return control.subscribeChange(emit);
+    let previous = this.#view.state.filters[controlId];
+    return bindFilterControlsToExploration(this.#view).subscribe((filters) => {
+      const clause = filters[controlId];
+      if (clause === previous) return;
+      previous = clause;
+      emit(changePayload(controlId, clause, filters));
+    });
   }
 
   // ── Action side ─────────────────────────────────────────────
@@ -522,7 +527,7 @@ class InteractionCompiler {
           const args = resolveHonuaInteractionArgs(declaredArgs, payload);
           const viewport = viewportFromArgs(args);
           if (component.setViewport) component.setViewport(viewport);
-          else this.#view.setExtent(extentFromBbox(viewport.bbox));
+          else this.#view.setExtent(viewport.bbox ? extentFromBbox(viewport.bbox) : undefined);
           observe(args);
         };
       }
@@ -699,10 +704,6 @@ function numberTuple(value: unknown, length: number): ReadonlyArray<number> | un
   return value.every((entry) => typeof entry === "number" && Number.isFinite(entry))
     ? (value as ReadonlyArray<number>)
     : undefined;
-}
-
-function extentFromBbox(bbox: readonly [number, number, number, number] | undefined): HonuaExtent | undefined {
-  return bbox ? { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] } : undefined;
 }
 
 function pairLabel(interaction: HonuaInteraction): string {

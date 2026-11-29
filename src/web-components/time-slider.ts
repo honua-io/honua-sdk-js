@@ -512,9 +512,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     root.querySelector("section")?.setAttribute("aria-label", label);
     setText(root.querySelector("[data-time-heading]"), label);
     setText(root.querySelector("[data-time-state]"), this.#statusText(this.status));
-    const windowReadout = root.querySelector("[data-time-window]");
-    windowReadout?.setAttribute("aria-live", this.playing ? "off" : "polite");
-    setText(windowReadout, this.#windowText());
+    this.#syncWindowReadout(root.querySelector("[data-time-window]"));
     this.#syncScrubber(root, label);
     this.#syncTransport(root, label);
     const presetControl = syncWindowPresetControl(root, messages, this.windowPreset);
@@ -527,6 +525,20 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
       messages.hint ??
         "Arrow keys step the window, Page Up and Page Down move ten steps, Home and End jump to the ends.",
     );
+  }
+
+  /**
+   * Silent while playing; on stopping, the readout is rewritten so the window
+   * playback stopped on is announced even when the last tick already showed it.
+   */
+  #syncWindowReadout(readout: Element | null): void {
+    const live = this.playing ? "off" : "polite";
+    const resumed = live === "polite" && readout?.getAttribute("aria-live") === "off";
+    readout?.setAttribute("aria-live", live);
+    if (resumed) setText(readout, "");
+    const text = this.#windowText();
+    if (resumed) queueMicrotask(() => setText(readout, text));
+    else setText(readout, text);
   }
 
   #syncScrubber(root: ShadowRoot, label: string): void {

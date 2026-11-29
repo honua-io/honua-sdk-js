@@ -4,9 +4,14 @@
  * the linked charts.
  */
 
-import type { AnalyticsStatistic, AnalyticsStatisticsMode } from "../analytics/statistics.js";
+import {
+  type AnalyticsStatistic,
+  type AnalyticsStatisticsMode,
+  watchAnalyticsStatistic,
+} from "../analytics/statistics.js";
 import type { WidgetSource } from "../contract/widget-source.js";
 import { escapeHtml } from "../controls/element-utils.js";
+import type { ExplorationViewController } from "../exploration/types.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
 import { PoliteAnnouncer } from "./polite-announcer.js";
@@ -119,6 +124,22 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     this.#resubscribe();
   }
 
+  /**
+   * Watch `statisticSource` against an exploration view and show it, until
+   * the returned release runs. Without a source there is nothing to watch.
+   */
+  public followExploration(view: ExplorationViewController): () => void {
+    const source = this.statisticSource;
+    if (!source) return () => undefined;
+    const { widgets, statistic, ...options } = source;
+    const watch = watchAnalyticsStatistic(widgets, statistic, { ...options, view });
+    this.statistic = watch;
+    return () => {
+      if (this.#statistic === watch) this.statistic = undefined;
+      watch.dispose();
+    };
+  }
+
   public get messages(): HonuaIndicatorMessages {
     return this.#messages;
   }
@@ -177,6 +198,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     const body = root.querySelector("[part=body]");
     if (body) body.innerHTML = this.#body(state, artifact);
     if (state === "ready" || state === "empty") this.#announcer.announce(`${label}: ${figureText(body)}`);
+    else this.#announcer.cancel();
   }
 
   /** The shadow root with its persistent section and live region, built once per root. */

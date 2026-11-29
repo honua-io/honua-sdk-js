@@ -11,6 +11,7 @@ import { HONUA_COMPONENT_CATALOG } from "../src/controls/catalog.js";
 import { HONUA_EXPLORATION_BINDING_AUDIT } from "../src/controls/exploration-audit.js";
 import { type HonuaFilterBuilderElement, defineHonuaFilterBuilder } from "../src/controls/filter-builder-element.js";
 import { findImperativeCrossControlUpdates } from "../src/interactions/index.js";
+import { explorationInteractionComponents } from "../src/web-components/exploration-interactions.js";
 import {
   HONUA_EXPLORATION_CONTROL_ADAPTERS,
   type HonuaChartElement,
@@ -61,7 +62,8 @@ async function workspace(interactions?: unknown): Promise<Workspace> {
     exploration: "view",
     "exploration-layers": "parcels-fill",
   });
-  Object.defineProperty(map, "map", { value: { setFilter, getLayer: () => ({ source: "parcels" }) } });
+  const getLayer = () => ({ source: "parcels", "source-layer": "lots" });
+  Object.defineProperty(map, "map", { value: { setFilter, getLayer } });
   map.controller = controller;
   const table = append<HTMLElement & { controller?: unknown }>("honua-feature-table", { exploration: "view" });
   table.controller = controller;
@@ -154,16 +156,27 @@ it("<honua-exploration> attribute binding: publishes the time window as a betwee
 
 it("<honua-exploration> attribute binding: moves the time slider to a window another view writes", async () => {
   const { exploration, slider } = await workspace();
-  const scrub = vi.fn();
+  const scrub = vi.fn((time: number) => queueMicrotask(() => slider.dispatchEvent(timeChange(time, time + 1))));
   Object.defineProperty(slider, "playback", { value: { scrub } });
-  const window = ["2026-07-01T00:00:00.000Z", "2026-07-02T00:00:00.000Z"];
-  exploration.context.dispatch({
-    kind: "set-filter",
-    id: "time",
-    clause: { field: "opened", operator: "between", value: window },
-  });
+  const window = ["2026-07-01T00:00:00.000Z", "2026-07-03T00:00:00.000Z"];
+  const clause = { field: "opened", operator: "between" as const, value: window, appliesTo: ["parcels"] };
+  exploration.context.dispatch({ kind: "set-filter", id: "time", clause });
   await flush();
   expect(scrub).toHaveBeenCalledWith(Date.parse(window[0] as string));
+  expect(exploration.context.state.filters.time).toEqual(clause);
+});
+
+it("<honua-exploration> attribute binding: binds every unnamed control of one kind and a map joining a populated context", async () => {
+  const { exploration } = await workspace();
+  exploration.context.dispatch({ kind: "select", ids: [{ sourceId: "parcels", id: 5 }], replace: true });
+  await flush();
+  const late = createHonuaWebComponentController({});
+  for (let index = 0; index < 2; index += 1) {
+    append<HTMLElement & { controller?: unknown }>("honua-legend", { exploration: "view" }).controller = late;
+  }
+  await flush();
+  expect(exploration.boundControls.filter((element) => element.localName === "honua-legend")).toHaveLength(2);
+  expect(late.getState().selection).toMatchObject({ sourceId: "parcels", featureId: 5 });
 });
 
 it("<honua-exploration> attribute binding: binds a control added later and releases one that is removed", async () => {
@@ -267,10 +280,20 @@ it("<honua-exploration> interactions block: compiles against the bound controls 
     field: "zone_code",
     operator: "=",
     value: "C2",
+    appliesTo: ["parcels"],
   });
   mark(chart, 1).click();
   await flush();
   expect(exploration.context.state.filters["parcels-fill"]).toBeUndefined();
+});
+
+it("<honua-exploration> interactions block: names layers by their style source and admits only real event sources", async () => {
+  const { exploration } = await workspace();
+  const view = exploration.context.connectView({ id: "probe", role: "custom" });
+  const components = explorationInteractionComponents(exploration.boundControls, view);
+  expect(components.layers?.["parcels-fill"]).toMatchObject({ sourceId: "parcels", sourceLayer: "lots" });
+  expect(Object.keys(components.widgets ?? {})).toEqual(["zones"]);
+  expect(Object.keys(components.controls ?? {})).toEqual(["builder", "time"]);
 });
 
 it("<honua-exploration> interactions block: reads the block from a JSON script child", async () => {

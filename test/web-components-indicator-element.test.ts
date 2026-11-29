@@ -237,3 +237,18 @@ it("<honua-indicator>: announces a burst of updates once, then the settled figur
     vi.useRealTimers();
   }
 });
+
+it("<honua-indicator>: drops a figure still waiting to be announced when the statistic fails", () => {
+  vi.useFakeTimers();
+  try {
+    const watch = manualWatch({ status: "ready", artifact: aggregate(1) });
+    const element = mount();
+    element.statistic = watch;
+    watch.emit({ status: "ready", artifact: aggregate(2) });
+    watch.emit({ status: "error", error: new Error("statistic failed") });
+    vi.advanceTimersByTime(POLITE_ANNOUNCEMENT_INTERVAL_MS);
+    expect(root(element).querySelector("[part=announcement]")?.textContent).toBe("Parcels: 1");
+  } finally {
+    vi.useRealTimers();
+  }
+});

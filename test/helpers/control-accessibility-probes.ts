@@ -93,10 +93,12 @@ export function backgroundBehind(element: Element | null): Rgba {
 function focusIndicatorVisible(element: Element): boolean {
   const style = getComputedStyle(element);
   if (style.outlineStyle === "auto") return true;
-  if (style.boxShadow !== "none") return true;
-  if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 1) return false;
-  const colour = parseColor(style.outlineColor);
-  return colour !== undefined && contrast(colour, backgroundBehind(parentOf(element))) >= NON_TEXT_MINIMUM;
+  const behind = backgroundBehind(parentOf(element));
+  const ring =
+    style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 1 ? style.outlineColor : undefined;
+  const shadow = style.boxShadow !== "none" ? style.boxShadow : undefined;
+  const colour = parseColor(ring ?? shadow ?? "");
+  return colour !== undefined && colour[3] > 0 && contrast(over(colour, behind), behind) >= NON_TEXT_MINIMUM;
 }
 
 function describe(element: Element): string {
@@ -146,10 +148,11 @@ function paintContrast(element: Element, behind: Rgba): number {
   return Math.max(1, ...paints.map((paint) => contrast(over(paint, behind), behind)));
 }
 
-/** The best contrast any painted part of a component (itself, or a thumb or handle inside it) keeps. */
+/** The best contrast a component keeps; for a slider, its thumb or handle, which carries the value. */
 function boundaryContrast(element: Element): number {
   const behind = backgroundBehind(parentOf(element));
-  const parts = element.getAttribute("role") === "slider" ? [element, ...element.querySelectorAll("*")] : [element];
+  const handles = element.getAttribute("role") === "slider" ? [...element.querySelectorAll("*")] : [];
+  const parts = handles.length > 0 ? handles : [element];
   return Math.max(...parts.map((part) => paintContrast(part, behind)));
 }
 

@@ -24,6 +24,12 @@ test.beforeAll(async () => {
   script = bundle.outputFiles[0].text;
 });
 
+test.beforeEach(async ({ page }) => {
+  await page.setContent(PAGE);
+  await page.addScriptTag({ content: script });
+  statesWithoutAFixture = await page.evaluate(() => window.honuaAccessibilityFixture.statesWithoutAFixture);
+});
+
 async function mount(page, { control, state, theme }) {
   await page.setContent(PAGE);
   await page.addScriptTag({ content: script });
@@ -60,8 +66,11 @@ test("the fixture mounts exactly the scanned controls", async ({ page }) => {
   expect(await page.evaluate(() => window.honuaAccessibilityFixture.controlIds)).toEqual([...SCANNED_CONTROL_IDS]);
 });
 
-/** Every state and theme pairing for the given states. */
-function variants(states) {
+let statesWithoutAFixture = {};
+
+/** Every theme paired with every state the control has. */
+function variants(control) {
+  const states = STATES.filter((state) => !statesWithoutAFixture[control]?.[state]);
   return THEMES.flatMap((theme) => states.map((state) => ({ theme, state })));
 }
 
@@ -74,7 +83,8 @@ async function keyboardFailures(page, variant) {
   const report = await tabStops(page);
   const nonText = await page.evaluate(() => window.honuaAccessibilityFixture.nonTextContrastFailures());
   const unfocused = report.stops.filter((stop) => !stop.visible);
-  const unreached = report.stops.length === 0 && !READ_ONLY_CONTROLS.has(variant.control);
+  const operable = variant.state === "default" && !READ_ONLY_CONTROLS.has(variant.control);
+  const unreached = operable && report.stops.length === 0;
   return [
     ...(report.unreachable.length > 0 ? [{ ...variant, unreachable: report.unreachable }] : []),
     ...(unreached ? [{ ...variant, stops: 0 }] : []),
@@ -83,9 +93,9 @@ async function keyboardFailures(page, variant) {
   ];
 }
 
-async function failuresAcross(page, { control, states, check }) {
+async function failuresAcross(page, { control, check }) {
   const failures = [];
-  for (const variant of variants(states)) {
+  for (const variant of variants(control)) {
     await mount(page, { control, ...variant });
     failures.push(...(await check(page, { control, ...variant })));
   }
@@ -94,12 +104,11 @@ async function failuresAcross(page, { control, states, check }) {
 
 for (const control of SCANNED_CONTROL_IDS) {
   test(`${control} passes WCAG 2.1 AA in every state and theme`, async ({ page }) => {
-    expect(await failuresAcross(page, { control, states: STATES, check: axeFailures })).toEqual([]);
+    expect(await failuresAcross(page, { control, check: axeFailures })).toEqual([]);
   });
 
   test(`${control} is keyboard reachable with visible focus and 3:1 non-text contrast`, async ({ page }) => {
-    const states = ["default", "open"];
-    expect(await failuresAcross(page, { control, states, check: keyboardFailures })).toEqual([]);
+    expect(await failuresAcross(page, { control, check: keyboardFailures })).toEqual([]);
   });
 }
 

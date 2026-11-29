@@ -12,7 +12,10 @@ import { HonuaCatalogPicker as CatalogPicker } from "../../src/controls/catalog-
 import { defineHonuaFilterBuilder } from "../../src/controls/filter-builder-element.js";
 import { defineHonuaSwipeControl } from "../../src/controls/swipe-control.js";
 import { createTemporalPlayback } from "../../src/map/temporal-playback.js";
-import type { HonuaApplicationThemeTokens } from "../../src/web-components/application-context.js";
+import {
+  type HonuaApplicationThemeTokens,
+  mountHonuaApplication,
+} from "../../src/web-components/application-context.js";
 import { createHonuaWebComponentController, defineHonuaWebComponents } from "../../src/web-components/index.js";
 import * as probes from "./control-accessibility-probes.js";
 
@@ -29,17 +32,6 @@ export const DARK_THEME: HonuaApplicationThemeTokens = {
   accentForeground: "#0f172a",
   danger: "#fca5a5",
   colorScheme: "dark",
-};
-
-const THEME_PROPERTIES: Readonly<Record<string, string>> = {
-  background: "--honua-ui-bg",
-  surface: "--honua-ui-surface",
-  foreground: "--honua-ui-fg",
-  muted: "--honua-ui-muted",
-  border: "--honua-ui-border",
-  accent: "--honua-ui-accent",
-  accentForeground: "--honua-ui-accent-fg",
-  danger: "--honua-ui-danger",
 };
 
 type Mount = (host: HTMLElement) => Promise<HTMLElement>;
@@ -341,6 +333,17 @@ function exploration(state: ControlState): Mount {
   };
 }
 
+/** States a control does not have, with the reason; the scan skips exactly these. */
+export const STATES_WITHOUT_A_FIXTURE: Readonly<Record<string, Partial<Record<ControlState, string>>>> = {
+  "controls.swipe-control": {
+    error:
+      "The swipe control has no failure state: it clips the map it is given, or renders the empty state without one.",
+  },
+  "web-components.bookmarks": {
+    error: "Bookmarks have no failure state: an unreadable bookmarks attribute renders the empty state.",
+  },
+};
+
 /** Every scanned control, by catalog id, with a mount for each state. */
 export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => Mount>> = {
   "web-components.time-slider": timeSlider,
@@ -356,22 +359,18 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "web-components.exploration": exploration,
 };
 
-function applyDarkTokens(element: HTMLElement): void {
-  for (const [key, property] of Object.entries(THEME_PROPERTIES)) {
-    const value = DARK_THEME[key as keyof HonuaApplicationThemeTokens];
-    if (typeof value === "string") element.style.setProperty(property, value);
-  }
-  element.style.setProperty("color-scheme", "dark");
-}
-
-function applyTheme(theme: ControlTheme, host: HTMLElement): void {
+/** Apply the theme through the application mount path, which writes the tokens onto each control host. */
+async function applyTheme(theme: ControlTheme, host: HTMLElement): Promise<void> {
   document.documentElement.style.colorScheme = theme;
   document.body.style.background = theme === "dark" ? (DARK_THEME.background ?? "") : "#ffffff";
   document.body.style.color = theme === "dark" ? (DARK_THEME.foreground ?? "") : "#172033";
   if (theme === "light") return;
-  for (const element of host.querySelectorAll<HTMLElement>("*")) {
-    if (element.localName.startsWith("honua-")) applyDarkTokens(element);
-  }
+  const controls = [...host.querySelectorAll<HTMLElement>("*")].filter((element) =>
+    element.localName.startsWith("honua-"),
+  );
+  await Promise.all(
+    controls.map((control) => mountHonuaApplication({ host: control, register: false, theme: DARK_THEME })),
+  );
 }
 
 async function mountControl(id: string, state: ControlState, theme: ControlTheme): Promise<void> {
@@ -381,7 +380,7 @@ async function mountControl(id: string, state: ControlState, theme: ControlTheme
   host.replaceChildren();
   const element = await mount(state)(host);
   element.setAttribute("data-scanned", "");
-  applyTheme(theme, host);
+  await applyTheme(theme, host);
   await settle();
 }
 
@@ -392,5 +391,6 @@ defineHonuaSwipeControl();
 (globalThis as { honuaAccessibilityFixture?: unknown }).honuaAccessibilityFixture = {
   mountControl,
   controlIds: Object.keys(SCANNED_CONTROLS),
+  statesWithoutAFixture: STATES_WITHOUT_A_FIXTURE,
   ...probes,
 };

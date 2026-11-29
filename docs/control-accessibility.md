@@ -59,10 +59,13 @@ contrast ratios keeps the controls compliant.
 every pull request. For each scanned control it:
 
 1. mounts the default, open, error and empty states in Chromium under the
-   light and dark themes and runs axe-core's WCAG 2.1 A and AA rules, which
-   include text contrast;
-2. walks Tab through the control, failing on any interactive part Tab never
-   reaches and on any stop without a visible focus indicator of at least 3:1;
+   light and dark themes, applied through `mountHonuaApplication`, and runs
+   axe-core's WCAG 2.1 A and AA rules, which include text contrast (the swipe
+   control and bookmarks have no failure state, which the fixture records with
+   its reason);
+2. in every state, walks Tab through the control, failing on any interactive
+   part Tab never reaches and on any stop without a visible focus indicator of
+   at least 3:1;
 3. measures non-text contrast (WCAG 1.4.11) for field boundaries, slider
    thumbs and chart bars, which must reach 3:1 against what is behind them;
 4. drives the key maps above for the chart, swipe, time slider, bookmarks,
