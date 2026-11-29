@@ -13,6 +13,7 @@
  */
 
 import type { FilterClause } from "../exploration/types.js";
+import { chartDrawsShape, chartMarkColor, chartShapeStyles, chartShapeSvg } from "./chart-shapes.js";
 import type { HonuaChartDatum, HonuaChartMessages, HonuaChartModel } from "./types.js";
 
 /** Name of the event `<honua-chart>` dispatches when its selection changes. */
@@ -100,7 +101,8 @@ export interface ChartMarksView {
 function markHtml(view: ChartMarksView, datum: HonuaChartDatum, index: number): string {
   const selected = view.selection?.index === index;
   const marker = `<span class="mark-selected"${selected ? "" : " hidden"}>${view.escape(view.messages.selectedLabel ?? "Selected")}</span>`;
-  return `<li class="bar-row"><button type="button" class="mark" data-chart-mark="${index}" aria-pressed="${String(selected)}"><span class="mark-label">${view.escape(datum.label)}</span><span class="bar bar-${index}" aria-hidden="true"></span><strong>${view.escape(String(datum.value))}</strong>${marker}</button></li>`;
+  const glyph = chartDrawsShape(view.model.kind) ? "swatch" : "bar";
+  return `<li class="bar-row"><button type="button" class="mark" data-chart-mark="${index}" aria-pressed="${String(selected)}"><span class="mark-label">${view.escape(datum.label)}</span><span class="${glyph} bar-${index}" aria-hidden="true"></span><strong>${view.escape(String(datum.value))}</strong>${marker}</button></li>`;
 }
 
 /** The marks list, or the empty notice when the model has no data. */
@@ -112,7 +114,7 @@ export function chartMarksHtml(view: ChartMarksView): string {
     return `<p class="empty" role="${role}">${view.escape(text)}</p>`;
   }
   const hint = view.messages.selectionHint ?? "Press Enter or Space to filter by a mark, Escape to clear.";
-  return `<p class="hint" id="honua-chart-hint">${view.escape(hint)}</p><ul class="bars" aria-describedby="honua-chart-hint">${data.map((datum, index) => markHtml(view, datum, index)).join("")}</ul>`;
+  return `<p class="hint" id="honua-chart-hint">${view.escape(hint)}</p>${chartShapeSvg(view.model)}<ul class="bars" aria-describedby="honua-chart-hint">${data.map((datum, index) => markHtml(view, datum, index)).join("")}</ul>`;
 }
 
 const PERCENT = 100;
@@ -124,7 +126,7 @@ export function chartBarStyles(model: HonuaChartModel, escapeColor: (value: stri
   return data
     .map(
       (datum, index) =>
-        `.bar-${index} { --bar: ${(datum.value / max) * PERCENT}%; --bar-color: ${escapeColor(datum.color ?? "var(--honua-ui-accent)")}; }`,
+        `.bar-${index} { --bar: ${(datum.value / max) * PERCENT}%; --bar-color: ${escapeColor(chartMarkColor(model.kind, datum, index))}; }`,
     )
     .join("\n");
 }
@@ -189,5 +191,5 @@ function chartMarkStyles(): string {
 }
 
 export function chartStyles(): string {
-  return chartLayoutStyles() + chartMarkStyles();
+  return chartLayoutStyles() + chartMarkStyles() + chartShapeStyles();
 }

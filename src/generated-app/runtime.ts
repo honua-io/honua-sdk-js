@@ -1025,6 +1025,7 @@ function matchesClause(
 ): boolean {
   const sourceId = record.sourceId ?? fallbackSourceId;
   if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) return true;
+  if (clause.expression !== undefined) return true;
   const value = record.attributes[clause.field];
   switch (clause.operator) {
     case "=":

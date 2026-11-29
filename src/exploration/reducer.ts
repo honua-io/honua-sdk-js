@@ -173,6 +173,7 @@ function filterMapsEqual(
 
 function filtersEqual(a: FilterClause, b: FilterClause): boolean {
   if (a.field !== b.field || a.operator !== b.operator) return false;
+  if (JSON.stringify(a.expression) !== JSON.stringify(b.expression)) return false;
   if (a.value !== b.value) {
     if (Array.isArray(a.value) && Array.isArray(b.value)) {
       if (a.value.length !== b.value.length) return false;

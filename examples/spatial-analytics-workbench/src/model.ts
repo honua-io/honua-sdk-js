@@ -893,6 +893,7 @@ function resultSourceMetadata(
 }
 
 function matchesFilter(feature: AnalyticsFeature, filter: FilterClause): boolean {
+  if (filter.expression !== undefined) return true;
   const value = featureValue(feature, filter.field);
   switch (filter.operator) {
     case "=":

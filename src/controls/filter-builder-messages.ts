@@ -63,7 +63,6 @@ export interface HonuaFilterBuilderMessages {
   readonly removeSpatialRowLabel: (rowNumber: number) => string;
   readonly noGeometry: string;
   readonly spatialUnsupported: string;
-  readonly registryUnsupported: string;
   readonly spatialOperators: Readonly<Record<HonuaFilterBuilderSpatialOperator, string>>;
   readonly geometrySources: Readonly<Record<HonuaFilterBuilderGeometrySource, string>>;
   readonly distanceUnits: Readonly<Record<HonuaFilterBuilderDistanceUnit, string>>;
@@ -135,8 +134,6 @@ export const FILTER_BUILDER_MESSAGES: HonuaFilterBuilderMessages = Object.freeze
   removeSpatialRowLabel: (rowNumber: number) => `Remove spatial filter ${rowNumber}`,
   noGeometry: "Sketch an area, move the map or select a feature to filter by location.",
   spatialUnsupported: "This server does not advertise CQL2 spatial filtering for this relation, so it was not sent.",
-  registryUnsupported:
-    "Shared filters combine with AND and hold one area, so this filter was not applied. Match all filters and keep one intersects or within area.",
   spatialOperators: Object.freeze({
     intersects: "Intersects",
     within: "Within",

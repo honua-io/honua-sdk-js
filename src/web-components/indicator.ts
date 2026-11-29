@@ -14,6 +14,13 @@ import { escapeHtml } from "../controls/element-utils.js";
 import type { ExplorationViewController } from "../exploration/types.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
+import {
+  type HonuaPanelStatisticLease,
+  type HonuaPanelStatisticSource,
+  PanelStatisticsPool,
+  isPanelStatisticSource,
+  unappliedFilterText,
+} from "./panel-statistics.js";
 import { PoliteAnnouncer } from "./polite-announcer.js";
 
 const HTMLElementBase: typeof HTMLElement =
@@ -90,14 +97,31 @@ export function indicatorState(snapshot: HonuaIndicatorSnapshot | undefined): Ho
   return indicatorValue(snapshot.artifact) === null ? "empty" : "ready";
 }
 
+function singleStatistic(
+  view: ExplorationViewController,
+  { widgets, statistic, ...options }: HonuaIndicatorStatisticSource,
+): HonuaPanelStatisticLease {
+  const watch = watchAnalyticsStatistic(widgets, statistic, { ...options, view });
+  return { statistic: watch, release: () => watch.dispose() };
+}
+
+function ownBatch(view: ExplorationViewController, source: HonuaPanelStatisticSource): HonuaPanelStatisticLease {
+  const pool = new PanelStatisticsPool(view);
+  const lease = pool.join(source);
+  return { statistic: lease.statistic, release: () => pool.dispose() };
+}
+
 export class HonuaIndicatorElement extends HTMLElementBase {
   public static get observedAttributes(): string[] {
     return ["label", "unit", "locale"];
   }
 
   #statistic: HonuaIndicatorStatistic | undefined;
-  /** Watched for this indicator by the exploration context it is bound to. */
-  public statisticSource: HonuaIndicatorStatisticSource | undefined;
+  /**
+   * Watched for this indicator by the exploration context it is bound to. A batch figure joins the
+   * batch the context shares with its other charts and indicators over the same source.
+   */
+  public statisticSource: HonuaIndicatorStatisticSource | HonuaPanelStatisticSource | undefined;
   #comparison: HonuaIndicatorStatistic | undefined;
   #messages: HonuaIndicatorMessages = {};
   #unsubscribers: Array<() => void> = [];
@@ -126,17 +150,20 @@ export class HonuaIndicatorElement extends HTMLElementBase {
 
   /**
    * Watch `statisticSource` against an exploration view and show it, until
-   * the returned release runs. Without a source there is nothing to watch.
+   * the returned release runs. A batch figure joins the batch `join` hands out
+   * (by default one of its own). Without a source there is nothing to watch.
    */
-  public followExploration(view: ExplorationViewController): () => void {
+  public followExploration(
+    view: ExplorationViewController,
+    join: (source: HonuaPanelStatisticSource) => HonuaPanelStatisticLease = (source) => ownBatch(view, source),
+  ): () => void {
     const source = this.statisticSource;
     if (!source) return () => undefined;
-    const { widgets, statistic, ...options } = source;
-    const watch = watchAnalyticsStatistic(widgets, statistic, { ...options, view });
-    this.statistic = watch;
+    const lease = isPanelStatisticSource(source) ? join(source) : singleStatistic(view, source);
+    this.statistic = lease.statistic;
     return () => {
-      if (this.#statistic === watch) this.statistic = undefined;
-      watch.dispose();
+      if (this.#statistic === lease.statistic) this.statistic = undefined;
+      lease.release();
     };
   }
 
@@ -223,7 +250,9 @@ export class HonuaIndicatorElement extends HTMLElementBase {
         return status(messages.loading ?? "Loading…");
       case "error":
         return `<p part="status" role="alert">${escapeHtml(
-          messages.error?.(this.#statistic?.error) ?? "The statistic could not be loaded.",
+          messages.error?.(this.#statistic?.error) ??
+            unappliedFilterText(this.#statistic?.error) ??
+            "The statistic could not be loaded.",
         )}</p>`;
       case "empty":
         return status(messages.empty ?? "No value.");
