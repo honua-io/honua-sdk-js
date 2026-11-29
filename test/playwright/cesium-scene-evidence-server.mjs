@@ -37,20 +37,49 @@ const MIME_TYPES = Object.freeze({
 
 const PEER_PREFIXES = ["/node_modules/cesium/Build/Cesium/", "/node_modules/maplibre-gl/dist/"];
 
+const LANE_MODULES = [
+  "/test/playwright/cesium-symbology-lane.mjs",
+  "/test/playwright/cesium-protected-scene-lane.mjs",
+  "/test/playwright/cesium-scene-edit-lane.mjs",
+];
+
 const BROWSER_MODULES = new Set([
+  ...LANE_MODULES,
   "/test/playwright/cesium-scene-evidence-constants.mjs",
   "/test/playwright/cesium-scene-evidence-page.mjs",
   "/test/playwright/cesium-symbology-fixtures.mjs",
-  "/test/playwright/cesium-symbology-lane.mjs",
   "/test/playwright/cesium-symbology-tilesets.mjs",
-  "/test/playwright/cesium-protected-scene-lane.mjs",
-  "/test/playwright/cesium-scene-edit-lane.mjs",
   "/test/playwright/cesium-scene-edit-sync.mjs",
   "/test/playwright/cesium-scene-edit-proposals.mjs",
 ]);
 
+/** The evidence page: peer stylesheets, the Cesium import map, then every lane module. */
+const EVIDENCE_PAGE = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Honua packed-SDK scene evidence</title>
+    <link rel="stylesheet" href="/node_modules/cesium/Build/Cesium/Widgets/widgets.css" />
+    <link rel="stylesheet" href="/node_modules/maplibre-gl/dist/maplibre-gl.css" />
+    <style>
+      html, body { margin: 0; background: #05080f; }
+      .scene-host, .map-host { width: 480px; height: 320px; }
+    </style>
+    <script>
+      globalThis.CESIUM_BASE_URL = "/node_modules/cesium/Build/Cesium/";
+      globalThis.__sceneEvidence = {};
+    </script>
+    <script type="importmap">{ "imports": { "cesium": "/node_modules/cesium/Build/Cesium/index.js" } }</script>
+  </head>
+  <body>
+    <div id="hosts"></div>
+${LANE_MODULES.map((src) => `    <script type="module" src="${src}"></script>`).join("\n")}
+    <script type="module">globalThis.__sceneEvidenceReady = true;</script>
+  </body>
+</html>
+`;
+
 function resolveStaticPath(requestPath) {
-  if (requestPath === "/") return path.join(projectRoot, "test/playwright/cesium-scene-evidence.html");
   const packed = resolvePackedSdkPath(requestPath);
   if (packed) return packed;
   if (BROWSER_MODULES.has(requestPath) || PEER_PREFIXES.some((prefix) => requestPath.startsWith(prefix))) {
@@ -87,6 +116,10 @@ async function readTextBody(request) {
 }
 
 function serveStatic(exchange) {
+  if (exchange.url.pathname === "/") {
+    exchange.send(200, EVIDENCE_PAGE, MIME_TYPES[".html"]);
+    return true;
+  }
   const filePath = resolveStaticPath(exchange.url.pathname);
   if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
   const contentType = MIME_TYPES[path.extname(filePath).toLowerCase()] ?? "application/octet-stream";
