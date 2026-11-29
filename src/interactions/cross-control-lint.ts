@@ -60,25 +60,30 @@ function stringEnd(source: string, start: number): number {
   return index + 1;
 }
 
+/** The token that starts at `index` (`undefined` for whitespace) and the offset after it. */
+function tokenAt(source: string, index: number): { readonly token?: Token; readonly end: number } {
+  const character = source[index] as string;
+  IDENTIFIER.lastIndex = index;
+  const identifier = IDENTIFIER.exec(source)?.[0];
+  if (identifier)
+    return { token: { text: identifier, offset: index, kind: "identifier" }, end: index + identifier.length };
+  if (QUOTES.has(character)) {
+    const end = stringEnd(source, index);
+    return { token: { text: source.slice(index + 1, end - 1), offset: index, kind: "string" }, end };
+  }
+  const token: Token | undefined = character.trim()
+    ? { text: character, offset: index, kind: "punctuation" }
+    : undefined;
+  return { ...(token ? { token } : {}), end: index + 1 };
+}
+
 /** Identifiers, string literals and single punctuation characters, in order; whitespace is dropped. */
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
-  let index = 0;
-  while (index < source.length) {
-    const character = source[index] as string;
-    IDENTIFIER.lastIndex = index;
-    const identifier = IDENTIFIER.exec(source)?.[0];
-    if (identifier) {
-      tokens.push({ text: identifier, offset: index, kind: "identifier" });
-      index += identifier.length;
-    } else if (QUOTES.has(character)) {
-      const end = stringEnd(source, index);
-      tokens.push({ text: source.slice(index + 1, end - 1), offset: index, kind: "string" });
-      index = end;
-    } else {
-      if (character.trim()) tokens.push({ text: character, offset: index, kind: "punctuation" });
-      index += 1;
-    }
+  for (let index = 0; index < source.length; ) {
+    const { token, end } = tokenAt(source, index);
+    if (token) tokens.push(token);
+    index = end;
   }
   return tokens;
 }

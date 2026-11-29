@@ -17,6 +17,22 @@ import {
   mountHonuaApplication,
 } from "../../src/web-components/application-context.js";
 import { createHonuaWebComponentController, defineHonuaWebComponents } from "../../src/web-components/index.js";
+import {
+  DAY,
+  FILTER_FIELDS,
+  ORIGIN,
+  POINTS,
+  SCHOOLS,
+  START,
+  append,
+  catalogRecords,
+  chartModel,
+  filterRows,
+  indicatorStatistic,
+  overlayMap,
+  sessionFile,
+  settle,
+} from "./control-accessibility-data.js";
 import * as probes from "./control-accessibility-probes.js";
 
 export type ControlState = "default" | "open" | "error" | "empty";
@@ -35,53 +51,6 @@ export const DARK_THEME: HonuaApplicationThemeTokens = {
 };
 
 type Mount = (host: HTMLElement) => Promise<HTMLElement>;
-
-const DAY = 24 * 60 * 60 * 1000;
-const START = Date.parse("2026-06-01T00:00:00Z");
-const ORIGIN = [-157.858, 21.306] as const;
-const SCHOOLS: Result["features"] = [
-  { attributes: { id: 1, name: "Far School" }, geometry: { x: -157.84, y: 21.306 } },
-  { attributes: { id: 2, name: "Near School" }, geometry: { type: "Point", coordinates: [-157.857, 21.306] } },
-];
-const POINTS = JSON.stringify({
-  type: "FeatureCollection",
-  features: [{ type: "Feature", geometry: { type: "Point", coordinates: [-157.8, 21.3] }, properties: {} }],
-});
-
-function settle(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 30));
-}
-
-function append<T extends HTMLElement>(host: HTMLElement, tag: string, attributes: Record<string, string> = {}): T {
-  const element = document.createElement(tag) as T;
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-  host.append(element);
-  return element;
-}
-
-function overlayMap() {
-  const sources = new Map<string, unknown>();
-  const layers = new Map<string, unknown>();
-  return {
-    addSource: (id: string, source: unknown) => sources.set(id, source),
-    getSource: (id: string) => sources.get(id),
-    removeSource: (id: string) => sources.delete(id),
-    addLayer: (layer: { id: string }) => layers.set(layer.id, layer),
-    getLayer: (id: string) => layers.get(id),
-    removeLayer: (id: string) => layers.delete(id),
-    setLayoutProperty: () => undefined,
-    setPaintProperty: () => undefined,
-  };
-}
-
-function sessionFile(name: string, text: string) {
-  return {
-    name,
-    size: text.length,
-    text: async () => text,
-    arrayBuffer: async () => new TextEncoder().encode(text).buffer as ArrayBuffer,
-  };
-}
 
 function timeSlider(state: ControlState): Mount {
   return async (host) => {
@@ -142,22 +111,6 @@ function swipe(state: ControlState): Mount {
     control.topMap = { getContainer: () => top };
     if (state === "open") control.position = 30;
     return control;
-  };
-}
-
-function indicatorStatistic(state: ControlState) {
-  const artifact = {
-    kind: "aggregate",
-    title: "Open inspections",
-    measure: { label: "Open inspections", precision: 0 },
-    marks: [{ value: state === "empty" ? null : 42 }],
-  };
-  const status = state === "error" ? "error" : state === "open" ? "loading" : "ready";
-  return {
-    status,
-    ...(status === "ready" ? { artifact } : {}),
-    ...(status === "error" ? { error: new Error("statistic failed") } : {}),
-    subscribe: () => () => undefined,
   };
 }
 
@@ -234,17 +187,6 @@ function bookmarks(state: ControlState): Mount {
   };
 }
 
-function catalogRecords(query: string) {
-  if (query === "empty") return { features: [] };
-  if (query === "error") throw new Error("catalog failed");
-  return {
-    features: ["Parcels", "Zoning"].map((title) => ({
-      id: title,
-      properties: { title, description: `${title} layer`, themes: ["Planning"], formats: ["GeoJSON"] },
-    })),
-  };
-}
-
 async function searchCatalog(control: HTMLElement, query: string): Promise<void> {
   const input = control.shadowRoot?.querySelector<HTMLInputElement>("input[type=search]");
   if (!input) return;
@@ -269,26 +211,6 @@ function catalogPicker(state: ControlState): Mount {
   };
 }
 
-const FILTER_FIELDS = [
-  { name: "acres", label: "Acres", type: "number" },
-  {
-    name: "zone",
-    label: "Zone",
-    type: "string",
-    domain: [
-      { value: "R1", label: "Residential" },
-      { value: "C2", label: "Commercial" },
-    ],
-  },
-];
-
-function filterRows(state: ControlState) {
-  if (state === "empty") return [];
-  if (state === "open") return [{ field: "zone", operator: "in", values: ["R1"] }];
-  if (state === "error") return [{ field: "acres", operator: "between", values: ["40", "2"] }];
-  return [{ field: "zone", operator: "eq", value: "R1" }];
-}
-
 function filterBuilder(state: ControlState): Mount {
   return async (host) => {
     const control = append<HTMLElement & { draft?: unknown; distinctValues?: unknown }>(host, "honua-filter-builder");
@@ -296,22 +218,6 @@ function filterBuilder(state: ControlState): Mount {
     control.draft = { ownerId: "zoning", sourceId: "parcels", fields: FILTER_FIELDS, rows: filterRows(state) };
     await settle();
     return control;
-  };
-}
-
-function chartModel(state: ControlState) {
-  if (state === "empty") return { id: "zones", title: "Parcels by zone", kind: "bar", status: "ready", data: [] };
-  if (state === "error")
-    return { id: "zones", title: "Parcels by zone", kind: "bar", status: "error", message: "Chart query failed." };
-  return {
-    id: "zones",
-    title: "Parcels by zone",
-    kind: "bar",
-    status: "ready",
-    data: [
-      { label: "Residential", value: 120 },
-      { label: "Commercial", value: 45 },
-    ],
   };
 }
 
