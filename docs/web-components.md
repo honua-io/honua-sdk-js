@@ -977,3 +977,49 @@ that owner's clauses; changing registry/source/owner or detaching removes them.
 Other owners' clauses remain. Drafts are copied on assignment and retrieval.
 The element performs no network requests and carries no credentials; the host
 owns Source selection, request authorization, and map/table refresh.
+
+### Operators, picklists, live apply and compact layout
+
+Each field offers only the operators CQL2 can express for its type:
+`filterBuilderOperatorsFor(field)` returns them, and a field's own `operators`
+list narrows (never widens) that set. Numbers add `between` (row `values:
+[lower, upper]`) and `in`; text adds `in` and `like`; booleans offer equality
+and null checks; dates offer comparisons and null checks, with ranges through
+the time range. An `in` row takes up to 64 values in `values`.
+
+```ts doc-test=skip reason="partial excerpt requires a source and application host context"
+builder.draft = {
+  sourceId: "parcels",
+  ownerId: "zoning-filters",
+  fields: [
+    { name: "acres", type: "number" },
+    { name: "zone", type: "string", domain: [{ value: "R1", label: "Residential" }] },
+    { name: "plan_area", type: "string", operators: ["eq", "in"] },
+  ],
+  rows: [
+    { field: "acres", operator: "between", values: ["2", "40"] },
+    { field: "plan_area", operator: "in", values: ["Downtown", "Harbor"] },
+  ],
+};
+builder.distinctValues = async (field, signal) => fetchDistinctValues(field.name, signal);
+builder.setAttribute("live-apply", "");
+builder.setAttribute("layout", "compact");
+```
+
+A field's `domain` becomes a value picklist, and an `in` row becomes a
+multiple select. For fields without a domain, set `distinctValues` to an async
+`(field, signal) => string[]` callback; it is called once per field in use, its
+first 200 distinct text values become the picklist, and its signal aborts when
+the source changes or the element disconnects. Without a picklist, `in` takes
+one value per line.
+
+`live-apply` applies the draft after edits pause (`live-apply-delay`, default
+300 ms, at most 5000 ms) instead of waiting for the Apply button; invalid edits
+show the not-applied status and keep the previous filter. Every
+`honua-filter-change` detail carries `cql2` (text) and `cql2Json`, the same
+filter as CQL2 JSON: timestamps in their tagged UTC form, the time range as
+`t_intersects` with an interval and the extent as an `s_intersects` bbox.
+`layout="compact"` puts each row on one line and hides the row labels visually
+while keeping them as accessible names; below a 320 px container every layout
+stacks. Assign `messages` with any subset of `FILTER_BUILDER_MESSAGES` to
+translate every label, status and operator name.

@@ -98,14 +98,14 @@ describe("visual filter builder projection", () => {
 
 test("escapes untyped host extent values before rendering", async () => {
   const { filterBuilderMarkup } = await import("../../src/controls/filter-builder-view.js");
+  const { FILTER_BUILDER_MESSAGES } = await import("../../src/controls/filter-builder-messages.js");
   const markup = filterBuilderMarkup(
     {
       ...options,
       rows: [],
       extent: ['" autofocus onfocus="window.__x=1', 0, 0, 0] as unknown as [number, number, number, number],
     },
-    "",
-    "",
+    { status: "", cql2: "", messages: FILTER_BUILDER_MESSAGES, picklists: new Map() },
   );
   expect(markup).not.toContain('value="" autofocus');
   expect(markup).toContain("&quot;");
