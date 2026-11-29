@@ -8,7 +8,7 @@ esbuild `--bundle --minify`, target `es2020`, runtime peers (`maplibre-gl`, `ces
 `@connectrpc/*`) kept external. Ceilings are enforced in CI via `npm run verify:bundle-budgets`
 (budgets live in [`bundle-budgets.json`](../bundle-budgets.json), set to actual + ~10% headroom).
 
-_Generated 2026-11-28 at commit `856509d29`._
+_Generated 2026-11-29 at commit `56ad00b6a`._
 
 | Entrypoint | Min | Min budget | Gzip | Gzip budget |
 | --- | ---: | ---: | ---: | ---: |
@@ -37,14 +37,14 @@ _Generated 2026-11-28 at commit `856509d29`._
 | `/auth` | 29.7 KiB | 30.6 KiB | 8.2 KiB | 8.7 KiB |
 | `/style` | 68.1 KiB | 69.0 KiB | 17.3 KiB | 18.9 KiB |
 | `/map` | 199.2 KiB | 218.2 KiB | 56.7 KiB | 62.1 KiB |
-| `/geoparquet` (duckdb-wasm external — lazy peer) | 148.4 KiB | 154.9 KiB | 44.4 KiB | 46.6 KiB |
+| `/geoparquet` (duckdb-wasm external — lazy peer) | 149.3 KiB | 154.9 KiB | 44.7 KiB | 46.6 KiB |
 | `/cog` (caller-injected decoder; no raster peer in the static graph) | 51.7 KiB | 56.1 KiB | 14.9 KiB | 16.1 KiB |
 | `/pmtiles` (bounded direct inspection + managed lifecycle; renderer runtime excluded) | 338.1 KiB | 364.2 KiB | 90.7 KiB | 98.7 KiB |
 | `/deckgl` (deck.gl external — lazy peer) | 70.1 KiB | 77.7 KiB | 19.1 KiB | 21.3 KiB |
-| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1234.6 KiB | 1275.0 KiB | 326.2 KiB | 344.5 KiB |
-| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1344.4 KiB | 1395.4 KiB | 359.3 KiB | 391.9 KiB |
+| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1311.2 KiB | 1420.1 KiB | 350.7 KiB | 386.1 KiB |
+| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1419.5 KiB | 1539.1 KiB | 383.3 KiB | 391.9 KiB |
 | `/kepler` (kepler.gl/react/redux absent — dynamic optional peer) | 61.7 KiB | 67.5 KiB | 18.0 KiB | 18.1 KiB |
-| `/analytics` (contract + accessible default presentation; no chart adapter, no chart peer) | 41.7 KiB | 45.5 KiB | 13.0 KiB | 13.9 KiB |
+| `/analytics` (contract + accessible default presentation; no chart adapter, no chart peer) | 47.0 KiB | 51.0 KiB | 14.9 KiB | 15.5 KiB |
 | `/analytics/uplot` (µPlot external — dynamically imported optional peer) | 14.6 KiB | 16.0 KiB | 5.4 KiB | 5.7 KiB |
 | `/react` (react/react-dom external) | 574.3 KiB | 619.8 KiB | 156.4 KiB | 165.2 KiB |
 | `/geometry` (turf/proj4 bundled — real consumer cost) | 526.4 KiB | 568.0 KiB | 147.5 KiB | 157.0 KiB |
