@@ -133,9 +133,9 @@
     "components": 36,
     "gates": 18,
     "cells": 648,
-    "passing": 409,
-    "failing": 51,
-    "pending": 114,
+    "passing": 417,
+    "failing": 44,
+    "pending": 113,
     "notApplicable": 74,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2
@@ -151,18 +151,14 @@
         "keyboard-behavior",
         "screen-reader-semantics",
         "focus-restoration",
-        "high-contrast",
-        "responsive-layout",
-        "localization",
-        "rtl",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
-        "failing": 4,
+        "passing": 9,
+        "failing": 0,
         "pending": 7,
         "notApplicable": 2
       },
@@ -194,20 +190,30 @@
         {
           "gate": "high-contrast",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette."
+          "status": "passing",
+          "evidence": [
+            "test/controls/catalog-picker-facets.test.ts"
+          ],
+          "note": "The catalog picker declares forced-colors/prefers-contrast CanvasText borders, ButtonFace/ButtonText buttons, GrayText disabled controls, a Highlight focus ring, and a Highlight border plus a bordered text marker for the selected result, kept distinct from the Highlight focus outline, so selection does not rely on colour; asserted from the emitted stylesheet."
         },
         {
           "gate": "responsive-layout",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+          "status": "passing",
+          "evidence": [
+            "test/controls/catalog-picker-facets.test.ts",
+            "test/playwright/catalog-picker.spec.mjs"
+          ],
+          "note": "The catalog picker is an inline-size container whose search form and facet groups stack full width below 320px, asserted from the emitted stylesheet; enlarged text at a 320px viewport is rendered in Chromium without horizontal overflow."
         },
         {
           "gate": "localization",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit."
+          "status": "passing",
+          "evidence": [
+            "test/controls/catalog-picker-facets.test.ts"
+          ],
+          "note": "Every label, status, facet legend, facet value format, accessible name and the selected marker resolves through HonuaCatalogPickerMessages, assigned as a partial override of CATALOG_PICKER_MESSAGES; German rendering coverage is asserted while record titles stay as the catalog supplies them."
         },
         {
           "gate": "pseudo-locale",
@@ -221,8 +227,12 @@
         {
           "gate": "rtl",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+          "status": "passing",
+          "evidence": [
+            "test/controls/catalog-picker-facets.test.ts",
+            "test/controls/filter-builder-live.test.ts"
+          ],
+          "note": "The filter builder and catalog picker render under an explicit dir=rtl host; both emitted stylesheets size with inline-size/block-size logical properties and contain no physical left/right declarations, and the catalog picker aligns results with text-align:start and places its selected marker with margin-inline-start."
         },
         {
           "gate": "visual-regression",
@@ -303,19 +313,15 @@
         "keyboard-behavior",
         "screen-reader-semantics",
         "focus-restoration",
-        "high-contrast",
-        "responsive-layout",
-        "localization",
-        "rtl",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 5,
-        "failing": 3,
-        "pending": 8,
+        "passing": 9,
+        "failing": 0,
+        "pending": 7,
         "notApplicable": 2
       },
       "gates": [
@@ -346,20 +352,30 @@
         {
           "gate": "high-contrast",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette."
+          "status": "passing",
+          "evidence": [
+            "test/controls/filter-builder-live.test.ts"
+          ],
+          "note": "The filter builder declares forced-colors/prefers-contrast CanvasText borders for fieldsets, fields, picklists and the CQL2 readout, ButtonFace/ButtonText buttons, GrayText disabled buttons and a Highlight focus ring, asserted from the emitted stylesheet."
         },
         {
           "gate": "responsive-layout",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+          "status": "passing",
+          "evidence": [
+            "test/controls/filter-builder-live.test.ts",
+            "test/playwright/filter-builder.spec.mjs"
+          ],
+          "note": "The filter builder is an inline-size container whose rows, extent bounds and buttons stack full width below 320px, in the default and compact layouts, asserted from the emitted stylesheet; the compact layout is also rendered at a 320px viewport in Chromium without horizontal overflow."
         },
         {
           "gate": "localization",
           "requirement": "REQ-004",
-          "status": "failing",
-          "note": "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit."
+          "status": "passing",
+          "evidence": [
+            "test/controls/filter-builder-live.test.ts"
+          ],
+          "note": "Every label, legend, hint, status, count, accessible name and operator name resolves through HonuaFilterBuilderMessages, assigned as a partial override of FILTER_BUILDER_MESSAGES; German rendering of labels, operators, remove and add actions, and draft and applied statuses is asserted. Validation errors thrown to the host stay English."
         },
         {
           "gate": "pseudo-locale",
@@ -373,8 +389,12 @@
         {
           "gate": "rtl",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+          "status": "passing",
+          "evidence": [
+            "test/controls/catalog-picker-facets.test.ts",
+            "test/controls/filter-builder-live.test.ts"
+          ],
+          "note": "The filter builder and catalog picker render under an explicit dir=rtl host; both emitted stylesheets size with inline-size/block-size logical properties and contain no physical left/right declarations, and the catalog picker aligns results with text-align:start and places its selected marker with margin-inline-start."
         },
         {
           "gate": "visual-regression",

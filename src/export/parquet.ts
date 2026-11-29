@@ -11,7 +11,7 @@ import type { PublicationBounds } from "./descriptor.js";
 import { HonuaPublicationError } from "./errors.js";
 import type { PublicationBboxPlan, PublicationLookupPlan } from "./lookup.js";
 import { type Publication, assertArtifactStamp } from "./open.js";
-import { type ArtifactRangeReader, type ByteMeter, artifactRangeReader } from "./range-reader.js";
+import { type ArtifactRangeReader, type RangeMeter, artifactRangeReader } from "./range-reader.js";
 import { PUBLICATION_STAMP_KEY, readArtifactStamp } from "./stamp.js";
 
 /** The first read of a cold lookup: the Parquet footer of a county-sized file fits in one request. */
@@ -59,8 +59,20 @@ export interface PreparedBboxQuery<T> {
 export interface PublicationParquet {
   /** Reads the footer once per source and checks the artifact's publication stamp. */
   verify(signal?: AbortSignal): Promise<void>;
-  prepareLookup<T>(value: string, signal?: AbortSignal): Promise<PreparedLookup<T>>;
-  prepareBboxQuery<T>(bbox: PublicationBounds, signal?: AbortSignal): Promise<PreparedBboxQuery<T>>;
+  /** Every range the lookup fetches, footer included when this call reads it, is recorded on `meter`. */
+  prepareLookup<T>(value: string, signal?: AbortSignal, meter?: RangeMeter): Promise<PreparedLookup<T>>;
+  prepareBboxQuery<T>(bbox: PublicationBounds, signal?: AbortSignal, meter?: RangeMeter): Promise<PreparedBboxQuery<T>>;
+}
+
+/** Sums the bytes a meter records while it is attached. */
+function byteCounter(meter: RangeMeter | undefined): RangeMeter & { bytes: number } {
+  return {
+    bytes: 0,
+    record(range) {
+      this.bytes += range.bytes;
+      meter?.record(range);
+    },
+  };
 }
 
 function publicationStamp(metadata: FileMetaData): unknown {
@@ -160,6 +172,42 @@ function rangeBytes(ranges: readonly { readonly startByte: number; readonly endB
   return ranges.reduce((total, range) => total + range.endByte - range.startByte, 0);
 }
 
+/**
+ * Reads and verifies the artifact footer once per source. A cold read attributes its ranges to every
+ * meter waiting on it, so each concurrent query reports the footer it paid for.
+ */
+function verifiedFooter(
+  publication: Publication,
+  reader: ArtifactRangeReader,
+): (signal: AbortSignal | undefined, meter?: RangeMeter) => Promise<FileMetaData> {
+  const footerReaders = new Set<RangeMeter>();
+  const footerMeter: RangeMeter = {
+    record: (range) => {
+      for (const meter of footerReaders) meter.record(range);
+    },
+  };
+  const verifiedMetadata = sharedTask(async (signal) => {
+    const file = reader.view(signal, footerMeter);
+    const footerStart = Math.max(0, reader.byteLength - FOOTER_READ_BYTES);
+    const [parquet] = await Promise.all([parquetModules(), file.slice(footerStart, reader.byteLength)]);
+    const metadata = await parquet.parquetMetadataAsync(file, {
+      initialFetchSize: FOOTER_READ_BYTES,
+      geoparquet: publication.geometry.encoding === "wkb",
+    });
+    assertArtifactStamp(publication, "geoparquet", publicationStamp(metadata));
+    return metadata;
+  });
+  return async (signal, meter) => {
+    if (!meter) return verifiedMetadata(signal);
+    footerReaders.add(meter);
+    try {
+      return await verifiedMetadata(signal);
+    } finally {
+      footerReaders.delete(meter);
+    }
+  };
+}
+
 export function publicationParquet(publication: Publication, fetchImpl: typeof fetch): PublicationParquet {
   const artifact = publication.queryArtifact;
   const reader: ArtifactRangeReader = artifactRangeReader(artifact.url, artifact.bytes, fetchImpl);
@@ -167,24 +215,14 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
   const readColumns = [...columns, publication.geometry.column];
   const decodesWkb = publication.geometry.encoding === "wkb";
 
-  const verifiedMetadata = sharedTask(async (signal) => {
-    const file = reader.view(signal);
-    const footerStart = Math.max(0, reader.byteLength - FOOTER_READ_BYTES);
-    const [parquet] = await Promise.all([parquetModules(), file.slice(footerStart, reader.byteLength)]);
-    const metadata = await parquet.parquetMetadataAsync(file, {
-      initialFetchSize: FOOTER_READ_BYTES,
-      geoparquet: decodesWkb,
-    });
-    assertArtifactStamp(publication, "geoparquet", publicationStamp(metadata));
-    return metadata;
-  });
+  const metadataFor = verifiedFooter(publication, reader);
 
-  async function prepareLookup<T>(value: string, signal?: AbortSignal): Promise<PreparedLookup<T>> {
-    const metadata = await verifiedMetadata(signal);
+  async function prepareLookup<T>(value: string, signal?: AbortSignal, meter?: RangeMeter): Promise<PreparedLookup<T>> {
+    const metadata = await metadataFor(signal, meter);
     const parquet = await parquetModules();
-    const meter: ByteMeter = { bytes: 0 };
+    const lookupReads = byteCounter(meter);
     const options = {
-      file: reader.view(signal, meter),
+      file: reader.view(signal, lookupReads),
       metadata,
       columns: readColumns,
       filter: { [publication.identity.geoparquetColumn]: { $eq: value } },
@@ -194,14 +232,16 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
       useBloomFilters: true,
     };
     const prepared = await parquet.prepareParquetRead(options);
+    const bloomFilterBytes = lookupReads.bytes;
     const footerBytes = Math.max(Math.min(FOOTER_READ_BYTES, reader.byteLength), metadata.metadata_length + 8);
     return {
       plan: Object.freeze({
         rowGroups: Object.freeze([
           ...new Set(prepared.plan.groups.map((group) => metadata.row_groups.indexOf(group.rowGroup))),
         ]),
+        totalRowGroups: metadata.row_groups.length,
         footerBytes,
-        plannedBytes: footerBytes + meter.bytes + rangeBytes(prepared.plan.fetches),
+        plannedBytes: footerBytes + bloomFilterBytes + rangeBytes(prepared.plan.fetches),
       }),
       read: async () =>
         resultFrom<T>(
@@ -212,8 +252,12 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
     };
   }
 
-  async function prepareBboxQuery<T>(bbox: PublicationBounds, signal?: AbortSignal): Promise<PreparedBboxQuery<T>> {
-    const metadata = await verifiedMetadata(signal);
+  async function prepareBboxQuery<T>(
+    bbox: PublicationBounds,
+    signal?: AbortSignal,
+    meter?: RangeMeter,
+  ): Promise<PreparedBboxQuery<T>> {
+    const metadata = await metadataFor(signal, meter);
     const parquet = await parquetModules();
     const bboxColumn = publication.geometry.bboxColumn;
     const bboxReadColumns =
@@ -234,7 +278,7 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
         const matched: ParquetRow[] = [];
         for (const range of pruned.ranges) {
           const rows = await parquet.parquetReadObjects({
-            file: reader.view(signal),
+            file: reader.view(signal, meter),
             metadata,
             columns: bboxReadColumns,
             rowStart: range.rowStart,
@@ -260,7 +304,7 @@ export function publicationParquet(publication: Publication, fetchImpl: typeof f
 
   return Object.freeze({
     verify: async (signal?: AbortSignal) => {
-      await verifiedMetadata(signal);
+      await metadataFor(signal);
     },
     prepareLookup,
     prepareBboxQuery,

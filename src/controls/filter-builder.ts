@@ -1,22 +1,27 @@
 import { compileQueryFilterToCql2Text } from "../contract/query-filter.js";
-import type { QueryFilterContext, QueryFilterExpression, QueryFilterScalar } from "../contract/query-filter.js";
+import type { QueryFilterContext, QueryFilterExpression } from "../contract/query-filter.js";
 import type { Query } from "../contract/types.js";
 import { geometryToWkt } from "../core/odata.js";
 import type { FilterClause, FilterRegistry } from "../filter-registry/index.js";
+import type { Cql2JsonExpression } from "../query-planner/semantic-types.js";
+import { compileFilterBuilderCql2Json } from "./filter-builder-cql2-json.js";
+import {
+  type HonuaFilterBuilderField,
+  type HonuaFilterBuilderRow,
+  assertFilterBuilderInstant,
+  compileFilterBuilderRow,
+  findFilterBuilderField,
+} from "./filter-builder-rows.js";
 
-export interface HonuaFilterBuilderField {
-  readonly name: string;
-  readonly label?: string;
-  readonly type: "string" | "number" | "boolean" | "datetime";
-}
-
-export type HonuaFilterBuilderOperator = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "like" | "is-null" | "is-not-null";
-
-export interface HonuaFilterBuilderRow {
-  readonly field: string;
-  readonly operator: HonuaFilterBuilderOperator;
-  readonly value?: string;
-}
+export {
+  FILTER_BUILDER_MAX_LIST_VALUES,
+  filterBuilderOperatorsFor,
+  type HonuaFilterBuilderChoice,
+  type HonuaFilterBuilderField,
+  type HonuaFilterBuilderFieldType,
+  type HonuaFilterBuilderOperator,
+  type HonuaFilterBuilderRow,
+} from "./filter-builder-rows.js";
 
 export interface HonuaFilterBuilderTime {
   readonly field: string;
@@ -37,6 +42,8 @@ export interface HonuaFilterBuilderDraft {
 export interface HonuaFilterBuilderProjection {
   readonly query: Query;
   readonly cql2: string;
+  /** The same filter as CQL2 JSON; absent when the draft has no filter. */
+  readonly cql2Json?: Cql2JsonExpression;
   readonly clauses: readonly FilterClause[];
 }
 
@@ -47,6 +54,8 @@ const REGISTRY_OPERATORS = {
   lte: "<=",
   gt: ">",
   gte: ">=",
+  between: "between",
+  in: "in",
   like: "like",
   "is-null": "is-null",
   "is-not-null": "is-not-null",
@@ -69,12 +78,14 @@ export function compileFilterBuilder(draft: HonuaFilterBuilderDraft): HonuaFilte
     });
   };
   for (const row of draft.rows) {
-    const { node, value } = compileRow(row, draft.fields);
+    const { node, value } = compileFilterBuilderRow(row, draft.fields);
     add(node, {
       field: row.field,
       operator: REGISTRY_OPERATORS[row.operator],
       value,
-      ...(findField(row.field, draft.fields).type === "datetime" ? { fieldType: "datetime" as const } : {}),
+      ...(findFilterBuilderField(row.field, draft.fields).type === "datetime"
+        ? { fieldType: "datetime" as const }
+        : {}),
     });
   }
   if (draft.extent) {
@@ -98,8 +109,13 @@ export function compileFilterBuilder(draft: HonuaFilterBuilderDraft): HonuaFilte
     ...draft.context,
     sourceId: draft.sourceId,
   };
-  const cql2 = filter ? compileQueryFilterToCql2Text(filter, context, geometryToWkt) : "";
-  return { query: filter ? { filter } : {}, cql2, clauses };
+  if (!filter) return { query: {}, cql2: "", clauses };
+  return {
+    query: { filter },
+    cql2: compileQueryFilterToCql2Text(filter, context, geometryToWkt),
+    cql2Json: compileFilterBuilderCql2Json(filter, context),
+    clauses,
+  };
 }
 
 /** Replace only this builder owner's clauses after the entire draft validates. */
@@ -115,69 +131,11 @@ export function applyFilterBuilder(
   return projection;
 }
 
-function findField(name: string, fields: readonly HonuaFilterBuilderField[]): HonuaFilterBuilderField {
-  const field = fields.find((candidate) => candidate.name === name);
-  if (!field || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("Choose a field from the selected source.");
-  return field;
-}
-
-function compileRow(
-  row: HonuaFilterBuilderRow,
-  fields: readonly HonuaFilterBuilderField[],
-): { node: QueryFilterExpression; value?: QueryFilterScalar } {
-  const field = findField(row.field, fields);
-  const operand = { kind: "property" as const, name: field.name };
-  if (row.operator === "is-null" || row.operator === "is-not-null")
-    return { node: { kind: "null", operator: row.operator, operand } };
-  if (!Object.hasOwn(REGISTRY_OPERATORS, row.operator)) throw new Error("Choose a supported operator.");
-  const value = parseValue(field, row.value);
-  if (row.operator === "like") {
-    if (field.type !== "string") throw new Error("Like requires a text field.");
-    return { node: { kind: "pattern", operator: "like", operand, pattern: String(value) }, value };
-  }
-  if (field.type === "boolean" && row.operator !== "eq" && row.operator !== "ne")
-    throw new Error("Boolean fields support equals or differs.");
-  return {
-    node: { kind: "comparison", operator: row.operator, left: operand, right: { kind: "literal", value } },
-    value,
-  };
-}
-
-function parseValue(field: HonuaFilterBuilderField, value: string | undefined): QueryFilterScalar {
-  if (value === undefined) throw new Error("Enter a value.");
-  if (field.type === "number") {
-    const number = Number(value);
-    if (!value.trim() || !Number.isFinite(number)) throw new Error("Enter a finite number.");
-    return number;
-  }
-  if (field.type === "boolean") {
-    if (value !== "true" && value !== "false") throw new Error("Choose true or false.");
-    return value === "true";
-  }
-  if (field.type === "datetime") assertInstant(value);
-  return value;
-}
-
-function assertInstant(value: string): void {
-  if (
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ||
-    !Number.isFinite(Date.parse(value)) ||
-    !isCalendarDate(value)
-  )
-    throw new Error("Enter a timestamp with a timezone.");
-}
-
-function isCalendarDate(value: string): boolean {
-  // Check the local calendar separately: Date.parse silently normalizes February 30.
-  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
-  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
-  return date.getUTCFullYear() === year && date.getUTCMonth() + 1 === month && date.getUTCDate() === day;
-}
-
 function compileTime(time: HonuaFilterBuilderTime, fields: readonly HonuaFilterBuilderField[]): QueryFilterExpression {
-  if (findField(time.field, fields).type !== "datetime") throw new Error("Choose a date field for the time range.");
-  assertInstant(time.start);
-  assertInstant(time.end);
+  if (findFilterBuilderField(time.field, fields).type !== "datetime")
+    throw new Error("Choose a date field for the time range.");
+  assertFilterBuilderInstant(time.start);
+  assertFilterBuilderInstant(time.end);
   if (Date.parse(time.start) > Date.parse(time.end)) throw new Error("Start time must precede end time.");
   return {
     kind: "range",
