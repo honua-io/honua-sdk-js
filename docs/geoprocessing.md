@@ -193,12 +193,12 @@ the CLI stopped waiting. A failed job is never reported as success:
 | `accepted`, `running` | Submitted or observed without waiting | 0 |
 | `failed` | Terminal failure; `error` holds the server's code and message | 1 |
 | `dismissed` | Dismissed on the server (exit 0 after `job cancel`) | 1 |
+| `timeout` | The deadline passed; the job keeps running on the server | 124 |
+| `interrupted` | The caller pressed Ctrl-C while waiting; the job keeps running | 130 |
 
 `job cancel` exits 0 only when the server reports the job `dismissed`. A job
 that had already ended `successful` or `failed` is left as it is, and the
 command exits 1.
-| `timeout` | The deadline passed; the job keeps running on the server | 124 |
-| `interrupted` | The caller pressed Ctrl-C while waiting; the job keeps running | 130 |
 
 A deadline or an interrupt never dismisses the job. Dismiss it explicitly with
 `honua gp job cancel <jobId> --yes`. A server that cannot dismiss the job
