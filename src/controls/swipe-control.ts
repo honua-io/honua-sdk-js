@@ -62,6 +62,12 @@ import type { HonuaSwipeCamera, HonuaSwipeChangeDetail, HonuaSwipeMap, HonuaSwip
 const DEFAULT_POSITION = 50;
 const STEP = 1;
 const STEP_LARGE = 10;
+const MAX_POSITION = 100;
+const SYNC_CAMERAS_ATTRIBUTE = "sync-cameras";
+const TOP_LABEL_ATTRIBUTE = "top-label";
+const BOTTOM_LABEL_ATTRIBUTE = "bottom-label";
+/** PageUp/PageDown step by ten in the ArrowUp/ArrowDown directions. */
+const PAGE_STEPS: Readonly<Record<string, number>> = { PageUp: -STEP_LARGE, PageDown: STEP_LARGE };
 
 /**
  * Custom element implementing the dual-map swipe/compare divider. Registered
@@ -70,7 +76,7 @@ const STEP_LARGE = 10;
  */
 export class HonuaSwipeControlElement extends HTMLElementBase {
   public static get observedAttributes(): string[] {
-    return ["position", "orientation", "label", "sync-cameras", "top-label", "bottom-label"];
+    return ["position", "orientation", "label", SYNC_CAMERAS_ATTRIBUTE, TOP_LABEL_ATTRIBUTE, BOTTOM_LABEL_ATTRIBUTE];
   }
 
   #topMap: HonuaSwipeMap | undefined;
@@ -148,29 +154,35 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
 
   /** Whether both maps' cameras are kept in step. Reflects the `sync-cameras` attribute. */
   public get syncCameras(): boolean {
-    return typeof this.hasAttribute === "function" && this.hasAttribute("sync-cameras");
+    return typeof this.hasAttribute === "function" && this.hasAttribute(SYNC_CAMERAS_ATTRIBUTE);
   }
 
-  public set syncCameras(value: boolean) {
-    this.#reflectOptional("sync-cameras", value ? "" : null);
+  /** Keeps both maps' cameras in step; sets `sync-cameras`. */
+  public enableCameraSync(): void {
+    this.#reflectOptional(SYNC_CAMERAS_ATTRIBUTE, "");
+  }
+
+  /** Lets the maps move independently; removes `sync-cameras`. */
+  public disableCameraSync(): void {
+    this.#reflectOptional(SYNC_CAMERAS_ATTRIBUTE, null);
   }
 
   /** Label of the top (clipped) map's side. Reflects the `top-label` attribute. */
   public get topLabel(): string | null {
-    return this.#attr("top-label");
+    return this.#attr(TOP_LABEL_ATTRIBUTE);
   }
 
   public set topLabel(value: string | null) {
-    this.#reflectOptional("top-label", value);
+    this.#reflectOptional(TOP_LABEL_ATTRIBUTE, value);
   }
 
   /** Label of the bottom (revealed) map's side. Reflects the `bottom-label` attribute. */
   public get bottomLabel(): string | null {
-    return this.#attr("bottom-label");
+    return this.#attr(BOTTOM_LABEL_ATTRIBUTE);
   }
 
   public set bottomLabel(value: string | null) {
-    this.#reflectOptional("bottom-label", value);
+    this.#reflectOptional(BOTTOM_LABEL_ATTRIBUTE, value);
   }
 
   public attributeChangedCallback(name: string, _oldValue: string | null, newValue: string | null): void {
@@ -184,11 +196,11 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
       this.#applyClip();
       return;
     }
-    if (name === "sync-cameras") {
+    if (name === SYNC_CAMERAS_ATTRIBUTE) {
       this.#restartCameraSync();
       return;
     }
-    if (name === "label" || name === "top-label" || name === "bottom-label") {
+    if (name === "label" || name === TOP_LABEL_ATTRIBUTE || name === BOTTOM_LABEL_ATTRIBUTE) {
       this.#updateDividerDom();
     }
   }
@@ -205,8 +217,6 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
     this.#disposeDrag = undefined;
     this.#stopCameraSync();
   }
-
-  // ── camera sync ────────────────────────────────────────────
 
   /**
    * Mirrors each map's camera onto the other on every `move`. While one copy
@@ -304,7 +314,7 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
     const ariaLabel = label === null ? "" : ` aria-label="${escapeAttribute(label)}"`;
     renderShadowRoot(
       root,
-      structuralStyles(),
+      structuralStyles() + sideLabelStyles() + horizontalSideLabelStyles(),
       `
       <div
         part="divider"
@@ -348,14 +358,14 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
     divider.classList?.toggle("divider-horizontal", this.orientation === "horizontal");
     divider.setAttribute?.("aria-valuenow", String(this.#position));
     divider.setAttribute?.("aria-orientation", this.#ariaOrientation());
-    const label = this.#label();
-    if (label === null) divider.removeAttribute?.("aria-label");
-    else divider.setAttribute?.("aria-label", label);
+    this.#updateLabels(divider);
+  }
+
+  #updateLabels(divider: HTMLElement): void {
+    setOptionalAttribute(divider, "aria-label", this.#label());
     this.#updateSideLabel(divider, ".side-label-bottom", this.bottomLabel);
     this.#updateSideLabel(divider, ".side-label-top", this.topLabel);
-    const valueText = this.#valueText();
-    if (valueText === null) divider.removeAttribute?.("aria-valuetext");
-    else divider.setAttribute?.("aria-valuetext", valueText);
+    setOptionalAttribute(divider, "aria-valuetext", this.#valueText());
   }
 
   #updateSideLabel(divider: HTMLElement, selector: string, text: string | null): void {
@@ -371,7 +381,7 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
     const bottom = this.bottomLabel;
     const top = this.topLabel;
     if (bottom) parts.push(`${bottom} ${this.#position}%`);
-    if (top) parts.push(`${top} ${100 - this.#position}%`);
+    if (top) parts.push(`${top} ${MAX_POSITION - this.#position}%`);
     return parts.length > 0 ? parts.join(", ") : null;
   }
 
@@ -431,14 +441,14 @@ export class HonuaSwipeControlElement extends HTMLElementBase {
     const horizontal = this.orientation === "horizontal";
     const reverseInlineDirection = !horizontal && this.#isRtl();
     const step = event.shiftKey ? STEP_LARGE : STEP;
+    const pageStep = PAGE_STEPS[event.key];
+    if (pageStep !== undefined) {
+      event.preventDefault?.();
+      this.#setPosition(this.#position + pageStep, true);
+      return;
+    }
     let next: number;
     switch (event.key) {
-      case "PageUp":
-        next = this.#position - STEP_LARGE;
-        break;
-      case "PageDown":
-        next = this.#position + STEP_LARGE;
-        break;
       case "ArrowRight":
       case "ArrowDown":
         next = this.#position + (reverseInlineDirection && event.key === "ArrowRight" ? -step : step);
@@ -531,8 +541,18 @@ function isCameraSyncable(map: HonuaSwipeMap): boolean {
 function readCamera(map: HonuaSwipeMap): HonuaSwipeCamera | undefined {
   const center = map.getCenter?.();
   const zoom = map.getZoom?.();
-  if (!center || zoom === undefined || !Number.isFinite(center.lng) || !Number.isFinite(center.lat)) return undefined;
+  if (!isFiniteCenter(center) || zoom === undefined) return undefined;
   return { center: [center.lng, center.lat], zoom, bearing: map.getBearing?.() ?? 0, pitch: map.getPitch?.() ?? 0 };
+}
+
+function isFiniteCenter(center: { lng: number; lat: number } | undefined): center is { lng: number; lat: number } {
+  return center !== undefined && Number.isFinite(center.lng) && Number.isFinite(center.lat);
+}
+
+/** Sets the attribute, or removes it for `null`; tolerates headless stubs without the methods. */
+function setOptionalAttribute(element: HTMLElement, name: string, value: string | null): void {
+  if (value === null) element.removeAttribute?.(name);
+  else element.setAttribute?.(name, value);
 }
 
 function camerasEqual(left: HonuaSwipeCamera, right: HonuaSwipeCamera | undefined): boolean {
@@ -602,6 +622,23 @@ function structuralStyles(): string {
       inset-block-start: 0;
       inset-inline-start: 50%;
     }
+    @media (forced-colors: active), (prefers-contrast: more) {
+      .divider {
+        forced-color-adjust: none;
+        border-color: ButtonText;
+      }
+      .handle {
+        background: ButtonText;
+        outline: 2px solid Canvas;
+        outline-offset: 1px;
+      }
+    }
+  `;
+}
+
+/** The side labels drawn against the handle, on each map's side of the divider. */
+function sideLabelStyles(): string {
+  return `
     .side-label {
       position: absolute;
       inset-block-start: 50%;
@@ -627,6 +664,12 @@ function structuralStyles(): string {
       inset-inline-start: 1.25em;
       transform: translateY(-50%);
     }
+  `;
+}
+
+/** A horizontal divider stacks the labels above and below the handle instead of beside it. */
+function horizontalSideLabelStyles(): string {
+  return `
     .divider-horizontal .side-label {
       inset-block-start: auto;
       inset-inline: 0;
@@ -640,15 +683,6 @@ function structuralStyles(): string {
       inset-block-start: 1.25em;
     }
     @media (forced-colors: active), (prefers-contrast: more) {
-      .divider {
-        forced-color-adjust: none;
-        border-color: ButtonText;
-      }
-      .handle {
-        background: ButtonText;
-        outline: 2px solid Canvas;
-        outline-offset: 1px;
-      }
       .side-label {
         border: 1px solid CanvasText;
       }

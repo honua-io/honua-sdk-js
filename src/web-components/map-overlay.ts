@@ -6,7 +6,19 @@
  * @module
  */
 
-import type { HonuaOverlayMap } from "./types.js";
+/**
+ * Minimal duck-typed subset of `maplibre-gl.Map` that elements draw GeoJSON
+ * overlays through: `<honua-measurement>`'s sketch and `<honua-locate-control>`'s
+ * position marker and accuracy ring. Any MapLibre `Map` satisfies it.
+ */
+export interface HonuaOverlayMap {
+  addSource?(id: string, source: unknown): void;
+  getSource?(id: string): unknown;
+  addLayer?(layer: unknown, beforeId?: string): void;
+  getLayer?(id: string): unknown;
+  removeLayer?(id: string): void;
+  removeSource?(id: string): void;
+}
 
 /** One overlay layer; `source` is filled in with the overlay's source id. */
 export interface OverlayLayer {
@@ -41,9 +53,8 @@ export function upsertGeoJsonOverlay(map: HonuaOverlayMap, overlay: GeoJsonOverl
 /** Removes the overlay's layers (topmost first) and then its source. */
 export function removeGeoJsonOverlay(map: HonuaOverlayMap, overlay: GeoJsonOverlay): void {
   try {
-    for (const layer of [...overlay.layers].reverse()) {
-      if (map.getLayer?.(layer.id)) map.removeLayer?.(layer.id);
-    }
+    const drawn = [...overlay.layers].reverse().filter((layer) => map.getLayer?.(layer.id));
+    for (const layer of drawn) map.removeLayer?.(layer.id);
     if (map.getSource?.(overlay.sourceId)) map.removeSource?.(overlay.sourceId);
   } catch {
     // Best-effort cleanup.

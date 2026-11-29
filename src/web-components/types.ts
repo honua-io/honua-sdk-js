@@ -5,6 +5,9 @@ import type { HonuaHitTestOptions, HonuaHitTestResult, HonuaPointerInput } from 
 import type { HonuaMapDocument, HonuaMapDocumentLegendEntry } from "../runtime/index.js";
 import type { HonuaLayerSpecification } from "../style/index.js";
 import type { HonuaExportKind } from "./export.js";
+import type { HonuaLocateFailureReason, HonuaLocatePosition } from "./locate-position.js";
+import type { HonuaOverlayMap } from "./map-overlay.js";
+import type { HonuaTimeSliderWindowPreset } from "./time-slider-presets.js";
 
 export type HonuaComponentStatus = "idle" | "loading" | "ready" | "error" | "unsupported";
 
@@ -35,40 +38,6 @@ export interface HonuaLocateControlMessages {
   readonly positionUnavailable?: string;
   /** Status when no position arrived in time. */
   readonly timeout?: string;
-}
-
-/** A located position in WGS84 longitude/latitude. */
-export interface HonuaLocatePosition {
-  readonly longitude: number;
-  readonly latitude: number;
-  /** Horizontal accuracy radius in metres, when the position source reports one. */
-  readonly accuracy?: number;
-  /** When the position was determined, in epoch milliseconds. */
-  readonly timestamp?: number;
-}
-
-/** Why a geolocation request failed, from the browser's error code. */
-export type HonuaLocateFailureReason = "denied" | "unavailable" | "timeout";
-
-/** Detail of the `honua-locate-position` event, fired for every position fix. */
-export interface HonuaLocatePositionDetail {
-  readonly position: HonuaLocatePosition;
-  /** Whether the fix came from a running position watch. */
-  readonly tracking: boolean;
-}
-
-/**
- * Minimal duck-typed subset of `maplibre-gl.Map` that elements draw GeoJSON
- * overlays through: `<honua-measurement>`'s sketch and `<honua-locate-control>`'s
- * position marker and accuracy ring. Any MapLibre `Map` satisfies it.
- */
-export interface HonuaOverlayMap {
-  addSource?(id: string, source: unknown): void;
-  getSource?(id: string): unknown;
-  addLayer?(layer: unknown, beforeId?: string): void;
-  getLayer?(id: string): unknown;
-  removeLayer?(id: string): void;
-  removeSource?(id: string): void;
 }
 
 /**
@@ -287,36 +256,6 @@ export interface HonuaTimeSliderMessages {
   readonly windowPresetOption?: (preset: HonuaTimeSliderWindowPreset) => string;
   /** Screen-reader summary of the histogram for the current window. */
   readonly histogramSummary?: (windowCount: number, totalCount: number) => string;
-}
-
-/**
- * A window-length preset offered by `<honua-time-slider>`: a fixed window
- * length in milliseconds, or `"all"` for one window spanning the whole extent.
- */
-export type HonuaTimeSliderWindowPreset = number | "all";
-
-/** One histogram bucket drawn behind the time slider track. */
-export interface HonuaTimeSliderHistogramBin {
-  readonly start: number;
-  readonly end: number;
-  readonly count: number;
-}
-
-/**
- * Supplies histogram counts on demand: receives equal-width buckets spanning
- * the playback extent and returns one non-negative count per bucket, in order.
- * The signal aborts when the extent, the counter, or the binding changes.
- */
-export type HonuaTimeSliderHistogramCounter = (
-  buckets: readonly HonuaTimeSliderWindow[],
-  signal: AbortSignal,
-) => readonly number[] | Promise<readonly number[]>;
-
-/** Detail of the `honua-time-histogram-change` event. */
-export interface HonuaTimeHistogramChangeDetail {
-  readonly bins: readonly HonuaTimeSliderHistogramBin[];
-  /** Present when the count callback failed or returned unusable counts. */
-  readonly error?: unknown;
 }
 
 /** Detail of the `honua-time-change` event: the window moved. */

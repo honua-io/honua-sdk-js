@@ -84,17 +84,18 @@ const globalDom = globalThis as typeof globalThis & {
 
 const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
+const MEASUREMENT_SOURCE_ID = "honua-measurement";
 const MEASUREMENT_OVERLAY: GeoJsonOverlay = {
-  sourceId: "honua-measurement",
+  sourceId: MEASUREMENT_SOURCE_ID,
   layers: [
     {
-      id: "honua-measurement-fill",
+      id: `${MEASUREMENT_SOURCE_ID}-fill`,
       type: "fill",
       filter: ["==", ["geometry-type"], "Polygon"],
       paint: { "fill-color": "#2563eb", "fill-opacity": 0.16 },
     },
     {
-      id: "honua-measurement-line",
+      id: `${MEASUREMENT_SOURCE_ID}-line`,
       type: "line",
       paint: { "line-color": "#2563eb", "line-width": 2, "line-dasharray": [2, 1] },
     },

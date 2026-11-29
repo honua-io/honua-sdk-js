@@ -3788,8 +3788,9 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/playwright/web-components-basic.spec.mjs",
-            "test/web-components-time-slider-element.test.ts"
+            "test/playwright/web-components-map-controls.spec.mjs",
+            "test/web-components-time-slider-element.test.ts",
+            "test/web-components-time-slider-presets-histogram.test.ts"
           ],
           "note": "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation."
         },

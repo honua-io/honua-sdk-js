@@ -351,6 +351,7 @@ const LIFECYCLE_HARNESS_IDS = [
 ] as const;
 
 const LIFECYCLE_HARNESS = "test/web-components-lifecycle-gates.test.ts";
+const SWIPE_SUITE = "test/controls/swipe-control.test.ts";
 const SSR_IMPORT_SUITE = "test/web-components-ssr-import.test.ts";
 const BROWSER_SPEC = "test/playwright/web-components-basic.spec.mjs";
 
@@ -471,7 +472,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts", "test/controls/swipe-control-camera-sync.test.ts"],
+        evidence: [SWIPE_SUITE, "test/controls/swipe-control-camera-sync.test.ts"],
         note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change; PageUp/PageDown are dispatched as real KeyboardEvents and asserted to move ten steps in the ArrowUp/ArrowDown directions in both orientations.",
       },
       {
@@ -663,7 +664,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: [TIME_SLIDER],
-        evidence: [TIME_SLIDER_SUITE, BROWSER_SPEC],
+        evidence: [
+          TIME_SLIDER_SUITE,
+          "test/web-components-time-slider-presets-histogram.test.ts",
+          "test/playwright/web-components-map-controls.spec.mjs",
+        ],
         note: "Playback is the time slider's only motion and it never starts unrequested under prefers-reduced-motion: reduce. The autoplay attribute is asserted to leave the controller paused and to report autoplaySuppressed when the media query matches (jsdom with a stubbed matchMedia, and Chromium with emulated reducedMotion), while an explicit Play still works; the emitted styles are asserted to declare no transition or animation.",
       },
     ],
@@ -869,11 +874,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control", "controls.legend", "controls.layer-list"],
-        evidence: [
-          "test/controls/swipe-control.test.ts",
-          "test/controls/legend.test.ts",
-          "test/controls/layer-list.test.ts",
-        ],
+        evidence: [SWIPE_SUITE, "test/controls/legend.test.ts", "test/controls/layer-list.test.ts"],
         note: "The native controls constrain their panel and row widths, allow flex children to shrink, and wrap unbroken labels without narrow-container overflow, asserted from each emitted stylesheet.",
       },
       {
@@ -947,7 +948,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "The swipe control has no default accessible label and reflects caller-supplied label text through its public property/attribute into aria-label, asserted with French and German labels.",
       },
       {
@@ -1073,7 +1074,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "The swipe control uses logical divider positioning, reverses inline pointer and keyboard movement in RTL, and asserts the RTL clip path and Home/End semantics in focused tests.",
       },
       {
@@ -1280,7 +1281,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "Disconnecting during an active drag removes the pointermove, pointerup, and pointercancel listeners it installed.",
       },
       {
@@ -1341,7 +1342,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
       {
         ids: ["controls.swipe-control"],
-        evidence: ["test/controls/swipe-control.test.ts"],
+        evidence: [SWIPE_SUITE],
         note: "Repeated position rerenders leave one keyboard handler on the divider, evidenced by exactly one change event from one ArrowRight interaction.",
       },
       {

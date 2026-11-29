@@ -202,10 +202,23 @@ export {
 } from "./measurement-units.js";
 
 // ── locate control position helpers ───────────────────────────────────────
-export { type HonuaDistanceRankedFeature, sortFeaturesByDistance } from "./locate-position.js";
+export {
+  type HonuaDistanceRankedFeature,
+  type HonuaLocateFailureReason,
+  type HonuaLocatePosition,
+  type HonuaLocatePositionDetail,
+  sortFeaturesByDistance,
+} from "./locate-position.js";
+export type { HonuaOverlayMap } from "./map-overlay.js";
 
 // ── time slider over the temporal playback controller (issue #959) ───────
 export { HonuaTimeSliderElement, defineHonuaTimeSlider } from "./time-slider.js";
+export type {
+  HonuaTimeHistogramChangeDetail,
+  HonuaTimeSliderHistogramBin,
+  HonuaTimeSliderHistogramCounter,
+} from "./time-slider-histogram.js";
+export type { HonuaTimeSliderWindowPreset } from "./time-slider-presets.js";
 
 // ── secure export contract (issue #683) ──────────────────────────────────
 export {
@@ -507,9 +520,6 @@ export type {
   HonuaLegendMessages,
   HonuaLocateControlMessages,
   HonuaLocateChangeDetail,
-  HonuaLocateFailureReason,
-  HonuaLocatePosition,
-  HonuaLocatePositionDetail,
   HonuaMapMessages,
   HonuaMapStatusMessages,
   HonuaMapClickDetail,
@@ -531,7 +541,6 @@ export type {
   HonuaMeasureProvider,
   HonuaMeasureResult,
   HonuaMeasurementMap,
-  HonuaOverlayMap,
   HonuaQueryFeaturesOptions,
   HonuaSearchDetail,
   HonuaSearchMessages,
@@ -548,14 +557,10 @@ export type {
   HonuaSketchProvider,
   HonuaSketchResult,
   HonuaTimeChangeDetail,
-  HonuaTimeHistogramChangeDetail,
   HonuaTimePlaybackChangeDetail,
-  HonuaTimeSliderHistogramBin,
-  HonuaTimeSliderHistogramCounter,
   HonuaTimeSliderMessages,
   HonuaTimeSliderPlayback,
   HonuaTimeSliderWindow,
-  HonuaTimeSliderWindowPreset,
   HonuaViewportChangeDetail,
   HonuaViewportState,
   HonuaWebComponentController,
