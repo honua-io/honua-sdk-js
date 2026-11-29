@@ -139,8 +139,8 @@
     },
     {
       "path": "config/sdk-coverage-crosswalk.v1.json",
-      "bytes": 14531,
-      "sha256": "sha256:50bddc3d317e67f2c52d74e53f9639e445147bdb0d43578c482c745c89859ab6"
+      "bytes": 14692,
+      "sha256": "sha256:a13af66281778c60cfab0d597cada1ab530a3f6d332f9e8fb1a99dc8dac7670e"
     },
     {
       "path": "config/sdk-coverage.v1.json",
@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 91948,
-      "sha256": "sha256:fc131b2aaaf44e560ba67a0042e5ab1f1e5b8ffe30d9295f1ac2a77a5b7f05b7"
+      "bytes": 95632,
+      "sha256": "sha256:25d769b1237a37a28fb5e1e8f18020c5abc0384177cd5b86b6ca5fbbadfcef14"
     }
   ],
   "profiles": {
@@ -166,7 +166,9 @@
       "ai.agent-operations": {
         "tier": "beta",
         "contributors": [
-          "supportClaims/agent-tools-facade"
+          "supportClaims/agent-tools-facade",
+          "supportClaims/nl-map-control-client-only",
+          "supportClaims/studio-agent-honua-facade"
         ],
         "documentationSlugs": [
           "agent-planning",
@@ -412,7 +414,9 @@
         "alerts-draft-evaluation-preview": "experimental",
         "realtime-facade": "facade-required",
         "collaboration-deprecated": "deprecated",
-        "agent-tools-facade": "beta"
+        "agent-tools-facade": "beta",
+        "nl-map-control-client-only": "experimental",
+        "studio-agent-honua-facade": "experimental"
       },
       "protocols": {
         "grpc": {
@@ -536,22 +540,22 @@
     }
   },
   "digests": {
-    "inputs": "sha256:eb49f53e49f5ea87ad1de7b7be817d206364e542af1186f393ddacb91bb312c7",
-    "capabilityProfile": "sha256:d15915e7453d6f400c08ea196f5070f159c4333bb81d67bbea2be9c3b8b2d3df",
-    "supportProfile": "sha256:4a2fc6ee806317ee79acf24a5950649925f087d90af47a7b1dbc7a9509acb1af",
-    "rows": "sha256:cfd627ecdce0ee0aa585b1c4ace22928b4b3566e316d07603c85258d7ac88f02"
+    "inputs": "sha256:9691c6280a3afd72632a7355fb8469342e7e83f6f7f7ea359e6a88872ebb4f67",
+    "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
+    "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
+    "rows": "sha256:aa665ad263b72e40caf8415c11148bca78ffe234a63ecad7438ad2cd05aaadd1"
   },
   "summary": {
-    "rows": 300,
+    "rows": 302,
     "counting": 224,
-    "visibleNonCounting": 76,
+    "visibleNonCounting": 78,
     "renderer": 2,
     "portableMapArtifact": 48,
     "rendererFromPortableMapArtifact": 2,
     "byTier": {
       "supported": 230,
       "beta": 24,
-      "experimental": 33,
+      "experimental": 35,
       "facade-required": 5,
       "deprecated": 1,
       "unmapped": 7
@@ -559,7 +563,7 @@
     "byFamily": {
       "protocol-certification": 67,
       "protocol-operation": 74,
-      "sdk-operation": 93,
+      "sdk-operation": 95,
       "terminal-journey": 66
     }
   },
@@ -5204,6 +5208,29 @@
     },
     {
       "cappedBy": null,
+      "id": "sdk-operation:nl-map-control-client-only:agent-tools",
+      "family": "sdk-operation",
+      "subject": "nl-map-control-client-only",
+      "label": "Natural-language map control",
+      "operation": "agent-tools",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/37/status",
+      "protocol": null,
+      "environment": "client-only",
+      "executionMode": "native",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/37"
+      },
+      "evidence": [
+        "nl-map-control-browser",
+        "nl-map-control-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
+    },
+    {
+      "cappedBy": null,
       "id": "sdk-operation:odata-standalone:applyEdits",
       "family": "sdk-operation",
       "subject": "odata-standalone",
@@ -5947,6 +5974,28 @@
       ],
       "counts": true,
       "environmentSkipAllowed": false
+    },
+    {
+      "cappedBy": null,
+      "id": "sdk-operation:studio-agent-honua-facade:agent-tools",
+      "family": "sdk-operation",
+      "subject": "studio-agent-honua-facade",
+      "label": "Studio agent session",
+      "operation": "agent-tools",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/38/status",
+      "protocol": null,
+      "environment": "honua-facade",
+      "executionMode": "transport",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/38"
+      },
+      "evidence": [
+        "studio-agent-session-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
     },
     {
       "cappedBy": null,

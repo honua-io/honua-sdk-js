@@ -79,6 +79,8 @@
     "realtime-facade": { "capabilityKeys": ["streaming.feature-subscriptions"] },
     "collaboration-deprecated": { "capabilityKeys": ["collaboration.map-sessions"], "extraEvidence": ["test/collaboration.test.ts"] },
     "agent-tools-facade": { "capabilityKeys": ["ai.mcp-discovery", "ai.agent-operations"] },
+    "nl-map-control-client-only": { "capabilityKeys": ["ai.agent-operations"] },
+    "studio-agent-honua-facade": { "capabilityKeys": ["ai.agent-operations"] },
     "warehouse-governed-source-honua-facade": { "internalOnly": true, "reason": "The canonical capability vocabulary has no governed warehouse source key; the claim stays internal until Honua Server publishes one." },
     "ogc-processes-discovery-standalone": { "capabilityKeys": ["process.ogc-api-processes"] },
     "ogc-processes-execution-standalone": { "capabilityKeys": ["process.ogc-api-processes"] },

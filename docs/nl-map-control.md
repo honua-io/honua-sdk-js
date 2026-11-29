@@ -210,6 +210,25 @@ The control remains experimental. The [sample README](../examples/nl-map-control
 distinguishes deterministic semantic checks from the separately authenticated
 live-model evaluation and documents its current qualification gaps.
 
+## Promotion criteria
+
+Decision: `/nl-map-control` stays experimental. It leaves experimental only when
+every row below is met. The same criteria are recorded in the
+`nl-map-control-client-only` claim of
+[`config/support-manifest.v1.json`](../config/support-manifest.v1.json).
+
+| Criterion | Evidence it needs | Today |
+| --- | --- | --- |
+| The plan's query IR is stable | `/query-planner` graduates first, because every data step carries its IR | Not met: `/query-planner` is experimental |
+| Recurring live-model evaluation | A scheduled CI lane runs the sample's evaluation corpus and publishes one receipt per provider and model | Not met: `evaluate-live.mjs` is manual and opt-in |
+| Packed-tarball browser run | The sample runs in a browser from the installed SDK tarball | Partly met: `npm run verify:packed-sdk` checks the sample's installed types and Vite bundle only |
+| Accessibility | The review control is in the accessibility scan (`test/playwright/control-accessibility.spec.mjs`) | Not met |
+| API review | A symbol-by-symbol keep/rename/remove table, as recorded for [`/agent-tools` and `/agent-safety`](./decisions/agent-surface-stabilization.md) | Not met |
+| Conformance in default CI | Plan, approval, replay and self-correction suites | Met: `test/nl-map-control.test.ts` and `test/playwright/nl-map-control.spec.mjs` |
+
+Target package on promotion: `@honua/sdk-js`, beside the stable agent tools and
+agent safety it composes. The subpath and its bundle ceiling stay as they are.
+
 ## Errors
 
 All failures are typed `HonuaNlMapControlError`s with a `code`:
