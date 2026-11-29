@@ -32,6 +32,7 @@
       "specs": [
         "cesium-protected-scene.spec.mjs",
         "cesium-scene-adapter-fixtures.spec.mjs",
+        "cesium-scene-analysis.spec.mjs",
         "cesium-scene-edit.spec.mjs",
         "cesium-scene-symbology.spec.mjs",
         "cog-default-fetch.spec.mjs",
@@ -45,7 +46,8 @@
         "spatial-analytics-workbench.spec.mjs",
         "stac-imagery-browser.spec.mjs",
         "webmap-visual-variables.spec.mjs",
-        "zarr-direct-reader.spec.mjs"
+        "zarr-direct-reader.spec.mjs",
+        "zarr-server-facade-packed.spec.mjs"
       ]
     },
     {

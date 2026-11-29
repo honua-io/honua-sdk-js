@@ -239,6 +239,19 @@ export type {
 export { findNearbyFeatures, isNearbyOrigin } from "./nearby-search.js";
 export { HonuaSunStudyElement } from "./sun-study.js";
 export type { HonuaSunChangeDetail, HonuaSunStudyMessages } from "./sun-study.js";
+export { HonuaSceneBookmarksElement, sceneBookmarkId } from "./scene-bookmarks.js";
+export type {
+  HonuaSceneBookmarksAction,
+  HonuaSceneBookmarksChangeDetail,
+  HonuaSceneBookmarksMessages,
+} from "./scene-bookmarks.js";
+export { HonuaSceneMeasurementElement, pickSceneViewCentre } from "./scene-measurement.js";
+export type {
+  HonuaSceneMeasurementChangeDetail,
+  HonuaSceneMeasurementMessages,
+  SceneMeasurementMode,
+  SceneMeasurementViewer,
+} from "./scene-measurement.js";
 export type {
   FindNearbyFeaturesOptions,
   HonuaNearbyLayer,

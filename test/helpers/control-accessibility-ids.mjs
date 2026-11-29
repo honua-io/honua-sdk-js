@@ -16,4 +16,6 @@ export const SCANNED_CONTROL_IDS = Object.freeze([
   "web-components.chart",
   "web-components.exploration",
   "web-components.sun-study",
+  "web-components.scene-measurement",
+  "web-components.scene-bookmarks",
 ]);

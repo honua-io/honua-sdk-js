@@ -34,6 +34,7 @@ import {
   settle,
 } from "./control-accessibility-data.js";
 import * as probes from "./control-accessibility-probes.js";
+import { SCENE_SCANNED_CONTROLS } from "./control-accessibility-scene-states.js";
 
 export type ControlState = "default" | "open" | "error" | "empty";
 export type ControlTheme = "light" | "dark";
@@ -277,6 +278,7 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "web-components.chart": chart,
   "web-components.exploration": exploration,
   "web-components.sun-study": sunStudy,
+  ...SCENE_SCANNED_CONTROLS,
 };
 
 /** Apply the theme through the application mount path, which writes the tokens onto each control host. */

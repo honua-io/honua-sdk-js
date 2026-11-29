@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "/web-components min was reset for honua-scene-measurement and honua-scene-bookmarks: the kit gains keyboard-operable scene measurement (client-side slant, area and height with the lazily loaded Cesium overlay) and scene bookmarks over the scene store. report:bundle-sizes measures 1584615 minified bytes, 8572 over the prior ceiling; only this metric changes, to 1743077, ceil(actual * 1.1). /web-components gzip and /controls stay inside their ceilings.",
   "/controls min and gzip were reset for #2825 and #2828: shared filter state carries canonical expression clauses (any-of groups, within-distance, several areas) through the registry and the exploration context, and honua-chart queries its own figure in a statistics batch shared by the bound panels and draws line and pie shapes; /controls folds the web-components kit in through the registry's dynamic import. report:bundle-sizes measures 1457885 minified and 395834 gzip bytes, 3748 and 437 over the prior ceilings; only these change, to 1603674 and 435418, ceil(actual * 1.1). /web-components stays inside both ceilings.",
   "/web-components gzip was reset for #2816: bindHonuaChartToStatistic feeds honua-chart from a statistics batch, on top of the trunk work merged into this branch. report:bundle-sizes measures 402105 gzip bytes, 768 over the prior ceiling; only this metric changes, to 442316, ceil(actual * 1.1), in bundle-budgets.json and config/app-platform-reference-evidence.v1.json, with the app-platform qualification regenerated.",
   "/analytics min and gzip were reset for #2816: statistics batches request several figures together and a batch watch debounces in-view changes and drops superseded answers. report:bundle-sizes measures 53466 minified and 16701 gzip bytes, 1275 and 829 over the prior ceilings; only these metrics change, to 58813 and 18372, ceil(actual * 1.1).",
@@ -251,7 +252,7 @@
    "gzip": 435418
   },
   "/web-components": {
-   "min": 1576043,
+   "min": 1743077,
    "gzip": 442316
   },
   "/kepler": {

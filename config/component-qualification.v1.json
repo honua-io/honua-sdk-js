@@ -136,13 +136,13 @@
     }
   ],
   "summary": {
-    "components": 41,
+    "components": 43,
     "gates": 19,
-    "cells": 779,
-    "passing": 484,
-    "failing": 50,
-    "pending": 154,
-    "notApplicable": 91,
+    "cells": 817,
+    "passing": 510,
+    "failing": 52,
+    "pending": 160,
+    "notApplicable": 95,
     "productionQualifiedComponents": 0,
     "productionTierComponents": 2
   },
@@ -7087,6 +7087,354 @@
             "test/web-components-sun-study-element.test.ts"
           ],
           "note": "After repeated label re-renders, one click on play starts exactly one timer and one input on the slider emits exactly one honua-sun-change."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.scene-measurement",
+      "tag": "honua-scene-measurement",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 13,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 2
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "Points are typed into native number inputs and added by submitting the form (Enter); the mode is a native select and view-centre, remove-last and clear are native buttons. The suite submits the form and clicks each button."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "A labelled section, labelled inputs and select, the points as a labelled ordered list, the result in a role=status aria-live=polite region with its CRS and datum line, and refusals in a role=alert region."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "Results are written into the rendered controls in place; after a point is added the form resets and focus returns to the longitude field."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "Label, field labels, actions, the needs-points, result, provenance, missing-height, invalid-point, no-viewer and no-ground text resolve through HonuaSceneMeasurementMessages, and coordinates format with the locale attribute; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across typed, view-centre, invalid, missing-height, area, height, viewer-rejection, viewer-swap and disconnect cases; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "Clearing, replacing the viewer and disconnecting each remove every entity the panel drew; a drawing still in flight when superseded is removed on arrival."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-measurement-element.test.ts"
+          ],
+          "note": "After repeated label re-renders, one form submit adds exactly one point."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.scene-bookmarks",
+      "tag": "honua-scene-bookmarks",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 13,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 2
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "The view name is a native text input saved by submitting the form (Enter); each saved view has native go-to and remove buttons. The suite submits the form and clicks the list buttons."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "A labelled section, a labelled name input, saved views as a labelled list whose buttons are named by the view, the outcome in a role=status aria-live=polite region, and refusals in a role=alert region."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "Removing a view rebuilds the list, so focus moves to the name field instead of being lost with the removed button."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "Label, name field, save, go-to, remove, empty, saved, restored, removed, imported and refusal text resolve through HonuaSceneBookmarksMessages, and the pose summary formats with the locale attribute; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across save, restore, export, import, invalid-import, refusal, removal and message cases; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "The panel holds no subscription or timer: it reads the store when saving and dispatches when restoring, so disconnecting leaves nothing behind."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-scene-bookmarks-element.test.ts"
+          ],
+          "note": "After repeated label re-renders, one form submit saves exactly one view."
         },
         {
           "gate": "memory-leak",
