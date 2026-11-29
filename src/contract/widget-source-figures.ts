@@ -4,7 +4,13 @@
  * @module
  */
 
-import type { OgcAggregateFigureError, OgcAggregateFigureOrder } from "../core/ogc-aggregate.js";
+import type {
+  HonuaOgcAggregateResponse,
+  OgcAggregateFigureError,
+  OgcAggregateFigureOrder,
+  OgcAggregateRequest,
+} from "../core/ogc-aggregate.js";
+import type { Query } from "./types.js";
 import type {
   WidgetCategoriesResult,
   WidgetCountResult,
@@ -51,4 +57,9 @@ export interface WidgetFiguresResult {
   readonly figures: Readonly<Record<string, WidgetFigureOutcome>>;
   /** Requests sent: more than one only when the figures exceed the server's per-request limit. */
   readonly requests: number;
+}
+
+/** An OGC API Features source's aggregate route, taking the same query the source sends to `/items`. */
+export interface OgcFeaturesAggregateAdapter {
+  aggregate(query: Query, request: Pick<OgcAggregateRequest, "figures" | "signal">): Promise<HonuaOgcAggregateResponse>;
 }

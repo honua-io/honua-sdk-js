@@ -95,6 +95,16 @@ const QUERY_PARAMETERS: readonly (readonly [keyof OgcAggregateQuery, string])[] 
   ["datetime", "datetime"],
 ];
 
+/** The parameters of an items request the aggregate route also takes; paging, sorting and output options are left out. */
+export function ogcAggregateQuery(items: Readonly<Record<string, unknown>>): OgcAggregateQuery {
+  const query: Record<string, string> = {};
+  for (const [key] of QUERY_PARAMETERS) {
+    const value = items[key];
+    if (typeof value === "string") query[key] = value;
+  }
+  return query;
+}
+
 /** Request every figure in one call; a figure the server cannot compute comes back with `status: "error"`. */
 export async function aggregateOgcItems(
   transport: HonuaProtocolTransport,

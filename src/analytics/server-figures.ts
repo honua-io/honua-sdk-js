@@ -6,9 +6,9 @@
  * @module
  */
 
-import { toOgcRequest } from "../contract/source.js";
 import type { DegradedReason, Source } from "../contract/types.js";
 import type {
+  OgcFeaturesAggregateAdapter,
   WidgetFigure,
   WidgetFigureOutcome,
   WidgetFigureResult,
@@ -27,13 +27,7 @@ import {
   nullableNumeric,
   resolveWidgetQuery,
 } from "../contract/widget-source.js";
-import type {
-  OgcAggregateFigureResult,
-  OgcAggregateFigureSpec,
-  OgcAggregateQuery,
-  OgcAggregateRequest,
-} from "../core/ogc-aggregate.js";
-import type { HonuaOgcAggregateResponse } from "../core/ogc-aggregate.js";
+import type { OgcAggregateFigureResult, OgcAggregateFigureSpec } from "../core/ogc-aggregate.js";
 import { type StudioCapabilityManifest, hasCapability } from "../studio/capability-manifest.js";
 
 /** The capability manifest id of the aggregate route. */
@@ -53,13 +47,9 @@ export const DEFAULT_SERVER_FIGURE_LIMITS: ServerFigureLimits = Object.freeze({
   maxHistogramBins: 200,
 });
 
-interface AggregateCollection {
-  aggregate(request: Omit<OgcAggregateRequest, "collectionId" | "layout">): Promise<HonuaOgcAggregateResponse>;
-}
-
 interface ServerFigures {
   readonly source: Source<never>;
-  readonly collection: AggregateCollection;
+  readonly collection: OgcFeaturesAggregateAdapter;
   readonly limits: ServerFigureLimits;
 }
 
@@ -68,7 +58,7 @@ interface ServerFigures {
  * OGC API Features collection; otherwise the widget source unchanged, so batches keep their per-figure requests.
  */
 export function withServerFigures<T>(widgets: WidgetSource<T>, manifest: StudioCapabilityManifest): WidgetSource<T> {
-  const collection = widgets.source.protocol("ogc-features");
+  const collection = widgets.source.protocol("ogc-features-aggregate");
   if (!collection || !hasCapability(manifest, SERVER_FIGURES_CAPABILITY)) return widgets;
   const figures: ServerFigures = {
     source: widgets.source as Source<never>,
@@ -101,11 +91,10 @@ async function requestServerFigures<T>(
 ): Promise<WidgetFiguresResult> {
   const { figures, ...base } = request;
   const resolved = resolveWidgetQuery(context.source, base as WidgetSourceRequestBase<never>);
-  const query = aggregateQuery(toOgcRequest(resolved.query, context.source.descriptor));
   const batches = inBatches(Object.entries(figures), context.limits.maxFigures);
   const responses = await Promise.all(
     batches.map((batch) =>
-      context.collection.aggregate({ ...query, ...signalOf(request), figures: wireFigures(batch, context) }),
+      context.collection.aggregate(resolved.query, { ...signalOf(request), figures: wireFigures(batch, context) }),
     ),
   );
   const outcomes = batches.flatMap((batch, index) =>
@@ -119,12 +108,6 @@ async function requestServerFigures<T>(
 
 function signalOf(request: WidgetSourceRequestBase<unknown>): { readonly signal?: AbortSignal } {
   return request.signal ? { signal: request.signal } : {};
-}
-
-/** The parameters the aggregate route shares with `/items`; paging, sorting and output options are left out. */
-function aggregateQuery(items: Record<string, unknown>): OgcAggregateQuery {
-  const pick = (key: keyof OgcAggregateQuery) => (typeof items[key] === "string" ? { [key]: items[key] } : {});
-  return { ...pick("filter"), ...pick("filterLang"), ...pick("bbox"), ...pick("datetime") };
 }
 
 function inBatches<E>(entries: readonly E[], size: number): readonly (readonly E[])[] {
