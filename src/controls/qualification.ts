@@ -61,6 +61,7 @@
  */
 
 import { HONUA_COMPONENT_CATALOG, type HonuaComponentCatalogEntry } from "./catalog.js";
+import { type GateDeclaration, PANEL_IDS, withPanelDeclarations } from "./qualification-panels.js";
 
 /**
  * Bumped whenever a gate is added/removed or a status vocabulary changes, so
@@ -327,21 +328,6 @@ const TIME_SLIDER = "web-components.time-slider";
 const TIME_SLIDER_SUITE = "test/web-components-time-slider-element.test.ts";
 
 /**
- * Panels bound through plain properties (watched statistics, query sources, a
- * map) rather than the component controller, so each is proven by its own
- * suite instead of the lifecycle harness. Their styles declare no colors and
- * no physical left/right offsets, and every visible string comes from an
- * injectable message source.
- */
-const INDICATOR = "web-components.indicator";
-const INDICATOR_SUITE = "test/web-components-indicator-element.test.ts";
-const NEARBY = "web-components.nearby";
-const NEARBY_SUITE = "test/web-components-nearby.test.ts";
-const ADD_DATA = "web-components.add-data";
-const ADD_DATA_SUITE = "test/web-components-add-data-element.test.ts";
-const PANEL_IDS = [INDICATOR, NEARBY, ADD_DATA] as const;
-
-/**
  * The web-components tags covered by the cross-cutting lifecycle harness
  * `test/web-components-lifecycle-gates.test.ts`. `web-components.map` is
  * excluded because mounting it requires a real MapLibre renderer (its disposal
@@ -416,21 +402,7 @@ const CAMERA_MOVING_IDS = [
   "web-components.locate-control",
 ] as const;
 
-interface QualificationGroup {
-  readonly ids: readonly string[];
-  readonly evidence?: readonly string[];
-  readonly note?: string;
-}
-
-interface GateDeclaration {
-  readonly passing?: readonly QualificationGroup[];
-  readonly failing?: readonly QualificationGroup[];
-  readonly notApplicable?: readonly QualificationGroup[];
-  /** Note attached to every cell this gate leaves at `pending`. */
-  readonly pendingNote?: string;
-}
-
-const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDeclaration>> = {
+const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDeclaration>> = withPanelDeclarations({
   "keyboard-behavior": {
     passing: [
       {
@@ -505,10 +477,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [...DISPLAY_ONLY_IDS, ...CONTROLS_DISPLAY_ONLY_IDS],
         note: "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified.",
       },
-      {
-        ids: [INDICATOR],
-        note: "The indicator renders a read-only figure with no interactive affordance; its suite asserts the rendered tree contains no control.",
-      },
     ],
     pendingNote:
       "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons.",
@@ -516,21 +484,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "screen-reader-semantics": {
     passing: [
-      {
-        ids: [INDICATOR],
-        evidence: [INDICATOR_SUITE],
-        note: "A labelled section with aria-busy while loading, the figure in a role=status aria-live=polite region, and failures in a role=alert region.",
-      },
-      {
-        ids: [NEARBY],
-        evidence: [NEARBY_SUITE],
-        note: "A labelled section with aria-busy while searching, a role=status aria-live=polite status line, role=alert for search and per-layer failures, and results as native buttons named by their visible text.",
-      },
-      {
-        ids: [ADD_DATA],
-        evidence: [ADD_DATA_SUITE],
-        note: "A labelled section, a file input and a URL input each with an associated label, a role=status aria-live=polite status line that becomes role=alert on failure, and remove actions as native buttons named by their visible text.",
-      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -665,14 +618,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
     ],
     failing: [
       {
-        ids: [NEARBY],
-        note: "Each status change replaces the panel's shadow content, so a focused result button loses focus when a new search starts or settles; focus outside the panel is unaffected.",
-      },
-      {
-        ids: [ADD_DATA],
-        note: "Each status change re-renders the panel, so a focused URL field or remove button loses focus after an add or remove.",
-      },
-      {
         ids: FOCUS_LOSING_IDS,
         note: "Focus is lost across a re-render, asserted by the harness rather than assumed: this element's control carries no id, name, or non-empty data-* attribute, so the base class's focusSelector() cannot find it again after innerHTML is replaced. The search element's submit button has the same defect, though its text input (the case that matters) is covered.",
       },
@@ -685,10 +630,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: CONTROLS_DISPLAY_ONLY_IDS,
         note: "The native legend is a read-only list presentation with no focusable control; there is no active element to preserve.",
-      },
-      {
-        ids: [INDICATOR],
-        note: "The indicator renders no focusable control; there is no active element to preserve.",
       },
     ],
     pendingNote:
@@ -850,7 +791,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== "web-components.feature-table" &&
             id !== TIME_SLIDER &&
             id !== "web-components.map" &&
-            !PANEL_IDS.includes(id as (typeof PANEL_IDS)[number]),
+            !PANEL_IDS.includes(id),
         ),
         note: "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette.",
       },
@@ -970,21 +911,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   localization: {
     passing: [
-      {
-        ids: [INDICATOR],
-        evidence: [INDICATOR_SUITE],
-        note: "Label, unbound, loading, empty, error and comparison text resolve through HonuaIndicatorMessages and numbers format with the locale attribute; German rendering is asserted.",
-      },
-      {
-        ids: [NEARBY],
-        evidence: [NEARBY_SUITE],
-        note: "Label, idle, searching, distance-only, empty, error and per-layer error text resolve through HonuaNearbyMessages, with distance and travel-time formatters overridable and Intl unit formatting by the locale attribute; German rendering is asserted.",
-      },
-      {
-        ids: [ADD_DATA],
-        evidence: [ADD_DATA_SUITE],
-        note: "Label, file and URL field labels, the add and remove actions, and idle, reading, added, removed and error text resolve through HonuaAddDataMessages; German rendering is asserted.",
-      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -1241,21 +1167,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
   "zero-console-error": {
     passing: [
       {
-        ids: [INDICATOR],
-        evidence: [INDICATOR_SUITE],
-        note: "console.error and console.warn are spied across every state, comparison, message, attribute and reconnect case; neither is called.",
-      },
-      {
-        ids: [NEARBY],
-        evidence: [NEARBY_SUITE],
-        note: "console.error and console.warn are spied across search, routing, isochrone, selection, failure, message and reconnect cases; neither is called.",
-      },
-      {
-        ids: [ADD_DATA],
-        evidence: [ADD_DATA_SUITE],
-        note: "console.error and console.warn are spied across GeoJSON, PMTiles, URL, invalid, over-limit, missing-map, removal and disconnect cases; neither is called.",
-      },
-      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "console.error and console.warn are spied across mount, ten state renders, keyboard interaction, detach, reconnect, another interaction, and final teardown; neither is called.",
@@ -1311,21 +1222,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "deterministic-disposal": {
     passing: [
-      {
-        ids: [INDICATOR],
-        evidence: [INDICATOR_SUITE],
-        note: "Disconnecting drops the statistic and comparison subscriptions to zero, an update after detach is not rendered until reconnect, and reconnect takes exactly one subscription per statistic.",
-      },
-      {
-        ids: [NEARBY],
-        evidence: [NEARBY_SUITE],
-        note: "Disconnecting aborts the in-flight layer query, removes the route and travel-time overlays from the map, and releases the origin event listeners: an origin event after detach is ignored and one after reconnect is followed.",
-      },
-      {
-        ids: [ADD_DATA],
-        evidence: [ADD_DATA_SUITE],
-        note: "Disconnecting removes every session layer and source it drew from the map it drew them on, removes its controller layer-list entries, and releases its controller subscription (asserted by counting the subscription's remove call); an add still reading when the panel is removed draws nothing.",
-      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -1386,21 +1282,6 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "duplicate-listener": {
     passing: [
-      {
-        ids: [INDICATOR],
-        evidence: [INDICATOR_SUITE],
-        note: "The indicator binds no DOM event handler; reassigning a statistic replaces its subscription, asserted by counting exactly one live subscriber per statistic after repeated assignment and reconnect.",
-      },
-      {
-        ids: [NEARBY],
-        evidence: [NEARBY_SUITE],
-        note: "After repeated label re-renders, one click on a result emits exactly one honua-nearby-select.",
-      },
-      {
-        ids: [ADD_DATA],
-        evidence: [ADD_DATA_SUITE],
-        note: "After repeated label re-renders, one drop adds exactly one layer and one map source.",
-      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -1517,7 +1398,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
     ],
   },
-};
+});
 
 // ── expansion + queries ──────────────────────────────────────────────────
 

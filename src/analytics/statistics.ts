@@ -139,8 +139,21 @@ export async function requestAnalyticsStatistic(
         clauseIds,
       })
     : undefined;
-  const request = { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
+  const request: StatisticRequest = { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
+  return acceptStatistic(widgets, statistic, { request, acceptOptions });
+}
 
+interface StatisticRequest {
+  readonly projection?: WidgetSourceProjection;
+  readonly signal?: AbortSignal;
+}
+
+async function acceptStatistic(
+  widgets: WidgetSource,
+  statistic: AnalyticsStatistic,
+  call: { readonly request: StatisticRequest; readonly acceptOptions: AcceptWidgetArtifactOptions },
+): Promise<AnalyticsArtifact> {
+  const { request, acceptOptions } = call;
   switch (statistic.kind) {
     case "aggregate": {
       const response = statistic.metric

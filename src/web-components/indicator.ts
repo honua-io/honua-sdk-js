@@ -128,10 +128,9 @@ export class HonuaIndicatorElement extends HTMLElementBase {
 
   #resubscribe(): void {
     this.#unsubscribeAll();
-    if (this.#connected) {
-      for (const watch of [this.#statistic, this.#comparison]) {
-        if (watch) this.#unsubscribers.push(watch.subscribe(() => this.render()));
-      }
+    const watches = this.#connected ? [this.#statistic, this.#comparison] : [];
+    for (const watch of watches.filter((candidate) => candidate !== undefined)) {
+      this.#unsubscribers.push(watch.subscribe(() => this.render()));
     }
     this.render();
   }
