@@ -5,12 +5,12 @@
 
 import { type PmtilesModuleLike, describePmtilesArchive } from "../contract/pmtiles.js";
 import { ensurePmtilesProtocol } from "../runtime/pmtiles-protocol.js";
+import { removeGeoJsonOverlay } from "./map-overlay.js";
 import {
-  type HonuaOverlayLayer,
+  type GeoJsonOverlay,
   type HonuaPanelOverlayMap,
   hideOverlay,
   raiseOverlay,
-  removeOverlay,
   setOverlayOpacity,
   showGeoJsonOverlay,
   showOverlay,
@@ -43,7 +43,7 @@ export interface SessionLayerTarget {
 
 export interface AttachedSessionLayer extends HonuaSessionLayer {
   readonly target: SessionLayerTarget;
-  readonly overlay: readonly HonuaOverlayLayer[];
+  readonly overlay: GeoJsonOverlay;
   readonly release?: () => void;
   readonly visible: boolean;
   readonly opacity: number;
@@ -80,7 +80,7 @@ export async function attachSessionLayer(
   const base = { id, name: data.name, format: data.format, target, visible: true, opacity: 1 };
   if (data.kind === "tiles") return { ...base, ...(await attachArchive(data, { id, target, options })) };
   options.assertLive();
-  const overlay = showGeoJsonOverlay(target.map, { id, data: data.data, paint: SESSION_PAINT });
+  const overlay = drawn(showGeoJsonOverlay(target.map, { id, data: data.data, paint: SESSION_PAINT }));
   listSessionLayer(target, {
     id,
     overlay,
@@ -108,14 +108,16 @@ async function attachArchive(
     const description = await describePmtilesArchive(archiveUrl, options.pmtiles ? { PMTiles: options.pmtiles } : {});
     if (description.tileKind === "unknown") throw new RangeError("Unknown PMTiles tile type.");
     options.assertLive();
-    const overlay = showTileOverlay(target.map, {
-      id,
-      url: data.url,
-      tileType: description.tileKind === "mvt" ? "vector" : "raster",
-      vectorLayers: description.vectorLayers.map((layer) => layer.id),
-      paint: SESSION_PAINT,
-    });
-    const type = overlay[0]?.type ?? "raster";
+    const overlay = drawn(
+      showTileOverlay(target.map, {
+        id,
+        url: data.url,
+        tileType: description.tileKind === "mvt" ? "vector" : "raster",
+        vectorLayers: description.vectorLayers.map((layer) => layer.id),
+        paint: SESSION_PAINT,
+      }),
+    );
+    const type = overlay.layers[0]?.type ?? "raster";
     listSessionLayer(target, { id, overlay, model: layerModel({ id, title: data.name, type, format: data.format }) });
     return { overlay, ...(data.release ? { release: data.release } : {}) };
   } catch (cause) {
@@ -125,15 +127,21 @@ async function attachArchive(
   }
 }
 
+/** The panel checks the map can draw before reading data, so an undrawn overlay means the map changed underneath it. */
+function drawn(overlay: GeoJsonOverlay | undefined): GeoJsonOverlay {
+  if (!overlay) throw new HonuaSessionDataError("map-unavailable", "The map can no longer draw overlays.");
+  return overlay;
+}
+
 /** Add the drawn layer to the layer list; when the controller rejects it, nothing is left drawn or listed. */
 function listSessionLayer(
   target: SessionLayerTarget,
-  layer: { readonly id: string; readonly overlay: readonly HonuaOverlayLayer[]; readonly model: HonuaLayerModel },
+  layer: { readonly id: string; readonly overlay: GeoJsonOverlay; readonly model: HonuaLayerModel },
 ): void {
   try {
     target.controller?.addLayer?.(layer.model);
   } catch (error) {
-    removeOverlay(target.map, layer.id, layer.overlay);
+    removeGeoJsonOverlay(target.map, layer.overlay);
     target.controller?.removeLayer?.(layer.id);
     throw error;
   }
@@ -146,7 +154,7 @@ export function raiseSessionLayers(layers: readonly AttachedSessionLayer[]): voi
 
 /** Remove a layer from the map and controller it was attached to and release its archive URL. */
 export function detachSessionLayer(layer: AttachedSessionLayer): void {
-  removeOverlay(layer.target.map, layer.id, layer.overlay);
+  removeGeoJsonOverlay(layer.target.map, layer.overlay);
   layer.target.controller?.removeLayer?.(layer.id);
   layer.release?.();
 }

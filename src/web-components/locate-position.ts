@@ -6,7 +6,7 @@
  * @module
  */
 
-import { haversineMeters } from "../core/terrain-elevation.js";
+import { type LngLat, nearestVertex } from "./geometry-vertices.js";
 
 /** A located position in WGS84 longitude/latitude. */
 export interface HonuaLocatePosition {
@@ -28,13 +28,10 @@ export interface HonuaLocatePositionDetail {
   readonly tracking: boolean;
 }
 
-/** Mean Earth radius in metres, matching {@link haversineMeters}. */
+/** Mean Earth radius in metres, matching the great-circle distance in `nearestVertex`. */
 const EARTH_RADIUS_METERS = 6_371_000;
 const ACCURACY_RING_SEGMENTS = 64;
-const MAX_LATITUDE = 90;
 const DEGREES_PER_HALF_TURN = 180;
-
-type LngLat = readonly [number, number];
 
 /** A feature paired with its distance from the position, in metres. */
 export interface HonuaDistanceRankedFeature<F> {
@@ -58,7 +55,11 @@ export function sortFeaturesByDistance<F extends { readonly geometry?: unknown }
 ): HonuaDistanceRankedFeature<F>[] {
   const origin: LngLat = [position.longitude, position.latitude];
   return features
-    .map((feature, index) => ({ feature, index, distanceMeters: nearestVertexMeters(origin, feature.geometry) }))
+    .map((feature, index) => ({
+      feature,
+      index,
+      distanceMeters: nearestVertex(origin, feature.geometry)?.distanceMeters,
+    }))
     .sort((left, right) => {
       if (left.distanceMeters === undefined) return right.distanceMeters === undefined ? left.index - right.index : 1;
       if (right.distanceMeters === undefined) return -1;
@@ -96,45 +97,6 @@ export function accuracyRingCoordinates(
   const first = ring[0];
   if (first) ring.push([first[0], first[1]]);
   return ring;
-}
-
-function nearestVertexMeters(origin: LngLat, geometry: unknown): number | undefined {
-  let nearest: number | undefined;
-  for (const vertex of geometryVertices(geometry)) {
-    const distance = haversineMeters(origin, vertex);
-    if (Number.isFinite(distance) && (nearest === undefined || distance < nearest)) nearest = distance;
-  }
-  return nearest;
-}
-
-function* geometryVertices(geometry: unknown): Generator<LngLat> {
-  if (!geometry || typeof geometry !== "object") return;
-  const candidate = geometry as Record<string, unknown>;
-  if (typeof candidate.x === "number" && typeof candidate.y === "number") {
-    if (isLngLat([candidate.x, candidate.y])) yield [candidate.x, candidate.y];
-    return;
-  }
-  for (const key of ["coordinates", "points", "paths", "rings"] as const) {
-    if (Array.isArray(candidate[key])) yield* nestedVertices(candidate[key]);
-  }
-  if (Array.isArray(candidate.geometries)) {
-    for (const member of candidate.geometries) yield* geometryVertices(member);
-  }
-}
-
-function* nestedVertices(value: readonly unknown[]): Generator<LngLat> {
-  if (typeof value[0] === "number" && typeof value[1] === "number") {
-    const vertex: LngLat = [value[0], value[1]];
-    if (isLngLat(vertex)) yield vertex;
-    return;
-  }
-  for (const member of value) {
-    if (Array.isArray(member)) yield* nestedVertices(member);
-  }
-}
-
-function isLngLat([longitude, latitude]: LngLat): boolean {
-  return Number.isFinite(longitude) && Number.isFinite(latitude) && Math.abs(latitude) <= MAX_LATITUDE;
 }
 
 function toRadians(degrees: number): number {

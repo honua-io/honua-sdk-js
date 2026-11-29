@@ -10,8 +10,8 @@
 
 import type { FeatureId, Query, Result } from "../contract/types.js";
 import { envelope } from "../core/spatial-filter.js";
-import { haversineMeters } from "../core/terrain-elevation.js";
 import type { ProviderRouteResult, RoutingProvider } from "../routing/provider.js";
+import { nearestVertex, nestedVertices } from "./geometry-vertices.js";
 import { FULL_TURN_DEGREES, MAX_LATITUDE, MAX_LONGITUDE, isWgs84Position } from "./wgs84.js";
 
 /** WGS84 `[longitude, latitude]`. */
@@ -156,11 +156,9 @@ function measuredResult(
   feature: Result["features"][number],
 ): HonuaNearbyResult | undefined {
   const { attributes } = feature;
-  const shape = readGeometry(feature.geometry);
-  if (!shape) return undefined;
-  const nearest = shape.rings.some((rings) => containsPoint(rings, origin))
+  const nearest = polygonRings(feature.geometry).some((rings) => containsPoint(rings, origin))
     ? { location: origin, distanceMeters: 0 }
-    : nearestVertex(origin, shape.vertices);
+    : nearestVertex(origin, feature.geometry);
   if (!nearest) return undefined;
   const featureId = layer.idField ? attributes[layer.idField] : undefined;
   return {
@@ -180,18 +178,6 @@ function featureTitle(
     ? attributes[titleField]
     : Object.values(attributes).find((entry) => typeof entry === "string");
   return value === undefined || value === null || value === "" ? undefined : String(value);
-}
-
-function nearestVertex(
-  origin: HonuaNearbyOrigin,
-  vertices: readonly HonuaNearbyOrigin[],
-): { location: HonuaNearbyOrigin; distanceMeters: number } | undefined {
-  let best: { location: HonuaNearbyOrigin; distanceMeters: number } | undefined;
-  for (const vertex of vertices) {
-    const distanceMeters = haversineMeters([origin[0], origin[1]], [vertex[0], vertex[1]]);
-    if (!best || distanceMeters < best.distanceMeters) best = { location: vertex, distanceMeters };
-  }
-  return best;
 }
 
 async function withRoutes(
@@ -238,49 +224,30 @@ function rank(
   );
 }
 
-interface NearbyGeometry {
-  readonly vertices: readonly HonuaNearbyOrigin[];
-  /** Polygons, each as its rings, for containment. */
-  readonly rings: readonly (readonly (readonly HonuaNearbyOrigin[])[])[];
-}
+type Ring = readonly HonuaNearbyOrigin[];
 
-/** Read GeoJSON or GeoServices JSON geometry into vertices and polygon rings. */
-function readGeometry(geometry: unknown): NearbyGeometry | undefined {
-  if (!geometry || typeof geometry !== "object") return undefined;
+/** The polygons of a GeoJSON or GeoServices geometry, each as its rings, for containment. */
+function polygonRings(geometry: unknown): readonly (readonly Ring[])[] {
+  if (!geometry || typeof geometry !== "object") return [];
   const shape = geometry as Record<string, unknown>;
-  if (typeof shape.x === "number" && typeof shape.y === "number") return { vertices: [[shape.x, shape.y]], rings: [] };
-  if (Array.isArray(shape.rings)) {
-    const rings = ringsOf(shape.rings);
-    return { vertices: rings.flat(), rings: [rings] };
-  }
-  return readNestedGeometry(shape.type, shape.coordinates ?? shape.paths ?? shape.points);
+  if (Array.isArray(shape.rings)) return [ringsOf(shape.rings)];
+  if (!Array.isArray(shape.coordinates)) return [];
+  if (shape.type === "Polygon") return [ringsOf(shape.coordinates)];
+  if (shape.type === "MultiPolygon") return shape.coordinates.map((polygon) => ringsOf(polygon));
+  return [];
 }
 
-function readNestedGeometry(type: unknown, nested: unknown): NearbyGeometry | undefined {
-  if (!Array.isArray(nested)) return undefined;
-  const vertices = flattenPositions(nested);
-  if (type === "Polygon") return { vertices, rings: [ringsOf(nested)] };
-  if (type === "MultiPolygon") return { vertices, rings: nested.map((polygon) => ringsOf(polygon)) };
-  return vertices.length > 0 ? { vertices, rings: [] } : undefined;
-}
-
-function ringsOf(value: unknown): HonuaNearbyOrigin[][] {
-  return Array.isArray(value) ? value.map((ring) => flattenPositions(ring)) : [];
-}
-
-function flattenPositions(value: unknown): HonuaNearbyOrigin[] {
-  if (!Array.isArray(value)) return [];
-  if (typeof value[0] === "number" && typeof value[1] === "number") return [[value[0], value[1]]];
-  return value.flatMap((entry) => flattenPositions(entry));
+function ringsOf(value: unknown): Ring[] {
+  return Array.isArray(value) ? value.map((ring) => (Array.isArray(ring) ? [...nestedVertices(ring)] : [])) : [];
 }
 
 /** Even-odd containment over all rings, so holes exclude the origin. */
-function containsPoint(rings: readonly (readonly HonuaNearbyOrigin[])[], point: HonuaNearbyOrigin): boolean {
+function containsPoint(rings: readonly Ring[], point: HonuaNearbyOrigin): boolean {
   const crossings = rings.reduce((total, ring) => total + ringCrossings(ring, point), 0);
   return crossings % 2 === 1;
 }
 
-function ringCrossings(ring: readonly HonuaNearbyOrigin[], [x, y]: HonuaNearbyOrigin): number {
+function ringCrossings(ring: Ring, [x, y]: HonuaNearbyOrigin): number {
   let crossings = 0;
   for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
     const [xi, yi] = ring[index] as HonuaNearbyOrigin;

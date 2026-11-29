@@ -1,12 +1,21 @@
 /**
- * Overlays the dashboard panels draw on a MapLibre map: a route, a travel-time area, or
- * a session layer. A GeoJSON overlay is one source with a fill, line and
- * circle layer, each limited to its geometry type, so mixed collections draw
- * without the caller choosing a layer type. A PMTiles overlay is one vector
- * source with those three layers per source layer, or one raster layer.
+ * Overlay styling for the dashboard panels on top of `map-overlay.ts`: a route,
+ * a travel-time area, or a session layer. A GeoJSON overlay gets a fill, line
+ * and circle layer, each limited to its geometry type, so mixed collections
+ * draw without the caller choosing a layer type. A PMTiles overlay gets those
+ * three layers per source layer, or one raster layer. Drawing reports a map
+ * that rejects the overlay; layers can be shown, hidden, faded and raised.
  */
 
-import type { HonuaOverlayMap } from "./map-overlay.js";
+import {
+  type GeoJsonOverlay,
+  type HonuaOverlayMap,
+  type OverlayLayer,
+  drawOverlay,
+  removeGeoJsonOverlay,
+} from "./map-overlay.js";
+
+export type { GeoJsonOverlay } from "./map-overlay.js";
 
 /** The map surface a panel overlay needs beyond drawing: visibility, opacity and order. Any MapLibre map satisfies it. */
 export interface HonuaPanelOverlayMap extends HonuaOverlayMap {
@@ -21,14 +30,6 @@ export interface HonuaOverlayPaint {
   readonly fillOpacity?: number;
   readonly lineWidth?: number;
   readonly circleRadius?: number;
-}
-
-/** One style layer an overlay added. */
-export interface HonuaOverlayLayer {
-  readonly id: string;
-  readonly type: "fill" | "line" | "circle" | "raster";
-  /** Paint opacity at full layer opacity. */
-  readonly baseOpacity: number;
 }
 
 const VECTOR_KINDS = ["fill", "line", "circle"] as const;
@@ -50,7 +51,7 @@ const DEFAULT_FILL_OPACITY = 0.2;
 const DEFAULT_LINE_WIDTH_PX = 2;
 const DEFAULT_CIRCLE_RADIUS_PX = 5;
 
-const OPACITY_PROPERTIES: Readonly<Record<HonuaOverlayLayer["type"], string>> = {
+const OPACITY_PROPERTIES: Readonly<Record<string, string>> = {
   fill: "fill-opacity",
   line: "line-opacity",
   circle: "circle-opacity",
@@ -69,46 +70,26 @@ function vectorPaint(kind: VectorKind, paint: HonuaOverlayPaint): Record<string,
 }
 
 /**
- * The style layers of an overlay. The first layer reuses the overlay id, so a
+ * The overlay's style layers. The first layer reuses the overlay id, so a
  * layer-list entry with that id toggles the overlay through the map runtime.
  */
-function vectorLayers(
+function vectorOverlay(
   id: string,
   sourceLayers: readonly (string | undefined)[],
-  paint?: HonuaOverlayPaint,
-): HonuaOverlayLayer[] {
-  return sourceLayers.flatMap((sourceLayer, layerIndex) =>
-    VECTOR_KINDS.map((kind, kindIndex) => ({
-      id: layerIndex === 0 && kindIndex === 0 ? id : [id, sourceLayer, kind].filter(Boolean).join(":"),
-      type: kind,
-      baseOpacity: kind === "fill" ? (paint?.fillOpacity ?? DEFAULT_FILL_OPACITY) : 1,
-    })),
+  paint: HonuaOverlayPaint = { color: "" },
+): GeoJsonOverlay {
+  const layers = sourceLayers.flatMap((sourceLayer, layerIndex) =>
+    VECTOR_KINDS.map(
+      (kind, kindIndex): OverlayLayer => ({
+        id: layerIndex === 0 && kindIndex === 0 ? id : [id, sourceLayer, kind].filter(Boolean).join(":"),
+        type: kind,
+        ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
+        filter: GEOMETRY_FILTERS[kind],
+        paint: vectorPaint(kind, paint),
+      }),
+    ),
   );
-}
-
-interface VectorLayerSet {
-  readonly id: string;
-  readonly sourceLayers: readonly (string | undefined)[];
-  readonly paint: HonuaOverlayPaint;
-}
-
-function addVectorLayers(
-  map: HonuaPanelOverlayMap,
-  { id, sourceLayers, paint }: VectorLayerSet,
-): readonly HonuaOverlayLayer[] {
-  const layers = vectorLayers(id, sourceLayers, paint);
-  layers.forEach((layer, index) => {
-    const sourceLayer = sourceLayers[Math.floor(index / VECTOR_KINDS.length)];
-    map.addLayer?.({
-      id: layer.id,
-      type: layer.type,
-      source: id,
-      ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
-      filter: GEOMETRY_FILTERS[layer.type as VectorKind],
-      paint: vectorPaint(layer.type as VectorKind, paint),
-    });
-  });
-  return layers;
+  return { sourceId: id, layers };
 }
 
 /** True when the map can draw overlays (adds sources and style layers). */
@@ -127,22 +108,20 @@ export interface HonuaGeoJsonOverlay {
   readonly paint: HonuaOverlayPaint;
 }
 
-/** Draw or replace a GeoJSON overlay. Returns its style layers, or none when the map cannot draw overlays. */
+/**
+ * Draw or replace a GeoJSON overlay. Returns what it drew, or `undefined` when
+ * the map cannot draw overlays; throws when the map rejects the overlay.
+ */
 export function showGeoJsonOverlay(
   map: HonuaPanelOverlayMap | undefined,
-  overlay: HonuaGeoJsonOverlay,
-): readonly HonuaOverlayLayer[] {
-  if (!canDrawOverlay(map)) return [];
-  const { id, data, paint } = overlay;
+  { id, data, paint }: HonuaGeoJsonOverlay,
+): GeoJsonOverlay | undefined {
+  if (!canDrawOverlay(map)) return undefined;
+  const overlay = vectorOverlay(id, [undefined], paint);
   const existing = map.getSource(id) as { setData?(data: unknown): void } | undefined;
-  if (existing?.setData) {
-    existing.setData(data);
-    return vectorLayers(id, [undefined], paint);
-  }
-  return drawAtomically(map, { id, layers: vectorLayers(id, [undefined], paint) }, () => {
-    map.addSource(id, { type: "geojson", data });
-    addVectorLayers(map, { id, sourceLayers: [undefined], paint });
-  });
+  if (existing?.setData) existing.setData(data);
+  else drawOverlay(map, overlay, { type: "geojson", data });
+  return overlay;
 }
 
 /** A tile archive overlay; `vectorLayers` names the source layers a vector archive draws. */
@@ -155,99 +134,66 @@ export interface HonuaTileOverlay {
 }
 
 /**
- * Draw a PMTiles (or other TileJSON) archive. Returns its style layers, or none
- * when the map cannot draw overlays. A vector archive without source layers is
- * refused, since it would draw nothing.
+ * Draw a PMTiles (or other TileJSON) archive. Returns what it drew, or
+ * `undefined` when the map cannot draw overlays. A vector archive without
+ * source layers is refused, since it would draw nothing.
  */
 export function showTileOverlay(
   map: HonuaPanelOverlayMap | undefined,
-  overlay: HonuaTileOverlay,
-): readonly HonuaOverlayLayer[] {
-  if (!canDrawOverlay(map)) return [];
-  const { id, url, tileType, paint } = overlay;
-  const sourceLayers = overlay.vectorLayers ?? [];
-  if (tileType === "vector" && sourceLayers.length === 0) {
+  { id, url, tileType, vectorLayers = [], paint }: HonuaTileOverlay,
+): GeoJsonOverlay | undefined {
+  if (!canDrawOverlay(map)) return undefined;
+  if (tileType === "vector" && vectorLayers.length === 0) {
     throw new RangeError("A vector tile archive needs at least one source layer to draw.");
   }
-  const layers: readonly HonuaOverlayLayer[] =
-    tileType === "raster" ? [{ id, type: "raster", baseOpacity: 1 }] : vectorLayers(id, sourceLayers, paint);
-  return drawAtomically(map, { id, layers }, () => {
-    map.addSource(id, { type: tileType, url });
-    if (tileType === "raster") map.addLayer({ id, type: "raster", source: id });
-    else addVectorLayers(map, { id, sourceLayers, paint });
-  });
+  const overlay: GeoJsonOverlay =
+    tileType === "raster" ? { sourceId: id, layers: [{ id, type: "raster" }] } : vectorOverlay(id, vectorLayers, paint);
+  drawOverlay(map, overlay, { type: tileType, url });
+  return overlay;
 }
 
-/** Run `draw`; when the map rejects any part, remove what was added and rethrow. */
-function drawAtomically(
-  map: HonuaPanelOverlayMap,
-  overlay: { readonly id: string; readonly layers: readonly HonuaOverlayLayer[] },
-  draw: () => void,
-): readonly HonuaOverlayLayer[] {
-  const { id, layers } = overlay;
-  try {
-    draw();
-    return layers;
-  } catch (error) {
-    removeOverlay(map, id, layers);
-    throw error;
-  }
-}
-
-/** Remove the layers an overlay added, then its source. */
-export function removeOverlay(
-  map: HonuaPanelOverlayMap | undefined,
-  id: string,
-  layers: readonly HonuaOverlayLayer[],
-): void {
-  if (!map) return;
-  for (const layer of layers) {
-    if (map.getLayer?.(layer.id)) map.removeLayer?.(layer.id);
-  }
-  if (map.getSource?.(id)) map.removeSource?.(id);
-}
-
-/** Remove a GeoJSON overlay drawn by {@link showGeoJsonOverlay}. Unlike map-overlay's cosmetic overlays, panel overlays report map failures to the caller. */
+/** Remove a GeoJSON overlay drawn by {@link showGeoJsonOverlay}, given only its id. */
 export function removePanelGeoJsonOverlay(map: HonuaPanelOverlayMap | undefined, id: string): void {
-  removeOverlay(map, id, vectorLayers(id, [undefined]));
+  if (map) removeGeoJsonOverlay(map, vectorOverlay(id, [undefined]));
 }
 
 /** Show every style layer of an overlay. */
-export function showOverlay(map: HonuaPanelOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
-  setOverlayLayout(map, layers, "visible");
+export function showOverlay(map: HonuaPanelOverlayMap | undefined, overlay: GeoJsonOverlay): void {
+  setOverlayLayout(map, overlay, "visible");
 }
 
 /** Hide every style layer of an overlay. */
-export function hideOverlay(map: HonuaPanelOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
-  setOverlayLayout(map, layers, "none");
+export function hideOverlay(map: HonuaPanelOverlayMap | undefined, overlay: GeoJsonOverlay): void {
+  setOverlayLayout(map, overlay, "none");
 }
 
 function setOverlayLayout(
   map: HonuaPanelOverlayMap | undefined,
-  layers: readonly HonuaOverlayLayer[],
+  overlay: GeoJsonOverlay,
   visibility: "visible" | "none",
 ): void {
-  for (const layer of layers) {
+  for (const layer of overlay.layers) {
     if (map?.getLayer?.(layer.id)) map.setLayoutProperty?.(layer.id, "visibility", visibility);
   }
 }
 
-/** Scale every style layer of an overlay to `opacity` in `[0, 1]`. */
+/** Scale every style layer of an overlay to `opacity` in `[0, 1]` of its drawn paint opacity. */
 export function setOverlayOpacity(
   map: HonuaPanelOverlayMap | undefined,
-  layers: readonly HonuaOverlayLayer[],
+  overlay: GeoJsonOverlay,
   opacity: number,
 ): void {
-  for (const layer of layers) {
-    if (map?.getLayer?.(layer.id)) {
-      map.setPaintProperty?.(layer.id, OPACITY_PROPERTIES[layer.type], layer.baseOpacity * opacity);
-    }
+  for (const layer of overlay.layers) {
+    const property = OPACITY_PROPERTIES[layer.type];
+    if (!property || !map?.getLayer?.(layer.id)) continue;
+    const base = layer.paint?.[property];
+    map.setPaintProperty?.(layer.id, property, (typeof base === "number" ? base : 1) * opacity);
   }
 }
 
 /** Move every style layer of an overlay to the top of the map, keeping their relative order. */
-export function raiseOverlay(map: HonuaPanelOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
-  for (const layer of layers) {
+export function raiseOverlay(map: HonuaPanelOverlayMap | undefined, overlay: GeoJsonOverlay): void {
+  for (const layer of overlay.layers) {
     if (map?.getLayer?.(layer.id)) map.moveLayer?.(layer.id);
   }
 }
