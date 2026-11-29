@@ -92,6 +92,8 @@ export interface RunCommandVerbOptions<TInput, TOutput> {
   readonly confirm?: string;
   /** Verb-specific rows merged ahead of the shared receipt rows. */
   readonly detail?: (receipt: HonuaCommandReceipt<TOutput>) => Record<string, Cell>;
+  /** Versioned `--json` document built around the receipt; the bare receipt when omitted. */
+  readonly jsonDocument?: (receipt: HonuaCommandReceipt<TOutput>) => unknown;
 }
 
 /**
@@ -110,7 +112,7 @@ export async function runCommandVerb<TInput, TOutput>(options: RunCommandVerbOpt
   const receipt = await runtime.execute(command, input, invocation);
 
   if (getBoolean(parsed, "json")) {
-    printLine(renderJson(receipt));
+    printLine(renderJson(options.jsonDocument ? options.jsonDocument(receipt) : receipt));
     return;
   }
   printLine(

@@ -735,6 +735,7 @@
     "schemas/projjson-v0.7.schema.json",
     "schemas/projjson-v0.7.provenance.json",
     "schemas/honua-map-package.v1.json",
+    "schemas/honua-scene-cli-output.v1.json",
     "support/projections/sdk-support.v1.json",
     "support/projections/connect-discovery-inventory.v1.json",
     "support/contract/v1/schemas/support-projection.schema.json",

@@ -562,6 +562,7 @@ honua tiles maui-parcels 12/267/1805 -o tile.png
 
 Create, inspect or remove cloud-native exports with `honua export`. See the
 [export CLI guide](docs/cli-exports.md) for `--public`, publication waits and failure handling.
+Import, follow, resolve and retire 3D scenes with `honua scene` ([scene CLI guide](docs/scene-cli.md)).
 
 Render a map image of a bounding box:
 

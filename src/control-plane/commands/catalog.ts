@@ -39,12 +39,11 @@ import type { HonuaMapDocument } from "../../runtime/index.js";
 import type { StudioContentVersion } from "../../studio/lifecycle-types.js";
 import type {
   HonuaControlPlaneJob,
-  HonuaControlPlaneResult,
   HonuaEntityValidators,
   HonuaMapPublicationIntent,
   HonuaPublishMapDocumentResponse,
 } from "../types.js";
-import { HonuaCommandError, classifyCommandStatus } from "./errors.js";
+import { HonuaCommandError, unwrapCommandResult } from "./errors.js";
 import type { HonuaAnyCommand, HonuaCommand, HonuaCommandResourceRef } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -101,7 +100,7 @@ export const connectionTestCommand: HonuaCommand<ConnectionTestInput, Connection
       path: connectionTestPath(context.input.connectionId),
       ...context.requestOptions(),
     });
-    const value = unwrap(result, this.id, {
+    const value = unwrapCommandResult(result, this.id, {
       correlationId: context.correlationId,
       idempotencyKey: context.idempotencyKey,
     });
@@ -216,7 +215,7 @@ export const importCreateCommand: HonuaCommand<ImportCreateInput, HonuaControlPl
       },
       context.requestOptions(),
     );
-    const job = unwrap(result, this.id, {
+    const job = unwrapCommandResult(result, this.id, {
       correlationId: context.correlationId,
       idempotencyKey: context.idempotencyKey,
     });
@@ -316,7 +315,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
       },
       context.requestOptions(),
     );
-    const response = unwrap(result, this.id, {
+    const response = unwrapCommandResult(result, this.id, {
       correlationId: context.correlationId,
       idempotencyKey: context.idempotencyKey,
     });
@@ -481,26 +480,6 @@ export function isHonuaCommandId(value: string): value is HonuaCommandId {
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Unwrap a {@link HonuaControlPlaneResult}, converting the "this deployment
- * does not expose the capability" arm into a typed `transport` failure so every
- * transport reports the gap the same way.
- */
-function unwrap<T>(
-  result: HonuaControlPlaneResult<T>,
-  commandId: string,
-  trace: { readonly correlationId: string; readonly idempotencyKey: string },
-): T {
-  if (result.supported) return result.value;
-  const kind = result.statusCode !== undefined ? classifyCommandStatus(result.statusCode) : "transport";
-  throw new HonuaCommandError(kind, commandId, result.reason, {
-    correlationId: trace.correlationId,
-    idempotencyKey: trace.idempotencyKey,
-    ...(result.statusCode !== undefined ? { statusCode: result.statusCode } : {}),
-    ...(result.problem ? { problem: result.problem } : {}),
-  });
-}
 
 function headersToRecord(headers: HeadersInit | undefined): Record<string, string> {
   if (!headers) return {};
