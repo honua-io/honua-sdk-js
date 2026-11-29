@@ -7,12 +7,14 @@
  * @module
  */
 
+import { themedCss } from "../controls/theme-tokens.js";
+import { directionalControlStyles } from "./control-host-styles.js";
 import { histogramStyles } from "./time-slider-histogram.js";
 import { windowPresetStyles } from "./time-slider-presets.js";
 
 export function timeSliderStyles(): string {
   return [
-    hostStyles(),
+    directionalControlStyles(),
     panelStyles(),
     scrubberStyles(),
     transportStyles(),
@@ -23,45 +25,8 @@ export function timeSliderStyles(): string {
   ].join("");
 }
 
-function hostStyles(): string {
-  return `
-    :host {
-      --honua-ui-bg: #ffffff;
-      --honua-ui-fg: #172033;
-      --honua-ui-muted: #667085;
-      --honua-ui-border: #d0d5dd;
-      --honua-ui-accent: #1d4ed8;
-      --honua-ui-accent-fg: #ffffff;
-      box-sizing: border-box;
-      color: var(--honua-ui-fg);
-      direction: inherit;
-      display: block;
-      font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    :host([dir="rtl"]) { direction: rtl; }
-    *, *::before, *::after { box-sizing: inherit; }
-    button {
-      border: 1px solid var(--honua-ui-border);
-      background: var(--honua-ui-bg);
-      border-radius: 6px;
-      color: inherit;
-      cursor: pointer;
-      font: inherit;
-      min-height: 32px;
-      padding-block: 0;
-      padding-inline: 10px;
-    }
-    button:disabled { cursor: not-allowed; opacity: 0.55; }
-    button[aria-pressed="true"] {
-      background: var(--honua-ui-accent);
-      border-color: var(--honua-ui-accent);
-      color: var(--honua-ui-accent-fg);
-    }
-  `;
-}
-
 function panelStyles(): string {
-  return `
+  return themedCss`
     h2 { font-size: 14px; margin: 0; }
     .panel {
       background: var(--honua-ui-bg);
@@ -82,7 +47,7 @@ function panelStyles(): string {
 }
 
 function scrubberStyles(): string {
-  return `
+  return themedCss`
     .slider {
       background: var(--honua-ui-border);
       block-size: 6px;
@@ -121,7 +86,7 @@ function scrubberStyles(): string {
 }
 
 function transportStyles(): string {
-  return `
+  return themedCss`
     .transport { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
     .transport button { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
     .speed { align-items: center; display: flex; gap: 8px; }

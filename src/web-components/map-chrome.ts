@@ -12,6 +12,8 @@ import {
   ScaleControl,
 } from "maplibre-gl";
 
+import { renderLabelledSection } from "./labelled-section.js";
+
 interface CompatView {
   zoom?: number;
   goTo?: (target: unknown) => unknown;
@@ -74,7 +76,7 @@ abstract class HonuaChromeElement extends HTMLElementBase {
   protected render(): void {
     if (!this.shadowRoot) return;
     const label = labelOf(this, this.fallback());
-    this.shadowRoot.innerHTML = `<section aria-label="${escapeAttr(label)}"><slot></slot></section>`;
+    renderLabelledSection(this.shadowRoot, label, "<slot></slot>");
     const section = this.shadowRoot.querySelector("section");
     if (!section) return;
     try {
@@ -318,7 +320,11 @@ export class HonuaCompassElement extends HTMLElementBase {
   private render(): void {
     if (!this.shadowRoot) return;
     const label = labelOf(this, "Compass");
-    this.shadowRoot.innerHTML = `<section aria-label="${escapeAttr(label)}"><button type="button" class="maplibregl-ctrl-compass">${escapeText(label)}</button></section>`;
+    renderLabelledSection(
+      this.shadowRoot,
+      label,
+      `<button type="button" class="maplibregl-ctrl-compass">${escapeText(label)}</button>`,
+    );
     this.shadowRoot.querySelector("button")?.addEventListener("click", () => this.reset());
   }
 }
@@ -365,7 +371,11 @@ export class HonuaHomeElement extends HTMLElementBase {
   private render(): void {
     if (!this.shadowRoot) return;
     const label = labelOf(this, "Home");
-    this.shadowRoot.innerHTML = `<section aria-label="${escapeAttr(label)}"><button type="button" class="maplibregl-ctrl-home">${escapeText(label)}</button></section>`;
+    renderLabelledSection(
+      this.shadowRoot,
+      label,
+      `<button type="button" class="maplibregl-ctrl-home">${escapeText(label)}</button>`,
+    );
     this.shadowRoot.querySelector("button")?.addEventListener("click", () => this.go());
   }
 }

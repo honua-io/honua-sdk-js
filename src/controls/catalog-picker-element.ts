@@ -3,6 +3,7 @@ import type { HonuaCatalogFacet } from "./catalog-picker-facets.js";
 import { CATALOG_PICKER_MESSAGES, type HonuaCatalogPickerMessages } from "./catalog-picker-messages.js";
 import type { HonuaCatalogPicker, HonuaCatalogPickerState, HonuaCatalogSelection } from "./catalog-picker.js";
 import { HTMLElementBase, escapeHtml, globalDom, renderShadowRoot } from "./element-utils.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 
 export type HonuaCatalogPickerMessageOverrides = Partial<
   Omit<HonuaCatalogPickerMessages, "status" | "facetLegends">
@@ -14,7 +15,7 @@ export type HonuaCatalogPickerMessageOverrides = Partial<
 const DEFAULT_SEARCH_DELAY_MS = 300;
 const MAX_SEARCH_DELAY_MS = 5_000;
 
-export const CATALOG_PICKER_CSS = `:host{display:block;font:inherit;color:inherit;max-inline-size:100%;container-type:inline-size}
+export const CATALOG_PICKER_CSS = `:host{display:block;font:inherit;${HOST_TEXT_TOKEN}max-inline-size:100%;container-type:inline-size}
 *{box-sizing:border-box}form{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}
 label{display:grid;gap:.25rem;flex:1;min-inline-size:min(12rem,100%)}
 input,button{font:inherit;min-block-size:2.75rem}input{inline-size:100%;min-inline-size:0;color:FieldText;background:Field}

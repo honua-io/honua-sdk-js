@@ -12,6 +12,7 @@
  * @module
  */
 
+import { themedCss } from "../controls/theme-tokens.js";
 import type { HonuaTimeSliderMessages, HonuaTimeSliderWindow } from "./types.js";
 
 /** One histogram bucket drawn behind the time slider track. */
@@ -175,7 +176,7 @@ export function histogramTemplate(): string {
 }
 
 export function histogramStyles(): string {
-  return `
+  return themedCss`
     .histogram { block-size: 32px; inline-size: 100%; margin-block-end: 4px; position: relative; }
     .histogram[hidden] { display: none; }
     .histogram-bar { background: var(--honua-ui-border); inset-block-end: 0; position: absolute; }

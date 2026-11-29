@@ -122,7 +122,7 @@ describe("custom elements manifest", () => {
         }
         const styles = [...root.querySelectorAll("style")].map((style) => style.textContent).join("\n");
         for (const property of declaration.cssProperties) {
-          expect(styles, property.name).toContain(`${property.name}: ${property.default};`);
+          expect(styles, property.name).toContain(`var(${property.name}, ${property.default})`);
         }
         target.remove();
       });

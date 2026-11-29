@@ -57,6 +57,7 @@
  */
 
 import { HTMLElementBase, escapeAttribute, globalDom, renderShadowRoot } from "./element-utils.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 import type { HonuaSwipeCamera, HonuaSwipeChangeDetail, HonuaSwipeMap, HonuaSwipeOrientation } from "./types.js";
 
 const DEFAULT_POSITION = 50;
@@ -575,6 +576,7 @@ function clampPercent(value: number): number {
 function structuralStyles(): string {
   return `
     :host {
+      ${HOST_TEXT_TOKEN}
       position: absolute;
       inset: 0;
       z-index: var(--honua-swipe-z-index, 10);

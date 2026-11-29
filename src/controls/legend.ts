@@ -69,6 +69,7 @@ import {
   resolveHonuaMapFromContext,
 } from "./element-utils.js";
 import { HONUA_LEGEND_FALLBACK_LABEL, HonuaLegendDeriveError, deriveLegendEntries } from "./legend-derive.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 import type { HonuaLegendEntry, HonuaLegendMap, HonuaLegendSection, HonuaLegendSwatchShape } from "./types.js";
 
 /**
@@ -443,6 +444,7 @@ function renderRow(entry: HonuaLegendEntry): string {
 function structuralStyles(): string {
   return `
     :host {
+      ${HOST_TEXT_TOKEN}
       display: block;
       box-sizing: border-box;
       min-width: 0;

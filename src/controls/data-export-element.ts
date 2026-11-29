@@ -2,6 +2,7 @@ import type { CanonicalFeature } from "../contract/types.js";
 import { serializeHonuaDataExport } from "./data-export.js";
 import type { HonuaDataExportArtifact, HonuaDataExportFormat } from "./data-export.js";
 import { HTMLElementBase, escapeAttribute, globalDom, renderShadowRoot } from "./element-utils.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 
 /**
  * Downloads only the filtered rows supplied by the host application. Set
@@ -62,7 +63,7 @@ export class HonuaDataExportElement extends HTMLElementBase {
     renderShadowRoot(
       this.shadowRoot,
       `
-      :host { display:block; min-width:0; max-width:100%; }
+      :host { display:block; ${HOST_TEXT_TOKEN} min-width:0; max-width:100%; }
       .root { display:flex; flex-wrap:wrap; align-items:center; gap:0.5em; }
       button { font:inherit; min-height:2.75em; }
       .status { flex-basis:100%; overflow-wrap:anywhere; }
