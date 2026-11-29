@@ -16,7 +16,21 @@ export {
 } from "./adapter.js";
 export { planDeckGlExecution } from "./execution-plan.js";
 export { projectDeckGlHexbins } from "./hexbin.js";
-export type { DeckGlHexbin, DeckGlHexbinProjection, DeckGlHexbinRequest } from "./hexbin.js";
+export type {
+  DeckGlHexbin,
+  DeckGlHexbinProjection,
+  DeckGlHexbinRequest,
+  DeckGlHexbinTotals,
+} from "./hexbin.js";
+export { DEFAULT_HEXBIN_CLASS_COLORS, DEFAULT_LOW_CONFIDENCE_COLOR } from "./hexbin-measure.js";
+export type {
+  DeckGlHexbinClasses,
+  DeckGlHexbinLegend,
+  DeckGlHexbinLegendClass,
+  DeckGlHexbinMeasure,
+  DeckGlHexbinMeasureKind,
+  DeckGlRgba,
+} from "./hexbin-measure.js";
 export type { CreateDeckGlAdapterOptions } from "./adapter.js";
 export {
   bindColumnarBatchToDeckGl,
