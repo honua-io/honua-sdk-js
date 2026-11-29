@@ -60,6 +60,7 @@ import {
   formatAreaValue,
   formatDistanceValue,
   isValidMeasureVertex,
+  oneOf,
   planarArea,
   planarLength,
   ringSelfIntersects,
@@ -688,10 +689,6 @@ export function defineHonuaMeasurement(registry = globalDom.customElements): voi
   if (!registry.get("honua-measurement")) {
     registry.define("honua-measurement", HonuaMeasurementElement);
   }
-}
-
-function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
 function isForeignEditableTarget(event: KeyboardEvent, host: HTMLElement): boolean {

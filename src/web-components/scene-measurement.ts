@@ -14,7 +14,7 @@ import {
   measureScenePositions,
   renderMeasurement,
 } from "../scene-workspace/analysis-widgets.js";
-import { HONUA_MEASURE_AREA_UNITS, HONUA_MEASURE_DISTANCE_UNITS } from "./measurement-units.js";
+import { HONUA_MEASURE_AREA_UNITS, HONUA_MEASURE_DISTANCE_UNITS, oneOf } from "./measurement-units.js";
 import { type SceneAreaProblem, sceneAreaProblem } from "./scene-measurement-area.js";
 import {
   type HonuaSceneMeasurementMessages,
@@ -99,10 +99,6 @@ function validPosition(position: SceneAnalysisPosition): boolean {
     Math.abs(latitude) <= MAX_LATITUDE &&
     (height === undefined || Number.isFinite(height))
   );
-}
-
-function oneOf<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
-  return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
 export class HonuaSceneMeasurementElement extends HTMLElementBase {
@@ -303,7 +299,12 @@ export class HonuaSceneMeasurementElement extends HTMLElementBase {
     try {
       const cesium = (await import("cesium")) as unknown as SceneAnalysisCesiumModule;
       if (drawing !== this.#drawing) return;
-      this.#overlay = await renderMeasurement(viewer.entities, detail.measurement, cesium);
+      const overlay = await renderMeasurement(viewer.entities, detail.measurement, cesium);
+      if (drawing !== this.#drawing) {
+        overlay.remove();
+        return;
+      }
+      this.#overlay = overlay;
       this.#dispatch(detail);
     } catch (renderError) {
       if (drawing === this.#drawing) this.#dispatch({ ...detail, renderError });

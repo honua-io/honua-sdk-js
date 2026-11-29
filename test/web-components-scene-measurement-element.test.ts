@@ -267,3 +267,22 @@ it("<honua-scene-measurement>: moves focus to the first field when clearing disa
   expect(clear.disabled).toBe(true);
   expect(element.shadowRoot?.activeElement).toBe(shadowPart(element, "longitude"));
 });
+
+it("<honua-scene-measurement>: a change queued while the overlay is being added discards that overlay", async () => {
+  const element = mount();
+  const seen = changes(element);
+  const viewer = fakeSceneViewer();
+  const add = viewer.entities.add;
+  let queued = false;
+  viewer.entities.add = (entity: unknown) => {
+    if (!queued) queueMicrotask(() => element.clear());
+    queued = true;
+    return add(entity);
+  };
+  element.viewer = viewer;
+  element.positions = [HARBOUR, PIER];
+  await settleDrawing();
+  expect(element.positions).toEqual([]);
+  expect(viewer.drawn.size).toBe(0);
+  expect(seen.some((change) => change.measurement !== undefined)).toBe(false);
+});
