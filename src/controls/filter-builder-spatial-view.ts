@@ -8,6 +8,7 @@ import {
   type HonuaFilterBuilderReferences,
   type HonuaFilterBuilderSpatialOperator,
   type HonuaFilterBuilderSpatialRow,
+  filterBuilderDistanceMeters,
   filterBuilderSpatialOperatorsFor,
   firstSupportedSpatialRow,
 } from "./filter-builder-spatial.js";
@@ -17,19 +18,22 @@ import {
   filterBuilderHasRoomForRow,
 } from "./filter-builder.js";
 
-/** The clause in words, for example "Within 500 ft of the selected parcel". */
+/** The clause in words, stating the meters it sends, for example "Within 152.4 m (500 ft) of the selected parcel". */
 export function describeFilterBuilderSpatialRow(
   row: HonuaFilterBuilderSpatialRow,
   references: HonuaFilterBuilderReferences | undefined,
   messages: HonuaFilterBuilderMessages,
 ): string {
   const geometry = references?.[row.geometry]?.label ?? messages.geometrySources[row.geometry];
-  const unit = messages.distanceUnits[row.unit ?? "meters"];
-  const distance =
+  const unit = row.unit ?? "meters";
+  const words =
     row.operator === "within-distance" && row.distance !== undefined && Number.isFinite(row.distance)
-      ? `${row.distance} ${unit}`
-      : undefined;
-  return messages.describeSpatial({ operator: row.operator, geometry, ...(distance ? { distance } : {}) });
+      ? {
+          distance: `${row.distance} ${messages.distanceUnits[unit]}`,
+          meters: `${filterBuilderDistanceMeters(row.distance, unit)} ${messages.distanceUnits.meters}`,
+        }
+      : {};
+  return messages.describeSpatial({ operator: row.operator, geometry, ...words });
 }
 
 function choiceOptions(values: readonly string[], selected: string, label: (value: string) => string): string {
@@ -96,9 +100,18 @@ ${distanceMarkup(row, index, messages)}
 <p id="${descriptionId}" data-spatial-description>${escapeHtml(describeFilterBuilderSpatialRow(row, draft.references, messages))}</p></div>`;
 }
 
-function spatialNote(draft: HonuaFilterBuilderDraft, messages: HonuaFilterBuilderMessages): string | undefined {
-  if (offeredGeometrySources(draft.references).length === 0) return messages.noGeometry;
-  return newFilterBuilderSpatialRow(draft) ? undefined : messages.spatialUnsupported;
+interface SpatialNote {
+  readonly text: string;
+  /** No spatial clause can be added while this note applies. */
+  readonly blocksAdding: boolean;
+}
+
+function spatialNote(view: SpatialRowView): SpatialNote | undefined {
+  const { draft, messages } = view;
+  if (offeredGeometrySources(draft.references).length === 0) return { text: messages.noGeometry, blocksAdding: true };
+  if (!newFilterBuilderSpatialRow(draft)) return { text: messages.spatialUnsupported, blocksAdding: true };
+  if (!view.operators.includes("within-distance")) return { text: messages.distanceUnsupported, blocksAdding: false };
+  return undefined;
 }
 
 /** Spatial rows plus the add button, which stays disabled while no geometry or operator is on offer. */
@@ -106,13 +119,12 @@ export function filterBuilderSpatialMarkup(
   draft: HonuaFilterBuilderDraft,
   messages: HonuaFilterBuilderMessages,
 ): string {
-  const operators = filterBuilderSpatialOperatorsFor(draft.conformsTo);
-  const rows = (draft.spatialRows ?? []).map((row, index) =>
-    spatialRowMarkup(row, index, { draft, messages, operators }),
-  );
-  const note = spatialNote(draft, messages);
+  const view: SpatialRowView = { draft, messages, operators: filterBuilderSpatialOperatorsFor(draft.conformsTo) };
+  const rows = (draft.spatialRows ?? []).map((row, index) => spatialRowMarkup(row, index, view));
+  const note = spatialNote(view);
+  const addable = filterBuilderHasRoomForRow(draft) && !note?.blocksAdding;
   return `<fieldset><legend>${escapeHtml(messages.spatialLegend)}</legend>${rows.join("")}
-${note ? `<p data-spatial-note>${escapeHtml(note)}</p>` : ""}<button type="button" data-add-spatial data-focus="add-spatial" ${filterBuilderHasRoomForRow(draft) && !note ? "" : "disabled"}>${escapeHtml(messages.addSpatialRow)}</button></fieldset>`;
+${note ? `<p data-spatial-note>${escapeHtml(note.text)}</p>` : ""}<button type="button" data-add-spatial data-focus="add-spatial" ${addable ? "" : "disabled"}>${escapeHtml(messages.addSpatialRow)}</button></fieldset>`;
 }
 
 export function filterBuilderMatchMarkup(match: HonuaFilterBuilderMatch, messages: HonuaFilterBuilderMessages): string {
