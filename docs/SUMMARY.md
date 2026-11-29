@@ -31,6 +31,7 @@
 * [Convert an application to the native data path](native-app-conversion.md)
 * [Start with gRPC and cloud-native files](native-data-paths.md)
 * [Zero-install playgrounds](playgrounds.md)
+* [3D scenes from the terminal](scene-cli.md)
 * [Source schema v2 migration](source-schema-v2-migration.md)
 * [Unified agent workflows](unified-agent-workflows.md)
 
