@@ -10,7 +10,11 @@ import {
   type HonuaFilterBuilderSpatialRow,
   filterBuilderSpatialOperatorsFor,
 } from "./filter-builder-spatial.js";
-import type { HonuaFilterBuilderDraft, HonuaFilterBuilderMatch } from "./filter-builder.js";
+import {
+  type HonuaFilterBuilderDraft,
+  type HonuaFilterBuilderMatch,
+  filterBuilderHasRoomForRow,
+} from "./filter-builder.js";
 
 /** The clause in words, for example "Within 500 ft of the selected parcel". */
 export function describeFilterBuilderSpatialRow(
@@ -100,7 +104,6 @@ function spatialNote(draft: HonuaFilterBuilderDraft, messages: HonuaFilterBuilde
 export function filterBuilderSpatialMarkup(
   draft: HonuaFilterBuilderDraft,
   messages: HonuaFilterBuilderMessages,
-  canAddRow: boolean,
 ): string {
   const operators = filterBuilderSpatialOperatorsFor(draft.conformsTo);
   const rows = (draft.spatialRows ?? []).map((row, index) =>
@@ -108,7 +111,7 @@ export function filterBuilderSpatialMarkup(
   );
   const note = spatialNote(draft, messages);
   return `<fieldset><legend>${escapeHtml(messages.spatialLegend)}</legend>${rows.join("")}
-${note ? `<p data-spatial-note>${escapeHtml(note)}</p>` : ""}<button type="button" data-add-spatial data-focus="add-spatial" ${canAddRow && !note ? "" : "disabled"}>${escapeHtml(messages.addSpatialRow)}</button></fieldset>`;
+${note ? `<p data-spatial-note>${escapeHtml(note)}</p>` : ""}<button type="button" data-add-spatial data-focus="add-spatial" ${filterBuilderHasRoomForRow(draft) && !note ? "" : "disabled"}>${escapeHtml(messages.addSpatialRow)}</button></fieldset>`;
 }
 
 export function filterBuilderMatchMarkup(match: HonuaFilterBuilderMatch, messages: HonuaFilterBuilderMessages): string {

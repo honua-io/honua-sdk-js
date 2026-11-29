@@ -91,6 +91,11 @@ interface CompiledDraftPart {
   readonly clause: Partial<FilterClause>;
 }
 
+/** Attribute and spatial rows share the row limit. */
+export function filterBuilderHasRoomForRow(draft: HonuaFilterBuilderDraft): boolean {
+  return draft.rows.length + (draft.spatialRows?.length ?? 0) < FILTER_BUILDER_MAX_ROWS;
+}
+
 /** Compile a bounded, schema-checked builder draft without mutating shared state. */
 export function compileFilterBuilder(draft: HonuaFilterBuilderDraft): HonuaFilterBuilderProjection {
   const spatialRows = draft.spatialRows ?? [];

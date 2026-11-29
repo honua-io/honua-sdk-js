@@ -7,10 +7,10 @@ import { type HonuaFilterBuilderChoice, filterBuilderOperatorsFor } from "./filt
 import { newFilterBuilderSpatialRow } from "./filter-builder-spatial-view.js";
 import { FILTER_BUILDER_CSS, filterBuilderMarkup, readFilterBuilderDraft } from "./filter-builder-view.js";
 import {
-  FILTER_BUILDER_MAX_ROWS,
   REGISTRY_EXPRESSION_CAPABILITY,
   applyFilterBuilder,
   compileFilterBuilder,
+  filterBuilderHasRoomForRow,
 } from "./filter-builder.js";
 import type {
   HonuaFilterBuilderDraft,
@@ -229,7 +229,8 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
   }
   #addSpatialRow(): void {
     this.#capture();
-    const row = this.#draft && hasRoomForRow(this.#draft) ? newFilterBuilderSpatialRow(this.#draft) : undefined;
+    const row =
+      this.#draft && filterBuilderHasRoomForRow(this.#draft) ? newFilterBuilderSpatialRow(this.#draft) : undefined;
     if (!this.#draft || !row) return;
     this.#draft = { ...this.#draft, spatialRows: [...(this.#draft.spatialRows ?? []), row] };
     this.render();
@@ -266,7 +267,7 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
   }
   #addRow(): void {
     this.#capture();
-    if (!this.#draft || !this.#draft.fields[0] || !hasRoomForRow(this.#draft)) return;
+    if (!this.#draft || !this.#draft.fields[0] || !filterBuilderHasRoomForRow(this.#draft)) return;
     const row = withOfferedOperator(
       { field: this.#draft.fields[0].name, operator: "eq", value: "" },
       this.#draft.fields,
@@ -363,10 +364,6 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
     this.#status = (messages) => notAppliedMessage(error, messages);
     this.#refreshStatus();
   }
-}
-
-function hasRoomForRow(draft: HonuaFilterBuilderDraft): boolean {
-  return draft.rows.length + (draft.spatialRows?.length ?? 0) < FILTER_BUILDER_MAX_ROWS;
 }
 
 function notAppliedMessage(error: unknown, messages: HonuaFilterBuilderMessages): string {

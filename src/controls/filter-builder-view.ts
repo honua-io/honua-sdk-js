@@ -8,7 +8,7 @@ import {
   readFilterBuilderMatch,
   readFilterBuilderSpatialRows,
 } from "./filter-builder-spatial-view.js";
-import { FILTER_BUILDER_MAX_ROWS } from "./filter-builder.js";
+import { filterBuilderHasRoomForRow } from "./filter-builder.js";
 import type { HonuaFilterBuilderDraft, HonuaFilterBuilderField, HonuaFilterBuilderRow } from "./filter-builder.js";
 
 export const FILTER_BUILDER_CSS = `
@@ -142,12 +142,12 @@ export function filterBuilderMarkup(draft: HonuaFilterBuilderDraft, view: Filter
     ],
     (value) => value === (draft.time?.field ?? ""),
   );
-  const canAddRow = draft.rows.length + (draft.spatialRows?.length ?? 0) < FILTER_BUILDER_MAX_ROWS;
+  const canAddRow = filterBuilderHasRoomForRow(draft);
   return `<form part="root" aria-label="${attr(messages.formLabel)}">
 ${filterBuilderMatchMarkup(draft.match ?? "all", messages)}
 <fieldset><legend>${escapeHtml(messages.attributeLegend)}</legend>${draft.rows.map((row, index) => rowMarkup(row, index, { fields: draft.fields, view })).join("")}
 <button type="button" data-add data-focus="add" ${!canAddRow || !draft.fields.length ? "disabled" : ""}>${escapeHtml(messages.addRow)}</button></fieldset>
-${filterBuilderSpatialMarkup(draft, messages, canAddRow)}
+${filterBuilderSpatialMarkup(draft, messages)}
 <fieldset><legend>${escapeHtml(messages.extentLegend)}</legend><label><input data-extent data-focus="extent" type="checkbox" ${draft.extent ? "checked" : ""}>${escapeHtml(messages.extentToggle)}</label><div class="bounds">${bounds}</div></fieldset>
 <fieldset><legend>${escapeHtml(messages.timeLegend)}</legend><label>${escapeHtml(messages.timeFieldLabel)}<select data-time-field data-focus="time-field">${timeOptions}</select></label>
 <label>${escapeHtml(messages.timeStartLabel)}<input data-start data-focus="start" placeholder="2026-01-01T00:00:00Z" value="${attr(draft.time?.start ?? "")}"></label>
