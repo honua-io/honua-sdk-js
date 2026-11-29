@@ -250,7 +250,7 @@ describe("<honua-feature-inspection> qualification evidence", () => {
     expect(harness.close).toHaveBeenCalledTimes(1);
   });
 
-  it("asserts dialog, combobox, listbox, option, live-region, alert, busy, and labelled paging semantics", () => {
+  it("asserts dialog, search results list, live-region, alert, busy, and labelled paging semantics", () => {
     defineHonuaFeatureInspection();
     const element = document.createElement("honua-feature-inspection") as HonuaFeatureInspectionElement;
     element.setAttribute("presentation", "popup");
@@ -261,10 +261,11 @@ describe("<honua-feature-inspection> qualification evidence", () => {
 
     expect(root?.querySelector("[role='dialog']")?.getAttribute("aria-modal")).toBe("false");
     expect(root?.querySelector("[role='dialog']")?.getAttribute("aria-labelledby")).toBe("honua-inspection-title");
-    expect(root?.querySelector("[role='combobox']")?.getAttribute("aria-expanded")).toBe("true");
-    expect(root?.querySelector("[role='combobox']")?.getAttribute("aria-controls")).toBe("honua-inspection-results");
-    expect(root?.querySelector("[role='listbox']")?.getAttribute("aria-label")).toBe("Feature search results");
-    expect(root?.querySelector("[role='option']")?.getAttribute("aria-selected")).toBe("true");
+    expect(root?.querySelector("input[type='search']")?.getAttribute("aria-controls")).toBe("honua-inspection-results");
+    expect(root?.querySelector("#honua-inspection-results")?.getAttribute("aria-label")).toBe("Feature search results");
+    expect(root?.querySelector("[role='combobox'], [role='listbox'], [role='option']")).toBeNull();
+    expect(root?.querySelector("[data-search-index='0']")?.getAttribute("aria-current")).toBe("true");
+    expect(root?.querySelector("[role='alert'] > ul > li")).not.toBeNull();
     expect(root?.querySelector("[role='status']")?.getAttribute("aria-live")).toBe("polite");
     expect(root?.querySelector("[role='alert']")?.getAttribute("aria-label")).toBe("Inspection diagnostics");
     expect(root?.querySelector("[part='panel']")?.getAttribute("aria-busy")).toBe("false");

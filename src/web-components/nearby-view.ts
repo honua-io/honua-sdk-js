@@ -1,6 +1,7 @@
 /** Markup and text of `<honua-nearby>`. */
 
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { TravelTimeAreasUnavailable } from "../routing/isochrone.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import type { HonuaNearbyLayerResult, HonuaNearbyResult } from "./nearby-search.js";
@@ -68,7 +69,7 @@ const METERS_PER_KILOMETER = 1000;
 const SECONDS_PER_MINUTE = 60;
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section { display: grid; gap: 0.5rem; }
 h3, h4, p { margin: 0; }
 ol { margin: 0; padding-inline-start: 1.25rem; }
