@@ -383,7 +383,7 @@
       "subpath": "@honua/sdk-js/honua",
       "types": "dist/src/honua.d.ts",
       "exportCount": 1211,
-      "signatureSha256": "8702691799cfed75abb0e586bfb57690cab1aa3961eeb1696f30bb9d5c879c43",
+      "signatureSha256": "df2780491eccca1dc904546ff4d27cae865c8380266d871d8d67bf1fd5f315e8",
       "exports": [
         "ALL_CAPABILITIES — const",
         "ANALYTICS_SOURCE_SCHEMA_VERSION — const",
@@ -3411,8 +3411,8 @@
     {
       "subpath": "@honua/sdk-js/exploration",
       "types": "dist/src/exploration/index.d.ts",
-      "exportCount": 57,
-      "signatureSha256": "415184e293f013324db59a2c19583fd707130c8049b433087f7c8432697d6481",
+      "exportCount": 59,
+      "signatureSha256": "4ab677d126d3bdc8acecb924cf6475eb9c971faf287583d1cd27a305ed6dd5a1",
       "exports": [
         "ApplyPresetIntent — interface",
         "ChangeEvent — interface",
@@ -3428,6 +3428,7 @@
         "ExplorationSlice — type",
         "ExplorationState — interface",
         "ExplorationStateSnapshot — interface",
+        "ExplorationTourStop — interface",
         "ExplorationViewChangeEvent — interface",
         "ExplorationViewController — interface",
         "ExplorationViewIntent — type",
@@ -3455,6 +3456,7 @@
         "SetPageIntent — interface",
         "SetSortIntent — interface",
         "SetSpatialFilterIntent — interface",
+        "SetTourStopIntent — interface",
         "SetVisibleFieldsIntent — interface",
         "SnapshotRestoreIntent — interface",
         "SourceQualifiedFeatureSelectionTarget — interface",
