@@ -110,48 +110,61 @@ async function bookmarkFromKeyboard(page) {
   return { saved, restored: await controls(page, "followStoreCamera"), read: await controls(page, "read") };
 }
 
+function expectSceneAnalysis(report) {
+  expect(report.ready).toBe(true);
+  expectPickMatrix(report.picks.rows);
+  const { sdkMeters, cesiumChordMeters, heightDeltaMeters, provenance } = report.measurement;
+  expect(Math.abs(sdkMeters - cesiumChordMeters) / cesiumChordMeters).toBeLessThan(SPHERICAL_TOLERANCE);
+  expect(heightDeltaMeters).toBe(30);
+  expect(provenance).toMatchObject({ executionPath: "client", crs: "EPSG:4326", verticalDatumAssumed: true, degraded: false });
+  expectBookmarkRoundTrip(report.bookmark);
+  expect(report.timings.laneMs).toBeLessThan(BUDGETS_MS.lane);
+  expect(report.timings.maxPickMs).toBeLessThan(BUDGETS_MS.pick);
+  expect(report.timings.restoreMs).toBeLessThan(BUDGETS_MS.restore);
+}
+
+async function packedSceneAnalysis(page, harness) {
+  const report = await runLane(page, "sceneAnalysis");
+  expect(report.failure, JSON.stringify(report.failure)).toBeUndefined();
+  const { sdkMeters, cesiumChordMeters } = report.measurement;
+  reportTimings("scene-analysis", { ...report.timings, sdkMeters, cesiumChordMeters });
+  expectPackedSdkOnly(harness.server);
+  expectSceneAnalysis(report);
+}
+
+async function scenePanelsFromKeyboard(page) {
+  expect(await controls(page, "setUp")).toBe(true);
+  const keyToResultMs = await measureFromViewCentre(page);
+  expectViewCentreMeasurement(await controls(page, "read"));
+  const bookmark = await bookmarkFromKeyboard(page);
+  expect(bookmark.read.bookmarks).toEqual([expect.objectContaining({ id: "kiosk", label: "Kiosk", verticalDatum: "ellipsoidal-wgs84" })]);
+  expect(bookmark.read.bookmarkStatus).toBe("Restored Kiosk.");
+  expectSamePose(bookmark.restored.camera, bookmark.saved.camera);
+  reportTimings("scene-controls", { keyToResultMs });
+  for (const elapsed of keyToResultMs) expect(elapsed).toBeLessThan(BUDGETS_MS.keyToResult);
+  expect(await controls(page, "tearDown")).toEqual({ leftoverEntities: 0 });
+}
+
+/** Open the evidence page with the scene analysis routes, run `check`, and require a clean page. */
+async function onScenePage(page, check) {
+  const routes = await createSceneAnalysisRoutes();
+  const harness = await openEvidencePage(page, () => routes);
+  try {
+    await check(page, harness);
+    expectCleanPage(harness);
+  } finally {
+    await harness.server.close();
+  }
+}
+
 test.describe("Scene picking, measurement and bookmarks — real Cesium", () => {
   test.setTimeout(180_000);
 
   test("picks resolve to an identity or a diagnostic, measurements match Cesium, bookmarks restore pose and time", async ({ page }) => {
-    const harness = await openEvidencePage(page, await createSceneAnalysisRoutes().then((routes) => () => routes));
-    try {
-      const report = await runLane(page, "sceneAnalysis");
-      expect(report.failure, JSON.stringify(report.failure)).toBeUndefined();
-      reportTimings("scene-analysis", { ...report.timings, sdkMeters: report.measurement.sdkMeters, cesiumChordMeters: report.measurement.cesiumChordMeters });
-      expectPackedSdkOnly(harness.server);
-      expect(report.ready).toBe(true);
-      expectPickMatrix(report.picks.rows);
-      const { sdkMeters, cesiumChordMeters, heightDeltaMeters, provenance } = report.measurement;
-      expect(Math.abs(sdkMeters - cesiumChordMeters) / cesiumChordMeters).toBeLessThan(SPHERICAL_TOLERANCE);
-      expect(heightDeltaMeters).toBe(30);
-      expect(provenance).toMatchObject({ executionPath: "client", crs: "EPSG:4326", verticalDatumAssumed: true, degraded: false });
-      expectBookmarkRoundTrip(report.bookmark);
-      expect(report.timings.laneMs).toBeLessThan(BUDGETS_MS.lane);
-      expect(report.timings.maxPickMs).toBeLessThan(BUDGETS_MS.pick);
-      expect(report.timings.restoreMs).toBeLessThan(BUDGETS_MS.restore);
-      expectCleanPage(harness);
-    } finally {
-      await harness.server.close();
-    }
+    await onScenePage(page, packedSceneAnalysis);
   });
 
   test("the scene panels measure from the view centre and save and restore a view from the keyboard", async ({ page }) => {
-    const harness = await openEvidencePage(page, await createSceneAnalysisRoutes().then((routes) => () => routes));
-    try {
-      expect(await controls(page, "setUp")).toBe(true);
-      const keyToResultMs = await measureFromViewCentre(page);
-      expectViewCentreMeasurement(await controls(page, "read"));
-      const bookmark = await bookmarkFromKeyboard(page);
-      expect(bookmark.read.bookmarks).toEqual([expect.objectContaining({ id: "kiosk", label: "Kiosk", verticalDatum: "ellipsoidal-wgs84" })]);
-      expect(bookmark.read.bookmarkStatus).toBe("Restored Kiosk.");
-      expectSamePose(bookmark.restored.camera, bookmark.saved.camera);
-      reportTimings("scene-controls", { keyToResultMs });
-      for (const elapsed of keyToResultMs) expect(elapsed).toBeLessThan(BUDGETS_MS.keyToResult);
-      expect(await controls(page, "tearDown")).toEqual({ leftoverEntities: 0 });
-      expectCleanPage(harness);
-    } finally {
-      await harness.server.close();
-    }
+    await onScenePage(page, scenePanelsFromKeyboard);
   });
 });

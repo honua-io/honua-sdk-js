@@ -93,10 +93,8 @@ export class HonuaSceneBookmarksElement extends HTMLElementBase {
   /** Save the store's current view under `label`; returns the bookmark, or `undefined` (with an alert) when there is no view yet. */
   public saveView(label: string): SceneBookmark | undefined {
     const name = label.trim();
-    if (name === "") return this.#refuse(this.#messages.needsName ?? "Name the view before saving it.");
-    if (!this.#store) return this.#refuse(this.#messages.noStore ?? "Attach a scene store first.");
-    if (!this.#store.state.camera)
-      return this.#refuse(this.#messages.noCamera ?? "The scene has no camera position yet.");
+    const refusal = this.#saveRefusal(name);
+    if (refusal !== undefined || !this.#store) return this.#refuse(refusal ?? "");
     const projection = this.getAttribute("projection");
     const verticalDatum = this.getAttribute("vertical-datum");
     const bookmark = captureSceneBookmark(this.#store.state, {
@@ -183,12 +181,19 @@ export class HonuaSceneBookmarksElement extends HTMLElementBase {
 
   #updateList(): void {
     if (!this.#controls) return;
-    updateSceneBookmarksList(
-      this.#controls,
-      this.#bookmarks,
-      { apply: (bookmark) => this.applyBookmark(bookmark.id), remove: (bookmark) => this.removeBookmark(bookmark.id) },
-      { messages: this.#messages, locale: this.getAttribute("locale") },
-    );
+    updateSceneBookmarksList(this.#controls, this.#bookmarks, {
+      messages: this.#messages,
+      locale: this.getAttribute("locale"),
+      apply: (bookmark) => this.applyBookmark(bookmark.id),
+      remove: (bookmark) => this.removeBookmark(bookmark.id),
+    });
+  }
+
+  #saveRefusal(name: string): string | undefined {
+    if (name === "") return this.#messages.needsName ?? "Name the view before saving it.";
+    if (!this.#store) return this.#messages.noStore ?? "Attach a scene store first.";
+    if (!this.#store.state.camera) return this.#messages.noCamera ?? "The scene has no camera position yet.";
+    return undefined;
   }
 
   #refuse(message: string): undefined {

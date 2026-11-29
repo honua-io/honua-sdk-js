@@ -88,7 +88,10 @@ export function sceneBookmarkSummary(bookmark: SceneBookmark, locale: string | n
   return pose.join(" · ");
 }
 
-export interface SceneBookmarkActions {
+/** What the list shows each bookmark with, and what its buttons do. */
+export interface SceneBookmarksListView {
+  readonly messages: HonuaSceneBookmarksMessages;
+  readonly locale: string | null;
   readonly apply: (bookmark: SceneBookmark) => void;
   readonly remove: (bookmark: SceneBookmark) => void;
 }
@@ -97,8 +100,7 @@ export interface SceneBookmarkActions {
 export function updateSceneBookmarksList(
   controls: SceneBookmarksControls,
   bookmarks: readonly SceneBookmark[],
-  actions: SceneBookmarkActions,
-  view: { readonly messages: HonuaSceneBookmarksMessages; readonly locale: string | null },
+  view: SceneBookmarksListView,
 ): void {
   const document = controls.list.ownerDocument;
   if (bookmarks.length === 0) {
@@ -116,10 +118,10 @@ export function updateSceneBookmarksList(
       buttons.className = "actions";
       buttons.append(
         actionButton(document, view.messages.goTo?.(bookmark.label) ?? `Go to ${bookmark.label}`, () =>
-          actions.apply(bookmark),
+          view.apply(bookmark),
         ),
         actionButton(document, view.messages.remove?.(bookmark.label) ?? `Remove ${bookmark.label}`, () =>
-          actions.remove(bookmark),
+          view.remove(bookmark),
         ),
       );
       item.append(buttons, summary);

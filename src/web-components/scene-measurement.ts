@@ -33,7 +33,10 @@ const globalDom = globalThis as typeof globalThis & {
 };
 const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
-const RADIANS_TO_DEGREES = 180 / Math.PI;
+const DEGREES_PER_HALF_TURN = 180;
+const RADIANS_TO_DEGREES = DEGREES_PER_HALF_TURN / Math.PI;
+const MAX_LONGITUDE = DEGREES_PER_HALF_TURN;
+const MAX_LATITUDE = 90;
 const RERENDER_ATTRIBUTES = new Set(["label"]);
 const MODES: readonly SceneMeasurementMode[] = ["distance", "area", "height"];
 
@@ -85,9 +88,9 @@ function validPosition(position: SceneAnalysisPosition): boolean {
   const { longitude, latitude, height } = position;
   return (
     Number.isFinite(longitude) &&
-    Math.abs(longitude) <= 180 &&
+    Math.abs(longitude) <= MAX_LONGITUDE &&
     Number.isFinite(latitude) &&
-    Math.abs(latitude) <= 90 &&
+    Math.abs(latitude) <= MAX_LATITUDE &&
     (height === undefined || Number.isFinite(height))
   );
 }
