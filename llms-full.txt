@@ -337,14 +337,14 @@ generated from that measurement, tree-shake guards included:
 | `@honua/sdk-js/geocoding` | 9.8 KiB |
 | `@honua/sdk-js/webmap` | 10.7 KiB |
 | `@honua/sdk-js/style` | 17.3 KiB |
-| `@honua/sdk-js/map` | 56.7 KiB |
-| `@honua/sdk-js` (root) | 211.0 KiB |
+| `@honua/sdk-js/map` | 57.2 KiB |
+| `@honua/sdk-js` (root) | 211.2 KiB |
 | `{ HonuaClient }` from the root (tree-shake guard) | 62.5 KiB |
-| `{ connect }` from the root (tree-shake guard) | 171.3 KiB |
-| `{ createHonua }` from the root (tree-shake guard) | 200.2 KiB |
+| `{ connect }` from the root (tree-shake guard) | 171.4 KiB |
+| `{ createHonua }` from the root (tree-shake guard) | 200.3 KiB |
 
 The root is the whole reviewed kernel and the guards price its verbs honestly: importing `{ connect }`
-alone costs 171.3 KiB gzip and `{ createHonua }` 200.2 KiB against the 211.0 KiB root, so size-sensitive
+alone costs 171.4 KiB gzip and `{ createHonua }` 200.3 KiB against the 211.2 KiB root, so size-sensitive
 apps should import the focused subpaths rather than the root. Full per-entrypoint
 table (min + gzip, generated): [`docs/bundle-sizes.md`](./docs/bundle-sizes.md);
 refresh the table and this excerpt together with `npm run report:bundle-sizes`.
@@ -1947,19 +1947,19 @@ comparison.
 ## Bundle size
 
 Honua per-entrypoint sizes below are projected from the generated
-[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-11-29 at commit `56ad00b6a`;
+[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-11-29 at commit `57209cefd`;
 esbuild `--bundle --minify`, target `es2020`, runtime peers external — the way a real consumer
 builds). CI enforces a byte budget on every entrypoint (`npm run verify:bundle-budgets`).
 
 | What you import | Minified | Gzip |
 | --- | ---: | ---: |
-| Full root entrypoint: connect → query → explain → mount workflow | 781.9 KiB | 211.0 KiB |
+| Full root entrypoint: connect → query → explain → mount workflow | 782.3 KiB | 211.2 KiB |
 | Importing only `HonuaClient` (tree-shake guard) | 243.6 KiB | 62.5 KiB |
 | Data→map bridge only: `mountSourceToMapLibre` from `/map` | 50.3 KiB | 15.3 KiB |
-| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 399.0 KiB | 109.5 KiB |
+| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 400.1 KiB | 109.9 KiB |
 | Client compatibility layer (drop-in migration surface) | 1095.2 KiB | 278.5 KiB |
 | Geocoding client | 34.5 KiB | 9.8 KiB |
-| Routing client | 29.2 KiB | 8.8 KiB |
+| Routing client | 33.1 KiB | 9.9 KiB |
 
 For context, the rendering engine itself — `maplibre-gl` 6.19.0, measured locally from
 this repo's pinned production distribution graph (`dist/maplibre-gl.mjs`, `dist/maplibre-gl-shared.mjs`, `dist/maplibre-gl-worker.mjs`) — is 1618.0 KiB minified / **446.9 KiB gzip**.
@@ -1969,8 +1969,8 @@ entrypoints it imports.
 
 A complete open stack, measured here, in one unit:
 
-- **Minified:** engine 1618.0 KiB + Honua root 781.9 KiB ≈ **2.34 MB**.
-- **Gzip:** engine 446.9 KiB + Honua root 211.0 KiB ≈ **0.64 MB**.
+- **Minified:** engine 1618.0 KiB + Honua root 782.3 KiB ≈ **2.34 MB**.
+- **Gzip:** engine 446.9 KiB + Honua root 211.2 KiB ≈ **0.64 MB**.
 
 Both totals add figures produced by the same local harness in the same unit and compression,
 which is the only arithmetic this page performs.
@@ -5924,9 +5924,9 @@ Not yet covered: indexed and aggregate layer families (H3/Quadbin, heatmap,
 cluster, contour, trips), realtime buffer patch/rebuild rules, and WebGPU
 boundaries.
 
-## Bounded count hexbins
+## Bounded hexbins
 
-`projectDeckGlHexbins(adapter, request)` counts packed WGS84 points into a fixed,
+`projectDeckGlHexbins(adapter, request)` aggregates packed WGS84 points into a fixed,
 pointy-top Web Mercator hexagon grid and projects the resulting polygons through
 `DeckGlPeers.SolidPolygonLayer` from the optional `@deck.gl/layers` peer. This is
 explicit `cpu-bounded` aggregation followed by the existing binary polygon
@@ -5972,8 +5972,43 @@ must each fit `adapter.limits.maxBackingBytes`. Membership uses two row-sized
 Uint32 arrays during construction plus bounded per-bin arrays and a map. These
 are allocation/count bounds, not a measurement of JavaScript engine heap usage.
 The caller must not mutate or detach input arrays during construction. The
-optional color callback receives each final count and returns RGBA bytes, so
-applications can choose their own light/dark palette.
+optional color callback receives each cell's measured value and summary and
+returns RGBA bytes, so applications can choose their own light/dark palette.
+
+### Coloring by a share, sum or mean
+
+`measure` picks what a cell reports: `count` (the default), `sum` or `mean` of
+one packed value per row (NaN is a missing value and leaves the denominator),
+or the `share` of rows a predicate matches. Every bin carries `value`,
+`numerator`, `denominator` and `count`, so a tooltip can say "12 of 40 parcels
+(30%)". `minCount` marks cells with fewer features as `lowConfidence`;
+`lowConfidence: "flag"` (the default) fills them in `lowConfidenceColor` and
+`"hide"` leaves them out of the drawn `bins` (counted in `hiddenBins`). Cells
+are filled from `classes` (ascending `breaks`, one more color than breaks), or
+five equal-interval classes over the shown values when none are given.
+`legend` states the measure, the class ranges and the low-confidence rule.
+`totals` sums every cell, hidden ones included, so it equals the same figures
+over the whole layer.
+
+```ts doc-test=compile
+import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/deckgl";
+
+const overPlan = new Uint8Array([1, 0]);
+const adapter = createDeckGlAdapter({ peers: await loadDeckGlPeers() });
+const density = projectDeckGlHexbins(adapter, {
+  layerId: "zoning-versus-plan",
+  positions: new Float64Array([-156.43, 20.86, -156.4301, 20.8601]),
+  identity: { sourceId: "parcels", planId: "zoning", featureIds: [7, 8] },
+  radiusMeters: 250,
+  measure: { kind: "share", matches: (row) => overPlan[row] === 1, label: "Share of parcels over plan density" },
+  minCount: 5,
+  classes: {
+    breaks: [0.25, 0.5, 0.75],
+    colors: [[237, 248, 233, 220], [186, 228, 179, 220], [116, 196, 118, 220], [35, 139, 69, 220]],
+  },
+});
+console.log(density.legend, density.totals);
+```
 
 Unit contracts alone do not establish a county demo pass: real-server counts,
 filtering and light/dark narrow browser rendering still need separate evidence.
@@ -6462,11 +6497,14 @@ primitives alone; `mountCesiumScene` is additive.
 
 `mountSourceToCesium`, `projectSourceToCesium`, and `mountCesiumScene` stay
 `@experimental` for the life of `@honua/app-platform` 0.1.x. The refresh diff and
-the single scene owner are in place; the one remaining reason the surface is not
-beta is that there is no symbology surface. Points are 8 px, lines are 2 px wide,
-and colours are Cesium's defaults, and adding styling means new required shapes
-on both `projectSourceToCesium` and `mountSourceToCesium` rather than purely
-additive ones. Bounded materialization is deliberately kept as-is: the entity
+the single scene owner are in place. The mount itself still draws 8 px points,
+2 px lines, and Cesium's default colours; styling is applied afterwards by the
+experimental `honua.3d-symbology` surface (`applyEntityStyleUpdate`), which
+restyles the mounted entities in place without replacing an `Entity` or the
+current selection, and is proven against real Cesium in
+`test/playwright/cesium-scene-symbology.spec.mjs`. Folding that styling into
+`projectSourceToCesium` and `mountSourceToCesium` adds required shapes rather
+than purely additive ones, so the promotion waits for the next version boundary. Bounded materialization is deliberately kept as-is: the entity
 ceiling is a fail-closed backstop, not a paging strategy.
 
 ## Deliberate non-goals for this slice
@@ -9030,8 +9068,8 @@ Three rules apply to every adapter:
 | `nominatim` | ✓ | ✓ | — (throws typed error) | | No typeahead endpoint; the OSMF policy forbids autocomplete traffic |
 | `photon` | ✓ | ✓ | ✓ | | Typeahead-first engine |
 | `pelias` | ✓ | ✓ | ✓ (`/v1/autocomplete`) | | Hosted instances usually need an `apiKey` |
-| `osrm` | | | | ✓ | OSRM HTTP API v1, GeoJSON geometry |
-| `valhalla` | | | | ✓ | 1e-6 encoded polylines, decoded for you |
+| `osrm` | | | | ✓ | OSRM HTTP API v1, GeoJSON geometry; `matrix` through `/table` |
+| `valhalla` | | | | ✓ | 1e-6 encoded polylines, decoded for you; `isochrone`, and `matrix` through `/sources_to_targets` |
 
 ## Geocoding
 
@@ -9188,10 +9226,53 @@ fail explicitly; no empty or approximate reachability result is substituted.
 Unsupported providers throw `HonuaCapabilityNotSupportedError` before fetching.
 Caller cancellation and provider timeouts use the SDK's typed errors.
 
+`requestTravelTimeAreas()` is the same request for callers that want to say so
+in words rather than catch an error: it checks the provider's advertised
+capabilities first and, when travel-time (drive-time) areas are not offered,
+returns `{ status: "unsupported", capability: "isochrone", providerId }` without
+making a request. Supported providers return `{ status: "ready", contours, provenance }`.
+The Honua facade is route-only today, so a drive-time request against it always
+takes the unsupported path.
+
+```ts doc-test=compile
+import { honuaRoutingProvider, requestTravelTimeAreas } from "@honua/sdk-js/routing";
+const provider = honuaRoutingProvider(async () => ({ path: [], totalLengthMeters: 0, totalTimeSeconds: 0 }));
+const outcome = await requestTravelTimeAreas(provider, { origin: { longitude: -156.47, latitude: 20.88 }, minutes: [10] });
+if (outcome.status === "unsupported") console.log(`${outcome.providerId} does not offer travel-time areas.`);
+```
+
 These are configured-provider travel-time estimates, not evacuation guidance.
 The emergency demo remains gated on an approved endpoint and an executed Maui
 scenario; this SDK adapter alone does not establish operational suitability.
 See the [Valhalla isochrone API](https://valhalla.github.io/valhalla/api/isochrone/).
+
+### Closest facilities
+
+`findClosestFacilities(provider, { origin, destinations, rankBy, routeCount, signal })`
+ranks candidate destinations by network travel time (`rankBy: "travel-time"`,
+the default) or network distance (`"travel-distance"`) and returns the full route
+to the top `routeCount` (default 1) reachable destinations. It uses as few
+requests as the provider allows: where the provider advertises `matrix` (OSRM,
+Valhalla) one matrix request ranks every destination and only the top
+destinations are routed; otherwise each destination is routed once and those
+routes rank them. `method` and `requestCount` on the result say which happened.
+Destinations the provider cannot reach have no `cost` and rank last; equal costs
+are ordered by the other measure, then by request order. A failed route reports
+`routeError` on its destination instead of failing the whole ranking.
+
+```ts doc-test=compile
+import { findClosestFacilities, osrmRoutingProvider } from "@honua/sdk-js/routing";
+const provider = osrmRoutingProvider({ baseUrl: "https://osrm.example.org" });
+const { facilities, method, requestCount } = await findClosestFacilities(provider, {
+  origin: { longitude: -157.858, latitude: 21.306 },
+  destinations: [
+    { longitude: -157.84, latitude: 21.31, name: "Station 1" },
+    { longitude: -157.82, latitude: 21.29, name: "Station 2" },
+  ],
+  routeCount: 1,
+});
+console.log(method, requestCount, facilities[0]?.destination.name, facilities[0]?.cost?.durationSeconds);
+```
 
 ### Honua facade + client-compat bridge
 
@@ -10258,7 +10339,7 @@ a tier from the directory it lives in.
 
 | Surface | Status | Tier exports | Held back | Evidence |
 | --- | --- | :-: | --- | --- |
-| `@honua/app-platform/scene-workspace` | `beta` | 208 | 186 `experimental` | [fixture: scene-workspace-fixtures](../test/scene-workspace.test.ts)<br>[fixture: scene-state-sync-fixtures](../test/scene-state-sync.test.ts)<br>[fixture: scene-primitive-diagnostics-fixtures](../test/scene-primitive-spatial-diagnostics.test.ts)<br>[fixture: cesium-scene-adapter-fixtures](../test/cesium-scene-adapter.test.ts)<br>[fixture: cesium-scene-mount-fixtures](../test/cesium-scene-mount.test.ts)<br>[integration: cesium-scene-adapter-browser](../test/playwright/cesium-scene-adapter-fixtures.spec.mjs)<br>[fixture: scene-bundle-isolation](../scripts/verify-split-packages.mjs) |
+| `@honua/app-platform/scene-workspace` | `beta` | 208 | 217 `experimental` | [fixture: scene-workspace-fixtures](../test/scene-workspace.test.ts)<br>[fixture: scene-state-sync-fixtures](../test/scene-state-sync.test.ts)<br>[fixture: scene-primitive-diagnostics-fixtures](../test/scene-primitive-spatial-diagnostics.test.ts)<br>[fixture: cesium-scene-adapter-fixtures](../test/cesium-scene-adapter.test.ts)<br>[fixture: cesium-scene-mount-fixtures](../test/cesium-scene-mount.test.ts)<br>[integration: cesium-scene-adapter-browser](../test/playwright/cesium-scene-adapter-fixtures.spec.mjs)<br>[integration: cesium-scene-symbology-browser](../test/playwright/cesium-scene-symbology.spec.mjs)<br>[integration: cesium-protected-scene-browser](../test/playwright/cesium-protected-scene.spec.mjs)<br>[integration: cesium-scene-edit-browser](../test/playwright/cesium-scene-edit.spec.mjs)<br>[fixture: scene-bundle-isolation](../scripts/verify-split-packages.mjs) |
 
 ### `@honua/app-platform/scene-workspace`
 
@@ -10271,15 +10352,23 @@ What may still change inside the tier:
 - Server-authored 3D style plumbing (`Honua3DStyleSpec` and friends) tracks the Honua Server styling contract and may gain fields.
 - The shipped renderer state-sync ports (`createMapLibreStateSyncPort` / `createCesiumStateSyncPort`) keep their factory shape, but `SceneStateSyncPortDegradationCode` grows additively and each port narrows its own `mappings` from what the live renderer can actually do, so a capability probe may reclassify a slice within 0.1.x.
 
+Held back at `experimental` — The MapLibre sun and shadow study (solar position, projected footprint shadows, light and night) and the guided flyover player are new scene capabilities held experimental while browser evidence on hardware GPUs matures.
+
+`createFlyoverLiveRegion`, `createFlyoverPlayer`, `flyoverAnnouncement`, `flyoverFromBookmarks`, `flyoverToBookmarks`, `CreateFlyoverPlayerOptions`, `Flyover`, `FlyoverCameraTarget`, `FlyoverGestureEvent`, `FlyoverLiveRegion`, `FlyoverPlayer`, `FlyoverPlayerState`, `FlyoverStatus`, `FlyoverStop`, `FlyoverViewport`, `computeSunPosition`, `SunLocation`, `SunPosition`, `MIN_SHADOW_ALTITUDE_DEGREES`, `buildingShadows`, `BuildingShadowOptions`, `ShadowBuildingCollection`, `ShadowFeatureCollection`, `applyMapLibreSunStudy`, `clearMapLibreSunStudy`, `sunLight`, `MapLibreSunLight`, `MapLibreSunStudyTarget`, `SunStudyOptions`, `SunStudyQuality`, `SunStudyResult`
+
 Held back at `experimental` — Honua Server scene discovery, the `SceneView` container, and the elevation/analysis widgets execute against a Honua facade, so they sit outside the open-endpoint evidence behind the beta promotion.
 
 `CesiumEntityCollectionLike`, `ElevationProfileRequest`, `ElevationProfileResult`, `ElevationProfileSample`, `HonuaScene`, `HonuaSceneAuth`, `HonuaSceneEndpoint`, `HonuaSceneLink`, `HonuaSceneResolution`, `LineOfSightRequest`, `LineOfSightResult`, `SceneAnalysisCesiumModule`, `SceneAnalysisOverlay`, `SceneAnalysisPosition`, `SceneAnalysisProvenance`, `SceneAnalysisRequestExecutor`, `SceneDiscoveryRequestExecutor`, `SceneExtent3D`, `SceneMeasurement`, `SceneSemanticContentKind`, `SceneServingFormat`, `SceneView`, `SceneViewEvent`, `SceneViewEventListener`, `SceneViewOptions`, `SceneViewRequestExecutor`, `SceneViewpoint`, `ViewshedRequest`, `ViewshedResult`, `ViewshedSample`, `buildElevationProfilePath`, `buildLineOfSightBody`, `buildViewshedBody`, `formatMeasurementLabel`, `getScene`, `haversineMeters`, `listScenes`, `measureScenePositions`, `normalizeScene`, `normalizeSceneMetadata`, `normalizeSceneResolution`, `normalizeSceneSummary`, `pathLengthMeters`, `positionsToWktLineString`, `renderElevationProfilePolyline`, `renderLineOfSight`, `renderMeasurement`, `renderViewshed`, `requestElevationProfile`, `requestLineOfSight`, `requestViewshed`, `resolveScene`, `resolveSceneTilesetUrl`, `sceneCameraPrimitive`, `sceneLayerStates`, `sceneTerrainPrimitive`, `sceneTilesetPrimitive`, `sceneToRuntimePrimitives`, `sceneViewpointBookmarks`, `slantDistanceMeters`, `sphericalPolygonAreaSquareMeters`
 
-Held back at `experimental` — Protected scene asset sessions, COPC range readers, quantized-mesh terrain decoding, renderer-neutral 3D symbology, normalized picking/bookmarks, and scene-aware edit proposals are newly introduced 3D scene capabilities held experimental while contract and browser evidence mature.
+Held back at `experimental` — The renderer-neutral `honua.3d-symbology` v1 contract carries real-Cesium browser evidence on the packed SDK tarball (`cesium-scene-symbology-browser`): simple, unique-value, class-break, continuous color/size/scale, label, scale-range, and selection rows restyle live points, lines, extruded polygons, and models in place (read back off the live objects, the GPU pick pass, and the colour buffer) without replacing an `Entity` or dropping `viewer.selectedEntity`; a point cloud and a glTF tileset take the compiled `honua_style` spec through Cesium's own expression engine; hostile filters, colors, fields, and string-splicing unique values fail closed without executing; and channels a 3D Tiles style cannot express are reported as `symbology-unsupported-channel` warnings. Time is not a symbology channel: availability comes from the source's time binding and survives a style update. Held experimental until a release promotes it: the contract adds required shapes to the Source-to-Cesium entity slice, whose 0.1.x commitment is additive only.
 
-`CesiumResourceDescriptor`, `CopcByteRange`, `CopcHeadResult`, `CopcHeaderInfo`, `CopcInfo`, `CopcRangeClient`, `CopcRangeClientOptions`, `CopcRangeReadResult`, `CreateProtectedSceneAssetSessionOptions`, `CreateSceneEditProposalOptions`, `DecodedQuantizedMeshTile`, `EntityStyleUpdateResult`, `EvaluateEntitySymbologyOptions`, `EvaluatedEntitySymbology`, `HONUA_3D_SYMBOLOGY_KIND`, `HONUA_3D_SYMBOLOGY_VERSION`, `Honua3DSymbologyV1`, `HonuaQuantizedMeshError`, `HonuaSceneAccessSessionError`, `NormalizeCesiumPickOptions`, `NormalizedScenePickResult`, `QUANTIZED_MESH_EXTENSION_METADATA`, `QUANTIZED_MESH_EXTENSION_OCT_VERTEX_NORMALS`, `QUANTIZED_MESH_EXTENSION_WATER_MASK`, `QUANTIZED_MESH_MAX_COORD`, `QuantizedMeshAvailabilityRect`, `QuantizedMeshEdgeIndices`, `QuantizedMeshEncodeInput`, `QuantizedMeshHeader`, `QuantizedMeshLayerManifest`, `QuantizedMeshTerrainClient`, `QuantizedMeshTerrainClientOptions`, `QuantizedMeshTileCoord`, `QuantizedMeshValidationResult`, `Scene3DClassBreakRule`, `Scene3DLabelStyle`, `Scene3DScaleRange`, `Scene3DSelectionHighlightStyle`, `Scene3DSymbolStyle`, `Scene3DSymbologyDiagnostic`, `Scene3DUniqueValueRule`, `Scene3DVisualVariable`, `Scene3DVisualVariableStop`, `SceneAccessAffordance`, `SceneAccessCredentialTransport`, `SceneAccessEnvelopePayload`, `SceneAccessScope`, `SceneAccessSessionErrorCode`, `SceneAccessSessionSnapshot`, `SceneAccessSessionStatus`, `SceneAltitudeReference`, `SceneAssetResourceRequest`, `SceneEditCapabilityDeclaration`, `SceneEditDiagnostic`, `SceneEditPlacement`, `SceneEditProposalStatus`, `SceneEditRealtimeReconciliation`, `SceneEditReceipt`, `SceneEditVerticalContext`, `SceneEditableGeometryKind`, `ScenePickDiagnostic`, `ScenePickTargetKind`, `ScenePlacementEditProposal`, `SceneProtectedAssetSession`, `SceneRealtimeFeatureEvent`, `StyleableCesiumEntityCollection`, `applyEntityStyleUpdate`, `applySceneEditProposal`, `approveSceneEditProposal`, `buildSceneCopcUrl`, `captureSceneBookmark`, `compile3DSymbologyToTilesetStyle`, `createCopcRangeClient`, `createProtectedSceneAssetSession`, `createQuantizedMeshTerrainClient`, `createSceneEditProposal`, `decodeQuantizedMeshTile`, `encodeQuantizedMeshTile`, `evaluateEntitySymbology`, `isQuantizedMeshTileAvailable`, `normalizeCesiumPick`, `parseCopcInfoVlr`, `parseLas14Header`, `parseQuantizedMeshLayerJson`, `parseSceneBookmark`, `pickNormalizedSceneFeature`, `reconcileSceneEditWithRealtime`, `resolveQuantizedMeshTileUrl`, `sampleQuantizedMeshElevation`, `serializeSceneBookmark`, `validate3DSymbology`, `validate3DSymbologyExpression`, `validateQuantizedMeshTile`
+`EntityStyleUpdateResult`, `EvaluateEntitySymbologyOptions`, `EvaluatedEntitySymbology`, `HONUA_3D_SYMBOLOGY_KIND`, `HONUA_3D_SYMBOLOGY_VERSION`, `Honua3DSymbologyV1`, `Scene3DClassBreakRule`, `Scene3DLabelStyle`, `Scene3DScaleRange`, `Scene3DSelectionHighlightStyle`, `Scene3DSymbolStyle`, `Scene3DSymbologyDiagnostic`, `Scene3DUniqueValueRule`, `Scene3DVisualVariable`, `Scene3DVisualVariableStop`, `StyleableCesiumEntityCollection`, `applyEntityStyleUpdate`, `compile3DSymbologyToTilesetStyle`, `evaluateEntitySymbology`, `validate3DSymbology`, `validate3DSymbologyExpression`
 
-Held back at `experimental` — The accepted-plan `Source` to Cesium entity lifecycle carries real-Cesium browser evidence since issue #1050 — entities materialize onto a live `Viewer` through the public path, Cesium's own availability decides what is drawn, the entity ceiling fails closed, and disposal returns the collection to baseline inside the primitive lane's measured budgets. Two of the three named promotion blockers are now cleared: `refresh()` is a real diff (identity is the projected entity id qualified by geometry kind, configuration is an order-independent fingerprint, unfingerprintable means changed), so a byte-identical feature keeps the *same* live `Entity` and a `viewer.selectedEntity` set on it survives — asserted by object identity on a live collection — and `mountCesiumScene` is the single owner that composes the entity mount with the primitive mount so one `dispose()` releases both in a measured order. The slice stays experimental for the life of 0.1.x for the remaining blocker: there is no symbology surface, and adding one means new required shapes rather than purely additive ones. See docs/cesium-entity-adapter.md#tier-decision-issue-1050.
+Held back at `experimental` — Protected scene asset sessions, COPC range readers, quantized-mesh terrain decoding, normalized picking/bookmarks, and scene-aware edit proposals are newly introduced 3D scene capabilities held experimental while their server contracts mature. Two of them carry real-Cesium browser evidence on the packed SDK tarball: a protected nested tileset (root and nested tilesets, glTF, external texture, style sidecar) renders through a scoped session with 401-rotation, concurrent, forced, `refreshAfter`, cancelled, 403, and disposal paths and no credential in URLs, logs, errors, or persisted state (`cesium-protected-scene-browser`), and one placement edit round-trips through review, `Source.applyEdits`, and reconciliation across a live map, globe, and store, with unsupported and remotely deleted edits refused without mutation (`cesium-scene-edit-browser`). The protected session waits on the server's versioned credential-transport contract; it uses the header transport the envelope advertises today.
+
+`CesiumResourceDescriptor`, `CopcByteRange`, `CopcHeadResult`, `CopcHeaderInfo`, `CopcInfo`, `CopcRangeClient`, `CopcRangeClientOptions`, `CopcRangeReadResult`, `CreateProtectedSceneAssetSessionOptions`, `CreateSceneEditProposalOptions`, `DecodedQuantizedMeshTile`, `HonuaQuantizedMeshError`, `HonuaSceneAccessSessionError`, `NormalizeCesiumPickOptions`, `NormalizedScenePickResult`, `QUANTIZED_MESH_EXTENSION_METADATA`, `QUANTIZED_MESH_EXTENSION_OCT_VERTEX_NORMALS`, `QUANTIZED_MESH_EXTENSION_WATER_MASK`, `QUANTIZED_MESH_MAX_COORD`, `QuantizedMeshAvailabilityRect`, `QuantizedMeshEdgeIndices`, `QuantizedMeshEncodeInput`, `QuantizedMeshHeader`, `QuantizedMeshLayerManifest`, `QuantizedMeshTerrainClient`, `QuantizedMeshTerrainClientOptions`, `QuantizedMeshTileCoord`, `QuantizedMeshValidationResult`, `SceneAccessAffordance`, `SceneAccessCredentialTransport`, `SceneAccessEnvelopePayload`, `SceneAccessScope`, `SceneAccessSessionErrorCode`, `SceneAccessSessionSnapshot`, `SceneAccessSessionStatus`, `SceneAltitudeReference`, `SceneAssetResourceRequest`, `SceneEditCapabilityDeclaration`, `SceneEditDiagnostic`, `SceneEditPlacement`, `SceneEditProposalStatus`, `SceneEditRealtimeReconciliation`, `SceneEditReceipt`, `SceneEditVerticalContext`, `SceneEditableGeometryKind`, `ScenePickDiagnostic`, `ScenePickTargetKind`, `ScenePlacementEditProposal`, `SceneProtectedAssetSession`, `SceneRealtimeFeatureEvent`, `applySceneEditProposal`, `approveSceneEditProposal`, `buildSceneCopcUrl`, `captureSceneBookmark`, `createCopcRangeClient`, `createProtectedSceneAssetSession`, `createQuantizedMeshTerrainClient`, `createSceneEditProposal`, `decodeQuantizedMeshTile`, `encodeQuantizedMeshTile`, `isQuantizedMeshTileAvailable`, `normalizeCesiumPick`, `parseCopcInfoVlr`, `parseLas14Header`, `parseQuantizedMeshLayerJson`, `parseSceneBookmark`, `pickNormalizedSceneFeature`, `reconcileSceneEditWithRealtime`, `resolveQuantizedMeshTileUrl`, `sampleQuantizedMeshElevation`, `serializeSceneBookmark`, `validateQuantizedMeshTile`
+
+Held back at `experimental` — The accepted-plan `Source` to Cesium entity lifecycle carries real-Cesium browser evidence since issue #1050 — entities materialize onto a live `Viewer` through the public path, Cesium's own availability decides what is drawn, the entity ceiling fails closed, and disposal returns the collection to baseline inside the primitive lane's measured budgets. Two of the three named promotion blockers are now cleared: `refresh()` is a real diff (identity is the projected entity id qualified by geometry kind, configuration is an order-independent fingerprint, unfingerprintable means changed), so a byte-identical feature keeps the *same* live `Entity` and a `viewer.selectedEntity` set on it survives — asserted by object identity on a live collection — and `mountCesiumScene` is the single owner that composes the entity mount with the primitive mount so one `dispose()` releases both in a measured order. The third blocker, a symbology surface, now exists with its own browser evidence (see the symbology tier row); because it adds required shapes rather than purely additive ones, the slice stays experimental for the life of 0.1.x and is promotable at the next version boundary. See docs/cesium-entity-adapter.md#tier-decision-issue-1050.
 
 `CESIUM_ENTITY_REBUILD_BOUNDARIES`, `CesiumEntityAdapterErrorCode`, `CesiumEntityCollectionTarget`, `CesiumEntityDiagnostic`, `CesiumEntityDiagnosticCode`, `CesiumEntityGeometry`, `CesiumEntityInterval`, `CesiumEntityPositionSample`, `CesiumEntityProjection`, `CesiumEntityProjectionItem`, `CesiumEntityRebuildBoundary`, `CesiumEntityRebuildBoundaryReport`, `CesiumEntityRefreshResult`, `CesiumEntityRuntimeLoader`, `CesiumEntityRuntimeModule`, `CesiumEntityTimeOptions`, `CesiumEntityWorkflowState`, `CesiumSceneOwnerErrorCode`, `CesiumSceneOwnerState`, `CesiumSceneOwnerTarget`, `DEFAULT_CESIUM_ENTITY_LIMIT`, `DEFAULT_CESIUM_SCENE_SOURCE_LIMIT`, `HonuaCesiumEntityAdapterError`, `HonuaCesiumSceneOwnerError`, `MountCesiumSceneOptions`, `MountSourceToCesiumOptions`, `MountedCesiumEntitySource`, `MountedCesiumScene`, `ProjectSourceToCesiumOptions`, `mountCesiumScene`, `mountSourceToCesium`, `projectSourceToCesium`
 
@@ -10327,7 +10416,7 @@ where a claim works, while `discovery`, `native`, `client-fallback`, and
 | OGC API Coverages discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible OGC API Coverages server | @honua/sdk-js/coverages createCoverageClient(), CoverageSource, @honua/sdk-js/raster | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Discovers landing, conformance, collections, domain/grid and range schema metadata, then retrieves explicitly bounded TIFF/PNG coverage bodies through the shared authenticated request pipeline. A strict standalone browser fixture proves named properties, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
 | WCS 2.0.1 discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible WCS 2.0.1 KVP endpoint | @honua/sdk-js/coverages createWcsClient(), @honua/sdk-js/raster | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Supports GetCapabilities, DescribeCoverage, bounded GetCoverage, CRS/range/scaling/axis/temporal parameters, content negotiation, and structured OWS exceptions. A strict standalone browser fixture proves named RANGESUBSET, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
 | OGC API Records | `open-endpoint` | `beta` | `standalone` | `discovery` | Any link-driven OGC API Records server | connect(), Source protocol ogc-records | [fixture: ogc-records-fixtures](../test/connect-ogc.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers and queries the raw records path advertised by the service; does not require /ogc/records. Fixture-proven with scheduled anonymous live verification of one bounded record page. |
-| Cesium 3D scene workspace | `open-endpoint` | `beta` | `client-only` | `native` | None (optional `cesium` peer) | @honua/app-platform/scene-workspace | [fixture: scene-workspace-fixtures](../test/scene-workspace.test.ts)<br>[fixture: scene-state-sync-fixtures](../test/scene-state-sync.test.ts)<br>[fixture: scene-primitive-diagnostics-fixtures](../test/scene-primitive-spatial-diagnostics.test.ts)<br>[fixture: cesium-scene-adapter-fixtures](../test/cesium-scene-adapter.test.ts)<br>[fixture: cesium-scene-mount-fixtures](../test/cesium-scene-mount.test.ts)<br>[integration: cesium-scene-adapter-browser](../test/playwright/cesium-scene-adapter-fixtures.spec.mjs)<br>[fixture: scene-bundle-isolation](../scripts/verify-split-packages.mjs) | Renderer-neutral scene state plus the Cesium primitive adapter and its bounded mount lifecycle for quantized-mesh terrain, imagery, 3D Tiles, and glTF/GLB model layers. Cesium is a lazily imported optional peer, so core and 2D consumers never load it. Beyond the unit fixtures, the adapter is proven against the real cesium package in headless Chromium with bounded teardown budgets; that browser matrix covers camera, quantized-mesh terrain (the adapter's only materialized terrain protocol), every declared imagery protocol (url-template, WMS, WMTS, single-tile, and both ArcGIS endpoint shapes) with the request each provider puts on the wire, glTF/GLB models, 3D-Tiles tilesets including a .pnts point cloud and the honua_style sidecar, an undeclared imagery protocol, and an unmaterialized model format. Unit fixtures additionally cover the fail-closed Terrain-RGB, raster DEM, ImageServer, and custom terrain rows. The browser lane also records a documented final-canvas GC floor whose listener budget is itself proven by an injected per-cycle leak (#928, #1055). Honua Server scene discovery, the elevation/analysis widgets, and the bounded Source-to-entity slice stay experimental — the entity slice now with its own real-Cesium browser evidence, a refresh that diffs instead of rebuilding (an unchanged feature keeps the same live Entity), the `mountCesiumScene` single owner over both mounts, and a recorded tier decision naming symbology as the one remaining blocker (#1050), not for want of proof — see the surface tiers table. |
+| Cesium 3D scene workspace | `open-endpoint` | `beta` | `client-only` | `native` | None (optional `cesium` peer) | @honua/app-platform/scene-workspace | [fixture: scene-workspace-fixtures](../test/scene-workspace.test.ts)<br>[fixture: scene-state-sync-fixtures](../test/scene-state-sync.test.ts)<br>[fixture: scene-primitive-diagnostics-fixtures](../test/scene-primitive-spatial-diagnostics.test.ts)<br>[fixture: cesium-scene-adapter-fixtures](../test/cesium-scene-adapter.test.ts)<br>[fixture: cesium-scene-mount-fixtures](../test/cesium-scene-mount.test.ts)<br>[integration: cesium-scene-adapter-browser](../test/playwright/cesium-scene-adapter-fixtures.spec.mjs)<br>[integration: cesium-scene-symbology-browser](../test/playwright/cesium-scene-symbology.spec.mjs)<br>[integration: cesium-protected-scene-browser](../test/playwright/cesium-protected-scene.spec.mjs)<br>[integration: cesium-scene-edit-browser](../test/playwright/cesium-scene-edit.spec.mjs)<br>[fixture: scene-bundle-isolation](../scripts/verify-split-packages.mjs) | Renderer-neutral scene state plus the Cesium primitive adapter and its bounded mount lifecycle for quantized-mesh terrain, imagery, 3D Tiles, and glTF/GLB model layers. Cesium is a lazily imported optional peer, so core and 2D consumers never load it. Beyond the unit fixtures, the adapter is proven against the real cesium package in headless Chromium with bounded teardown budgets; that browser matrix covers camera, quantized-mesh terrain (the adapter's only materialized terrain protocol), every declared imagery protocol (url-template, WMS, WMTS, single-tile, and both ArcGIS endpoint shapes) with the request each provider puts on the wire, glTF/GLB models, 3D-Tiles tilesets including a .pnts point cloud and the honua_style sidecar, an undeclared imagery protocol, and an unmaterialized model format. Unit fixtures additionally cover the fail-closed Terrain-RGB, raster DEM, ImageServer, and custom terrain rows. The browser lane also records a documented final-canvas GC floor whose listener budget is itself proven by an injected per-cycle leak (#928, #1055). Honua Server scene discovery, the elevation/analysis widgets, and the bounded Source-to-entity slice stay experimental — the entity slice now with its own real-Cesium browser evidence, a refresh that diffs instead of rebuilding (an unchanged feature keeps the same live Entity), the `mountCesiumScene` single owner over both mounts, and a recorded tier decision (#1050) whose symbology blocker is now a separate experimental surface with its own real-Cesium browser evidence, alongside protected nested scenes and scene-aware placement edits, all run on the packed SDK tarball — see the surface tiers table. |
 | OGC API Processes discovery | `open-endpoint` | `supported` | `standalone` | `discovery` | Any link-driven OGC API Processes server | discoverOgcProcesses() | [fixture: ogc-processes-fixtures](../test/connect-ogc-processes.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers conformance and process metadata at raw paths. Processes are not a protocol-neutral Source; scheduled anonymous live verification proves operation-only discovery and a zero-request connect() rejection. |
 | OGC API Processes execution | `open-endpoint` | `experimental` | `standalone` | `native` | Any conformant OGC API Processes Part 1 (Core) server | client.ogcProcesses({ basePath, conformance }).execute() | [fixture: ogc-processes-fixtures](../test/connect-ogc-processes.test.ts)<br>[integration: ogc-processes-integration](../test/integration/surfaces/ogc-processes.integration.ts) | Executes at the discovered service root in both Core response shapes (no Prefer header for the Requirement 25 synchronous default, or Prefer: respond-async for asynchronous negotiation), then follows advertised Location and results links through the job lifecycle. Undeclared sync-execute / async-execute / dismiss fails closed with HonuaCapabilityNotSupportedError; polling is always bounded and abortable. Fixture and integration-contract proven, but not yet governed-live executed; the anonymous geometry.buffer live step remains explicitly blocked on honua-server#3268 and honua-demo-infra#68. |
 | Server compatibility gate | `server-attach` | `facade-required` | `honua-facade` | `facade` | Honua Server | HonuaClient.checkCompatibility() | [fixture: server-compatibility-fixtures](../test/server-compatibility.test.ts) | Reads the Honua administrative capabilities contract and should be skipped for standalone reads. |
@@ -11993,54 +12082,54 @@ esbuild `--bundle --minify`, target `es2020`, runtime peers (`maplibre-gl`, `ces
 `@connectrpc/*`) kept external. Ceilings are enforced in CI via `npm run verify:bundle-budgets`
 (budgets live in [`bundle-budgets.json`](../bundle-budgets.json), set to actual + ~10% headroom).
 
-_Generated 2026-11-29 at commit `56ad00b6a`._
+_Generated 2026-11-29 at commit `57209cefd`._
 
 | Entrypoint | Min | Min budget | Gzip | Gzip budget |
 | --- | ---: | ---: | ---: | ---: |
-| `.` (root) | 781.9 KiB | 829.3 KiB | 211.0 KiB | 211.8 KiB |
-| `/honua` | 956.4 KiB | 1033.4 KiB | 258.9 KiB | 278.1 KiB |
-| `/contract` | 399.0 KiB | 400.6 KiB | 109.5 KiB | 118.8 KiB |
-| `/source-schema` (focused schema + pinned PROJJSON validator) | 852.8 KiB | 859.4 KiB | 204.0 KiB | 218.1 KiB |
+| `.` (root) | 782.3 KiB | 829.3 KiB | 211.2 KiB | 211.8 KiB |
+| `/honua` | 959.6 KiB | 1033.4 KiB | 260.0 KiB | 278.1 KiB |
+| `/contract` | 400.1 KiB | 400.6 KiB | 109.9 KiB | 118.8 KiB |
+| `/source-schema` (focused schema + pinned PROJJSON validator) | 853.2 KiB | 859.4 KiB | 204.1 KiB | 218.1 KiB |
 | `/source-capabilities` (static evidence ingestion + lightweight evaluator) | 188.5 KiB | 257.5 KiB | 26.3 KiB | 33.2 KiB |
-| `/source-capability-discovery` (GeoServices/OData/WMS/WMTS schema-bound evaluation) | 886.8 KiB | 961.8 KiB | 213.4 KiB | 237.6 KiB |
+| `/source-capability-discovery` (GeoServices/OData/WMS/WMTS schema-bound evaluation) | 887.2 KiB | 961.8 KiB | 213.5 KiB | 237.6 KiB |
 | `/plugin` (registry + certification, no heavy peers) | 68.7 KiB | 69.2 KiB | 20.7 KiB | 21.9 KiB |
-| `/agent-tools` | 46.4 KiB | 48.1 KiB | 12.7 KiB | 13.3 KiB |
+| `/agent-tools` | 46.7 KiB | 48.1 KiB | 12.9 KiB | 13.3 KiB |
 | `/agent-safety` | 69.4 KiB | 73.2 KiB | 19.1 KiB | 20.5 KiB |
 | `/nl-map-control` | 92.9 KiB | 94.2 KiB | 27.3 KiB | 27.9 KiB |
-| `/interactions/declarative` (ADR-0030 compiler over the existing binding primitives) | 14.3 KiB | 15.8 KiB | 5.0 KiB | 5.5 KiB |
+| `/interactions/declarative` (ADR-0030 compiler over the existing binding primitives) | 14.4 KiB | 15.8 KiB | 5.2 KiB | 5.5 KiB |
 | `/studio-agent` (SSE + MCP transports and the turn loop; bundles its agent-tools dependency) | 59.3 KiB | 64.1 KiB | 19.4 KiB | 20.8 KiB |
-| `/runtime` | 730.2 KiB | 752.5 KiB | 189.2 KiB | 198.6 KiB |
+| `/runtime` | 730.5 KiB | 752.5 KiB | 189.3 KiB | 198.6 KiB |
 | `/realtime` | 82.6 KiB | 86.2 KiB | 23.7 KiB | 25.0 KiB |
 | `/offline` | 171.8 KiB | 186.2 KiB | 45.6 KiB | 49.7 KiB |
-| `/query-planner` (worker runtime injected) | 707.7 KiB | 778.7 KiB | 171.0 KiB | 182.9 KiB |
-| `/scene-workspace` (MapLibre/Cesium external — optional peers) | 228.1 KiB | 250.9 KiB | 69.4 KiB | 76.3 KiB |
+| `/query-planner` (worker runtime injected) | 708.0 KiB | 778.7 KiB | 171.1 KiB | 182.9 KiB |
+| `/scene-workspace` (MapLibre/Cesium external — optional peers) | 239.1 KiB | 250.9 KiB | 74.1 KiB | 76.3 KiB |
 | `/client-compat` | 1095.2 KiB | 1139.7 KiB | 278.5 KiB | 309.5 KiB |
 | `/expr` | 7.7 KiB | 8.4 KiB | 2.4 KiB | 2.7 KiB |
 | `/webmap` | 35.0 KiB | 38.6 KiB | 10.7 KiB | 11.8 KiB |
 | `/geocoding` | 34.5 KiB | 35.9 KiB | 9.8 KiB | 10.1 KiB |
-| `/routing` | 29.2 KiB | 31.8 KiB | 8.8 KiB | 9.5 KiB |
+| `/routing` | 33.1 KiB | 36.4 KiB | 9.9 KiB | 10.8 KiB |
 | `/auth` | 29.7 KiB | 30.6 KiB | 8.2 KiB | 8.7 KiB |
 | `/style` | 68.1 KiB | 69.0 KiB | 17.3 KiB | 18.9 KiB |
-| `/map` | 199.2 KiB | 218.2 KiB | 56.7 KiB | 62.1 KiB |
-| `/geoparquet` (duckdb-wasm external — lazy peer) | 149.3 KiB | 154.9 KiB | 44.7 KiB | 46.6 KiB |
+| `/map` | 200.5 KiB | 218.2 KiB | 57.2 KiB | 62.1 KiB |
+| `/geoparquet` (duckdb-wasm external — lazy peer) | 149.5 KiB | 154.9 KiB | 44.8 KiB | 46.6 KiB |
 | `/cog` (caller-injected decoder; no raster peer in the static graph) | 51.7 KiB | 56.1 KiB | 14.9 KiB | 16.1 KiB |
 | `/pmtiles` (bounded direct inspection + managed lifecycle; renderer runtime excluded) | 338.1 KiB | 364.2 KiB | 90.7 KiB | 98.7 KiB |
-| `/deckgl` (deck.gl external — lazy peer) | 70.1 KiB | 77.7 KiB | 19.1 KiB | 21.3 KiB |
-| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1311.2 KiB | 1420.1 KiB | 350.7 KiB | 386.1 KiB |
-| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1419.5 KiB | 1539.1 KiB | 383.3 KiB | 391.9 KiB |
+| `/deckgl` (deck.gl external — lazy peer) | 73.4 KiB | 77.7 KiB | 20.5 KiB | 21.3 KiB |
+| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1424.7 KiB | 1566.1 KiB | 386.9 KiB | 425.2 KiB |
+| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1524.9 KiB | 1539.1 KiB | 417.1 KiB | 431.9 KiB |
 | `/kepler` (kepler.gl/react/redux absent — dynamic optional peer) | 61.7 KiB | 67.5 KiB | 18.0 KiB | 18.1 KiB |
-| `/analytics` (contract + accessible default presentation; no chart adapter, no chart peer) | 47.0 KiB | 51.0 KiB | 14.9 KiB | 15.5 KiB |
+| `/analytics` (contract + accessible default presentation; no chart adapter, no chart peer) | 52.6 KiB | 57.4 KiB | 16.5 KiB | 17.9 KiB |
 | `/analytics/uplot` (µPlot external — dynamically imported optional peer) | 14.6 KiB | 16.0 KiB | 5.4 KiB | 5.7 KiB |
-| `/react` (react/react-dom external) | 574.3 KiB | 619.8 KiB | 156.4 KiB | 165.2 KiB |
+| `/react` (react/react-dom external) | 574.6 KiB | 619.8 KiB | 156.5 KiB | 165.2 KiB |
 | `/geometry` (turf/proj4 bundled — real consumer cost) | 526.4 KiB | 568.0 KiB | 147.5 KiB | 157.0 KiB |
-| browser IIFE (`./browser` unpkg/jsdelivr) | 782.1 KiB | 832.8 KiB | 211.2 KiB | 222.1 KiB |
-| browser ESM (`./browser`) | 781.7 KiB | 828.5 KiB | 211.0 KiB | 221.7 KiB |
+| browser IIFE (`./browser` unpkg/jsdelivr) | 782.5 KiB | 832.8 KiB | 211.3 KiB | 222.1 KiB |
+| browser ESM (`./browser`) | 782.1 KiB | 828.5 KiB | 211.1 KiB | 221.7 KiB |
 | tree-shake guard (`{ HonuaClient }` only) | 243.6 KiB | 280.2 KiB | 62.5 KiB | 74.3 KiB |
-| tree-shake guard (`{ connect }` from root, source-schema runtime excluded) | 638.9 KiB | 695.1 KiB | 171.3 KiB | 186.7 KiB |
+| tree-shake guard (`{ connect }` from root, source-schema runtime excluded) | 639.2 KiB | 695.1 KiB | 171.4 KiB | 186.7 KiB |
 | tree-shake guard (`{ evaluateCapabilityProfile }` only, CRS/PROJJSON validator excluded) | 16.3 KiB | 17.9 KiB | 5.7 KiB | 6.2 KiB |
 | tree-shake guard (`{ HonuaTimeoutError }` only, descriptive code registry excluded) | 17.0 KiB | 17.1 KiB | 4.5 KiB | 4.5 KiB |
 | explicit registry import (`{ HONUA_ERROR_CODE_REGISTRY }`, full descriptive summaries) | 17.7 KiB | 18.5 KiB | 3.7 KiB | 3.9 KiB |
-| tree-shake guard (`{ createHonua }` managed discovery + accepted-plan facade) | 741.0 KiB | 791.3 KiB | 200.2 KiB | 210.6 KiB |
+| tree-shake guard (`{ createHonua }` managed discovery + accepted-plan facade) | 741.4 KiB | 791.3 KiB | 200.3 KiB | 210.6 KiB |
 | tree-shake guard (`{ FeatureLayerCompat }` from `/client-compat`) | 267.7 KiB | 296.3 KiB | 69.0 KiB | 77.7 KiB |
 | tree-shake guard (`{ buffer }` from `/geometry`, turf bundled) | 286.0 KiB | 316.3 KiB | 65.2 KiB | 72.2 KiB |
 | tree-shake guard (`{ mountSourceToMapLibre }` from `/map`) | 50.3 KiB | 54.4 KiB | 15.3 KiB | 16.4 KiB |
