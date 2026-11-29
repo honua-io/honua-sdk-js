@@ -308,7 +308,7 @@ nearby.map = mapElement.map;
 nearby.addEventListener("honua-nearby-select", (event) => console.log(event.detail.result));
 ```
 
-Each layer is queried once with a bounded envelope around the origin
+Each layer is queried once (twice where it crosses the antimeridian) with a bounded envelope around the origin
 (`searchRadiusMeters`, default 2000; `maxCandidates`, default 200) and the
 closest `limit` (default 3) features are listed with straight-line distance.
 Points are measured exactly; lines and polygons to their nearest vertex, and a
@@ -345,6 +345,7 @@ import { createGeoparquetSessionReader } from "@honua/sdk-js/geoparquet";
 
 const addData = document.querySelector("honua-add-data")!;
 addData.geoparquet = createGeoparquetSessionReader(); // only needed for GeoParquet
+addData.pmtiles = PMTiles; // `import { PMTiles } from "pmtiles"`; bundled apps need it for PMTiles
 addData.limits = { maxBytes: 20 * 1024 * 1024, maxFeatures: 20_000 };
 addData.addEventListener("honua-add-data-change", (event) => console.log(event.detail));
 ```
@@ -356,8 +357,10 @@ addData.addEventListener("honua-add-data-change", (event) => console.log(event.d
 | GeoParquet (`.parquet`, `.geoparquet`) | read in DuckDB-WASM through `geoparquet` | read in DuckDB-WASM by URL |
 | PMTiles (`.pmtiles`) | drawn from an object URL | drawn by URL (`pmtiles://`) |
 
-`for` resolves the map and controller from a `honua-map`; `map` and
-`controller` can also be set directly. Each layer is one GeoJSON source with
+`for` resolves the map and controller from a `honua-map` when data is added, so
+the panel can connect before the map is ready; `map` and `controller` can also
+be set directly. A layer is removed from the map it was drawn on, and an add
+still reading when the panel is removed draws nothing. Each layer is one GeoJSON source with
 fill, line and circle layers (or one vector layer set per PMTiles source layer,
 or a raster layer), added to the controller with `metadata.session: true`.
 Visibility and opacity changes from the layer list apply to all of its style

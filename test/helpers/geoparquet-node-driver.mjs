@@ -45,6 +45,9 @@ export async function createNodeDuckDbDriver() {
     async registerFileBuffer(name, bytes) {
       db.registerFileBuffer(name, bytes);
     },
+    async dropFile(name) {
+      await db.dropFile(name);
+    },
     async close() {
       conn.close();
     },

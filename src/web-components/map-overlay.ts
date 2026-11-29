@@ -110,45 +110,78 @@ function canDraw(
   );
 }
 
+/** A GeoJSON overlay: its source id (also the first style layer id), data and paint. */
+export interface HonuaGeoJsonOverlay {
+  readonly id: string;
+  readonly data: unknown;
+  readonly paint: HonuaOverlayPaint;
+}
+
 /** Draw or replace a GeoJSON overlay. Returns its style layers, or none when the map cannot draw overlays. */
 export function showGeoJsonOverlay(
   map: HonuaOverlayMap | undefined,
-  id: string,
-  data: unknown,
-  paint: HonuaOverlayPaint,
+  overlay: HonuaGeoJsonOverlay,
 ): readonly HonuaOverlayLayer[] {
   if (!canDraw(map)) return [];
+  const { id, data, paint } = overlay;
   const existing = map.getSource(id) as { setData?(data: unknown): void } | undefined;
   if (existing?.setData) {
     existing.setData(data);
     return vectorLayers(id, [undefined], paint);
   }
-  map.addSource(id, { type: "geojson", data });
-  return addVectorLayers(map, id, [undefined], paint);
+  return drawAtomically(map, { id, layers: vectorLayers(id, [undefined], paint) }, () => {
+    map.addSource(id, { type: "geojson", data });
+    addVectorLayers(map, id, [undefined], paint);
+  });
 }
 
-/** Describes a tile archive so its overlay can be styled. */
-export interface HonuaTileOverlaySource {
+/** A tile archive overlay; `vectorLayers` names the source layers a vector archive draws. */
+export interface HonuaTileOverlay {
+  readonly id: string;
   readonly url: string;
   readonly tileType: "vector" | "raster";
-  /** Vector source-layer names; required to draw a vector archive. */
   readonly vectorLayers?: readonly string[];
+  readonly paint: HonuaOverlayPaint;
 }
 
-/** Draw a PMTiles (or other TileJSON) archive. Returns its style layers, or none when the map cannot draw overlays. */
+/**
+ * Draw a PMTiles (or other TileJSON) archive. Returns its style layers, or none
+ * when the map cannot draw overlays. A vector archive without source layers is
+ * refused, since it would draw nothing.
+ */
 export function showTileOverlay(
   map: HonuaOverlayMap | undefined,
-  id: string,
-  source: HonuaTileOverlaySource,
-  paint: HonuaOverlayPaint,
+  overlay: HonuaTileOverlay,
 ): readonly HonuaOverlayLayer[] {
   if (!canDraw(map)) return [];
-  map.addSource(id, { type: source.tileType, url: source.url });
-  if (source.tileType === "raster") {
-    map.addLayer({ id, type: "raster", source: id });
-    return [{ id, type: "raster", baseOpacity: 1 }];
+  const { id, url, tileType, paint } = overlay;
+  const sourceLayers = overlay.vectorLayers ?? [];
+  if (tileType === "vector" && sourceLayers.length === 0) {
+    throw new RangeError("A vector tile archive needs at least one source layer to draw.");
   }
-  return addVectorLayers(map, id, source.vectorLayers ?? [], paint);
+  const layers: readonly HonuaOverlayLayer[] =
+    tileType === "raster" ? [{ id, type: "raster", baseOpacity: 1 }] : vectorLayers(id, sourceLayers, paint);
+  return drawAtomically(map, { id, layers }, () => {
+    map.addSource(id, { type: tileType, url });
+    if (tileType === "raster") map.addLayer({ id, type: "raster", source: id });
+    else addVectorLayers(map, id, sourceLayers, paint);
+  });
+}
+
+/** Run `draw`; when the map rejects any part, remove what was added and rethrow. */
+function drawAtomically(
+  map: HonuaOverlayMap,
+  overlay: { readonly id: string; readonly layers: readonly HonuaOverlayLayer[] },
+  draw: () => void,
+): readonly HonuaOverlayLayer[] {
+  const { id, layers } = overlay;
+  try {
+    draw();
+    return layers;
+  } catch (error) {
+    removeOverlay(map, id, layers);
+    throw error;
+  }
 }
 
 /** Remove the layers an overlay added, then its source. */

@@ -53,3 +53,19 @@ describe("createGeoparquetSessionReader — real DuckDB-WASM", () => {
     expect(error).toMatchObject({ code: "too-many-features" });
   }, 60_000);
 });
+
+describe("createGeoparquetSessionReader buffer lifetime", () => {
+  it("releases a registered file once the read finishes, even when it fails", async () => {
+    const dropped: string[] = [];
+    const runtime = {
+      registerFileBuffer: async () => undefined,
+      dropFile: async (name: string) => {
+        dropped.push(name);
+      },
+      profile: async () => Promise.reject(new Error("not parquet")),
+    };
+    const reader = createGeoparquetSessionReader({ runtime: runtime as unknown as GeoparquetRuntime });
+    await expect(reader.read({ name: "bad.parquet", bytes: new Uint8Array([1]), limit: 1 })).rejects.toThrow();
+    expect(dropped).toEqual([expect.stringMatching(/^session-\d+-bad\.parquet$/)]);
+  });
+});

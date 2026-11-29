@@ -666,7 +666,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
     failing: [
       {
         ids: [NEARBY],
-        note: "A new search replaces the result buttons and focus is not restored to an equivalent control; only the result list itself is re-rendered, so focus elsewhere on the page is unaffected.",
+        note: "Each status change replaces the panel's shadow content, so a focused result button loses focus when a new search starts or settles; focus outside the panel is unaffected.",
       },
       {
         ids: [ADD_DATA],
@@ -1324,7 +1324,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: [ADD_DATA],
         evidence: [ADD_DATA_SUITE],
-        note: "Disconnecting removes every session layer and source it drew, removes its entries from the controller layer list, and drops its controller subscription: a later visibility change reaches none of its style layers.",
+        note: "Disconnecting removes every session layer and source it drew from the map it drew them on, removes its controller layer-list entries, and releases its controller subscription (asserted by counting the subscription's remove call); an add still reading when the panel is removed draws nothing.",
       },
       {
         ids: [FEATURE_INSPECTION],

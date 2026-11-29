@@ -109,15 +109,17 @@ const EXTENSION_FORMATS: Readonly<Record<string, HonuaSessionDataFormat>> = {
   pmtiles: "pmtiles",
 };
 
-const GEOMETRY_TYPES = new Set([
-  "Point",
-  "MultiPoint",
-  "LineString",
-  "MultiLineString",
-  "Polygon",
-  "MultiPolygon",
-  "GeometryCollection",
-]);
+/** How deeply each geometry type nests its positions (a Point is a single position). */
+const COORDINATE_DEPTHS: Readonly<Record<string, number>> = {
+  Point: 0,
+  MultiPoint: 1,
+  LineString: 1,
+  MultiLineString: 2,
+  Polygon: 2,
+  MultiPolygon: 3,
+};
+
+const GEOMETRY_TYPES = new Set([...Object.keys(COORDINATE_DEPTHS), "GeometryCollection"]);
 
 /** The format a file name or URL path names by its extension. */
 export function sessionDataFormat(nameOrUrl: string): HonuaSessionDataFormat | undefined {
@@ -349,21 +351,22 @@ function isWgs84Geometry(geometry: HonuaSessionFeature["geometry"] | undefined):
       geometry.geometries.every((member) => isWgs84Geometry(member as HonuaSessionFeature["geometry"]))
     );
   }
-  return Array.isArray(geometry.coordinates) && positionsAreWgs84(geometry.coordinates);
+  return positionsAreWgs84(geometry.coordinates, COORDINATE_DEPTHS[geometry.type] ?? 0);
 }
 
-function positionsAreWgs84(value: unknown): boolean {
-  if (!Array.isArray(value)) return false;
-  if (typeof value[0] === "number") {
-    const [longitude, latitude] = value as number[];
-    return (
-      Number.isFinite(longitude) &&
-      Number.isFinite(latitude) &&
-      Math.abs(longitude as number) <= 180 &&
-      Math.abs(latitude as number) <= 90
-    );
-  }
-  return value.every(positionsAreWgs84);
+/** True when `value` nests non-empty arrays `depth` deep down to WGS84 positions. */
+function positionsAreWgs84(value: unknown, depth: number): boolean {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  if (depth > 0) return value.every((child) => positionsAreWgs84(child, depth - 1));
+  const [longitude, latitude] = value;
+  return (
+    typeof longitude === "number" &&
+    typeof latitude === "number" &&
+    Number.isFinite(longitude) &&
+    Number.isFinite(latitude) &&
+    Math.abs(longitude) <= 180 &&
+    Math.abs(latitude) <= 90
+  );
 }
 
 const LATITUDE_COLUMNS = ["latitude", "lat", "y"];
@@ -395,7 +398,7 @@ export function parseCsvFeatures(
   for (const row of rows) {
     const longitude = csvCoordinate(row[longitudeIndex]);
     const latitude = csvCoordinate(row[latitudeIndex]);
-    if (!positionsAreWgs84([longitude, latitude])) continue;
+    if (!positionsAreWgs84([longitude, latitude], 0)) continue;
     features.push({
       type: "Feature",
       geometry: { type: "Point", coordinates: [longitude, latitude] },

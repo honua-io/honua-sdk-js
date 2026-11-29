@@ -138,7 +138,7 @@ describe("<honua-add-data>", () => {
     const { element, map } = mount();
     const layer = await element.addUrl("https://tiles.example.test/roads.pmtiles");
     expect(pmtiles.ensurePmtilesProtocol).toHaveBeenCalled();
-    expect(pmtiles.describePmtilesArchive).toHaveBeenCalledWith("https://tiles.example.test/roads.pmtiles");
+    expect(pmtiles.describePmtilesArchive).toHaveBeenCalledWith("https://tiles.example.test/roads.pmtiles", {});
     expect(map.addSource).toHaveBeenCalledWith(layer?.id, {
       type: "vector",
       url: "pmtiles://https://tiles.example.test/roads.pmtiles",
@@ -227,15 +227,93 @@ describe("<honua-add-data>", () => {
     expect(root.querySelector("[part=status]")?.getAttribute("aria-live")).toBe("polite");
   });
 
-  it("removes its layers and controller subscription on disconnect", async () => {
+  it("removes its layers from the map it drew on and releases its controller subscription on disconnect", async () => {
     const { element, map, controller } = mount();
-    const layer = await element.addFile(file("parks.geojson", POINTS));
+    const removals = vi.fn();
+    const subscribe = controller.subscribe.bind(controller);
+    const counted = {
+      ...controller,
+      subscribe: (listener: Parameters<typeof subscribe>[0]) => {
+        const subscription = subscribe(listener);
+        return {
+          remove: () => {
+            removals();
+            subscription.remove();
+          },
+        };
+      },
+    };
+    element.controller = counted;
+    await element.addFile(file("parks.geojson", POINTS));
+    element.map = fakeMap();
     element.remove();
     expect(map.sources.size).toBe(0);
+    expect(map.layers.size).toBe(0);
     expect(controller.getState().layers.map((model) => model.id)).toEqual(["roads"]);
-    map.setLayoutProperty.mockClear();
-    controller.setLayerVisibility("roads", false);
-    expect(map.setLayoutProperty).not.toHaveBeenCalledWith(`${layer?.id}:circle`, "visibility", "none");
+    expect(removals).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws nothing for an add that finishes after the panel was removed", async () => {
+    const { element, map, changes } = mount();
+    let release: (text: string) => void = () => undefined;
+    const slow: HonuaSessionFile = {
+      ...file("parks.geojson", POINTS),
+      text: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    };
+    const pending = element.addFile(slow);
+    element.remove();
+    release(POINTS);
+    await expect(pending).resolves.toBeUndefined();
+    expect(map.addSource).not.toHaveBeenCalled();
+    expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+  });
+
+  it("binds to the for target's map when it becomes ready after the panel connected", async () => {
+    const host = document.createElement("div") as HTMLDivElement & { map?: unknown; controller?: unknown };
+    host.id = "late-map";
+    document.body.append(host);
+    const element = document.createElement("honua-add-data");
+    element.setAttribute("for", "late-map");
+    document.body.append(element);
+    const map = fakeMap();
+    host.map = map;
+    host.controller = createHonuaWebComponentController();
+    await expect(element.addFile(file("parks.geojson", POINTS))).resolves.toMatchObject({ name: "parks.geojson" });
+    expect(map.addSource).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the configured PMTiles class to the archive reader and refuses a vector archive without layers", async () => {
+    const { element, map, changes } = mount();
+    const PMTiles = vi.fn();
+    element.pmtiles = PMTiles as never;
+    pmtiles.describePmtilesArchive.mockResolvedValueOnce({
+      url: "https://e.test/empty.pmtiles",
+      tileKind: "mvt",
+      vectorLayers: [],
+      bounds: [0, 0, 1, 1],
+      minZoom: 0,
+      maxZoom: 1,
+      center: [0, 0, 0],
+    });
+    await element.addUrl("https://e.test/empty.pmtiles");
+    expect(pmtiles.describePmtilesArchive).toHaveBeenLastCalledWith("https://e.test/empty.pmtiles", { PMTiles });
+    expect(changes.at(-1)?.error?.code).toBe("invalid-content");
+    expect(map.sources.size).toBe(0);
+    expect(element.layers).toEqual([]);
+  });
+
+  it("removes a partly drawn overlay when the map rejects a style layer", async () => {
+    const { element, map, controller, changes } = mount();
+    map.addLayer.mockImplementationOnce(() => {
+      throw new Error("style not loaded");
+    });
+    await element.addFile(file("parks.geojson", POINTS));
+    expect(changes.at(-1)?.status).toBe("error");
+    expect(map.sources.size).toBe(0);
+    expect(controller.getState().layers.map((model) => model.id)).toEqual(["roads"]);
   });
 
   it("adds exactly one layer per drop after repeated renders", async () => {

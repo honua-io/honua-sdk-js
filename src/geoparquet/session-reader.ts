@@ -1,7 +1,8 @@
 /**
  * Read a user's GeoParquet file or URL into GeoJSON features for a
  * session-only layer, through the same DuckDB-WASM runtime as `geoparquetSource`.
- * A file's bytes are registered with the in-browser runtime; nothing is uploaded.
+ * A file's bytes are registered with the in-browser runtime only for the read
+ * and released afterwards; nothing is uploaded.
  */
 
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "../contract/types.js";
@@ -44,26 +45,35 @@ export function createGeoparquetSessionReader(options: GeoparquetSessionReaderOp
   return {
     async read({ name, bytes, url, limit, signal }) {
       sessionReads += 1;
-      const location = bytes ? await registerBytes(runtime, `session-${sessionReads}-${name}`, bytes) : url;
+      const registered = bytes ? await registerBytes(runtime, `session-${sessionReads}-${name}`, bytes) : undefined;
+      const location = registered ?? url;
       if (!location) throw new TypeError("A GeoParquet session read needs bytes or a URL.");
-      const source = geoparquetSource(
-        {
-          id: `session-geoparquet-${sessionReads}`,
-          protocol: "geoparquet",
-          locator: { url: location },
-          capabilities: PROTOCOL_DEFAULT_CAPABILITIES.geoparquet,
-        },
-        { runtime },
-      );
-      const result = await source.query({ returnGeometry: true, pagination: { limit }, ...(signal ? { signal } : {}) });
-      return {
-        type: "FeatureCollection",
-        features: result.features.map((feature) => ({
-          type: "Feature",
-          geometry: (feature.geometry ?? null) as GeoparquetSessionFeatureCollection["features"][number]["geometry"],
-          properties: feature.attributes,
-        })),
-      };
+      try {
+        const source = geoparquetSource(
+          {
+            id: `session-geoparquet-${sessionReads}`,
+            protocol: "geoparquet",
+            locator: { url: location },
+            capabilities: PROTOCOL_DEFAULT_CAPABILITIES.geoparquet,
+          },
+          { runtime },
+        );
+        const result = await source.query({
+          returnGeometry: true,
+          pagination: { limit },
+          ...(signal ? { signal } : {}),
+        });
+        return {
+          type: "FeatureCollection",
+          features: result.features.map((feature) => ({
+            type: "Feature",
+            geometry: (feature.geometry ?? null) as GeoparquetSessionFeatureCollection["features"][number]["geometry"],
+            properties: feature.attributes,
+          })),
+        };
+      } finally {
+        if (registered) await runtime.dropFile(registered);
+      }
     },
     dispose: () => (options.runtime ? Promise.resolve() : runtime.dispose()),
   };

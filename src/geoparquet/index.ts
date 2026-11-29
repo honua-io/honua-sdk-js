@@ -194,6 +194,16 @@ export class GeoparquetRuntime {
     await driver.registerFileBuffer(name, bytes);
   }
 
+  /** Release a buffer registered with {@link registerFileBuffer}, when the driver supports it. */
+  async dropFile(name: string): Promise<void> {
+    const driver = await this.driver();
+    await driver.dropFile?.(name);
+    for (const key of this.profiles.keys()) {
+      const [sources] = JSON.parse(key) as [readonly string[]];
+      if (sources.includes(name)) this.profiles.delete(key);
+    }
+  }
+
   /** Detect (and memoize) the schema + geometry plan for a source-URL set. */
   profile(
     sources: readonly string[],

@@ -71,6 +71,10 @@ describe("parseGeoJsonFeatures", () => {
     expect(() => parseGeoJsonFeatures("obj", '{"hello":1}', 10)).toThrow('"obj" is not GeoJSON.');
     const projected = JSON.stringify({ type: "Point", coordinates: [500000, 2350000] });
     expect(() => parseGeoJsonFeatures("utm", projected, 10)).toThrow(/WGS84/);
+    const empty = JSON.stringify({ type: "Point", coordinates: [] });
+    expect(() => parseGeoJsonFeatures("empty", empty, 10)).toThrow(/WGS84/);
+    const flatPolygon = JSON.stringify({ type: "Polygon", coordinates: [0, 0] });
+    expect(() => parseGeoJsonFeatures("flat", flatPolygon, 10)).toThrow(/WGS84/);
     expect(() => parseGeoJsonFeatures("none", '{"type":"FeatureCollection","features":[]}', 10)).toThrow(
       "contains no features",
     );

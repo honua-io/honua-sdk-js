@@ -4,7 +4,7 @@
  * browser; nothing is uploaded.
  */
 
-import { describePmtilesArchive } from "../contract/pmtiles.js";
+import { type PmtilesModuleLike, describePmtilesArchive } from "../contract/pmtiles.js";
 import { escapeHtml } from "../controls/element-utils.js";
 import { ensurePmtilesProtocol } from "../runtime/pmtiles-protocol.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
@@ -71,7 +71,7 @@ export interface HonuaAddDataMessages {
 }
 
 const ACCEPTED_FILES = ".geojson,.json,.csv,.parquet,.geoparquet,.pmtiles";
-const SESSION_COLOR = "#7c3aed";
+const SESSION_PAINT = { color: "#7c3aed", fillOpacity: 0.35 } as const;
 
 const STYLES = `
 :host { display: block; }
@@ -83,7 +83,14 @@ input[type="url"] { flex: 1 1 12rem; min-inline-size: 0; }
 ul { margin: 0; padding-inline-start: 1.25rem; }
 `;
 
+/** Where a layer was drawn, so it is removed from that map and controller even after they are replaced. */
+interface SessionLayerTarget {
+  readonly map: HonuaOverlayMap;
+  readonly controller: HonuaWebComponentController | undefined;
+}
+
 interface AddedLayer extends HonuaSessionLayer {
+  readonly target: SessionLayerTarget;
   readonly overlay: readonly HonuaOverlayLayer[];
   readonly release?: () => void;
   readonly visible: boolean;
@@ -120,6 +127,11 @@ export class HonuaAddDataElement extends HTMLElementBase {
   public geoparquet: HonuaGeoparquetSessionReader | undefined;
   /** Size and feature limits. */
   public limits: HonuaSessionDataLimits | undefined;
+  /**
+   * The `PMTiles` class from the `pmtiles` package, used to read an archive's
+   * layers. Bundled apps (Vite and similar) must set it, as for `inspectPmtilesArchive`.
+   */
+  public pmtiles: PmtilesModuleLike | undefined;
 
   public get map(): HonuaOverlayMap | undefined {
     return this.#map;
@@ -205,7 +217,9 @@ export class HonuaAddDataElement extends HTMLElementBase {
   }
 
   async #add(read: () => Promise<HonuaSessionData>): Promise<HonuaSessionLayer | undefined> {
-    if (!this.#map?.addSource) {
+    this.#resolveFromFor();
+    const map = this.#map;
+    if (!map?.addSource) {
       this.#fail(
         new HonuaSessionDataError("map-unavailable", this.#messages.noMap ?? "No map is available to add data to."),
       );
@@ -215,7 +229,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
     this.#statusText = this.#messages.reading ?? "Reading…";
     this.render();
     try {
-      const layer = await this.#attach(await read());
+      const layer = await this.#attach(await read(), { map, controller: this.#controller });
       this.#layers = [...this.#layers, layer];
       const added = publicLayer(layer);
       this.#report("added", this.#messages.added?.(added) ?? addedText(added), added);
@@ -230,12 +244,13 @@ export class HonuaAddDataElement extends HTMLElementBase {
     }
   }
 
-  async #attach(data: HonuaSessionData): Promise<AddedLayer> {
+  async #attach(data: HonuaSessionData, target: SessionLayerTarget): Promise<AddedLayer> {
     const id = sessionLayerId(data.name);
-    const base = { id, name: data.name, format: data.format, visible: true, opacity: 1 };
+    const base = { id, name: data.name, format: data.format, target, visible: true, opacity: 1 };
     if (data.kind === "features") {
-      const overlay = showGeoJsonOverlay(this.#map, id, data.data, { color: SESSION_COLOR, fillOpacity: 0.35 });
-      this.#controller?.addLayer?.(layerModel(id, data.name, "geojson", data.format));
+      this.#assertConnected();
+      const overlay = showGeoJsonOverlay(target.map, { id, data: data.data, paint: SESSION_PAINT });
+      target.controller?.addLayer?.(layerModel(id, data.name, "geojson", data.format));
       return {
         ...base,
         overlay,
@@ -245,31 +260,38 @@ export class HonuaAddDataElement extends HTMLElementBase {
     }
     try {
       await ensurePmtilesProtocol();
-      const description = await describePmtilesArchive(data.url.slice("pmtiles://".length));
-      if (description.tileKind === "unknown") throw new Error("Unknown PMTiles tile type.");
-      const overlay = showTileOverlay(
-        this.#map,
+      const archiveUrl = data.url.slice("pmtiles://".length);
+      const description = await describePmtilesArchive(archiveUrl, this.pmtiles ? { PMTiles: this.pmtiles } : {});
+      if (description.tileKind === "unknown") throw new RangeError("Unknown PMTiles tile type.");
+      this.#assertConnected();
+      const overlay = showTileOverlay(target.map, {
         id,
-        {
-          url: data.url,
-          tileType: description.tileKind === "mvt" ? "vector" : "raster",
-          vectorLayers: description.vectorLayers.map((layer) => layer.id),
-        },
-        { color: SESSION_COLOR, fillOpacity: 0.35 },
-      );
-      this.#controller?.addLayer?.(layerModel(id, data.name, overlay[0]?.type ?? "raster", data.format));
+        url: data.url,
+        tileType: description.tileKind === "mvt" ? "vector" : "raster",
+        vectorLayers: description.vectorLayers.map((layer) => layer.id),
+        paint: SESSION_PAINT,
+      });
+      target.controller?.addLayer?.(layerModel(id, data.name, overlay[0]?.type ?? "raster", data.format));
       return { ...base, overlay, ...(data.release ? { release: data.release } : {}) };
     } catch (cause) {
       data.release?.();
+      if (cause instanceof HonuaSessionDataError) throw cause;
       throw new HonuaSessionDataError("invalid-content", `"${data.name}" could not be opened as a PMTiles archive.`, {
         cause,
       });
     }
   }
 
+  /** A panel removed while reading must not draw afterwards: nothing would remove the layer. */
+  #assertConnected(): void {
+    if (!this.#connected) {
+      throw new HonuaSessionDataError("map-unavailable", "The panel was removed before the data was added.");
+    }
+  }
+
   #detach(layer: AddedLayer): void {
-    removeOverlay(this.#map, layer.id, layer.overlay);
-    this.#controller?.removeLayer?.(layer.id);
+    removeOverlay(layer.target.map, layer.id, layer.overlay);
+    layer.target.controller?.removeLayer?.(layer.id);
     layer.release?.();
   }
 
@@ -282,8 +304,8 @@ export class HonuaAddDataElement extends HTMLElementBase {
       const model = models.find((candidate) => candidate.id === layer.id);
       if (!model) return layer;
       const opacity = model.opacity ?? 1;
-      if (model.visible !== layer.visible) setOverlayVisibility(this.#map, layer.overlay, model.visible);
-      if (opacity !== layer.opacity) setOverlayOpacity(this.#map, layer.overlay, opacity);
+      if (model.visible !== layer.visible) setOverlayVisibility(layer.target.map, layer.overlay, model.visible);
+      if (opacity !== layer.opacity) setOverlayOpacity(layer.target.map, layer.overlay, opacity);
       return { ...layer, visible: model.visible, opacity };
     });
   }
@@ -297,7 +319,7 @@ export class HonuaAddDataElement extends HTMLElementBase {
       controller?: HonuaWebComponentController;
     } | null;
     if (!this.#map && host?.map) this.#map = host.map;
-    if (!this.#controller && host?.controller) this.#controller = host.controller;
+    if (!this.#controller && host?.controller) this.controller = host.controller;
   }
 
   #fail(error: HonuaSessionDataError): void {

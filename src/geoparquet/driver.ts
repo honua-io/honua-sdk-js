@@ -36,6 +36,8 @@ export interface DuckDbDriver {
    * directly by DuckDB and need no registration.
    */
   registerFileBuffer(name: string, bytes: Uint8Array): Promise<void>;
+  /** Release a buffer registered with `registerFileBuffer`. */
+  dropFile?(name: string): Promise<void>;
   /** Dispose the instance/connection (and worker, in the browser). */
   close(): Promise<void>;
 }
@@ -229,6 +231,9 @@ export async function createBrowserDuckDbDriver(options: BrowserDriverOptions = 
     },
     async registerFileBuffer(name, bytes) {
       await db.registerFileBuffer(name, bytes);
+    },
+    async dropFile(name) {
+      await db.dropFile(name);
     },
     close() {
       if (!closePromise) {
