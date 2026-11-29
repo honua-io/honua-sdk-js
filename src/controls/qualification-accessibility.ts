@@ -10,11 +10,8 @@ import type { GateDeclaration, QualificationGroup } from "./qualification-panels
 
 const ACCESSIBILITY_SCAN_SPEC = "test/playwright/control-accessibility.spec.mjs";
 
-/**
- * Components the browser accessibility scan mounts in every state and theme.
- * Mirrors `test/helpers/control-accessibility-ids.mjs`, which the scan reads.
- */
-const ACCESSIBILITY_SCANNED_IDS = [
+/** Components the browser accessibility scan mounts in every state and theme, in the order it scans them. */
+export const ACCESSIBILITY_SCANNED_IDS = [
   "web-components.time-slider",
   "web-components.locate-control",
   "controls.swipe-control",
@@ -27,18 +24,67 @@ const ACCESSIBILITY_SCANNED_IDS = [
   "web-components.chart",
   "web-components.exploration",
   "web-components.sun-study",
+  "web-components.feature-inspection",
+  "web-components.feature-editor",
+  "web-components.map",
+  "web-components.layer-list",
+  "web-components.legend",
+  "web-components.feature-table",
+  "web-components.search",
+  "web-components.editor",
+  "web-components.basemap-control",
+  "web-components.measure-control",
+  "web-components.sketch-control",
+  "web-components.print-export",
+  "web-components.map-status",
+  "web-components.action-panel",
+  "web-components.zoom",
+  "web-components.home",
+  "web-components.scale-bar",
+  "web-components.compass",
+  "web-components.fullscreen",
+  "web-components.attribution",
+  "web-components.feature-pager",
+  "web-components.attachments",
+  "web-components.scale-range",
+  "web-components.directions",
+  "controls.data-export",
+  "controls.basemap-switcher",
 ] as const;
+
+/** Why a catalog entry is not yet scanned, and who owns scanning it. */
+export interface AccessibilityScanGap {
+  readonly reason: string;
+  readonly owner: string;
+}
+
+const SCAN_GAP_OWNER = "SDK maintainers";
+const MAP_STYLE_GAP =
+  "This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for.";
+
+/** Catalog entries the scan does not mount yet. The coverage suite admits no other unscanned entry. */
+export const ACCESSIBILITY_SCAN_GAPS: Readonly<Record<string, AccessibilityScanGap>> = {
+  "controls.legend": { reason: MAP_STYLE_GAP, owner: SCAN_GAP_OWNER },
+  "controls.layer-list": { reason: MAP_STYLE_GAP, owner: SCAN_GAP_OWNER },
+  "web-components.measurement": {
+    reason:
+      "The measurement panel draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks.",
+    owner: SCAN_GAP_OWNER,
+  },
+};
 
 export const ACCESSIBILITY_SCAN_DECLARATION: GateDeclaration = {
   passing: [
     {
       ids: ACCESSIBILITY_SCANNED_IDS,
       evidence: [ACCESSIBILITY_SCAN_SPEC],
-      note: "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars.",
+      note: "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars.",
     },
   ],
-  pendingNote:
-    "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it.",
+  pending: Object.entries(ACCESSIBILITY_SCAN_GAPS).map(([id, gap]) => ({
+    ids: [id],
+    note: `Not scanned yet: ${gap.reason} Owner: ${gap.owner}.`,
+  })),
 };
 
 export const SCANNED_KEYBOARD_GROUPS: readonly QualificationGroup[] = [
@@ -51,6 +97,21 @@ export const SCANNED_KEYBOARD_GROUPS: readonly QualificationGroup[] = [
     ids: ["web-components.nearby"],
     evidence: [ACCESSIBILITY_SCAN_SPEC],
     note: "In Chromium Tab reaches every result and a real Enter on a focused result emits honua-nearby-select.",
+  },
+  {
+    ids: ["web-components.feature-inspection"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium a real Enter on a search result opens it, ArrowLeft and ArrowRight step through overlapping results, Home and End jump to the first and last, Escape closes the details, and / focuses the search box, where Enter searches.",
+  },
+  {
+    ids: ["web-components.feature-editor"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC, "test/web-components-feature-editor-element.test.ts"],
+    note: "In Chromium a field typed into and left with Tab is recorded and focus moves on to the next field, Ctrl+Z and Ctrl+Shift+Z undo and redo it, and Escape cancels the draft without sending it.",
+  },
+  {
+    ids: ["controls.basemap-switcher"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium the arrow keys move the checked radio and Home and End jump to the first and last base.",
   },
   {
     ids: ["controls.catalog-picker"],

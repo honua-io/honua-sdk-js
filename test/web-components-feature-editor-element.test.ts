@@ -1091,3 +1091,19 @@ describe("<honua-feature-editor> presentation-only field selection", () => {
     }
   });
 });
+
+describe("<honua-feature-editor> Tab from an edited field", () => {
+  it("records an edited field once when Tab leaves it, before its change event", () => {
+    const workflow = createFeatureEditorWorkflow({ source: makeSource(), subtypes: SUBTYPES });
+    const element = mount(workflow);
+    workflow.setSelection(feature());
+    workflow.begin("update");
+    const setValue = vi.spyOn(workflow, "setValue");
+    const field = query<HTMLInputElement>(element, "[data-field='permit_no']");
+    field.value = "P-2";
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, composed: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(setValue).toHaveBeenCalledTimes(1);
+    expect(query<HTMLInputElement>(element, "[data-field='permit_no']").value).toBe("P-2");
+  });
+});

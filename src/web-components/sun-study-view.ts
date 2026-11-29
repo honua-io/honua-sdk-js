@@ -1,6 +1,7 @@
 /** Markup and text of `<honua-sun-study>`. */
 
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { SunPosition } from "../scene-workspace/sun-position.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
@@ -44,7 +45,7 @@ export interface SunStudyReading {
 }
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section { display: grid; gap: 0.5rem; }
 h3, p { margin: 0; }
 label { display: grid; gap: 0.25rem; }

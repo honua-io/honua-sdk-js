@@ -6,9 +6,11 @@
  */
 
 import type { Result } from "../../src/contract/types.js";
+import { defineHonuaBasemapSwitcher } from "../../src/controls/basemap-switcher.js";
 import { defineHonuaCatalogPicker } from "../../src/controls/catalog-picker-element.js";
 import type { HonuaCatalogPicker } from "../../src/controls/catalog-picker.js";
 import { HonuaCatalogPicker as CatalogPicker } from "../../src/controls/catalog-picker.js";
+import { defineHonuaDataExport } from "../../src/controls/data-export-element.js";
 import { defineHonuaFilterBuilder } from "../../src/controls/filter-builder-element.js";
 import { defineHonuaSwipeControl } from "../../src/controls/swipe-control.js";
 import { createTemporalPlayback } from "../../src/map/temporal-playback.js";
@@ -17,6 +19,8 @@ import {
   mountHonuaApplication,
 } from "../../src/web-components/application-context.js";
 import { createHonuaWebComponentController, defineHonuaWebComponents } from "../../src/web-components/index.js";
+import * as chrome from "./control-accessibility-chrome.js";
+import * as controls from "./control-accessibility-controls.js";
 import {
   DAY,
   FILTER_FIELDS,
@@ -33,6 +37,8 @@ import {
   sessionFile,
   settle,
 } from "./control-accessibility-data.js";
+import { featureEditor, featureInspection } from "./control-accessibility-editing.js";
+import * as kit from "./control-accessibility-kit.js";
 import * as probes from "./control-accessibility-probes.js";
 
 export type ControlState = "default" | "open" | "error" | "empty";
@@ -261,6 +267,9 @@ export const STATES_WITHOUT_A_FIXTURE: Readonly<Record<string, Partial<Record<Co
   "web-components.bookmarks": {
     error: "Bookmarks have no failure state: an unreadable bookmarks attribute renders the empty state.",
   },
+  ...kit.KIT_STATES_WITHOUT_A_FIXTURE,
+  ...chrome.CHROME_STATES_WITHOUT_A_FIXTURE,
+  ...controls.CONTROL_STATES_WITHOUT_A_FIXTURE,
 };
 
 /** Every scanned control, by catalog id, with a mount for each state. */
@@ -277,20 +286,40 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "web-components.chart": chart,
   "web-components.exploration": exploration,
   "web-components.sun-study": sunStudy,
+  "web-components.feature-inspection": featureInspection,
+  "web-components.feature-editor": featureEditor,
+  "web-components.map": kit.map,
+  "web-components.layer-list": kit.layerList,
+  "web-components.legend": kit.legend,
+  "web-components.feature-table": kit.featureTable,
+  "web-components.search": kit.search,
+  "web-components.editor": kit.editor,
+  "web-components.basemap-control": kit.basemapControl,
+  "web-components.measure-control": kit.measureControl,
+  "web-components.sketch-control": kit.sketchControl,
+  "web-components.print-export": kit.printExport,
+  "web-components.map-status": kit.mapStatus,
+  "web-components.action-panel": kit.actionPanel,
+  "web-components.zoom": chrome.zoom,
+  "web-components.home": chrome.home,
+  "web-components.scale-bar": chrome.scaleBar,
+  "web-components.compass": chrome.compass,
+  "web-components.fullscreen": chrome.fullscreen,
+  "web-components.attribution": chrome.attribution,
+  "web-components.feature-pager": chrome.featurePager,
+  "web-components.attachments": chrome.attachments,
+  "web-components.scale-range": chrome.scaleRange,
+  "web-components.directions": chrome.directions,
+  "controls.data-export": controls.dataExport,
+  "controls.basemap-switcher": controls.basemapSwitcher,
 };
 
-/** Apply the theme through the application mount path, which writes the tokens onto each control host. */
+/** Apply the theme once, on the container, through the application mount path; every control inherits it. */
 async function applyTheme(theme: ControlTheme, host: HTMLElement): Promise<void> {
   document.documentElement.style.colorScheme = theme;
   document.body.style.background = theme === "dark" ? (DARK_THEME.background ?? "") : "#ffffff";
   document.body.style.color = theme === "dark" ? (DARK_THEME.foreground ?? "") : "#172033";
-  if (theme === "light") return;
-  const controls = [...host.querySelectorAll<HTMLElement>("*")].filter((element) =>
-    element.localName.startsWith("honua-"),
-  );
-  await Promise.all(
-    controls.map((control) => mountHonuaApplication({ host: control, register: false, theme: DARK_THEME })),
-  );
+  if (theme === "dark") await mountHonuaApplication({ host, register: false, theme: DARK_THEME });
 }
 
 async function mountControl(id: string, state: ControlState, theme: ControlTheme): Promise<void> {
@@ -317,6 +346,8 @@ defineHonuaWebComponents();
 defineHonuaCatalogPicker();
 defineHonuaFilterBuilder();
 defineHonuaSwipeControl();
+defineHonuaDataExport();
+defineHonuaBasemapSwitcher();
 (globalThis as { honuaAccessibilityFixture?: unknown }).honuaAccessibilityFixture = {
   mountControl,
   mountChartKind,

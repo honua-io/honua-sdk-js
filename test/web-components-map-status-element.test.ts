@@ -88,10 +88,10 @@ describe("<honua-map> theme contrast", () => {
     const stylesheet = element.shadowRoot?.querySelector("style")?.textContent ?? "";
 
     expect(stylesheet).toMatch(
-      /\.map__chrome, \.map__footer \{[^}]*background: var\(--honua-ui-bg\);[^}]*color: var\(--honua-ui-fg\);/,
+      /\.map__chrome, \.map__footer \{[^}]*background: var\(--honua-ui-bg, #ffffff\);[^}]*color: var\(--honua-ui-fg, #172033\);/,
     );
     expect(stylesheet).toMatch(
-      /\.map__status \{[^}]*background: var\(--honua-ui-bg\);[^}]*color: var\(--honua-ui-fg\);/,
+      /\.map__status \{[^}]*background: var\(--honua-ui-bg, #ffffff\);[^}]*color: var\(--honua-ui-fg, #172033\);/,
     );
     expect(stylesheet).not.toContain("rgba(255, 255, 255, 0.9)");
     expect(stylesheet).not.toContain("rgba(255,255,255,0.86)");

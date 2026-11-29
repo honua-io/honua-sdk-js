@@ -1,3 +1,4 @@
+import { themedCss } from "../controls/theme-tokens.js";
 import type { HonuaApplicationDiagnostic } from "./application-context.js";
 import type { HonuaFeatureTableSnapshot } from "./feature-table-engine.js";
 
@@ -36,7 +37,7 @@ export function isApplicationSelectionTarget(
 }
 
 export function tableStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .table-panel {
@@ -82,7 +83,7 @@ export function tableStyles(): string {
 }
 
 export function mapStatusStyles(): string {
-  return `
+  return themedCss`
     .map-status {
       align-items: center;
       background: var(--honua-ui-bg);

@@ -17,6 +17,7 @@
  */
 
 import type { SortSpec } from "../contract/types.js";
+import { themedCss } from "../controls/theme-tokens.js";
 import {
   type HonuaFeatureTableConflict,
   type HonuaFeatureTableCount,
@@ -422,7 +423,10 @@ export function featureTableGridHtml(model: HonuaFeatureTableViewModel): string 
           aria-busy="${String(model.busy)}"
           data-grid
         >
-          <thead>
+          ${
+            model.columns.length === 0 && !model.columnsHidden
+              ? ""
+              : `<thead>
             <tr role="row" aria-rowindex="1">
               ${leadingColumns > 0 && !model.columnsHidden ? '<th role="presentation" aria-hidden="true" data-column-leading></th>' : ""}
               ${
@@ -454,7 +458,8 @@ export function featureTableGridHtml(model: HonuaFeatureTableViewModel): string 
                 .join("")}
               ${trailingColumns > 0 && !model.columnsHidden ? '<th role="presentation" aria-hidden="true" data-column-trailing></th>' : ""}
             </tr>
-          </thead>
+          </thead>`
+          }
           <tbody>
             ${
               // Rows without columns have no cells to render, so a hidden-all
@@ -543,7 +548,7 @@ function statusText(model: HonuaFeatureTableViewModel): string {
 
 /** Grid styles layered on top of the kit's shared `tableStyles()`. */
 export function featureTableGridStyles(): string {
-  return `
+  return themedCss`
     .table-panel { max-width: 100%; min-width: 0; }
     .table-panel__bar { gap: 8px; min-width: 0; }
     .table-panel__bar h2 { min-width: 0; overflow-wrap: anywhere; }
