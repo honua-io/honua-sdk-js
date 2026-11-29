@@ -224,6 +224,8 @@ export type {
   HonuaNearbyStatus,
 } from "./nearby.js";
 export { findNearbyFeatures, isNearbyOrigin } from "./nearby-search.js";
+export { HonuaSunStudyElement } from "./sun-study.js";
+export type { HonuaSunChangeDetail, HonuaSunStudyMessages } from "./sun-study.js";
 export type {
   FindNearbyFeaturesOptions,
   HonuaNearbyLayer,

@@ -70,6 +70,37 @@ export type {
 } from "./state-sync-port-kit.js";
 export { createMapLibreStateSyncPort } from "./maplibre-state-sync.js";
 export type { CreateMapLibreStateSyncPortOptions, MapLibreStateSyncTarget } from "./maplibre-state-sync.js";
+export {
+  createFlyoverLiveRegion,
+  createFlyoverPlayer,
+  flyoverAnnouncement,
+  flyoverFromBookmarks,
+  flyoverToBookmarks,
+} from "./flyover.js";
+export type {
+  CreateFlyoverPlayerOptions,
+  Flyover,
+  FlyoverCameraTarget,
+  FlyoverGestureEvent,
+  FlyoverLiveRegion,
+  FlyoverPlayer,
+  FlyoverPlayerState,
+  FlyoverStatus,
+  FlyoverStop,
+  FlyoverViewport,
+} from "./flyover.js";
+export { computeSunPosition } from "./sun-position.js";
+export type { SunLocation, SunPosition } from "./sun-position.js";
+export { MIN_SHADOW_ALTITUDE_DEGREES, buildingShadows } from "./sun-shadows.js";
+export type { BuildingShadowOptions, ShadowBuildingCollection, ShadowFeatureCollection } from "./sun-shadows.js";
+export { applyMapLibreSunStudy, clearMapLibreSunStudy, sunLight } from "./sun-study-maplibre.js";
+export type {
+  MapLibreSunLight,
+  MapLibreSunStudyTarget,
+  SunStudyOptions,
+  SunStudyQuality,
+  SunStudyResult,
+} from "./sun-study-maplibre.js";
 export { createCesiumStateSyncPort } from "./cesium-state-sync.js";
 export type {
   CesiumStateSyncEntity,

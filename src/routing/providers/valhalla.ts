@@ -14,6 +14,7 @@ import type { CapabilityPolicy } from "../../contract/types.js";
 import { HonuaHttpError } from "../../core/errors.js";
 import { type ProviderTransportOptions, providerGetJson, trimProviderBaseUrl } from "../../geocoding/provider-http.js";
 import type { IsochroneRoutingProvider } from "../isochrone.js";
+import type { MatrixRoutingProvider } from "../matrix.js";
 import { decodePolyline } from "../polyline.js";
 import {
   type ProviderRouteLeg,
@@ -25,6 +26,7 @@ import {
   assertRoutingCapability,
 } from "../provider.js";
 import { valhallaIsochrone } from "./valhalla-isochrone.js";
+import { valhallaTravelMatrix } from "./valhalla-matrix.js";
 
 /** Options for {@link valhallaRoutingProvider}. @experimental */
 export interface ValhallaProviderOptions extends ProviderTransportOptions {
@@ -59,14 +61,16 @@ interface ValhallaRouteResponse {
 
 const VALHALLA_ATTRIBUTION = "Route data © OpenStreetMap contributors, ODbL 1.0";
 const VALHALLA_USAGE_POLICY_URL = "https://gis-ops.com/global-open-valhalla-server-online/";
-const VALHALLA_CAPABILITIES: ReadonlyArray<RoutingCapability> = ["route", "isochrone"];
+const VALHALLA_CAPABILITIES: ReadonlyArray<RoutingCapability> = ["route", "isochrone", "matrix"];
 
 /**
  * Create a {@link RoutingProvider} backed by a Valhalla instance.
  *
  * @experimental
  */
-export function valhallaRoutingProvider(options: ValhallaProviderOptions): IsochroneRoutingProvider {
+export function valhallaRoutingProvider(
+  options: ValhallaProviderOptions,
+): IsochroneRoutingProvider & MatrixRoutingProvider {
   const baseUrl = trimProviderBaseUrl(options.baseUrl);
   const costing = options.costing ?? "auto";
   const policy = options.capabilityPolicy ?? "strict";
@@ -83,6 +87,7 @@ export function valhallaRoutingProvider(options: ValhallaProviderOptions): Isoch
     usagePolicyUrl: provenance.usagePolicyUrl,
 
     isochrone: (request) => valhallaIsochrone({ baseUrl, costing, provenance, transport: options }, request),
+    matrix: (request) => valhallaTravelMatrix({ baseUrl, costing, provenance, transport: options }, request),
 
     async route(waypoints: ReadonlyArray<RouteWaypoint>): Promise<ProviderRouteResult> {
       assertRoutingCapability({ id: "valhalla", capabilities: VALHALLA_CAPABILITIES }, "route", policy);

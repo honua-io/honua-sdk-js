@@ -178,4 +178,5 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
     "Session layers join the map controller; they have no exploration slice.",
   ),
   unbound("web-components.exploration", "Hosts the context the other components bind to."),
+  unbound("web-components.sun-study", "Sets the scene's sun and shadow time, which has no exploration slice."),
 ];

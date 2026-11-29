@@ -15,4 +15,5 @@ export const SCANNED_CONTROL_IDS = Object.freeze([
   "controls.filter-builder",
   "web-components.chart",
   "web-components.exploration",
+  "web-components.sun-study",
 ]);

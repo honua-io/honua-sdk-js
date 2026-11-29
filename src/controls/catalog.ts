@@ -521,6 +521,17 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     collidesWithIds: [],
   },
   {
+    id: "web-components.sun-study",
+    tag: "honua-sun-study",
+    source: "web-components",
+    className: "HonuaSunStudyElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["maplibre-map (optional)", "building footprints with heights (optional)"],
+    events: ["honua-sun-change"],
+    collidesWithIds: [],
+  },
+  {
     id: "web-components.exploration",
     tag: "honua-exploration",
     source: "web-components",

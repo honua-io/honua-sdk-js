@@ -510,6 +510,43 @@
         "heldBack": [
           {
             "status": "experimental",
+            "reason": "The MapLibre sun and shadow study (solar position, projected footprint shadows, light and night) and the guided flyover player are new scene capabilities held experimental while browser evidence on hardware GPUs matures.",
+            "exports": [
+              "createFlyoverLiveRegion",
+              "createFlyoverPlayer",
+              "flyoverAnnouncement",
+              "flyoverFromBookmarks",
+              "flyoverToBookmarks",
+              "CreateFlyoverPlayerOptions",
+              "Flyover",
+              "FlyoverCameraTarget",
+              "FlyoverGestureEvent",
+              "FlyoverLiveRegion",
+              "FlyoverPlayer",
+              "FlyoverPlayerState",
+              "FlyoverStatus",
+              "FlyoverStop",
+              "FlyoverViewport",
+              "computeSunPosition",
+              "SunLocation",
+              "SunPosition",
+              "MIN_SHADOW_ALTITUDE_DEGREES",
+              "buildingShadows",
+              "BuildingShadowOptions",
+              "ShadowBuildingCollection",
+              "ShadowFeatureCollection",
+              "applyMapLibreSunStudy",
+              "clearMapLibreSunStudy",
+              "sunLight",
+              "MapLibreSunLight",
+              "MapLibreSunStudyTarget",
+              "SunStudyOptions",
+              "SunStudyQuality",
+              "SunStudyResult"
+            ]
+          },
+          {
+            "status": "experimental",
             "reason": "Honua Server scene discovery, the `SceneView` container, and the elevation/analysis widgets execute against a Honua facade, so they sit outside the open-endpoint evidence behind the beta promotion.",
             "exports": [
               "CesiumEntityCollectionLike", "ElevationProfileRequest", "ElevationProfileResult", "ElevationProfileSample",

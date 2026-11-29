@@ -52,8 +52,8 @@ async function tabStops(page) {
   for (let step = 0; step < 40; step += 1) {
     await page.keyboard.press("Tab");
     const stop = await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop());
-    if (!stop || stops.some((seen) => seen.key === stop.key)) break;
-    stops.push(stop);
+    if (!stop) break;
+    if (!stops.some((seen) => seen.key === stop.key)) stops.push(stop);
   }
   const keys = stops.map((stop) => stop.key);
   const unreachable = await page.evaluate((reached) => window.honuaAccessibilityFixture.unreachable(reached), keys);

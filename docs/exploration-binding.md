@@ -239,3 +239,4 @@ in step with the catalog and the adapters.
 | `web-components.nearby` | yes | `selection` | none | `selection` | `setFilter` | The search origin comes from the map or the app, not from the shared selection. |
 | `web-components.add-data` | yes | none | none | none | `setFilter` | Session layers join the map controller; they have no exploration slice. |
 | `web-components.exploration` | no | none | none | none | none | Hosts the context the other components bind to. |
+| `web-components.sun-study` | no | none | none | none | none | Sets the scene's sun and shadow time, which has no exploration slice. |

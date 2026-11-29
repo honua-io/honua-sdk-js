@@ -333,6 +333,19 @@ function exploration(state: ControlState): Mount {
   };
 }
 
+function sunStudy(state: ControlState): Mount {
+  return async (host) => {
+    const place = { longitude: "-157.8583", latitude: "21.3069", date: "2026-06-21" };
+    const attributes: Record<string, Record<string, string>> = {
+      default: { ...place, "time-zone": "Pacific/Honolulu", time: "15:00" },
+      open: { ...place, "time-zone": "Pacific/Honolulu", time: "23:00" },
+      error: { ...place, "time-zone": "Not/A_Zone", time: "15:00" },
+      empty: {},
+    };
+    return append<HTMLElement>(host, "honua-sun-study", { label: "Sun and shadows", ...attributes[state] });
+  };
+}
+
 /** States a control does not have, with the reason; the scan skips exactly these. */
 export const STATES_WITHOUT_A_FIXTURE: Readonly<Record<string, Partial<Record<ControlState, string>>>> = {
   "controls.swipe-control": {
@@ -357,6 +370,7 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "controls.filter-builder": filterBuilder,
   "web-components.chart": chart,
   "web-components.exploration": exploration,
+  "web-components.sun-study": sunStudy,
 };
 
 /** Apply the theme through the application mount path, which writes the tokens onto each control host. */

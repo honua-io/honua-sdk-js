@@ -10,7 +10,7 @@ type Rgba = readonly [number, number, number, number];
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 const BOUNDED_PARTS =
-  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea, [role="slider"], [data-time-thumb]';
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea, [role="slider"], [data-time-thumb]';
 const NON_TEXT_MINIMUM = 3;
 
 export function scannedControl(): HTMLElement | null {

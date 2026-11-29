@@ -26,6 +26,7 @@ const ACCESSIBILITY_SCANNED_IDS = [
   "controls.filter-builder",
   "web-components.chart",
   "web-components.exploration",
+  "web-components.sun-study",
 ] as const;
 
 export const ACCESSIBILITY_SCAN_DECLARATION: GateDeclaration = {
