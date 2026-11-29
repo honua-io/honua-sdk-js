@@ -24,7 +24,9 @@ The main SDK tarball ships compiled runtime modules and declarations, the two
 browser bundles, licenses, package metadata, the raster registry, supported-surface
 metadata, public contract schemas, and migration compatibility guidance. Migration
 implementation ships in `@honua/honua-migrate`; the legacy SDK subpath and command
-forward to that package. Sample catalogs and consumer evidence
+forward to that package. The web components ship only in `@honua/app-platform`
+(`@honua/app-platform/web-components`); no `@honua/sdk-js` entry point reaches
+them, so the runtime tarball leaves `dist/src/web-components` out. Sample catalogs and consumer evidence
 stay in the repository and independently published [sample bundles](./sample-bundles.md).
 Gallery consumers resolve their handoff projections from commit-pinned source
 URLs; sample archives carry their own content hashes and publication attestations.
@@ -40,7 +42,7 @@ metadata files as well as size regressions.
 
 The audited npm `@honua/sdk-js@0.1.14` baseline is 12,581,417 packed bytes,
 39,118,106 unpacked bytes and 2,189 files. Its sample material alone occupies
-11,272,832 unpacked bytes. The reduced ceilings are 4,600,000 packed and 22,000,000
+11,272,832 unpacked bytes. The reduced ceilings are 4,500,000 packed and 22,000,000
 unpacked bytes, declared with the immutable baseline identity in
 `config/runtime-tarball-budget.v1.json`. Bundle execution costs are measured
 separately by the [First Map installed-consumer gate](./installed-first-map-budget.md);
@@ -49,14 +51,8 @@ tarball reduction does not imply a faster endpoint-to-map journey.
 The clean packed-development measurement at source `5aac8654325f20845dc37a386f0f8999d683bb83`
 was 4,039,866 packed bytes and 19,606,974 unpacked bytes across 2,074 files: a
 67.9% packed and 49.9% unpacked reduction from the audited registry baseline.
-The receipt recorded owner inventory, integrity and toolchain identity. Ceilings left approximately
+The receipt recorded owner inventory, integrity and toolchain identity. Ceilings leave approximately
 11–12% headroom over this measured result.
-
-By source `e43ccedead1c98ee3224a01e8fb60fcbdbcd4bcc` the runtime had grown to 4,477,390 packed
-and 21,574,344 unpacked bytes across 2,342 files. The time slider presets and histogram, the
-locate control's position tracking and the swipe control's camera sync then added 23,147 packed
-bytes of compiled modules and declarations, so the packed ceiling moved from 4,500,000 to
-4,600,000 (about 2% headroom over the 4,500,537-byte measurement). The unpacked ceiling is unchanged.
 
 ## Packages produced by the split build
 
