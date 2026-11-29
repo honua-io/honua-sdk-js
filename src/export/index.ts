@@ -22,6 +22,8 @@ export {
   type PublicationLookupPlan,
   type PublicationQueryBudget,
   type PublicationQueryLimit,
+  type PublicationRangeRead,
+  type PublicationReadReport,
 } from "./lookup.js";
 export * from "./open.js";
 export * from "./open-export.js";

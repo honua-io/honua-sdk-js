@@ -13,16 +13,53 @@ export interface RangeFile {
   slice(start: number, end?: number): Promise<ArrayBuffer>;
 }
 
-/** Counts the bytes read through one view. */
-export interface ByteMeter {
-  bytes: number;
+/** One byte range fetched from the artifact; `end` is exclusive. */
+export interface PublicationRangeRead {
+  readonly start: number;
+  readonly end: number;
+  readonly bytes: number;
+}
+
+/** Observes each range a view fetches from the network; reads served from memory are not fetches. */
+export interface RangeMeter {
+  record(range: PublicationRangeRead): void;
+}
+
+/** Collects the ranges one query fetched, reporting each to an optional progress callback as it arrives. */
+export class PublicationReadMeter implements RangeMeter {
+  readonly #ranges: PublicationRangeRead[] = [];
+  readonly #onRange: ((range: PublicationRangeRead) => void) | undefined;
+  #bytes = 0;
+
+  public constructor(onRange?: (range: PublicationRangeRead) => void) {
+    this.#onRange = onRange;
+  }
+
+  public get bytes(): number {
+    return this.#bytes;
+  }
+
+  public get ranges(): readonly PublicationRangeRead[] {
+    return Object.freeze([...this.#ranges]);
+  }
+
+  /** A failing progress callback never fails the read it observes or the queries sharing it. */
+  public record(range: PublicationRangeRead): void {
+    this.#ranges.push(Object.freeze({ ...range }));
+    this.#bytes += range.bytes;
+    try {
+      this.#onRange?.(range);
+    } catch {
+      // Progress is advisory; the range is already counted.
+    }
+  }
 }
 
 export interface ArtifactRangeReader {
   readonly url: string;
   readonly byteLength: number;
-  /** A view whose reads stop when `signal` aborts; bytes it transfers are added to `meter`. */
-  view(signal?: AbortSignal, meter?: ByteMeter): RangeFile;
+  /** A view whose reads stop when `signal` aborts; each range it fetches is recorded on `meter`. */
+  view(signal?: AbortSignal, meter?: RangeMeter): RangeFile;
 }
 
 export function megabytes(bytes: number): string {
@@ -139,7 +176,7 @@ export function artifactRangeReader(url: string, byteLength: number, fetchImpl: 
   return Object.freeze({
     url,
     byteLength,
-    view(signal?: AbortSignal, meter?: ByteMeter): RangeFile {
+    view(signal?: AbortSignal, meter?: RangeMeter): RangeFile {
       return {
         byteLength,
         async slice(start: number, end = byteLength) {
@@ -148,8 +185,8 @@ export function artifactRangeReader(url: string, byteLength: number, fetchImpl: 
           const cached = cache.get(key);
           if (cached) return cached;
           const body = await read({ start, end, signal });
-          if (meter) meter.bytes += body.byteLength;
           remember(key, body);
+          meter?.record({ start, end, bytes: body.byteLength });
           return body;
         },
       };
