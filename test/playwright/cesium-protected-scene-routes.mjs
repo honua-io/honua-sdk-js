@@ -110,104 +110,107 @@ function sceneMetadata(origin) {
   };
 }
 
-function envelope(state, port) {
-  const token = `scene-token-${state.issued.length + 1}-${randomBytes(12).toString("hex")}`;
-  const issuedAt = Date.now();
-  state.issued.push(token);
-  state.valid.add(token);
-  return {
-    sceneId: PROTECTED_SCENE.sceneId,
-    token,
-    expiresAt: new Date(issuedAt + state.timing.lifetimeMs).toISOString(),
-    refreshAfter: new Date(issuedAt + state.timing.refreshAfterMs).toISOString(),
-    contractVersion: "2026-08-v1",
-    allowedMethods: ["GET", "HEAD"],
-    transports: [{ kind: "header", name: PROTECTED_SCENE.headerName, valueTemplate: "{token}", preferred: true }],
-    assetScopes: [{ scheme: "http", host: "127.0.0.1", port, pathPrefix: PROTECTED_SCENE.pathPrefix }],
-  };
-}
-
 function hasUserCredential(request) {
   return request.headers.authorization === `Bearer ${PROTECTED_SCENE.userCredential}`;
 }
 
-function handleDiscovery(exchange, state) {
-  const { url, request } = exchange;
-  const isEnvelope = request.method === "POST" && url.pathname === PROTECTED_SCENE.envelopePath;
-  const isDiscovery = url.pathname === SCENE_API_PATH || url.pathname === `${SCENE_API_PATH}/resolve`;
-  if (!isEnvelope && !isDiscovery) return false;
-  if (!hasUserCredential(request)) {
-    exchange.sendJson(401, { error: "authentication required" });
-    return true;
-  }
-  if (isEnvelope && state.failEnvelopes) {
-    state.failedEnvelopeRequests += 1;
-    exchange.sendJson(503, { error: "envelope service unavailable" });
-    return true;
-  }
-  if (isEnvelope) {
-    state.envelopeRequests.push({ sceneTokenHeader: request.headers[PROTECTED_SCENE.headerName.toLowerCase()] });
-    exchange.sendJson(200, envelope(state, Number(url.port)));
-    return true;
-  }
-  const body = url.pathname === SCENE_API_PATH ? sceneMetadata(exchange.origin) : sceneResolution(exchange.origin);
-  exchange.sendJson(200, body);
-  return true;
-}
+/** The fixture's token authority and asset server, with the evidence it collected. */
+class ProtectedSceneRoutes {
+  #assets = protectedAssets();
+  #issued = [];
+  #valid = new Set();
+  #timing = DEFAULT_ENVELOPE_TIMING;
+  #failEnvelopes = false;
+  #forbidAssets = false;
+  #envelopeRequests = [];
+  #failedEnvelopeRequests = 0;
+  #assetRequests = [];
 
-function handleAsset(exchange, state) {
-  const { url, request } = exchange;
-  if (!url.pathname.startsWith(PROTECTED_SCENE.pathPrefix) || url.pathname === PROTECTED_SCENE.envelopePath) return false;
-  const asset = state.assets.get(url.pathname.slice(PROTECTED_SCENE.pathPrefix.length));
-  const token = request.headers[PROTECTED_SCENE.headerName.toLowerCase()];
-  const status = !asset ? 404 : !state.valid.has(token) ? 401 : state.forbidAssets ? 403 : 200;
-  state.assetRequests.push({
-    path: url.pathname.slice(PROTECTED_SCENE.pathPrefix.length),
-    status,
-    tokenGeneration: state.issued.indexOf(token) + 1,
-    userCredentialSent: request.headers.authorization !== undefined,
-  });
-  if (status === 200) exchange.send(200, asset.body, asset.type);
-  else exchange.sendJson(status, { error: `asset request refused with ${status}` });
-  return true;
-}
+  async handle(exchange) {
+    return this.#handleDiscovery(exchange) || this.#handleAsset(exchange) || (await this.#handleControl(exchange));
+  }
 
-async function handleControl(exchange, state) {
-  const { pathname } = exchange.url;
-  if (!Object.values(PROTECTED_SCENE_CONTROL).includes(pathname)) return false;
-  const body = await exchange.readJson();
-  if (pathname === PROTECTED_SCENE_CONTROL.revokeIssued) state.valid.clear();
-  if (pathname === PROTECTED_SCENE_CONTROL.envelopeTiming) state.timing = { ...DEFAULT_ENVELOPE_TIMING, ...body };
-  if (pathname === PROTECTED_SCENE_CONTROL.failEnvelopes) state.failEnvelopes = body.value === true;
-  if (pathname === PROTECTED_SCENE_CONTROL.forbidAssets) state.forbidAssets = body.value === true;
-  exchange.sendJson(200, { envelopes: state.issued.length });
-  return true;
+  evidence() {
+    return {
+      issuedTokens: [...this.#issued],
+      envelopeRequests: [...this.#envelopeRequests],
+      failedEnvelopeRequests: this.#failedEnvelopeRequests,
+      assetRequests: [...this.#assetRequests],
+    };
+  }
+
+  #issueEnvelope(port) {
+    const token = `scene-token-${this.#issued.length + 1}-${randomBytes(12).toString("hex")}`;
+    const issuedAt = Date.now();
+    this.#issued.push(token);
+    this.#valid.add(token);
+    return {
+      sceneId: PROTECTED_SCENE.sceneId,
+      token,
+      expiresAt: new Date(issuedAt + this.#timing.lifetimeMs).toISOString(),
+      refreshAfter: new Date(issuedAt + this.#timing.refreshAfterMs).toISOString(),
+      contractVersion: "2026-08-v1",
+      allowedMethods: ["GET", "HEAD"],
+      transports: [{ kind: "header", name: PROTECTED_SCENE.headerName, valueTemplate: "{token}", preferred: true }],
+      assetScopes: [{ scheme: "http", host: "127.0.0.1", port, pathPrefix: PROTECTED_SCENE.pathPrefix }],
+    };
+  }
+
+  #handleEnvelope(exchange) {
+    if (this.#failEnvelopes) {
+      this.#failedEnvelopeRequests += 1;
+      exchange.sendJson(503, { error: "envelope service unavailable" });
+      return;
+    }
+    const { request, url } = exchange;
+    this.#envelopeRequests.push({ sceneTokenHeader: request.headers[PROTECTED_SCENE.headerName.toLowerCase()] });
+    exchange.sendJson(200, this.#issueEnvelope(Number(url.port)));
+  }
+
+  #handleDiscovery(exchange) {
+    const { url, request } = exchange;
+    const isEnvelope = request.method === "POST" && url.pathname === PROTECTED_SCENE.envelopePath;
+    const isDiscovery = url.pathname === SCENE_API_PATH || url.pathname === `${SCENE_API_PATH}/resolve`;
+    if (!isEnvelope && !isDiscovery) return false;
+    if (!hasUserCredential(request)) exchange.sendJson(401, { error: "authentication required" });
+    else if (isEnvelope) this.#handleEnvelope(exchange);
+    else if (url.pathname === SCENE_API_PATH) exchange.sendJson(200, sceneMetadata(exchange.origin));
+    else exchange.sendJson(200, sceneResolution(exchange.origin));
+    return true;
+  }
+
+  #handleAsset(exchange) {
+    const { url, request } = exchange;
+    if (!url.pathname.startsWith(PROTECTED_SCENE.pathPrefix) || url.pathname === PROTECTED_SCENE.envelopePath) return false;
+    const path = url.pathname.slice(PROTECTED_SCENE.pathPrefix.length);
+    const asset = this.#assets.get(path);
+    const token = request.headers[PROTECTED_SCENE.headerName.toLowerCase()];
+    const status = !asset ? 404 : !this.#valid.has(token) ? 401 : this.#forbidAssets ? 403 : 200;
+    this.#assetRequests.push({
+      path,
+      status,
+      tokenGeneration: this.#issued.indexOf(token) + 1,
+      userCredentialSent: request.headers.authorization !== undefined,
+    });
+    if (status === 200) exchange.send(200, asset.body, asset.type);
+    else exchange.sendJson(status, { error: `asset request refused with ${status}` });
+    return true;
+  }
+
+  async #handleControl(exchange) {
+    const { pathname } = exchange.url;
+    if (!Object.values(PROTECTED_SCENE_CONTROL).includes(pathname)) return false;
+    const body = await exchange.readJson();
+    if (pathname === PROTECTED_SCENE_CONTROL.revokeIssued) this.#valid.clear();
+    if (pathname === PROTECTED_SCENE_CONTROL.envelopeTiming) this.#timing = { ...DEFAULT_ENVELOPE_TIMING, ...body };
+    if (pathname === PROTECTED_SCENE_CONTROL.failEnvelopes) this.#failEnvelopes = body.value === true;
+    if (pathname === PROTECTED_SCENE_CONTROL.forbidAssets) this.#forbidAssets = body.value === true;
+    exchange.sendJson(200, { envelopes: this.#issued.length });
+    return true;
+  }
 }
 
 /** Routes plus the evidence they collected: issued tokens, envelope and asset requests. */
 export function createProtectedSceneRoutes() {
-  const state = {
-    assets: protectedAssets(),
-    issued: [],
-    valid: new Set(),
-    timing: DEFAULT_ENVELOPE_TIMING,
-    failEnvelopes: false,
-    forbidAssets: false,
-    envelopeRequests: [],
-    failedEnvelopeRequests: 0,
-    assetRequests: [],
-  };
-  return {
-    async handle(exchange) {
-      return (
-        handleDiscovery(exchange, state) || handleAsset(exchange, state) || (await handleControl(exchange, state))
-      );
-    },
-    evidence: () => ({
-      issuedTokens: [...state.issued],
-      envelopeRequests: [...state.envelopeRequests],
-      failedEnvelopeRequests: state.failedEnvelopeRequests,
-      assetRequests: [...state.assetRequests],
-    }),
-  };
+  return new ProtectedSceneRoutes();
 }

@@ -49,18 +49,20 @@ function expectPixel(pixel, hex, label) {
   }
 }
 
+function expectStyled(row, assetId, expected) {
+  for (const [field, value] of Object.entries(expected)) {
+    const label = `${row.id} ${assetId}.${field}`;
+    if (typeof value === "number") expect(row.entities[assetId][field], label).toBeCloseTo(value, 5);
+    else expect(row.entities[assetId][field], label).toBe(value);
+  }
+}
+
 function expectMatrixRows(matrix) {
   expect(matrix.rows.map((row) => row.id)).toEqual(SYMBOLOGY_MATRIX.map((row) => row.id));
   for (const [index, row] of matrix.rows.entries()) {
     const declared = SYMBOLOGY_MATRIX[index];
     expect(row.diagnostics.filter((entry) => entry.severity === "error"), row.id).toEqual([]);
-    for (const [assetId, expected] of Object.entries(declared.expect)) {
-      for (const [field, value] of Object.entries(expected)) {
-        const actual = row.entities[assetId][field];
-        if (typeof value === "number") expect(actual, `${row.id} ${assetId}.${field}`).toBeCloseTo(value, 5);
-        else expect(actual, `${row.id} ${assetId}.${field}`).toBe(value);
-      }
-    }
+    for (const [assetId, expected] of Object.entries(declared.expect)) expectStyled(row, assetId, expected);
     if (declared.pixel) expectPixel(row.pixel, declared.pixel, `${row.id} pump pixel`);
     const drawn = row.id !== "scale-range-hidden";
     expect(row.rendered, `${row.id}: every entity is ${drawn ? "drawn" : "hidden"}`).toEqual(

@@ -49,64 +49,81 @@ function queryResponse(features) {
   };
 }
 
-function applyUpdates(state, updates) {
-  return updates.map((update) => {
-    const feature = state.features.find((entry) => entry.attributes.OBJECTID === update.attributes?.OBJECTID);
-    if (!feature) return { objectId: update.attributes?.OBJECTID, success: false, error: { code: 1018, description: "Not found" } };
-    feature.geometry = { ...update.geometry };
-    feature.attributes = { ...feature.attributes, ...update.attributes, revision: feature.attributes.revision + 1 };
-    return { objectId: feature.attributes.OBJECTID, success: true };
-  });
+const LAYERS = [
+  [EDIT_SERVICE.layerPath, "Query,Editing,Update"],
+  [EDIT_SERVICE.readOnlyLayerPath, "Query"],
+];
+
+function updatedFeature(feature, update) {
+  return {
+    geometry: { ...update.geometry },
+    attributes: { ...feature.attributes, ...update.attributes, revision: feature.attributes.revision + 1 },
+  };
 }
 
-async function handleApplyEdits(exchange, state) {
-  const form = new URLSearchParams(await exchange.readText());
-  const updates = JSON.parse(form.get("updates") ?? "[]");
-  state.appliedEdits.push({ updates, adds: form.get("adds"), deletes: form.get("deletes") });
-  exchange.sendJson(200, { addResults: [], updateResults: applyUpdates(state, updates), deleteResults: [] });
-}
+/** The layer's rows and every edit the server received. */
+class SceneEditRoutes {
+  #features = structuredClone(EDIT_SEED_FEATURES);
+  #appliedEdits = [];
 
-function placement(state, placementId) {
-  return state.features.find((feature) => feature.attributes.placement_id === placementId);
-}
-
-async function handleControl(exchange, state) {
-  const { pathname } = exchange.url;
-  if (!Object.values(EDIT_SERVICE_CONTROL).includes(pathname)) return false;
-  const body = await exchange.readJson();
-  if (pathname === EDIT_SERVICE_CONTROL.remoteUpdate) {
-    const feature = placement(state, body.placementId);
-    feature.attributes = { ...feature.attributes, label: body.label, revision: feature.attributes.revision + 1 };
+  async handle(exchange) {
+    return (await this.#handleLayer(exchange)) || (await this.#handleControl(exchange));
   }
-  if (pathname === EDIT_SERVICE_CONTROL.remoteDelete) {
-    state.features = state.features.filter((feature) => feature.attributes.placement_id !== body.placementId);
-  }
-  exchange.sendJson(200, { features: state.features, appliedEdits: state.appliedEdits.length });
-  return true;
-}
 
-async function handleLayer(exchange, state) {
-  const { pathname } = exchange.url;
-  for (const [layerPath, capabilities] of [
-    [EDIT_SERVICE.layerPath, "Query,Editing,Update"],
-    [EDIT_SERVICE.readOnlyLayerPath, "Query"],
-  ]) {
-    if (pathname === layerPath) exchange.sendJson(200, layerMetadata(capabilities));
-    else if (pathname === `${layerPath}/query`) exchange.sendJson(200, queryResponse(state.features));
-    else if (pathname === `${layerPath}/applyEdits` && layerPath === EDIT_SERVICE.layerPath) await handleApplyEdits(exchange, state);
-    else continue;
+  evidence() {
+    return { features: structuredClone(this.#features), appliedEdits: structuredClone(this.#appliedEdits) };
+  }
+
+  #applyUpdate(update) {
+    const objectId = update.attributes?.OBJECTID;
+    const index = this.#features.findIndex((entry) => entry.attributes.OBJECTID === objectId);
+    if (index < 0) return { objectId, success: false, error: { code: 1018, description: "Not found" } };
+    this.#features[index] = updatedFeature(this.#features[index], update);
+    return { objectId, success: true };
+  }
+
+  async #handleApplyEdits(exchange) {
+    const form = new URLSearchParams(await exchange.readText());
+    const updates = JSON.parse(form.get("updates") ?? "[]");
+    this.#appliedEdits.push({ updates, adds: form.get("adds"), deletes: form.get("deletes") });
+    const updateResults = updates.map((update) => this.#applyUpdate(update));
+    exchange.sendJson(200, { addResults: [], updateResults, deleteResults: [] });
+  }
+
+  #remoteUpdate({ placementId, label }) {
+    this.#features = this.#features.map((feature) =>
+      feature.attributes.placement_id === placementId
+        ? { ...feature, attributes: { ...feature.attributes, label, revision: feature.attributes.revision + 1 } }
+        : feature,
+    );
+  }
+
+  async #handleControl(exchange) {
+    const { pathname } = exchange.url;
+    if (!Object.values(EDIT_SERVICE_CONTROL).includes(pathname)) return false;
+    const body = await exchange.readJson();
+    if (pathname === EDIT_SERVICE_CONTROL.remoteUpdate) this.#remoteUpdate(body);
+    if (pathname === EDIT_SERVICE_CONTROL.remoteDelete) {
+      this.#features = this.#features.filter((feature) => feature.attributes.placement_id !== body.placementId);
+    }
+    exchange.sendJson(200, { features: this.#features, appliedEdits: this.#appliedEdits.length });
     return true;
   }
-  return false;
+
+  async #handleLayer(exchange) {
+    const { pathname } = exchange.url;
+    for (const [layerPath, capabilities] of LAYERS) {
+      if (pathname === layerPath) exchange.sendJson(200, layerMetadata(capabilities));
+      else if (pathname === `${layerPath}/query`) exchange.sendJson(200, queryResponse(this.#features));
+      else if (pathname === `${layerPath}/applyEdits` && capabilities.includes("Update")) await this.#handleApplyEdits(exchange);
+      else continue;
+      return true;
+    }
+    return false;
+  }
 }
 
 /** Routes plus the edits the server actually received, for the spec. */
 export function createSceneEditRoutes() {
-  const state = { features: structuredClone(EDIT_SEED_FEATURES), appliedEdits: [] };
-  return {
-    async handle(exchange) {
-      return (await handleLayer(exchange, state)) || (await handleControl(exchange, state));
-    },
-    evidence: () => ({ features: structuredClone(state.features), appliedEdits: structuredClone(state.appliedEdits) }),
-  };
+  return new SceneEditRoutes();
 }
