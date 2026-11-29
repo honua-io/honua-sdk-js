@@ -51,6 +51,7 @@
 
 import { area as geodesicArea, length as geodesicLength } from "../geometry/index.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
+import { type GeoJsonOverlay, removeGeoJsonOverlay, upsertGeoJsonOverlay } from "./map-overlay.js";
 import { claimMapPointer } from "./map-pointer-claim.js";
 import {
   HONUA_MEASURE_AREA_UNITS,
@@ -83,9 +84,22 @@ const globalDom = globalThis as typeof globalThis & {
 
 const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
-const OVERLAY_SOURCE_ID = "honua-measurement";
-const OVERLAY_LINE_LAYER_ID = "honua-measurement-line";
-const OVERLAY_FILL_LAYER_ID = "honua-measurement-fill";
+const MEASUREMENT_OVERLAY: GeoJsonOverlay = {
+  sourceId: "honua-measurement",
+  layers: [
+    {
+      id: "honua-measurement-fill",
+      type: "fill",
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": "#2563eb", "fill-opacity": 0.16 },
+    },
+    {
+      id: "honua-measurement-line",
+      type: "line",
+      paint: { "line-color": "#2563eb", "line-width": 2, "line-dasharray": [2, 1] },
+    },
+  ],
+};
 
 type LngLat = readonly [number, number];
 
@@ -484,42 +498,11 @@ export class HonuaMeasurementElement extends HTMLElementBase {
   // ── map overlay (best-effort; skipped on stubs) ─────────────
 
   #syncOverlay(): void {
-    const map = this.#map;
-    if (!map?.addSource || !map.getSource) return;
-    const data = this.#overlayGeoJson();
-    try {
-      const existing = map.getSource(OVERLAY_SOURCE_ID) as { setData?(data: unknown): void } | undefined;
-      if (existing?.setData) {
-        existing.setData(data);
-        return;
-      }
-      map.addSource(OVERLAY_SOURCE_ID, { type: "geojson", data });
-      map.addLayer?.({
-        id: OVERLAY_FILL_LAYER_ID,
-        type: "fill",
-        source: OVERLAY_SOURCE_ID,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": "#2563eb", "fill-opacity": 0.16 },
-      });
-      map.addLayer?.({
-        id: OVERLAY_LINE_LAYER_ID,
-        type: "line",
-        source: OVERLAY_SOURCE_ID,
-        paint: { "line-color": "#2563eb", "line-width": 2, "line-dasharray": [2, 1] },
-      });
-    } catch {
-      // Overlay rendering is cosmetic; measurement math never depends on it.
-    }
+    if (this.#map) upsertGeoJsonOverlay(this.#map, MEASUREMENT_OVERLAY, this.#overlayGeoJson());
   }
 
   #removeOverlay(map: HonuaMeasurementMap): void {
-    try {
-      if (map.getLayer?.(OVERLAY_LINE_LAYER_ID)) map.removeLayer?.(OVERLAY_LINE_LAYER_ID);
-      if (map.getLayer?.(OVERLAY_FILL_LAYER_ID)) map.removeLayer?.(OVERLAY_FILL_LAYER_ID);
-      if (map.getSource?.(OVERLAY_SOURCE_ID)) map.removeSource?.(OVERLAY_SOURCE_ID);
-    } catch {
-      // Best-effort cleanup.
-    }
+    removeGeoJsonOverlay(map, MEASUREMENT_OVERLAY);
   }
 
   #overlayGeoJson(): unknown {

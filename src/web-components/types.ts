@@ -23,6 +23,52 @@ export interface HonuaLocateControlMessages {
   readonly unavailable?: string;
   readonly applied?: string;
   readonly error?: (error: unknown) => string;
+  /** Button label while `track` is set and no watch is running. */
+  readonly trackLabel?: string;
+  /** Button label while a position watch is running. */
+  readonly stopTrackingLabel?: string;
+  /** Status while a position watch is running. */
+  readonly tracking?: string;
+  /** Status when the user or browser denied location permission. */
+  readonly denied?: string;
+  /** Status when the device could not determine a position. */
+  readonly positionUnavailable?: string;
+  /** Status when no position arrived in time. */
+  readonly timeout?: string;
+}
+
+/** A located position in WGS84 longitude/latitude. */
+export interface HonuaLocatePosition {
+  readonly longitude: number;
+  readonly latitude: number;
+  /** Horizontal accuracy radius in metres, when the position source reports one. */
+  readonly accuracy?: number;
+  /** When the position was determined, in epoch milliseconds. */
+  readonly timestamp?: number;
+}
+
+/** Why a geolocation request failed, from the browser's error code. */
+export type HonuaLocateFailureReason = "denied" | "unavailable" | "timeout";
+
+/** Detail of the `honua-locate-position` event, fired for every position fix. */
+export interface HonuaLocatePositionDetail {
+  readonly position: HonuaLocatePosition;
+  /** Whether the fix came from a running position watch. */
+  readonly tracking: boolean;
+}
+
+/**
+ * Minimal duck-typed subset of `maplibre-gl.Map` that elements draw GeoJSON
+ * overlays through: `<honua-measurement>`'s sketch and `<honua-locate-control>`'s
+ * position marker and accuracy ring. Any MapLibre `Map` satisfies it.
+ */
+export interface HonuaOverlayMap {
+  addSource?(id: string, source: unknown): void;
+  getSource?(id: string): unknown;
+  addLayer?(layer: unknown, beforeId?: string): void;
+  getLayer?(id: string): unknown;
+  removeLayer?(id: string): void;
+  removeSource?(id: string): void;
 }
 
 /**
@@ -718,6 +764,10 @@ export interface HonuaLocateChangeDetail {
   viewport?: HonuaViewportState;
   error?: unknown;
   message?: string;
+  /** The applied position, on `ready`. */
+  position?: HonuaLocatePosition;
+  /** Why geolocation failed, on `error`. */
+  reason?: HonuaLocateFailureReason;
 }
 
 export type HonuaMeasureMode = "off" | "distance" | "area";
@@ -786,18 +836,11 @@ export interface HonuaMeasureControlMessages {
  * interface, and tests can pass a plain stub (matching the duck-typing
  * posture of the `@honua/app-platform/controls` kit and `src/runtime/runtime.ts`).
  */
-export interface HonuaMeasurementMap {
+export interface HonuaMeasurementMap extends HonuaOverlayMap {
   /** Subscribes to map events (`click`, `dblclick`). */
   on(type: string, listener: (event?: unknown) => void): unknown;
   /** Unsubscribes a listener registered with `on`. */
   off?(type: string, listener: (event?: unknown) => void): unknown;
-  /** Optional style access used to render the in-progress sketch overlay. */
-  addSource?(id: string, source: unknown): void;
-  getSource?(id: string): unknown;
-  addLayer?(layer: unknown, beforeId?: string): void;
-  removeLayer?(id: string): void;
-  getLayer?(id: string): unknown;
-  removeSource?(id: string): void;
   /**
    * Optional double-click-zoom handle disabled while a drawing mode is active.
    * When `isEnabled` exists, zoom is re-enabled afterwards only if it was

@@ -228,6 +228,31 @@ present, otherwise it requests browser geolocation. If neither path is
 available it renders an explicit unsupported state and emits
 `honua-locate-change` with `status: "unsupported"`.
 
+```html
+<honua-locate-control for="map" track show-position></honua-locate-control>
+```
+
+- `track` watches the position instead of taking one fix. The first fix
+  centers the map; later fixes move only the marker. The button becomes a
+  pressed "Stop tracking" toggle while the watch runs (`stopTracking()` ends it
+  from code).
+- `show-position` draws a position marker and, when the fix reports one, an
+  accuracy ring (a circle of the reported accuracy in metres) on the bound
+  MapLibre map: the `map` property, or the `honua-map-ready` map of the `for`
+  target.
+- Every fix fires `honua-locate-position` with
+  `{ position: { longitude, latitude, accuracy?, timestamp? }, tracking }`;
+  `honua-locate-change` carries the same `position` on `ready`.
+- `element.sortByDistance(features)` (or the standalone
+  `sortFeaturesByDistance(features, position)`) returns
+  `{ feature, distanceMeters }` entries nearest first. Points measure exactly,
+  lines and polygons to their nearest vertex, GeoJSON and GeoServices
+  geometries alike; features without geometry sort last.
+- Denied, unavailable and timed-out requests render a visible status, mark
+  the panel `data-locate-reason="denied" | "unavailable" | "timeout"`, and
+  report the same `reason` on `honua-locate-change`. Localize them with the
+  `denied`, `positionUnavailable` and `timeout` messages.
+
 `honua-measure-control` and `honua-sketch-control` expose accessible mode
 buttons and typed events (`honua-measure-change`, `honua-sketch-change`). Until
 a geometry editing or measurement adapter is attached to the shared controller,

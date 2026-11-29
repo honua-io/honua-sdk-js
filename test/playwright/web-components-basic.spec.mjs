@@ -169,6 +169,85 @@ test("time slider window presets, histogram and reduced-motion autoplay work in 
   }
 });
 
+test("locate control tracks a mocked geolocation with a marker, accuracy ring and denial status", async ({
+  page,
+  context,
+}) => {
+  const server = await startWebComponentsFixtureServer();
+  try {
+    await context.grantPermissions(["geolocation"], { origin: server.url });
+    await context.setGeolocation({ longitude: -157.86, latitude: 21.3, accuracy: 40 });
+    await page.goto(server.url);
+    await expect.poll(async () => page.evaluate(() => window.__HONUA_WEB_COMPONENTS_DEMO__?.ready === true)).toBe(true);
+
+    await page.evaluate(() => {
+      const locate = document.createElement("honua-locate-control");
+      locate.id = "tracking-locate";
+      locate.setAttribute("for", "ops-map");
+      locate.setAttribute("track", "");
+      locate.setAttribute("show-position", "");
+      window.__LOCATE_FIXES__ = [];
+      locate.addEventListener("honua-locate-position", (event) => {
+        window.__LOCATE_FIXES__.push(event.detail);
+      });
+      document.body.append(locate);
+    });
+
+    const trackButton = page.locator("#tracking-locate").getByRole("button", { name: "Track location" });
+    await trackButton.focus();
+    await trackButton.press("Enter");
+    await expect.poll(async () => page.evaluate(() => window.__LOCATE_FIXES__.length)).toBeGreaterThanOrEqual(1);
+    const first = await page.evaluate(() => window.__LOCATE_FIXES__[0]);
+    expect(first.tracking).toBe(true);
+    expect(first.position).toMatchObject({ longitude: -157.86, latitude: 21.3, accuracy: 40 });
+    await expect(page.locator("#tracking-locate").getByRole("button", { name: "Stop tracking" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const overlayLayers = () =>
+      page.evaluate(() =>
+        document
+          .querySelector("honua-map")
+          .map.getStyle()
+          .layers.filter((layer) => layer.id.startsWith("honua-locate-position-"))
+          .map((layer) => layer.type),
+      );
+    await expect.poll(overlayLayers).toEqual(["fill", "line", "circle"]);
+
+    await context.setGeolocation({ longitude: -157.85, latitude: 21.31, accuracy: 15 });
+    await expect
+      .poll(async () => page.evaluate(() => document.querySelector("#tracking-locate").position?.longitude))
+      .toBe(-157.85);
+    const ranked = await page.evaluate(() =>
+      document
+        .querySelector("#tracking-locate")
+        .sortByDistance([
+          { id: "far", geometry: { type: "Point", coordinates: [-157.7, 21.3] } },
+          { id: "near", geometry: { type: "Point", coordinates: [-157.85, 21.31] } },
+        ])
+        .map((entry) => entry.feature.id),
+    );
+    expect(ranked).toEqual(["near", "far"]);
+
+    await page.locator("#tracking-locate").getByRole("button", { name: "Stop tracking" }).click();
+    await expect(page.locator("#tracking-locate").getByRole("button", { name: "Track location" })).toBeVisible();
+
+    await context.clearPermissions();
+    await page.evaluate(() => {
+      const locate = document.createElement("honua-locate-control");
+      locate.id = "denied-locate";
+      locate.setAttribute("for", "ops-map");
+      document.body.append(locate);
+    });
+    await page.locator("#denied-locate").getByRole("button", { name: "Use location" }).click();
+    await expect(page.locator("#denied-locate section")).toHaveAttribute("data-locate-reason", "denied");
+    await expect(page.locator("#denied-locate [role='status']")).not.toHaveText("Requesting location.");
+  } finally {
+    await server.close();
+  }
+});
+
 test("controller-driven layer list responds to focused Space and Enter activation", async ({ page }) => {
   const server = await startWebComponentsFixtureServer();
   try {

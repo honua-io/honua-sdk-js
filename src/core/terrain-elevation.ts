@@ -214,7 +214,9 @@ export function haversineMeters([lon1, lat1]: ElevationCoordinate, [lon2, lat2]:
   const phi2 = degreesToRadians(lat2);
   const deltaPhi = degreesToRadians(lat2 - lat1);
   const deltaLambda = degreesToRadians(lon2 - lon1);
-  const a = Math.sin(deltaPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) ** 2;
+  const haversine = Math.sin(deltaPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) ** 2;
+  // Rounding can push near-antipodal inputs just past 1, which would make the square root below NaN.
+  const a = Math.min(1, Math.max(0, haversine));
   return EARTH_RADIUS_METERS * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 

@@ -201,6 +201,9 @@ export {
   planarLength,
 } from "./measurement-units.js";
 
+// ── locate control position helpers ───────────────────────────────────────
+export { type HonuaDistanceRankedFeature, sortFeaturesByDistance } from "./locate-position.js";
+
 // ── time slider over the temporal playback controller (issue #959) ───────
 export { HonuaTimeSliderElement, defineHonuaTimeSlider } from "./time-slider.js";
 
@@ -504,6 +507,9 @@ export type {
   HonuaLegendMessages,
   HonuaLocateControlMessages,
   HonuaLocateChangeDetail,
+  HonuaLocateFailureReason,
+  HonuaLocatePosition,
+  HonuaLocatePositionDetail,
   HonuaMapMessages,
   HonuaMapStatusMessages,
   HonuaMapClickDetail,
@@ -525,6 +531,7 @@ export type {
   HonuaMeasureProvider,
   HonuaMeasureResult,
   HonuaMeasurementMap,
+  HonuaOverlayMap,
   HonuaQueryFeaturesOptions,
   HonuaSearchDetail,
   HonuaSearchMessages,

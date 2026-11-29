@@ -294,7 +294,7 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     supportTier: "survival-tier",
     canonical: true,
     requiredAdapters: ["web-component-controller"],
-    events: ["honua-locate-change", "honua-viewport-change"],
+    events: ["honua-locate-change", "honua-locate-position", "honua-viewport-change"],
     collidesWithIds: [],
   },
   {
