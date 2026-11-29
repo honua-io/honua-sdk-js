@@ -112,22 +112,34 @@ export type {
   HonuaSwipeOrientation,
 } from "./types.js";
 
-export { compileFilterBuilder, applyFilterBuilder } from "./filter-builder.js";
+export { compileFilterBuilder, applyFilterBuilder, filterBuilderOperatorsFor } from "./filter-builder.js";
 export type {
+  HonuaFilterBuilderChoice,
   HonuaFilterBuilderField,
+  HonuaFilterBuilderFieldType,
   HonuaFilterBuilderOperator,
   HonuaFilterBuilderRow,
   HonuaFilterBuilderTime,
   HonuaFilterBuilderDraft,
   HonuaFilterBuilderProjection,
 } from "./filter-builder.js";
+export { FILTER_BUILDER_MESSAGES } from "./filter-builder-messages.js";
+export type { HonuaFilterBuilderMessages } from "./filter-builder-messages.js";
 export { HonuaFilterBuilderElement, defineHonuaFilterBuilder } from "./filter-builder-element.js";
-export type { HonuaFilterBuilderCount } from "./filter-builder-element.js";
+export type {
+  HonuaFilterBuilderCount,
+  HonuaFilterBuilderDistinctValues,
+  HonuaFilterBuilderMessageOverrides,
+} from "./filter-builder-element.js";
 export { serializeHonuaDataExport } from "./data-export.js";
 export type { HonuaDataExportArtifact, HonuaDataExportFormat, HonuaDataExportOptions } from "./data-export.js";
 export { HonuaDataExportElement, defineHonuaDataExport } from "./data-export-element.js";
 
 export { HonuaCatalogPicker, createCatalogSelectionResolver } from "./catalog-picker.js";
+export { catalogRecordFacetValues } from "./catalog-picker-facets.js";
+export type { HonuaCatalogFacet, HonuaCatalogFacetKind, HonuaCatalogFacetValue } from "./catalog-picker-facets.js";
+export { CATALOG_PICKER_MESSAGES } from "./catalog-picker-messages.js";
+export type { HonuaCatalogPickerMessages } from "./catalog-picker-messages.js";
 export type {
   HonuaCatalogSelection,
   HonuaCatalogPickerStatus,
@@ -136,3 +148,4 @@ export type {
   HonuaCatalogSelectionResolverOptions,
 } from "./catalog-picker.js";
 export { HonuaCatalogPickerElement, defineHonuaCatalogPicker } from "./catalog-picker-element.js";
+export type { HonuaCatalogPickerMessageOverrides } from "./catalog-picker-element.js";

@@ -47,7 +47,7 @@ your application's data integration. The resolver returns the connection's
 same analysis identity. Connection options and authorization stay in application
 code. Catalog links are never automatically followed as connection endpoints.
 
-Search is explicit and requests at most 25 records. Queries are trimmed and
+Search runs on submit and requests at most 25 records. Queries are trimmed and
 limited to 256 characters; newer searches cancel stale requests. The native
 search form and result buttons support keyboard use, with live loading, empty,
 error, unsupported and selected messages. Record titles and descriptions render
@@ -62,8 +62,25 @@ concurrent selections. Call `picker.dispose()` when the workspace closes; it
 aborts pending work and removes the selected layer exactly once. Disconnecting
 the view only unsubscribes it, allowing the application to retain the model.
 
+Add the `search-as-you-type` attribute to search after typing pauses
+(`search-delay`, default 300 ms, at most 5000 ms); each search cancels the
+request it supersedes, and disconnecting drops a pending one. The selected
+result carries `aria-current="true"` and a visible "Selected" marker, and stays
+marked when a later search returns the same record id.
+
+Pass `facets: ["theme", "format", "publisher"]` (any subset, in display order)
+to derive facets from each page of results: themes from `themes[].concepts`,
+formats from `formats`, and publishers from `contacts` with the `publisher`
+role or a `publisher` property. `state.facets` lists up to 20 values per facet
+with their counts on the page, and `state.matching` lists the indexes of the
+records that match. Values of one facet widen the results and separate facets
+narrow them; `picker.toggleFacet(kind, value)` changes a selection, which the
+element renders as labelled checkbox groups. Facets refine the current page;
+they do not query the catalog. Assign `messages` with any subset of
+`CATALOG_PICKER_MESSAGES` to translate every label and status.
+
 The selection event bubbles across the shadow boundary and contains live source
 and layer objects for in-process consumers. Do not serialize the event as an
 export or log connection objects. `state`, `subscribe`, `search`, and `select`
 are also available without the custom element. CSS parts are `root`, `search`,
-`status`, and `results`; typography and color inherit from the host application.
+`status`, `facets`, `facet-empty`, and `results`; typography and color inherit from the host application.

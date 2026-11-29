@@ -326,6 +326,11 @@ const FEATURE_INSPECTION_BROWSER_SUITE = "test/playwright/app-platform-reference
 const TIME_SLIDER = "web-components.time-slider";
 const TIME_SLIDER_SUITE = "test/web-components-time-slider-element.test.ts";
 
+const FILTER_BUILDER = "controls.filter-builder";
+const FILTER_BUILDER_SUITE = "test/controls/filter-builder-live.test.ts";
+const CATALOG_PICKER = "controls.catalog-picker";
+const CATALOG_PICKER_SUITE = "test/controls/catalog-picker-facets.test.ts";
+
 /**
  * The web-components tags covered by the cross-cutting lifecycle harness
  * `test/web-components-lifecycle-gates.test.ts`. `web-components.map` is
@@ -777,6 +782,16 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: ["test/web-components-accessibility.test.ts"],
         note: "The map declares forced-colors/prefers-contrast Canvas/CanvasText/ButtonText rules for its panel, chrome, canvas, status, and controls, asserted from the emitted stylesheet.",
       },
+      {
+        ids: [FILTER_BUILDER],
+        evidence: [FILTER_BUILDER_SUITE],
+        note: "The filter builder declares forced-colors/prefers-contrast CanvasText borders for fieldsets, fields, picklists and the CQL2 readout, ButtonFace/ButtonText buttons, GrayText disabled buttons and a Highlight focus ring, asserted from the emitted stylesheet.",
+      },
+      {
+        ids: [CATALOG_PICKER],
+        evidence: [CATALOG_PICKER_SUITE],
+        note: "The catalog picker declares forced-colors/prefers-contrast CanvasText borders, ButtonFace/ButtonText buttons, GrayText disabled controls, a Highlight focus ring, and a Highlight border plus a bordered text marker for the selected result, kept distinct from the Highlight focus outline, so selection does not rely on colour; asserted from the emitted stylesheet.",
+      },
     ],
     failing: [
       {
@@ -803,6 +818,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== "web-components.chart" &&
             id !== "web-components.feature-table" &&
             id !== TIME_SLIDER &&
+            id !== FILTER_BUILDER &&
+            id !== CATALOG_PICKER &&
             id !== "web-components.map",
         ),
         note: "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette.",
@@ -888,6 +905,16 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: [TIME_SLIDER_SUITE],
         note: "Below 320px the time slider drops its fixed minimum width, stacks the heading bar, collapses the transport row to one full-width column, and stacks the speed label above a full-width select; the scrubber track is capped at 100% inline size and the window readout and hint wrap rather than overflow, asserted from the emitted stylesheet.",
       },
+      {
+        ids: [FILTER_BUILDER],
+        evidence: [FILTER_BUILDER_SUITE, "test/playwright/filter-builder.spec.mjs"],
+        note: "The filter builder is an inline-size container whose rows, extent bounds and buttons stack full width below 320px, in the default and compact layouts, asserted from the emitted stylesheet; the compact layout is also rendered at a 320px viewport in Chromium without horizontal overflow.",
+      },
+      {
+        ids: [CATALOG_PICKER],
+        evidence: [CATALOG_PICKER_SUITE, "test/playwright/catalog-picker.spec.mjs"],
+        note: "The catalog picker is an inline-size container whose search form and facet groups stack full width below 320px, asserted from the emitted stylesheet; enlarged text at a 320px viewport is rendered in Chromium without horizontal overflow.",
+      },
     ],
     failing: [
       {
@@ -914,6 +941,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== "web-components.feature-editor" &&
             id !== "web-components.chart" &&
             id !== TIME_SLIDER &&
+            id !== FILTER_BUILDER &&
+            id !== CATALOG_PICKER &&
             id !== "web-components.measurement",
         ),
         note: "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists.",
@@ -1004,6 +1033,16 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: ["test/web-components-localization-german.test.ts"],
         note: "The remaining web components expose typed caller-injected messages for user-visible labels, statuses, empty states, placeholders, and ARIA text, preserving legacy defaults and asserting German rendering coverage.",
       },
+      {
+        ids: [FILTER_BUILDER],
+        evidence: [FILTER_BUILDER_SUITE],
+        note: "Every label, legend, hint, status, count, accessible name and operator name resolves through HonuaFilterBuilderMessages, assigned as a partial override of FILTER_BUILDER_MESSAGES; German rendering of labels, operators, remove and add actions, and draft and applied statuses is asserted. Validation errors thrown to the host stay English.",
+      },
+      {
+        ids: [CATALOG_PICKER],
+        evidence: [CATALOG_PICKER_SUITE],
+        note: "Every label, status, facet legend, facet value format, accessible name and the selected marker resolves through HonuaCatalogPickerMessages, assigned as a partial override of CATALOG_PICKER_MESSAGES; German rendering coverage is asserted while record titles stay as the catalog supplies them.",
+      },
     ],
     failing: [
       {
@@ -1031,6 +1070,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
           "web-components.measurement",
           "web-components.map-status",
           TIME_SLIDER,
+          FILTER_BUILDER,
+          CATALOG_PICKER,
         ),
         note: "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit.",
       },
@@ -1112,12 +1153,18 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: ["test/web-components-rtl-remaining.test.ts"],
         note: "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform.",
       },
+      {
+        ids: [FILTER_BUILDER, CATALOG_PICKER],
+        evidence: [FILTER_BUILDER_SUITE, CATALOG_PICKER_SUITE],
+        note: "The filter builder and catalog picker render under an explicit dir=rtl host; both emitted stylesheets size with inline-size/block-size logical properties and contain no physical left/right declarations, and the catalog picker aligns results with text-align:start and places its selected marker with margin-inline-start.",
+      },
     ],
     failing: [
       {
         ids: allExcept(
           FEATURE_EDITOR,
-          "controls.filter-builder",
+          FILTER_BUILDER,
+          CATALOG_PICKER,
           "controls.swipe-control",
           "controls.layer-list",
           "controls.basemap-switcher",

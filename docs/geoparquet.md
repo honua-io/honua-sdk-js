@@ -355,6 +355,27 @@ const summary = await places.queryAggregate({
   require range-capable HTTP I/O and fail closed instead of allowing
   DuckDB-WASM's full-file fallback.
 
+## Read cost of publication lookups
+
+A paired publication from `@honua/sdk-js/export` answers identity lookups and
+bbox queries with a small range-reading Parquet reader rather than DuckDB. Each
+answer carries `reads`: the artifact's `fileBytes`, the `rangeCount` and
+`bytesRead` it fetched, every fetched range (`start`, exclusive `end`,
+`bytes`), and the row groups it scanned and skipped. A cold query includes the
+footer read; reads served from memory are not counted. Pass `onRange` to see
+each range as it arrives:
+
+```ts doc-test=skip reason="requires a published descriptor and a range-capable host"
+const { reads } = await source.lookup("234030888", {
+  onRange: (range) => progress.add(range.bytes),
+});
+console.log(`${reads.rangeCount} ranges, ${reads.bytesRead} of ${reads.fileBytes} bytes`);
+console.log(`${reads.rowGroupsScanned} row groups read, ${reads.rowGroupsSkipped} skipped`);
+```
+
+When the live service answers instead, `rowGroupsScanned` is 0 and the ranges
+are the ones read before the browser path gave up.
+
 ## Capability honesty
 
 `geoparquet` advertises `{ query, queryAggregate, stream }`. Everything else is

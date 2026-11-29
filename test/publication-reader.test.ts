@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { HonuaAbortError } from "../src/core/errors.js";
 import { sharedTask } from "../src/export/abort.js";
-import { artifactRangeReader } from "../src/export/range-reader.js";
+import { PublicationReadMeter, artifactRangeReader } from "../src/export/range-reader.js";
 
 const URL_UNDER_TEST = "https://data.example.test/parcels.parquet";
 const FILE_BYTES = 1_000;
@@ -18,10 +18,11 @@ function rangeOf(start: number, end: number): Record<string, string> {
 describe("artifact range reader", () => {
   it("returns exactly the requested bytes of a 206", async () => {
     const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(206, rangeOf(10, 19)));
-    const meter = { bytes: 0 };
+    const meter = new PublicationReadMeter();
     const body = await reader.view(undefined, meter).slice(10, 20);
     expect(body.byteLength).toBe(10);
     expect(meter.bytes).toBe(10);
+    expect(meter.ranges).toEqual([{ start: 10, end: 20, bytes: 10 }]);
   });
 
   it("rejects a 206 for other bytes, another file size or an unverifiable range as an artifact mismatch", async () => {
@@ -103,7 +104,7 @@ describe("artifact range reader", () => {
     const controller = new AbortController();
     const view = reader.view(controller.signal);
     controller.abort();
-    const meter = { bytes: 0 };
+    const meter = new PublicationReadMeter();
     await expect(view.slice(10, 20)).rejects.toBeInstanceOf(HonuaAbortError);
     await expect(reader.view(controller.signal, meter).slice(10, 20)).rejects.toBeInstanceOf(HonuaAbortError);
     await expect(reader.view(undefined, meter).slice(10, 20)).resolves.toBe(cached);
@@ -118,7 +119,7 @@ describe("artifact range reader", () => {
       return new Response(new Uint8Array(10), { status: 206, headers: rangeOf(10, 19) });
     };
     const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, counting);
-    const meter = { bytes: 0 };
+    const meter = new PublicationReadMeter();
     await reader.view(undefined, meter).slice(10, 20);
     await reader.view(undefined, meter).slice(10, 20);
     expect(requests).toBe(1);
