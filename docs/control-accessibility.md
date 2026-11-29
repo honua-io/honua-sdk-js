@@ -5,10 +5,11 @@ description: "Key maps, announcements, themes and the automated WCAG 2.1 AA scan
 ---
 # Control accessibility
 
-The catalog's controls meet WCAG 2.1 AA in every state they render, in the
-light and dark themes, from the keyboard alone. The automated scan below
-covers 38 of the 41 catalog entries; the three it does not mount yet are
-listed under [Not yet scanned](#not-yet-scanned) with the reason and owner.
+The 38 catalog controls the automated scan mounts meet WCAG 2.1 AA in every
+state they render, in the light and dark themes, from the keyboard alone, as
+far as the checks below measure. The three catalog entries it does not mount
+yet are listed under [Not yet scanned](#not-yet-scanned) with the reason and
+owner, and carry no such claim.
 
 ## Key maps
 
@@ -82,8 +83,11 @@ every pull request. For each scanned control it:
    is recorded in the fixture with the reason (for example, the map chrome
    and widget shells have no panel to open and no failure state);
 2. in every state, walks Tab through the control, failing on any interactive
-   part Tab never reaches and on any stop without a visible focus indicator of
-   at least 3:1. Items of a composite widget that leave the Tab order on
+   part Tab never reaches (buttons, fields, links, disclosure summaries and
+   other tab stops) and on any stop whose own outline or focus shadow is below
+   3:1 against what is behind it. Chromium's default focus ring
+   (`outline-style: auto`) is accepted without measuring: it is drawn in two
+   tones, dark inside light, so one of them keeps 3:1 on any background. Items of a composite widget that leave the Tab order on
    purpose (a radio group, listbox, grid, toolbar, menu, tab list or tree,
    with `tabindex="-1"`) are reached with the arrow keys instead, which the
    key map tests drive;

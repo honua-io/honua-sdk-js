@@ -1679,7 +1679,8 @@ export class HonuaFeatureInspectionElement<T = Record<string, unknown>> extends 
   readonly #onKeyDown = (event: Event): void => {
     const keyboardEvent = event as KeyboardEvent;
     const target = keyboardEvent.composedPath()[0];
-    if (target instanceof HTMLButtonElement && (keyboardEvent.key === "Enter" || keyboardEvent.key === " ")) {
+    const commandButton = target instanceof HTMLButtonElement && target.type !== "submit";
+    if (commandButton && (keyboardEvent.key === "Enter" || keyboardEvent.key === " ")) {
       keyboardEvent.preventDefault();
       this.#activate(target);
       return;

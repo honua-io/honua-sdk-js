@@ -12,7 +12,7 @@ import {
   ScaleControl,
 } from "maplibre-gl";
 
-import { renderLabelledSection } from "./labelled-section.js";
+import { escapeAttributeValue, renderLabelledSection } from "./labelled-section.js";
 
 interface CompatView {
   zoom?: number;
@@ -116,14 +116,6 @@ function isMapLibreMap(value: unknown): value is MapLibreMap {
 
 function isCompatView(value: unknown): value is CompatView {
   return !!value && typeof value === "object" && !isMapLibreMap(value);
-}
-
-function escapeAttr(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-}
-
-function escapeText(value: string): string {
-  return escapeAttr(value);
 }
 
 export class HonuaZoomElement extends HonuaChromeElement {
@@ -323,7 +315,7 @@ export class HonuaCompassElement extends HTMLElementBase {
     renderLabelledSection(
       this.shadowRoot,
       label,
-      `<button type="button" class="maplibregl-ctrl-compass">${escapeText(label)}</button>`,
+      `<button type="button" class="maplibregl-ctrl-compass">${escapeAttributeValue(label)}</button>`,
     );
     this.shadowRoot.querySelector("button")?.addEventListener("click", () => this.reset());
   }
@@ -374,7 +366,7 @@ export class HonuaHomeElement extends HTMLElementBase {
     renderLabelledSection(
       this.shadowRoot,
       label,
-      `<button type="button" class="maplibregl-ctrl-home">${escapeText(label)}</button>`,
+      `<button type="button" class="maplibregl-ctrl-home">${escapeAttributeValue(label)}</button>`,
     );
     this.shadowRoot.querySelector("button")?.addEventListener("click", () => this.go());
   }

@@ -222,7 +222,10 @@ test("feature inspection follows its documented key map", async ({ page }) => {
   expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain("input[type=search]");
   await page.keyboard.type("P-2");
   await page.keyboard.press("Enter");
-  expect(await inspectionCalls(page)).toContain("search");
+  expect(await inspectionCalls(page)).toEqual(expect.arrayContaining(["search"]));
+  await focusDeep(page, "[data-focus-id='search-submit']");
+  await page.keyboard.press("Space");
+  expect((await inspectionCalls(page)).filter((call) => call === "search")).toHaveLength(2);
 });
 
 async function fieldValue(page, name) {

@@ -8,7 +8,8 @@
 import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 
-function escapeLabel(value: string): string {
+/** Escapes `value` for a double-quoted HTML attribute or element text. */
+export function escapeAttributeValue(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
@@ -16,6 +17,6 @@ function escapeLabel(value: string): string {
 export function renderLabelledSection(root: ShadowRoot, label: string, body = ""): void {
   renderCspSafeShadowHtml(
     root,
-    `<style>:host { ${HOST_TEXT_TOKEN} }</style><section aria-label="${escapeLabel(label)}">${body}</section>`,
+    `<style>:host { ${HOST_TEXT_TOKEN} }</style><section aria-label="${escapeAttributeValue(label)}">${body}</section>`,
   );
 }

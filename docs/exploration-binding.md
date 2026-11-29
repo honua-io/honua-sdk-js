@@ -211,16 +211,18 @@ if (findings.length > 0) throw new Error(JSON.stringify(findings, null, 2));
 It follows a control through a variable assigned from another
 (`const view = table;`) and through one level of helper function declared in
 the same file: a function declaration, function expression or arrow function
-the handler calls or passes as the handler, whether the helper names the
-control or receives it as an argument. A control writing to itself through an
+(with or without parentheses or type annotations) the handler calls or passes
+as the handler, whether the helper names the control or receives it as an
+argument that is the control's variable on its own. A control writing to itself through an
 alias is not reported.
 
 Known limits: it reads tokens, not scopes or types. A variable that shadows a
 control's name is treated as that control, except a helper's own parameter. It
 does not follow helpers that call helpers, imported functions or methods, and it
 does not see writes through destructuring, computed members
-(`table["filter"]`), compound assignment (`+=`), or a control written without
-a variable (`document.querySelector("honua-map").zoomTo()`).
+(`table["filter"]`), compound assignment (`+=`), a control written without a
+variable (`document.querySelector("honua-map").zoomTo()`), or a helper whose
+return type annotation is an object literal type.
 
 ## Agents act on the same state
 

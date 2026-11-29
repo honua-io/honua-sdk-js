@@ -8,7 +8,7 @@
 type Rgba = readonly [number, number, number, number];
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])';
 const BOUNDED_PARTS =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea, [role="slider"], [data-time-thumb]';
 const NON_TEXT_MINIMUM = 3;
@@ -99,6 +99,8 @@ export function backgroundBehind(element: Element | null): Rgba {
 
 function focusIndicatorVisible(element: Element): boolean {
   const style = getComputedStyle(element);
+  // Chromium draws an `auto` outline in two tones, dark inside light, so one keeps 3:1 on any background;
+  // the computed `outline-color` reports only one of them.
   if (style.outlineStyle === "auto") return true;
   const behind = backgroundBehind(parentOf(element));
   const ring =

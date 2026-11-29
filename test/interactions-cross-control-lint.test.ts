@@ -70,6 +70,30 @@ chart.addEventListener("honua-chart-select", () => {
 });
 `;
 
+const TYPED_AND_BARE_HELPERS = `
+const chart = document.querySelector("honua-chart");
+const map = document.querySelector("honua-map");
+const table = document.querySelector("honua-feature-table");
+function refresh(view: Table): void { view.refresh(); }
+const zoom = view => view.zoomTo();
+const onChange = () => { table.refresh(); };
+chart.addEventListener("honua-chart-select", () => {
+  refresh(table);
+  zoom(map);
+});
+chart.addEventListener("honua-chart-change", onChange, { passive: true });
+`;
+
+const ARGUMENTS_THAT_ARE_NOT_CONTROLS = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+function update(view) { view.refresh(); }
+chart.addEventListener("honua-chart-select", () => {
+  update(other.table);
+  update("table");
+});
+`;
+
 const CHART_SELECT = { event: "honua-chart-select", source: "chart" } as const;
 
 describe("findImperativeCrossControlUpdates", () => {
@@ -100,6 +124,11 @@ describe("findImperativeCrossControlUpdates", () => {
     findImperativeCrossControlUpdates("$".repeat(50_000));
     findImperativeCrossControlUpdates(`${"(".repeat(25_000)}${"a.b(".repeat(5_000)}`);
     findImperativeCrossControlUpdates("const f = () => a.b\n".repeat(10_000));
+    findImperativeCrossControlUpdates(`${"x ".repeat(100_000)}`);
+    const busyHelper = `function h() { ${"a.b(); ".repeat(3_000)} }\n`;
+    findImperativeCrossControlUpdates(
+      `${busyHelper}c.addEventListener("honua-x", () => { ${"h(); ".repeat(3_000)} });`,
+    );
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 });
@@ -131,6 +160,25 @@ describe("findImperativeCrossControlUpdates through aliases and helpers", () => 
       { line: 10, target: "view", control: "honua-map", member: "selectedFeature", via: "focusOn" },
       { line: 12, target: "map", control: "honua-map", member: "zoomTo", via: "zoomMap" },
     ]);
+  });
+});
+
+describe("findImperativeCrossControlUpdates helper forms and look-alikes", () => {
+  it("follows typed, bare-parameter and option-taking helper forms", () => {
+    const found = findImperativeCrossControlUpdates(TYPED_AND_BARE_HELPERS).map(({ line, member, via }) => ({
+      line,
+      member,
+      via,
+    }));
+    expect(found).toEqual([
+      { line: 9, member: "refresh", via: "refresh" },
+      { line: 10, member: "zoomTo", via: "zoom" },
+      { line: 12, member: "refresh", via: "onChange" },
+    ]);
+  });
+
+  it("binds a helper parameter only to an argument that is a control variable on its own", () => {
+    expect(findImperativeCrossControlUpdates(ARGUMENTS_THAT_ARE_NOT_CONTROLS)).toEqual([]);
   });
 
   it("does not report a control updating itself through an alias, or a helper that only reads", () => {
