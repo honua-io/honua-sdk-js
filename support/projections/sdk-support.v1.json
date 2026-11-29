@@ -986,6 +986,12 @@
       "freshnessPolicy": "release-gated"
     },
     {
+      "id": "warehouse-governed-source-fixtures",
+      "kind": "fixture",
+      "path": "test/warehouse-analytics-conformance.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
       "id": "maplibre-automatic-source-fixtures",
       "kind": "fixture",
       "path": "test/automatic-source-strategy.test.ts",
@@ -2340,6 +2346,28 @@
       "evidence": [
         "columnar-workflow-contract",
         "columnar-workflow-honua-arrow-interop"
+      ]
+    },
+    {
+      "id": "warehouse-governed-source-honua-facade",
+      "label": "Governed warehouse sources",
+      "operations": [
+        "discovery",
+        "query",
+        "stream"
+      ],
+      "environment": "honua-facade",
+      "executionMode": "facade",
+      "status": "experimental",
+      "backendNeeded": "Honua Server with a registered warehouse connection that publishes the governed source capability contract",
+      "serverAttach": {
+        "disposition": "inherent",
+        "rationale": "The governed connection, its credentials, and its row, field, and policy scope live in Honua Server, and the browser descriptor cannot represent a credential or raw vendor SQL. The open-endpoint alternative for the same data is an exported object read through the client-only GeoParquet columnar claim."
+      },
+      "api": "@honua/sdk-js/columnar-workflow validateWarehouseSourceCapabilities(), createGovernedWarehouseSource()",
+      "notes": "Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed.",
+      "evidence": [
+        "warehouse-governed-source-fixtures"
       ]
     },
     {
