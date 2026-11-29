@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { compileQueryFilterToSql92, queryFilter } from "../../src/contract/query-filter.js";
+import {
+  compileQueryFilterToCql2Text,
+  compileQueryFilterToSql92,
+  queryFilter,
+  queryFilterConstraints,
+} from "../../src/contract/query-filter.js";
 import { readFilterBuilderSpatialCql2Json } from "../../src/controls/filter-builder-cql2-json.js";
 import { FILTER_BUILDER_MESSAGES } from "../../src/controls/filter-builder-messages.js";
 import { describeFilterBuilderSpatialRow } from "../../src/controls/filter-builder-spatial-view.js";
@@ -15,6 +20,7 @@ import {
   compileFilterBuilder,
 } from "../../src/controls/filter-builder.js";
 import { HonuaCapabilityNotSupportedError } from "../../src/core/errors.js";
+import { geometryToWkt } from "../../src/core/odata.js";
 import { envelope, point, polygon } from "../../src/core/spatial-filter.js";
 import {
   createFilterRegistry,
@@ -241,6 +247,20 @@ describe("shared registry", () => {
 
 describe("canonical within-distance predicate", () => {
   const nearPoint = queryFilter.spatial("within-distance", point(-157.855, 21.305), { distanceMeters: 50 });
+
+  test("a capability profile that names within-distance keeps it in the allow lists", () => {
+    const allowed = queryFilterConstraints({
+      spatialPredicates: ["within-distance"],
+      filterOperators: ["within-distance"],
+    });
+    expect(allowed).toEqual({
+      supportedFilterOperators: ["within-distance"],
+      supportedSpatialPredicates: ["within-distance"],
+    });
+    expect(compileQueryFilterToCql2Text(nearPoint, { protocol: "ogc-features", ...allowed }, geometryToWkt)).toBe(
+      "S_DWITHIN(geometry, POINT(-157.855 21.305), 50)",
+    );
+  });
 
   test("protocols without a distance predicate refuse it", () => {
     expect(() => compileQueryFilterToSql92(nearPoint, { protocol: "geoservices" })).toThrow(

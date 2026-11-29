@@ -414,6 +414,7 @@ const QUERY_FILTER_OPERATORS: ReadonlySet<string> = new Set<QueryFilterOperatorI
   "touches",
   "overlaps",
   "bbox-intersects",
+  "within-distance",
   "before",
   "after",
   "during",
@@ -428,6 +429,7 @@ const QUERY_FILTER_SPATIAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilter
   "touches",
   "overlaps",
   "bbox-intersects",
+  "within-distance",
 ]);
 
 const QUERY_FILTER_TEMPORAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilterTemporalPredicate>([
@@ -441,7 +443,7 @@ const QUERY_FILTER_TEMPORAL_PREDICATES: ReadonlySet<string> = new Set<QueryFilte
  * Narrow the evaluated `CapabilityConstraints` of one capability into the
  * allow lists this compiler understands.
  *
- * Vocabularies that the canonical AST cannot name (distance predicates,
+ * Vocabularies that the canonical AST cannot name (distance predicates other than `within-distance`,
  * extension identifiers) are dropped rather than translated, which fails closed
  * by construction: a profile that advertises only constructs outside the AST
  * yields an empty allow list, and every node of that kind is refused. Omitted
