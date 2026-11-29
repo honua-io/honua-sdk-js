@@ -7,6 +7,7 @@ import type {
   ZarrMaturityAssessment,
   ZarrMaturityFailure,
   ZarrReadinessOptions,
+  ZarrRegisteredTileRequest,
   ZarrStoreRegistration,
   ZarrTileRequest,
   ZarrTileResult,
@@ -193,6 +194,23 @@ export class HonuaZarrClient {
     } catch (error) {
       throw translateError(error);
     }
+  }
+
+  /**
+   * Fetch one tile for a scanned registration. Readiness is assessed first, so an unsupported codec,
+   * dtype, layout, version or spatial reference fails with its stable code before any request is sent.
+   */
+  public async tileForRegistration(
+    registration: ZarrStoreRegistration,
+    request: ZarrRegisteredTileRequest,
+  ): Promise<ZarrTileResult> {
+    const { storageExtent, tileMatrixSrid, ...tileRequest } = request;
+    this.assertTileReady(registration, {
+      storageExtent,
+      tileMatrixSrid,
+      ...(request.variable !== undefined ? { variable: request.variable } : {}),
+    });
+    return this.tile({ ...tileRequest, layerId: registration.layerId });
   }
 
   /** Build the same bounded server tile handoff URL without issuing a request. */
