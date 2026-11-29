@@ -4,12 +4,11 @@
  * click (`honua-map-click`), or the `origin` property.
  */
 
-import { escapeHtml } from "../controls/element-utils.js";
 import type { IsochroneContour } from "../routing/isochrone.js";
 import { requestIsochrone } from "../routing/isochrone.js";
 import type { RoutingProvider } from "../routing/provider.js";
-import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { type HonuaOverlayMap, removeGeoJsonOverlay, showGeoJsonOverlay } from "./map-overlay.js";
+import { ORIGIN_EVENT_TYPES, nearbyOriginEvents, originFromEvent } from "./nearby-origin.js";
 import {
   type HonuaNearbyLayer,
   type HonuaNearbyLayerResult,
@@ -19,31 +18,21 @@ import {
   findNearbyFeatures,
   isNearbyOrigin,
 } from "./nearby-search.js";
-import { localeNumberFormat } from "./number-format.js";
+import {
+  type HonuaNearbyMessages,
+  type HonuaNearbyStatus,
+  nearbyResultLabel,
+  renderNearbyPanel,
+} from "./nearby-view.js";
+
+export type { HonuaNearbyOriginEvent } from "./nearby-origin.js";
+export type { HonuaNearbyMessages, HonuaNearbyStatus } from "./nearby-view.js";
 
 const globalDom = globalThis as typeof globalThis & {
   HTMLElement?: typeof HTMLElement;
   CustomEvent?: typeof CustomEvent;
 };
 const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
-
-export type HonuaNearbyStatus = "idle" | "searching" | "ready" | "error";
-
-/** Origin events the control listens for, set with the space-separated `origin-events` attribute. */
-export type HonuaNearbyOriginEvent = "search" | "locate" | "click";
-
-/** Replaceable user-visible text. */
-export interface HonuaNearbyMessages {
-  readonly label?: string;
-  readonly idle?: string;
-  readonly searching?: string;
-  readonly distanceOnly?: string;
-  readonly empty?: string;
-  readonly error?: (error: unknown) => string;
-  readonly layerError?: (layerTitle: string) => string;
-  readonly distance?: (meters: number) => string;
-  readonly travelTime?: (seconds: number) => string;
-}
 
 export interface HonuaNearbyChangeDetail {
   readonly status: HonuaNearbyStatus;
@@ -66,25 +55,26 @@ export interface HonuaNearbyDirectionsTarget {
   route: { summary?: string; polyline?: unknown } | undefined;
 }
 
+interface SearchOutcome {
+  readonly status: HonuaNearbyStatus;
+  readonly layers?: readonly HonuaNearbyLayerResult[];
+  readonly isochrones?: TravelTimeAreas;
+  readonly error?: unknown;
+}
+
 interface TravelTimeAreas {
   readonly contours: readonly IsochroneContour[];
   readonly error?: unknown;
 }
 
+const RANK_BY_ATTRIBUTE = "rank-by";
+const ISOCHRONE_MINUTES_ATTRIBUTE = "isochrone-minutes";
 let nearbyInstances = 0;
 const OVERLAY_COLOR = "#2563eb";
 
-const STYLES = `
-:host { display: block; }
-section { display: grid; gap: 0.5rem; }
-h3, h4, p { margin: 0; }
-ol { margin: 0; padding-inline-start: 1.25rem; }
-button { font: inherit; text-align: start; }
-`;
-
 export class HonuaNearbyElement extends HTMLElementBase {
   public static get observedAttributes(): string[] {
-    return ["label", "rank-by", "isochrone-minutes", "locale"];
+    return ["label", RANK_BY_ATTRIBUTE, ISOCHRONE_MINUTES_ATTRIBUTE, "locale"];
   }
 
   #layers: readonly HonuaNearbyLayer[] = [];
@@ -189,7 +179,7 @@ export class HonuaNearbyElement extends HTMLElementBase {
   }
 
   public attributeChangedCallback(name: string): void {
-    if (name === "rank-by" || name === "isochrone-minutes") void this.#refresh();
+    if (name === RANK_BY_ATTRIBUTE || name === ISOCHRONE_MINUTES_ATTRIBUTE) void this.#refresh();
     else this.render();
   }
 
@@ -199,7 +189,8 @@ export class HonuaNearbyElement extends HTMLElementBase {
     if (!origin) return;
     if (result.route) {
       const line = { type: "LineString", coordinates: result.route.geometry };
-      if (this.directions) this.directions.route = { summary: this.#resultLabel(result), polyline: line };
+      if (this.directions)
+        this.directions.route = { summary: nearbyResultLabel(result, this.#wording()), polyline: line };
       showGeoJsonOverlay(this.#map, {
         id: this.#routeOverlayId,
         data: line,
@@ -216,16 +207,14 @@ export class HonuaNearbyElement extends HTMLElementBase {
     if (!this.#connected) return;
     const origin = this.#origin;
     if (!origin) {
-      this.#settle("idle", [], { contours: [] });
+      this.#settle({ status: "idle" });
       return;
     }
     if (!isNearbyOrigin(origin)) {
-      this.#settle(
-        "error",
-        [],
-        { contours: [] },
-        new RangeError("Nearby origin must be a finite WGS84 [longitude, latitude]."),
-      );
+      this.#settle({
+        status: "error",
+        error: new RangeError("Nearby origin must be a finite WGS84 [longitude, latitude]."),
+      });
       return;
     }
     const search = new AbortController();
@@ -242,10 +231,10 @@ export class HonuaNearbyElement extends HTMLElementBase {
         this.#requestTravelTimeAreas(origin, search.signal),
       ]);
       if (search.signal.aborted) return;
-      this.#settle("ready", layers, isochrones);
+      this.#settle({ status: "ready", layers, isochrones });
     } catch (error) {
       if (search.signal.aborted) return;
-      this.#settle("error", [], { contours: [] }, error);
+      this.#settle({ status: "error", error });
     }
   }
 
@@ -265,12 +254,7 @@ export class HonuaNearbyElement extends HTMLElementBase {
     }
   }
 
-  #settle(
-    status: HonuaNearbyStatus,
-    layers: readonly HonuaNearbyLayerResult[],
-    isochrones: TravelTimeAreas,
-    error?: unknown,
-  ): void {
+  #settle({ status, layers = [], isochrones = { contours: [] }, error }: SearchOutcome): void {
     this.#status = status;
     this.#results = layers;
     this.#isochrones = isochrones;
@@ -312,25 +296,18 @@ export class HonuaNearbyElement extends HTMLElementBase {
   }
 
   #ranking(): HonuaNearbyRanking {
-    return this.getAttribute("rank-by") === "travel-time" ? "travel-time" : "distance";
+    return this.getAttribute(RANK_BY_ATTRIBUTE) === "travel-time" ? "travel-time" : "distance";
   }
 
   #isochroneMinutes(): number[] {
-    return (this.getAttribute("isochrone-minutes") ?? "")
+    return (this.getAttribute(ISOCHRONE_MINUTES_ATTRIBUTE) ?? "")
       .split(",")
       .map((value) => Number(value.trim()))
       .filter((value) => Number.isFinite(value) && value > 0);
   }
 
-  #originEvents(): ReadonlySet<HonuaNearbyOriginEvent> {
-    const configured = (this.getAttribute("origin-events") ?? "search locate").split(/\s+/);
-    return new Set(
-      configured.filter((name): name is HonuaNearbyOriginEvent => ["search", "locate", "click"].includes(name)),
-    );
-  }
-
   readonly #onOriginEvent = (event: Event): void => {
-    const origin = originFromEvent(event, this.#originEvents());
+    const origin = originFromEvent(event, nearbyOriginEvents(this.getAttribute("origin-events")));
     if (origin) this.origin = origin;
   };
 
@@ -355,118 +332,24 @@ export class HonuaNearbyElement extends HTMLElementBase {
   private render(): void {
     if (!this.#connected) return;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-    const root = this.shadowRoot;
-    if (!root) return;
-    const label = this.getAttribute("label") ?? this.#messages.label ?? "Nearby";
-    renderCspSafeShadowHtml(
-      root,
-      `<style>${STYLES}</style><section part="nearby" aria-label="${escapeHtml(label)}" aria-busy="${String(
-        this.#status === "searching",
-      )}" data-status="${this.#status}"><h3 part="label">${escapeHtml(label)}</h3>${this.#statusLine()}${this.#layerLists()}</section>`,
+    if (!this.shadowRoot) return;
+    renderNearbyPanel(
+      this.shadowRoot,
+      {
+        ...this.#wording(),
+        label: this.getAttribute("label") ?? this.#messages.label ?? "Nearby",
+        status: this.#status,
+        results: this.#results,
+        error: this.#error,
+        routed: this.#routing?.capabilities.includes("route") === true,
+      },
+      (result) => this.select(result),
     );
-    root.querySelectorAll<HTMLButtonElement>("button[data-result]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const [layerIndex, resultIndex] = (button.dataset.result ?? "").split(":").map(Number);
-        const result = this.#results[layerIndex ?? -1]?.results[resultIndex ?? -1];
-        if (result) this.select(result);
-      });
-    });
   }
 
-  #statusLine(): string {
-    const role = this.#status === "error" ? "alert" : "status";
-    return `<p part="status" role="${role}" aria-live="polite">${escapeHtml(this.#statusText())}</p>`;
+  #wording() {
+    return { messages: this.#messages, locale: this.getAttribute("locale") };
   }
-
-  #statusText(): string {
-    const messages = this.#messages;
-    switch (this.#status) {
-      case "idle":
-        return messages.idle ?? "Choose a place to see what is nearby.";
-      case "searching":
-        return messages.searching ?? "Searching nearby…";
-      case "error":
-        return messages.error?.(this.#error) ?? "Nearby features could not be found.";
-      case "ready":
-        if (this.#results.every((layer) => layer.results.length === 0 && layer.error === undefined)) {
-          return messages.empty ?? "Nothing was found nearby.";
-        }
-        return this.#routing?.capabilities.includes("route")
-          ? ""
-          : (messages.distanceOnly ?? "Straight-line distances; no routing provider is configured.");
-    }
-  }
-
-  #layerLists(): string {
-    if (this.#status !== "ready") return "";
-    return this.#results
-      .map((layer, layerIndex) => {
-        const heading = `<h4 part="layer-title">${escapeHtml(layer.title)}</h4>`;
-        if (layer.error !== undefined) {
-          const text = this.#messages.layerError?.(layer.title) ?? `${layer.title} could not be searched.`;
-          return `${heading}<p part="layer-error" role="alert">${escapeHtml(text)}</p>`;
-        }
-        const items = layer.results
-          .map(
-            (result, resultIndex) =>
-              `<li><button type="button" part="result" data-result="${layerIndex}:${resultIndex}">${escapeHtml(
-                this.#resultLabel(result),
-              )}</button></li>`,
-          )
-          .join("");
-        return `${heading}<ol part="results">${items}</ol>`;
-      })
-      .join("");
-  }
-
-  #resultLabel(result: HonuaNearbyResult): string {
-    const parts = [result.title, this.#formatDistance(result.distanceMeters)];
-    if (result.route) parts.push(this.#formatTravelTime(result.route.durationSeconds));
-    return parts.join(" · ");
-  }
-
-  #formatDistance(meters: number): string {
-    if (this.#messages.distance) return this.#messages.distance(meters);
-    const locale = this.getAttribute("locale");
-    return meters < 1000
-      ? localeNumberFormat(locale, { style: "unit", unit: "meter", maximumFractionDigits: 0 }).format(meters)
-      : localeNumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(
-          meters / 1000,
-        );
-  }
-
-  #formatTravelTime(seconds: number): string {
-    if (this.#messages.travelTime) return this.#messages.travelTime(seconds);
-    return localeNumberFormat(this.getAttribute("locale"), {
-      style: "unit",
-      unit: "minute",
-      maximumFractionDigits: 0,
-    }).format(Math.max(1, Math.round(seconds / 60)));
-  }
-}
-
-const ORIGIN_EVENT_TYPES = ["honua-geocode-select", "honua-locate-change", "honua-map-click"] as const;
-
-/** Read a WGS84 origin from a search, locate or map-click event the control is configured to follow. */
-export function originFromEvent(
-  event: Event,
-  accepted: ReadonlySet<HonuaNearbyOriginEvent>,
-): HonuaNearbyOrigin | undefined {
-  const detail = (event as CustomEvent<Record<string, unknown>>).detail;
-  if (!detail || typeof detail !== "object") return undefined;
-  if (event.type === "honua-geocode-select" && accepted.has("search")) {
-    const candidate = detail.candidate as { longitude?: unknown; latitude?: unknown } | undefined;
-    const origin = [candidate?.longitude, candidate?.latitude];
-    return isNearbyOrigin(origin) ? origin : undefined;
-  }
-  if (event.type === "honua-locate-change" && accepted.has("locate") && detail.status === "ready") {
-    const center = (detail.viewport as { center?: unknown } | undefined)?.center;
-    return isNearbyOrigin(center) ? center : undefined;
-  }
-  if (event.type === "honua-map-click" && accepted.has("click")) {
-    return isNearbyOrigin(detail.lngLat) ? detail.lngLat : undefined;
-  }
-  return undefined;
 }
 
 declare global {

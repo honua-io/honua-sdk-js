@@ -6316,7 +6316,7 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/web-components-nearby.test.ts"
+            "test/web-components-nearby-element.test.ts"
           ],
           "note": "A labelled section with aria-busy while searching, a role=status aria-live=polite status line, role=alert for search and per-layer failures, and results as native buttons named by their visible text."
         },
@@ -6348,7 +6348,7 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
-            "test/web-components-nearby.test.ts"
+            "test/web-components-nearby-element.test.ts"
           ],
           "note": "Label, idle, searching, distance-only, empty, error and per-layer error text resolve through HonuaNearbyMessages, with distance and travel-time formatters overridable and Intl unit formatting by the locale attribute; German rendering is asserted."
         },
@@ -6387,7 +6387,7 @@
           "requirement": "REQ-005",
           "status": "passing",
           "evidence": [
-            "test/web-components-nearby.test.ts"
+            "test/web-components-nearby-element.test.ts"
           ],
           "note": "console.error and console.warn are spied across search, routing, isochrone, selection, failure, message and reconnect cases; neither is called."
         },
@@ -6396,7 +6396,7 @@
           "requirement": "REQ-005",
           "status": "passing",
           "evidence": [
-            "test/web-components-nearby.test.ts"
+            "test/web-components-nearby-element.test.ts"
           ],
           "note": "Disconnecting aborts the in-flight layer query, removes the route and travel-time overlays from the map, and releases the origin event listeners: an origin event after detach is ignored and one after reconnect is followed."
         },
@@ -6405,7 +6405,7 @@
           "requirement": "REQ-005",
           "status": "passing",
           "evidence": [
-            "test/web-components-nearby.test.ts"
+            "test/web-components-nearby-element.test.ts"
           ],
           "note": "After repeated label re-renders, one click on a result emits exactly one honua-nearby-select."
         },

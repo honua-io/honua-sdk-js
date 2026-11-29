@@ -128,7 +128,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
   }
 
   public moveLayer(layerId: string, beforeId?: string): void {
-    if (layerId === beforeId || this.#isSessionLayer(layerId) || (beforeId && this.#isSessionLayer(beforeId))) return;
+    if (layerId === beforeId || this.#movesSessionLayer(layerId, beforeId)) return;
     const layers = this.#state.layers.map(copyLayerModel);
     const fromIndex = layers.findIndex((layer) => layer.id === layerId);
     if (fromIndex === -1) return;
@@ -155,8 +155,10 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
   }
 
   /** Session layers draw above the map package, outside the runtime's layer order, so they are not reordered. */
-  #isSessionLayer(layerId: string): boolean {
-    return this.#state.layers.some((layer) => layer.id === layerId && layer.metadata?.session === true);
+  #movesSessionLayer(layerId: string, beforeId: string | undefined): boolean {
+    return this.#state.layers.some(
+      (layer) => (layer.id === layerId || layer.id === beforeId) && layer.metadata?.session === true,
+    );
   }
 
   public setViewport(viewport: HonuaViewportState): void {

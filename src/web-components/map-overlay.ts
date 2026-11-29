@@ -37,13 +37,21 @@ export interface HonuaOverlayLayer {
 const VECTOR_KINDS = ["fill", "line", "circle"] as const;
 type VectorKind = (typeof VECTOR_KINDS)[number];
 
+const POLYGON_TYPES = ["Polygon", "MultiPolygon"];
+
+function geometryTypeFilter(types: readonly string[]): unknown {
+  return ["match", ["geometry-type"], types, true, false];
+}
+
 const GEOMETRY_FILTERS: Readonly<Record<VectorKind, unknown>> = {
-  fill: ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false],
-  line: ["match", ["geometry-type"], ["LineString", "MultiLineString", "Polygon", "MultiPolygon"], true, false],
-  circle: ["match", ["geometry-type"], ["Point", "MultiPoint"], true, false],
+  fill: geometryTypeFilter(POLYGON_TYPES),
+  line: geometryTypeFilter(["LineString", "MultiLineString", ...POLYGON_TYPES]),
+  circle: geometryTypeFilter(["Point", "MultiPoint"]),
 };
 
 const DEFAULT_FILL_OPACITY = 0.2;
+const DEFAULT_LINE_WIDTH_PX = 2;
+const DEFAULT_CIRCLE_RADIUS_PX = 5;
 
 const OPACITY_PROPERTIES: Readonly<Record<HonuaOverlayLayer["type"], string>> = {
   fill: "fill-opacity",
@@ -57,9 +65,9 @@ function vectorPaint(kind: VectorKind, paint: HonuaOverlayPaint): Record<string,
     case "fill":
       return { "fill-color": paint.color, "fill-opacity": paint.fillOpacity ?? DEFAULT_FILL_OPACITY };
     case "line":
-      return { "line-color": paint.color, "line-width": paint.lineWidth ?? 2 };
+      return { "line-color": paint.color, "line-width": paint.lineWidth ?? DEFAULT_LINE_WIDTH_PX };
     case "circle":
-      return { "circle-color": paint.color, "circle-radius": paint.circleRadius ?? 5 };
+      return { "circle-color": paint.color, "circle-radius": paint.circleRadius ?? DEFAULT_CIRCLE_RADIUS_PX };
   }
 }
 
@@ -81,11 +89,15 @@ function vectorLayers(
   );
 }
 
+interface VectorLayerSet {
+  readonly id: string;
+  readonly sourceLayers: readonly (string | undefined)[];
+  readonly paint: HonuaOverlayPaint;
+}
+
 function addVectorLayers(
   map: HonuaOverlayMap,
-  id: string,
-  sourceLayers: readonly (string | undefined)[],
-  paint: HonuaOverlayPaint,
+  { id, sourceLayers, paint }: VectorLayerSet,
 ): readonly HonuaOverlayLayer[] {
   const layers = vectorLayers(id, sourceLayers, paint);
   layers.forEach((layer, index) => {
@@ -131,7 +143,7 @@ export function showGeoJsonOverlay(
   }
   return drawAtomically(map, { id, layers: vectorLayers(id, [undefined], paint) }, () => {
     map.addSource(id, { type: "geojson", data });
-    addVectorLayers(map, id, [undefined], paint);
+    addVectorLayers(map, { id, sourceLayers: [undefined], paint });
   });
 }
 
@@ -164,7 +176,7 @@ export function showTileOverlay(
   return drawAtomically(map, { id, layers }, () => {
     map.addSource(id, { type: tileType, url });
     if (tileType === "raster") map.addLayer({ id, type: "raster", source: id });
-    else addVectorLayers(map, id, sourceLayers, paint);
+    else addVectorLayers(map, { id, sourceLayers, paint });
   });
 }
 
@@ -202,14 +214,23 @@ export function removeGeoJsonOverlay(map: HonuaOverlayMap | undefined, id: strin
   removeOverlay(map, id, vectorLayers(id, [undefined]));
 }
 
-/** Show or hide every style layer of an overlay. */
-export function setOverlayVisibility(
+/** Show every style layer of an overlay. */
+export function showOverlay(map: HonuaOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
+  setOverlayLayout(map, layers, "visible");
+}
+
+/** Hide every style layer of an overlay. */
+export function hideOverlay(map: HonuaOverlayMap | undefined, layers: readonly HonuaOverlayLayer[]): void {
+  setOverlayLayout(map, layers, "none");
+}
+
+function setOverlayLayout(
   map: HonuaOverlayMap | undefined,
   layers: readonly HonuaOverlayLayer[],
-  visible: boolean,
+  visibility: "visible" | "none",
 ): void {
   for (const layer of layers) {
-    if (map?.getLayer?.(layer.id)) map.setLayoutProperty?.(layer.id, "visibility", visible ? "visible" : "none");
+    if (map?.getLayer?.(layer.id)) map.setLayoutProperty?.(layer.id, "visibility", visibility);
   }
 }
 

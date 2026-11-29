@@ -12,6 +12,7 @@ import type { FeatureId, Query, Result } from "../contract/types.js";
 import { envelope } from "../core/spatial-filter.js";
 import { haversineMeters } from "../core/terrain-elevation.js";
 import type { ProviderRouteResult, RoutingProvider } from "../routing/provider.js";
+import { FULL_TURN_DEGREES, MAX_LATITUDE, MAX_LONGITUDE, isWgs84Position } from "./wgs84.js";
 
 /** WGS84 `[longitude, latitude]`. */
 export type HonuaNearbyOrigin = readonly [number, number];
@@ -69,19 +70,13 @@ const DEFAULT_LIMIT = 3;
 const DEFAULT_RADIUS_METERS = 2000;
 const DEFAULT_MAX_CANDIDATES = 200;
 const METERS_PER_DEGREE_LATITUDE = 111_320;
+const RADIANS_PER_DEGREE = Math.PI / (FULL_TURN_DEGREES / 2);
+/** Keeps the longitude span finite at the poles. */
+const MIN_COSINE = 1e-6;
 
 /** Reject an origin that is not a finite WGS84 coordinate. */
 export function isNearbyOrigin(value: unknown): value is HonuaNearbyOrigin {
-  if (!Array.isArray(value) || value.length < 2) return false;
-  const [longitude, latitude] = value;
-  return (
-    typeof longitude === "number" &&
-    typeof latitude === "number" &&
-    Number.isFinite(longitude) &&
-    Number.isFinite(latitude) &&
-    Math.abs(longitude) <= 180 &&
-    Math.abs(latitude) <= 90
-  );
+  return isWgs84Position(value);
 }
 
 /** Find the closest features of every layer. A failing layer reports its error without failing the others. */
@@ -115,7 +110,7 @@ async function searchLayer(
     options.signal?.throwIfAborted();
     const closest = pages
       .flatMap((page) => page.features)
-      .map((feature) => measuredResult(origin, layer, feature.attributes, feature.geometry))
+      .map((feature) => measuredResult(origin, layer, feature))
       .filter((candidate): candidate is HonuaNearbyResult => !!candidate && candidate.distanceMeters <= radius)
       .sort((a, b) => a.distanceMeters - b.distanceMeters)
       .slice(0, layer.limit ?? DEFAULT_LIMIT);
@@ -129,26 +124,35 @@ async function searchLayer(
 /** The WGS84 envelope around the origin, split in two where it crosses the antimeridian. */
 function searchEnvelopes([longitude, latitude]: HonuaNearbyOrigin, radiusMeters: number) {
   const latitudeDelta = radiusMeters / METERS_PER_DEGREE_LATITUDE;
-  const longitudeDelta = Math.min(
-    180,
-    radiusMeters / (METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos((latitude * Math.PI) / 180), 1e-6)),
-  );
-  const south = Math.max(-90, latitude - latitudeDelta);
-  const north = Math.min(90, latitude + latitudeDelta);
+  const metersPerDegreeLongitude =
+    METERS_PER_DEGREE_LATITUDE * Math.max(Math.cos(latitude * RADIANS_PER_DEGREE), MIN_COSINE);
+  const longitudeDelta = Math.min(MAX_LONGITUDE, radiusMeters / metersPerDegreeLongitude);
+  const south = Math.max(-MAX_LATITUDE, latitude - latitudeDelta);
+  const north = Math.min(MAX_LATITUDE, latitude + latitudeDelta);
   const west = longitude - longitudeDelta;
   const east = longitude + longitudeDelta;
-  if (west < -180) return [envelope(-180, south, east, north), envelope(west + 360, south, 180, north)];
-  if (east > 180) return [envelope(west, south, 180, north), envelope(-180, south, east - 360, north)];
+  if (west < -MAX_LONGITUDE) {
+    return [
+      envelope(-MAX_LONGITUDE, south, east, north),
+      envelope(west + FULL_TURN_DEGREES, south, MAX_LONGITUDE, north),
+    ];
+  }
+  if (east > MAX_LONGITUDE) {
+    return [
+      envelope(west, south, MAX_LONGITUDE, north),
+      envelope(-MAX_LONGITUDE, south, east - FULL_TURN_DEGREES, north),
+    ];
+  }
   return [envelope(west, south, east, north)];
 }
 
 function measuredResult(
   origin: HonuaNearbyOrigin,
   layer: HonuaNearbyLayer,
-  attributes: Readonly<Record<string, unknown>>,
-  geometry: unknown,
+  feature: Result["features"][number],
 ): HonuaNearbyResult | undefined {
-  const shape = readGeometry(geometry);
+  const { attributes } = feature;
+  const shape = readGeometry(feature.geometry);
   if (!shape) return undefined;
   const nearest = shape.rings.some((rings) => containsPoint(rings, origin))
     ? { location: origin, distanceMeters: 0 }
@@ -233,11 +237,14 @@ function readGeometry(geometry: unknown): NearbyGeometry | undefined {
     const rings = ringsOf(shape.rings);
     return { vertices: rings.flat(), rings: [rings] };
   }
-  const nested = shape.coordinates ?? shape.paths ?? shape.points;
+  return readNestedGeometry(shape.type, shape.coordinates ?? shape.paths ?? shape.points);
+}
+
+function readNestedGeometry(type: unknown, nested: unknown): NearbyGeometry | undefined {
   if (!Array.isArray(nested)) return undefined;
   const vertices = flattenPositions(nested);
-  if (shape.type === "Polygon") return { vertices, rings: [ringsOf(nested)] };
-  if (shape.type === "MultiPolygon") return { vertices, rings: nested.map((polygon) => ringsOf(polygon)) };
+  if (type === "Polygon") return { vertices, rings: [ringsOf(nested)] };
+  if (type === "MultiPolygon") return { vertices, rings: nested.map((polygon) => ringsOf(polygon)) };
   return vertices.length > 0 ? { vertices, rings: [] } : undefined;
 }
 
@@ -252,14 +259,17 @@ function flattenPositions(value: unknown): HonuaNearbyOrigin[] {
 }
 
 /** Even-odd containment over all rings, so holes exclude the origin. */
-function containsPoint(rings: readonly (readonly HonuaNearbyOrigin[])[], [x, y]: HonuaNearbyOrigin): boolean {
-  let inside = false;
-  for (const ring of rings) {
-    for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
-      const [xi, yi] = ring[index] as HonuaNearbyOrigin;
-      const [xj, yj] = ring[previous] as HonuaNearbyOrigin;
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
+function containsPoint(rings: readonly (readonly HonuaNearbyOrigin[])[], point: HonuaNearbyOrigin): boolean {
+  const crossings = rings.reduce((total, ring) => total + ringCrossings(ring, point), 0);
+  return crossings % 2 === 1;
+}
+
+function ringCrossings(ring: readonly HonuaNearbyOrigin[], [x, y]: HonuaNearbyOrigin): number {
+  let crossings = 0;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+    const [xi, yi] = ring[index] as HonuaNearbyOrigin;
+    const [xj, yj] = ring[previous] as HonuaNearbyOrigin;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) crossings += 1;
   }
-  return inside;
+  return crossings;
 }
