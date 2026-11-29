@@ -228,9 +228,9 @@ Not yet covered: indexed and aggregate layer families (H3/Quadbin, heatmap,
 cluster, contour, trips), realtime buffer patch/rebuild rules, and WebGPU
 boundaries.
 
-## Bounded count hexbins
+## Bounded hexbins
 
-`projectDeckGlHexbins(adapter, request)` counts packed WGS84 points into a fixed,
+`projectDeckGlHexbins(adapter, request)` aggregates packed WGS84 points into a fixed,
 pointy-top Web Mercator hexagon grid and projects the resulting polygons through
 `DeckGlPeers.SolidPolygonLayer` from the optional `@deck.gl/layers` peer. This is
 explicit `cpu-bounded` aggregation followed by the existing binary polygon
@@ -276,8 +276,43 @@ must each fit `adapter.limits.maxBackingBytes`. Membership uses two row-sized
 Uint32 arrays during construction plus bounded per-bin arrays and a map. These
 are allocation/count bounds, not a measurement of JavaScript engine heap usage.
 The caller must not mutate or detach input arrays during construction. The
-optional color callback receives each final count and returns RGBA bytes, so
-applications can choose their own light/dark palette.
+optional color callback receives each cell's measured value and summary and
+returns RGBA bytes, so applications can choose their own light/dark palette.
+
+### Coloring by a share, sum or mean
+
+`measure` picks what a cell reports: `count` (the default), `sum` or `mean` of
+one packed value per row (NaN is a missing value and leaves the denominator),
+or the `share` of rows a predicate matches. Every bin carries `value`,
+`numerator`, `denominator` and `count`, so a tooltip can say "12 of 40 parcels
+(30%)". `minCount` marks cells with fewer features as `lowConfidence`;
+`lowConfidence: "flag"` (the default) fills them in `lowConfidenceColor` and
+`"hide"` leaves them out of the drawn `bins` (counted in `hiddenBins`). Cells
+are filled from `classes` (ascending `breaks`, one more color than breaks), or
+five equal-interval classes over the shown values when none are given.
+`legend` states the measure, the class ranges and the low-confidence rule.
+`totals` sums every cell, hidden ones included, so it equals the same figures
+over the whole layer.
+
+```ts doc-test=compile
+import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/deckgl";
+
+const overPlan = new Uint8Array([1, 0]);
+const adapter = createDeckGlAdapter({ peers: await loadDeckGlPeers() });
+const density = projectDeckGlHexbins(adapter, {
+  layerId: "zoning-versus-plan",
+  positions: new Float64Array([-156.43, 20.86, -156.4301, 20.8601]),
+  identity: { sourceId: "parcels", planId: "zoning", featureIds: [7, 8] },
+  radiusMeters: 250,
+  measure: { kind: "share", matches: (row) => overPlan[row] === 1, label: "Share of parcels over plan density" },
+  minCount: 5,
+  classes: {
+    breaks: [0.25, 0.5, 0.75],
+    colors: [[237, 248, 233, 220], [186, 228, 179, 220], [116, 196, 118, 220], [35, 139, 69, 220]],
+  },
+});
+console.log(density.legend, density.totals);
+```
 
 Unit contracts alone do not establish a county demo pass: real-server counts,
 filtering and light/dark narrow browser rendering still need separate evidence.

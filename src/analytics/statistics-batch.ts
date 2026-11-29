@@ -1,0 +1,289 @@
+/**
+ * Several dashboard figures over one source and one shared filter state, requested together.
+ *
+ * Count, sum, mean, min and max share one aggregate request when the source pushes aggregates
+ * down; grouped counts and distinct values take one request per field, and each histogram takes
+ * one. Without aggregate pushdown every scalar figure falls back to its own request. The result
+ * reports how many requests the batch sent.
+ *
+ * @experimental
+ * @module
+ */
+
+import type { AggregationFn, AggregationMetric } from "../contract/types.js";
+import type {
+  WidgetCountResult,
+  WidgetFormulaResult,
+  WidgetSource,
+  WidgetSourceOrderBy,
+  WidgetSourceProjection,
+  WidgetSourceRequestBase,
+} from "../contract/widget-source.js";
+import type { ExplorationState } from "../exploration/types.js";
+import { type AnalyticsStatisticsMode, analyticsStatisticProjection } from "./statistics.js";
+import type { AnalyticsArtifact, AnalyticsOrdering } from "./types.js";
+import {
+  type AcceptWidgetArtifactOptions,
+  acceptWidgetAggregateArtifact,
+  acceptWidgetCategoriesArtifact,
+  acceptWidgetHistogramArtifact,
+} from "./widget-source-bridge.js";
+
+export type AnalyticsScalarFigureKind = "sum" | "mean" | "min" | "max";
+
+/** Orders a grouped count can take; metric orders need a metric, which a grouped count has none of. */
+export type AnalyticsGroupedCountOrder = Extract<
+  WidgetSourceOrderBy,
+  "count-desc" | "count-asc" | "value-asc" | "value-desc"
+>;
+
+/** One figure of a batch. `distinct` lists a field's values in value order; `grouped-count` counts per value. */
+export type AnalyticsBatchFigure =
+  | { readonly kind: "count" }
+  | { readonly kind: AnalyticsScalarFigureKind; readonly field: string }
+  | { readonly kind: "distinct"; readonly field: string; readonly limit?: number }
+  | {
+      readonly kind: "grouped-count";
+      readonly field: string;
+      readonly limit?: number;
+      readonly orderBy?: AnalyticsGroupedCountOrder;
+    }
+  | {
+      readonly kind: "histogram";
+      readonly field: string;
+      readonly bins?: number;
+      readonly min?: number;
+      readonly max?: number;
+    };
+
+/** Figures keyed by the id each artifact is returned under. */
+export type AnalyticsBatchFigures = Readonly<Record<string, AnalyticsBatchFigure>>;
+
+export interface AnalyticsStatisticsBatch {
+  /** One accepted artifact per figure id; each lineage is `${artifactId}:${figureId}`. */
+  readonly artifacts: Readonly<Record<string, AnalyticsArtifact>>;
+  /** Requests the batch sent: 1 when every figure shared one aggregate request. */
+  readonly requests: number;
+}
+
+export interface AnalyticsStatisticsBatchOptions extends Omit<AcceptWidgetArtifactOptions, "artifactId"> {
+  /** Lineage prefix of the batch; each figure's clauses are left out of its own projection. */
+  readonly artifactId: string;
+  /** @default "whole-layer" */
+  readonly mode?: AnalyticsStatisticsMode;
+}
+
+export interface RequestAnalyticsStatisticsOptions extends AnalyticsStatisticsBatchOptions {
+  /** Shared exploration state to project. Omit for unfiltered whole-layer figures. */
+  readonly state?: ExplorationState;
+  readonly signal?: AbortSignal;
+}
+
+const AGGREGATION_FUNCTIONS: Readonly<Record<"count" | AnalyticsScalarFigureKind, AggregationFn>> = {
+  count: "count",
+  sum: "sum",
+  mean: "avg",
+  min: "min",
+  max: "max",
+};
+
+/**
+ * The order a category response arrives in. Value order compares raw values (numbers numerically),
+ * which label comparison would misjudge, so it is declared explicit.
+ */
+const CATEGORY_ORDERING: Readonly<Record<AnalyticsGroupedCountOrder, AnalyticsOrdering>> = {
+  "count-desc": { by: "value", direction: "desc", tieBreak: "key" },
+  "count-asc": { by: "value", direction: "asc", tieBreak: "key" },
+  "value-asc": { by: "explicit", direction: "asc" },
+  "value-desc": { by: "explicit", direction: "desc" },
+};
+
+type FigureEntry = readonly [id: string, figure: AnalyticsBatchFigure];
+type ScalarFigure = Extract<AnalyticsBatchFigure, { readonly kind: "count" | AnalyticsScalarFigureKind }>;
+type GroupedFigure = Extract<AnalyticsBatchFigure, { readonly kind: "distinct" | "grouped-count" }>;
+type HistogramFigure = Extract<AnalyticsBatchFigure, { readonly kind: "histogram" }>;
+
+interface BatchCall {
+  readonly widgets: WidgetSource;
+  readonly options: RequestAnalyticsStatisticsOptions;
+}
+
+interface FigureResult {
+  readonly artifacts: readonly (readonly [string, AnalyticsArtifact])[];
+  readonly requests: number;
+}
+
+/** Request every figure once and return them together with the number of requests sent. */
+export async function requestAnalyticsStatistics(
+  widgets: WidgetSource,
+  figures: AnalyticsBatchFigures,
+  options: RequestAnalyticsStatisticsOptions,
+): Promise<AnalyticsStatisticsBatch> {
+  const entries: readonly FigureEntry[] = Object.entries(figures);
+  const call: BatchCall = { widgets, options };
+  const scalars = entries.filter(
+    (entry): entry is readonly [string, ScalarFigure] => entry[1].kind in AGGREGATION_FUNCTIONS,
+  );
+  const grouped = entries.filter((entry): entry is readonly [string, GroupedFigure] => isGrouped(entry[1]));
+  const histograms = entries.filter(
+    (entry): entry is readonly [string, HistogramFigure] => entry[1].kind === "histogram",
+  );
+  const results = await Promise.all([
+    requestScalars(call, scalars),
+    ...groupByRequest(call, grouped).map((group) => requestGrouped(call, group)),
+    ...histograms.map((entry) => requestHistogram(call, entry)),
+  ]);
+  return {
+    artifacts: Object.fromEntries(results.flatMap((result) => result.artifacts)),
+    requests: results.reduce((total, result) => total + result.requests, 0),
+  };
+}
+
+function isGrouped(figure: AnalyticsBatchFigure): figure is GroupedFigure {
+  return figure.kind === "distinct" || figure.kind === "grouped-count";
+}
+
+function figureArtifactId(options: AnalyticsStatisticsBatchOptions, id: string): string {
+  return `${options.artifactId}:${id}`;
+}
+
+function acceptOptionsFor(options: RequestAnalyticsStatisticsOptions, id: string): AcceptWidgetArtifactOptions {
+  const { state: _state, signal: _signal, mode: _mode, ...accept } = options;
+  return { ...accept, artifactId: figureArtifactId(options, id) };
+}
+
+/** The projection one request runs with; `lineage` names whose clauses it leaves out. */
+function projectionFor(call: BatchCall, lineage: string): WidgetSourceProjection | undefined {
+  const { state, mode } = call.options;
+  return state
+    ? analyticsStatisticProjection(state, call.widgets.source.descriptor.id, { artifactId: lineage, mode })
+    : undefined;
+}
+
+function requestBase(call: BatchCall, projection: WidgetSourceProjection | undefined) {
+  const { signal } = call.options;
+  return { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
+}
+
+type ScalarEntry = readonly [string, ScalarFigure];
+
+/** Scalar figures whose projections match share one request; a figure never runs with its own clauses. */
+function scalarsByProjection(call: BatchCall, scalars: readonly ScalarEntry[]) {
+  const groups = new Map<string, { projection?: WidgetSourceProjection; entries: ScalarEntry[] }>();
+  for (const entry of scalars) {
+    const projection = projectionFor(call, figureArtifactId(call.options, entry[0]));
+    const key = JSON.stringify(projection ?? null);
+    const group = groups.get(key) ?? { ...(projection ? { projection } : {}), entries: [] };
+    group.entries.push(entry);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+async function requestScalars(call: BatchCall, scalars: readonly ScalarEntry[]): Promise<FigureResult> {
+  const results = await Promise.all(
+    scalarsByProjection(call, scalars).map(async ({ projection, entries }) => {
+      const request = requestBase(call, projection);
+      const responses = await requestScalarResponses(call.widgets, { request, figures: entries.map(([, f]) => f) });
+      const artifacts = entries.map(([id], index): readonly [string, AnalyticsArtifact] => [
+        id,
+        acceptWidgetAggregateArtifact([responses.results[index]], acceptOptionsFor(call.options, id)),
+      ]);
+      return { artifacts, requests: responses.requests };
+    }),
+  );
+  return {
+    artifacts: results.flatMap((result) => result.artifacts),
+    requests: results.reduce((total, result) => total + result.requests, 0),
+  };
+}
+
+function scalarMetric(figure: ScalarFigure): AggregationMetric {
+  return { fn: AGGREGATION_FUNCTIONS[figure.kind], field: figure.kind === "count" ? "*" : figure.field };
+}
+
+interface ScalarResponses {
+  readonly results: readonly (WidgetCountResult | WidgetFormulaResult)[];
+  readonly requests: number;
+}
+
+/**
+ * One aggregate request when the source pushes aggregates down; otherwise one request per figure,
+ * with counts through the widget count so they keep the server's total rather than a row budget.
+ */
+async function requestScalarResponses(
+  widgets: WidgetSource,
+  scalars: { readonly request: WidgetSourceRequestBase; readonly figures: readonly ScalarFigure[] },
+): Promise<ScalarResponses> {
+  const { request, figures } = scalars;
+  if (widgets.formulas && widgets.source.capabilities.has("queryAggregate"))
+    return widgets.formulas({ ...request, metrics: figures.map(scalarMetric) });
+  const results = await Promise.all(
+    figures.map((figure) =>
+      figure.kind === "count" ? widgets.count(request) : widgets.formula({ ...request, metric: scalarMetric(figure) }),
+    ),
+  );
+  return { results, requests: results.length };
+}
+
+interface GroupedRequest {
+  readonly field: string;
+  readonly limit?: number;
+  readonly orderBy: AnalyticsGroupedCountOrder;
+  readonly ids: readonly string[];
+}
+
+/** Figures that ask the same field in the same order share one request. */
+function groupByRequest(
+  call: BatchCall,
+  grouped: readonly (readonly [string, GroupedFigure])[],
+): readonly GroupedRequest[] {
+  const requests = new Map<string, GroupedRequest>();
+  for (const [id, figure] of grouped) {
+    const orderBy = figure.kind === "distinct" ? "value-asc" : (figure.orderBy ?? "count-desc");
+    const key = JSON.stringify([
+      figure.field,
+      figure.limit,
+      orderBy,
+      projectionFor(call, figureArtifactId(call.options, id)),
+    ]);
+    const shared = requests.get(key);
+    requests.set(key, { field: figure.field, limit: figure.limit, orderBy, ids: [...(shared?.ids ?? []), id] });
+  }
+  return [...requests.values()];
+}
+
+async function requestGrouped(call: BatchCall, group: GroupedRequest): Promise<FigureResult> {
+  const [first] = group.ids;
+  const response = await call.widgets.categories({
+    ...requestBase(call, projectionFor(call, figureArtifactId(call.options, first))),
+    field: group.field,
+    orderBy: group.orderBy,
+    ...(group.limit === undefined ? {} : { limit: group.limit }),
+  });
+  return {
+    artifacts: group.ids.map((id) => [
+      id,
+      acceptWidgetCategoriesArtifact(response, {
+        ordering: CATEGORY_ORDERING[group.orderBy],
+        ...acceptOptionsFor(call.options, id),
+      }),
+    ]),
+    requests: 1,
+  };
+}
+
+async function requestHistogram(
+  call: BatchCall,
+  [id, figure]: readonly [string, HistogramFigure],
+): Promise<FigureResult> {
+  const { kind: _kind, ...histogram } = figure;
+  const response = await call.widgets.histogram({
+    ...requestBase(call, projectionFor(call, figureArtifactId(call.options, id))),
+    ...histogram,
+  });
+  return {
+    artifacts: [[id, acceptWidgetHistogramArtifact(response, acceptOptionsFor(call.options, id))]],
+    requests: 1,
+  };
+}

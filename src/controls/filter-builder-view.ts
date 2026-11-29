@@ -1,7 +1,14 @@
 import { escapeAttribute as attr, escapeHtml } from "./element-utils.js";
+import { labelled, options } from "./filter-builder-markup.js";
 import type { HonuaFilterBuilderMessages } from "./filter-builder-messages.js";
 import { type HonuaFilterBuilderChoice, filterBuilderOperatorsFor } from "./filter-builder-rows.js";
-import { FILTER_BUILDER_MAX_ROWS } from "./filter-builder.js";
+import {
+  filterBuilderMatchMarkup,
+  filterBuilderSpatialMarkup,
+  readFilterBuilderMatch,
+  readFilterBuilderSpatialRows,
+} from "./filter-builder-spatial-view.js";
+import { filterBuilderHasRoomForRow } from "./filter-builder.js";
 import type { HonuaFilterBuilderDraft, HonuaFilterBuilderField, HonuaFilterBuilderRow } from "./filter-builder.js";
 
 export const FILTER_BUILDER_CSS = `
@@ -36,19 +43,6 @@ export interface FilterBuilderViewState {
   readonly cql2: string;
   readonly messages: HonuaFilterBuilderMessages;
   readonly picklists: ReadonlyMap<string, readonly HonuaFilterBuilderChoice[]>;
-}
-
-function options(entries: readonly { value: string; label: string }[], isSelected: (value: string) => boolean): string {
-  return entries
-    .map(
-      ({ value, label }) =>
-        `<option value="${attr(value)}" ${isSelected(value) ? "selected" : ""}>${escapeHtml(label)}</option>`,
-    )
-    .join("");
-}
-
-function labelled(text: string, control: string): string {
-  return `<label><span class="label-text">${escapeHtml(text)}</span>${control}</label>`;
 }
 
 function picklistOptions(choices: readonly HonuaFilterBuilderChoice[], selected: readonly string[]): string {
@@ -148,9 +142,12 @@ export function filterBuilderMarkup(draft: HonuaFilterBuilderDraft, view: Filter
     ],
     (value) => value === (draft.time?.field ?? ""),
   );
+  const canAddRow = filterBuilderHasRoomForRow(draft);
   return `<form part="root" aria-label="${attr(messages.formLabel)}">
+${filterBuilderMatchMarkup(draft.match ?? "all", messages)}
 <fieldset><legend>${escapeHtml(messages.attributeLegend)}</legend>${draft.rows.map((row, index) => rowMarkup(row, index, { fields: draft.fields, view })).join("")}
-<button type="button" data-add data-focus="add" ${draft.rows.length >= FILTER_BUILDER_MAX_ROWS || !draft.fields.length ? "disabled" : ""}>${escapeHtml(messages.addRow)}</button></fieldset>
+<button type="button" data-add data-focus="add" ${!canAddRow || !draft.fields.length ? "disabled" : ""}>${escapeHtml(messages.addRow)}</button></fieldset>
+${filterBuilderSpatialMarkup(draft, messages)}
 <fieldset><legend>${escapeHtml(messages.extentLegend)}</legend><label><input data-extent data-focus="extent" type="checkbox" ${draft.extent ? "checked" : ""}>${escapeHtml(messages.extentToggle)}</label><div class="bounds">${bounds}</div></fieldset>
 <fieldset><legend>${escapeHtml(messages.timeLegend)}</legend><label>${escapeHtml(messages.timeFieldLabel)}<select data-time-field data-focus="time-field">${timeOptions}</select></label>
 <label>${escapeHtml(messages.timeStartLabel)}<input data-start data-focus="start" placeholder="2026-01-01T00:00:00Z" value="${attr(draft.time?.start ?? "")}"></label>
@@ -194,9 +191,13 @@ export function readFilterBuilderDraft(root: ShadowRoot, draft: HonuaFilterBuild
       ) as [number, number, number, number])
     : undefined;
   const field = value("[data-time-field]");
+  const spatialRows = readFilterBuilderSpatialRows(root);
+  const match = readFilterBuilderMatch(root);
   return {
     ...draft,
     rows,
+    ...(spatialRows.length || draft.spatialRows ? { spatialRows } : {}),
+    ...(match !== "all" || draft.match ? { match } : {}),
     extent,
     time: field ? { field, start: value("[data-start]"), end: value("[data-end]") } : undefined,
   };

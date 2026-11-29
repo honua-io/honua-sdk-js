@@ -197,6 +197,8 @@ export type {
   HonuaIndicatorState,
   HonuaIndicatorStatistic,
 } from "./indicator.js";
+export { bindHonuaChartToStatistic } from "./chart-statistic.js";
+export type { HonuaChartStatisticOptions, HonuaChartStatisticTarget } from "./chart-statistic.js";
 export { HonuaNearbyElement } from "./nearby.js";
 export { originFromEvent } from "./nearby-origin.js";
 export type {
