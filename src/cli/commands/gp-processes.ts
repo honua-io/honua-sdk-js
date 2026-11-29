@@ -6,7 +6,6 @@
  * @packageDocumentation
  */
 
-import { readFileSync } from "node:fs";
 import {
   HonuaJobPollTimeoutError,
   type IJobRun,
@@ -19,7 +18,7 @@ import { HonuaJobFailedError } from "../../core/job-run-errors.js";
 import type { HonuaOgcProcesses } from "../../core/ogc-processes.js";
 import type { HonuaOgcProcessDescription, OgcProcessInputs } from "../../core/types.js";
 import type { ParsedArgs } from "../args.js";
-import { ArgError, getArray, getBoolean, getNumber, getString } from "../args.js";
+import { ArgError, getArray, getBoolean, getNumber, getString, readJsonObjectFlag } from "../args.js";
 import { createClient } from "../client.js";
 import { type CommandContext, CommandExitError } from "../command.js";
 import { printLine, renderDetail, renderJson } from "../output.js";
@@ -134,7 +133,7 @@ function deadlineOf(parsed: ParsedArgs): number {
 
 /** Merge `--inputs <json|@file>` with repeated `--input name=value`; a value that parses as JSON is used as JSON. */
 export function parseProcessInputs(parsed: ParsedArgs): OgcProcessInputs {
-  const inputs: Record<string, unknown> = { ...inputsDocument(getString(parsed, "inputs")) };
+  const inputs: Record<string, unknown> = { ...inputsFlag(getString(parsed, "inputs")) };
   for (const pair of getArray(parsed, "input")) {
     const separator = pair.indexOf("=");
     if (separator <= 0) throw new ArgError(`--input expects <name>=<value>, got "${pair}".`);
@@ -143,19 +142,8 @@ export function parseProcessInputs(parsed: ParsedArgs): OgcProcessInputs {
   return inputs as OgcProcessInputs;
 }
 
-function inputsDocument(raw: string | undefined): Record<string, unknown> {
-  if (raw === undefined) return {};
-  const text = raw.startsWith("@") ? readFileSync(raw.slice(1), "utf8") : raw;
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new ArgError("--inputs must be a JSON object or @file containing one.");
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new ArgError("--inputs must be a JSON object keyed by process input id.");
-  }
-  return value as Record<string, unknown>;
+function inputsFlag(raw: string | undefined): Record<string, unknown> {
+  return raw === undefined ? {} : readJsonObjectFlag(raw, "inputs");
 }
 
 function jsonOrText(value: string): unknown {
