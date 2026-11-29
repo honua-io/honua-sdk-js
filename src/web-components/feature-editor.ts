@@ -43,6 +43,7 @@
 
 import type { EditSketchTool } from "../contract/edit-sketch.js";
 import type { CanonicalFeature } from "../contract/types.js";
+import { themedCss } from "../controls/theme-tokens.js";
 import type {
   HonuaApplicationContext,
   HonuaApplicationContextChangeEvent,
@@ -286,6 +287,10 @@ export class HonuaFeatureEditorElement<T = Record<string, unknown>> extends HTML
       const keyboard = event as KeyboardEvent;
       if (keyboard.key === "Escape") {
         workflow.cancel();
+        return;
+      }
+      if (keyboard.key === "Tab") {
+        commitEditedField(workflow, keyboard.composedPath()[0]);
         return;
       }
       if ((keyboard.ctrlKey || keyboard.metaKey) && keyboard.key.toLowerCase() === "z") {
@@ -640,12 +645,12 @@ export class HonuaFeatureEditorElement<T = Record<string, unknown>> extends HTML
     const failures =
       snapshot.failures.length === 0
         ? ""
-        : `<ul class="problems" role="alert" data-failures>${snapshot.failures
+        : `<div class="problems" role="alert" data-failures><ul class="failures">${snapshot.failures
             .map(
               (failure) =>
                 `<li data-failure-kind="${failure.kind}">${escapeHtml(`${failure.kind}: ${failure.description}`)}</li>`,
             )
-            .join("")}</ul>`;
+            .join("")}</ul></div>`;
     return `${validation}${failures}`;
   }
 
@@ -708,7 +713,7 @@ export class HonuaFeatureEditorElement<T = Record<string, unknown>> extends HTML
       const name = input.dataset.field;
       if (!name) return;
       input.addEventListener("change", () => {
-        workflow.setValue(name, controlValue(input));
+        if (!committedBeforeTab.has(input)) workflow.setValue(name, controlValue(input));
       });
     });
 
@@ -908,6 +913,28 @@ function controlValue(input: HTMLElement): string | boolean | null {
   return candidate.value ?? null;
 }
 
+/** Fields already recorded on Tab, whose `change` fires as the re-render replaces them. */
+const committedBeforeTab = new WeakSet<HTMLElement>();
+
+function fieldEdited(input: HTMLElement): boolean {
+  const control = input as HTMLInputElement & HTMLSelectElement;
+  if ((control as HTMLInputElement).type === "checkbox") return control.checked !== control.defaultChecked;
+  if (control.localName === "select")
+    return [...control.options].some((option) => option.selected !== option.defaultSelected);
+  return control.value !== control.defaultValue;
+}
+
+/**
+ * Records a field edited before Tab moves focus on. Waiting for its `change`
+ * event would re-render while the browser moves focus, dropping focus out of
+ * the editor; recording it first keeps Tab moving to the next field.
+ */
+function commitEditedField<T>(workflow: HonuaFeatureEditorWorkflow<T>, target: EventTarget | undefined): void {
+  if (!(target instanceof HTMLElement) || !target.dataset.field || !fieldEdited(target)) return;
+  committedBeforeTab.add(target);
+  workflow.setValue(target.dataset.field, controlValue(target));
+}
+
 interface FocusMemento {
   readonly id: string;
   readonly selectionStart?: number;
@@ -995,15 +1022,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Structural styles, themable through the shared `--honua-ui-*` properties. */
 function editorStyles(): string {
-  return `
+  return themedCss`
     :host {
-      --honua-ui-bg: #ffffff;
-      --honua-ui-fg: #172033;
-      --honua-ui-muted: #667085;
-      --honua-ui-border: #d0d5dd;
-      --honua-ui-accent: #1d4ed8;
-      --honua-ui-accent-fg: #ffffff;
-      --honua-ui-danger: #b42318;
       box-sizing: border-box;
       color: var(--honua-ui-fg);
       display: block;
@@ -1051,7 +1071,8 @@ function editorStyles(): string {
     legend { color: var(--honua-ui-muted); font-size: 12px; padding: 0 4px; }
     label { display: block; font-size: 12px; font-weight: 600; }
     input, select, textarea {
-      border: 1px solid var(--honua-ui-border);
+      background: var(--honua-ui-bg);
+      border: 1px solid var(--honua-ui-muted);
       border-radius: 6px;
       color: inherit;
       font: inherit;
@@ -1076,11 +1097,11 @@ function editorStyles(): string {
       color: var(--honua-ui-danger);
       display: grid;
       gap: 4px;
-      list-style: none;
       margin: 0;
       padding: 8px 10px;
     }
     .problems p, .problems ul { margin: 0; }
+    .problems .failures { list-style: none; padding: 0; }
     .conflict {
       border: 1px solid var(--honua-ui-danger);
       border-radius: 6px;

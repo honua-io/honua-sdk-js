@@ -11,6 +11,7 @@ import {
   type HonuaFeatureInspectionElement,
   createHonuaFeatureInspection,
 } from "./feature-inspection.js";
+import { renderLabelledSection } from "./labelled-section.js";
 
 const HTMLElementBase: typeof HTMLElement =
   (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
@@ -29,8 +30,7 @@ function escapeText(value: string): string {
 function section(element: HTMLElement, label: string, body: string): void {
   if (!element.shadowRoot) element.attachShadow({ mode: "open" });
   const shadow = element.shadowRoot;
-  if (!shadow) return;
-  shadow.innerHTML = `<section aria-label="${escapeText(label)}">${body}</section>`;
+  if (shadow) renderLabelledSection(shadow, label, body);
 }
 
 export class HonuaFeaturePagerElement extends HTMLElementBase {

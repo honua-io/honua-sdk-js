@@ -23,7 +23,7 @@ test("reference workbench production components register and expose their keyboa
     const inspection = page.locator("#reference-feature-inspection");
     await expect(inspection.locator("section[aria-label='Incident inspection']")).toHaveAttribute("aria-busy", "false");
     const search = inspection.locator("input[type='search']");
-    await expect(search).toHaveAttribute("role", "combobox");
+    await expect(search).toHaveAttribute("aria-controls", "honua-inspection-results");
     await expect(inspection).toHaveScreenshot("feature-inspection.png", {
       animations: "disabled",
       caret: "hide",

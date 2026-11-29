@@ -80,8 +80,8 @@ coverage remains the two named components and Chromium.
 
 | Supported component | Maturity | Unit / contract | Browser artifact | Packed journey | Open gates |
 | --- | --- | --- | --- | --- | --- |
-| `honua-feature-inspection` | `production-tier` | 1 | 1 | 1 | 3 (`accessibility-scan`, `reference.automated-axe`, `reference.manual-screen-reader`) |
-| `honua-feature-editor` | `production-tier` | 1 | 1 | 1 | 4 (`accessibility-scan`, `reference.automated-axe`, `reference.browser-functional`, `reference.manual-screen-reader`) |
+| `honua-feature-inspection` | `production-tier` | 1 | 1 | 1 | 1 (`reference.manual-screen-reader`) |
+| `honua-feature-editor` | `production-tier` | 1 | 1 | 1 | 2 (`reference.browser-functional`, `reference.manual-screen-reader`) |
 
 Evidence observed **2026-11-12T19:16:30.625Z** and expires **2027-02-10T19:16:30.625Z**. The fixture is `packed` and zero-egress is `true`.
 

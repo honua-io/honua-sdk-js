@@ -1,6 +1,7 @@
 /** Markup and control wiring of `<honua-add-data>`. */
 
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { HonuaSessionLayer } from "./add-data-layers.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import type { HonuaSessionDataError, HonuaSessionFile } from "./session-data-types.js";
@@ -40,7 +41,7 @@ export interface AddDataControls {
 const ACCEPTED_FILES = ".geojson,.json,.csv,.parquet,.geoparquet,.pmtiles";
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section { display: grid; gap: 0.5rem; }
 h3, p { margin: 0; }
 [part="dropzone"] { display: grid; gap: 0.25rem; padding-block: 0.75rem; padding-inline: 0.75rem; border: 1px dashed currentColor; }

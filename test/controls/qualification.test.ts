@@ -170,9 +170,9 @@ describe("gate completion and catalog support tier are distinct axes", () => {
   it("records the promoted application components explicitly", () => {
     expect(
       HONUA_COMPONENT_CATALOG.filter((entry) => isComponentProductionQualified(entry.id)).map((entry) => entry.id),
-    ).toEqual([]);
+    ).toEqual(["web-components.feature-inspection", "web-components.feature-editor"]);
     for (const id of ["web-components.feature-inspection", "web-components.feature-editor"]) {
-      expect(listOpenQualificationGates(id)).toEqual(["accessibility-scan"]);
+      expect(listOpenQualificationGates(id)).toEqual([]);
     }
   });
 });

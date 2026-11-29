@@ -37,7 +37,7 @@ import { mapDocumentPublishCommand } from "../../control-plane/index.js";
 import { encodeServiceIdPath } from "../../core/path-utils.js";
 import type { HonuaMapDocument } from "../../runtime/index.js";
 import type { ParsedArgs } from "../args.js";
-import { ArgError, getBoolean, getString, parseBbox } from "../args.js";
+import { ArgError, getBoolean, getString, parseBbox, readJsonObjectFlag } from "../args.js";
 import { createClient } from "../client.js";
 import { cliCommandInvocation, runCommandVerb } from "../command-adapter.js";
 import type { CommandContext } from "../command.js";
@@ -78,8 +78,8 @@ export function mapPublishInvocation(parsed: ParsedArgs): {
   const intent = getString(parsed, "intent");
   return {
     input: {
-      package: readJsonObject(packageRaw, "package") as HonuaMapDocument,
-      ...(intent ? { intent: readJsonObject(intent, "intent") as HonuaMapPublicationIntent } : {}),
+      package: readJsonObjectFlag(packageRaw, "package") as HonuaMapDocument,
+      ...(intent ? { intent: readJsonObjectFlag(intent, "intent") as HonuaMapPublicationIntent } : {}),
       ...(mapId ? { mapId } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(message ? { message } : {}),
@@ -134,21 +134,6 @@ async function mapPublish(parsed: ParsedArgs, ctx: CommandContext): Promise<void
       etag: receipt.validators?.etag ?? "(none)",
     }),
   });
-}
-
-/** Parse object-valued CLI inputs; the shared command validates their schema. */
-function readJsonObject(value: string, flag: string): object {
-  const raw = value.startsWith("@") ? fs.readFileSync(value.slice(1), "utf8") : value;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new ArgError(`--${flag} must be JSON or @file containing JSON.`);
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new ArgError(`--${flag} must be a JSON object.`);
-  }
-  return parsed;
 }
 
 async function mapExport(parsed: ParsedArgs, ctx: CommandContext): Promise<void> {

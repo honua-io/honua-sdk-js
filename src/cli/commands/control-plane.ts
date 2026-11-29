@@ -21,7 +21,6 @@
  * @packageDocumentation
  */
 
-import fs from "node:fs";
 import type {
   ConnectionTestInput,
   HonuaCommandInvocation,
@@ -30,7 +29,7 @@ import type {
 } from "../../control-plane/index.js";
 import { connectionTestCommand, importCreateCommand } from "../../control-plane/index.js";
 import type { ParsedArgs } from "../args.js";
-import { ArgError, getBoolean, getString } from "../args.js";
+import { ArgError, getBoolean, getString, readJsonObjectFlag } from "../args.js";
 import { cliCommandInvocation, runCommandVerb } from "../command-adapter.js";
 import type { CommandContext } from "../command.js";
 import { resolveConnection } from "../config.js";
@@ -89,7 +88,7 @@ export function importCreateInvocation(parsed: ParsedArgs): {
       ...(connectionId ? { connectionId } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(title ? { title } : {}),
-      ...(optionsRaw ? { options: readJsonObject(optionsRaw, "options") } : {}),
+      ...(optionsRaw ? { options: readJsonObjectFlag(optionsRaw, "options") } : {}),
     },
     invocation: cliCommandInvocation(parsed),
   };
@@ -278,19 +277,4 @@ export async function importCommand(parsed: ParsedArgs, ctx: CommandContext): Pr
       jobStatus: receipt.output?.status ?? "(unreported)",
     }),
   });
-}
-
-/** `--options '<json>'` or `--options @file.json`. */
-function readJsonObject(value: string, flag: string): Record<string, unknown> {
-  const raw = value.startsWith("@") ? fs.readFileSync(value.slice(1), "utf8") : value;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new ArgError(`--${flag} must be JSON or @file containing JSON.`);
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new ArgError(`--${flag} must be a JSON object.`);
-  }
-  return parsed as Record<string, unknown>;
 }

@@ -50,6 +50,7 @@ import {
   resolveHonuaMapFromContext,
 } from "./element-utils.js";
 import { defineHonuaSwipeControl } from "./swipe-control.js";
+import { HOST_TEXT_TOKEN } from "./theme-tokens.js";
 import type {
   HonuaBasemapDefinition,
   HonuaBasemapKind,
@@ -423,7 +424,7 @@ function isBasemapKind(value: unknown): value is HonuaBasemapKind {
 /** Structural-only styles; theme via `::part(group)` / `::part(radio)` / `::part(radio-active)`. */
 function structuralStyles(): string {
   return `
-    :host { display: inline-block; }
+    :host { display: inline-block; ${HOST_TEXT_TOKEN} }
     .group { display: inline-flex; flex-wrap: wrap; }
     .radio { font: inherit; cursor: pointer; }
     @media (forced-colors: active), (prefers-contrast: more) {

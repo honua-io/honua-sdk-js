@@ -11,6 +11,7 @@ import {
 } from "../analytics/statistics.js";
 import type { WidgetSource } from "../contract/widget-source.js";
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { ExplorationViewController } from "../exploration/types.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
@@ -74,7 +75,7 @@ export interface HonuaIndicatorMessages {
 }
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section { display: grid; gap: 0.25rem; padding-block: 0.5rem; padding-inline: 0.75rem; }
 h3 { margin: 0; font-size: 0.875rem; font-weight: 600; }
 [part="value"] { margin: 0; font-size: 2rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
