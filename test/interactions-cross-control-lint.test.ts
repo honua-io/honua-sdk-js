@@ -21,22 +21,68 @@ chart.addEventListener("honua-chart-select", (event) => {
 });
 `;
 
-describe("findImperativeCrossControlUpdates", () => {
-  it("reports each write a control's handler makes to another control", () => {
-    expect(findImperativeCrossControlUpdates(GLUE)).toEqual([
-      { line: 6, event: "honua-chart-select", source: "chart", target: "table", member: "filter" },
-      { line: 7, event: "honua-chart-select", source: "chart", target: "map", member: "controller" },
-    ]);
-  });
-
-  it("reports a write from an arrow handler without braces", () => {
-    const source = `
+const ARROW_WITHOUT_BRACES = `
 const chart = document.querySelector("honua-chart");
 const table = document.querySelector("honua-feature-table");
 chart.addEventListener("honua-chart-select", () => table.refresh());
 `;
-    expect(findImperativeCrossControlUpdates(source)).toEqual([
-      { line: 4, event: "honua-chart-select", source: "chart", target: "table", member: "refresh" },
+
+const OUT_OF_SCOPE = `
+const button = document.querySelector("button");
+const chart = document.querySelector("honua-chart");
+button.addEventListener("click", () => { chart.chartModel = undefined; });
+window.addEventListener("honua-chart-select", () => { chart.clearSelection(); });
+`;
+
+const ALIAS = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+const parcels = table;
+chart.addEventListener("honua-chart-select", () => {
+  parcels.refresh();
+});
+`;
+
+const HELPERS = `
+const chart = document.querySelector("honua-chart");
+const map = document.querySelector("honua-map");
+const table = document.querySelector("honua-feature-table");
+function refreshTable() { table.refresh(); }
+const focusOn = (view, value) => { view.selectedFeature = value; };
+const zoomMap = function () { map.zoomTo(); };
+chart.addEventListener("honua-chart-select", (event) => {
+  refreshTable();
+  focusOn(map, event.detail);
+});
+chart.addEventListener("honua-chart-change", zoomMap);
+`;
+
+const LOOKALIKES = `
+const chart = document.querySelector("honua-chart");
+const table = document.querySelector("honua-feature-table");
+const sameChart = chart;
+function describeTable(view) { return view.getAttribute("id"); }
+function label(table) { table.textContent = "x"; }
+chart.addEventListener("honua-chart-select", () => {
+  sameChart.clearSelection();
+  describeTable(table);
+  label(document.body);
+});
+`;
+
+const CHART_SELECT = { event: "honua-chart-select", source: "chart" } as const;
+
+describe("findImperativeCrossControlUpdates", () => {
+  it("reports each write a control's handler makes to another control", () => {
+    expect(findImperativeCrossControlUpdates(GLUE)).toEqual([
+      { line: 6, ...CHART_SELECT, target: "table", control: "#parcels-table", member: "filter" },
+      { line: 7, ...CHART_SELECT, target: "map", control: "honua-map", member: "controller" },
+    ]);
+  });
+
+  it("reports a write from an arrow handler without braces", () => {
+    expect(findImperativeCrossControlUpdates(ARROW_WITHOUT_BRACES)).toEqual([
+      { line: 4, ...CHART_SELECT, target: "table", control: "honua-feature-table", member: "refresh" },
     ]);
   });
 
@@ -45,19 +91,49 @@ chart.addEventListener("honua-chart-select", () => table.refresh());
   });
 
   it("ignores handlers on non-Honua events and on elements it cannot see", () => {
-    const source = `
-const button = document.querySelector("button");
-const chart = document.querySelector("honua-chart");
-button.addEventListener("click", () => { chart.chartModel = undefined; });
-window.addEventListener("honua-chart-select", () => { chart.clearSelection(); });
-`;
-    expect(findImperativeCrossControlUpdates(source)).toEqual([]);
+    expect(findImperativeCrossControlUpdates(OUT_OF_SCOPE)).toEqual([]);
   });
 
   it("scans adversarial input in linear time", () => {
     const started = Date.now();
     findImperativeCrossControlUpdates(`let\t$=$.createElement${"\t".repeat(50_000)}`);
     findImperativeCrossControlUpdates("$".repeat(50_000));
+    findImperativeCrossControlUpdates(`${"(".repeat(25_000)}${"a.b(".repeat(5_000)}`);
+    findImperativeCrossControlUpdates("const f = () => a.b\n".repeat(10_000));
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("findImperativeCrossControlUpdates through aliases and helpers", () => {
+  it("follows a control through an alias and names the file", () => {
+    expect(findImperativeCrossControlUpdates(ALIAS, { file: "src/dashboard.ts" })).toEqual([
+      {
+        file: "src/dashboard.ts",
+        line: 6,
+        ...CHART_SELECT,
+        target: "parcels",
+        control: "honua-feature-table",
+        member: "refresh",
+      },
+    ]);
+  });
+
+  it("follows one level of helper, named directly, by argument or as the handler", () => {
+    const found = findImperativeCrossControlUpdates(HELPERS).map(({ line, target, control, member, via }) => ({
+      line,
+      target,
+      control,
+      member,
+      via,
+    }));
+    expect(found).toEqual([
+      { line: 9, target: "table", control: "honua-feature-table", member: "refresh", via: "refreshTable" },
+      { line: 10, target: "view", control: "honua-map", member: "selectedFeature", via: "focusOn" },
+      { line: 12, target: "map", control: "honua-map", member: "zoomTo", via: "zoomMap" },
+    ]);
+  });
+
+  it("does not report a control updating itself through an alias, or a helper that only reads", () => {
+    expect(findImperativeCrossControlUpdates(LOOKALIKES)).toEqual([]);
   });
 });

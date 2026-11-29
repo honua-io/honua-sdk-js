@@ -191,21 +191,36 @@ script.
 
 ## Finding imperative cross-control updates
 
-`findImperativeCrossControlUpdates(source)` from `@honua/sdk-js/interactions`
+`findImperativeCrossControlUpdates(source, { file })` from `@honua/sdk-js/interactions`
 scans app source text for `addEventListener("honua-…")` handlers on one
-control that assign a property of, or call a method on, another control, and
-returns each with its line. Run it in an app's own test suite:
+control that assign a property of, or call a method on, another control. Each
+finding names the file, the line, the event, the variable written to, the
+control it holds (its selector, `#id` or tag) and the member written, plus
+`via` when a helper function makes the write. Run it in an app's own test
+suite:
 
 ```ts doc-test=skip reason="reads an application source file from disk"
 import { readFileSync } from "node:fs";
 import { findImperativeCrossControlUpdates } from "@honua/sdk-js/interactions";
 
-const findings = findImperativeCrossControlUpdates(readFileSync("src/dashboard.ts", "utf8"));
+const file = "src/dashboard.ts";
+const findings = findImperativeCrossControlUpdates(readFileSync(file, "utf8"), { file });
 if (findings.length > 0) throw new Error(JSON.stringify(findings, null, 2));
 ```
 
-It reads text, not types, so a write through an alias or a helper function is
-not reported.
+It follows a control through a variable assigned from another
+(`const view = table;`) and through one level of helper function declared in
+the same file: a function declaration, function expression or arrow function
+the handler calls or passes as the handler, whether the helper names the
+control or receives it as an argument. A control writing to itself through an
+alias is not reported.
+
+Known limits: it reads tokens, not scopes or types. A variable that shadows a
+control's name is treated as that control, except a helper's own parameter. It
+does not follow helpers that call helpers, imported functions or methods, and it
+does not see writes through destructuring, computed members
+(`table["filter"]`), compound assignment (`+=`), or a control written without
+a variable (`document.querySelector("honua-map").zoomTo()`).
 
 ## Agents act on the same state
 

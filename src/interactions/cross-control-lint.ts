@@ -3,28 +3,48 @@
  * one Honua control that write to another control, the imperative wiring an
  * exploration context and an interactions block replace.
  *
- * It recognises the common shape — a control held in a variable from
- * `querySelector`, `getElementById` or `createElement`, and an
- * `addEventListener("honua-…")` handler on one of them that assigns a property
- * of, or calls a method on, a different one — by scanning the text. It does
- * not run or type-check the code, so a write through an alias or a helper
- * function goes unreported.
+ * It recognises a control held in a variable from `querySelector`,
+ * `getElementById` or `createElement`, or in a variable assigned from one
+ * (`const view = table;`), and an `addEventListener("honua-…")` handler on one
+ * control that assigns a property of, or calls a method on, a different one —
+ * directly, or through a helper function declared in the same file that the
+ * handler calls, whether the helper names the control itself or receives it as
+ * an argument.
+ *
+ * Known limits: it reads tokens, not scopes or types, so a variable shadowing
+ * a control's name, other than a helper's own parameter, is treated as that
+ * control; it follows one level of helper,
+ * not helpers that call helpers, imported functions or methods; and it does
+ * not see writes through destructuring, computed members (`table["filter"]`),
+ * compound assignment (`+=`) or a control written without a variable
+ * (`document.querySelector("honua-map").zoomTo()`).
  *
  * @module
  */
 
 /** One handler that updates another control. */
 export interface HonuaCrossControlUpdate {
-  /** 1-based line of the write. */
+  /** The file scanned, when the caller named it. */
+  readonly file?: string;
+  /** 1-based line of the write, or of the helper call that performs it. */
   readonly line: number;
   /** The event whose handler performs the write. */
   readonly event: string;
   /** Variable holding the control the handler listens on. */
   readonly source: string;
-  /** Variable holding the control the handler writes to. */
+  /** Variable holding the control the handler writes to, as the handler or helper names it. */
   readonly target: string;
+  /** The updated control's lookup: its selector, `#id` or tag name, when written as a string literal. */
+  readonly control?: string;
   /** Property assigned or method called on the target. */
   readonly member: string;
+  /** The helper function the handler calls to make the write. */
+  readonly via?: string;
+}
+
+/** Where the scanned source came from, for the findings it produces. */
+export interface HonuaCrossControlScanOptions {
+  readonly file?: string;
 }
 
 const LOOKUPS = new Set(["querySelector", "getElementById", "createElement"]);
@@ -42,10 +62,16 @@ const READ_ONLY_MEMBERS = new Set([
   "removeEventListener",
   "dispatchEvent",
 ]);
+const ALIAS_TERMINATORS = new Set([";", ",", ")", "}"]);
+const ARGUMENT_ENDS = new Set([",", ")"]);
+/** Where an arrow function's expression body ends: a terminator, or the next declaration. */
+const EXPRESSION_ENDS = new Set([...ALIAS_TERMINATORS, ...DECLARATIONS, "function"]);
+const OPENERS = new Set(["(", "{", "["]);
+const CLOSERS = new Set([")", "}", "]"]);
 
 interface Token {
   readonly text: string;
-  readonly offset: number;
+  readonly line: number;
   readonly kind: "identifier" | "string" | "punctuation";
 }
 
@@ -61,28 +87,34 @@ function stringEnd(source: string, start: number): number {
 }
 
 /** The token that starts at `index` (`undefined` for whitespace) and the offset after it. */
-function tokenAt(source: string, index: number): { readonly token?: Token; readonly end: number } {
+function tokenAt(source: string, index: number, line: number): { readonly token?: Token; readonly end: number } {
   const character = source[index] as string;
   IDENTIFIER.lastIndex = index;
   const identifier = IDENTIFIER.exec(source)?.[0];
-  if (identifier)
-    return { token: { text: identifier, offset: index, kind: "identifier" }, end: index + identifier.length };
+  if (identifier) return { token: { text: identifier, line, kind: "identifier" }, end: index + identifier.length };
   if (QUOTES.has(character)) {
     const end = stringEnd(source, index);
-    return { token: { text: source.slice(index + 1, end - 1), offset: index, kind: "string" }, end };
+    return { token: { text: source.slice(index + 1, end - 1), line, kind: "string" }, end };
   }
-  const token: Token | undefined = character.trim()
-    ? { text: character, offset: index, kind: "punctuation" }
-    : undefined;
+  const token: Token | undefined = character.trim() ? { text: character, line, kind: "punctuation" } : undefined;
   return { ...(token ? { token } : {}), end: index + 1 };
 }
 
-/** Identifiers, string literals and single punctuation characters, in order; whitespace is dropped. */
+function newlinesBetween(source: string, start: number, end: number): number {
+  let count = 0;
+  for (let index = source.indexOf("\n", start); index >= 0 && index < end; index = source.indexOf("\n", index + 1))
+    count += 1;
+  return count;
+}
+
+/** Identifiers, string literals and single punctuation characters, in order, each with its line. */
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
+  let line = 1;
   for (let index = 0; index < source.length; ) {
-    const { token, end } = tokenAt(source, index);
+    const { token, end } = tokenAt(source, index, line);
     if (token) tokens.push(token);
+    line += newlinesBetween(source, index, end);
     index = end;
   }
   return tokens;
@@ -92,32 +124,128 @@ function textAt(tokens: readonly Token[], index: number): string | undefined {
   return tokens[index]?.text;
 }
 
-/** Variables assigned a control from `querySelector`, `getElementById` or `createElement`. */
-function controlHandles(tokens: readonly Token[]): ReadonlySet<string> {
-  const handles = new Set<string>();
+/** For each opening bracket, the index of its closing partner (the token count when unclosed), in one pass. */
+function matchBrackets(tokens: readonly Token[]): ReadonlyMap<number, number> {
+  const closes = new Map<number, number>();
+  const open: number[] = [];
   tokens.forEach((token, index) => {
-    const lookup = textAt(tokens, index + 5);
-    if (!DECLARATIONS.has(token.text) || textAt(tokens, index + 2) !== "=" || textAt(tokens, index + 4) !== ".") return;
-    if (lookup && LOOKUPS.has(lookup)) handles.add(textAt(tokens, index + 1) as string);
+    if (OPENERS.has(token.text)) open.push(index);
+    else if (CLOSERS.has(token.text)) {
+      const start = open.pop();
+      if (start !== undefined) closes.set(start, index);
+    }
+  });
+  for (const start of open) closes.set(start, tokens.length);
+  return closes;
+}
+
+interface Scan {
+  readonly tokens: readonly Token[];
+  readonly closes: ReadonlyMap<number, number>;
+  /** Each variable holding a control; aliases share their original's handle. */
+  readonly controls: ReadonlyMap<string, ControlHandle>;
+  readonly helpers: ReadonlyMap<string, Helper>;
+}
+
+interface ControlHandle {
+  readonly id: number;
+  /** The selector, `#id` or tag the control was looked up by; empty when it is not a literal. */
+  readonly lookup: string;
+}
+
+interface Helper {
+  readonly params: readonly string[];
+  readonly start: number;
+  readonly end: number;
+}
+
+function lookupLabel(method: string, argument: Token | undefined): string {
+  if (argument?.kind !== "string") return "";
+  return method === "getElementById" ? `#${argument.text}` : argument.text;
+}
+
+/** Controls looked up into a variable, and variables assigned from one, in source order. */
+function controlHandles(tokens: readonly Token[]): ReadonlyMap<string, ControlHandle> {
+  const handles = new Map<string, ControlHandle>();
+  tokens.forEach((token, index) => {
+    const name = textAt(tokens, index + 1);
+    if (!DECLARATIONS.has(token.text) || !name || textAt(tokens, index + 2) !== "=") return;
+    const assigned = handles.get(textAt(tokens, index + 3) ?? "");
+    const terminator = tokens[index + 4];
+    const statementEnds =
+      !terminator || ALIAS_TERMINATORS.has(terminator.text) || terminator.line > (tokens[index + 3]?.line ?? 0);
+    if (assigned && statementEnds) handles.set(name, assigned);
+    const method = textAt(tokens, index + 5);
+    if (textAt(tokens, index + 4) === "." && method && LOOKUPS.has(method))
+      handles.set(name, { id: index, lookup: lookupLabel(method, tokens[index + 7]) });
   });
   return handles;
 }
 
-/** The index of the `)` that closes the `(` at `open`. */
-function closingParen(tokens: readonly Token[], open: number): number {
-  let depth = 0;
-  for (let index = open; index < tokens.length; index += 1) {
-    if (tokens[index]?.text === "(") depth += 1;
-    else if (tokens[index]?.text === ")") depth -= 1;
-    if (depth === 0) return index;
+/** Parameter names between the `(` at `open` and its partner. */
+function parameterNames(tokens: readonly Token[], open: number, close: number): string[] {
+  const names: string[] = [];
+  for (let index = open + 1; index < close; index += 1) {
+    const previous = textAt(tokens, index - 1);
+    if (tokens[index]?.kind === "identifier" && (previous === "(" || previous === ","))
+      names.push(tokens[index]?.text as string);
   }
-  return tokens.length;
+  return names;
+}
+
+/** The end of an arrow body that starts at `start`: its closing brace, or the end of the expression. */
+function bodyEnd(scan: Pick<Scan, "tokens" | "closes">, start: number): number {
+  const close = scan.closes.get(start);
+  if (textAt(scan.tokens, start) === "{" && close !== undefined) return close;
+  let index = start;
+  while (index < scan.tokens.length && !EXPRESSION_ENDS.has(textAt(scan.tokens, index) as string)) {
+    index = (scan.closes.get(index) ?? index) + 1;
+  }
+  return index;
+}
+
+/** Where the parameter list of a helper declared at `index` opens: `function name(`, `const name = (` or `const name = function (`. */
+function helperParametersAt(tokens: readonly Token[], index: number): number | undefined {
+  if (textAt(tokens, index) === "function") return index + 2;
+  if (!DECLARATIONS.has(textAt(tokens, index) ?? "") || textAt(tokens, index + 2) !== "=") return undefined;
+  if (textAt(tokens, index + 3) !== "function") return index + 3;
+  return textAt(tokens, index + 4) === "(" ? index + 4 : index + 5;
+}
+
+/** A helper declared at `index` as a function declaration, function expression or arrow function, if there is one. */
+function helperAt(scan: Pick<Scan, "tokens" | "closes">, index: number): [string, Helper] | undefined {
+  const { tokens, closes } = scan;
+  const name = tokens[index + 1];
+  const open = helperParametersAt(tokens, index);
+  const close = open === undefined ? undefined : closes.get(open);
+  if (name?.kind !== "identifier" || open === undefined || close === undefined || textAt(tokens, open) !== "(") return;
+  const arrow = textAt(tokens, close + 1) === "=" && textAt(tokens, close + 2) === ">";
+  const start = arrow ? close + 3 : close + 1;
+  const isFunction = textAt(tokens, index) === "function" || textAt(tokens, index + 3) === "function";
+  if ((!arrow && !isFunction) || (!arrow && textAt(tokens, start) !== "{")) return;
+  return [name.text, { params: parameterNames(tokens, open, close), start, end: bodyEnd(scan, start) }];
+}
+
+function helperFunctions(scan: Pick<Scan, "tokens" | "closes">): ReadonlyMap<string, Helper> {
+  const helpers = new Map<string, Helper>();
+  scan.tokens.forEach((_token, index) => {
+    const helper = helperAt(scan, index);
+    if (helper) helpers.set(...helper);
+  });
+  return helpers;
+}
+
+interface Write {
+  readonly target: string;
+  readonly member: string;
+  readonly index: number;
 }
 
 /** A write `target.member…(` or `target.member… =` starting at `index`, if there is one. */
-function writeAt(tokens: readonly Token[], index: number): { target: string; member: string } | undefined {
+function writeAt(tokens: readonly Token[], index: number): Write | undefined {
   if (
     tokens[index]?.kind !== "identifier" ||
+    textAt(tokens, index - 1) === "." ||
     textAt(tokens, index + 1) !== "." ||
     tokens[index + 2]?.kind !== "identifier"
   )
@@ -127,11 +255,85 @@ function writeAt(tokens: readonly Token[], index: number): { target: string; mem
   const after = textAt(tokens, next);
   const assigns = after === "=" && textAt(tokens, next + 1) !== "=" && textAt(tokens, next + 1) !== ">";
   if (after !== "(" && !assigns) return undefined;
-  return { target: textAt(tokens, index) as string, member: textAt(tokens, index + 2) as string };
+  const member = textAt(tokens, index + 2) as string;
+  return READ_ONLY_MEMBERS.has(member) ? undefined : { target: textAt(tokens, index) as string, member, index };
 }
 
-function lineAt(source: string, offset: number): number {
-  return source.slice(0, offset).split("\n").length;
+function writesBetween(tokens: readonly Token[], start: number, end: number): Write[] {
+  const writes: Write[] = [];
+  for (let index = start; index < end; index += 1) {
+    const write = writeAt(tokens, index);
+    if (write) writes.push(write);
+  }
+  return writes;
+}
+
+/** The control each argument of the call whose `(` is at `open` names, by the helper's parameter names. */
+function argumentControls(scan: Scan, open: number, params: readonly string[]): Map<string, string> {
+  const bound = new Map<string, string>();
+  const close = scan.closes.get(open) ?? open;
+  let position = 0;
+  for (let index = open + 1; index < close; index = (scan.closes.get(index) ?? index) + 1) {
+    const text = textAt(scan.tokens, index) as string;
+    if (text === ",") position += 1;
+    else if (scan.controls.has(text) && ARGUMENT_ENDS.has(textAt(scan.tokens, index + 1) ?? "")) {
+      const param = params[position];
+      if (param) bound.set(param, text);
+    }
+  }
+  return bound;
+}
+
+interface HandlerWrite extends Write {
+  /** The control variable the write resolves to. */
+  readonly control: string;
+  readonly line: number;
+  readonly via?: string;
+}
+
+/** A handler's use of a helper: its name, the controls bound to its parameters, and the line of the use. */
+interface HelperUse {
+  readonly name: string;
+  readonly bound: ReadonlyMap<string, string>;
+  readonly line: number;
+}
+
+/** The writes a helper makes, resolved to controls through the arguments bound to its parameters. */
+function helperBodyWrites(scan: Scan, { name, bound, line }: HelperUse): HandlerWrite[] {
+  const helper = scan.helpers.get(name);
+  if (!helper) return [];
+  return writesBetween(scan.tokens, helper.start, helper.end).flatMap((write) => {
+    const control = bound.get(write.target) ?? (helper.params.includes(write.target) ? undefined : write.target);
+    return control && scan.controls.has(control) ? [{ ...write, control, line, via: name }] : [];
+  });
+}
+
+/** The writes made by a helper called at `index` (`name(…)`), if a helper is called there. */
+function helperCallWrites(scan: Scan, index: number): HandlerWrite[] {
+  const name = textAt(scan.tokens, index) as string;
+  const helper = scan.helpers.get(name);
+  if (!helper || textAt(scan.tokens, index - 1) === "." || textAt(scan.tokens, index + 1) !== "(") return [];
+  const bound = argumentControls(scan, index + 1, helper.params);
+  return helperBodyWrites(scan, { name, bound, line: scan.tokens[index]?.line ?? 0 });
+}
+
+/** The writes of the handler passed to `addEventListener`, whose arguments run from `start` to `end`. */
+function handlerWrites(scan: Scan, start: number, end: number): HandlerWrite[] {
+  const handler = scan.tokens[start + 1];
+  if (end === start + 2 && handler && scan.helpers.has(handler.text))
+    return helperBodyWrites(scan, { name: handler.text, bound: new Map(), line: handler.line });
+  const direct = writesBetween(scan.tokens, start, end)
+    .filter((write) => scan.controls.has(write.target))
+    .map((write) => ({ ...write, control: write.target, line: scan.tokens[write.index]?.line ?? 0 }));
+  const viaHelpers: HandlerWrite[] = [];
+  for (let index = start; index < end; index += 1) viaHelpers.push(...helperCallWrites(scan, index));
+  return [...direct, ...viaHelpers].sort((left, right) => left.line - right.line);
+}
+
+function prepare(source: string): Scan {
+  const tokens = tokenize(source);
+  const closes = matchBrackets(tokens);
+  return { tokens, closes, controls: controlHandles(tokens), helpers: helperFunctions({ tokens, closes }) };
 }
 
 /**
@@ -139,21 +341,31 @@ function lineAt(source: string, offset: number): number {
  * control. An app wired only through an exploration context and an
  * interactions block reports none.
  */
-export function findImperativeCrossControlUpdates(source: string): readonly HonuaCrossControlUpdate[] {
-  const tokens = tokenize(source);
-  const handles = controlHandles(tokens);
+export function findImperativeCrossControlUpdates(
+  source: string,
+  options: HonuaCrossControlScanOptions = {},
+): readonly HonuaCrossControlUpdate[] {
+  const scan = prepare(source);
   const findings: HonuaCrossControlUpdate[] = [];
-  tokens.forEach((token, index) => {
-    const event = tokens[index + 4];
-    const isListener = textAt(tokens, index + 2) === "addEventListener" && textAt(tokens, index + 3) === "(";
-    if (!isListener || !handles.has(token.text) || event?.kind !== "string" || !event.text.startsWith("honua-")) return;
-    const end = closingParen(tokens, index + 3);
-    for (let cursor = index + 5; cursor < end; cursor += 1) {
-      const write = writeAt(tokens, cursor);
-      if (!write || write.target === token.text || !handles.has(write.target) || READ_ONLY_MEMBERS.has(write.member))
-        continue;
-      const offset = tokens[cursor]?.offset ?? 0;
-      findings.push({ line: lineAt(source, offset), event: event.text, source: token.text, ...write });
+  scan.tokens.forEach((token, index) => {
+    const event = scan.tokens[index + 4];
+    const listened = scan.controls.get(token.text);
+    const isListener = textAt(scan.tokens, index + 2) === "addEventListener" && textAt(scan.tokens, index + 3) === "(";
+    if (!isListener || !listened || event?.kind !== "string" || !event.text.startsWith("honua-")) return;
+    const end = scan.closes.get(index + 3) ?? scan.tokens.length;
+    for (const write of handlerWrites(scan, index + 5, end)) {
+      const written = scan.controls.get(write.control);
+      if (!written || written.id === listened.id) continue;
+      findings.push({
+        ...(options.file ? { file: options.file } : {}),
+        line: write.line,
+        event: event.text,
+        source: token.text,
+        target: write.target,
+        ...(written.lookup ? { control: written.lookup } : {}),
+        member: write.member,
+        ...(write.via ? { via: write.via } : {}),
+      });
     }
   });
   return findings;
