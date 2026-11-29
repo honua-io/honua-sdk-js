@@ -218,6 +218,21 @@ describe("scene analysis: measurement widget", () => {
     expect(entities.added).toHaveLength(0);
   });
 
+  it("closes the ring for an area measurement render", async () => {
+    const entities = createMockEntities();
+    const ring: SceneAnalysisPosition[] = [
+      { longitude: 0, latitude: 0 },
+      { longitude: 0.01, latitude: 0 },
+      { longitude: 0.01, latitude: 0.01 },
+    ];
+    await renderMeasurement(entities, measureScenePositions(ring, "area"));
+    const line = entities.added[0] as { polyline: { positions: { coordinates: number[] } } };
+    // 3 ring vertices + closing vertex = 4 positions = 12 flattened lon/lat/h values.
+    expect(line.polyline.positions.coordinates).toHaveLength(12);
+  });
+});
+
+describe("scene analysis: a refused render leaves nothing behind", () => {
   it("removes what it already drew when the collection refuses part of the render", async () => {
     const entities = createMockEntities();
     const add = entities.add.bind(entities);
@@ -232,19 +247,6 @@ describe("scene analysis: measurement widget", () => {
       "scene destroyed",
     );
     expect(entities.added).toHaveLength(0);
-  });
-
-  it("closes the ring for an area measurement render", async () => {
-    const entities = createMockEntities();
-    const ring: SceneAnalysisPosition[] = [
-      { longitude: 0, latitude: 0 },
-      { longitude: 0.01, latitude: 0 },
-      { longitude: 0.01, latitude: 0.01 },
-    ];
-    await renderMeasurement(entities, measureScenePositions(ring, "area"));
-    const line = entities.added[0] as { polyline: { positions: { coordinates: number[] } } };
-    // 3 ring vertices + closing vertex = 4 positions = 12 flattened lon/lat/h values.
-    expect(line.polyline.positions.coordinates).toHaveLength(12);
   });
 });
 

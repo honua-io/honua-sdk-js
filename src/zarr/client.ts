@@ -200,7 +200,7 @@ export class HonuaZarrClient {
    * Fetch one tile for a scanned registration. Readiness is assessed first, so an unsupported codec,
    * dtype, layout, version or spatial reference fails with its stable code before any tile request.
    * The server tiles the first scanned store on a layer, so the layer's registrations are read next:
-   * when that store is not this registration, or its fresh metadata is no longer ready, the call
+   * when that store is not this registration, or its current metadata is not ready, the call
    * refuses instead of returning another store's pixels.
    */
   public async tileForRegistration(
