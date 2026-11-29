@@ -34,6 +34,7 @@ import {
 } from "./exploration-adapters.js";
 import { linkControllerToExploration } from "./exploration-controller-link.js";
 import { explorationInteractionComponents } from "./exploration-interactions.js";
+import { PanelStatisticsPool } from "./panel-statistics.js";
 import type { HonuaWebComponentController } from "./types.js";
 
 /** Shared by every element, since several elements may share one context. */
@@ -51,6 +52,7 @@ export class HonuaExplorationElement extends HTMLElementBase {
   #compiled: HonuaCompiledInteractions | undefined;
   #interactionView: ExplorationViewController | undefined;
   #observer: MutationObserver | undefined;
+  #statistics: { readonly pool: PanelStatisticsPool; readonly view: ExplorationViewController } | undefined;
   readonly #bound = new Map<HTMLElement, HonuaExplorationRelease>();
   readonly #controllers = new Map<HonuaWebComponentController, ControllerLink>();
 
@@ -155,7 +157,17 @@ export class HonuaExplorationElement extends HTMLElementBase {
     return {
       linkController: (controller) => this.#linkController(controller),
       refresh: () => this.#compile(),
+      panelStatistic: (source) => this.#panelStatistics().join(source),
     };
+  }
+
+  /** The batches shared by the bound charts and indicators, created when the first one joins. */
+  #panelStatistics(): PanelStatisticsPool {
+    if (!this.#statistics) {
+      const view = this.context.connectView({ id: this.#viewId("statistics"), role: "chart" });
+      this.#statistics = { pool: new PanelStatisticsPool(view), view };
+    }
+    return this.#statistics.pool;
   }
 
   #linkController(controller: HonuaWebComponentController): HonuaExplorationRelease {
@@ -223,5 +235,8 @@ export class HonuaExplorationElement extends HTMLElementBase {
     this.#interactionView = undefined;
     for (const release of this.#bound.values()) release();
     this.#bound.clear();
+    this.#statistics?.pool.dispose();
+    this.#statistics?.view.unbind();
+    this.#statistics = undefined;
   }
 }

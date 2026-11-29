@@ -95,10 +95,14 @@ test("without geometry to offer the add button explains why it is disabled", () 
   expect(query(element, "[data-spatial-note]").textContent).toContain("Sketch an area");
 });
 
-test("a shared registry refusal names what it cannot hold", async () => {
+test("a within-distance draft is applied to a shared registry as one expression clause", async () => {
   const element = mount({ spatialRows: [{ operator: "within-distance", geometry: "selection", distance: 50 }] });
   element.registry = createFilterRegistry();
   query<HTMLFormElement>(element, "form").dispatchEvent(new Event("submit", { cancelable: true }));
-  await vi.waitFor(() => expect(element.countStatus).toContain("Shared filters combine with AND"));
-  expect(element.registry.snapshot.clauses).toEqual([]);
+  await vi.waitFor(() => expect(element.registry?.snapshot.clauses).toHaveLength(1));
+  expect(element.registry?.snapshot.clauses[0]?.expression).toMatchObject({
+    kind: "spatial",
+    operator: "within-distance",
+    distanceMeters: 50,
+  });
 });

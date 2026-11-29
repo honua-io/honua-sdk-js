@@ -60,6 +60,9 @@ Each clause carries:
 - `sourceScope`: `"all"` or a list of source ids.
 - `field`, `operator`, `value`: structured attribute filter.
 - `spatialScope`: spatial filter or extent.
+- `expression`: a canonical `QueryFilterExpression` for what one field comparison
+  cannot hold: an any-of group, a within-distance clause, or several areas. It is
+  ANDed with the other clauses like any clause.
 - `lifecycle`: `persistent`, `session`, or `transient`.
 - `effect`: `filter`, `crossfilter`, `selection`, `search`, or `spatial-mask`.
 - `enabled`: disabled clauses stay in the registry but are omitted from active projections.
@@ -72,10 +75,16 @@ sources intact.
 
 `projectFilterRegistryToQuery()` returns all SDK-facing projections together:
 
-- `query`: canonical `Query` with composed `where` and spatial filter.
+- `query`: canonical `Query` with composed `where`, spatial filter, and the
+  expression clauses ANDed into `filter`.
 - `projection`: `WidgetSourceProjection` for `createWidgetSource()`.
 - `linkedView`: structural `LinkedViewQueryProjection` for existing linked-view helpers.
-- `runtimeFilter`: MapLibre-style expression for runtime layer filtering.
+- `runtimeFilter`: MapLibre-style expression for runtime layer filtering. Expression
+  clauses over attributes compile to `all`/`any`/`!` groups; one that tests location,
+  time or a text pattern is left out.
+- `runtimeFilterGaps`: one sentence per clause `runtimeFilter` leaves out
+  (`describeRuntimeStyleFilterGaps()` gives the same for any clause list). A map bound
+  with `bindFilterRegistry()` adds each as a `filter-unapplied` warning diagnostic.
 - `degraded`: structured reasons when the target source cannot apply filters server-side.
 - `cacheKey`: deterministic serialization suitable for result cache keys.
 - `cacheable`: false when any active clause is transient or explicitly non-cacheable.

@@ -350,7 +350,13 @@ listed ones; a destination it cannot reach is listed last as "no route". The
 status line says which figures are which: "Ranked by travel time; distances are
 straight-line.", "Ranked by straight-line distance; times are travel time.", or,
 without a provider, that the distances are straight-line. A layer that fails
-reports its own error while the others still list results.
+reports its own error while the others still list results. When the travel
+matrix request fails, that layer is still listed, ranked by straight-line
+distance, with the line "Travel times for Schools are unavailable, so it is
+ranked by straight-line distance."; the other layers keep their travel-time
+ranking and the next search tries the matrix again. Each layer of
+`honua-nearby-change` carries `rankedBy` (`"travel-time"` or `"distance"`) and,
+after a fallback, `travelTimeError`.
 
 Selecting a result emits `honua-nearby-select` (`{ origin, result }`), gives the
 route to `directions` and draws it on `map`. `isochrone-minutes` requests
@@ -1274,9 +1280,14 @@ its geometry is still on offer. Set `conformsTo` to the server's conformance lis
 to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
 (point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
 `within-distance` need `spatial-functions`. A refused clause shows a message and
-sends no request. The shared registry ANDs its clauses and holds one area, so
-`applyFilterBuilder` refuses `match: "any"` across several rows, `within-distance`,
-and more than one area instead of narrowing them.
+sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
+cannot hold (`match: "any"` across several rows, `within-distance`, or more than one
+area) as one `expression` clause holding the same filter the builder queries, so a
+draft the builder can query is never refused. In a `<honua-exploration>` context
+the builder publishes those clauses, and each area, as `expression` filters: the
+indicator, chart statistics and feature table send them as `Query.filter`, and a
+map layer applies the attribute-only ones and dispatches `honua-map-filter-gaps`
+(`{ layerId, gaps }`) with a sentence for each filter its style cannot apply.
 
 Set `countRows` to an async `(query, signal) => number` callback to display a
 matching count. The callback and `honua-filter-change` detail contain this

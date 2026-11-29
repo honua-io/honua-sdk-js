@@ -24,6 +24,7 @@ import {
   chartSelectionMatches,
   chartStyles,
 } from "./chart-selection.js";
+import type { HonuaChartStatisticSource } from "./chart-statistic.js";
 import { createHonuaWebComponentController } from "./controller.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { HonuaExplorationElement } from "./exploration-element.js";
@@ -2067,6 +2068,8 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
   #model: HonuaChartModel | undefined;
   #messages: HonuaChartMessages = {};
   #selection: HonuaChartSelection | undefined;
+  /** Queried by the exploration context this chart is bound to, in the batch its other panels share. */
+  public statisticSource: HonuaChartStatisticSource | undefined;
 
   public get messages(): HonuaChartMessages {
     return this.#messages;
@@ -2153,8 +2156,8 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
   }
 
   readonly #onClick = (event: Event): void => {
-    const mark = (event.target as Element | null)?.closest?.("[data-chart-mark]");
-    if (mark) this.toggleMark(Number(mark.getAttribute("data-chart-mark")));
+    const mark = (event.target as Element | null)?.closest?.("[data-chart-mark], [data-chart-shape]");
+    if (mark) this.toggleMark(Number(mark.getAttribute("data-chart-mark") ?? mark.getAttribute("data-chart-shape")));
   };
 
   readonly #onKeyDown = (event: Event): void => {
@@ -2190,6 +2193,8 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
       mark.setAttribute("aria-pressed", String(selected));
       mark.querySelector<HTMLElement>(".mark-selected")?.toggleAttribute("hidden", !selected);
     }
+    for (const shape of root.querySelectorAll("[data-chart-shape]"))
+      shape.toggleAttribute("data-selected", Number(shape.getAttribute("data-chart-shape")) === this.#selection?.index);
     const live = root.querySelector("[data-chart-announcement]");
     if (live) live.textContent = announcement;
   }
