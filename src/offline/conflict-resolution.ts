@@ -518,17 +518,17 @@ async function cancelDependents(
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const abandoned = new Set<string>([abandonedId]);
   const cancelled: `sha256:${string}`[] = [];
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const record of listed) {
-      if (abandoned.has(record.id) || !isRetirable(record, abandoned)) continue;
-      await queue.cancel(record.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
-      abandoned.add(record.id);
-      cancelled.push(record.id);
-      changed = true;
-    }
+  for (let next = nextRetirable(listed, abandoned); next; next = nextRetirable(listed, abandoned)) {
+    await queue.cancel(next.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
+    abandoned.add(next.id);
+    cancelled.push(next.id);
   }
   return Object.freeze({ cancelled: Object.freeze(cancelled), scan: total > listed.length ? "bounded" : "complete" });
+}
+
+/** The first listed pending edit that depends on something already abandoned. */
+function nextRetirable(listed: readonly OfflineQueuedEdit[], abandoned: ReadonlySet<string>) {
+  return listed.find((record) => !abandoned.has(record.id) && isRetirable(record, abandoned));
 }
 
 function isRetirable(record: OfflineQueuedEdit, abandoned: ReadonlySet<string>): boolean {

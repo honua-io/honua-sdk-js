@@ -64,8 +64,8 @@
     },
     {
       "url": "/dist/src/offline/conflict-resolution.js",
-      "byteLength": 21259,
-      "integrity": "sha256:84220f1ef4e0a71a81b6a5105f831c8ff423dd36281701daec2812b9a83bc75b",
+      "byteLength": 21323,
+      "integrity": "sha256:c9b44119a81349f87f8a1a8707259d086c536185ee4a27c04c822d3034c7c076",
       "mediaType": "application/javascript"
     },
     {
@@ -88,8 +88,8 @@
     },
     {
       "url": "/dist/src/offline/edit-replay.js",
-      "byteLength": 19532,
-      "integrity": "sha256:c8189f0bde23154ce062a0d63276a90f70d4a39ca4b7e184d236b5dd32b7c713",
+      "byteLength": 19525,
+      "integrity": "sha256:0f6b28ed9eeba63a1390fddb930f6a35b219823973dba2ec2db0489c7dec4d7e",
       "mediaType": "application/javascript"
     },
     {

@@ -238,7 +238,7 @@ export async function replayOfflineEditPass(
     outcomes.push(step.receipt);
     if (step.invoked) invokedCount += 1;
     if (step.stop) {
-      if (step.receipt.reasonCode === "cancelled") stoppedReason = "cancelled";
+      stoppedReason = step.receipt.reasonCode === "cancelled" ? "cancelled" : undefined;
       break;
     }
   }
