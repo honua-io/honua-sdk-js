@@ -116,7 +116,7 @@ export function analyticsStatisticProjection(
   };
 }
 
-function isOwnClause(id: string, clauseIds: AnalyticsFilterClauseIds): boolean {
+export function isOwnClause(id: string, clauseIds: AnalyticsFilterClauseIds): boolean {
   return (
     id === clauseIds.marks ||
     id === clauseIds.range ||

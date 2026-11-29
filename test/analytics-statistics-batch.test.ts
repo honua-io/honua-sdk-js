@@ -46,16 +46,18 @@ it("requestAnalyticsStatistics: grouped, distinct and histogram figures add one 
       byZone: { kind: "grouped-count", field: "zone" },
       byZoneAgain: { kind: "grouped-count", field: "zone" },
       zones: { kind: "distinct", field: "zone" },
+      areas: { kind: "distinct", field: "area" },
       areaBins: { kind: "histogram", field: "area", bins: 2, min: 0, max: 100 },
     },
     { artifactId: "kpi", acceptedAt: ACCEPTED_AT },
   );
-  expect(batch.requests).toBe(4);
-  expect(calls).toHaveLength(4);
+  expect(batch.requests).toBe(5);
+  expect(calls).toHaveLength(5);
   const labels = (id: string) => batch.artifacts[id].marks.map((mark) => (mark as { label: string }).label);
   expect(labels("byZone")).toEqual(["R1", "C2"]);
   expect(labels("byZoneAgain")).toEqual(["R1", "C2"]);
   expect(labels("zones")).toEqual(["C2", "R1"]);
+  expect(labels("areas")).toEqual(["10", "30", "60"]);
   expect(batch.artifacts.areaBins.marks.map((mark) => mark.value)).toEqual([2, 1]);
 });
 
@@ -102,7 +104,9 @@ it("watchAnalyticsStatistics: debounces in-view changes into one batch", async (
   await vi.advanceTimersByTimeAsync(0);
   expect(calls).toHaveLength(2);
   for (const xmin of [-157.9, -157.8, -157.7]) view.setExtent({ ...EXTENT, xmin });
+  await vi.advanceTimersByTimeAsync(0);
   expect(calls).toHaveLength(2);
+  expect(calls.every((call) => call.query.signal?.aborted)).toBe(true);
   await vi.advanceTimersByTimeAsync(150);
   expect(calls).toHaveLength(4);
   expect(calls[2].query.spatialFilter?.geometry).toMatchObject({ xmin: -157.7 });
@@ -149,4 +153,31 @@ it("watchAnalyticsStatistics: indicator and chart figures share one batch per ch
   expect(() => watch.figure("missing")).toThrow(RangeError);
   watch.dispose();
   expect(chart.status).toBe("disposed");
+});
+
+it("requestAnalyticsStatistics: scalar figures leave out the clauses each of them wrote", async () => {
+  const { widgets, calls } = parcelSource({ pushdown: true });
+  const ctx = createExplorationContext({ datasetId: "parcels", sourceIds: ["parcels"] });
+  const view = ctx.connectView({ id: "dashboard", role: "chart" });
+  view.setFilter("analytics:kpi:parcels:marks", { field: "zone", operator: "=", value: "R1" });
+  view.setFilter("status", { field: "status", operator: "=", value: "OPEN" });
+  await requestAnalyticsStatistics(widgets, SCALARS, { artifactId: "kpi", state: view.state });
+  expect(calls[0].query.where).toContain("status");
+  expect(calls[0].query.where).not.toContain("zone");
+});
+
+it("watchAnalyticsStatistics: a failed figure aborts the rest of its batch", async () => {
+  const parcels = parcelSource({ pushdown: true, deferred: true });
+  const failing = { ...parcels.widgets, histogram: async () => Promise.reject(new Error("histogram unavailable")) };
+  const ctx = createExplorationContext({ datasetId: "parcels", sourceIds: ["parcels"] });
+  const view = ctx.connectView({ id: "dashboard", role: "chart" });
+  const watch = watchAnalyticsStatistics(
+    failing,
+    { parcels: { kind: "count" }, bins: { kind: "histogram", field: "area" } },
+    { view, artifactId: "kpi" },
+  );
+  await flush();
+  expect(watch.status).toBe("error");
+  expect(parcels.calls[0].query.signal?.aborted).toBe(true);
+  watch.dispose();
 });

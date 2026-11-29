@@ -163,6 +163,7 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
       });
       if (this.#inFlight === controller) this.#publish({ status: "ready", ...batch });
     } catch (error) {
+      controller.abort();
       if (this.#inFlight === controller) this.#publish({ ...this.#settled(), status: "error", error });
     } finally {
       if (this.#inFlight === controller) this.#inFlight = undefined;
@@ -177,12 +178,13 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
     this.#listeners.clear();
   }
 
+  /** The in-flight batch answers a projection that just changed, so it is aborted before the debounce starts. */
   #schedule(): void {
     if (this.#debounceMs <= 0) {
       void this.refresh();
       return;
     }
-    clearTimeout(this.#timer);
+    this.#cancelPending();
     this.#timer = setTimeout(() => void this.refresh(), this.#debounceMs);
   }
 

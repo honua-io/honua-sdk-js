@@ -12,14 +12,16 @@
 
 import type { AggregationFn, AggregationMetric } from "../contract/types.js";
 import type {
-  WidgetFormulasRequest,
-  WidgetFormulasResult,
+  WidgetCountResult,
+  WidgetFormulaResult,
   WidgetSource,
   WidgetSourceOrderBy,
   WidgetSourceProjection,
+  WidgetSourceRequestBase,
 } from "../contract/widget-source.js";
 import type { ExplorationState } from "../exploration/types.js";
-import { type AnalyticsStatisticsMode, analyticsStatisticProjection } from "./statistics.js";
+import { analyticsClauseIds } from "./linked-state.js";
+import { type AnalyticsStatisticsMode, analyticsStatisticProjection, isOwnClause } from "./statistics.js";
 import type { AnalyticsArtifact, AnalyticsOrdering } from "./types.js";
 import {
   type AcceptWidgetArtifactOptions,
@@ -80,14 +82,17 @@ const AGGREGATION_FUNCTIONS: Readonly<Record<"count" | AnalyticsScalarFigureKind
   max: "max",
 };
 
-/** The order a category response arrives in, declared so the accepted artifact can verify it. */
+/**
+ * The order a category response arrives in. Value order compares raw values (numbers numerically),
+ * which label comparison would misjudge, so it is declared explicit.
+ */
 const CATEGORY_ORDERING: Readonly<Record<WidgetSourceOrderBy, AnalyticsOrdering>> = {
   "count-desc": { by: "value", direction: "desc", tieBreak: "key" },
   "count-asc": { by: "value", direction: "asc", tieBreak: "key" },
   "metric-desc": { by: "value", direction: "desc", tieBreak: "key" },
   "metric-asc": { by: "value", direction: "asc", tieBreak: "key" },
-  "value-asc": { by: "label", direction: "asc" },
-  "value-desc": { by: "label", direction: "desc" },
+  "value-asc": { by: "explicit", direction: "asc" },
+  "value-desc": { by: "explicit", direction: "desc" },
 };
 
 type FigureEntry = readonly [id: string, figure: AnalyticsBatchFigure];
@@ -152,10 +157,20 @@ function projectionFor(call: BatchCall, lineage: string): WidgetSourceProjection
     : undefined;
 }
 
-function requestBase(call: BatchCall, lineage: string) {
-  const projection = projectionFor(call, lineage);
+function requestBase(call: BatchCall, projection: WidgetSourceProjection | undefined) {
   const { signal } = call.options;
   return { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
+}
+
+/** Scalar figures share one projection that leaves out the clauses every one of them wrote. */
+function scalarProjection(call: BatchCall, ids: readonly string[]): WidgetSourceProjection | undefined {
+  const projection = projectionFor(call, call.options.artifactId);
+  if (!projection?.filters) return projection;
+  const owned = ids.map((id) => analyticsClauseIds(figureArtifactId(call.options, id)));
+  const filters = Object.entries(projection.filters).filter(
+    ([clause]) => !owned.some((clauseIds) => isOwnClause(clause, clauseIds)),
+  );
+  return { ...projection, filters: Object.fromEntries(filters) };
 }
 
 async function requestScalars(
@@ -163,26 +178,49 @@ async function requestScalars(
   scalars: readonly (readonly [string, ScalarFigure])[],
 ): Promise<FigureResult> {
   if (scalars.length === 0) return { artifacts: [], requests: 0 };
-  const metrics = scalars.map(
-    ([, figure]): AggregationMetric => ({
-      fn: AGGREGATION_FUNCTIONS[figure.kind],
-      field: figure.kind === "count" ? "*" : figure.field,
-    }),
+  const request = requestBase(
+    call,
+    scalarProjection(
+      call,
+      scalars.map(([id]) => id),
+    ),
   );
-  const formulas = await requestFormulas(call.widgets, { ...requestBase(call, call.options.artifactId), metrics });
+  const figures = scalars.map(([, figure]) => figure);
+  const responses = await requestScalarResponses(call.widgets, { request, figures });
   return {
     artifacts: scalars.map(([id], index) => [
       id,
-      acceptWidgetAggregateArtifact([formulas.results[index]], acceptOptionsFor(call.options, id)),
+      acceptWidgetAggregateArtifact([responses.results[index]], acceptOptionsFor(call.options, id)),
     ]),
-    requests: formulas.requests,
+    requests: responses.requests,
   };
 }
 
-async function requestFormulas(widgets: WidgetSource, request: WidgetFormulasRequest): Promise<WidgetFormulasResult> {
-  if (widgets.formulas) return widgets.formulas(request);
-  const { metrics, ...shared } = request;
-  const results = await Promise.all(metrics.map((metric) => widgets.formula({ ...shared, metric })));
+function scalarMetric(figure: ScalarFigure): AggregationMetric {
+  return { fn: AGGREGATION_FUNCTIONS[figure.kind], field: figure.kind === "count" ? "*" : figure.field };
+}
+
+interface ScalarResponses {
+  readonly results: readonly (WidgetCountResult | WidgetFormulaResult)[];
+  readonly requests: number;
+}
+
+/**
+ * One aggregate request when the source pushes aggregates down; otherwise one request per figure,
+ * with counts through the widget count so they keep the server's total rather than a row budget.
+ */
+async function requestScalarResponses(
+  widgets: WidgetSource,
+  scalars: { readonly request: WidgetSourceRequestBase; readonly figures: readonly ScalarFigure[] },
+): Promise<ScalarResponses> {
+  const { request, figures } = scalars;
+  if (widgets.formulas && widgets.source.capabilities.has("queryAggregate"))
+    return widgets.formulas({ ...request, metrics: figures.map(scalarMetric) });
+  const results = await Promise.all(
+    figures.map((figure) =>
+      figure.kind === "count" ? widgets.count(request) : widgets.formula({ ...request, metric: scalarMetric(figure) }),
+    ),
+  );
   return { results, requests: results.length };
 }
 
@@ -216,7 +254,7 @@ function groupByRequest(
 async function requestGrouped(call: BatchCall, group: GroupedRequest): Promise<FigureResult> {
   const [first] = group.ids;
   const response = await call.widgets.categories({
-    ...requestBase(call, figureArtifactId(call.options, first)),
+    ...requestBase(call, projectionFor(call, figureArtifactId(call.options, first))),
     field: group.field,
     orderBy: group.orderBy,
     ...(group.limit === undefined ? {} : { limit: group.limit }),
@@ -239,7 +277,7 @@ async function requestHistogram(
 ): Promise<FigureResult> {
   const { kind: _kind, ...histogram } = figure;
   const response = await call.widgets.histogram({
-    ...requestBase(call, figureArtifactId(call.options, id)),
+    ...requestBase(call, projectionFor(call, figureArtifactId(call.options, id))),
     ...histogram,
   });
   return {
