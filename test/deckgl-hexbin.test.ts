@@ -327,7 +327,6 @@ describe("hexbin legend", () => {
     expect(result.legend.classes[0]).toMatchObject({ min: 10, label: "10–28" });
     expect(result.legend.classes.at(-1)).toMatchObject({ max: 100 });
   });
-
 });
 
 describe("hexbin request validation", () => {

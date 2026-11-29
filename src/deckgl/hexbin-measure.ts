@@ -103,12 +103,22 @@ export function hexbinMeasureLabel(measure: DeckGlHexbinMeasure): string {
   return measure.label ?? DEFAULT_MEASURE_LABEL;
 }
 
+/** Lowest and highest value in one pass; spreading a large bin array into Math.min overflows the stack. */
+function valueRange(values: readonly number[]): { readonly min: number; readonly max: number } {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return { min, max };
+}
+
 /** Equal-interval breaks over the shown values, one class per default color. */
 export function defaultHexbinClasses(values: readonly number[]): DeckGlHexbinClasses {
   const colors = DEFAULT_HEXBIN_CLASS_COLORS;
   if (values.length === 0) return { breaks: [], colors: colors.slice(0, 1) };
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const { min, max } = valueRange(values);
   if (min === max) return { breaks: [], colors: colors.slice(-1) };
   const step = (max - min) / colors.length;
   return { breaks: colors.slice(1).map((_, index) => min + step * (index + 1)), colors };
@@ -134,8 +144,9 @@ export function hexbinLegendClasses(
   { kind, values }: { readonly kind: DeckGlHexbinMeasureKind; readonly values: readonly number[] },
 ): readonly DeckGlHexbinLegendClass[] {
   const observed = values.length ? values : [0];
-  const low = kind === "share" ? 0 : Math.min(...observed, classes.breaks[0] ?? Number.POSITIVE_INFINITY);
-  const high = kind === "share" ? 1 : Math.max(...observed, classes.breaks.at(-1) ?? Number.NEGATIVE_INFINITY);
+  const range = valueRange([...observed, ...classes.breaks]);
+  const low = kind === "share" ? 0 : range.min;
+  const high = kind === "share" ? 1 : range.max;
   const bounds = [low, ...classes.breaks, high];
   return classes.colors.map((color, index) => {
     const min = bounds[index];
