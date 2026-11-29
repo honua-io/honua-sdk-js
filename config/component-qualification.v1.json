@@ -2,7 +2,7 @@
   "$schema": "./component-qualification.schema.json",
   "format": "honua.app-platform.component-qualification.v1",
   "schemaVersion": 1,
-  "dataVersion": "1.1.0",
+  "dataVersion": "1.2.0",
   "generatedFrom": [
     "src/controls/catalog.ts",
     "src/controls/qualification.ts"
@@ -75,6 +75,12 @@
       "criterion": "Under dir=rtl the component mirrors correctly, using logical properties rather than physical left/right offsets."
     },
     {
+      "id": "accessibility-scan",
+      "requirement": "REQ-004",
+      "title": "Automated accessibility scan",
+      "criterion": "An axe-core WCAG 2.1 AA scan finds nothing in the default, open, error and empty states under the light and dark themes; Tab reaches every interactive part with a visible focus indicator; and field boundaries, slider thumbs and chart bars keep 3:1 non-text contrast."
+    },
+    {
       "id": "visual-regression",
       "requirement": "REQ-005",
       "title": "Visual regression",
@@ -130,14 +136,14 @@
     }
   ],
   "summary": {
-    "components": 40,
-    "gates": 18,
-    "cells": 720,
-    "passing": 459,
+    "components": 41,
+    "gates": 19,
+    "cells": 779,
+    "passing": 484,
     "failing": 50,
-    "pending": 127,
-    "notApplicable": 84,
-    "productionQualifiedComponents": 2,
+    "pending": 154,
+    "notApplicable": 91,
+    "productionQualifiedComponents": 0,
     "productionTierComponents": 2
   },
   "components": [
@@ -148,7 +154,6 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "keyboard-behavior",
         "screen-reader-semantics",
         "focus-restoration",
         "visual-regression",
@@ -157,17 +162,20 @@
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 9,
+        "passing": 11,
         "failing": 0,
-        "pending": 7,
+        "pending": 6,
         "notApplicable": 2
       },
       "gates": [
         {
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/catalog-picker.spec.mjs"
+          ],
+          "note": "In Chromium the search box submits on Enter and a focused result is chosen with a real Enter, keeping focus on the result."
         },
         {
           "gate": "screen-reader-semantics",
@@ -233,6 +241,15 @@
             "test/controls/filter-builder-live.test.ts"
           ],
           "note": "The filter builder and catalog picker render under an explicit dir=rtl host; both emitted stylesheets size with inline-size/block-size logical properties and contain no physical left/right declarations, and the catalog picker aligns results with text-align:start and places its selected marker with margin-inline-start."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -310,7 +327,6 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "keyboard-behavior",
         "screen-reader-semantics",
         "focus-restoration",
         "visual-regression",
@@ -319,17 +335,20 @@
         "duplicate-listener"
       ],
       "summary": {
-        "passing": 9,
+        "passing": 11,
         "failing": 0,
-        "pending": 7,
+        "pending": 6,
         "notApplicable": 2
       },
       "gates": [
         {
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/filter-builder.spec.mjs"
+          ],
+          "note": "In Chromium Add filter is activated with a real Enter, focus moves to the new row's field, and Tab reaches the operator and value controls, which are driven to a live-applied filter."
         },
         {
           "gate": "screen-reader-semantics",
@@ -395,6 +414,15 @@
             "test/controls/filter-builder-live.test.ts"
           ],
           "note": "The filter builder and catalog picker render under an explicit dir=rtl host; both emitted stylesheets size with inline-size/block-size logical properties and contain no physical left/right declarations, and the catalog picker aligns results with text-align:start and places its selected marker with margin-inline-start."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -479,6 +507,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -488,7 +517,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 8,
+        "pending": 9,
         "notApplicable": 1
       },
       "gates": [
@@ -548,6 +577,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -625,12 +660,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -711,6 +747,12 @@
             "test/controls/accessibility.test.ts"
           ],
           "note": "The native basemap switcher is rendered with dir=rtl and its emitted structural styles contain no physical left/right declarations."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -800,7 +842,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 15,
+        "passing": 16,
         "failing": 0,
         "pending": 1,
         "notApplicable": 2
@@ -889,6 +931,15 @@
           "note": "The swipe control uses logical divider positioning, reverses inline pointer and keyboard movement in RTL, and asserts the RTL clip path and Home/End semantics in focused tests."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -973,12 +1024,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 12,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 5
       },
       "gates": [
@@ -986,7 +1038,7 @@
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
           "status": "not-applicable",
-          "note": "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified."
+          "note": "These legend components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified."
         },
         {
           "gate": "screen-reader-semantics",
@@ -1056,6 +1108,12 @@
             "test/controls/legend.test.ts"
           ],
           "note": "The native legend inherits an explicit RTL direction and uses logical label alignment, asserted through its rendered direction and stylesheet coverage."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -1140,12 +1198,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -1228,6 +1287,12 @@
             "test/controls/layer-list.test.ts"
           ],
           "note": "The native layer list renders direction-neutral flex rows under an explicit dir=rtl fixture and has no physical left/right style declarations."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -1315,12 +1380,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 16,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 1
       },
       "gates": [
@@ -1411,6 +1477,12 @@
           "note": "The map, layer list, legend, feature table, and chart render under dir=rtl with logical direction, padding, inset, alignment, and chart-fill styles, asserted with Arabic/RTL rendering coverage."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -1495,12 +1567,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -1588,6 +1661,12 @@
           "note": "The map, layer list, legend, feature table, and chart render under dir=rtl with logical direction, padding, inset, alignment, and chart-fill styles, asserted with Arabic/RTL rendering coverage."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -1672,12 +1751,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 12,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 5
       },
       "gates": [
@@ -1685,7 +1765,7 @@
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
           "status": "not-applicable",
-          "note": "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified."
+          "note": "These legend components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified."
         },
         {
           "gate": "screen-reader-semantics",
@@ -1758,6 +1838,12 @@
             "test/web-components-rtl.test.ts"
           ],
           "note": "The map, layer list, legend, feature table, and chart render under dir=rtl with logical direction, padding, inset, alignment, and chart-fill styles, asserted with Arabic/RTL rendering coverage."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -1841,12 +1927,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -1929,6 +2016,12 @@
             "test/web-components-rtl.test.ts"
           ],
           "note": "The map, layer list, legend, feature table, and chart render under dir=rtl with logical direction, padding, inset, alignment, and chart-fill styles, asserted with Arabic/RTL rendering coverage."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -2016,12 +2109,14 @@
       "tag": "honua-feature-inspection",
       "source": "web-components",
       "supportTier": "production-tier",
-      "productionQualified": true,
-      "openGates": [],
+      "productionQualified": false,
+      "openGates": [
+        "accessibility-scan"
+      ],
       "summary": {
         "passing": 16,
         "failing": 0,
-        "pending": 0,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -2102,6 +2197,12 @@
             "test/feature-inspection-qualification.test.ts"
           ],
           "note": "The component renders with dir=rtl and its emitted stylesheet is asserted to use inline-size, padding-inline-start, border-inline-start, and text-align:start without physical left/right declarations."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -2191,12 +2292,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 16,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 1
       },
       "gates": [
@@ -2284,6 +2386,12 @@
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -2368,12 +2476,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -2454,6 +2563,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -2539,12 +2654,14 @@
       "tag": "honua-feature-editor",
       "source": "web-components",
       "supportTier": "production-tier",
-      "productionQualified": true,
-      "openGates": [],
+      "productionQualified": false,
+      "openGates": [
+        "accessibility-scan"
+      ],
       "summary": {
         "passing": 16,
         "failing": 0,
-        "pending": 0,
+        "pending": 1,
         "notApplicable": 2
       },
       "gates": [
@@ -2630,6 +2747,12 @@
             "test/web-components-feature-editor-element.test.ts"
           ],
           "note": "The feature editor renders flex/grid surfaces without physical left/right declarations; an explicit dir=rtl fixture asserts the emitted stylesheet remains direction-neutral."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -2722,17 +2845,21 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 12,
+        "passing": 16,
         "failing": 0,
         "pending": 1,
-        "notApplicable": 5
+        "notApplicable": 2
       },
       "gates": [
         {
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
-          "status": "not-applicable",
-          "note": "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
+            "test/web-components-chart-selection.test.ts"
+          ],
+          "note": "Each bar, slice or point is a native toggle button: in Chromium a real Enter selects the focused mark and Space clears it, and Escape clears the selection from any mark, with aria-pressed and the live announcement asserted; the jsdom suite asserts Escape is consumed and other keys are not."
         },
         {
           "gate": "screen-reader-semantics",
@@ -2746,8 +2873,11 @@
         {
           "gate": "focus-restoration",
           "requirement": "REQ-004",
-          "status": "not-applicable",
-          "note": "A read-only presentation with no focusable control; there is no active element to preserve. The harness asserts the absence, so adding an affordance moves this row."
+          "status": "passing",
+          "evidence": [
+            "test/web-components-lifecycle-gates.test.ts"
+          ],
+          "note": "The shared setShadowHtml() capture/restore path is asserted per tag: the focused control survives a controller-driven re-render. For the search element the covered case is its text input, which additionally keeps its typed value and selection range."
         },
         {
           "gate": "reduced-motion",
@@ -2806,6 +2936,15 @@
           "note": "The map, layer list, legend, feature table, and chart render under dir=rtl with logical direction, padding, inset, alignment, and chart-fill styles, asserted with Arabic/RTL rendering coverage."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -2842,8 +2981,11 @@
         {
           "gate": "duplicate-listener",
           "requirement": "REQ-005",
-          "status": "not-applicable",
-          "note": "A read-only presentation that binds no event handler; there is nothing that could accumulate. The harness asserts the absence of any interactive control, so adding one moves this row."
+          "status": "passing",
+          "evidence": [
+            "test/web-components-lifecycle-gates.test.ts"
+          ],
+          "note": "After ten controller-driven re-renders a single interaction still produces the same (non-zero) number of events it did after the first render, proving handlers are bound to freshly rendered nodes rather than accumulated on surviving ones."
         },
         {
           "gate": "memory-leak",
@@ -2888,12 +3030,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -2974,6 +3117,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -3064,7 +3213,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
         "pending": 1,
         "notApplicable": 1
@@ -3150,6 +3299,15 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -3240,7 +3398,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
         "pending": 1,
         "notApplicable": 1
@@ -3328,6 +3486,15 @@
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -3413,12 +3580,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -3499,6 +3667,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -3585,12 +3759,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -3677,6 +3852,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -3769,7 +3950,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 16,
+        "passing": 17,
         "failing": 0,
         "pending": 1,
         "notApplicable": 1
@@ -3860,6 +4041,15 @@
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -3944,12 +4134,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -4030,6 +4221,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4116,12 +4313,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 16,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 1
       },
       "gates": [
@@ -4202,6 +4400,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4293,12 +4497,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -4379,6 +4584,12 @@
             "test/web-components-map-status-element.test.ts"
           ],
           "note": "The map-status component inherits RTL direction and uses logical padding and start-aligned text, asserted with Arabic rendering and stylesheet coverage."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4466,12 +4677,13 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
+        "accessibility-scan",
         "visual-regression"
       ],
       "summary": {
         "passing": 15,
         "failing": 0,
-        "pending": 1,
+        "pending": 2,
         "notApplicable": 2
       },
       "gates": [
@@ -4552,6 +4764,12 @@
             "test/web-components-rtl-remaining.test.ts"
           ],
           "note": "The remaining web components render under dir=rtl with logical direction, spacing, alignment, and control-row styles, asserted with Arabic/RTL rendering coverage. The time slider goes further than style neutrality: its inline arrow keys are asserted to reverse under dir=rtl, and its thumb offset uses inset-inline-start with a mirrored transform."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4646,6 +4864,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -4654,7 +4873,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -4714,6 +4933,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4798,6 +5023,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -4806,7 +5032,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -4866,6 +5092,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -4950,6 +5182,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -4958,7 +5191,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5018,6 +5251,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5102,6 +5341,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5110,7 +5350,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5170,6 +5410,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5254,6 +5500,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5262,7 +5509,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5322,6 +5569,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5406,6 +5659,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5414,7 +5668,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5474,6 +5728,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5558,6 +5818,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5566,7 +5827,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5626,6 +5887,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5710,6 +5977,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5718,7 +5986,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5778,6 +6046,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -5862,6 +6136,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -5870,7 +6145,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -5930,6 +6205,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -6014,6 +6295,7 @@
         "responsive-layout",
         "localization",
         "rtl",
+        "accessibility-scan",
         "visual-regression",
         "zero-console-error",
         "deterministic-disposal",
@@ -6022,7 +6304,7 @@
       "summary": {
         "passing": 5,
         "failing": 4,
-        "pending": 7,
+        "pending": 8,
         "notApplicable": 2
       },
       "gates": [
@@ -6082,6 +6364,12 @@
           "requirement": "REQ-004",
           "status": "failing",
           "note": "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "This component predates the accessibility scan and is not yet mounted by it; the scan coverage suite admits no new catalog entry without it."
         },
         {
           "gate": "visual-regression",
@@ -6165,7 +6453,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 10,
+        "passing": 11,
         "failing": 1,
         "pending": 3,
         "notApplicable": 4
@@ -6232,6 +6520,15 @@
           "requirement": "REQ-004",
           "status": "pending",
           "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6318,7 +6615,6 @@
       "supportTier": "survival-tier",
       "productionQualified": false,
       "openGates": [
-        "keyboard-behavior",
         "focus-restoration",
         "high-contrast",
         "responsive-layout",
@@ -6326,17 +6622,20 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 10,
+        "passing": 12,
         "failing": 2,
-        "pending": 4,
+        "pending": 3,
         "notApplicable": 2
       },
       "gates": [
         {
           "gate": "keyboard-behavior",
           "requirement": "REQ-004",
-          "status": "pending",
-          "note": "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons."
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "In Chromium Tab reaches every result and a real Enter on a focused result emits honua-nearby-select."
         },
         {
           "gate": "screen-reader-semantics",
@@ -6393,6 +6692,15 @@
           "requirement": "REQ-004",
           "status": "pending",
           "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6487,7 +6795,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 10,
+        "passing": 11,
         "failing": 2,
         "pending": 4,
         "notApplicable": 2
@@ -6554,6 +6862,15 @@
           "requirement": "REQ-004",
           "status": "pending",
           "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
         },
         {
           "gate": "visual-regression",
@@ -6646,7 +6963,7 @@
         "visual-regression"
       ],
       "summary": {
-        "passing": 12,
+        "passing": 13,
         "failing": 1,
         "pending": 3,
         "notApplicable": 2
@@ -6721,6 +7038,15 @@
           "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
         },
         {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
           "gate": "visual-regression",
           "requirement": "REQ-005",
           "status": "pending",
@@ -6761,6 +7087,163 @@
             "test/web-components-sun-study-element.test.ts"
           ],
           "note": "After repeated label re-renders, one click on play starts exactly one timer and one input on the slider emits exactly one honua-sun-change."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.exploration",
+      "tag": "honua-exploration",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "duplicate-listener"
+      ],
+      "summary": {
+        "passing": 8,
+        "failing": 0,
+        "pending": 1,
+        "notApplicable": 10
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-exploration-binding.test.ts"
+          ],
+          "note": "Binding, rebinding and unbinding controls and compiling its interactions block log nothing; the suite fails on any console error."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-exploration-binding.test.ts"
+          ],
+          "note": "A control removed from the document is released from the context, and an indicator's watched statistic is disposed and cleared when it unbinds."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No test re-renders this component and asserts handler count. The existing bind/unbind assertions walk a collaborator's listener count 0 -> 1 -> 0, which is adjacent but does not catch double-add on repeated render."
         },
         {
           "gate": "memory-leak",

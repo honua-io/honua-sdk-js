@@ -86,6 +86,7 @@ function scrubberStyles(): string {
     .slider {
       background: var(--honua-ui-border);
       block-size: 6px;
+      border: 1px solid var(--honua-ui-muted);
       border-radius: 3px;
       cursor: pointer;
       inline-size: 100%;
@@ -110,7 +111,7 @@ function scrubberStyles(): string {
       border-radius: 50%;
       display: block;
       inline-size: 16px;
-      inset-block-start: -5px;
+      inset-block-start: -6px;
       inset-inline-start: 0%;
       position: absolute;
       transform: translateX(-50%);

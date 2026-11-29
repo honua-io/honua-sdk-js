@@ -612,6 +612,9 @@ function createAppPlatformPackage() {
   const movedSubpaths = publicSurface.appPlatformSubpaths.map(subpathName);
   const appPlatformDirectories = [...new Set(movedSubpaths.map((subpath) => subpath.split("/")[0]))];
   const stableClosureDirectories = [
+    // `web-components/indicator.js` watches the statistic an exploration
+    // context binds it to through the analytics statistics watch.
+    "analytics",
     "contract",
     "core",
     "client-compat",

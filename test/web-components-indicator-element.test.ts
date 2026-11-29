@@ -11,6 +11,7 @@ import {
 import type { AnalyticsArtifact, AnalyticsStatisticSnapshot, AnalyticsStatisticWatch } from "../src/analytics/index.js";
 import {
   type HonuaIndicatorElement,
+  POLITE_ANNOUNCEMENT_INTERVAL_MS,
   defineHonuaWebComponents,
   indicatorState,
   indicatorValue,
@@ -123,9 +124,11 @@ it("<honua-indicator>: renders loading, ready, empty and error states with live-
   expect(section()?.getAttribute("aria-busy")).toBe("false");
   expect(section()?.getAttribute("aria-label")).toBe("Parcels");
   const value = root(element).querySelector("[part=value]");
-  expect(value?.getAttribute("role")).toBe("status");
-  expect(value?.getAttribute("aria-live")).toBe("polite");
   expect(value?.textContent).toBe("1,204");
+  const announcement = root(element).querySelector("[part=announcement]");
+  expect(announcement?.getAttribute("role")).toBe("status");
+  expect(announcement?.getAttribute("aria-live")).toBe("polite");
+  expect(announcement?.textContent).toBe("Parcels: 1,204");
 
   watch.emit({ status: "ready", artifact: aggregate(null) });
   expect(section()?.dataset.state).toBe("empty");
@@ -208,4 +211,44 @@ it("<honua-indicator>: ignores an unusable precision on the measure", () => {
     artifact: { ...artifact, measure: { ...artifact.measure, precision: -1 } } as AnalyticsArtifact,
   });
   expect(root(element).querySelector("[part=value]")?.textContent).toBe("12.35");
+});
+
+it("<honua-indicator>: announces a burst of updates once, then the settled figure", () => {
+  vi.useFakeTimers();
+  try {
+    const watch = manualWatch({ status: "ready", artifact: aggregate(1) });
+    const element = mount();
+    element.statistic = watch;
+    const announcement = () => root(element).querySelector("[part=announcement]")?.textContent;
+    expect(announcement()).toBe("Parcels: 1");
+    for (const value of [2, 3, 4, 5]) {
+      watch.emit({ status: "loading", artifact: aggregate(value - 1) });
+      watch.emit({ status: "ready", artifact: aggregate(value) });
+    }
+    expect(root(element).querySelector("[part=value]")?.textContent).toBe("5");
+    expect(announcement()).toBe("Parcels: 1");
+    vi.advanceTimersByTime(POLITE_ANNOUNCEMENT_INTERVAL_MS);
+    expect(announcement()).toBe("Parcels: 5");
+    watch.emit({ status: "ready", artifact: aggregate(6) });
+    element.remove();
+    vi.advanceTimersByTime(POLITE_ANNOUNCEMENT_INTERVAL_MS);
+    expect(announcement()).toBe("Parcels: 5");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("<honua-indicator>: drops a figure still waiting to be announced when the statistic fails", () => {
+  vi.useFakeTimers();
+  try {
+    const watch = manualWatch({ status: "ready", artifact: aggregate(1) });
+    const element = mount();
+    element.statistic = watch;
+    watch.emit({ status: "ready", artifact: aggregate(2) });
+    watch.emit({ status: "error", error: new Error("statistic failed") });
+    vi.advanceTimersByTime(POLITE_ANNOUNCEMENT_INTERVAL_MS);
+    expect(root(element).querySelector("[part=announcement]")?.textContent).toBe("Parcels: 1");
+  } finally {
+    vi.useRealTimers();
+  }
 });

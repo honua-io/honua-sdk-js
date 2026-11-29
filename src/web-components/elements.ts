@@ -12,8 +12,21 @@ import type { MapDocumentLocator } from "../runtime/index.js";
 import { type HistogramStats, histogramBins, histogramRangeFilter } from "../widget-capabilities.js";
 import { HonuaAddDataElement } from "./add-data.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
+import {
+  HONUA_CHART_SELECT_EVENT,
+  type HonuaChartSelectDetail,
+  type HonuaChartSelection,
+  chartBarStyles,
+  chartMarksHtml,
+  chartSelectDetail,
+  chartSelectionAnnouncement,
+  chartSelectionAt,
+  chartSelectionMatches,
+  chartStyles,
+} from "./chart-selection.js";
 import { createHonuaWebComponentController } from "./controller.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
+import { HonuaExplorationElement } from "./exploration-element.js";
 import { redactHonuaExportText } from "./export-redaction.js";
 import {
   HONUA_EXPORT_KINDS,
@@ -2053,6 +2066,7 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
 
   #model: HonuaChartModel | undefined;
   #messages: HonuaChartMessages = {};
+  #selection: HonuaChartSelection | undefined;
 
   public get messages(): HonuaChartMessages {
     return this.#messages;
@@ -2105,42 +2119,90 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
     return expression;
   }
 
+  /** The selected bar, slice or point, if any. */
+  public get selection(): HonuaChartSelection | undefined {
+    return this.#selection;
+  }
+
+  /** Select the mark at `index`; selecting the selected mark again clears the selection. */
+  public toggleMark(index: number): void {
+    const model = this.chartModel;
+    if (!model) return;
+    this.#setSelection(this.#selection?.index === index ? undefined : chartSelectionAt(model, index));
+  }
+
+  public clearSelection(): void {
+    if (this.#selection) this.#setSelection(undefined);
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this.shadowRoot?.addEventListener("click", this.#onClick);
+    this.shadowRoot?.addEventListener("keydown", this.#onKeyDown);
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.shadowRoot?.removeEventListener("click", this.#onClick);
+    this.shadowRoot?.removeEventListener("keydown", this.#onKeyDown);
+  }
+
   public attributeChangedCallback(): void {
     this.resolveControllerFromContext();
     this.render();
   }
 
+  readonly #onClick = (event: Event): void => {
+    const mark = (event.target as Element | null)?.closest?.("[data-chart-mark]");
+    if (mark) this.toggleMark(Number(mark.getAttribute("data-chart-mark")));
+  };
+
+  readonly #onKeyDown = (event: Event): void => {
+    if ((event as KeyboardEvent).key !== "Escape" || !this.#selection) return;
+    event.preventDefault();
+    this.clearSelection();
+  };
+
+  #setSelection(selection: HonuaChartSelection | undefined): void {
+    this.#selection = selection;
+    this.#syncSelection(chartSelectionAnnouncement(this.#messages, selection));
+    const chartId = this.chartModel?.id ?? "chart";
+    this.dispatchTypedEvent<HonuaChartSelectDetail>(HONUA_CHART_SELECT_EVENT, chartSelectDetail(chartId, selection));
+  }
+
+  /** Keep the selected mark, reading its value and bin from the current model. */
+  #refreshSelection(model: HonuaChartModel): void {
+    const refreshed = this.#selection ? chartSelectionAt(model, this.#selection.index) : undefined;
+    const binMoved = JSON.stringify(refreshed?.bin) !== JSON.stringify(this.#selection?.bin);
+    if (refreshed && binMoved) {
+      this.#setSelection(refreshed);
+      return;
+    }
+    this.#selection = refreshed;
+    this.#syncSelection("");
+  }
+
+  #syncSelection(announcement: string): void {
+    const root = this.shadowRoot;
+    if (!root) return;
+    for (const mark of root.querySelectorAll<HTMLElement>("[data-chart-mark]")) {
+      const selected = Number(mark.dataset.chartMark) === this.#selection?.index;
+      mark.setAttribute("aria-pressed", String(selected));
+      mark.querySelector<HTMLElement>(".mark-selected")?.toggleAttribute("hidden", !selected);
+    }
+    const live = root.querySelector("[data-chart-announcement]");
+    if (live) live.textContent = announcement;
+  }
+
   protected render(): void {
     const model = this.chartModel ?? defaultChartModel(this.#messages.label ?? this.getAttribute("label") ?? "Chart");
     const title = this.#messages.label ?? model.title;
-    const max = Math.max(1, ...(model.data ?? []).map((datum) => datum.value));
-    const barStyles = (model.data ?? [])
-      .map(
-        (datum, index) =>
-          `.bar-${index} { --bar: ${(datum.value / max) * 100}%; --bar-color: ${escapeAttribute(datum.color ?? "#2563eb")}; }`,
-      )
-      .join("\n");
     this.setShadowHtml(`
-      <style>${baseStyles()}${chartStyles()}${barStyles}</style>
+      <style>${baseStyles()}${chartStyles()}${chartBarStyles(model, escapeAttribute)}</style>
       <section class="chart" part="panel" aria-label="${escapeHtml(title)}">
         <h2>${escapeHtml(title)}</h2>
-        <div class="bars">
-          ${
-            model.data?.length
-              ? model.data
-                  .map(
-                    (datum, index) => `
-            <div class="bar-row">
-              <span>${escapeHtml(datum.label)}</span>
-              <span class="bar bar-${index}"></span>
-              <strong>${escapeHtml(String(datum.value))}</strong>
-            </div>
-          `,
-                  )
-                  .join("")
-              : `<p class="empty">${escapeHtml(this.#messages.noData ?? model.message ?? "No chart data")}</p>`
-          }
-        </div>
+        ${chartMarksHtml({ model, selection: this.#selection, messages: this.#messages, escape: escapeHtml })}
+        <p class="sr-only" role="status" aria-live="polite" data-chart-announcement></p>
         ${
           this.#histogramBins
             ? `<label>Range <input data-range-min type="number" value="${this.#histogramBins[0]?.min ?? 0}" /><input data-range-max type="number" value="${this.#histogramBins.at(-1)?.max ?? 0}" /></label>`
@@ -2148,6 +2210,8 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
         }
       </section>
     `);
+    if (this.#selection && !chartSelectionMatches(model, this.#selection)) this.#setSelection(undefined);
+    else this.#refreshSelection(model);
     if (!this.#histogramBins) return;
     const commit = () => {
       const min = Number(this.shadowRoot?.querySelector<HTMLInputElement>("[data-range-min]")?.value);
@@ -3128,6 +3192,7 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-nearby", HonuaNearbyElement],
     ["honua-add-data", HonuaAddDataElement],
     ["honua-sun-study", HonuaSunStudyElement],
+    ["honua-exploration", HonuaExplorationElement],
   ],
 );
 
@@ -3738,46 +3803,6 @@ function editorStyles(): string {
   `;
 }
 
-function chartStyles(): string {
-  return `
-    :host { direction: inherit; }
-    :host([dir="rtl"]) { direction: rtl; }
-    .chart {
-      border: 1px solid var(--honua-ui-border);
-      border-radius: 8px;
-      padding-block: 10px;
-      padding-inline: 10px;
-    }
-    .bars { display: grid; gap: 8px; margin-top: 10px; }
-    .bar-row { align-items: center; display: grid; gap: 8px; grid-template-columns: minmax(70px, 1fr) 3fr auto; }
-    .bar { background: #e5e7eb; border-radius: 999px; height: 10px; overflow: hidden; position: relative; }
-    .bar::before {
-      background: var(--bar-color);
-      border-radius: inherit;
-      content: "";
-      inset-block: 0;
-      inset-inline-end: auto;
-      inset-inline-start: 0;
-      position: absolute;
-      width: var(--bar);
-    }
-    @media (forced-colors: active), (prefers-contrast: more) {
-      .chart {
-        background: Canvas;
-        border-color: CanvasText;
-        color: CanvasText;
-      }
-      .bar { background: ButtonFace; outline: 1px solid ButtonText; }
-      .bar::before { background: Highlight; }
-    }
-    @media (max-width: 320px) {
-      .chart { min-width: 0; }
-      .bar-row { grid-template-columns: minmax(0, 1fr); }
-      .bar { min-width: 0; width: 100%; }
-    }
-  `;
-}
-
 function controlPanelStyles(): string {
   return `
     :host { direction: inherit; }
@@ -3966,10 +3991,12 @@ declare global {
     "honua-nearby": HonuaNearbyElement;
     "honua-add-data": HonuaAddDataElement;
     "honua-sun-study": HonuaSunStudyElement;
+    "honua-exploration": HonuaExplorationElement;
   }
 
   interface HTMLElementEventMap {
     "honua-controller-ready": CustomEvent<HonuaControllerReadyDetail>;
+    "honua-chart-select": CustomEvent<HonuaChartSelectDetail>;
     "honua-map-ready": CustomEvent<HonuaMapReadyDetail>;
     "honua-map-error": CustomEvent<HonuaMapErrorDetail>;
     "honua-map-click": CustomEvent<HonuaMapClickDetail>;

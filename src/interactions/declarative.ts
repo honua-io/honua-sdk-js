@@ -39,6 +39,7 @@
  */
 
 import type { FeatureId, SourceId } from "../contract/types.js";
+import { extentFromBbox } from "../core/extent-bbox.js";
 import type { HonuaExtent } from "../core/types.js";
 import { sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import { subscribeExplorationSelector } from "../exploration/selectors.js";
@@ -108,8 +109,20 @@ export interface HonuaInteractionMapComponent {
   setViewport?(viewport: HonuaInteractionViewport): void;
 }
 
+/** The payload a component hands to its own `selection` or `change` event source. */
+export type HonuaInteractionEventPayload = Readonly<Record<string, unknown>>;
+
+/** A component-owned event source: calls `listener` per event, returns the unsubscribe. */
+export type HonuaInteractionEventSource = (listener: (payload: HonuaInteractionEventPayload) => void) => Unsubscribe;
+
 /** A widget addressed as `widget:{id}`. */
 export interface HonuaInteractionWidgetComponent {
+  /**
+   * `selection` event source for a widget whose selection is not a feature
+   * selection, such as a chart's selected category. When absent, `selection`
+   * is read off the shared exploration selection slice.
+   */
+  subscribeSelection?: HonuaInteractionEventSource;
   /** `runWidgetQuery` target. There is no exploration-level fallback for this verb. */
   runQuery?(request: Readonly<Record<string, unknown>>): void;
   /** `setFilter` target. When absent, falls back to the shared exploration filter keyed by this ref's id. */
@@ -125,6 +138,12 @@ export interface HonuaInteractionWidgetComponent {
  * filter bar wired with that primitive needs no extra adapter here.
  */
 export interface HonuaInteractionControlComponent {
+  /**
+   * `change` event source for a control whose change is richer than one
+   * filter clause, such as a filter builder's whole expression. When absent,
+   * `change` is read off the shared exploration filter keyed by the control's id.
+   */
+  subscribeChange?: HonuaInteractionEventSource;
   /** `setVisibility` target. */
   setVisibility?(visible: boolean): void;
   /** `setFilter` target. When absent, falls back to the shared exploration filter keyed by this ref's id. */
@@ -393,61 +412,33 @@ class InteractionCompiler {
     };
 
     switch (interaction.on.event) {
-      case "featureSelect": {
-        if (source.kind !== "layer")
-          return `\`featureSelect\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
-        const map = source.component.map;
-        if (!map) return `Layer "${source.id}" declares no \`map\`, so \`featureSelect\` has no primitive to bind to.`;
-        const sourceId = source.component.sourceId ?? source.id;
-        const handle = createSelectionHandler(map, {
-          source: sourceId,
-          layer: source.component.layerId ?? source.id,
-          ...(source.component.sourceLayer ? { sourceLayer: source.component.sourceLayer } : {}),
-          ...(source.component.multiSelect !== undefined ? { multiSelect: source.component.multiSelect } : {}),
-          onSelectionTargetsChange: (targets) => emit(featureSelectPayload(sourceId, targets)),
-        });
-        return () => handle.remove();
-      }
+      case "featureSelect":
       case "featureHover": {
-        if (source.kind !== "layer")
-          return `\`featureHover\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
-        const map = source.component.map;
-        if (!map) return `Layer "${source.id}" declares no \`map\`, so \`featureHover\` has no primitive to bind to.`;
-        const sourceId = source.component.sourceId ?? source.id;
-        const handle = createHoverHandler(map, {
-          source: sourceId,
-          layer: source.component.layerId ?? source.id,
-          ...(source.component.sourceLayer ? { sourceLayer: source.component.sourceLayer } : {}),
-          onHoverTargetChange: (hovered) => emit(featureHoverPayload(sourceId, hovered)),
+        const layer = layerEventSource(interaction, source);
+        if (typeof layer === "string") return layer;
+        if (interaction.on.event === "featureHover") {
+          const handle = createHoverHandler(layer.map, {
+            ...layer.options,
+            onHoverTargetChange: (hovered) => emit(featureHoverPayload(layer.options.source, hovered)),
+          });
+          return () => handle.remove();
+        }
+        const multiSelect = source.kind === "layer" ? source.component.multiSelect : undefined;
+        const handle = createSelectionHandler(layer.map, {
+          ...layer.options,
+          ...(multiSelect !== undefined ? { multiSelect } : {}),
+          onSelectionTargetsChange: (targets) => emit(featureSelectPayload(layer.options.source, targets)),
         });
         return () => handle.remove();
       }
-      case "selection": {
+      case "selection":
         if (source.kind !== "widget")
           return `\`selection\` is a widget event; \`${interaction.on.ref}\` is not a widget.`;
-        // Compiled onto the table/grid selection primitive: a widget publishes
-        // and observes selection through the shared exploration slice.
-        const unsubscribe = bindTableSelectionToExploration(this.#view).subscribe((selection) =>
-          emit(selectionPayload(selection)),
-        );
-        return unsubscribe;
-      }
-      case "change": {
+        return this.#compileWidgetSelection(source.component, emit);
+      case "change":
         if (source.kind !== "control")
           return `\`change\` is a control event; \`${interaction.on.ref}\` is not a control.`;
-        // Compiled onto the filter-control primitive, keyed by the control's
-        // own id — the same key `bindFilterControlsToExploration().setFilter`
-        // writes, so a filter bar built on that primitive needs no adapter.
-        const controlId = source.id;
-        let previous = this.#view.state.filters[controlId];
-        const unsubscribe = bindFilterControlsToExploration(this.#view).subscribe((filters) => {
-          const clause = filters[controlId];
-          if (clause === previous) return;
-          previous = clause;
-          emit(changePayload(controlId, clause, filters));
-        });
-        return unsubscribe;
-      }
+        return this.#compileControlChange(source.id, source.component, emit);
       case "viewportChange": {
         if (source.kind !== "map") return "`viewportChange` is a map event; only `map` publishes it.";
         // Compiled onto the shared extent slice — the slice
@@ -462,6 +453,32 @@ class InteractionCompiler {
         return unsubscribe;
       }
     }
+  }
+
+  /** A widget's own selection source, or the shared exploration selection a table publishes into. */
+  #compileWidgetSelection(widget: HonuaInteractionWidgetComponent, emit: (payload: unknown) => void): () => void {
+    if (widget.subscribeSelection) return widget.subscribeSelection(emit);
+    return bindTableSelectionToExploration(this.#view).subscribe((selection) => emit(selectionPayload(selection)));
+  }
+
+  /**
+   * A control's own change source, or the shared filter keyed by the control's
+   * id — the key `bindFilterControlsToExploration().setFilter` writes, so a
+   * filter bar built on that primitive needs no adapter.
+   */
+  #compileControlChange(
+    controlId: string,
+    control: HonuaInteractionControlComponent,
+    emit: (payload: unknown) => void,
+  ): () => void {
+    if (control.subscribeChange) return control.subscribeChange(emit);
+    let previous = this.#view.state.filters[controlId];
+    return bindFilterControlsToExploration(this.#view).subscribe((filters) => {
+      const clause = filters[controlId];
+      if (clause === previous) return;
+      previous = clause;
+      emit(changePayload(controlId, clause, filters));
+    });
   }
 
   // ── Action side ─────────────────────────────────────────────
@@ -500,13 +517,14 @@ class InteractionCompiler {
           const args = resolveHonuaInteractionArgs(declaredArgs, payload);
           const viewport = viewportFromArgs(args);
           if (component.setViewport) component.setViewport(viewport);
-          else this.#view.setExtent(extentFromBbox(viewport.bbox));
+          else this.#view.setExtent(viewport.bbox ? extentFromBbox(viewport.bbox) : undefined);
           observe(args);
         };
       }
       case "selectFeature": {
         if (target.kind === "control") return "`selectFeature` has no control-side primitive.";
         const fallbackSourceId = target.kind === "layer" ? (target.component.sourceId ?? target.id) : target.id;
+        const sourceLayer = target.kind === "layer" ? target.component.sourceLayer : undefined;
         const selection = bindTableSelectionToExploration(this.#view);
         return (payload) => {
           const args = resolveHonuaInteractionArgs(declaredArgs, payload);
@@ -517,7 +535,11 @@ class InteractionCompiler {
             return;
           }
           const sourceId = typeof args.sourceId === "string" ? args.sourceId : fallbackSourceId;
-          const target_ = sourceFeatureSelectionTarget(sourceId, featureId as FeatureId);
+          const target_ = sourceFeatureSelectionTarget(
+            sourceId,
+            featureId as FeatureId,
+            sourceLayer ? { sourceLayer } : {},
+          );
           selection.select([target_], { replace: args.replace !== false });
           observe(args);
         };
@@ -551,6 +573,28 @@ class InteractionCompiler {
 }
 
 // ── Payload builders ──────────────────────────────────────────
+
+interface LayerEventSource {
+  readonly map: InteractiveMap;
+  readonly options: { readonly source: SourceId; readonly layer: string; readonly sourceLayer?: string };
+}
+
+/** The map and feature-state target a layer's `featureSelect`/`featureHover` binds to, or why it cannot. */
+function layerEventSource(interaction: HonuaInteraction, source: ResolvedComponent): LayerEventSource | string {
+  const event = interaction.on.event;
+  if (source.kind !== "layer") return `\`${event}\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
+  const map = source.component.map;
+  if (!map) return `Layer "${source.id}" declares no \`map\`, so \`${event}\` has no primitive to bind to.`;
+  const sourceLayer = source.component.sourceLayer;
+  return {
+    map,
+    options: {
+      source: source.component.sourceId ?? source.id,
+      layer: source.component.layerId ?? source.id,
+      ...(sourceLayer ? { sourceLayer } : {}),
+    },
+  };
+}
 
 function featureSelectPayload(
   sourceId: SourceId,
@@ -677,10 +721,6 @@ function numberTuple(value: unknown, length: number): ReadonlyArray<number> | un
   return value.every((entry) => typeof entry === "number" && Number.isFinite(entry))
     ? (value as ReadonlyArray<number>)
     : undefined;
-}
-
-function extentFromBbox(bbox: readonly [number, number, number, number] | undefined): HonuaExtent | undefined {
-  return bbox ? { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] } : undefined;
 }
 
 function pairLabel(interaction: HonuaInteraction): string {

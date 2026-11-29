@@ -7,7 +7,7 @@
   "packageMode": "packed",
   "zeroEgress": true,
   "evidenceDigest": "sha256:b3686a51b14d7b1568e6be2ee4a93f2c8ead413c306f41c14f889fbdaab9f8e4",
-  "maturityDigest": "sha256:c3de45e559662b6072bf8094c989b878599f91c8a3883f885aed57add8cdf152",
+  "maturityDigest": "sha256:42dffcf0afe345c765430ad479d57d03d6d980775f4d436e46e70b99e0e4c679",
   "workbench": "test/fixtures/packed-app-platform-reference-workbench.mjs",
   "journey": [
     "connect",
@@ -137,7 +137,7 @@
       "id": "web-components.feature-inspection",
       "tag": "honua-feature-inspection",
       "maturity": "production-tier",
-      "productionQualified": true,
+      "productionQualified": false,
       "qualifiedGates": [
         "unit-contract",
         "browser-functional",
@@ -147,6 +147,7 @@
         "memory-leak"
       ],
       "openGates": [
+        "accessibility-scan",
         "reference.automated-axe",
         "reference.manual-screen-reader"
       ],
@@ -184,7 +185,7 @@
       "id": "web-components.feature-editor",
       "tag": "honua-feature-editor",
       "maturity": "production-tier",
-      "productionQualified": true,
+      "productionQualified": false,
       "qualifiedGates": [
         "unit-contract",
         "packed-journey",
@@ -193,6 +194,7 @@
         "memory-leak"
       ],
       "openGates": [
+        "accessibility-scan",
         "reference.automated-axe",
         "reference.browser-functional",
         "reference.manual-screen-reader"
@@ -235,7 +237,7 @@
     "componentsWithUnitEvidence": 2,
     "componentsWithBrowserEvidence": 2,
     "componentsWithPackedJourneyEvidence": 2,
-    "openQualificationGates": 5,
+    "openQualificationGates": 7,
     "openBudgetGates": 1
   }
 }

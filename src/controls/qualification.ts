@@ -61,6 +61,7 @@
  */
 
 import { HONUA_COMPONENT_CATALOG, type HonuaComponentCatalogEntry } from "./catalog.js";
+import { ACCESSIBILITY_SCAN_DECLARATION, SCANNED_KEYBOARD_GROUPS } from "./qualification-accessibility.js";
 import { type GateDeclaration, PANEL_IDS, withPanelDeclarations } from "./qualification-panels.js";
 
 /**
@@ -68,7 +69,7 @@ import { type GateDeclaration, PANEL_IDS, withPanelDeclarations } from "./qualif
  * the generated manifest and any external consumer can detect a shape change
  * distinctly from a routine status update.
  */
-export const HONUA_COMPONENT_QUALIFICATION_DATA_VERSION = "1.1.0";
+export const HONUA_COMPONENT_QUALIFICATION_DATA_VERSION = "1.2.0";
 
 /** Which issue requirement a gate discharges. */
 export type HonuaComponentQualificationRequirement = "REQ-004" | "REQ-005" | "NFR-001";
@@ -96,6 +97,7 @@ export type HonuaComponentQualificationGateId =
   | "localization"
   | "pseudo-locale"
   | "rtl"
+  | "accessibility-scan"
   // REQ-005 — engineering gates
   | "visual-regression"
   | "strict-csp"
@@ -180,6 +182,13 @@ export const HONUA_COMPONENT_QUALIFICATION_GATES: readonly HonuaComponentQualifi
     title: "Right-to-left",
     criterion:
       "Under dir=rtl the component mirrors correctly, using logical properties rather than physical left/right offsets.",
+  },
+  {
+    id: "accessibility-scan",
+    requirement: "REQ-004",
+    title: "Automated accessibility scan",
+    criterion:
+      "An axe-core WCAG 2.1 AA scan finds nothing in the default, open, error and empty states under the light and dark themes; Tab reaches every interactive part with a visible focus indicator; and field boundaries, slider thumbs and chart bars keep 3:1 non-text contrast.",
   },
   {
     id: "visual-regression",
@@ -362,12 +371,12 @@ const SSR_IMPORT_SUITE = "test/web-components-ssr-import.test.ts";
 const BROWSER_SPEC = "test/playwright/web-components-basic.spec.mjs";
 
 /**
- * Read-only presentations: a legend and a chart render no interactive control in
- * any state, so the interaction-driven gates have nothing to bind to. The
- * harness asserts this in both directions, so adding an affordance to either
- * forces these rows to move.
+ * Read-only presentations: a legend renders no interactive control in any
+ * state, so the interaction-driven gates have nothing to bind to. The harness
+ * asserts this in both directions, so adding an affordance forces these rows
+ * to move.
  */
-const DISPLAY_ONLY_IDS = ["web-components.legend", "web-components.chart"] as const;
+const DISPLAY_ONLY_IDS = ["web-components.legend"] as const;
 const CONTROLS_DISPLAY_ONLY_IDS = ["controls.legend"] as const;
 
 /** Harness tags that carry a real interactive affordance. */
@@ -392,6 +401,7 @@ const FOCUS_RESTORING_IDS = [
   "web-components.action-panel",
   "web-components.locate-control",
   "web-components.map-status",
+  "web-components.chart",
   // The search element's *text input* — the case that actually matters — is
   // covered by the harness's dedicated text-field suite.
   "web-components.search",
@@ -467,6 +477,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         evidence: [SWIPE_SUITE, "test/controls/swipe-control-camera-sync.test.ts"],
         note: "ArrowLeft/ArrowRight (with and without Shift), Home, and End step the divider and emit change; PageUp/PageDown are dispatched as real KeyboardEvents and asserted to move ten steps in the ArrowUp/ArrowDown directions in both orientations.",
       },
+      ...SCANNED_KEYBOARD_GROUPS,
       {
         ids: [FEATURE_TABLE],
         evidence: [FEATURE_TABLE_SUITE, BROWSER_SPEC],
@@ -481,7 +492,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
     notApplicable: [
       {
         ids: [...DISPLAY_ONLY_IDS, ...CONTROLS_DISPLAY_ONLY_IDS],
-        note: "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified.",
+        note: "These legend components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified.",
       },
     ],
     pendingNote:
@@ -944,7 +955,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== TIME_SLIDER &&
             id !== FILTER_BUILDER &&
             id !== CATALOG_PICKER &&
-            id !== "web-components.measurement",
+            id !== "web-components.measurement" &&
+            id !== "web-components.exploration",
         ),
         note: "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists.",
       },
@@ -1448,6 +1460,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
     ],
   },
+
+  "accessibility-scan": ACCESSIBILITY_SCAN_DECLARATION,
 
   "bundle-budget": {
     passing: [

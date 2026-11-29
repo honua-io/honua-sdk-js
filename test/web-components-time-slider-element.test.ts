@@ -510,3 +510,25 @@ describe("<honua-time-slider>", () => {
     }
   });
 });
+
+it("<honua-time-slider> keeps the window readout silent while playing and re-announces it once paused", async () => {
+  const playback = createFakePlayback();
+  const element = mount(playback);
+  const readout = () => shadow(element).querySelector("[data-time-window]");
+  playback.play();
+  playback.emit("tick");
+  expect(readout()?.getAttribute("aria-live")).toBe("off");
+  const shown = readout()?.textContent;
+  const writes: (string | null)[] = [];
+  new MutationObserver(() => writes.push(readout()?.textContent ?? null)).observe(readout() as Element, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  playback.pause();
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(readout()?.getAttribute("aria-live")).toBe("polite");
+  expect(readout()?.textContent).toBe(shown);
+  expect(writes.length).toBeGreaterThan(0);
+});
