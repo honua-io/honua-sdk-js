@@ -1,10 +1,17 @@
 import type { Query } from "../contract/types.js";
+import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import type { FilterRegistry } from "../filter-registry/index.js";
 import { HTMLElementBase, escapeAttribute, escapeHtml, globalDom, renderShadowRoot } from "./element-utils.js";
 import { FILTER_BUILDER_MESSAGES, type HonuaFilterBuilderMessages } from "./filter-builder-messages.js";
 import { type HonuaFilterBuilderChoice, filterBuilderOperatorsFor } from "./filter-builder-rows.js";
+import { newFilterBuilderSpatialRow } from "./filter-builder-spatial-view.js";
 import { FILTER_BUILDER_CSS, filterBuilderMarkup, readFilterBuilderDraft } from "./filter-builder-view.js";
-import { FILTER_BUILDER_MAX_ROWS, applyFilterBuilder, compileFilterBuilder } from "./filter-builder.js";
+import {
+  FILTER_BUILDER_MAX_ROWS,
+  REGISTRY_EXPRESSION_CAPABILITY,
+  applyFilterBuilder,
+  compileFilterBuilder,
+} from "./filter-builder.js";
 import type {
   HonuaFilterBuilderDraft,
   HonuaFilterBuilderField,
@@ -198,7 +205,7 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
     form?.setAttribute("aria-label", label);
     form?.addEventListener("submit", (event) => {
       event.preventDefault();
-      void this.apply().catch(() => this.#showError());
+      void this.apply().catch((error: unknown) => this.#showError(error));
     });
     form?.addEventListener("input", () => this.#scheduleLiveApply());
     form?.addEventListener("change", (event) => {
@@ -206,11 +213,37 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
       const row = target?.closest("[data-row]");
       if (row && target?.matches("[data-field], [data-operator]"))
         this.#restructure([...root.querySelectorAll("[data-row]")].indexOf(row));
+      if (target?.matches("[data-spatial-operator], [data-geometry], [data-unit]")) this.#rerender();
       this.#scheduleLiveApply();
     });
     root.querySelector("[data-add]")?.addEventListener("click", () => this.#addRow());
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-remove]"))
       button.addEventListener("click", () => this.#removeRow(Number(button.dataset.remove)));
+    root.querySelector("[data-add-spatial]")?.addEventListener("click", () => this.#addSpatialRow());
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-remove-spatial]"))
+      button.addEventListener("click", () => this.#removeSpatialRow(Number(button.dataset.removeSpatial)));
+  }
+  #rerender(): void {
+    this.#capture();
+    this.render();
+  }
+  #addSpatialRow(): void {
+    this.#capture();
+    const row = this.#draft && hasRoomForRow(this.#draft) ? newFilterBuilderSpatialRow(this.#draft) : undefined;
+    if (!this.#draft || !row) return;
+    this.#draft = { ...this.#draft, spatialRows: [...(this.#draft.spatialRows ?? []), row] };
+    this.render();
+    const operators = this.shadowRoot?.querySelectorAll<HTMLSelectElement>("[data-spatial-operator]");
+    operators?.item(operators.length - 1)?.focus();
+  }
+  #removeSpatialRow(index: number): void {
+    this.#capture();
+    if (!this.#draft) return;
+    const spatialRows = (this.#draft.spatialRows ?? []).filter((_, rowIndex) => rowIndex !== index);
+    this.#draft = { ...this.#draft, spatialRows };
+    this.render();
+    this.shadowRoot?.querySelector<HTMLButtonElement>("[data-add-spatial]")?.focus();
+    this.#scheduleLiveApply();
   }
   /** A draft for another owner or source must not keep this one's clauses or picklists. */
   #releaseOtherScope(next: HonuaFilterBuilderDraft | undefined): void {
@@ -233,7 +266,7 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
   }
   #addRow(): void {
     this.#capture();
-    if (!this.#draft || !this.#draft.fields[0] || this.#draft.rows.length >= FILTER_BUILDER_MAX_ROWS) return;
+    if (!this.#draft || !this.#draft.fields[0] || !hasRoomForRow(this.#draft)) return;
     const row = withOfferedOperator(
       { field: this.#draft.fields[0].name, operator: "eq", value: "" },
       this.#draft.fields,
@@ -262,7 +295,7 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
     this.#cancelLiveApply();
     this.#liveApplyTimer = setTimeout(() => {
       this.#liveApplyTimer = undefined;
-      void this.apply().catch(() => this.#showError());
+      void this.apply().catch((error: unknown) => this.#showError(error));
     }, this.#liveApplyDelay());
   }
   #cancelLiveApply(): void {
@@ -326,10 +359,21 @@ export class HonuaFilterBuilderElement extends HTMLElementBase {
     this.#cql2 = "";
     this.#status = INITIAL_STATUS;
   }
-  #showError(): void {
-    this.#status = (messages) => messages.notApplied;
+  #showError(error: unknown): void {
+    this.#status = (messages) => notAppliedMessage(error, messages);
     this.#refreshStatus();
   }
+}
+
+function hasRoomForRow(draft: HonuaFilterBuilderDraft): boolean {
+  return draft.rows.length + (draft.spatialRows?.length ?? 0) < FILTER_BUILDER_MAX_ROWS;
+}
+
+function notAppliedMessage(error: unknown, messages: HonuaFilterBuilderMessages): string {
+  if (!(error instanceof HonuaCapabilityNotSupportedError)) return messages.notApplied;
+  return error.capability === REGISTRY_EXPRESSION_CAPABILITY
+    ? messages.registryUnsupported
+    : messages.spatialUnsupported;
 }
 
 /** Remember the focused control and its caret so a re-render can put both back. */

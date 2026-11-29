@@ -118,14 +118,26 @@ export type {
   HonuaFilterBuilderChoice,
   HonuaFilterBuilderField,
   HonuaFilterBuilderFieldType,
+  HonuaFilterBuilderMatch,
   HonuaFilterBuilderOperator,
   HonuaFilterBuilderRow,
   HonuaFilterBuilderTime,
   HonuaFilterBuilderDraft,
   HonuaFilterBuilderProjection,
 } from "./filter-builder.js";
+export { filterBuilderSpatialOperatorsFor, filterBuilderSupportsSpatial } from "./filter-builder-spatial.js";
+export type {
+  HonuaFilterBuilderDistanceUnit,
+  HonuaFilterBuilderGeometrySource,
+  HonuaFilterBuilderReferenceGeometry,
+  HonuaFilterBuilderReferences,
+  HonuaFilterBuilderSpatialOperator,
+  HonuaFilterBuilderSpatialRow,
+} from "./filter-builder-spatial.js";
+export { readFilterBuilderSpatialCql2Json } from "./filter-builder-cql2-json.js";
+export { describeFilterBuilderSpatialRow } from "./filter-builder-spatial-view.js";
 export { FILTER_BUILDER_MESSAGES } from "./filter-builder-messages.js";
-export type { HonuaFilterBuilderMessages } from "./filter-builder-messages.js";
+export type { HonuaFilterBuilderMessages, HonuaFilterBuilderSpatialWords } from "./filter-builder-messages.js";
 export { HonuaFilterBuilderElement, defineHonuaFilterBuilder } from "./filter-builder-element.js";
 export type {
   HonuaFilterBuilderCount,

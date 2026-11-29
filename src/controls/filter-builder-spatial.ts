@@ -1,0 +1,139 @@
+import { queryFilter } from "../contract/query-filter.js";
+import type { QueryFilterGeometryOperand, QueryFilterSpatialNode } from "../contract/query-filter.js";
+import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
+
+export type HonuaFilterBuilderSpatialOperator = "intersects" | "within" | "within-distance";
+
+/** Where a spatial clause takes its geometry from. */
+export type HonuaFilterBuilderGeometrySource = "sketch" | "view" | "selection";
+
+export type HonuaFilterBuilderDistanceUnit = "feet" | "meters" | "kilometers" | "miles";
+
+/** A geometry the host offers to spatial clauses, in the canonical `envelope()` / `point()` / `polygon()` shape. */
+export interface HonuaFilterBuilderReferenceGeometry extends QueryFilterGeometryOperand {
+  /** Words for the geometry in clause descriptions, for example "the selected parcel". */
+  readonly label?: string;
+}
+
+export type HonuaFilterBuilderReferences = Readonly<
+  Partial<Record<HonuaFilterBuilderGeometrySource, HonuaFilterBuilderReferenceGeometry>>
+>;
+
+export interface HonuaFilterBuilderSpatialRow {
+  readonly operator: HonuaFilterBuilderSpatialOperator;
+  readonly geometry: HonuaFilterBuilderGeometrySource;
+  /** Required by `within-distance`, in `unit`. */
+  readonly distance?: number;
+  /** @default "meters" */
+  readonly unit?: HonuaFilterBuilderDistanceUnit;
+}
+
+export const FILTER_BUILDER_SPATIAL_OPERATORS: readonly HonuaFilterBuilderSpatialOperator[] = Object.freeze([
+  "intersects",
+  "within",
+  "within-distance",
+]);
+export const FILTER_BUILDER_GEOMETRY_SOURCES: readonly HonuaFilterBuilderGeometrySource[] = Object.freeze([
+  "sketch",
+  "view",
+  "selection",
+]);
+export const FILTER_BUILDER_DISTANCE_UNITS: readonly HonuaFilterBuilderDistanceUnit[] = Object.freeze([
+  "feet",
+  "meters",
+  "kilometers",
+  "miles",
+]);
+export const FILTER_BUILDER_MAX_DISTANCE_METERS = 1_000_000;
+
+const METERS_PER_UNIT: Readonly<Record<HonuaFilterBuilderDistanceUnit, number>> = {
+  feet: 0.3048,
+  meters: 1,
+  kilometers: 1000,
+  miles: 1609.344,
+};
+const CQL2_CONFORMANCE_PATH = "/spec/cql2/1.0/conf/";
+const POINT_OR_BOX = new Set(["esriGeometryPoint", "esriGeometryEnvelope"]);
+
+/** Distance in meters, rounded to the micrometre so unit conversions round-trip. */
+export function filterBuilderDistanceMeters(distance: number, unit: HonuaFilterBuilderDistanceUnit): number {
+  return roundMicrometres(distance * METERS_PER_UNIT[unit]);
+}
+
+export function filterBuilderDistanceInUnit(meters: number, unit: HonuaFilterBuilderDistanceUnit): number {
+  return roundMicrometres(meters / METERS_PER_UNIT[unit]);
+}
+
+function roundMicrometres(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+function advertises(conformsTo: readonly string[], conformanceClass: string): boolean {
+  const suffix = `${CQL2_CONFORMANCE_PATH}${conformanceClass}`;
+  return conformsTo.some((uri) => uri.toLowerCase().replace(/\/+$/, "").endsWith(suffix));
+}
+
+/**
+ * Whether a server's `conformsTo` list admits a spatial clause. `S_INTERSECTS` on a point or box needs
+ * basic-spatial-functions, on other geometry basic-spatial-functions-plus; `S_WITHIN` needs spatial-functions.
+ * `S_DWITHIN` is outside CQL2 1.0, so it is offered only beside the full spatial-functions class.
+ */
+export function filterBuilderSupportsSpatial(
+  conformsTo: readonly string[],
+  operator: HonuaFilterBuilderSpatialOperator,
+  geometryType: string,
+): boolean {
+  if (advertises(conformsTo, "spatial-functions")) return true;
+  if (operator !== "intersects") return false;
+  if (advertises(conformsTo, "basic-spatial-functions-plus")) return true;
+  return POINT_OR_BOX.has(geometryType) && advertises(conformsTo, "basic-spatial-functions");
+}
+
+/** Spatial operators a draft can offer: every operator when the host gave no conformance evidence. */
+export function filterBuilderSpatialOperatorsFor(
+  conformsTo: readonly string[] | undefined,
+): readonly HonuaFilterBuilderSpatialOperator[] {
+  if (!conformsTo) return FILTER_BUILDER_SPATIAL_OPERATORS;
+  return FILTER_BUILDER_SPATIAL_OPERATORS.filter((operator) =>
+    filterBuilderSupportsSpatial(conformsTo, operator, "esriGeometryPoint"),
+  );
+}
+
+export function findFilterBuilderReference(
+  row: HonuaFilterBuilderSpatialRow,
+  references: HonuaFilterBuilderReferences | undefined,
+): HonuaFilterBuilderReferenceGeometry {
+  const reference = FILTER_BUILDER_GEOMETRY_SOURCES.includes(row.geometry) ? references?.[row.geometry] : undefined;
+  if (!reference) throw new Error("Choose a geometry the map provides.");
+  return reference;
+}
+
+export interface FilterBuilderSpatialScope {
+  readonly references?: HonuaFilterBuilderReferences;
+  readonly conformsTo?: readonly string[];
+  readonly protocol: string;
+}
+
+export function compileFilterBuilderSpatialRow(
+  row: HonuaFilterBuilderSpatialRow,
+  scope: FilterBuilderSpatialScope,
+): QueryFilterSpatialNode {
+  if (!FILTER_BUILDER_SPATIAL_OPERATORS.includes(row.operator)) throw new Error("Choose a spatial operator.");
+  const reference = findFilterBuilderReference(row, scope.references);
+  if (scope.conformsTo && !filterBuilderSupportsSpatial(scope.conformsTo, row.operator, reference.geometryType))
+    throw new HonuaCapabilityNotSupportedError(`filter.spatial.${row.operator}`, scope.protocol);
+  const geometry = { geometry: reference.geometry, geometryType: reference.geometryType };
+  if (row.operator !== "within-distance") return queryFilter.spatial(row.operator, geometry);
+  return queryFilter.spatial("within-distance", geometry, { distanceMeters: validDistanceMeters(row) });
+}
+
+function validDistanceMeters(row: HonuaFilterBuilderSpatialRow): number {
+  const unit = row.unit ?? "meters";
+  if (!FILTER_BUILDER_DISTANCE_UNITS.includes(unit)) throw new Error("Choose a distance unit.");
+  const distance = row.distance;
+  if (typeof distance !== "number" || !Number.isFinite(distance) || distance <= 0)
+    throw new Error("Enter a distance greater than zero.");
+  const meters = filterBuilderDistanceMeters(distance, unit);
+  if (meters > FILTER_BUILDER_MAX_DISTANCE_METERS) throw new Error("Enter a distance of at most 1,000 km.");
+  return meters;
+}

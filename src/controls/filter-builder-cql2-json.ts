@@ -1,14 +1,29 @@
 import type {
   QueryFilterContext,
   QueryFilterExpression,
+  QueryFilterGeometryOperand,
   QueryFilterLiteralNode,
   QueryFilterRangeNode,
   QueryFilterSpatialNode,
 } from "../contract/query-filter.js";
 import type { JsonValue } from "../contract/schema.js";
+import { geoServicesGeometryToGeoJSON } from "../core/geoservices-geojson.js";
 import type { Cql2JsonExpression } from "../query-planner/semantic-types.js";
+import {
+  FILTER_BUILDER_GEOMETRY_SOURCES,
+  type HonuaFilterBuilderDistanceUnit,
+  type HonuaFilterBuilderReferences,
+  type HonuaFilterBuilderSpatialOperator,
+  type HonuaFilterBuilderSpatialRow,
+  filterBuilderDistanceInUnit,
+} from "./filter-builder-spatial.js";
 
 const COMPARISON_OPERATORS = { eq: "=", ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=" } as const;
+const SPATIAL_OPERATORS: Partial<Record<QueryFilterSpatialNode["operator"], string>> = {
+  intersects: "s_intersects",
+  within: "s_within",
+  "within-distance": "s_dwithin",
+};
 /** `YYYY-MM-DDTHH:MM:SS`, the part of an ISO instant before its fraction and zone. */
 const ISO_SECONDS_LENGTH = 19;
 
@@ -40,7 +55,7 @@ export function compileFilterBuilderCql2Json(
     case "pattern":
       return { op: "like", args: [property(filter.operand.name), filter.pattern] };
     case "spatial":
-      return extent(filter, context);
+      return spatial(filter, context);
     case "boolean":
       return { op: filter.operator, args: filter.args.map((arg) => compileFilterBuilderCql2Json(arg, context)) };
     default:
@@ -77,10 +92,49 @@ function utcTimestamp(instant: string): string {
   return `${new Date(instant).toISOString().slice(0, ISO_SECONDS_LENGTH)}${fraction ? `.${fraction}` : ""}Z`;
 }
 
-function extent(node: QueryFilterSpatialNode, context: QueryFilterContext): Cql2JsonExpression {
-  const { geometry, geometryType } = node.geometry;
-  if (node.operator !== "intersects" || geometryType !== "esriGeometryEnvelope")
-    throw new Error("CQL2 JSON output supports only an intersecting extent.");
-  const bbox = [geometry.xmin, geometry.ymin, geometry.xmax, geometry.ymax].map(Number);
-  return { op: "s_intersects", args: [property(node.property ?? context.geometryProperty ?? "geometry"), { bbox }] };
+/** Distance stays a third argument in meters, as the server's `s_dwithin` reads it. */
+function spatial(node: QueryFilterSpatialNode, context: QueryFilterContext): Cql2JsonExpression {
+  const op = SPATIAL_OPERATORS[node.operator];
+  if (!op) throw new Error(`CQL2 JSON output does not support the ${node.operator} spatial operator.`);
+  const args = [
+    property(node.property ?? context.geometryProperty ?? "geometry"),
+    filterBuilderCql2JsonGeometry(node.geometry),
+  ];
+  return { op, args: node.distanceMeters === undefined ? args : [...args, node.distanceMeters] };
+}
+
+/** An envelope becomes a CQL2 `bbox`; every other canonical geometry becomes GeoJSON. */
+export function filterBuilderCql2JsonGeometry(operand: QueryFilterGeometryOperand): JsonValue {
+  const { geometry, geometryType } = operand;
+  if (geometryType === "esriGeometryEnvelope")
+    return { bbox: [geometry.xmin, geometry.ymin, geometry.xmax, geometry.ymax].map(Number) };
+  const geoJson = geoServicesGeometryToGeoJSON(geometry);
+  if (!geoJson) throw new Error("CQL2 JSON output needs a geometry with coordinates.");
+  return geoJson as unknown as JsonValue;
+}
+
+const SPATIAL_ROW_OPERATORS = new Map(
+  Object.entries(SPATIAL_OPERATORS).map(([operator, op]) => [op, operator as HonuaFilterBuilderSpatialOperator]),
+);
+
+/**
+ * Read a spatial clause the builder wrote back into a builder row. The geometry must equal one the host
+ * still offers; anything else returns `undefined` so the caller keeps the clause as it was.
+ */
+export function readFilterBuilderSpatialCql2Json(
+  expression: Cql2JsonExpression,
+  references: HonuaFilterBuilderReferences,
+  unit: HonuaFilterBuilderDistanceUnit = "meters",
+): HonuaFilterBuilderSpatialRow | undefined {
+  const operator = SPATIAL_ROW_OPERATORS.get(expression.op);
+  const [, geometry, meters] = expression.args;
+  const target = JSON.stringify(geometry);
+  const source = FILTER_BUILDER_GEOMETRY_SOURCES.find((candidate) => {
+    const reference = references[candidate];
+    return reference !== undefined && JSON.stringify(filterBuilderCql2JsonGeometry(reference)) === target;
+  });
+  if (!operator || !source) return undefined;
+  if (operator !== "within-distance") return { operator, geometry: source };
+  if (typeof meters !== "number") return undefined;
+  return { operator, geometry: source, distance: filterBuilderDistanceInUnit(meters, unit), unit };
 }
