@@ -328,6 +328,9 @@ describe("hexbin legend", () => {
     expect(result.legend.classes.at(-1)).toMatchObject({ max: 100 });
   });
 
+});
+
+describe("hexbin request validation", () => {
   it.each([
     { measure: { kind: "sum", values: new Float64Array(2), label: "Short" } },
     {
