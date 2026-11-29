@@ -198,6 +198,7 @@ export { requestAnalyticsStatistics } from "./statistics-batch.js";
 export type {
   AnalyticsBatchFigure,
   AnalyticsBatchFigures,
+  AnalyticsGroupedCountOrder,
   AnalyticsScalarFigureKind,
   AnalyticsStatisticsBatch,
   AnalyticsStatisticsBatchOptions,

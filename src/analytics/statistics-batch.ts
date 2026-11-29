@@ -20,8 +20,7 @@ import type {
   WidgetSourceRequestBase,
 } from "../contract/widget-source.js";
 import type { ExplorationState } from "../exploration/types.js";
-import { analyticsClauseIds } from "./linked-state.js";
-import { type AnalyticsStatisticsMode, analyticsStatisticProjection, isOwnClause } from "./statistics.js";
+import { type AnalyticsStatisticsMode, analyticsStatisticProjection } from "./statistics.js";
 import type { AnalyticsArtifact, AnalyticsOrdering } from "./types.js";
 import {
   type AcceptWidgetArtifactOptions,
@@ -32,6 +31,12 @@ import {
 
 export type AnalyticsScalarFigureKind = "sum" | "mean" | "min" | "max";
 
+/** Orders a grouped count can take; metric orders need a metric, which a grouped count has none of. */
+export type AnalyticsGroupedCountOrder = Extract<
+  WidgetSourceOrderBy,
+  "count-desc" | "count-asc" | "value-asc" | "value-desc"
+>;
+
 /** One figure of a batch. `distinct` lists a field's values in value order; `grouped-count` counts per value. */
 export type AnalyticsBatchFigure =
   | { readonly kind: "count" }
@@ -41,7 +46,7 @@ export type AnalyticsBatchFigure =
       readonly kind: "grouped-count";
       readonly field: string;
       readonly limit?: number;
-      readonly orderBy?: WidgetSourceOrderBy;
+      readonly orderBy?: AnalyticsGroupedCountOrder;
     }
   | {
       readonly kind: "histogram";
@@ -86,11 +91,9 @@ const AGGREGATION_FUNCTIONS: Readonly<Record<"count" | AnalyticsScalarFigureKind
  * The order a category response arrives in. Value order compares raw values (numbers numerically),
  * which label comparison would misjudge, so it is declared explicit.
  */
-const CATEGORY_ORDERING: Readonly<Record<WidgetSourceOrderBy, AnalyticsOrdering>> = {
+const CATEGORY_ORDERING: Readonly<Record<AnalyticsGroupedCountOrder, AnalyticsOrdering>> = {
   "count-desc": { by: "value", direction: "desc", tieBreak: "key" },
   "count-asc": { by: "value", direction: "asc", tieBreak: "key" },
-  "metric-desc": { by: "value", direction: "desc", tieBreak: "key" },
-  "metric-asc": { by: "value", direction: "asc", tieBreak: "key" },
   "value-asc": { by: "explicit", direction: "asc" },
   "value-desc": { by: "explicit", direction: "desc" },
 };
@@ -162,37 +165,36 @@ function requestBase(call: BatchCall, projection: WidgetSourceProjection | undef
   return { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
 }
 
-/** Scalar figures share one projection that leaves out the clauses every one of them wrote. */
-function scalarProjection(call: BatchCall, ids: readonly string[]): WidgetSourceProjection | undefined {
-  const projection = projectionFor(call, call.options.artifactId);
-  if (!projection?.filters) return projection;
-  const owned = ids.map((id) => analyticsClauseIds(figureArtifactId(call.options, id)));
-  const filters = Object.entries(projection.filters).filter(
-    ([clause]) => !owned.some((clauseIds) => isOwnClause(clause, clauseIds)),
-  );
-  return { ...projection, filters: Object.fromEntries(filters) };
+type ScalarEntry = readonly [string, ScalarFigure];
+
+/** Scalar figures whose projections match share one request; a figure never runs with its own clauses. */
+function scalarsByProjection(call: BatchCall, scalars: readonly ScalarEntry[]) {
+  const groups = new Map<string, { projection?: WidgetSourceProjection; entries: ScalarEntry[] }>();
+  for (const entry of scalars) {
+    const projection = projectionFor(call, figureArtifactId(call.options, entry[0]));
+    const key = JSON.stringify(projection ?? null);
+    const group = groups.get(key) ?? { ...(projection ? { projection } : {}), entries: [] };
+    group.entries.push(entry);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
-async function requestScalars(
-  call: BatchCall,
-  scalars: readonly (readonly [string, ScalarFigure])[],
-): Promise<FigureResult> {
-  if (scalars.length === 0) return { artifacts: [], requests: 0 };
-  const request = requestBase(
-    call,
-    scalarProjection(
-      call,
-      scalars.map(([id]) => id),
-    ),
+async function requestScalars(call: BatchCall, scalars: readonly ScalarEntry[]): Promise<FigureResult> {
+  const results = await Promise.all(
+    scalarsByProjection(call, scalars).map(async ({ projection, entries }) => {
+      const request = requestBase(call, projection);
+      const responses = await requestScalarResponses(call.widgets, { request, figures: entries.map(([, f]) => f) });
+      const artifacts = entries.map(([id], index): readonly [string, AnalyticsArtifact] => [
+        id,
+        acceptWidgetAggregateArtifact([responses.results[index]], acceptOptionsFor(call.options, id)),
+      ]);
+      return { artifacts, requests: responses.requests };
+    }),
   );
-  const figures = scalars.map(([, figure]) => figure);
-  const responses = await requestScalarResponses(call.widgets, { request, figures });
   return {
-    artifacts: scalars.map(([id], index) => [
-      id,
-      acceptWidgetAggregateArtifact([responses.results[index]], acceptOptionsFor(call.options, id)),
-    ]),
-    requests: responses.requests,
+    artifacts: results.flatMap((result) => result.artifacts),
+    requests: results.reduce((total, result) => total + result.requests, 0),
   };
 }
 
@@ -227,7 +229,7 @@ async function requestScalarResponses(
 interface GroupedRequest {
   readonly field: string;
   readonly limit?: number;
-  readonly orderBy: WidgetSourceOrderBy;
+  readonly orderBy: AnalyticsGroupedCountOrder;
   readonly ids: readonly string[];
 }
 

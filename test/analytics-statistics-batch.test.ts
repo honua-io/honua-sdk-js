@@ -155,15 +155,19 @@ it("watchAnalyticsStatistics: indicator and chart figures share one batch per ch
   expect(chart.status).toBe("disposed");
 });
 
-it("requestAnalyticsStatistics: scalar figures leave out the clauses each of them wrote", async () => {
+it("requestAnalyticsStatistics: a scalar figure leaves out only the clauses it wrote", async () => {
   const { widgets, calls } = parcelSource({ pushdown: true });
   const ctx = createExplorationContext({ datasetId: "parcels", sourceIds: ["parcels"] });
   const view = ctx.connectView({ id: "dashboard", role: "chart" });
   view.setFilter("analytics:kpi:parcels:marks", { field: "zone", operator: "=", value: "R1" });
-  view.setFilter("status", { field: "status", operator: "=", value: "OPEN" });
-  await requestAnalyticsStatistics(widgets, SCALARS, { artifactId: "kpi", state: view.state });
-  expect(calls[0].query.where).toContain("status");
-  expect(calls[0].query.where).not.toContain("zone");
+  const batch = await requestAnalyticsStatistics(widgets, SCALARS, { artifactId: "kpi", state: view.state });
+  const metricsOf = (call: (typeof calls)[number]) => call.query.aggregation?.metrics.map((metric) => metric.fn);
+  const own = calls.find((call) => metricsOf(call)?.join() === "count");
+  const others = calls.find((call) => call !== own);
+  expect(batch.requests).toBe(2);
+  expect(own?.query.where ?? "").not.toContain("zone");
+  expect(metricsOf(others!)).toEqual(["sum", "avg", "min", "max"]);
+  expect(others?.query.where).toContain("zone");
 });
 
 it("watchAnalyticsStatistics: a failed figure aborts the rest of its batch", async () => {

@@ -295,7 +295,9 @@ when the source pushes aggregates down (`queryAggregate`, the GeoServices
 `outStatistics` list); without it each scalar falls back to its own request.
 Grouped counts and distinct values take one request per field and order, and
 each histogram takes one, so a batch of scalars only is one request and a mixed
-batch is one plus one per grouped field and histogram.
+batch is one plus one per grouped field and histogram. A figure never runs with
+the clauses its own binding wrote, so a scalar figure that wrote a selection runs
+in its own request.
 
 `watchAnalyticsStatistics()` keeps a batch current. Every component bound to the
 same watch shares one batch per change: `watch.figure(id)` is a statistic
