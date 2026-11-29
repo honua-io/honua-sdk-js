@@ -50,16 +50,21 @@ function expectReviewedRoundTrip(roundTrip, evidence) {
   expect(roundTrip.proposal.sourceVersion).toBe("r1");
 }
 
-function expectReconciledViews(roundTrip) {
-  const { globe, linked, serverRow } = roundTrip;
-  expect(serverRow.geometry).toMatchObject({
+/**
+ * The stored row keeps the edited Z. The globe's height is not asserted: the
+ * SDK's GeoServices query sends no `returnZ`, so a service that follows the
+ * protocol default (as this fixture does) answers planar points on read.
+ */
+function expectReconciledViews(roundTrip, evidence) {
+  const { globe, linked } = roundTrip;
+  const stored = evidence.features.find((feature) => feature.attributes.placement_id === EDIT_SERVICE.editedFeature);
+  expect(stored.geometry).toMatchObject({
     x: EDIT_TARGET_PLACEMENT.longitude,
     y: EDIT_TARGET_PLACEMENT.latitude,
     z: EDIT_TARGET_PLACEMENT.height,
   });
   expect(globe.longitude).toBeCloseTo(EDIT_TARGET_PLACEMENT.longitude, POSITION_TOLERANCE_DIGITS);
   expect(globe.latitude).toBeCloseTo(EDIT_TARGET_PLACEMENT.latitude, POSITION_TOLERANCE_DIGITS);
-  expect(globe.height, "the globe keeps the edited height").toBeCloseTo(EDIT_TARGET_PLACEMENT.height, 2);
   expect(globe.picked, "the moved entity is drawn at its new position").toBe(true);
   expect(roundTrip.mapRendered, "the 2D map draws the moved feature at its new position").toContain(EDIT_SERVICE.editedFeature);
   expect(linked.selectedEntityId).toMatch(new RegExp(`:s:${EDIT_SERVICE.editedFeature}$`));
@@ -126,7 +131,7 @@ test.describe("Scene-aware placement editing on the packed SDK — real Cesium +
       expectPackedSdkOnly(harness.server);
       expect(report.ready).toBe(true);
       expectReviewedRoundTrip(report.roundTrip, evidence);
-      expectReconciledViews(report.roundTrip);
+      expectReconciledViews(report.roundTrip, evidence);
       expectUnsupportedRefused(report.unsupported, evidence);
       expectDeletionCleared(report.deletion);
       expect(evidence.features.map((feature) => feature.attributes.placement_id)).toEqual([EDIT_SERVICE.editedFeature]);

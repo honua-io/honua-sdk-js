@@ -65,13 +65,29 @@ function updatedFeature(feature, update) {
 class SceneEditRoutes {
   #features = structuredClone(EDIT_SEED_FEATURES);
   #appliedEdits = [];
+  #queries = [];
 
   async handle(exchange) {
     return (await this.#handleLayer(exchange)) || (await this.#handleControl(exchange));
   }
 
   evidence() {
-    return { features: structuredClone(this.#features), appliedEdits: structuredClone(this.#appliedEdits) };
+    return {
+      features: structuredClone(this.#features),
+      appliedEdits: structuredClone(this.#appliedEdits),
+      queries: structuredClone(this.#queries),
+    };
+  }
+
+  /** Like a GeoServices layer, Z is returned only when the query asks for it with `returnZ=true`. */
+  #query(params) {
+    const returnZ = params.get("returnZ") === "true";
+    this.#queries.push({ returnZ });
+    const features = this.#features.map((feature) => {
+      const { z: _omitted, ...planar } = feature.geometry;
+      return returnZ ? feature : { ...feature, geometry: planar };
+    });
+    return queryResponse(features);
   }
 
   #applyUpdate(update) {
@@ -114,7 +130,7 @@ class SceneEditRoutes {
     const { pathname } = exchange.url;
     for (const [layerPath, capabilities] of LAYERS) {
       if (pathname === layerPath) exchange.sendJson(200, layerMetadata(capabilities));
-      else if (pathname === `${layerPath}/query`) exchange.sendJson(200, queryResponse(this.#features));
+      else if (pathname === `${layerPath}/query`) exchange.sendJson(200, this.#query(exchange.url.searchParams));
       else if (pathname === `${layerPath}/applyEdits` && capabilities.includes("Update")) await this.#handleApplyEdits(exchange);
       else continue;
       return true;

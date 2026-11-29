@@ -32,6 +32,7 @@ export const PROTECTED_SCENE_CONTROL = Object.freeze({
   revokeIssued: "/__fixture/protected/revoke-issued",
   envelopeTiming: "/__fixture/protected/envelope-timing",
   failEnvelopes: "/__fixture/protected/fail-envelopes",
+  holdRefusals: "/__fixture/protected/hold-refusals",
   forbidAssets: "/__fixture/protected/forbid-assets",
 });
 

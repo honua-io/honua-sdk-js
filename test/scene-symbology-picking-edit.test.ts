@@ -555,6 +555,26 @@ describe("3D symbology compilation to a 3D Tiles style", () => {
   });
 });
 
+describe("3D symbology symbol fields in a 3D Tiles style", () => {
+  it("reports symbol fields the compiled style cannot carry, including a rule's point size", () => {
+    const compiled = compile3DSymbologyToTilesetStyle({
+      ...TILESET_SYMBOLOGY,
+      visualVariables: undefined,
+      label: undefined,
+      scaleRange: undefined,
+      selectionStyle: undefined,
+      defaultSymbol: { color: "#94a3b8", pixelSize: 4, scale: 2 },
+      classBreaks: [{ minValue: 0, maxValue: 50, symbol: { color: "#22c55e", pixelSize: 9, extrudedHeight: 30 } }],
+    });
+    expect(compiled.spec?.style).toMatchObject({ pointSize: 4 });
+    expect(compiled.diagnostics.map(({ message }) => message.split(" is ")[0])).toEqual([
+      "Symbol field `extrudedHeight`",
+      "Symbol field `pixelSize`",
+      "Symbol field `scale`",
+    ]);
+  });
+});
+
 describe("3D symbology string literals in a 3D Tiles style", () => {
   it("refuses unique values that would escape the generated style string literal", () => {
     const byName = { ...TILESET_SYMBOLOGY, mode: "unique-value" as const, field: "name" };

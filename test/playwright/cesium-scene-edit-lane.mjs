@@ -77,7 +77,6 @@ async function refreshViews(context) {
   context.map.getSource(context.sourceId).setData(placementCollection(placements));
   await new Promise((resolve) => context.map.once("idle", resolve));
   await renderFrames(context.viewer, 4);
-  return placements;
 }
 
 async function dispatchIntents(context, intents) {
@@ -130,7 +129,7 @@ async function reviewedMoveRoundTrip(context) {
   );
   const approved = scene.approveSceneEditProposal(remote.proposal);
   const receipt = await scene.applySceneEditProposal({ proposal: approved, execute: sourceEditExecutor(editable.source, seed.attributes.OBJECTID) });
-  const placements = await refreshViews(context);
+  await refreshViews(context);
   await dispatchIntents(context, receipt.reconciliationIntents);
   const { longitude, latitude } = EDIT_TARGET_PLACEMENT;
   return {
@@ -145,7 +144,6 @@ async function reviewedMoveRoundTrip(context) {
     globe: placementOnGlobe(context, pick.featureId),
     mapRendered: renderedOnMap(context.map, [longitude, latitude]),
     linked: linkedState(context, pick.featureId),
-    serverRow: placements.find((feature) => feature.attributes.placement_id === pick.featureId),
   };
 }
 

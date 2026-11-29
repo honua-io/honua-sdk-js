@@ -20,7 +20,6 @@ import {
   errorSummary,
   loadPackedSdk,
   lookDown,
-  nextFrame,
   postControl,
   registerLane,
   rejectionOf,
@@ -88,8 +87,10 @@ async function streamNestedScene(context) {
   };
 }
 
+/** The server holds the three 401s until all three requests are in flight, so they share one refresh. */
 async function concurrentRefresh(session) {
   await postControl(PROTECTED_SCENE_CONTROL.revokeIssued);
+  await postControl(PROTECTED_SCENE_CONTROL.holdRefusals, { count: 3 });
   const before = session.snapshot().refreshCount;
   const responses = await Promise.all(
     [PROTECTED_SCENE.rootTileset, PROTECTED_SCENE.nestedTileset, PROTECTED_SCENE.styleSidecar].map((path) =>
@@ -99,17 +100,24 @@ async function concurrentRefresh(session) {
   return { statuses: responses.map((response) => response.status), refreshes: session.snapshot().refreshCount - before };
 }
 
+/** One caller aborts a shared refresh; a second caller waiting on the same refresh still receives it. */
 async function cancelledRefresh(session) {
   const generationBefore = session.snapshot().generation;
   const controller = new AbortController();
-  const pending = session.ensureAccess({ forceRefresh: true, signal: controller.signal });
+  const cancelled = session.ensureAccess({ forceRefresh: true, signal: controller.signal });
+  const waiting = session.ensureAccess({ forceRefresh: true });
   controller.abort();
-  const rejection = await rejectionOf(() => pending);
+  const rejection = await rejectionOf(() => cancelled);
   const statusWhileShared = session.snapshot().status;
-  const deadline = performance.now() + 5_000;
-  while (session.snapshot().status !== "active" && performance.now() < deadline) await nextFrame();
+  const waiter = await waiting;
   const settled = session.snapshot();
-  return { rejection, statusWhileShared, statusAfter: settled.status, generations: settled.generation - generationBefore };
+  return {
+    rejection,
+    statusWhileShared,
+    waiterGeneration: waiter.generation - generationBefore,
+    statusAfter: settled.status,
+    generations: settled.generation - generationBefore,
+  };
 }
 
 function wait(milliseconds) {
@@ -150,9 +158,11 @@ async function forbiddenAndDisposed(context) {
   await postControl(PROTECTED_SCENE_CONTROL.forbidAssets, { value: true });
   const forbidden = await rejectionOf(() => session.fetchAsset({ url: assetUrl(PROTECTED_SCENE.rootTileset) }));
   await postControl(PROTECTED_SCENE_CONTROL.forbidAssets, { value: false });
+  const otherPort = `http://${location.hostname}:${Number(location.port) + 1}`;
   const crossOrigin = await rejectionOf(() =>
-    session.fetchAsset({ url: `http://localhost:9${PROTECTED_SCENE.pathPrefix}${PROTECTED_SCENE.rootTileset}` }),
+    session.fetchAsset({ url: `${otherPort}${PROTECTED_SCENE.pathPrefix}${PROTECTED_SCENE.rootTileset}` }),
   );
+  context.sceneBeforeDispose = sceneSurface(context.view);
   context.view.dispose();
   const disposed = await rejectionOf(() => session.fetchAsset({ url: assetUrl(PROTECTED_SCENE.rootTileset) }));
   return { forbidden, crossOrigin, disposed, statusAfterDispose: session.snapshot().status };
@@ -161,13 +171,16 @@ async function forbiddenAndDisposed(context) {
 async function persistedState() {
   const storage = (area) => Object.entries(area).map(([key, value]) => `${key}=${value}`);
   const databases = typeof indexedDB.databases === "function" ? await indexedDB.databases() : [];
-  return JSON.stringify({
+  return {
     localStorage: storage(localStorage),
     sessionStorage: storage(sessionStorage),
-    cookie: document.cookie,
-    indexedDb: databases.map((database) => database.name),
-    caches: "caches" in globalThis ? await caches.keys() : [],
-  });
+    indexedDbDatabases: databases.map((database) => database.name),
+    cacheStorageCaches: "caches" in globalThis ? await caches.keys() : [],
+  };
+}
+
+function sceneSurface(view) {
+  return JSON.stringify({ scene: view.scene, layers: view.layers, diagnostics: view.diagnostics });
 }
 
 async function credentialSurfaces(context, session) {
@@ -176,7 +189,7 @@ async function credentialSurfaces(context, session) {
     json: JSON.stringify(session),
     text: String(session),
     events: context.events.join("\n"),
-    scene: JSON.stringify({ scene: context.view.scene, layers: context.view.layers, diagnostics: context.view.diagnostics }),
+    scene: context.sceneBeforeDispose,
     errors: JSON.stringify(context.errors),
     resourceTimingUrls: performance.getEntriesByType("resource").map((entry) => entry.name),
     persisted: await persistedState(),

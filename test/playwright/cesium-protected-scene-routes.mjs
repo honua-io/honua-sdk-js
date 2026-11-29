@@ -125,6 +125,8 @@ class ProtectedSceneRoutes {
   #envelopeRequests = [];
   #failedEnvelopeRequests = 0;
   #assetRequests = [];
+  #heldRefusals = { count: 0, pending: [] };
+  #events = [];
 
   async handle(exchange) {
     return this.#handleDiscovery(exchange) || this.#handleAsset(exchange) || (await this.#handleControl(exchange));
@@ -136,6 +138,7 @@ class ProtectedSceneRoutes {
       envelopeRequests: [...this.#envelopeRequests],
       failedEnvelopeRequests: this.#failedEnvelopeRequests,
       assetRequests: [...this.#assetRequests],
+      events: [...this.#events],
     };
   }
 
@@ -164,6 +167,7 @@ class ProtectedSceneRoutes {
     }
     const { request, url } = exchange;
     this.#envelopeRequests.push({ sceneTokenHeader: request.headers[PROTECTED_SCENE.headerName.toLowerCase()] });
+    this.#events.push("envelope");
     exchange.sendJson(200, this.#issueEnvelope(Number(url.port)));
   }
 
@@ -192,9 +196,21 @@ class ProtectedSceneRoutes {
       tokenGeneration: this.#issued.indexOf(token) + 1,
       userCredentialSent: request.headers.authorization !== undefined,
     });
+    this.#events.push(`asset ${status}`);
     if (status === 200) exchange.send(200, asset.body, asset.type);
+    else if (status === 401 && this.#heldRefusals.count > 0) this.#holdRefusal(exchange);
     else exchange.sendJson(status, { error: `asset request refused with ${status}` });
     return true;
+  }
+
+  /** Answer held 401s together once the expected number of requests is in flight. */
+  #holdRefusal(exchange) {
+    const held = this.#heldRefusals;
+    held.pending.push(() => exchange.sendJson(401, { error: "asset request refused with 401" }));
+    if (held.pending.length < held.count) return;
+    const release = held.pending;
+    this.#heldRefusals = { count: 0, pending: [] };
+    for (const answer of release) answer();
   }
 
   async #handleControl(exchange) {
@@ -205,6 +221,7 @@ class ProtectedSceneRoutes {
     if (pathname === PROTECTED_SCENE_CONTROL.envelopeTiming) this.#timing = { ...DEFAULT_ENVELOPE_TIMING, ...body };
     if (pathname === PROTECTED_SCENE_CONTROL.failEnvelopes) this.#failEnvelopes = body.value === true;
     if (pathname === PROTECTED_SCENE_CONTROL.forbidAssets) this.#forbidAssets = body.value === true;
+    if (pathname === PROTECTED_SCENE_CONTROL.holdRefusals) this.#heldRefusals = { count: body.count, pending: [] };
     exchange.sendJson(200, { envelopes: this.#issued.length });
     return true;
   }

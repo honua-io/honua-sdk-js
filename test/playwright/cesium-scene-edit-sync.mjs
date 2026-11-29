@@ -26,7 +26,7 @@ export function placementCollection(features) {
     type: "FeatureCollection",
     features: features.map(({ geometry: { x, y, z }, attributes }) => ({
       type: "Feature",
-      geometry: { type: "Point", coordinates: [x, y, z] },
+      geometry: { type: "Point", coordinates: z === undefined ? [x, y] : [x, y, z] },
       properties: attributes,
     })),
   };

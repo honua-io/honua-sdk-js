@@ -501,9 +501,9 @@ export interface Honua3DStyleConditions {
  * advertises it in the tileset's root `extras.honua_style`; the `style.color`
  * / `style.show` blocks are pre-shaped for `Cesium3DTileStyle`.
  *
- * `style.color`, `style.show` and `style.pointSize` are each optional — when a
- * block is omitted the corresponding aspect of the Cesium style is left
- * untouched. `pointSize` only affects point-cloud content.
+ * `style.color`, `style.show` and `style.pointSize` are each optional; an
+ * omitted block takes Cesium's default in the applied style. `pointSize` only
+ * affects point-cloud content.
  */
 export interface Honua3DStyleSpec {
   readonly encoding: "3d-tiles-styling";
@@ -624,8 +624,9 @@ export function honua3DStyleToCesiumStyleOptions(spec: Honua3DStyleSpec): Record
  * assigning it to `tileset.style`. Lazily loads Cesium the same way the rest of
  * the adapter does, so no static `import("cesium")` leaks into the 2D bundle.
  *
- * When the spec carries none of those blocks, the tileset's
- * `style` is left untouched (nothing to apply).
+ * The new style carries only the blocks the spec has, so it replaces the
+ * tileset's previous style as a whole. When the spec carries none of those
+ * blocks, the tileset's `style` is left untouched (nothing to apply).
  */
 export async function applyHonua3DStyle(
   tileset: CesiumTilesetLike,

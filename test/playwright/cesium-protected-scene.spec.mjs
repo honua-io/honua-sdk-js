@@ -83,11 +83,24 @@ function expectCredentialPipeline(evidence, server) {
   }
 }
 
-function expectRefreshLifecycle(report) {
+/** The server-side order around the held refusals: the three 401s, then whatever came next. */
+function heldRefusalOrder(events) {
+  const start = events.findIndex((event, index) => events.slice(index, index + 3).every((entry) => entry === "asset 401"));
+  return start < 0 ? [] : events.slice(start, start + 4);
+}
+
+function expectRefreshLifecycle(report, evidence) {
   expect(report.concurrent.statuses).toEqual([200, 200, 200]);
+  expect(heldRefusalOrder(evidence.events), "three refusals were in flight before the one refresh").toEqual([
+    "asset 401",
+    "asset 401",
+    "asset 401",
+    "envelope",
+  ]);
   expect(report.concurrent.refreshes, "concurrent 401s share one envelope refresh").toBe(1);
   expect(report.cancelled.rejection?.name).toBe("AbortError");
   expect(report.cancelled.statusWhileShared, "a cancelled caller leaves the shared refresh running").toBe("refreshing");
+  expect(report.cancelled.waiterGeneration, "the second waiter receives the shared refresh").toBe(1);
   expect(report.cancelled.statusAfter).toBe("active");
   expect(report.cancelled.generations).toBe(1);
   expect(report.refreshAfter.refreshAfterWasBeforeExpiry).toBe(true);
@@ -139,7 +152,10 @@ test.describe("Protected nested scene on the packed SDK — real Cesium", () => 
       expectPackedSdkOnly(harness.server);
       expectNestedSceneStreamed(report, evidence);
       expectCredentialPipeline(evidence, harness.server);
-      expectRefreshLifecycle(report);
+      expectRefreshLifecycle(report, evidence);
+      expect(report.surfaces.persisted).toMatchObject({ indexedDbDatabases: [], cacheStorageCaches: [] });
+      const cookies = await page.context().cookies();
+      expect(cookies, "no cookie, HttpOnly included, is set").toEqual([]);
       const secrets = [...evidence.issuedTokens, PROTECTED_SCENE.userCredential];
       const observedSurfaces = {
         ...report.surfaces,
@@ -147,6 +163,7 @@ test.describe("Protected nested scene on the packed SDK — real Cesium", () => 
         requestUrls: harness.server.requests.map(({ url }) => url),
         consoleMessages: harness.consoleMessages,
         pageErrors: harness.pageErrors,
+        offOriginRequests: harness.offOriginRequests,
       };
       expect(credentialLeaks(secrets, { probe: `x${secrets[0]}x` }), "the leak scan finds a planted token").toHaveLength(1);
       expect(credentialLeaks(secrets, observedSurfaces)).toEqual([]);
