@@ -191,6 +191,25 @@ export {
 } from "./widget-shell.js";
 export { HonuaIndicatorElement, indicatorState, indicatorValue } from "./indicator.js";
 export type { HonuaIndicatorMessages, HonuaIndicatorState } from "./indicator.js";
+export { HonuaNearbyElement, originFromEvent } from "./nearby.js";
+export type {
+  HonuaNearbyChangeDetail,
+  HonuaNearbyDirectionsTarget,
+  HonuaNearbyMessages,
+  HonuaNearbyOriginEvent,
+  HonuaNearbySelectDetail,
+  HonuaNearbyStatus,
+} from "./nearby.js";
+export { findNearbyFeatures, isNearbyOrigin } from "./nearby-search.js";
+export type {
+  FindNearbyFeaturesOptions,
+  HonuaNearbyLayer,
+  HonuaNearbyLayerResult,
+  HonuaNearbyOrigin,
+  HonuaNearbyRanking,
+  HonuaNearbyResult,
+} from "./nearby-search.js";
+export type { HonuaOverlayMap } from "./map-overlay.js";
 export type { HonuaFeatureTableConflictDetail } from "./elements.js";
 
 export { HonuaMeasurementElement, defineHonuaMeasurement } from "./measurement.js";

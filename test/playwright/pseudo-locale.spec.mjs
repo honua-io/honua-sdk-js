@@ -50,6 +50,7 @@ const HOSTS = {
   "web-components.scale-range": "honua-scale-range",
   "web-components.directions": "honua-directions",
   "web-components.indicator": "honua-indicator",
+  "web-components.nearby": "honua-nearby",
 };
 
 function componentIds() {

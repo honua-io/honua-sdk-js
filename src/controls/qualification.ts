@@ -335,7 +335,9 @@ const TIME_SLIDER_SUITE = "test/web-components-time-slider-element.test.ts";
  */
 const INDICATOR = "web-components.indicator";
 const INDICATOR_SUITE = "test/web-components-indicator-element.test.ts";
-const PANEL_IDS = [INDICATOR] as const;
+const NEARBY = "web-components.nearby";
+const NEARBY_SUITE = "test/web-components-nearby.test.ts";
+const PANEL_IDS = [INDICATOR, NEARBY] as const;
 
 /**
  * The web-components tags covered by the cross-cutting lifecycle harness
@@ -518,6 +520,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "A labelled section with aria-busy while loading, the figure in a role=status aria-live=polite region, and failures in a role=alert region.",
       },
       {
+        ids: [NEARBY],
+        evidence: [NEARBY_SUITE],
+        note: "A labelled section with aria-busy while searching, a role=status aria-live=polite status line, role=alert for search and per-layer failures, and results as native buttons named by their visible text.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "The focused suite asserts dialog/region labelling, aria-modal only on popup dialogs, combobox/listbox/option state, live status, alert diagnostics, busy state, selected search result, and labelled result/attachment/relationship navigation.",
@@ -650,6 +657,10 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       },
     ],
     failing: [
+      {
+        ids: [NEARBY],
+        note: "A new search replaces the result buttons and focus is not restored to an equivalent control; only the result list itself is re-rendered, so focus elsewhere on the page is unaffected.",
+      },
       {
         ids: FOCUS_LOSING_IDS,
         note: "Focus is lost across a re-render, asserted by the harness rather than assumed: this element's control carries no id, name, or non-empty data-* attribute, so the base class's focusSelector() cannot find it again after innerHTML is replaced. The search element's submit button has the same defect, though its text input (the case that matters) is covered.",
@@ -954,6 +965,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "Label, unbound, loading, empty, error and comparison text resolve through HonuaIndicatorMessages and numbers format with the locale attribute; German rendering is asserted.",
       },
       {
+        ids: [NEARBY],
+        evidence: [NEARBY_SUITE],
+        note: "Label, idle, searching, distance-only, empty, error and per-layer error text resolve through HonuaNearbyMessages, with distance and travel-time formatters overridable and Intl unit formatting by the locale attribute; German rendering is asserted.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "Every label, status, range, fallback attachment name, paging action, accessible name, and diagnostic displayed by the inspection element resolves through HonuaFeatureInspectionMessages; German injection and application-context status localization are asserted.",
@@ -1214,6 +1230,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "console.error and console.warn are spied across every state, comparison, message, attribute and reconnect case; neither is called.",
       },
       {
+        ids: [NEARBY],
+        evidence: [NEARBY_SUITE],
+        note: "console.error and console.warn are spied across search, routing, isochrone, selection, failure, message and reconnect cases; neither is called.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "console.error and console.warn are spied across mount, ten state renders, keyboard interaction, detach, reconnect, another interaction, and final teardown; neither is called.",
@@ -1273,6 +1294,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
         note: "Disconnecting drops the statistic and comparison subscriptions to zero, an update after detach is not rendered until reconnect, and reconnect takes exactly one subscription per statistic.",
+      },
+      {
+        ids: [NEARBY],
+        evidence: [NEARBY_SUITE],
+        note: "Disconnecting aborts the in-flight layer query, removes the route and travel-time overlays from the map, and releases the origin event listeners: an origin event after detach is ignored and one after reconnect is followed.",
       },
       {
         ids: [FEATURE_INSPECTION],
@@ -1338,6 +1364,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
         note: "The indicator binds no DOM event handler; reassigning a statistic replaces its subscription, asserted by counting exactly one live subscriber per statistic after repeated assignment and reconnect.",
+      },
+      {
+        ids: [NEARBY],
+        evidence: [NEARBY_SUITE],
+        note: "After repeated label re-renders, one click on a result emits exactly one honua-nearby-select.",
       },
       {
         ids: [FEATURE_INSPECTION],

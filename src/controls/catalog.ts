@@ -498,6 +498,17 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     events: [],
     collidesWithIds: [],
   },
+  {
+    id: "web-components.nearby",
+    tag: "honua-nearby",
+    source: "web-components",
+    className: "HonuaNearbyElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["queryable-source", "routing-provider (optional)"],
+    events: ["honua-nearby-change", "honua-nearby-select"],
+    collidesWithIds: [],
+  },
 ];
 
 /** Looks up one catalog entry by its stable id. */

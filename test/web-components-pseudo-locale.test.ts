@@ -59,6 +59,7 @@ const factories: Readonly<Record<string, ElementFactory>> = {
   "web-components.scale-range": () => document.createElement("honua-scale-range"),
   "web-components.directions": () => document.createElement("honua-directions"),
   "web-components.indicator": () => document.createElement("honua-indicator"),
+  "web-components.nearby": () => document.createElement("honua-nearby"),
 };
 
 function defineNativeTestElements(): void {
