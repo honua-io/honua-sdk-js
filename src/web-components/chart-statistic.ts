@@ -4,7 +4,16 @@
  */
 
 import type { HonuaIndicatorStatistic } from "./indicator.js";
+import { type HonuaPanelStatisticSource, unappliedFilterText } from "./panel-statistics.js";
 import type { HonuaChartModel, HonuaComponentStatus } from "./types.js";
+
+/** The figure `<honua-chart>` queries for itself when an exploration context binds it. */
+export interface HonuaChartStatisticSource extends HonuaPanelStatisticSource {
+  /** @default the artifact title, then the measure label */
+  readonly title?: string;
+  /** @default "bar" */
+  readonly kind?: HonuaChartModel["kind"];
+}
 
 /** The part of `<honua-chart>` the binding writes. */
 export interface HonuaChartStatisticTarget {
@@ -32,7 +41,15 @@ const CHART_STATUS: Readonly<Record<HonuaIndicatorStatistic["status"], HonuaComp
   disposed: "idle",
 };
 
-/** Write each statistic snapshot into the chart as labelled bars; returns an unsubscribe. */
+function chartMarks(statistic: HonuaIndicatorStatistic): NonNullable<HonuaChartModel["data"]> {
+  if (statistic.status === "error") return [];
+  const artifact = statistic.artifact as ChartableArtifact | undefined;
+  return (artifact?.marks ?? []).flatMap((mark) =>
+    typeof mark.value === "number" ? [{ label: mark.label ?? "", value: mark.value }] : [],
+  );
+}
+
+/** Write each statistic snapshot into the chart as labelled marks, or the failure in words; returns an unsubscribe. */
 export function bindHonuaChartToStatistic(
   chart: HonuaChartStatisticTarget,
   statistic: HonuaIndicatorStatistic,
@@ -45,9 +62,10 @@ export function bindHonuaChartToStatistic(
       title: options.title ?? artifact?.title ?? artifact?.measure.label ?? options.id,
       kind: options.kind ?? "bar",
       status: CHART_STATUS[statistic.status],
-      data: (artifact?.marks ?? []).flatMap((mark) =>
-        typeof mark.value === "number" ? [{ label: mark.label ?? "", value: mark.value }] : [],
-      ),
+      ...(statistic.status === "error"
+        ? { message: unappliedFilterText(statistic.error) ?? "The chart data could not be loaded." }
+        : {}),
+      data: chartMarks(statistic),
     };
   };
   return statistic.subscribe(render);

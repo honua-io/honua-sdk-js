@@ -106,10 +106,11 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
     id: "web-components.chart",
     attributeBinding: true,
     publishes: ["filters"],
-    follows: ["filters"],
+    follows: ["filters", "spatialFilter", "extent"],
     events: ["selection"],
     verbs: BOUND_VERBS,
-    missing: "The data comes from the app's chart model; the chart does not re-query when other filters change.",
+    missing:
+      "Re-queries only when it names a figure in statisticSource; otherwise it draws the app's chart model. It follows the extent only in in-view mode.",
   },
   unbound("web-components.basemap-control", "The basemap is presentation state with no exploration slice."),
   throughController(

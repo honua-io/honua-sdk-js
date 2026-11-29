@@ -123,8 +123,7 @@ async function attribute(page, selector, name) {
   ]);
 }
 
-test("chart marks follow the documented key map", async ({ page }) => {
-  await mount(page, { control: "web-components.chart", state: "default", theme: "light" });
+async function expectChartKeyMap(page) {
   await focusDeep(page, '[data-chart-mark="1"]');
   await page.keyboard.press("Enter");
   expect(await attribute(page, '[data-chart-mark="1"]', "aria-pressed")).toBe("true");
@@ -134,7 +133,32 @@ test("chart marks follow the documented key map", async ({ page }) => {
   await page.keyboard.press("Escape");
   expect(await attribute(page, '[data-chart-mark="1"]', "aria-pressed")).toBe("false");
   expect(await attribute(page, "[data-chart-announcement]", "textContent")).toBe("Selection cleared.");
+}
+
+test("chart marks follow the documented key map", async ({ page }) => {
+  await mount(page, { control: "web-components.chart", state: "default", theme: "light" });
+  await expectChartKeyMap(page);
 });
+
+async function mountChartKind(page, kind, theme) {
+  await page.setContent(PAGE);
+  await page.addScriptTag({ content: script });
+  await page.evaluate((args) => window.honuaAccessibilityFixture.mountChartKind(...args), [kind, theme]);
+}
+
+for (const kind of ["line", "pie"]) {
+  test(`a ${kind} chart passes WCAG 2.1 AA, is keyboard reachable and keeps the chart key map`, async ({ page }) => {
+    const failures = [];
+    for (const theme of THEMES) {
+      const variant = { control: `web-components.chart (${kind})`, state: "default", theme };
+      await mountChartKind(page, kind, theme);
+      failures.push(...(await axeFailures(page, variant)), ...(await keyboardFailures(page, variant)));
+    }
+    expect(failures).toEqual([]);
+    await mountChartKind(page, kind, "light");
+    await expectChartKeyMap(page);
+  });
+}
 
 test("swipe handle and time slider thumb move from the keyboard alone", async ({ page }) => {
   await mount(page, { control: "controls.swipe-control", state: "default", theme: "light" });

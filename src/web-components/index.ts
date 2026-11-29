@@ -200,7 +200,13 @@ export type {
   HonuaIndicatorStatisticSource,
 } from "./indicator.js";
 export { bindHonuaChartToStatistic } from "./chart-statistic.js";
-export type { HonuaChartStatisticOptions, HonuaChartStatisticTarget } from "./chart-statistic.js";
+export type {
+  HonuaChartStatisticOptions,
+  HonuaChartStatisticSource,
+  HonuaChartStatisticTarget,
+} from "./chart-statistic.js";
+export { PANEL_BATCH_ARTIFACT_ID, panelSelectionFilterId } from "./panel-statistics.js";
+export type { HonuaPanelStatisticLease, HonuaPanelStatisticSource } from "./panel-statistics.js";
 export { HonuaNearbyElement } from "./nearby.js";
 export {
   HONUA_CHART_SELECT_EVENT,

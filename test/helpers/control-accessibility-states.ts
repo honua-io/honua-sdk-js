@@ -221,10 +221,10 @@ function filterBuilder(state: ControlState): Mount {
   };
 }
 
-function chart(state: ControlState): Mount {
+function chart(state: ControlState, kind: "bar" | "line" | "pie" = "bar"): Mount {
   return async (host) => {
     const control = append<HTMLElement & { chartModel?: unknown }>(host, "honua-chart", { label: "Parcels by zone" });
-    control.chartModel = chartModel(state);
+    control.chartModel = chartModel(state, kind);
     if (state === "open") control.shadowRoot?.querySelector<HTMLButtonElement>("[data-chart-mark]")?.click();
     return control;
   };
@@ -296,9 +296,18 @@ async function applyTheme(theme: ControlTheme, host: HTMLElement): Promise<void>
 async function mountControl(id: string, state: ControlState, theme: ControlTheme): Promise<void> {
   const mount = SCANNED_CONTROLS[id];
   if (!mount) throw new Error(`No accessibility fixture for ${id}`);
+  await mountInto(mount(state), theme);
+}
+
+/** Mount a line or pie chart with its marks, for the scans that bars get through `mountControl`. */
+async function mountChartKind(kind: "line" | "pie", theme: ControlTheme): Promise<void> {
+  await mountInto(chart("default", kind), theme);
+}
+
+async function mountInto(mount: Mount, theme: ControlTheme): Promise<void> {
   const host = document.querySelector<HTMLElement>("main") ?? document.body;
   host.replaceChildren();
-  const element = await mount(state)(host);
+  const element = await mount(host);
   element.setAttribute("data-scanned", "");
   await applyTheme(theme, host);
   await settle();
@@ -310,6 +319,7 @@ defineHonuaFilterBuilder();
 defineHonuaSwipeControl();
 (globalThis as { honuaAccessibilityFixture?: unknown }).honuaAccessibilityFixture = {
   mountControl,
+  mountChartKind,
   controlIds: Object.keys(SCANNED_CONTROLS),
   statesWithoutAFixture: STATES_WITHOUT_A_FIXTURE,
   ...probes,

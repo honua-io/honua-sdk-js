@@ -23,6 +23,11 @@ import {
   type HonuaChartSelectDetail,
   chartSelectionFilterClause,
 } from "./chart-selection.js";
+import {
+  type HonuaChartStatisticSource,
+  type HonuaChartStatisticTarget,
+  bindHonuaChartToStatistic,
+} from "./chart-statistic.js";
 import { bindMapLayerFilters, listenForDetail as listen } from "./exploration-controller-link.js";
 import {
   type HonuaFeatureTable,
@@ -30,6 +35,11 @@ import {
   linkFeatureTableToExploration,
 } from "./feature-table-engine.js";
 import type { HonuaIndicatorElement } from "./indicator.js";
+import {
+  type HonuaPanelStatisticLease,
+  type HonuaPanelStatisticSource,
+  panelSelectionFilterId,
+} from "./panel-statistics.js";
 import type { HonuaSketchChangeDetail, HonuaTimeChangeDetail, HonuaWebComponentController } from "./types.js";
 
 /** Releases one control's binding. */
@@ -41,6 +51,8 @@ export interface HonuaExplorationBindingScope {
   linkController(controller: HonuaWebComponentController): HonuaExplorationRelease;
   /** Ask the context to recompile its interactions block (a map became ready, say). */
   refresh(): void;
+  /** Join the statistics batch this context shares among the panels over the same source and mode. */
+  panelStatistic(source: HonuaPanelStatisticSource): HonuaPanelStatisticLease;
 }
 
 /** One control kind's participation in a shared exploration context. */
@@ -115,11 +127,39 @@ function filterIdFor(element: HTMLElement): string {
   return element.id || element.localName;
 }
 
-type ChartHost = HTMLElement & { selection?: unknown; clearSelection?(): void };
+type ChartHost = HTMLElement &
+  HonuaChartStatisticTarget & {
+    selection?: unknown;
+    clearSelection?(): void;
+    statisticSource?: HonuaChartStatisticSource;
+  };
 
-function bindChart(element: HTMLElement, view: ExplorationViewController) {
+interface ChartFeed {
+  /** The id the chart's selection is published under; its own figure leaves that filter out. */
+  readonly filterId: string;
+  readonly release: HonuaExplorationRelease;
+}
+
+/** Feed a chart that names a figure from the shared batch, so it queries its own data. */
+function feedChart(chart: ChartHost, scope: HonuaExplorationBindingScope): ChartFeed {
+  const source = chart.statisticSource;
+  if (!source) return { filterId: filterIdFor(chart), release: () => undefined };
+  const lease = scope.panelStatistic(source);
+  const options = { id: chart.id || source.figureId, title: source.title, kind: source.kind };
+  const stopDrawing = bindHonuaChartToStatistic(chart, lease.statistic, options);
+  return {
+    filterId: panelSelectionFilterId(source),
+    release: () => {
+      stopDrawing();
+      lease.release();
+    },
+  };
+}
+
+function bindChart(element: HTMLElement, view: ExplorationViewController, scope: HonuaExplorationBindingScope) {
   const chart = element as ChartHost;
-  const filterId = filterIdFor(element);
+  const feed = feedChart(chart, scope);
+  const { filterId } = feed;
   const field = element.getAttribute("filter-field");
   const appliesTo = element.getAttribute("filter-sources")?.split(",").filter(Boolean);
   const stopSelect = listen<HonuaChartSelectDetail>(element, HONUA_CHART_SELECT_EVENT, (detail) => {
@@ -133,6 +173,7 @@ function bindChart(element: HTMLElement, view: ExplorationViewController) {
   return () => {
     stopSelect();
     stopFollow();
+    feed.release();
   };
 }
 
@@ -254,8 +295,8 @@ function bindSketch(element: HTMLElement, view: ExplorationViewController, scope
   };
 }
 
-function bindIndicator(element: HTMLElement, view: ExplorationViewController) {
-  return (element as HonuaIndicatorElement).followExploration(view);
+function bindIndicator(element: HTMLElement, view: ExplorationViewController, scope: HonuaExplorationBindingScope) {
+  return (element as HonuaIndicatorElement).followExploration(view, scope.panelStatistic);
 }
 
 type NearbySelect = { result: { layerId: string; featureId?: string | number; title: string } };
