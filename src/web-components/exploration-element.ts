@@ -36,6 +36,9 @@ import { linkControllerToExploration } from "./exploration-controller-link.js";
 import { explorationInteractionComponents } from "./exploration-interactions.js";
 import type { HonuaWebComponentController } from "./types.js";
 
+/** Shared by every element, since several elements may share one context. */
+let viewSequence = 0;
+
 interface ControllerLink {
   count: number;
   readonly release: HonuaExplorationRelease;
@@ -48,7 +51,6 @@ export class HonuaExplorationElement extends HTMLElementBase {
   #compiled: HonuaCompiledInteractions | undefined;
   #interactionView: ExplorationViewController | undefined;
   #observer: MutationObserver | undefined;
-  #views = 0;
   readonly #bound = new Map<HTMLElement, HonuaExplorationRelease>();
   readonly #controllers = new Map<HonuaWebComponentController, ControllerLink>();
 
@@ -145,8 +147,8 @@ export class HonuaExplorationElement extends HTMLElementBase {
 
   /** A view id no other binding of this context holds, however many controls share a name. */
   #viewId(name: string): string {
-    this.#views += 1;
-    return `${name}#${this.#views}`;
+    viewSequence += 1;
+    return `${name}#${viewSequence}`;
   }
 
   #scope(): HonuaExplorationBindingScope {
@@ -179,8 +181,7 @@ export class HonuaExplorationElement extends HTMLElementBase {
   }
 
   #compile(): void {
-    this.#compiled?.dispose();
-    this.#compiled = undefined;
+    this.#disposeCompiled();
     const block = this.interactions;
     if (block === undefined || !this.isConnected) return;
     this.#interactionView ??= this.context.connectView({ id: this.#viewId("interactions"), role: "custom" });
@@ -189,6 +190,21 @@ export class HonuaExplorationElement extends HTMLElementBase {
       this.#interactionView,
     );
     this.#compiled = compileHonuaInteractions(block, { view: this.#interactionView, components });
+  }
+
+  /**
+   * Release the previous compilation. A map the renderer already replaced
+   * rejects feature-state writes, and that must not stop the recompilation
+   * that binds the new map.
+   */
+  #disposeCompiled(): void {
+    const compiled = this.#compiled;
+    this.#compiled = undefined;
+    try {
+      compiled?.dispose();
+    } catch {
+      return;
+    }
   }
 
   #scriptInteractions(): unknown {
@@ -202,8 +218,7 @@ export class HonuaExplorationElement extends HTMLElementBase {
   }
 
   #releaseAll(): void {
-    this.#compiled?.dispose();
-    this.#compiled = undefined;
+    this.#disposeCompiled();
     this.#interactionView?.unbind();
     this.#interactionView = undefined;
     for (const release of this.#bound.values()) release();

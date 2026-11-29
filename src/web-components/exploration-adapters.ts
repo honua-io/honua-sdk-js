@@ -188,20 +188,29 @@ function followedStart(slider: TimeSliderHost, clause: FilterClause | undefined)
   return Number.isFinite(time) && time !== slider.window?.start ? time : undefined;
 }
 
+/**
+ * The slider owns its filter id: it publishes the window it actually shows,
+ * on its own field, keeping any source scope another view gave the clause.
+ */
+function publishWindow(view: ExplorationViewController, filterId: string, clause: FilterClause): void {
+  const current = view.state.filters[filterId];
+  const appliesTo = current?.appliesTo;
+  const next = appliesTo ? { ...clause, appliesTo } : clause;
+  if (JSON.stringify(current) !== JSON.stringify(next)) view.setFilter(filterId, next);
+}
+
 function bindTimeSlider(element: HTMLElement, view: ExplorationViewController) {
   const slider = element as TimeSliderHost;
   const field = element.getAttribute("time-field");
   if (!field) return () => undefined;
   const filterId = filterIdFor(element);
-  let following: number | undefined;
-  if (slider.window) view.setFilter(filterId, timeWindowFilterClause(field, slider.window));
-  const stopChange = listen<HonuaTimeChangeDetail>(element, "honua-time-change", (detail) => {
-    if (detail.window.start === following) following = undefined;
-    else view.setFilter(filterId, timeWindowFilterClause(field, detail.window));
-  });
+  if (slider.window) publishWindow(view, filterId, timeWindowFilterClause(field, slider.window));
+  const stopChange = listen<HonuaTimeChangeDetail>(element, "honua-time-change", (detail) =>
+    publishWindow(view, filterId, timeWindowFilterClause(field, detail.window)),
+  );
   const stopFollow = view.subscribe("filters", (event) => {
-    following = followedStart(slider, event.state.filters[filterId]);
-    if (following !== undefined) slider.playback?.scrub(following);
+    const start = followedStart(slider, event.state.filters[filterId]);
+    if (start !== undefined) slider.playback?.scrub(start);
   });
   return () => {
     stopChange();

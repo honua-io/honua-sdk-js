@@ -2171,7 +2171,13 @@ export class HonuaChartElement<T = Record<string, unknown>> extends HonuaElement
 
   /** Keep the selected mark, reading its value and bin from the current model. */
   #refreshSelection(model: HonuaChartModel): void {
-    if (this.#selection) this.#selection = chartSelectionAt(model, this.#selection.index);
+    const refreshed = this.#selection ? chartSelectionAt(model, this.#selection.index) : undefined;
+    const binMoved = JSON.stringify(refreshed?.bin) !== JSON.stringify(this.#selection?.bin);
+    if (refreshed && binMoved) {
+      this.#setSelection(refreshed);
+      return;
+    }
+    this.#selection = refreshed;
     this.#syncSelection("");
   }
 

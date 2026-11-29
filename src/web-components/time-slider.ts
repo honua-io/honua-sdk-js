@@ -535,10 +535,12 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     const live = this.playing ? "off" : "polite";
     const resumed = live === "polite" && readout?.getAttribute("aria-live") === "off";
     readout?.setAttribute("aria-live", live);
-    if (resumed) setText(readout, "");
-    const text = this.#windowText();
-    if (resumed) queueMicrotask(() => setText(readout, text));
-    else setText(readout, text);
+    if (!resumed) {
+      setText(readout, this.#windowText());
+      return;
+    }
+    setText(readout, "");
+    queueMicrotask(() => setText(readout, this.#windowText()));
   }
 
   #syncScrubber(root: ShadowRoot, label: string): void {

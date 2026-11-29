@@ -26,18 +26,22 @@ function mapComponent(map: MapHost): HonuaInteractionMapComponent {
   return { setViewport: (viewport) => map.controller?.setViewport(viewport as HonuaViewportState) };
 }
 
-type InteractionMap = InteractiveMap & {
-  getLayer?(id: string): { source?: unknown; "source-layer"?: unknown } | undefined;
-};
+type StyleLayerLike = { source?: unknown; sourceLayer?: unknown; "source-layer"?: unknown };
+type InteractionMap = InteractiveMap & { getLayer?(id: string): StyleLayerLike | undefined };
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
 
 /** A `layer:{id}` component: the style layer's source and source layer, and a filter scoped to that source. */
 function layerComponent(map: InteractionMap | undefined, layerId: string, view: ExplorationViewController) {
   const layer = map?.getLayer?.(layerId);
-  const sourceId = typeof layer?.source === "string" ? layer.source : undefined;
-  const sourceLayer = typeof layer?.["source-layer"] === "string" ? layer["source-layer"] : undefined;
+  const sourceId = text(layer?.source);
+  const sourceLayer = text(layer?.sourceLayer) ?? text(layer?.["source-layer"]);
   const setFilter = (clause: FilterClause | undefined): void => {
+    const scope = text(map?.getLayer?.(layerId)?.source) ?? sourceId;
     if (!clause) view.clearFilter(layerId);
-    else view.setFilter(layerId, { ...clause, appliesTo: clause.appliesTo ?? (sourceId ? [sourceId] : undefined) });
+    else view.setFilter(layerId, { ...clause, appliesTo: clause.appliesTo ?? (scope ? [scope] : undefined) });
   };
   return {
     layerId,

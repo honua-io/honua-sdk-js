@@ -62,7 +62,7 @@ async function workspace(interactions?: unknown): Promise<Workspace> {
     exploration: "view",
     "exploration-layers": "parcels-fill",
   });
-  const getLayer = () => ({ source: "parcels", "source-layer": "lots" });
+  const getLayer = () => ({ source: "parcels", sourceLayer: "lots" });
   Object.defineProperty(map, "map", { value: { setFilter, getLayer } });
   map.controller = controller;
   const table = append<HTMLElement & { controller?: unknown }>("honua-feature-table", { exploration: "view" });
@@ -162,8 +162,27 @@ it("<honua-exploration> attribute binding: moves the time slider to a window ano
   const clause = { field: "opened", operator: "between" as const, value: window, appliesTo: ["parcels"] };
   exploration.context.dispatch({ kind: "set-filter", id: "time", clause });
   await flush();
-  expect(scrub).toHaveBeenCalledWith(Date.parse(window[0] as string));
-  expect(exploration.context.state.filters.time).toEqual(clause);
+  const start = Date.parse(window[0] as string);
+  expect(scrub).toHaveBeenCalledWith(start);
+  expect(exploration.context.state.filters.time).toEqual({
+    field: "opened",
+    operator: "between",
+    value: [new Date(start).toISOString(), new Date(start + 1).toISOString()],
+    appliesTo: ["parcels"],
+  });
+});
+
+it("<honua-exploration> attribute binding: lets two elements share one context", async () => {
+  const { exploration } = await workspace();
+  const second = document.createElement("honua-exploration") as HonuaExplorationElement;
+  second.id = "second";
+  second.context = exploration.context;
+  append("honua-legend", { exploration: "second" });
+  append("honua-legend", { exploration: "view" });
+  document.body.append(second);
+  await flush();
+  expect(second.boundControls).toHaveLength(1);
+  expect(exploration.boundControls.filter((element) => element.localName === "honua-legend")).toHaveLength(1);
 });
 
 it("<honua-exploration> attribute binding: binds every unnamed control of one kind and a map joining a populated context", async () => {

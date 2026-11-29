@@ -166,3 +166,11 @@ it("<honua-chart> selection: keeps a selection across a refresh and reads the re
   expect(chart.selection?.value).toBe(130);
   expect(mark(chart, 0).getAttribute("aria-pressed")).toBe("true");
 });
+
+it("<honua-chart> selection: re-emits a kept selection whose bin moved", () => {
+  const binned = { ...ZONES, data: [{ label: "Small", key: "small", value: 3, bin: { min: 0, max: 10 } }] };
+  const { chart, events } = mountChart(binned);
+  mark(chart, 0).click();
+  chart.chartModel = { ...binned, data: [{ label: "Small", key: "small", value: 4, bin: { min: 0, max: 12 } }] };
+  expect(events.at(-1)).toMatchObject({ selected: true, category: "small", bin: { min: 0, max: 12 } });
+});

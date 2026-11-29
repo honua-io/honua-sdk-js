@@ -1111,14 +1111,15 @@ export async function createHonuaAgentSystemPrompt(
 /** Move the controller's map, or, without one, the shared exploration extent to the viewport's bbox. */
 function setControllerViewport(controller: HonuaControllerLike, viewport: HonuaAgentViewport): unknown {
   if (controller.setViewport) return controller.setViewport(viewport);
-  if (!viewport.bbox) {
+  const dispatch = controller.context?.dispatch;
+  if (!viewport.bbox || !dispatch) {
     throw new HonuaAgentToolError(
       "missing-runtime-method",
-      "Without a controller setViewport, the shared exploration context moves only to a bbox.",
+      "Without a controller setViewport, only a shared exploration context moves, and only to a bbox.",
       { tool: "setViewport" },
     );
   }
-  return controller.context?.dispatch?.({ kind: "set-extent", extent: extentFromBbox(viewport.bbox) });
+  return dispatch({ kind: "set-extent", extent: extentFromBbox(viewport.bbox) });
 }
 
 export function adaptHonuaControllerToAgentRuntime(

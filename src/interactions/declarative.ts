@@ -412,32 +412,22 @@ class InteractionCompiler {
     };
 
     switch (interaction.on.event) {
-      case "featureSelect": {
-        if (source.kind !== "layer")
-          return `\`featureSelect\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
-        const map = source.component.map;
-        if (!map) return `Layer "${source.id}" declares no \`map\`, so \`featureSelect\` has no primitive to bind to.`;
-        const sourceId = source.component.sourceId ?? source.id;
-        const handle = createSelectionHandler(map, {
-          source: sourceId,
-          layer: source.component.layerId ?? source.id,
-          ...(source.component.sourceLayer ? { sourceLayer: source.component.sourceLayer } : {}),
-          ...(source.component.multiSelect !== undefined ? { multiSelect: source.component.multiSelect } : {}),
-          onSelectionTargetsChange: (targets) => emit(featureSelectPayload(sourceId, targets)),
-        });
-        return () => handle.remove();
-      }
+      case "featureSelect":
       case "featureHover": {
-        if (source.kind !== "layer")
-          return `\`featureHover\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
-        const map = source.component.map;
-        if (!map) return `Layer "${source.id}" declares no \`map\`, so \`featureHover\` has no primitive to bind to.`;
-        const sourceId = source.component.sourceId ?? source.id;
-        const handle = createHoverHandler(map, {
-          source: sourceId,
-          layer: source.component.layerId ?? source.id,
-          ...(source.component.sourceLayer ? { sourceLayer: source.component.sourceLayer } : {}),
-          onHoverTargetChange: (hovered) => emit(featureHoverPayload(sourceId, hovered)),
+        const layer = layerEventSource(interaction, source);
+        if (typeof layer === "string") return layer;
+        if (interaction.on.event === "featureHover") {
+          const handle = createHoverHandler(layer.map, {
+            ...layer.options,
+            onHoverTargetChange: (hovered) => emit(featureHoverPayload(layer.options.source, hovered)),
+          });
+          return () => handle.remove();
+        }
+        const multiSelect = source.kind === "layer" ? source.component.multiSelect : undefined;
+        const handle = createSelectionHandler(layer.map, {
+          ...layer.options,
+          ...(multiSelect !== undefined ? { multiSelect } : {}),
+          onSelectionTargetsChange: (targets) => emit(featureSelectPayload(layer.options.source, targets)),
         });
         return () => handle.remove();
       }
@@ -534,6 +524,7 @@ class InteractionCompiler {
       case "selectFeature": {
         if (target.kind === "control") return "`selectFeature` has no control-side primitive.";
         const fallbackSourceId = target.kind === "layer" ? (target.component.sourceId ?? target.id) : target.id;
+        const sourceLayer = target.kind === "layer" ? target.component.sourceLayer : undefined;
         const selection = bindTableSelectionToExploration(this.#view);
         return (payload) => {
           const args = resolveHonuaInteractionArgs(declaredArgs, payload);
@@ -544,7 +535,11 @@ class InteractionCompiler {
             return;
           }
           const sourceId = typeof args.sourceId === "string" ? args.sourceId : fallbackSourceId;
-          const target_ = sourceFeatureSelectionTarget(sourceId, featureId as FeatureId);
+          const target_ = sourceFeatureSelectionTarget(
+            sourceId,
+            featureId as FeatureId,
+            sourceLayer ? { sourceLayer } : {},
+          );
           selection.select([target_], { replace: args.replace !== false });
           observe(args);
         };
@@ -578,6 +573,28 @@ class InteractionCompiler {
 }
 
 // ── Payload builders ──────────────────────────────────────────
+
+interface LayerEventSource {
+  readonly map: InteractiveMap;
+  readonly options: { readonly source: SourceId; readonly layer: string; readonly sourceLayer?: string };
+}
+
+/** The map and feature-state target a layer's `featureSelect`/`featureHover` binds to, or why it cannot. */
+function layerEventSource(interaction: HonuaInteraction, source: ResolvedComponent): LayerEventSource | string {
+  const event = interaction.on.event;
+  if (source.kind !== "layer") return `\`${event}\` is a layer event; \`${interaction.on.ref}\` is not a layer.`;
+  const map = source.component.map;
+  if (!map) return `Layer "${source.id}" declares no \`map\`, so \`${event}\` has no primitive to bind to.`;
+  const sourceLayer = source.component.sourceLayer;
+  return {
+    map,
+    options: {
+      source: source.component.sourceId ?? source.id,
+      layer: source.component.layerId ?? source.id,
+      ...(sourceLayer ? { sourceLayer } : {}),
+    },
+  };
+}
 
 function featureSelectPayload(
   sourceId: SourceId,

@@ -136,8 +136,18 @@ export function resetFocus(): void {
 
 const BORDER_SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
+/** The element's effective opacity, through its ancestors in the same tree. */
+function opacityOf(element: Element): number {
+  let opacity = 1;
+  for (let current: Element | null = element; current; current = current.parentElement) {
+    opacity *= Number.parseFloat(getComputedStyle(current).opacity);
+  }
+  return opacity;
+}
+
 function paintContrast(element: Element, behind: Rgba): number {
   const style = getComputedStyle(element);
+  if (opacityOf(element) < 0.5 || style.visibility === "hidden") return 1;
   const fill = parseColor(style.backgroundColor);
   const borders = BORDER_SIDES.filter(
     (side) => Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0,
