@@ -136,6 +136,10 @@ export type { HonuaDataExportArtifact, HonuaDataExportFormat, HonuaDataExportOpt
 export { HonuaDataExportElement, defineHonuaDataExport } from "./data-export-element.js";
 
 export { HonuaCatalogPicker, createCatalogSelectionResolver } from "./catalog-picker.js";
+export { catalogRecordFacetValues } from "./catalog-picker-facets.js";
+export type { HonuaCatalogFacet, HonuaCatalogFacetKind, HonuaCatalogFacetValue } from "./catalog-picker-facets.js";
+export { CATALOG_PICKER_MESSAGES } from "./catalog-picker-messages.js";
+export type { HonuaCatalogPickerMessages } from "./catalog-picker-messages.js";
 export type {
   HonuaCatalogSelection,
   HonuaCatalogPickerStatus,
@@ -144,3 +148,4 @@ export type {
   HonuaCatalogSelectionResolverOptions,
 } from "./catalog-picker.js";
 export { HonuaCatalogPickerElement, defineHonuaCatalogPicker } from "./catalog-picker-element.js";
+export type { HonuaCatalogPickerMessageOverrides } from "./catalog-picker-element.js";
