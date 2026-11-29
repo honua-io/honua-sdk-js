@@ -130,13 +130,13 @@
     }
   ],
   "summary": {
-    "components": 36,
+    "components": 37,
     "gates": 18,
-    "cells": 648,
-    "passing": 408,
-    "failing": 51,
-    "pending": 114,
-    "notApplicable": 75,
+    "cells": 666,
+    "passing": 418,
+    "failing": 52,
+    "pending": 117,
+    "notApplicable": 79,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2
   },
@@ -6088,6 +6088,165 @@
           "requirement": "REQ-005",
           "status": "pending",
           "note": "No test re-renders this component and asserts handler count. The existing bind/unbind assertions walk a collaborator's listener count 0 -> 1 -> 0, which is adjacent but does not catch double-add on repeated render."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.indicator",
+      "tag": "honua-indicator",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 10,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 4
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The indicator renders a read-only figure with no interactive affordance; its suite asserts the rendered tree contains no control."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-indicator-element.test.ts"
+          ],
+          "note": "A labelled section with aria-busy while loading, the figure in a role=status aria-live=polite region, and failures in a role=alert region."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The indicator renders no focusable control; there is no active element to preserve."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-indicator-element.test.ts"
+          ],
+          "note": "Label, unbound, loading, empty, error and comparison text resolve through HonuaIndicatorMessages and numbers format with the locale attribute; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-indicator-element.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across every state, comparison, message, attribute and reconnect case; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-indicator-element.test.ts"
+          ],
+          "note": "Disconnecting drops the statistic and comparison subscriptions to zero, an update after detach is not rendered until reconnect, and reconnect takes exactly one subscription per statistic."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-indicator-element.test.ts"
+          ],
+          "note": "The indicator binds no DOM event handler; reassigning a statistic replaces its subscription, asserted by counting exactly one live subscriber per statistic after repeated assignment and reconnect."
         },
         {
           "gate": "memory-leak",

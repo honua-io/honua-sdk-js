@@ -1,0 +1,201 @@
+/**
+ * `<honua-indicator>`: one headline figure from an aggregate statistic, with an
+ * optional comparison figure, bound to the same watched statistics that feed
+ * the linked charts.
+ */
+
+import type { AnalyticsStatisticSnapshot, AnalyticsStatisticWatch } from "../analytics/statistics.js";
+import type { AnalyticsArtifact } from "../analytics/types.js";
+import { escapeHtml } from "../controls/element-utils.js";
+import { renderCspSafeShadowHtml } from "./csp-styles.js";
+
+const HTMLElementBase: typeof HTMLElement =
+  (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+
+/** What the indicator is showing. */
+export type HonuaIndicatorState = "unbound" | "loading" | "empty" | "error" | "ready";
+
+/** Replaceable user-visible text. */
+export interface HonuaIndicatorMessages {
+  readonly label?: string;
+  readonly unbound?: string;
+  readonly loading?: string;
+  readonly empty?: string;
+  readonly error?: (error: unknown) => string;
+  /** Comparison line, given the formatted share and reference values. */
+  readonly comparison?: (share: string, reference: string) => string;
+}
+
+const STYLES = `
+:host { display: block; }
+section { display: grid; gap: 0.25rem; padding-block: 0.5rem; padding-inline: 0.75rem; }
+h3 { margin: 0; font-size: 0.875rem; font-weight: 600; }
+[part="value"] { margin: 0; font-size: 2rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+[part="comparison"], [part="status"] { margin: 0; font-size: 0.875rem; }
+`;
+
+/** The headline number of an aggregate artifact; `null` when it has no value. */
+export function indicatorValue(artifact: AnalyticsArtifact | undefined): number | null {
+  if (artifact?.kind !== "aggregate") return null;
+  const value = artifact.marks[0]?.value;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Resolve the indicator state from a primary statistic snapshot. */
+export function indicatorState(snapshot: AnalyticsStatisticSnapshot | undefined): HonuaIndicatorState {
+  if (!snapshot || snapshot.status === "disposed") return "unbound";
+  if (snapshot.status === "error") return "error";
+  if (snapshot.status === "loading" && !snapshot.artifact) return "loading";
+  return indicatorValue(snapshot.artifact) === null ? "empty" : "ready";
+}
+
+export class HonuaIndicatorElement extends HTMLElementBase {
+  public static get observedAttributes(): string[] {
+    return ["label", "unit", "locale"];
+  }
+
+  #statistic: AnalyticsStatisticWatch | undefined;
+  #comparison: AnalyticsStatisticWatch | undefined;
+  #messages: HonuaIndicatorMessages = {};
+  #unsubscribers: Array<() => void> = [];
+  #connected = false;
+
+  /** Watched aggregate statistic that supplies the headline value. */
+  public get statistic(): AnalyticsStatisticWatch | undefined {
+    return this.#statistic;
+  }
+
+  public set statistic(statistic: AnalyticsStatisticWatch | undefined) {
+    this.#statistic = statistic;
+    this.#resubscribe();
+  }
+
+  /** Optional reference statistic, for example the whole-layer figure beside an in-view one. */
+  public get comparison(): AnalyticsStatisticWatch | undefined {
+    return this.#comparison;
+  }
+
+  public set comparison(comparison: AnalyticsStatisticWatch | undefined) {
+    this.#comparison = comparison;
+    this.#resubscribe();
+  }
+
+  public get messages(): HonuaIndicatorMessages {
+    return this.#messages;
+  }
+
+  public set messages(messages: HonuaIndicatorMessages | undefined) {
+    this.#messages = messages ?? {};
+    this.render();
+  }
+
+  public get state(): HonuaIndicatorState {
+    return indicatorState(this.#statistic);
+  }
+
+  public connectedCallback(): void {
+    this.#connected = true;
+    this.#resubscribe();
+  }
+
+  public disconnectedCallback(): void {
+    this.#connected = false;
+    this.#unsubscribeAll();
+  }
+
+  public attributeChangedCallback(): void {
+    this.render();
+  }
+
+  #resubscribe(): void {
+    this.#unsubscribeAll();
+    if (this.#connected) {
+      for (const watch of [this.#statistic, this.#comparison]) {
+        if (watch) this.#unsubscribers.push(watch.subscribe(() => this.render()));
+      }
+    }
+    this.render();
+  }
+
+  #unsubscribeAll(): void {
+    const unsubscribers = this.#unsubscribers;
+    this.#unsubscribers = [];
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  }
+
+  private render(): void {
+    if (!this.#connected) return;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const root = this.shadowRoot;
+    if (!root) return;
+    const state = this.state;
+    const artifact = this.#statistic?.artifact;
+    const label = this.getAttribute("label") ?? this.#messages.label ?? measureLabel(artifact) ?? "Indicator";
+    renderCspSafeShadowHtml(
+      root,
+      `<style>${STYLES}</style><section part="indicator" aria-label="${escapeHtml(label)}" aria-busy="${String(
+        state === "loading",
+      )}" data-state="${state}"><h3 part="label">${escapeHtml(label)}</h3>${this.#body(state, artifact)}</section>`,
+    );
+  }
+
+  #body(state: HonuaIndicatorState, artifact: AnalyticsArtifact | undefined): string {
+    const messages = this.#messages;
+    switch (state) {
+      case "unbound":
+        return status(messages.unbound ?? "No statistic is bound.");
+      case "loading":
+        return status(messages.loading ?? "Loading…");
+      case "error":
+        return `<p part="status" role="alert">${escapeHtml(
+          messages.error?.(this.#statistic?.error) ?? "The statistic could not be loaded.",
+        )}</p>`;
+      case "empty":
+        return status(messages.empty ?? "No value.");
+      case "ready":
+        return `<p part="value" role="status" aria-live="polite">${escapeHtml(this.#formatValue(artifact))}</p>${this.#comparisonLine(
+          indicatorValue(artifact),
+        )}`;
+    }
+  }
+
+  #formatValue(artifact: AnalyticsArtifact | undefined): string {
+    const value = indicatorValue(artifact);
+    if (value === null) return "";
+    const unit = this.getAttribute("unit");
+    const formatted = this.#format(value, artifact?.measure.precision);
+    return unit ? `${formatted} ${unit}` : formatted;
+  }
+
+  #comparisonLine(value: number | null): string {
+    const reference = indicatorValue(this.#comparison?.artifact);
+    if (value === null || reference === null) return "";
+    const formattedReference = this.#format(reference, this.#comparison?.artifact?.measure.precision);
+    const share =
+      reference === 0
+        ? ""
+        : new Intl.NumberFormat(this.#locale(), { style: "percent", maximumFractionDigits: 1 }).format(
+            value / reference,
+          );
+    const line = this.#messages.comparison?.(share, formattedReference) ?? `${share} of ${formattedReference}`.trim();
+    return `<p part="comparison">${escapeHtml(line)}</p>`;
+  }
+
+  #format(value: number, precision: number | undefined): string {
+    return new Intl.NumberFormat(this.#locale(), {
+      maximumFractionDigits: precision ?? (Number.isInteger(value) ? 0 : 2),
+    }).format(value);
+  }
+
+  #locale(): string | undefined {
+    return this.getAttribute("locale") ?? undefined;
+  }
+}
+
+function measureLabel(artifact: AnalyticsArtifact | undefined): string | undefined {
+  return artifact?.title ?? artifact?.measure.label;
+}
+
+function status(text: string): string {
+  return `<p part="status" role="status" aria-live="polite">${escapeHtml(text)}</p>`;
+}

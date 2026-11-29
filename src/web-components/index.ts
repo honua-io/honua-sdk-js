@@ -189,6 +189,8 @@ export {
   HonuaFeaturePagerElement,
   HonuaScaleRangeElement,
 } from "./widget-shell.js";
+export { HonuaIndicatorElement, indicatorState, indicatorValue } from "./indicator.js";
+export type { HonuaIndicatorMessages, HonuaIndicatorState } from "./indicator.js";
 export type { HonuaFeatureTableConflictDetail } from "./elements.js";
 
 export { HonuaMeasurementElement, defineHonuaMeasurement } from "./measurement.js";

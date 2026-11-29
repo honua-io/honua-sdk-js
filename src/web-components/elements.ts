@@ -30,6 +30,7 @@ import {
   HonuaFeatureEditorElement,
 } from "./feature-editor.js";
 import { HonuaFeatureInspectionElement } from "./feature-inspection.js";
+import { HonuaIndicatorElement } from "./indicator.js";
 import {
   applicationDiagnosticsForTable,
   applicationTargetsForRows,
@@ -3102,6 +3103,7 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-attachments", HonuaAttachmentsElement],
     ["honua-scale-range", HonuaScaleRangeElement],
     ["honua-directions", HonuaDirectionsElement],
+    ["honua-indicator", HonuaIndicatorElement],
   ],
 );
 
@@ -3936,6 +3938,7 @@ declare global {
     "honua-attachments": HonuaAttachmentsElement;
     "honua-scale-range": HonuaScaleRangeElement;
     "honua-directions": HonuaDirectionsElement;
+    "honua-indicator": HonuaIndicatorElement;
   }
 
   interface HTMLElementEventMap {

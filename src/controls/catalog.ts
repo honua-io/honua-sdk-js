@@ -487,6 +487,17 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     events: [],
     collidesWithIds: [],
   },
+  {
+    id: "web-components.indicator",
+    tag: "honua-indicator",
+    source: "web-components",
+    className: "HonuaIndicatorElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["analytics-statistic-watch"],
+    events: [],
+    collidesWithIds: [],
+  },
 ];
 
 /** Looks up one catalog entry by its stable id. */

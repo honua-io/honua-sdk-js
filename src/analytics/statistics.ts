@@ -1,0 +1,307 @@
+/**
+ * Dashboard statistics over one source, in whole-layer or in-view mode.
+ *
+ * A statistic is one widget-source call (count/formula, categories, histogram,
+ * or time series) projected through the shared exploration state and accepted
+ * as an {@link AnalyticsArtifact}. The same artifact feeds the default
+ * presentation, a third-party chart, or `<honua-indicator>`, so every view of a
+ * figure reads one set of numbers.
+ *
+ * - `"whole-layer"` counts every feature that matches the shared filters and
+ *   the shared spatial filter, ignoring the viewport.
+ * - `"in-view"` also restricts to the viewport extent (a shared spatial filter,
+ *   when set, takes precedence over the extent, matching the linked views).
+ *
+ * A statistic never filters itself: clauses written by the binding for the
+ * same artifact lineage are left out of its own projection, so selecting a bar
+ * filters the map and the other widgets but not the chart that was clicked.
+ *
+ * @experimental
+ * @module
+ */
+
+import type { AggregationMetric, SourceId } from "../contract/types.js";
+import type {
+  WidgetSource,
+  WidgetSourceOrderBy,
+  WidgetSourceProjection,
+  WidgetTimeSeriesInterval,
+  WidgetTimeSeriesIntervalUnit,
+} from "../contract/widget-source.js";
+import { selectLinkedViewQueryProjection } from "../exploration/selectors.js";
+import type { ExplorationSlice, ExplorationState, ExplorationViewController } from "../exploration/types.js";
+import { analyticsClauseIds } from "./linked-state.js";
+import { HonuaAnalyticsError } from "./types.js";
+import type { AnalyticsArtifact, AnalyticsFilterClauseIds } from "./types.js";
+import {
+  type AcceptWidgetArtifactOptions,
+  acceptWidgetAggregateArtifact,
+  acceptWidgetCategoriesArtifact,
+  acceptWidgetHistogramArtifact,
+  acceptWidgetTimeSeriesArtifact,
+} from "./widget-source-bridge.js";
+
+/** Which features a statistic covers. */
+export type AnalyticsStatisticsMode = "whole-layer" | "in-view";
+
+/** A single figure: a row count, or one metric (sum, avg, ...) when `metric` is set. */
+export interface AnalyticsAggregateStatistic {
+  readonly kind: "aggregate";
+  readonly metric?: AggregationMetric;
+}
+
+export interface AnalyticsCategoryStatistic {
+  readonly kind: "category";
+  readonly field: string;
+  readonly limit?: number;
+  readonly orderBy?: WidgetSourceOrderBy;
+  readonly metric?: AggregationMetric;
+}
+
+export interface AnalyticsHistogramStatistic {
+  readonly kind: "histogram";
+  readonly field: string;
+  readonly bins?: number;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+export interface AnalyticsTimeSeriesStatistic {
+  readonly kind: "time-series";
+  readonly field: string;
+  readonly interval?: WidgetTimeSeriesInterval | WidgetTimeSeriesIntervalUnit;
+  readonly metric?: AggregationMetric;
+}
+
+export type AnalyticsStatistic =
+  | AnalyticsAggregateStatistic
+  | AnalyticsCategoryStatistic
+  | AnalyticsHistogramStatistic
+  | AnalyticsTimeSeriesStatistic;
+
+/** Options shared by {@link requestAnalyticsStatistic} and {@link watchAnalyticsStatistic}. */
+export interface AnalyticsStatisticOptions extends Omit<AcceptWidgetArtifactOptions, "artifactId"> {
+  /** Stable lineage id; also the prefix of the clauses the statistic excludes from its own projection. */
+  readonly artifactId: string;
+  /** @default "whole-layer" */
+  readonly mode?: AnalyticsStatisticsMode;
+  /** Clause ids this statistic's own binding writes. @default analyticsClauseIds(artifactId) */
+  readonly clauseIds?: AnalyticsFilterClauseIds;
+}
+
+export interface RequestAnalyticsStatisticOptions extends AnalyticsStatisticOptions {
+  /** Shared exploration state to project. Omit for an unfiltered whole-layer figure. */
+  readonly state?: ExplorationState;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Project the shared exploration state into the widget-source projection a
+ * statistic runs with.
+ */
+export function analyticsStatisticProjection(
+  state: ExplorationState,
+  sourceId: SourceId,
+  options: Pick<AnalyticsStatisticOptions, "artifactId" | "mode" | "clauseIds">,
+): WidgetSourceProjection {
+  const linked = selectLinkedViewQueryProjection(state, {
+    sourceId,
+    spatialMode: options.mode === "in-view" ? "state-or-extent" : "state",
+  });
+  const ownClauseIds = options.clauseIds ?? analyticsClauseIds(options.artifactId);
+  const filters = Object.fromEntries(Object.entries(linked.filters).filter(([id]) => !isOwnClause(id, ownClauseIds)));
+  return {
+    filters,
+    ...(linked.spatialFilter ? { spatialFilter: linked.spatialFilter } : {}),
+  };
+}
+
+function isOwnClause(id: string, clauseIds: AnalyticsFilterClauseIds): boolean {
+  return (
+    id === clauseIds.marks ||
+    id === clauseIds.range ||
+    id === clauseIds.temporal ||
+    id.startsWith(`${clauseIds.range}:`)
+  );
+}
+
+/** Run one statistic once and accept the response as an artifact. */
+export async function requestAnalyticsStatistic(
+  widgets: WidgetSource,
+  statistic: AnalyticsStatistic,
+  options: RequestAnalyticsStatisticOptions,
+): Promise<AnalyticsArtifact> {
+  const { state, signal, mode, clauseIds, ...acceptOptions } = options;
+  const projection = state
+    ? analyticsStatisticProjection(state, widgets.source.descriptor.id, {
+        artifactId: options.artifactId,
+        mode,
+        clauseIds,
+      })
+    : undefined;
+  const request = { ...(projection ? { projection } : {}), ...(signal ? { signal } : {}) };
+
+  switch (statistic.kind) {
+    case "aggregate": {
+      const response = statistic.metric
+        ? await widgets.formula({ ...request, metric: statistic.metric })
+        : await widgets.count(request);
+      return acceptWidgetAggregateArtifact([response], acceptOptions);
+    }
+    case "category":
+      return acceptWidgetCategoriesArtifact(
+        await widgets.categories({ ...request, ...withoutKind(statistic) }),
+        acceptOptions,
+      );
+    case "histogram":
+      return acceptWidgetHistogramArtifact(
+        await widgets.histogram({ ...request, ...withoutKind(statistic) }),
+        acceptOptions,
+      );
+    case "time-series":
+      return acceptWidgetTimeSeriesArtifact(
+        await widgets.timeSeries({ ...request, ...withoutKind(statistic) }),
+        acceptOptions,
+      );
+    default:
+      throw new HonuaAnalyticsError("artifact-invalid", "Unknown statistic kind.", {
+        kind: (statistic as { kind?: unknown }).kind,
+      });
+  }
+}
+
+function withoutKind<S extends AnalyticsStatistic>(statistic: S): Omit<S, "kind"> {
+  const { kind: _kind, ...rest } = statistic;
+  return rest;
+}
+
+/** Lifecycle of a watched statistic. */
+export type AnalyticsStatisticStatus = "loading" | "ready" | "error" | "disposed";
+
+/** What a watched statistic currently shows. */
+export interface AnalyticsStatisticSnapshot {
+  readonly status: AnalyticsStatisticStatus;
+  /** The last accepted artifact; kept while a refresh is loading. */
+  readonly artifact?: AnalyticsArtifact;
+  readonly error?: unknown;
+}
+
+/** A statistic that recalculates when the shared state it depends on changes. */
+export interface AnalyticsStatisticWatch extends AnalyticsStatisticSnapshot {
+  readonly mode: AnalyticsStatisticsMode;
+  /** Notified on every status change; called once immediately. Returns an unsubscribe. */
+  subscribe(listener: (snapshot: AnalyticsStatisticSnapshot) => void): () => void;
+  /** Re-run now, superseding any in-flight request. */
+  refresh(): Promise<void>;
+  /** Abort the in-flight request and stop listening. Idempotent. */
+  dispose(): void;
+}
+
+export interface WatchAnalyticsStatisticOptions extends AnalyticsStatisticOptions {
+  readonly view: ExplorationViewController;
+}
+
+function dependentSlices(mode: AnalyticsStatisticsMode): readonly ExplorationSlice[] {
+  return mode === "in-view" ? ["filters", "spatialFilter", "extent"] : ["filters", "spatialFilter"];
+}
+
+/**
+ * Watch one statistic. Each change to the slices it depends on (filters and
+ * spatial filter; plus the viewport extent in `"in-view"` mode) aborts the
+ * superseded request and issues one new request. A change that leaves the
+ * statistic's own projection untouched (for example its own selection clause)
+ * issues none. Artifacts carry an increasing `sequence`, so a session's
+ * `accept()` replaces the previous figures in order.
+ */
+export function watchAnalyticsStatistic(
+  widgets: WidgetSource,
+  statistic: AnalyticsStatistic,
+  options: WatchAnalyticsStatisticOptions,
+): AnalyticsStatisticWatch {
+  const { view, ...statisticOptions } = options;
+  const mode = options.mode ?? "whole-layer";
+  const sourceId = widgets.source.descriptor.id;
+  const listeners = new Set<(snapshot: AnalyticsStatisticSnapshot) => void>();
+  let snapshot: AnalyticsStatisticSnapshot = { status: "loading" };
+  let sequence = options.sequence ?? 0;
+  let inFlight: AbortController | undefined;
+  let lastProjectionKey: string | undefined;
+
+  function publish(next: AnalyticsStatisticSnapshot): void {
+    snapshot = next;
+    for (const listener of [...listeners]) listener(snapshot);
+  }
+
+  async function run(): Promise<void> {
+    if (snapshot.status === "disposed") return;
+    inFlight?.abort();
+    const controller = new AbortController();
+    inFlight = controller;
+    lastProjectionKey = projectionKey(view.state);
+    publish({ ...withoutError(snapshot), status: "loading" });
+    try {
+      const artifact = await requestAnalyticsStatistic(widgets, statistic, {
+        ...statisticOptions,
+        mode,
+        state: view.state,
+        sequence: sequence++,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      publish({ status: "ready", artifact });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      publish({ ...withoutError(snapshot), status: "error", error });
+    } finally {
+      if (inFlight === controller) inFlight = undefined;
+    }
+  }
+
+  function projectionKey(state: ExplorationState): string {
+    return JSON.stringify(analyticsStatisticProjection(state, sourceId, { ...statisticOptions, mode }));
+  }
+
+  const unsubscribe = view.subscribe(
+    dependentSlices(mode),
+    (event) => {
+      if (projectionKey(event.state) === lastProjectionKey) return;
+      void run();
+    },
+    { includeSelf: true },
+  );
+
+  void run();
+
+  return {
+    mode,
+    get status() {
+      return snapshot.status;
+    },
+    get artifact() {
+      return snapshot.artifact;
+    },
+    get error() {
+      return snapshot.error;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(snapshot);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    refresh: run,
+    dispose() {
+      if (snapshot.status === "disposed") return;
+      unsubscribe();
+      inFlight?.abort();
+      inFlight = undefined;
+      publish({ ...withoutError(snapshot), status: "disposed" });
+      listeners.clear();
+    },
+  };
+}
+
+function withoutError(snapshot: AnalyticsStatisticSnapshot): AnalyticsStatisticSnapshot {
+  return snapshot.artifact ? { status: snapshot.status, artifact: snapshot.artifact } : { status: snapshot.status };
+}

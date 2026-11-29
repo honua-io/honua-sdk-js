@@ -56,6 +56,7 @@ test("web-component catalog renders without strict-CSP violations", async ({ pag
         data: [{ label: "CSP", value: 5, color: "#2563eb" }],
       };
       document.body.append(chart);
+      document.body.append(document.createElement("honua-indicator"));
     });
     await page.waitForTimeout(100);
 

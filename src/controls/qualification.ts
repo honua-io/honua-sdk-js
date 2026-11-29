@@ -327,6 +327,17 @@ const TIME_SLIDER = "web-components.time-slider";
 const TIME_SLIDER_SUITE = "test/web-components-time-slider-element.test.ts";
 
 /**
+ * Panels bound through plain properties (watched statistics, query sources, a
+ * map) rather than the component controller, so each is proven by its own
+ * suite instead of the lifecycle harness. Their styles declare no colors and
+ * no physical left/right offsets, and every visible string comes from an
+ * injectable message source.
+ */
+const INDICATOR = "web-components.indicator";
+const INDICATOR_SUITE = "test/web-components-indicator-element.test.ts";
+const PANEL_IDS = [INDICATOR] as const;
+
+/**
  * The web-components tags covered by the cross-cutting lifecycle harness
  * `test/web-components-lifecycle-gates.test.ts`. `web-components.map` is
  * excluded because mounting it requires a real MapLibre renderer (its disposal
@@ -490,6 +501,10 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [...DISPLAY_ONLY_IDS, ...CONTROLS_DISPLAY_ONLY_IDS],
         note: "These legend and chart components render display-only content and expose no interactive affordance for keyboard operation; adding one would require this row to be re-qualified.",
       },
+      {
+        ids: [INDICATOR],
+        note: "The indicator renders a read-only figure with no interactive affordance; its suite asserts the rendered tree contains no control.",
+      },
     ],
     pendingNote:
       "No key event is dispatched against this component in any suite. Where a test names keyboard operation it currently asserts a synthetic click on a natively focusable button, which proves the affordance exists but not that key handling works. jsdom does not implement a button's Enter/Space activation behavior, so this gate can only be closed in the browser lane for elements whose controls are plain buttons.",
@@ -497,6 +512,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "screen-reader-semantics": {
     passing: [
+      {
+        ids: [INDICATOR],
+        evidence: [INDICATOR_SUITE],
+        note: "A labelled section with aria-busy while loading, the figure in a role=status aria-live=polite region, and failures in a role=alert region.",
+      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -643,6 +663,10 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: CONTROLS_DISPLAY_ONLY_IDS,
         note: "The native legend is a read-only list presentation with no focusable control; there is no active element to preserve.",
+      },
+      {
+        ids: [INDICATOR],
+        note: "The indicator renders no focusable control; there is no active element to preserve.",
       },
     ],
     pendingNote:
@@ -803,7 +827,8 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
             id !== "web-components.chart" &&
             id !== "web-components.feature-table" &&
             id !== TIME_SLIDER &&
-            id !== "web-components.map",
+            id !== "web-components.map" &&
+            !PANEL_IDS.includes(id as (typeof PANEL_IDS)[number]),
         ),
         note: "Shadow styles hard-code foreground/background/border colors with no forced-colors: active or prefers-contrast: more block, so state conveyed by color (selected rows, pressed modes, legend swatches, disabled buttons) collapses under a forced-colors palette.",
       },
@@ -924,6 +949,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
   localization: {
     passing: [
       {
+        ids: [INDICATOR],
+        evidence: [INDICATOR_SUITE],
+        note: "Label, unbound, loading, empty, error and comparison text resolve through HonuaIndicatorMessages and numbers format with the locale attribute; German rendering is asserted.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "Every label, status, range, fallback attachment name, paging action, accessible name, and diagnostic displayed by the inspection element resolves through HonuaFeatureInspectionMessages; German injection and application-context status localization are asserted.",
@@ -1031,6 +1061,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
           "web-components.measurement",
           "web-components.map-status",
           TIME_SLIDER,
+          ...PANEL_IDS,
         ),
         note: "Every user-visible string is a hard-coded English literal inside the render template (button labels, status words, empty-state copy, accessible names). There is no message source to inject and no locale plumbing in either kit.",
       },
@@ -1139,6 +1170,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
           "web-components.print-export",
           "web-components.action-panel",
           TIME_SLIDER,
+          ...PANEL_IDS,
         ),
         note: "Styles use physical left/right offsets and margins rather than logical inline-start/inline-end properties, and no test renders any component under dir=rtl.",
       },
@@ -1176,6 +1208,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "zero-console-error": {
     passing: [
+      {
+        ids: [INDICATOR],
+        evidence: [INDICATOR_SUITE],
+        note: "console.error and console.warn are spied across every state, comparison, message, attribute and reconnect case; neither is called.",
+      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -1232,6 +1269,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "deterministic-disposal": {
     passing: [
+      {
+        ids: [INDICATOR],
+        evidence: [INDICATOR_SUITE],
+        note: "Disconnecting drops the statistic and comparison subscriptions to zero, an update after detach is not rendered until reconnect, and reconnect takes exactly one subscription per statistic.",
+      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
@@ -1292,6 +1334,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
 
   "duplicate-listener": {
     passing: [
+      {
+        ids: [INDICATOR],
+        evidence: [INDICATOR_SUITE],
+        note: "The indicator binds no DOM event handler; reassigning a statistic replaces its subscription, asserted by counting exactly one live subscriber per statistic after repeated assignment and reconnect.",
+      },
       {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],

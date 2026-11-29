@@ -173,3 +173,23 @@ export type {
   AnalyticsSessionPresentation,
   CreateAnalyticsLinkedSessionOptions,
 } from "./session.js";
+
+export {
+  analyticsStatisticProjection,
+  requestAnalyticsStatistic,
+  watchAnalyticsStatistic,
+} from "./statistics.js";
+export type {
+  AnalyticsAggregateStatistic,
+  AnalyticsCategoryStatistic,
+  AnalyticsHistogramStatistic,
+  AnalyticsStatistic,
+  AnalyticsStatisticOptions,
+  AnalyticsStatisticSnapshot,
+  AnalyticsStatisticStatus,
+  AnalyticsStatisticWatch,
+  AnalyticsStatisticsMode,
+  AnalyticsTimeSeriesStatistic,
+  RequestAnalyticsStatisticOptions,
+  WatchAnalyticsStatisticOptions,
+} from "./statistics.js";
