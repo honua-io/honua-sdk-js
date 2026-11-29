@@ -337,16 +337,24 @@ Each layer is queried once (twice where it crosses the antimeridian) with a boun
 (`searchRadiusMeters`, default 2000; `maxCandidates`, default 200) and the
 closest `limit` (default 3) features are listed with straight-line distance.
 Points are measured exactly; lines and polygons to their nearest vertex, and a
-polygon containing the origin is at zero. With a routing provider each result
-also carries its route and travel time, and `rank-by="travel-time"` orders by
-it. Without one the control says the distances are straight-line. A layer that
-fails reports its own error while the others still list results.
+polygon containing the origin is at zero. With a routing provider the results
+go through `findClosestFacilities()`: each carries its route and travel time,
+and `rank-by="travel-time"` orders by it. A provider that advertises `matrix`
+ranks the 25 closest straight-line candidates in one request and routes only the
+listed ones; a destination it cannot reach is listed last as "no route". The
+status line says which figures are which: "Ranked by travel time; distances are
+straight-line.", "Ranked by straight-line distance; times are travel time.", or,
+without a provider, that the distances are straight-line. A layer that fails
+reports its own error while the others still list results.
 
 Selecting a result emits `honua-nearby-select` (`{ origin, result }`), gives the
 route to `directions` and draws it on `map`. `isochrone-minutes` requests
-travel-time areas through `requestIsochrone()` when the provider supports them;
-they are drawn on `map` and reported on `honua-nearby-change`
-(`{ status, origin, layers, isochrones?, isochroneError?, error? }`).
+travel-time areas through `requestTravelTimeAreas()`; they are drawn on `map`
+and reported on `honua-nearby-change`
+(`{ status, origin, layers, isochrones?, isochroneError?, isochroneUnsupported?, error? }`).
+When the provider does not advertise them nothing is requested, the panel says
+"Travel-time areas are not available from this routing provider." in a status
+line (not an alert), and the event carries `isochroneUnsupported`.
 `findNearbyFeatures(origin, layers, { routing, rankBy, signal })` is the same
 search without the element. `messages` (`HonuaNearbyMessages`) replaces every
 visible string and the distance and travel-time formats; `locale` sets number

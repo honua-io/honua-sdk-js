@@ -10,6 +10,8 @@
 
 import type { FeatureId, Query, Result } from "../contract/types.js";
 import { envelope } from "../core/spatial-filter.js";
+import { type ClosestFacility, findClosestFacilities } from "../routing/closest-facilities.js";
+import { supportsTravelMatrix } from "../routing/matrix.js";
 import type { ProviderRouteResult, RoutingProvider } from "../routing/provider.js";
 import { nearestVertex, nestedVertices } from "./geometry-vertices.js";
 import { FULL_TURN_DEGREES, MAX_LATITUDE, MAX_LONGITUDE, isWgs84Position } from "./wgs84.js";
@@ -46,6 +48,8 @@ export interface HonuaNearbyResult {
   readonly route?: ProviderRouteResult;
   /** Why the trip could not be solved, when routing was attempted and failed. */
   readonly routeError?: unknown;
+  /** The routing provider reported no route to this place. */
+  readonly unreachable?: true;
 }
 
 export interface HonuaNearbyLayerResult {
@@ -69,6 +73,8 @@ export interface FindNearbyFeaturesOptions {
 const DEFAULT_LIMIT = 3;
 const DEFAULT_RADIUS_METERS = 2000;
 const DEFAULT_MAX_CANDIDATES = 200;
+/** Straight-line candidates one matrix request ranks by travel time. */
+const MATRIX_CANDIDATE_LIMIT = 25;
 const METERS_PER_DEGREE_LATITUDE = 111_320;
 /** Widens the query envelope so no feature within the great-circle radius falls outside it. */
 const ENVELOPE_MARGIN = 1.1;
@@ -110,15 +116,17 @@ async function searchLayer(
       ),
     );
     options.signal?.throwIfAborted();
-    const closest = pages
+    const candidates = pages
       .flatMap((page) => page.features)
       .map((feature) => measuredResult(origin, layer, feature))
       .filter((candidate): candidate is HonuaNearbyResult => !!candidate && candidate.distanceMeters <= radius)
-      .sort((a, b) => a.distanceMeters - b.distanceMeters)
-      .slice(0, layer.limit ?? DEFAULT_LIMIT);
-    const results = options.routing ? await withRoutes(origin, closest, options) : closest;
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+    const limit = layer.limit ?? DEFAULT_LIMIT;
+    const results = options.routing?.capabilities.includes("route")
+      ? await routedResults(origin, candidates, limit, { ...options, routing: options.routing })
+      : candidates.slice(0, limit);
     options.signal?.throwIfAborted();
-    return { layerId: layer.id, title: layer.title, results: rank(results, options.rankBy) };
+    return { layerId: layer.id, title: layer.title, results };
   } catch (error) {
     return { layerId: layer.id, title: layer.title, results: [], error };
   }
@@ -180,48 +188,34 @@ function featureTitle(
   return value === undefined || value === null || value === "" ? undefined : String(value);
 }
 
-async function withRoutes(
+/**
+ * Route the closest candidates. Ranking by travel time lets a matrix-capable provider rank more straight-line
+ * candidates in one request; ranking by distance keeps the straight-line order.
+ */
+async function routedResults(
   origin: HonuaNearbyOrigin,
-  results: readonly HonuaNearbyResult[],
-  { routing, signal }: FindNearbyFeaturesOptions,
+  candidates: readonly HonuaNearbyResult[],
+  limit: number,
+  { routing, rankBy, signal }: FindNearbyFeaturesOptions & { readonly routing: RoutingProvider },
 ): Promise<readonly HonuaNearbyResult[]> {
-  if (!routing?.capabilities.includes("route")) return results;
-  return Promise.all(
-    results.map(async (result) => {
-      try {
-        const trip = routing.route([
-          { longitude: origin[0], latitude: origin[1] },
-          { longitude: result.location[0], latitude: result.location[1] },
-        ]);
-        const route = await untilAborted(trip, signal);
-        return { ...result, route };
-      } catch (routeError) {
-        return { ...result, routeError };
-      }
-    }),
-  );
-}
-
-/** Settle with `promise`, or reject as soon as `signal` aborts (the provider takes no signal of its own). */
-function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) return promise;
-  signal.throwIfAborted();
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  const byTravelTime = rankBy === "travel-time";
+  const pool = candidates.slice(0, byTravelTime && supportsTravelMatrix(routing) ? MATRIX_CANDIDATE_LIMIT : limit);
+  const { facilities } = await findClosestFacilities(routing, {
+    origin: { longitude: origin[0], latitude: origin[1] },
+    destinations: pool.map(({ location }) => ({ longitude: location[0], latitude: location[1] })),
+    routeCount: limit,
+    ...(signal ? { signal } : {}),
   });
+  const routed = facilities
+    .slice(0, limit)
+    .map((facility) => withTrip(pool[facility.index] as HonuaNearbyResult, facility));
+  return byTravelTime ? routed : routed.sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
-function rank(
-  results: readonly HonuaNearbyResult[],
-  rankBy: HonuaNearbyRanking | undefined,
-): readonly HonuaNearbyResult[] {
-  if (rankBy !== "travel-time") return results;
-  return [...results].sort(
-    (a, b) =>
-      (a.route?.durationSeconds ?? Number.POSITIVE_INFINITY) - (b.route?.durationSeconds ?? Number.POSITIVE_INFINITY),
-  );
+function withTrip(result: HonuaNearbyResult, facility: ClosestFacility): HonuaNearbyResult {
+  if (facility.route) return { ...result, route: facility.route };
+  if (facility.routeError !== undefined) return { ...result, routeError: facility.routeError };
+  return facility.cost ? result : { ...result, unreachable: true };
 }
 
 type Ring = readonly HonuaNearbyOrigin[];
