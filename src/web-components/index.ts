@@ -190,7 +190,13 @@ export {
   HonuaScaleRangeElement,
 } from "./widget-shell.js";
 export { HonuaIndicatorElement, indicatorState, indicatorValue } from "./indicator.js";
-export type { HonuaIndicatorMessages, HonuaIndicatorState } from "./indicator.js";
+export type {
+  HonuaIndicatorArtifact,
+  HonuaIndicatorMessages,
+  HonuaIndicatorSnapshot,
+  HonuaIndicatorState,
+  HonuaIndicatorStatistic,
+} from "./indicator.js";
 export { HonuaNearbyElement, originFromEvent } from "./nearby.js";
 export type {
   HonuaNearbyChangeDetail,
@@ -210,6 +216,33 @@ export type {
   HonuaNearbyResult,
 } from "./nearby-search.js";
 export type { HonuaOverlayMap } from "./map-overlay.js";
+export { HonuaAddDataElement } from "./add-data.js";
+export type {
+  HonuaAddDataChangeDetail,
+  HonuaAddDataMessages,
+  HonuaAddDataStatus,
+  HonuaSessionLayer,
+} from "./add-data.js";
+export {
+  DEFAULT_SESSION_DATA_LIMITS,
+  HonuaSessionDataError,
+  parseCsvFeatures,
+  parseGeoJsonFeatures,
+  readSessionDataFile,
+  readSessionDataUrl,
+  sessionDataFormat,
+} from "./session-data.js";
+export type {
+  HonuaGeoparquetSessionReader,
+  HonuaSessionData,
+  HonuaSessionDataErrorCode,
+  HonuaSessionDataFormat,
+  HonuaSessionDataLimits,
+  HonuaSessionFeature,
+  HonuaSessionFeatureCollection,
+  HonuaSessionFile,
+  ReadSessionDataOptions,
+} from "./session-data.js";
 export type { HonuaFeatureTableConflictDetail } from "./elements.js";
 
 export { HonuaMeasurementElement, defineHonuaMeasurement } from "./measurement.js";

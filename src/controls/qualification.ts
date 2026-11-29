@@ -337,7 +337,9 @@ const INDICATOR = "web-components.indicator";
 const INDICATOR_SUITE = "test/web-components-indicator-element.test.ts";
 const NEARBY = "web-components.nearby";
 const NEARBY_SUITE = "test/web-components-nearby.test.ts";
-const PANEL_IDS = [INDICATOR, NEARBY] as const;
+const ADD_DATA = "web-components.add-data";
+const ADD_DATA_SUITE = "test/web-components-add-data-element.test.ts";
+const PANEL_IDS = [INDICATOR, NEARBY, ADD_DATA] as const;
 
 /**
  * The web-components tags covered by the cross-cutting lifecycle harness
@@ -525,6 +527,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "A labelled section with aria-busy while searching, a role=status aria-live=polite status line, role=alert for search and per-layer failures, and results as native buttons named by their visible text.",
       },
       {
+        ids: [ADD_DATA],
+        evidence: [ADD_DATA_SUITE],
+        note: "A labelled section, a file input and a URL input each with an associated label, a role=status aria-live=polite status line that becomes role=alert on failure, and remove actions as native buttons named by their visible text.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "The focused suite asserts dialog/region labelling, aria-modal only on popup dialogs, combobox/listbox/option state, live status, alert diagnostics, busy state, selected search result, and labelled result/attachment/relationship navigation.",
@@ -660,6 +667,10 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: [NEARBY],
         note: "A new search replaces the result buttons and focus is not restored to an equivalent control; only the result list itself is re-rendered, so focus elsewhere on the page is unaffected.",
+      },
+      {
+        ids: [ADD_DATA],
+        note: "Each status change re-renders the panel, so a focused URL field or remove button loses focus after an add or remove.",
       },
       {
         ids: FOCUS_LOSING_IDS,
@@ -970,6 +981,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "Label, idle, searching, distance-only, empty, error and per-layer error text resolve through HonuaNearbyMessages, with distance and travel-time formatters overridable and Intl unit formatting by the locale attribute; German rendering is asserted.",
       },
       {
+        ids: [ADD_DATA],
+        evidence: [ADD_DATA_SUITE],
+        note: "Label, file and URL field labels, the add and remove actions, and idle, reading, added, removed and error text resolve through HonuaAddDataMessages; German rendering is asserted.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "Every label, status, range, fallback attachment name, paging action, accessible name, and diagnostic displayed by the inspection element resolves through HonuaFeatureInspectionMessages; German injection and application-context status localization are asserted.",
@@ -1235,6 +1251,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         note: "console.error and console.warn are spied across search, routing, isochrone, selection, failure, message and reconnect cases; neither is called.",
       },
       {
+        ids: [ADD_DATA],
+        evidence: [ADD_DATA_SUITE],
+        note: "console.error and console.warn are spied across GeoJSON, PMTiles, URL, invalid, over-limit, missing-map, removal and disconnect cases; neither is called.",
+      },
+      {
         ids: [FEATURE_INSPECTION],
         evidence: [FEATURE_INSPECTION_SUITE],
         note: "console.error and console.warn are spied across mount, ten state renders, keyboard interaction, detach, reconnect, another interaction, and final teardown; neither is called.",
@@ -1299,6 +1320,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [NEARBY],
         evidence: [NEARBY_SUITE],
         note: "Disconnecting aborts the in-flight layer query, removes the route and travel-time overlays from the map, and releases the origin event listeners: an origin event after detach is ignored and one after reconnect is followed.",
+      },
+      {
+        ids: [ADD_DATA],
+        evidence: [ADD_DATA_SUITE],
+        note: "Disconnecting removes every session layer and source it drew, removes its entries from the controller layer list, and drops its controller subscription: a later visibility change reaches none of its style layers.",
       },
       {
         ids: [FEATURE_INSPECTION],
@@ -1369,6 +1395,11 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
         ids: [NEARBY],
         evidence: [NEARBY_SUITE],
         note: "After repeated label re-renders, one click on a result emits exactly one honua-nearby-select.",
+      },
+      {
+        ids: [ADD_DATA],
+        evidence: [ADD_DATA_SUITE],
+        note: "After repeated label re-renders, one drop adds exactly one layer and one map source.",
       },
       {
         ids: [FEATURE_INSPECTION],

@@ -60,6 +60,7 @@ const factories: Readonly<Record<string, ElementFactory>> = {
   "web-components.directions": () => document.createElement("honua-directions"),
   "web-components.indicator": () => document.createElement("honua-indicator"),
   "web-components.nearby": () => document.createElement("honua-nearby"),
+  "web-components.add-data": () => document.createElement("honua-add-data"),
 };
 
 function defineNativeTestElements(): void {

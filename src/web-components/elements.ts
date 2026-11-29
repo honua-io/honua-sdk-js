@@ -9,6 +9,7 @@ import type { HonuaClient } from "../core/client.js";
 import type { FilterClause } from "../filter-registry/index.js";
 import type { MapDocumentLocator } from "../runtime/index.js";
 import { type HistogramStats, histogramBins, histogramRangeFilter } from "../widget-capabilities.js";
+import { HonuaAddDataElement } from "./add-data.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
 import { createHonuaWebComponentController } from "./controller.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
@@ -30,8 +31,6 @@ import {
   HonuaFeatureEditorElement,
 } from "./feature-editor.js";
 import { HonuaFeatureInspectionElement } from "./feature-inspection.js";
-import { HonuaIndicatorElement } from "./indicator.js";
-import { HonuaNearbyElement } from "./nearby.js";
 import {
   applicationDiagnosticsForTable,
   applicationTargetsForRows,
@@ -56,6 +55,7 @@ import {
   featureTableViewModel,
   legacyFeatureTableViewModel,
 } from "./feature-table-view.js";
+import { HonuaIndicatorElement } from "./indicator.js";
 import {
   HonuaAttributionElement,
   HonuaCompassElement,
@@ -66,6 +66,7 @@ import {
 } from "./map-chrome.js";
 import { HonuaMapLibreRenderer } from "./maplibre-renderer.js";
 import { HonuaMeasurementElement } from "./measurement.js";
+import { HonuaNearbyElement } from "./nearby.js";
 import { HonuaTimeSliderElement } from "./time-slider.js";
 import type {
   CreateHonuaWebComponentControllerOptions,
@@ -3106,6 +3107,7 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-directions", HonuaDirectionsElement],
     ["honua-indicator", HonuaIndicatorElement],
     ["honua-nearby", HonuaNearbyElement],
+    ["honua-add-data", HonuaAddDataElement],
   ],
 );
 
@@ -3942,6 +3944,7 @@ declare global {
     "honua-directions": HonuaDirectionsElement;
     "honua-indicator": HonuaIndicatorElement;
     "honua-nearby": HonuaNearbyElement;
+    "honua-add-data": HonuaAddDataElement;
   }
 
   interface HTMLElementEventMap {

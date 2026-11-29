@@ -635,6 +635,9 @@ function createAppPlatformPackage() {
     "columnar",
     "offline",
     "realtime",
+    // `web-components/nearby.js` solves routes and travel-time areas through
+    // the routing provider contract.
+    "routing",
     "runtime",
     "style",
     "webmap",

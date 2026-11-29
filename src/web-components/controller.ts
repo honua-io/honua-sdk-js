@@ -128,7 +128,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
   }
 
   public moveLayer(layerId: string, beforeId?: string): void {
-    if (layerId === beforeId) return;
+    if (layerId === beforeId || this.#isSessionLayer(layerId) || (beforeId && this.#isSessionLayer(beforeId))) return;
     const layers = this.#state.layers.map(copyLayerModel);
     const fromIndex = layers.findIndex((layer) => layer.id === layerId);
     if (fromIndex === -1) return;
@@ -140,6 +140,23 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     this.#runtime?.moveLayer?.(layerId, beforeId);
     this.#state = { ...this.#state, layers };
     this.#notify();
+  }
+
+  public addLayer(layer: HonuaLayerModel): void {
+    const others = this.#state.layers.filter((candidate) => candidate.id !== layer.id);
+    this.#state = { ...this.#state, layers: [...others, copyLayerModel(layer)] };
+    this.#notify();
+  }
+
+  public removeLayer(layerId: string): void {
+    if (!this.#state.layers.some((layer) => layer.id === layerId)) return;
+    this.#state = { ...this.#state, layers: this.#state.layers.filter((layer) => layer.id !== layerId) };
+    this.#notify();
+  }
+
+  /** Session layers draw above the map package, outside the runtime's layer order, so they are not reordered. */
+  #isSessionLayer(layerId: string): boolean {
+    return this.#state.layers.some((layer) => layer.id === layerId && layer.metadata?.session === true);
   }
 
   public setViewport(viewport: HonuaViewportState): void {

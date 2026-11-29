@@ -1472,3 +1472,11 @@ export function geoparquetResolver(options: GeoparquetResolverOptions = {}): Geo
 
 // Re-assert the public type so `SourceResolver` consumers see the narrow shape.
 export type { SourceResolver };
+
+export { createGeoparquetSessionReader } from "./session-reader.js";
+export type {
+  GeoparquetSessionFeatureCollection,
+  GeoparquetSessionReadInput,
+  GeoparquetSessionReader,
+  GeoparquetSessionReaderOptions,
+} from "./session-reader.js";

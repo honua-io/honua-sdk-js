@@ -4,13 +4,31 @@
  * the linked charts.
  */
 
-import type { AnalyticsStatisticSnapshot, AnalyticsStatisticWatch } from "../analytics/statistics.js";
-import type { AnalyticsArtifact } from "../analytics/types.js";
 import { escapeHtml } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 
 const HTMLElementBase: typeof HTMLElement =
   (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+
+/** The parts of an analytics artifact the indicator reads. An `AnalyticsArtifact` satisfies it. */
+export interface HonuaIndicatorArtifact {
+  readonly kind: string;
+  readonly title?: string;
+  readonly measure: { readonly label?: string; readonly precision?: number };
+  readonly marks: readonly { readonly value: number | null }[];
+}
+
+/** A statistic's current state. An `HonuaIndicatorSnapshot` satisfies it. */
+export interface HonuaIndicatorSnapshot {
+  readonly status: "loading" | "ready" | "error" | "disposed";
+  readonly artifact?: HonuaIndicatorArtifact;
+  readonly error?: unknown;
+}
+
+/** A watched statistic. `watchAnalyticsStatistic()` from `@honua/sdk-js/analytics` returns one. */
+export interface HonuaIndicatorStatistic extends HonuaIndicatorSnapshot {
+  subscribe(listener: () => void): () => void;
+}
 
 /** What the indicator is showing. */
 export type HonuaIndicatorState = "unbound" | "loading" | "empty" | "error" | "ready";
@@ -35,14 +53,14 @@ h3 { margin: 0; font-size: 0.875rem; font-weight: 600; }
 `;
 
 /** The headline number of an aggregate artifact; `null` when it has no value. */
-export function indicatorValue(artifact: AnalyticsArtifact | undefined): number | null {
+export function indicatorValue(artifact: HonuaIndicatorArtifact | undefined): number | null {
   if (artifact?.kind !== "aggregate") return null;
   const value = artifact.marks[0]?.value;
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 /** Resolve the indicator state from a primary statistic snapshot. */
-export function indicatorState(snapshot: AnalyticsStatisticSnapshot | undefined): HonuaIndicatorState {
+export function indicatorState(snapshot: HonuaIndicatorSnapshot | undefined): HonuaIndicatorState {
   if (!snapshot || snapshot.status === "disposed") return "unbound";
   if (snapshot.status === "error") return "error";
   if (snapshot.status === "loading" && !snapshot.artifact) return "loading";
@@ -54,28 +72,28 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     return ["label", "unit", "locale"];
   }
 
-  #statistic: AnalyticsStatisticWatch | undefined;
-  #comparison: AnalyticsStatisticWatch | undefined;
+  #statistic: HonuaIndicatorStatistic | undefined;
+  #comparison: HonuaIndicatorStatistic | undefined;
   #messages: HonuaIndicatorMessages = {};
   #unsubscribers: Array<() => void> = [];
   #connected = false;
 
   /** Watched aggregate statistic that supplies the headline value. */
-  public get statistic(): AnalyticsStatisticWatch | undefined {
+  public get statistic(): HonuaIndicatorStatistic | undefined {
     return this.#statistic;
   }
 
-  public set statistic(statistic: AnalyticsStatisticWatch | undefined) {
+  public set statistic(statistic: HonuaIndicatorStatistic | undefined) {
     this.#statistic = statistic;
     this.#resubscribe();
   }
 
   /** Optional reference statistic, for example the whole-layer figure beside an in-view one. */
-  public get comparison(): AnalyticsStatisticWatch | undefined {
+  public get comparison(): HonuaIndicatorStatistic | undefined {
     return this.#comparison;
   }
 
-  public set comparison(comparison: AnalyticsStatisticWatch | undefined) {
+  public set comparison(comparison: HonuaIndicatorStatistic | undefined) {
     this.#comparison = comparison;
     this.#resubscribe();
   }
@@ -139,7 +157,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     );
   }
 
-  #body(state: HonuaIndicatorState, artifact: AnalyticsArtifact | undefined): string {
+  #body(state: HonuaIndicatorState, artifact: HonuaIndicatorArtifact | undefined): string {
     const messages = this.#messages;
     switch (state) {
       case "unbound":
@@ -159,7 +177,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
     }
   }
 
-  #formatValue(artifact: AnalyticsArtifact | undefined): string {
+  #formatValue(artifact: HonuaIndicatorArtifact | undefined): string {
     const value = indicatorValue(artifact);
     if (value === null) return "";
     const unit = this.getAttribute("unit");
@@ -192,7 +210,7 @@ export class HonuaIndicatorElement extends HTMLElementBase {
   }
 }
 
-function measureLabel(artifact: AnalyticsArtifact | undefined): string | undefined {
+function measureLabel(artifact: HonuaIndicatorArtifact | undefined): string | undefined {
   return artifact?.title ?? artifact?.measure.label;
 }
 

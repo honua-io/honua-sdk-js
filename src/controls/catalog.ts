@@ -509,6 +509,17 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     events: ["honua-nearby-change", "honua-nearby-select"],
     collidesWithIds: [],
   },
+  {
+    id: "web-components.add-data",
+    tag: "honua-add-data",
+    source: "web-components",
+    className: "HonuaAddDataElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["maplibre-map", "web-component-controller (optional)", "geoparquet session reader (optional)"],
+    events: ["honua-add-data-change"],
+    collidesWithIds: [],
+  },
 ];
 
 /** Looks up one catalog entry by its stable id. */
