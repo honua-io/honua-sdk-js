@@ -177,6 +177,20 @@ describe("spatial clause validation and words", () => {
     );
   });
 
+  test("a reference with only a WKT spatial reference is refused", () => {
+    const wktOnly = { sketch: { ...point(0, 0), geometry: { x: 0, y: 0, spatialReference: { wkt: "PROJCS[...]" } } } };
+    expect(() => compileSpatial({ operator: "intersects", geometry: "sketch" }, { references: wktOnly })).toThrow(
+      "WGS84",
+    );
+  });
+
+  test("a map extent needs basic-spatial-functions-plus when conformance is given", () => {
+    const conformsTo = [`${CQL2}basic-spatial-functions`];
+    expect(() => compileFilterBuilder({ ...base, conformsTo, extent: [-158, 21, -157, 22] })).toThrow(
+      HonuaCapabilityNotSupportedError,
+    );
+  });
+
   test("a missing reference geometry is refused", () => {
     expect(() => compileSpatial({ operator: "intersects", geometry: "sketch" }, { references: {} })).toThrow(
       "Choose a geometry the map provides.",

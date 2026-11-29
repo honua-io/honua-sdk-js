@@ -18,6 +18,7 @@ import {
   type HonuaFilterBuilderReferences,
   type HonuaFilterBuilderSpatialRow,
   compileFilterBuilderSpatialRow,
+  filterBuilderSupportsSpatial,
 } from "./filter-builder-spatial.js";
 
 export {
@@ -179,6 +180,8 @@ function compileScopeParts(draft: HonuaFilterBuilderDraft): readonly CompiledDra
   const parts: CompiledDraftPart[] = [];
   if (draft.extent) {
     const spatial = compileExtent(draft.extent);
+    if (draft.conformsTo && !filterBuilderSupportsSpatial(draft.conformsTo, "intersects", spatial.geometryType))
+      throw new HonuaCapabilityNotSupportedError("filter.spatial.extent", draft.context?.protocol ?? "ogc-api");
     parts.push({
       node: { kind: "spatial", operator: "intersects", geometry: spatial },
       clause: { spatialScope: { filter: spatial } },

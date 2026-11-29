@@ -100,6 +100,22 @@ export function filterBuilderSpatialOperatorsFor(
   );
 }
 
+/** The first operator and geometry pair the server can evaluate, or `undefined` when none is on offer. */
+export function firstSupportedSpatialRow(
+  references: HonuaFilterBuilderReferences | undefined,
+  conformsTo: readonly string[] | undefined,
+): HonuaFilterBuilderSpatialRow | undefined {
+  for (const geometry of FILTER_BUILDER_GEOMETRY_SOURCES) {
+    const reference = references?.[geometry];
+    if (!reference) continue;
+    const operator = FILTER_BUILDER_SPATIAL_OPERATORS.find(
+      (candidate) => !conformsTo || filterBuilderSupportsSpatial(conformsTo, candidate, reference.geometryType),
+    );
+    if (operator) return { operator, geometry };
+  }
+  return undefined;
+}
+
 export function findFilterBuilderReference(
   row: HonuaFilterBuilderSpatialRow,
   references: HonuaFilterBuilderReferences | undefined,
@@ -109,13 +125,16 @@ export function findFilterBuilderReference(
   return reference;
 }
 
-/** CQL2 output carries no filter CRS, so a reference must already be in WGS84 longitude/latitude. */
+/**
+ * CQL2 output carries no filter CRS, so a reference must already be in WGS84 longitude/latitude:
+ * either no spatial reference (the `envelope()` / `point()` default) or a WGS84 WKID.
+ */
 function assertWgs84(reference: HonuaFilterBuilderReferenceGeometry): void {
   const spatialReference = reference.geometry.spatialReference as
     | { readonly wkid?: number; readonly latestWkid?: number }
     | undefined;
   const wkid = spatialReference?.latestWkid ?? spatialReference?.wkid;
-  if (wkid !== undefined && !WGS84_WKIDS.has(wkid))
+  if (spatialReference !== undefined && (wkid === undefined || !WGS84_WKIDS.has(wkid)))
     throw new Error("Spatial filters need a WGS84 geometry; project the sketch, view or selection first.");
 }
 

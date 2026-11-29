@@ -83,6 +83,12 @@ test("a server without spatial conformance gets a message, not a request", async
   expect(countRows).not.toHaveBeenCalled();
 });
 
+test("a new spatial row starts with a geometry the server can evaluate", () => {
+  const element = mount({ conformsTo: ["http://www.opengis.net/spec/cql2/1.0/conf/basic-spatial-functions"] });
+  query<HTMLButtonElement>(element, "[data-add-spatial]").click();
+  expect(query<HTMLSelectElement>(element, "[data-geometry]").value).toBe("selection");
+});
+
 test("without geometry to offer the add button explains why it is disabled", () => {
   const element = mount({ references: {} });
   expect(query<HTMLButtonElement>(element, "[data-add-spatial]").disabled).toBe(true);

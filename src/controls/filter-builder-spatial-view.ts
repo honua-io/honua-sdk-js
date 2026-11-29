@@ -9,6 +9,7 @@ import {
   type HonuaFilterBuilderSpatialOperator,
   type HonuaFilterBuilderSpatialRow,
   filterBuilderSpatialOperatorsFor,
+  firstSupportedSpatialRow,
 } from "./filter-builder-spatial.js";
 import {
   type HonuaFilterBuilderDraft,
@@ -96,8 +97,8 @@ ${distanceMarkup(row, index, messages)}
 }
 
 function spatialNote(draft: HonuaFilterBuilderDraft, messages: HonuaFilterBuilderMessages): string | undefined {
-  if (filterBuilderSpatialOperatorsFor(draft.conformsTo).length === 0) return messages.spatialUnsupported;
-  return offeredGeometrySources(draft.references).length === 0 ? messages.noGeometry : undefined;
+  if (offeredGeometrySources(draft.references).length === 0) return messages.noGeometry;
+  return newFilterBuilderSpatialRow(draft) ? undefined : messages.spatialUnsupported;
 }
 
 /** Spatial rows plus the add button, which stays disabled while no geometry or operator is on offer. */
@@ -125,9 +126,7 @@ export function filterBuilderMatchMarkup(match: HonuaFilterBuilderMatch, message
 
 /** The first operator and geometry on offer, or `undefined` when the draft offers none. */
 export function newFilterBuilderSpatialRow(draft: HonuaFilterBuilderDraft): HonuaFilterBuilderSpatialRow | undefined {
-  const [operator] = filterBuilderSpatialOperatorsFor(draft.conformsTo);
-  const [geometry] = offeredGeometrySources(draft.references);
-  return operator && geometry ? { operator, geometry } : undefined;
+  return firstSupportedSpatialRow(draft.references, draft.conformsTo);
 }
 
 export function readFilterBuilderSpatialRows(root: ParentNode): readonly HonuaFilterBuilderSpatialRow[] {
