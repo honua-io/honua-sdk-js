@@ -3436,6 +3436,10 @@
       {
         "subpath": "./scenes",
         "status": "experimental"
+      },
+      {
+        "subpath": "./portal",
+        "status": "experimental"
       }
     ]
   }

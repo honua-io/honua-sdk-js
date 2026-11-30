@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 96356,
-      "sha256": "sha256:bef053b9ed9476d21727cd9d28957443a5162b8888e778f78d2d7ecd7d3d9aea"
+      "bytes": 96415,
+      "sha256": "sha256:72918159de14f02ac9eae5aceb2e9ce6999801c0f050ceaabba7f4a484c7d88d"
     }
   ],
   "profiles": {
@@ -540,7 +540,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:068d0a9d6505f2a848df05ec14e622e53e57ca7e29689d398539ac5b03bc3e80",
+    "inputs": "sha256:d7eb8f3c80b7c29d783906c6196cab8a6770d125de75aa6004e6bf578dcba2ae",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
     "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"

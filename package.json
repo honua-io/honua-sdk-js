@@ -249,6 +249,10 @@
     "./scenes": {
       "types": "./dist/src/scenes/index.d.ts",
       "default": "./dist/src/scenes/index.js"
+    },
+    "./portal": {
+      "types": "./dist/src/portal/index.d.ts",
+      "default": "./dist/src/portal/index.js"
     }
   },
   "bin": {

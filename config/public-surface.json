@@ -560,7 +560,8 @@
     { "subpath": "./studio-agent", "tier": "experimental" },
     { "subpath": "./local-install", "tier": "experimental" },
     { "subpath": "./admin", "tier": "experimental" },
-    { "subpath": "./scenes", "tier": "experimental" }
+    { "subpath": "./scenes", "tier": "experimental" },
+    { "subpath": "./portal", "tier": "experimental" }
 
   ]
 }
