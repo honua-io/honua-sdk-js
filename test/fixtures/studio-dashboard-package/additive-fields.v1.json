@@ -1,0 +1,5 @@
+{"format":"honua_dashboard_package.v1", "packageId":"dashboard-parcels-002",
+  "data":{"sourceId":"parcels"},
+  "layout":{"kind":"operations-dashboard","widgets":[{"id":"total","kind":"count","sourceId":"parcels","accent":"teal"}]},
+  "refreshIntervalSeconds": 60
+}

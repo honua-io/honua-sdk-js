@@ -19,6 +19,7 @@
 
 import { validateMapDocument } from "../runtime/map-package-validation.js";
 import { HONUA_MAP_DOCUMENT_FORMAT_V1 } from "../runtime/map-package.js";
+import { appendDashboardDiagnostics } from "./dashboard-package-validation.js";
 import { HONUA_PACKAGE_PROVENANCE_FORMAT_V1, type HonuaPackageProvenance, getPackageProvenance } from "./provenance.js";
 import { HONUA_DASHBOARD_PACKAGE_FORMAT_V1, STUDIO_PACKAGE_FAMILIES, isStudioPackageFamily } from "./types.js";
 import { fromMapDocumentValidation } from "./validation.js";
@@ -132,107 +133,6 @@ export function validateStudioPackage<T = unknown>(
     diagnostics,
     pkg: value as unknown as T,
   };
-}
-
-const DASHBOARD_LIFECYCLE_FIELDS = [
-  "status",
-  "createdAt",
-  "updatedAt",
-  "expiresAt",
-  "tenantId",
-  "ownerId",
-  "actorId",
-  "proposalId",
-  "operationInstanceId",
-  "auditId",
-  "correlationId",
-  "generation",
-] as const;
-
-const DASHBOARD_WIDGET_KINDS = new Set(["map", "table", "list", "count", "chart", "filter"]);
-
-function appendDashboardDiagnostics(diagnostics: StudioPackageDiagnostic[], value: Record<string, unknown>): void {
-  if (!isRecord(value.data)) {
-    diagnostics.push({
-      code: "missing-dashboard-data",
-      severity: "error",
-      message: "dashboard package data must be a JSON object.",
-      path: "data",
-    });
-  } else if (typeof value.data.sourceId !== "string" || value.data.sourceId.trim().length === 0) {
-    diagnostics.push({
-      code: "missing-dashboard-source-id",
-      severity: "error",
-      message: "dashboard package data.sourceId must be a non-empty string.",
-      path: "data.sourceId",
-    });
-  }
-
-  if (!isRecord(value.layout) || !Array.isArray(value.layout.widgets)) {
-    diagnostics.push({
-      code: "missing-dashboard-layout",
-      severity: "error",
-      message: "dashboard package layout.widgets must be an array.",
-      path: "layout.widgets",
-    });
-  } else {
-    if (value.layout.kind !== "operations-dashboard") {
-      diagnostics.push({
-        code: "invalid-dashboard-layout-kind",
-        severity: "error",
-        message: 'dashboard package layout.kind must be "operations-dashboard".',
-        path: "layout.kind",
-      });
-    }
-    value.layout.widgets.forEach((widget, index) => {
-      const widgetPath = `layout.widgets[${index}]`;
-      if (!isRecord(widget)) {
-        diagnostics.push({
-          code: "invalid-dashboard-widget",
-          severity: "error",
-          message: "Each dashboard widget must be a JSON object.",
-          path: widgetPath,
-        });
-        return;
-      }
-      if (typeof widget.id !== "string" || widget.id.trim().length === 0) {
-        diagnostics.push({
-          code: "missing-dashboard-widget-id",
-          severity: "error",
-          message: "Each dashboard widget must carry a non-empty id.",
-          path: `${widgetPath}.id`,
-        });
-      }
-      if (typeof widget.kind !== "string" || !DASHBOARD_WIDGET_KINDS.has(widget.kind)) {
-        diagnostics.push({
-          code: "invalid-dashboard-widget-kind",
-          severity: "error",
-          message: "Each dashboard widget must carry a supported kind.",
-          path: `${widgetPath}.kind`,
-          detail: { supported: [...DASHBOARD_WIDGET_KINDS], received: widget.kind },
-        });
-      }
-    });
-  }
-
-  if ("mapPackage" in value) {
-    diagnostics.push({
-      code: "embedded-dashboard-map-package",
-      severity: "error",
-      message: "dashboard package must reference a portable map through mapPackageId rather than embed mapPackage.",
-      path: "mapPackage",
-    });
-  }
-  for (const field of DASHBOARD_LIFECYCLE_FIELDS) {
-    if (field in value) {
-      diagnostics.push({
-        code: "dashboard-lifecycle-field",
-        severity: "error",
-        message: `dashboard package must not carry server-owned lifecycle field "${field}".`,
-        path: field,
-      });
-    }
-  }
 }
 
 /**
