@@ -31,7 +31,7 @@ import type {
 } from "../cog/index.js";
 import type { StacAssetCandidate } from "../connect-stac-static.js";
 import { HonuaClient } from "../core/client.js";
-import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
+import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
 import type {
   HonuaClientOptions,
   HonuaExportMapResponse,
@@ -50,8 +50,22 @@ import type {
   ZarrTransferLedger,
 } from "../zarr/direct-types.js";
 import { HonuaZarrError } from "../zarr/errors.js";
+import { parseRasterBudgetErrorFromHttpError } from "./budget-error.js";
 import { rasterDiscoveryRegistryEntry, rasterSessionRegistryEntry } from "./source-registry.js";
 import type { RasterRegistryMaturity, RasterRegistryServerStatus, RasterSourceIdentity } from "./source-registry.js";
+
+export {
+  DEFAULT_RASTER_PROMOTION_PROCESS_ID,
+  HonuaRasterBudgetError,
+  isHonuaRasterBudgetError,
+  parseRasterBudgetError,
+  parseRasterBudgetErrorFromHttpError,
+} from "./budget-error.js";
+export type {
+  HonuaRasterBudgetErrorOptions,
+  HonuaRasterPromotionHint,
+  RasterBudgetParseInput,
+} from "./budget-error.js";
 
 export {
   RASTER_SOURCE_REGISTRY,
@@ -604,12 +618,14 @@ export class UnifiedRasterSession {
       };
     }
     if (this.source.kind === "image-server") {
-      const metadata = await this.client.request<HonuaServiceMetadata>({
-        method: "GET",
-        path: `/rest/services/${encodeServiceId(this.source.serviceId)}/ImageServer`,
-        responseFormat: "json",
-        signal: options.signal,
-      });
+      const metadata = await withImageServerBudget(
+        this.client.request<HonuaServiceMetadata>({
+          method: "GET",
+          path: `/rest/services/${encodeServiceId(this.source.serviceId)}/ImageServer`,
+          responseFormat: "json",
+          signal: options.signal,
+        }),
+      );
       this.progress("inspect", "completed");
       return { source: this.source, metadata, structurallyValidated: false };
     }
@@ -732,18 +748,20 @@ export class UnifiedRasterSession {
       if (request.space !== "bbox") {
         throw new HonuaCapabilityNotSupportedError("bbox-window", "image-server", this.source.id);
       }
-      const response = await this.client.imageService(this.source.serviceId).exportImage({
-        bbox: [...request.bbox],
-        size: [request.width, request.height],
-        bboxSr: request.spatialReference,
-        imageSr: request.spatialReference,
-        bandIds: imageServerBandIds(request.bands, this.source.id),
-        noData: request.noData,
-        interpolation: imageServerInterpolation(request.resampling),
-        renderingRule: imageServerRenderingRule(request.style),
-        format: "png",
-        signal: options.signal,
-      });
+      const response = await withImageServerBudget(
+        this.client.imageService(this.source.serviceId).exportImage({
+          bbox: [...request.bbox],
+          size: [request.width, request.height],
+          bboxSr: request.spatialReference,
+          imageSr: request.spatialReference,
+          bandIds: imageServerBandIds(request.bands, this.source.id),
+          noData: request.noData,
+          interpolation: imageServerInterpolation(request.resampling),
+          renderingRule: imageServerRenderingRule(request.style),
+          format: "png",
+          signal: options.signal,
+        }),
+      );
       if (!response.href) {
         throw new HonuaCapabilityNotSupportedError("image-href", "image-server", this.source.id);
       }
@@ -903,12 +921,14 @@ export class UnifiedRasterSession {
       if (request.bands !== undefined) {
         throw new HonuaCapabilityNotSupportedError("inspect-value-band-selection", "image-server", this.source.id);
       }
-      const response = await this.client.imageService(this.source.serviceId).identify({
-        geometry: { x: request.x, y: request.y },
-        sr: request.spatialReference,
-        renderingRule: imageServerRenderingRule(request.style),
-        signal: options.signal,
-      });
+      const response = await withImageServerBudget(
+        this.client.imageService(this.source.serviceId).identify({
+          geometry: { x: request.x, y: request.y },
+          sr: request.spatialReference,
+          renderingRule: imageServerRenderingRule(request.style),
+          signal: options.signal,
+        }),
+      );
       this.progress("inspect-value", "completed");
       return { kind: "server-identify", response };
     }
@@ -1484,6 +1504,16 @@ function normalizeClientBaseUrl(value: string): string {
 
 function encodeServiceId(serviceId: string): string {
   return serviceId.split("/").map(encodeURIComponent).join("/");
+}
+
+async function withImageServerBudget<T>(promise: Promise<T>): Promise<T> {
+  try {
+    return await promise;
+  } catch (error) {
+    throw error instanceof HonuaHttpError
+      ? (parseRasterBudgetErrorFromHttpError(error, "imageserver") ?? error)
+      : error;
+  }
 }
 
 export { HonuaCapabilityNotSupportedError } from "../core/errors.js";

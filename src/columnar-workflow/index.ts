@@ -17,6 +17,7 @@ import type {
 import * as Columnar from "../columnar/index.js";
 import { type QueryFilterExpression, compileQueryFilterToSql92 } from "../contract/query-filter.js";
 import { HonuaClient } from "../core/client.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { restLayerPath } from "../core/path-utils.js";
 import { envelope } from "../core/spatial-filter.js";
 import type { HonuaClientOptions } from "../core/types.js";
@@ -204,7 +205,7 @@ export type ColumnarWorkflowErrorCode =
   | "UNSUPPORTED_HANDOFF"
   | "REQUEST_FAILED";
 
-export class ColumnarWorkflowError extends Error {
+export class ColumnarWorkflowError extends HonuaSdkError {
   readonly code: ColumnarWorkflowErrorCode;
   readonly details?: Readonly<Record<string, unknown>>;
 
@@ -214,7 +215,10 @@ export class ColumnarWorkflowError extends Error {
     details?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("query.columnar.workflow", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, details),
+    });
     this.name = "ColumnarWorkflowError";
     this.code = code;
     this.details = details;

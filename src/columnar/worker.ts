@@ -1,3 +1,4 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 import { type ColumnarTelemetry, beginColumnarSpan } from "./telemetry.js";
 import { createColumnarBatch, inspectColumnarBatch, leaseColumnarBatch } from "./transfer.js";
 import {
@@ -37,19 +38,23 @@ export type ColumnarWorkerErrorCode =
   | "worker-failed"
   | "disposed";
 
-export class HonuaColumnarWorkerError extends Error {
+export class HonuaColumnarWorkerError extends HonuaSdkError {
   public constructor(
     public readonly code: ColumnarWorkerErrorCode,
     message: string,
     options: { readonly cause?: unknown; readonly requestId?: string; readonly operation?: string } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super("query.columnar.worker", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      ...(options.requestId !== undefined ? { requestId: options.requestId } : {}),
+      context: options.operation ? { reason: code, operation: options.operation } : { reason: code },
+    });
     this.name = "HonuaColumnarWorkerError";
     this.requestId = options.requestId;
     this.operation = options.operation;
   }
 
-  public readonly requestId: string | undefined;
+  public override readonly requestId: string | undefined;
   public readonly operation: string | undefined;
 }
 

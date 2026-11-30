@@ -1,5 +1,6 @@
 // Type-only, so this adds no runtime edge from the envelope contract to the
 // telemetry seam; the seam is a structural declaration the caller satisfies.
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { ColumnarTelemetryOptions } from "./telemetry.js";
 
 /** Version discriminator for the first Honua columnar batch contract. */
@@ -188,13 +189,16 @@ export type ColumnarTransferErrorCode =
   | "transport-failed";
 
 /** Typed failures for validation, ownership, cancellation, and transport. */
-export class HonuaColumnarTransferError extends Error {
+export class HonuaColumnarTransferError extends HonuaSdkError {
   public constructor(
     public readonly code: ColumnarTransferErrorCode,
     message: string,
     options: { readonly cause?: unknown } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super(code === "aborted" ? "query.columnar.transfer-cancelled" : "query.columnar.transfer", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      context: { reason: code },
+    });
     this.name = "HonuaColumnarTransferError";
   }
 }

@@ -28,6 +28,7 @@
  */
 
 import type { Result, Source } from "../contract/types.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import { canonicalStringify, toJsonValue } from "../query-planner/canonical.js";
@@ -78,14 +79,17 @@ export type CesiumEntityAdapterErrorCode =
   | "unsupported-plan"
   | "renderer-mutation-failed";
 
-export class HonuaCesiumEntityAdapterError extends Error {
+export class HonuaCesiumEntityAdapterError extends HonuaSdkError {
   public constructor(
     public readonly code: CesiumEntityAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("runtime.scene.cesium-entity", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaCesiumEntityAdapterError";
   }
 }

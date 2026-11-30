@@ -1,4 +1,5 @@
 import type { FeatureId, SourceId } from "../contract/index.js";
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { HonuaExtent } from "../core/types.js";
 import {
   createExplorationContext,
@@ -42,11 +43,11 @@ export type HonuaControllerErrorCode =
   | "invalid-workbench"
   | "persistence-failed";
 
-export class HonuaControllerError extends Error {
+export class HonuaControllerError extends HonuaSdkError {
   public readonly code: HonuaControllerErrorCode;
 
   public constructor(code: HonuaControllerErrorCode, message: string) {
-    super(message);
+    super("app.controller", message, { context: { reason: code } });
     this.name = "HonuaControllerError";
     this.code = code;
   }

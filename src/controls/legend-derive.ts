@@ -33,6 +33,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { HonuaLegendEntry, HonuaLegendMap, HonuaLegendSwatchShape } from "./types.js";
 
 /** Machine-readable reason a legend could not be derived. */
@@ -43,13 +44,13 @@ export type HonuaLegendDeriveErrorCode =
   | "unsupported-expression";
 
 /** Thrown by {@link deriveLegendEntries} when a legend cannot be derived. */
-export class HonuaLegendDeriveError extends Error {
+export class HonuaLegendDeriveError extends HonuaSdkError {
   public override readonly name = "HonuaLegendDeriveError";
   /** Why derivation failed; `"layer-not-found"` is often transient (layer not added yet). */
   public readonly code: HonuaLegendDeriveErrorCode;
 
   public constructor(code: HonuaLegendDeriveErrorCode, message: string) {
-    super(message);
+    super("app.controls.legend-derive", message, { context: { reason: code } });
     this.code = code;
   }
 }

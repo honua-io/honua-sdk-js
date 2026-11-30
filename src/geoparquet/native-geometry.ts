@@ -47,6 +47,7 @@ import {
   createGeoArrowBatch,
   decodeGeoArrowBatch,
 } from "../columnar/index.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 
 /** The `geo.columns[].encoding` values GeoParquet 1.1 defines beyond `WKB`. */
 export type GeoParquetNativeGeometryKind =
@@ -74,7 +75,7 @@ export type GeoParquetNativeGeometryErrorCode =
   | "GEOPARQUET_COLUMNAR_ORDERING_FIELD_UNAVAILABLE";
 
 /** A redacted, fixed-code failure decoding a GeoParquet 1.1 native geometry column. */
-export class GeoParquetNativeGeometryError extends Error {
+export class GeoParquetNativeGeometryError extends HonuaSdkError {
   public readonly code: GeoParquetNativeGeometryErrorCode;
   public readonly path: string;
   public readonly detail?: Readonly<Record<string, unknown>>;
@@ -85,7 +86,10 @@ export class GeoParquetNativeGeometryError extends Error {
     detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(`geoparquet: ${code} at ${path}`, options);
+    super("core.geoparquet.native-geometry", `geoparquet: ${code} at ${path}`, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "GeoParquetNativeGeometryError";
     this.code = code;
     this.path = path;

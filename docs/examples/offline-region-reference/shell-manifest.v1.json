@@ -46,14 +46,14 @@
     },
     {
       "url": "/dist/src/core/error-classifications.js",
-      "byteLength": 16466,
-      "integrity": "sha256:d5d1b6bd1bde6c8e896bcb9aaf8b169c9d54045209777aed014c6b5187dc6284",
+      "byteLength": 10285,
+      "integrity": "sha256:3e6fc9853e577f0ffa23c21648a2aef38261616d2411da2f62c2a215164152dd",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/error-envelope.js",
-      "byteLength": 14633,
-      "integrity": "sha256:2d5d2b7cd32a47c3d311929b3bb4ea118dd9431dc815902ad27945e175cb255b",
+      "byteLength": 14869,
+      "integrity": "sha256:eb40ef4888c254aea0a31a7a43e254a3459474c8b8510ae350ddacb186e49a7f",
       "mediaType": "application/javascript"
     },
     {

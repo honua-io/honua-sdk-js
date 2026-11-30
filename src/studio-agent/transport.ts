@@ -9,6 +9,7 @@
  *
  * @module
  */
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { StudioAiCapabilitiesResponse, StudioAiChatEvent, StudioAiChatRequest } from "./ai-contract.js";
 
 export interface ChatTransport {
@@ -32,11 +33,11 @@ export interface ChatTransport {
  * failures (network, non-2xx, malformed stream) — distinct from an in-band
  * `{ type: "error" }` event, which is a normal, well-formed turn outcome.
  */
-export class ChatTransportError extends Error {
-  public readonly cause?: unknown;
+export class ChatTransportError extends HonuaSdkError {
+  public override readonly cause?: unknown;
 
   public constructor(message: string, cause?: unknown) {
-    super(message);
+    super("agent.chat.transport", message, cause === undefined ? {} : { cause });
     this.name = "ChatTransportError";
     this.cause = cause;
   }

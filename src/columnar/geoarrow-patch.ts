@@ -1,3 +1,4 @@
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 /**
  * Realtime append/update/delete patch semantics over a normative Honua GeoArrow
  * batch, with declared rebuild thresholds.
@@ -308,14 +309,17 @@ export type ColumnarPatchRejectionCode =
   | "invalid-patch-state";
 
 /** Typed failure for patch validation and patch-state parsing. */
-export class HonuaColumnarPatchError extends Error {
+export class HonuaColumnarPatchError extends HonuaSdkError {
   public constructor(
     public readonly code: ColumnarPatchRejectionCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("query.columnar.patch", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaColumnarPatchError";
   }
 }
