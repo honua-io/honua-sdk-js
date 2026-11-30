@@ -204,7 +204,18 @@ export type {
   AnalyticsStatisticsBatchOptions,
   RequestAnalyticsStatisticsOptions,
 } from "./statistics-batch.js";
-export { DEFAULT_IN_VIEW_DEBOUNCE_MS, watchAnalyticsStatistics } from "./statistics-batch-watch.js";
+export {
+  DEFAULT_IN_VIEW_DEBOUNCE_MS,
+  analyticsFigureSnapshot,
+  watchAnalyticsStatistics,
+} from "./statistics-batch-watch.js";
+export {
+  DEFAULT_SERVER_FIGURE_LIMITS,
+  SERVER_FIGURES_CAPABILITY,
+  type ServerFigureLimits,
+  serverFigureLimits,
+  withServerFigures,
+} from "./server-figures.js";
 export type {
   AnalyticsFigureWatch,
   AnalyticsStatisticsBatchSnapshot,

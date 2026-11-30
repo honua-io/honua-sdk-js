@@ -392,10 +392,14 @@ Selecting a result emits `honua-nearby-select` (`{ origin, result }`), gives the
 route to `directions` and draws it on `map`. `isochrone-minutes` requests
 travel-time areas through `requestTravelTimeAreas()`; they are drawn on `map`
 and reported on `honua-nearby-change`
-(`{ status, origin, layers, isochrones?, isochroneError?, isochroneUnsupported?, error? }`).
-When the provider does not advertise them nothing is requested, the panel says
-"Travel-time areas are not available from this routing provider." in a status
-line (not an alert), and the event carries `isochroneUnsupported`.
+(`{ status, origin, layers, isochrones?, isochroneError?, isochroneUnavailable?, isochroneUnreachable?, error? }`).
+When none are computed the event carries `isochroneUnavailable` and the panel says why
+in a status line (not an alert): the provider does not offer them ("Travel-time areas
+are not available from this routing provider.", nothing is requested), the server's
+license does not include them (402), the server has no road network (501), or the
+routing service is busy (503, with the retry delay when the server gives one). A limit
+within which too little of the network is reachable is listed in `isochroneUnreachable`
+and worded instead of drawn; a request outside the server's bounds says which bound.
 `findNearbyFeatures(origin, layers, { routing, rankBy, signal })` is the same
 search without the element. `messages` (`HonuaNearbyMessages`) replaces every
 visible string and the distance and travel-time formats; `locale` sets number
@@ -1370,9 +1374,15 @@ meters as the third argument; `S_DWITHIN` is outside CQL2 1.0).
 `readFilterBuilderSpatialCql2Json()` reads a written clause back into a row when
 its geometry is still on offer. Set `conformsTo` to the server's conformance list
 to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
-(point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
-`within-distance` need `spatial-functions`. A refused clause shows a message and
-sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
+(point) or `basic-spatial-functions-plus` (a box is written as a polygon), `within` needs
+`spatial-functions`, and `within-distance` needs the distance class
+`FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS`
+(`http://honua.dev/spec/ogcapi-features/1.0/conf/cql2-s-dwithin`), whose distance is meters
+measured on the ellipsoid. A server that lists the spatial classes but not the distance
+class keeps the other relations, and the panel says distance filtering is not offered.
+The distance is always sent in meters: feet, kilometers and miles are converted, and the
+clause's description states the meters, for example "Within 152.4 m (500 ft) of the
+selection". A refused clause shows a message and sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
 cannot hold (`match: "any"` across several rows, `within-distance`, or more than one
 area) as one `expression` clause holding the same filter the builder queries, so a
 draft the builder can query is never refused. In a `<honua-exploration>` context

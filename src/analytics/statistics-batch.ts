@@ -3,14 +3,22 @@
  *
  * Count, sum, mean, min and max share one aggregate request when the source pushes aggregates
  * down; grouped counts and distinct values take one request per field, and each histogram takes
- * one. Without aggregate pushdown every scalar figure falls back to its own request. The result
- * reports how many requests the batch sent.
+ * one. Without aggregate pushdown every scalar figure falls back to its own request. A widget source
+ * with server figures (`withServerFigures`) instead sends every figure that shares a projection in one
+ * request, and a figure the server could not compute fails alone. The result reports how many
+ * requests the batch sent.
  *
  * @experimental
  * @module
  */
 
 import type { AggregationFn, AggregationMetric } from "../contract/types.js";
+import type {
+  WidgetFigure,
+  WidgetFigureOutcome,
+  WidgetFigureResult,
+  WidgetFiguresResult,
+} from "../contract/widget-source-figures.js";
 import type {
   WidgetCountResult,
   WidgetFormulaResult,
@@ -21,6 +29,7 @@ import type {
 } from "../contract/widget-source.js";
 import type { ExplorationState } from "../exploration/types.js";
 import { type AnalyticsStatisticsMode, analyticsStatisticProjection } from "./statistics.js";
+import { HonuaAnalyticsError } from "./types.js";
 import type { AnalyticsArtifact, AnalyticsOrdering } from "./types.js";
 import {
   type AcceptWidgetArtifactOptions,
@@ -64,6 +73,8 @@ export interface AnalyticsStatisticsBatch {
   readonly artifacts: Readonly<Record<string, AnalyticsArtifact>>;
   /** Requests the batch sent: 1 when every figure shared one aggregate request. */
   readonly requests: number;
+  /** Figures the server could not compute, by id; present only when one failed. The others still return. */
+  readonly failures?: Readonly<Record<string, HonuaAnalyticsError>>;
 }
 
 export interface AnalyticsStatisticsBatchOptions extends Omit<AcceptWidgetArtifactOptions, "artifactId"> {
@@ -111,6 +122,7 @@ interface BatchCall {
 interface FigureResult {
   readonly artifacts: readonly (readonly [string, AnalyticsArtifact])[];
   readonly requests: number;
+  readonly failures?: readonly (readonly [string, HonuaAnalyticsError])[];
 }
 
 /** Request every figure once and return them together with the number of requests sent. */
@@ -121,6 +133,27 @@ export async function requestAnalyticsStatistics(
 ): Promise<AnalyticsStatisticsBatch> {
   const entries: readonly FigureEntry[] = Object.entries(figures);
   const call: BatchCall = { widgets, options };
+  if (!widgets.figures) return combinedBatch(await requestEachFigure(call, entries));
+  const results = await Promise.all([
+    requestServerFigures(
+      call,
+      entries.filter(([, figure]) => serverCanExpress(figure)),
+    ),
+    requestEachFigure(
+      call,
+      entries.filter(([, figure]) => !serverCanExpress(figure)),
+    ),
+  ]);
+  return combinedBatch(results.flat());
+}
+
+/** The aggregate route takes a histogram range as both bounds or neither; a single bound keeps its own request. */
+function serverCanExpress(figure: AnalyticsBatchFigure): boolean {
+  return figure.kind !== "histogram" || (figure.min === undefined) === (figure.max === undefined);
+}
+
+async function requestEachFigure(call: BatchCall, entries: readonly FigureEntry[]): Promise<readonly FigureResult[]> {
+  if (entries.length === 0) return [];
   const scalars = entries.filter(
     (entry): entry is readonly [string, ScalarFigure] => entry[1].kind in AGGREGATION_FUNCTIONS,
   );
@@ -133,9 +166,15 @@ export async function requestAnalyticsStatistics(
     ...groupByRequest(call, grouped).map((group) => requestGrouped(call, group)),
     ...histograms.map((entry) => requestHistogram(call, entry)),
   ]);
+  return results;
+}
+
+function combinedBatch(results: readonly FigureResult[]): AnalyticsStatisticsBatch {
+  const failures = results.flatMap((result) => result.failures ?? []);
   return {
     artifacts: Object.fromEntries(results.flatMap((result) => result.artifacts)),
     requests: results.reduce((total, result) => total + result.requests, 0),
+    ...(failures.length > 0 ? { failures: Object.fromEntries(failures) } : {}),
   };
 }
 
@@ -167,10 +206,10 @@ function requestBase(call: BatchCall, projection: WidgetSourceProjection | undef
 
 type ScalarEntry = readonly [string, ScalarFigure];
 
-/** Scalar figures whose projections match share one request; a figure never runs with its own clauses. */
-function scalarsByProjection(call: BatchCall, scalars: readonly ScalarEntry[]) {
-  const groups = new Map<string, { projection?: WidgetSourceProjection; entries: ScalarEntry[] }>();
-  for (const entry of scalars) {
+/** Figures whose projections match share one request; a figure never runs with its own clauses. */
+function byProjection<E extends FigureEntry>(call: BatchCall, figures: readonly E[]) {
+  const groups = new Map<string, { projection?: WidgetSourceProjection; entries: E[] }>();
+  for (const entry of figures) {
     const projection = projectionFor(call, figureArtifactId(call.options, entry[0]));
     const key = JSON.stringify(projection ?? null);
     const group = groups.get(key) ?? { ...(projection ? { projection } : {}), entries: [] };
@@ -182,7 +221,7 @@ function scalarsByProjection(call: BatchCall, scalars: readonly ScalarEntry[]) {
 
 async function requestScalars(call: BatchCall, scalars: readonly ScalarEntry[]): Promise<FigureResult> {
   const results = await Promise.all(
-    scalarsByProjection(call, scalars).map(async ({ projection, entries }) => {
+    byProjection(call, scalars).map(async ({ projection, entries }) => {
       const request = requestBase(call, projection);
       const responses = await requestScalarResponses(call.widgets, { request, figures: entries.map(([, f]) => f) });
       const artifacts = entries.map(([id], index): readonly [string, AnalyticsArtifact] => [
@@ -286,4 +325,58 @@ async function requestHistogram(
     artifacts: [[id, acceptWidgetHistogramArtifact(response, acceptOptionsFor(call.options, id))]],
     requests: 1,
   };
+}
+
+/** One figure request per distinct projection; the widget source splits it further only past the server's limit. */
+async function requestServerFigures(
+  call: BatchCall,
+  entries: readonly FigureEntry[],
+): Promise<readonly FigureResult[]> {
+  const figures = call.widgets.figures as NonNullable<WidgetSource["figures"]>;
+  const results = await Promise.all(
+    byProjection(call, entries).map(async ({ projection, entries: group }) => {
+      const response = await figures({
+        ...requestBase(call, projection),
+        figures: Object.fromEntries(group.map(([id, figure]) => [id, serverFigure(figure)])),
+      });
+      return figureResults(call, group, response);
+    }),
+  );
+  return results;
+}
+
+/** A distinct list is a grouped count in value order, so it keeps the counts the per-field request returns. */
+function serverFigure(figure: AnalyticsBatchFigure): WidgetFigure {
+  if (figure.kind === "distinct") return { ...figure, kind: "grouped-count", orderBy: "value-asc" };
+  return figure;
+}
+
+function figureResults(call: BatchCall, group: readonly FigureEntry[], response: WidgetFiguresResult): FigureResult {
+  const artifacts: (readonly [string, AnalyticsArtifact])[] = [];
+  const failures: (readonly [string, HonuaAnalyticsError])[] = [];
+  for (const entry of group) {
+    const [id] = entry;
+    const outcome = response.figures[id];
+    if (outcome?.status === "ok") artifacts.push([id, figureArtifact(call, entry, outcome.result)]);
+    else failures.push([id, figureFailure(id, outcome)]);
+  }
+  return { artifacts, requests: response.requests, failures };
+}
+
+function figureArtifact(call: BatchCall, [id, figure]: FigureEntry, result: WidgetFigureResult): AnalyticsArtifact {
+  const accept = acceptOptionsFor(call.options, id);
+  if (result.kind === "categories") {
+    const orderBy = figure.kind === "grouped-count" ? (figure.orderBy ?? "count-desc") : "value-asc";
+    return acceptWidgetCategoriesArtifact(result, { ordering: CATEGORY_ORDERING[orderBy], ...accept });
+  }
+  if (result.kind === "histogram") return acceptWidgetHistogramArtifact(result, accept);
+  return acceptWidgetAggregateArtifact([result], accept);
+}
+
+function figureFailure(id: string, outcome: WidgetFigureOutcome | undefined): HonuaAnalyticsError {
+  const error =
+    outcome?.status === "error"
+      ? outcome.error
+      : { code: "figure-failed", message: `The figure "${id}" was not computed.` };
+  return new HonuaAnalyticsError("figure-failed", error.message, { figureId: id, code: error.code });
 }

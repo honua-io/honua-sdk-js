@@ -804,6 +804,18 @@ export type {
   StacSearchRequest,
 } from "./core/types.js";
 export type {
+  HonuaOgcAggregateResponse,
+  OgcAggregateBin,
+  OgcAggregateFigureError,
+  OgcAggregateFigureKind,
+  OgcAggregateFigureOrder,
+  OgcAggregateFigureResult,
+  OgcAggregateFigureSpec,
+  OgcAggregateGroup,
+  OgcAggregateQuery,
+  OgcAggregateRequest,
+} from "./core/ogc-aggregate.js";
+export type {
   HonuaFeatureLayerAddAttachmentRequest,
   HonuaFeatureLayerAttachmentData,
   HonuaFeatureLayerApplyEditsRequest,

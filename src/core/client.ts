@@ -51,6 +51,7 @@ import {
 import { GeoServicesEnvelopeFailure, recoverHttpFailure } from "./http-failure-recovery.js";
 import { createNativeAttachments } from "./native-attachments.js";
 import { HonuaOdataEntitySet } from "./odata.js";
+import { type HonuaOgcAggregateResponse, type OgcAggregateRequest, aggregateOgcItems } from "./ogc-aggregate.js";
 import { type OgcApiLayoutMode, honuaFacadeFeaturesLayout, resolveOgcEndpointLayout } from "./ogc-endpoint-layout.js";
 import {
   createOgcItem,
@@ -1571,6 +1572,11 @@ export class HonuaClient {
 
   public async listOgcItems(request: OgcItemsRequest): Promise<HonuaOgcFeatureCollectionResponse> {
     return listOgcItems(this.protocolTransport, request);
+  }
+
+  /** Named figures over the features an items query matches, in one request (Honua aggregate extension). */
+  public async aggregateOgcItems(request: OgcAggregateRequest): Promise<HonuaOgcAggregateResponse> {
+    return aggregateOgcItems(this.protocolTransport, request);
   }
 
   public async getOgcItem(request: OgcItemRequest): Promise<HonuaOgcFeatureResponse> {

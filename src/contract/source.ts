@@ -30,6 +30,7 @@ import {
   odataFieldSchema,
   rewriteWhereToOdataFilter,
 } from "../core/odata.js";
+import { ogcAggregateQuery } from "../core/ogc-aggregate.js";
 import { HonuaOgcCollectionMap, HonuaOgcMaps } from "../core/ogc-maps.js";
 import type { HonuaOgcProcesses } from "../core/ogc-processes.js";
 import { HonuaOgcRecordCollection } from "../core/ogc-records.js";
@@ -139,6 +140,7 @@ import {
   type SourceId,
   type SourceLocator,
 } from "./types.js";
+import type { OgcFeaturesAggregateAdapter } from "./widget-source-figures.js";
 
 /**
  * Construct a protocol-neutral `Dataset` over a `HonuaClient`.
@@ -619,6 +621,10 @@ export function ogcFeaturesSource<T>(
 
   const adapterRegistry: Partial<Record<AdapterKind, unknown>> = {
     "ogc-features": collection,
+    "ogc-features-aggregate": {
+      aggregate: (query, request) =>
+        collection.aggregate({ ...ogcAggregateQuery(toOgcRequest(query, descriptor)), ...request }),
+    } satisfies OgcFeaturesAggregateAdapter,
   };
   void root;
 
@@ -5241,6 +5247,7 @@ declare module "./types.js" {
     "geoservices-geometry-service": HonuaGeometryService;
     "geoservices-gp-service": HonuaGeoprocessingService;
     "ogc-features": HonuaOgcFeatureCollection;
+    "ogc-features-aggregate": OgcFeaturesAggregateAdapter;
     "ogc-tiles": HonuaOgcTileset | HonuaOgcTiles;
     "ogc-maps": HonuaOgcMaps | HonuaOgcCollectionMap;
     "ogc-records": HonuaOgcRecordCollection;
