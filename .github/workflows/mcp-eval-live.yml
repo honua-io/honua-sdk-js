@@ -106,14 +106,13 @@ jobs:
     defaults:
       run:
         working-directory: mcp
-    env:
-      ANTHROPIC_API_KEY: ${{ matrix.driver == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
-      OPENAI_API_KEY: ${{ matrix.driver == 'openai' && secrets.OPENAI_API_KEY || '' }}
     steps:
       - name: Require the leg's provider API key
         working-directory: .
         env:
           DRIVER: ${{ matrix.driver }}
+          ANTHROPIC_API_KEY: ${{ matrix.driver == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ matrix.driver == 'openai' && secrets.OPENAI_API_KEY || '' }}
         run: |
           set -euo pipefail
           case "$DRIVER" in
@@ -157,6 +156,8 @@ jobs:
           HONUA_MCP_AUTH_TOKEN: ${{ inputs.auth_mode == 'bearer' && secrets.HONUA_MCP_AUTH_TOKEN || '' }}
           HONUA_API_KEY: ${{ inputs.auth_mode == 'api-key' && secrets.HONUA_MCP_API_KEY || '' }}
           HONUA_EVAL_REQUIRE_AUTH: ${{ inputs.require_auth }}
+          ANTHROPIC_API_KEY: ${{ matrix.driver == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ matrix.driver == 'openai' && secrets.OPENAI_API_KEY || '' }}
           HONUA_EVAL_ANTHROPIC_MODEL: ${{ matrix.model }}
           OPENAI_MODEL: ${{ matrix.model }}
         run: >
