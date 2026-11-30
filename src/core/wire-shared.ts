@@ -161,3 +161,40 @@ export function awaitAbortable<T>(value: T | Promise<T>, signal: AbortSignal | u
     );
   });
 }
+
+const NOOP = (): void => {};
+
+/** Combine two optional AbortSignals with explicit listener disposal. */
+export function combineAbortSignals(
+  primary: AbortSignal | undefined,
+  secondary: AbortSignal,
+): { readonly signal: AbortSignal; dispose(): void };
+export function combineAbortSignals(
+  primary?: AbortSignal,
+  secondary?: AbortSignal,
+): { readonly signal: AbortSignal | undefined; dispose(): void };
+export function combineAbortSignals(
+  primary?: AbortSignal,
+  secondary?: AbortSignal,
+): { readonly signal: AbortSignal | undefined; dispose(): void } {
+  if (!primary) return { signal: secondary, dispose: NOOP };
+  if (!secondary || primary === secondary) return { signal: primary, dispose: NOOP };
+  if (typeof AbortSignal.any === "function") {
+    return { signal: AbortSignal.any([primary, secondary]), dispose: NOOP };
+  }
+  const controller = new AbortController();
+  const abort = (): void => controller.abort();
+  if (primary.aborted || secondary.aborted) {
+    controller.abort();
+    return { signal: controller.signal, dispose: NOOP };
+  }
+  primary.addEventListener("abort", abort, { once: true });
+  secondary.addEventListener("abort", abort, { once: true });
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      primary.removeEventListener("abort", abort);
+      secondary.removeEventListener("abort", abort);
+    },
+  };
+}

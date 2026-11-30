@@ -4,6 +4,7 @@ import { toPmtilesSourceUrl } from "../contract/pmtiles.js";
 import type { HonuaClient } from "../core/client.js";
 import { type HonuaErrorOptions, HonuaSdkError } from "../core/error-envelope.js";
 import { HonuaAbortError } from "../core/errors.js";
+import { combineAbortSignals } from "../core/wire-shared.js";
 
 const JOBS_PATH = "/api/v1/admin/tile-operations/jobs";
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -1088,27 +1089,6 @@ function createDeadlineSignal(deadline: number): { readonly signal: AbortSignal;
     signal: controller.signal,
     dispose: () => {
       if (timer !== undefined) clearTimeout(timer);
-    },
-  };
-}
-
-function combineAbortSignals(
-  callerSignal: AbortSignal | undefined,
-  deadlineSignal: AbortSignal,
-): { readonly signal: AbortSignal; dispose(): void } {
-  if (!callerSignal) return { signal: deadlineSignal, dispose: () => undefined };
-  const controller = new AbortController();
-  const abort = (): void => controller.abort();
-  if (callerSignal.aborted || deadlineSignal.aborted) controller.abort();
-  else {
-    callerSignal.addEventListener("abort", abort, { once: true });
-    deadlineSignal.addEventListener("abort", abort, { once: true });
-  }
-  return {
-    signal: controller.signal,
-    dispose: () => {
-      callerSignal.removeEventListener("abort", abort);
-      deadlineSignal.removeEventListener("abort", abort);
     },
   };
 }
