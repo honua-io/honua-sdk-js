@@ -91,11 +91,7 @@ export function sha256Hex(bytes: Uint8Array): string {
   return Array.from(state, (word) => word.toString(16).padStart(8, "0")).join("");
 }
 
-function compressSha256Block(
-  state: Uint32Array,
-  words: Uint32Array,
-  block: { readonly view: DataView; readonly offset: number },
-): void {
+function expandSha256Words(words: Uint32Array, block: { readonly view: DataView; readonly offset: number }): void {
   const { view, offset } = block;
   for (let index = 0; index < 16; index++) words[index] = view.getUint32(offset + index * 4, false);
   for (let index = 16; index < 64; index++) {
@@ -105,16 +101,15 @@ function compressSha256Block(
     const s1 = rotateRight(before2, 17) ^ rotateRight(before2, 19) ^ (before2 >>> 10);
     words[index] = ((words[index - 16] ?? 0) + s0 + (words[index - 7] ?? 0) + s1) >>> 0;
   }
-  let [a, b, c, d, e, f, g, h] = [
-    state[0] ?? 0,
-    state[1] ?? 0,
-    state[2] ?? 0,
-    state[3] ?? 0,
-    state[4] ?? 0,
-    state[5] ?? 0,
-    state[6] ?? 0,
-    state[7] ?? 0,
-  ];
+}
+
+function compressSha256Block(
+  state: Uint32Array,
+  words: Uint32Array,
+  block: { readonly view: DataView; readonly offset: number },
+): void {
+  expandSha256Words(words, block);
+  let [a, b, c, d, e, f, g, h] = state;
   for (let index = 0; index < 64; index++) {
     const upper1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
     const choose = (e & f) ^ (~e & g);
@@ -122,14 +117,7 @@ function compressSha256Block(
     const upper0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
     const majority = (a & b) ^ (a & c) ^ (b & c);
     const temp2 = (upper0 + majority) >>> 0;
-    h = g;
-    g = f;
-    f = e;
-    e = (d + temp1) >>> 0;
-    d = c;
-    c = b;
-    b = a;
-    a = (temp1 + temp2) >>> 0;
+    [h, g, f, e, d, c, b, a] = [g, f, e, (d + temp1) >>> 0, c, b, a, (temp1 + temp2) >>> 0];
   }
   const delta = [a, b, c, d, e, f, g, h];
   for (let index = 0; index < 8; index++) state[index] = ((state[index] ?? 0) + (delta[index] ?? 0)) >>> 0;

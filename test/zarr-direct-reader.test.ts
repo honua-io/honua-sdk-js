@@ -535,7 +535,9 @@ describe("direct Zarr chunk reader", () => {
     expect(stats.bands[0]?.max).toBe(11);
     await session.dispose();
   });
+});
 
+describe("DirectZarrSession dispose cancellation", () => {
   it("aborts in-flight stream reads and cancels the body reader on dispose()", async () => {
     let readerCancelled = false;
     let streamStarted: (() => void) | undefined;
@@ -564,7 +566,9 @@ describe("direct Zarr chunk reader", () => {
     await expect(pending).rejects.toMatchObject({ name: "HonuaAbortError" });
     expect(readerCancelled).toBe(true);
   });
+});
 
+describe("ZarrObjectTransport reader exit cleanup", () => {
   it("cancels the body reader cleanly when the declared byte count is reached before stream EOF", async () => {
     let readerCancelled = false;
     const payload = new TextEncoder().encode(JSON.stringify({ zarr_format: 2 }));

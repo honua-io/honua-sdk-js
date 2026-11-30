@@ -108,7 +108,9 @@ describe("<honua-feature-table> cancelled or moved touch and pen gestures", () =
     expect(selections).toHaveLength(0);
     expect(engine.snapshot.selection).toEqual([]);
   });
+});
 
+describe("<honua-feature-table> disconnect timer cleanup", () => {
   it("leaves zero pending timers when disconnected during a gesture or tap-click window", async () => {
     const { element, cell } = await mountTable();
     vi.useFakeTimers();

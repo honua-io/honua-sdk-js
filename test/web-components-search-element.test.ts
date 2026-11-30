@@ -256,6 +256,17 @@ describe("<honua-search> (survival tier, geocoding lane)", () => {
     expect(geocoder.forwardGeocode).toHaveBeenCalledWith("hono Harbor", { maxResults: 1 });
     expect(controller.getState().viewport.center).toEqual([CANDIDATE.longitude, CANDIDATE.latitude]);
   });
+});
+
+describe("<honua-search> disconnect cleanup", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("invalidates in-flight suggest requests when disconnected so late responses do not render", async () => {
     let resolveSuggest: ((items: Array<{ text: string }>) => void) | undefined;

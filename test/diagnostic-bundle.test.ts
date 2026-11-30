@@ -378,7 +378,9 @@ describe("diagnostic bundle v1", () => {
       replayDiagnosticBundle({ bundle, baseUrl: "https://example.test", signal: controller.signal, fetchFn }),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
+});
 
+describe("diagnostic bundle browser portability", () => {
   it("computes portable sha256Hex matching node:crypto across block boundaries and subarrays", () => {
     for (const length of [0, 1, 55, 56, 63, 64, 65, 127, 128, 129, 256]) {
       const full = new Uint8Array(length + 7);
