@@ -82,8 +82,8 @@
     },
     {
       "url": "/dist/src/offline/edit-queue.js",
-      "byteLength": 81510,
-      "integrity": "sha256:1423333bb47c12058482c60c81bd4f923c6f4887722e9080fd54c5e6de9ec5d8",
+      "byteLength": 81389,
+      "integrity": "sha256:5f2b21505c9dccb0b27b66284b80a8cc9199068e76416396ff5886e67192c6cc",
       "mediaType": "application/javascript"
     },
     {
@@ -160,8 +160,8 @@
     },
     {
       "url": "/dist/src/offline/replay-pins.js",
-      "byteLength": 2996,
-      "integrity": "sha256:61ecbcc785e66803884176128800bb0a900ebb037e91e0c6b86733062f01301b",
+      "byteLength": 4020,
+      "integrity": "sha256:aa26826d24d3455e102758096ec1a51489a38b83fe91a4b746933987182bfb6f",
       "mediaType": "application/javascript"
     },
     {

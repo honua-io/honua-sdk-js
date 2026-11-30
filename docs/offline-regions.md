@@ -505,7 +505,10 @@ version as `acceptedRemoteVersion`, so the next preflight lets the edit write
 over exactly that version and conflicts again if the remote has moved since.
 `keep-local` is refused with `code: "unsafe-local-decision"` after a
 `remote-deleted`, `schema-drift`, or `plan-drift` conflict: re-author the edit
-instead. Dependents are found with one bounded listing; `linkedEdits.scan` is
+instead. The queue enforces the same rule for a raw `accept-client`
+resolution: it can end only a server-reported conflict, or a `remote-modified`
+one that accepts the observed version, because any other would conflict again
+on the next pass. Dependents are found with one bounded listing; `linkedEdits.scan` is
 `bounded` when the partition held more records than that listing reads.
 Repeating the same decision after a partial failure finishes the remaining
 cancellations. The walk passes through dependents that were already cancelled, by a

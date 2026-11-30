@@ -289,3 +289,22 @@ describe("cancelled dependencies in the linked walk", () => {
     expect(receipt.linkedEdits.cancelled).toEqual([behind.edit.id]);
   });
 });
+
+describe("queue-level keep-local guard", () => {
+  it("refuses accept-client where the next preflight would only conflict again", async () => {
+    const drift = { authorizationScopeDigest: SCOPE, schemaDigest: NEW_SCHEMA } as const;
+    for (const [observation, acceptedRemoteVersion] of [
+      [drift, undefined],
+      [remoteAt("v2"), undefined],
+    ] as const) {
+      const { store, conflicted } = await conflictedUpdate(observation);
+      await expect(
+        store.resolveConflict(conflicted.id, PARTITION, {
+          conflictId: conflicted.conflict?.conflictId ?? "",
+          choice: "accept-client",
+          ...(acceptedRemoteVersion === undefined ? {} : { acceptedRemoteVersion }),
+        }),
+      ).rejects.toMatchObject({ code: "invalid-edit", path: "resolution.choice" });
+    }
+  });
+});

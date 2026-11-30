@@ -7,6 +7,7 @@ import {
   isOfflineEditConflictClass,
   isStoredOfflineEditPins,
   isStoredResolutionProvenance,
+  keepLocalRefusal,
 } from "./replay-pins.js";
 
 export const HONUA_OFFLINE_EDIT_QUEUE_VERSION = "1.0" as const;
@@ -1240,12 +1241,8 @@ function resolveConflictRecord(
     value.resolvedBy === undefined ? undefined : requiredPersistedIdentity(value.resolvedBy, "resolution.resolvedBy");
   const note = value.note === undefined ? undefined : requiredPersistedLabel(value.note, "resolution.note");
   const accepted = value.acceptedRemoteVersion;
-  if (accepted !== undefined && (choice !== "accept-client" || accepted !== record.conflict.serverGeneration)) {
-    fail("invalid-edit", "resolution.acceptedRemoteVersion must be the version the open conflict observed.", {
-      editId: record.id,
-      path: "resolution.acceptedRemoteVersion",
-    });
-  }
+  const refused = keepLocalRefusal({ conflict: record.conflict, choice, accepted });
+  if (refused) fail("invalid-edit", refused.message, { editId: record.id, path: refused.path });
 
   const at = timestamp(options.now);
   const requeued = choice === "accept-client";

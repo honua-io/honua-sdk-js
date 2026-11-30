@@ -84,6 +84,32 @@ export function isStoredOfflineEditPins(value: unknown): value is OfflineEditPin
   return record.baseVersion === undefined || isOfflineEditVersionToken(record.baseVersion);
 }
 
+/**
+ * Why a resolution may not close its conflict, or `undefined` when it may.
+ * Keeping the local edit can end only a server-reported conflict (no class) or
+ * a `remote-modified` one that accepts exactly the observed version; any other
+ * class would conflict again on the next preflight.
+ */
+export function keepLocalRefusal(resolution: {
+  readonly conflict: { readonly conflictClass?: OfflineEditConflictClass; readonly serverGeneration?: string };
+  readonly choice: string;
+  readonly accepted: unknown;
+}): { readonly message: string; readonly path: string } | undefined {
+  const { conflict, choice, accepted } = resolution;
+  const keepsLocal = choice === "accept-client";
+  const ends =
+    conflict.conflictClass === undefined || (conflict.conflictClass === "remote-modified" && accepted !== undefined);
+  if (keepsLocal && !ends)
+    return { message: "accept-client cannot end this conflict class.", path: "resolution.choice" };
+  if (accepted !== undefined && (!keepsLocal || accepted !== conflict.serverGeneration)) {
+    return {
+      message: "resolution.acceptedRemoteVersion must be the version the open conflict observed.",
+      path: "resolution.acceptedRemoteVersion",
+    };
+  }
+  return undefined;
+}
+
 /** The provenance members a stored conflict resolution may carry beyond its choice. */
 export function isStoredResolutionProvenance(value: Record<string, unknown>): boolean {
   if (value.conflictClass !== undefined && !isOfflineEditConflictClass(value.conflictClass)) return false;
