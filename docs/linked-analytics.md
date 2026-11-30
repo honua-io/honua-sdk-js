@@ -299,6 +299,23 @@ batch is one plus one per grouped field and histogram. A figure never runs with
 the clauses its own binding wrote, so a scalar figure that wrote a selection runs
 in its own request.
 
+When the server's capability manifest lists `query.aggregate`,
+`withServerFigures(widgets, manifest, widgetSourceOptions?)` (pass the options the widget
+source was created with, so realtime, TTL and cache hints carry over) gives an OGC API Features widget source a
+`figures()` method and the batch sends every figure that shares a filter state and
+extent as one request to the collection's aggregate route (distinct values as a
+value-ordered grouped count). Field and expression filters, the time window and the
+in-view extent travel on its query string. A figure the server cannot compute (an
+unknown field, a field of the wrong type) is listed under `failures` as a
+`HonuaAnalyticsError` with code `figure-failed` and the server's code in `detail`,
+and the other figures still return; `watch.figure(id).error` carries it. The server's
+bounds under `limits.analysis` are respected without failing the batch: past
+`maxAggregateFigures` the figures go in further requests (all counted in `requests`),
+and a grouped count or histogram asking for more than `maxAggregateGroups` or
+`maxAggregateHistogramBins` is capped there with a degradation note. A histogram with only
+one of `min` and `max`, which the route does not take, keeps its own request. A manifest
+without the capability leaves the widget source unchanged.
+
 `watchAnalyticsStatistics()` keeps a batch current. Every component bound to the
 same watch shares one batch per change: `watch.figure(id)` is a statistic
 `<honua-indicator>` accepts and any chart can subscribe to. In-view batches wait

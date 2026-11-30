@@ -64,7 +64,7 @@ it("<honua-nearby>: states in words that the provider has no travel-time areas a
   element.origin = ORIGIN;
   await flush();
   expect(provider.isochrone).not.toHaveBeenCalled();
-  expect(changes.at(-1)?.isochroneUnsupported).toEqual({
+  expect(changes.at(-1)?.isochroneUnavailable).toEqual({
     status: "unsupported",
     capability: "isochrone",
     providerId: "fixture",

@@ -11,8 +11,10 @@ export interface HonuaFilterBuilderSpatialWords {
   readonly operator: HonuaFilterBuilderSpatialOperator;
   /** The geometry in words, for example "the selected parcel". */
   readonly geometry: string;
-  /** The distance with its unit, for example "500 ft"; present for `within-distance`. */
+  /** The distance as entered, with its unit, for example "500 ft"; present for `within-distance`. */
   readonly distance?: string;
+  /** The distance the clause sends, always in meters, for example "152.4 m"; present for `within-distance`. */
+  readonly meters?: string;
 }
 
 /** Every string the filter builder shows or announces; assign a partial set through `element.messages`. */
@@ -63,14 +65,19 @@ export interface HonuaFilterBuilderMessages {
   readonly removeSpatialRowLabel: (rowNumber: number) => string;
   readonly noGeometry: string;
   readonly spatialUnsupported: string;
+  /** Shown when the server evaluates other spatial relations but does not advertise distance in meters. */
+  readonly distanceUnsupported: string;
   readonly spatialOperators: Readonly<Record<HonuaFilterBuilderSpatialOperator, string>>;
   readonly geometrySources: Readonly<Record<HonuaFilterBuilderGeometrySource, string>>;
   readonly distanceUnits: Readonly<Record<HonuaFilterBuilderDistanceUnit, string>>;
   readonly describeSpatial: (words: HonuaFilterBuilderSpatialWords) => string;
 }
 
-function describeSpatial({ operator, geometry, distance }: HonuaFilterBuilderSpatialWords): string {
-  if (operator === "within-distance") return `Within ${distance ?? "a distance"} of ${geometry}`;
+function describeSpatial({ operator, geometry, distance, meters }: HonuaFilterBuilderSpatialWords): string {
+  if (operator === "within-distance") {
+    const entered = distance && distance !== meters ? ` (${distance})` : "";
+    return meters ? `Within ${meters}${entered} of ${geometry}` : `Within a distance in meters of ${geometry}`;
+  }
   return `${operator === "within" ? "Within" : "Intersects"} ${geometry}`;
 }
 
@@ -134,6 +141,8 @@ export const FILTER_BUILDER_MESSAGES: HonuaFilterBuilderMessages = Object.freeze
   removeSpatialRowLabel: (rowNumber: number) => `Remove spatial filter ${rowNumber}`,
   noGeometry: "Sketch an area, move the map or select a feature to filter by location.",
   spatialUnsupported: "This server does not advertise CQL2 spatial filtering for this relation, so it was not sent.",
+  distanceUnsupported:
+    "This server does not advertise distance filtering in meters, so Within distance of is not offered.",
   spatialOperators: Object.freeze({
     intersects: "Intersects",
     within: "Within",

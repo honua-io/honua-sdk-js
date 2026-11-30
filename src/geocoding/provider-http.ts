@@ -37,6 +37,29 @@ export interface ProviderRequestInit extends ProviderTransportOptions {
  * @internal
  */
 export async function providerGetJson<T>(url: string, init: ProviderRequestInit): Promise<T> {
+  return providerRequestJson<T>(url, { method: "GET" }, init);
+}
+
+/**
+ * POST a JSON body and read a JSON document with the same typed error mapping as {@link providerGetJson}.
+ *
+ * @internal
+ */
+export async function providerPostJson<T>(url: string, body: unknown, init: ProviderRequestInit): Promise<T> {
+  return providerRequestJson<T>(
+    url,
+    { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } },
+    init,
+  );
+}
+
+interface ProviderRequestShape {
+  readonly method: "GET" | "POST";
+  readonly body?: string;
+  readonly headers?: Record<string, string>;
+}
+
+async function providerRequestJson<T>(url: string, shape: ProviderRequestShape, init: ProviderRequestInit): Promise<T> {
   // Bind to `globalThis` at call time: invoking an unbound `window.fetch`
   // throws "TypeError: Illegal invocation" in browsers.
   const fetchFn = (init.fetchFn ?? fetch).bind(globalThis);
@@ -55,30 +78,41 @@ export async function providerGetJson<T>(url: string, init: ProviderRequestInit)
 
   try {
     const response = await fetchFn(url, {
-      method: "GET",
-      headers: { Accept: "application/json", ...init.headers },
+      method: shape.method,
+      headers: { Accept: "application/json", ...shape.headers, ...init.headers },
+      ...(shape.body === undefined ? {} : { body: shape.body }),
       signal: controller.signal,
     });
     return await readProviderResponse<T>(response, init.label);
   } catch (err: unknown) {
-    if (controller.signal.aborted) {
-      if (timedOut && !init.signal?.aborted && init.timeoutMs !== undefined) {
-        throw new HonuaTimeoutError(init.timeoutMs);
-      }
-      throw new HonuaAbortError();
-    }
-    if (err instanceof Error && err.name === "AbortError") throw new HonuaAbortError();
-    if (err instanceof HonuaHttpError || err instanceof HonuaNetworkError) throw err;
-    throw new HonuaNetworkError(
-      err instanceof Error
-        ? `${init.label} request failed: ${err.message}`
-        : `${init.label} request failed due to a network error`,
-      err,
-    );
+    throw providerRequestFailure(err, { aborted: controller.signal.aborted, timedOut, init });
   } finally {
     init.signal?.removeEventListener("abort", abortFromCaller);
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
+}
+
+interface ProviderRequestState {
+  readonly aborted: boolean;
+  readonly timedOut: boolean;
+  readonly init: ProviderRequestInit;
+}
+
+/** The typed SDK error for a failed provider request: timeout, abort, HTTP or network. */
+function providerRequestFailure(err: unknown, { aborted, timedOut, init }: ProviderRequestState): Error {
+  if (aborted) {
+    return timedOut && !init.signal?.aborted && init.timeoutMs !== undefined
+      ? new HonuaTimeoutError(init.timeoutMs)
+      : new HonuaAbortError();
+  }
+  if (err instanceof Error && err.name === "AbortError") return new HonuaAbortError();
+  if (err instanceof HonuaHttpError || err instanceof HonuaNetworkError) return err;
+  return new HonuaNetworkError(
+    err instanceof Error
+      ? `${init.label} request failed: ${err.message}`
+      : `${init.label} request failed due to a network error`,
+    err,
+  );
 }
 
 async function readProviderResponse<T>(response: Response, label: string): Promise<T> {

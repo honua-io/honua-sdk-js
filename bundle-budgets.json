@@ -133,7 +133,8 @@
   "Projected-layer onboarding (#1709) measures /web-components at 1,298,980 minified bytes against the 1,298,566 ceiling. Only that exceeded minified metric is reset, to 1,428,878 (ceil(actual * 1.1)). The gzip ceiling stays 364,681.",
   "/analytics/uplot gzip was reset because a selected scatter mark is clipped to the plot rectangle after uPlot restores its series clip. Measured 5,334 gzip bytes; minified size stays inside the existing 14,260 ceiling. Only the exceeded gzip ceiling changes, to 5,868 (ceil(actual * 1.1)).",
   "/webmap was reset for visual-variable fidelity (#1723): the shared field color and size compiler, projected-scale ramps, exact alpha, class-aware missing-value fallbacks, companion polygon outlines, legend metadata and path-specific diagnostics measure 35,888 minified / 10,976 gzip bytes. Only this entry is reset to measured actual plus 10% headroom; all other entrypoint ceilings remain unchanged.",
-  "the compatibility entrypoint gzip was reset because feature-layer and feature-form now import widget-capabilities (histogram bins, form expressions, applyToFeatures, and vertex snapping). Measured 288,077 gzip bytes against the 287,597 ceiling. Only that exceeded gzip metric is reset, to 316,885 (ceil(actual * 1.1)). The minified ceiling still fits and is unchanged."
+  "the compatibility entrypoint gzip was reset because feature-layer and feature-form now import widget-capabilities (histogram bins, form expressions, applyToFeatures, and vertex snapping). Measured 288,077 gzip bytes against the 287,597 ceiling. Only that exceeded gzip metric is reset, to 316,885 (ceil(actual * 1.1)). The minified ceiling still fits and is unchanged.",
+  "/routing and /analytics were reset for server-advertised drive-time areas and aggregate figures (#2844, #2845): the built-in routing provider reads the routing description, validates the server's bounds and types 402/501/503 outcomes, and statistics batches send one aggregate request per projection with per-figure failures, splitting and capping. Measured /routing 38,437 minified / 11,472 gzip and /analytics 66,017 minified / 20,595 gzip bytes; both ceilings are measured actual plus ~10% headroom. Both stay subpath-only, so the root, /honua and browser barrels hold their ceilings."
  ],
  "entrypoints": {
   ".": {
@@ -221,8 +222,8 @@
    "gzip": 10349
   },
   "/routing": {
-   "min": 37310,
-   "gzip": 11099
+   "min": 42281,
+   "gzip": 12619
   },
   "/auth": {
    "min": 31305,
@@ -261,8 +262,8 @@
    "gzip": 18572
   },
   "/analytics": {
-   "min": 58813,
-   "gzip": 18372
+   "min": 72619,
+   "gzip": 22655
   },
   "/analytics/uplot": {
    "min": 16418,

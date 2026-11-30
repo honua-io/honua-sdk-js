@@ -195,6 +195,11 @@ export interface StudioCapabilityAnalysisLimits {
   readonly maxH3CellsPerQuery?: number;
   readonly maxSpatialOperations?: number;
   readonly maxJoins?: number;
+  /** Figures per aggregate request. */
+  readonly maxAggregateFigures?: number;
+  /** Values per `distinct` or `grouped-count` figure. */
+  readonly maxAggregateGroups?: number;
+  readonly maxAggregateHistogramBins?: number;
   readonly [extra: string]: unknown;
 }
 

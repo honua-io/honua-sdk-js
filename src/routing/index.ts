@@ -50,20 +50,36 @@ export {
   type CompatRouteSolveResult,
   type CompatRouteSolver,
   type CompatRouteStop,
+  type ConnectHonuaRoutingProviderOptions,
   type HonuaRoutingProviderOptions,
+  connectHonuaRoutingProvider,
   honuaRoutingProvider,
   routingProviderToCompatRouteProvider,
 } from "./providers/honua.js";
+export {
+  type HonuaRoutingDescription,
+  type HonuaRoutingServiceOptions,
+  type HonuaTravelTimeAreasDescription,
+  describeHonuaRouting,
+  honuaOffersTravelTimeAreas,
+} from "./providers/honua-travel-time-areas.js";
 export { type OsrmProviderOptions, osrmRoutingProvider } from "./providers/osrm.js";
 export { type ValhallaProviderOptions, valhallaRoutingProvider } from "./providers/valhalla.js";
 
 export type {
+  IsochroneLimitKind,
+  IsochroneLimits,
   IsochroneRequest,
   IsochroneRoutingProvider,
+  IsochroneTravelMode,
   ProviderIsochroneResult,
   IsochroneContour,
+  TravelTimeAreasBusy,
+  TravelTimeAreasNoNetwork,
+  TravelTimeAreasNotEntitled,
   TravelTimeAreasOutcome,
   TravelTimeAreasReady,
+  TravelTimeAreasUnavailable,
   TravelTimeAreasUnsupported,
 } from "./isochrone.js";
 export { requestIsochrone, requestTravelTimeAreas } from "./isochrone.js";

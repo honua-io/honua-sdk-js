@@ -23,7 +23,7 @@ import {
   analyticsStatisticProjection,
   dependentSlices,
 } from "./statistics.js";
-import type { AnalyticsArtifact } from "./types.js";
+import type { AnalyticsArtifact, HonuaAnalyticsError } from "./types.js";
 
 /** In-view figures wait this long for the viewport to settle before requesting. */
 export const DEFAULT_IN_VIEW_DEBOUNCE_MS = 150;
@@ -34,6 +34,8 @@ export interface AnalyticsStatisticsBatchSnapshot {
   readonly artifacts: Readonly<Record<string, AnalyticsArtifact>>;
   /** Requests the last completed batch sent. */
   readonly requests?: number;
+  /** Figures the last completed batch could not compute, by id; the others still have artifacts. */
+  readonly failures?: Readonly<Record<string, HonuaAnalyticsError>>;
   readonly error?: unknown;
 }
 
@@ -130,6 +132,10 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
     return this.#channel.current.requests;
   }
 
+  public get failures(): Readonly<Record<string, HonuaAnalyticsError>> | undefined {
+    return this.#channel.current.failures;
+  }
+
   public get error(): unknown {
     return this.#channel.current.error;
   }
@@ -196,26 +202,32 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 }
 
-function figureSnapshot(batch: AnalyticsStatisticsBatchSnapshot, id: string): AnalyticsStatisticSnapshot {
+/** One figure of a batch: its artifact, or the batch's error, or (as status `"error"` in a ready batch) the reason the server gave for this figure alone. */
+export function analyticsFigureSnapshot(
+  batch: AnalyticsStatisticsBatchSnapshot,
+  id: string,
+): AnalyticsStatisticSnapshot {
   const artifact = batch.artifacts[id];
+  const failure = batch.failures?.[id];
+  const error = batch.error ?? failure;
   return {
-    status: batch.status,
+    status: batch.status === "ready" && failure ? "error" : batch.status,
     ...(artifact ? { artifact } : {}),
-    ...(batch.error === undefined ? {} : { error: batch.error }),
+    ...(error === undefined ? {} : { error }),
   };
 }
 
 function createFigureWatch(batch: AnalyticsStatisticsBatchWatch, id: string): AnalyticsFigureWatch {
   return {
     get status() {
-      return batch.status;
+      return analyticsFigureSnapshot(batch, id).status;
     },
     get artifact() {
       return batch.artifacts[id];
     },
     get error() {
-      return batch.error;
+      return analyticsFigureSnapshot(batch, id).error;
     },
-    subscribe: (listener) => batch.subscribe((snapshot) => listener(figureSnapshot(snapshot, id))),
+    subscribe: (listener) => batch.subscribe((snapshot) => listener(analyticsFigureSnapshot(snapshot, id))),
   };
 }

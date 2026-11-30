@@ -50,7 +50,7 @@ test("a spatial row is built with native controls and focus follows each action"
   expect(controls.map((control) => control.tagName)).toEqual(["SELECT", "SELECT", "INPUT", "SELECT", "BUTTON"]);
   expect(controls.every((control) => !control.hasAttribute("tabindex"))).toBe(true);
   const description = query(element, "[data-spatial-description]");
-  expect(description.textContent).toBe("Within 500 ft of the selected parcel");
+  expect(description.textContent).toBe("Within 152.4 m (500 ft) of the selected parcel");
   expect(query(element, "[data-spatial-operator]").getAttribute("aria-describedby")).toBe(description.id);
   query<HTMLButtonElement>(element, "[data-remove-spatial]").click();
   expect(element.shadowRoot!.querySelector("[data-spatial-row]")).toBeNull();
