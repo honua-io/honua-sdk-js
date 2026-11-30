@@ -1123,9 +1123,10 @@ panel.records = createHonuaFeatureRecords({
   the inverse with `planCompensatingEdit()` and sends it with
   `undoCommittedEdit()`. Deleting goes through `deleteAttachments()` after a
   confirm step that says the delete cannot be undone.
-- Existing attachments are listed only through a bounded `loadAttachmentPage`
-  (the canonical attachment list has no paging yet); without one the panel
-  says so and still offers adding.
+- Existing attachments are listed one bounded window at a time, through
+  `AttachmentApi.listPage` where the source pages attachment lists (gRPC-Web)
+  or a host `loadAttachmentPage`; without either the panel says so and still
+  offers adding.
 - Every string comes from `messages` (`HonuaFeatureTableRecordsMessages`).
   Paging, upload, cancel, undo, delete, confirm and keep are native buttons,
   and a re-render returns focus to the control that had it.

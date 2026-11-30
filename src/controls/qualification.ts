@@ -481,7 +481,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: [FEATURE_TABLE],
         evidence: [FEATURE_TABLE_SUITE, BROWSER_SPEC, "test/playwright/control-accessibility.spec.mjs"],
-        note: "ArrowDown/Enter/Tab dispatched as real KeyboardEvents against both the controller lane and the bounded engine lane, asserting the resulting focus move, selection, and — for Tab — that the grid does not preventDefault a key the page owns. In Chromium, real key presses on the bounded lane move focus with the arrows, Home and End, PageDown (loading the page it lands on) and Ctrl+Home, keep exactly one tabbable cell, and select the focused row with Space. Shift+click additive sort is not yet driven from the keyboard.",
+        note: "ArrowDown/Enter/Tab dispatched as real KeyboardEvents against both the controller lane and the bounded engine lane, asserting the resulting focus move, selection, and — for Tab — that the grid does not preventDefault a key the page owns. In Chromium, real key presses on the bounded lane move focus with the arrows, Home and End, PageDown (loading the page it lands on) and Ctrl+Home, keep exactly one tabbable cell, and select the focused row with Space; Space on a column control hides and shows that column. Shift+click additive sort is not yet driven from the keyboard.",
       },
       {
         ids: [FEATURE_EDITOR],
@@ -605,7 +605,7 @@ const DECLARATIONS: Readonly<Record<HonuaComponentQualificationGateId, GateDecla
       {
         ids: [FEATURE_TABLE],
         evidence: [FEATURE_TABLE_SUITE, "test/playwright/control-accessibility.spec.mjs"],
-        note: "Stronger than the harness's generic check: the exact cell keeps focus across the re-render that focusing itself causes, via a data-cell-key attribute deliberately ordered ahead of data-field so the base class's alphabetical data-* scan selects the cell rather than the column. The roving tabindex is restored with it, and rows are asserted to stay out of the tab sequence so the grid keeps a single tab stop. In Chromium, focus stays on the landed cell after PageDown moves the window and after Ctrl+Home moves it back, including when the replaced scroller's late scroll event arrives.",
+        note: "Stronger than the harness's generic check: the exact cell keeps focus across the re-render that focusing itself causes, via a data-cell-key attribute deliberately ordered ahead of data-field so the base class's alphabetical data-* scan selects the cell rather than the column. The roving tabindex is restored with it, and rows are asserted to stay out of the tab sequence so the grid keeps a single tab stop. In Chromium, focus stays on the landed cell after PageDown moves the window and after Ctrl+Home moves it back, including when the replaced scroller's late scroll event arrives, and a toggled column control stays open and focused across the re-render it causes.",
       },
       {
         ids: [FEATURE_EDITOR],

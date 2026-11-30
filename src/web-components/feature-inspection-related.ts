@@ -1,12 +1,13 @@
 /**
- * Related records for `<honua-feature-inspection>` and
- * `<honua-feature-table-records>` through the canonical `Source.queryRelated`,
- * with the window enforced upstream by `RelatedQuery.pagination`.
+ * Related records and attachments for `<honua-feature-inspection>` and
+ * `<honua-feature-table-records>` through the canonical source, with the
+ * window enforced upstream: `RelatedQuery.pagination` for related records and
+ * `AttachmentApi.listPage` for attachments where the protocol pages them.
  *
  * @module
  */
 
-import type { Source } from "../contract/types.js";
+import type { AttachmentInfo, Source } from "../contract/types.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 
@@ -53,4 +54,38 @@ export async function loadRelatedRecordWindow<T>(
     truncated: result.exceededTransferLimit === true,
     ...(result.fields ? { fields: result.fields } : {}),
   };
+}
+
+export interface HonuaAttachmentWindowRequest<T = Record<string, unknown>> {
+  readonly source: Source<T>;
+  readonly target: SourceQualifiedFeatureSelectionTarget;
+  readonly offset: number;
+  readonly limit: number;
+  readonly signal: AbortSignal;
+}
+
+/**
+ * The canonical bounded attachment loader for a source whose protocol pages
+ * attachment lists, or `undefined` when it cannot bound them.
+ */
+export function attachmentWindowLoader<T>(
+  source: Source<T>,
+): ((request: HonuaAttachmentWindowRequest<T>) => Promise<HonuaAttachmentWindow>) | undefined {
+  if (!source.attachments.listPage) return undefined;
+  return async (request) => {
+    const page = await source.attachments.listPage?.(request.target.id, {
+      offset: request.offset,
+      limit: request.limit,
+      signal: request.signal,
+    });
+    const items = page?.items ?? [];
+    return { items, total: request.offset + items.length, truncated: page?.truncated === true };
+  };
+}
+
+/** One attachment window for one feature. `total` is a lower bound while `truncated`. */
+export interface HonuaAttachmentWindow {
+  readonly items: readonly AttachmentInfo[];
+  readonly total: number;
+  readonly truncated: boolean;
 }

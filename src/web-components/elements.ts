@@ -1080,12 +1080,24 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     const previousScrollTop = this.#scroller()?.scrollTop ?? 0;
     const previousScrollLeft = this.#scroller()?.scrollLeft ?? 0;
     const restoreFocus = this.shadowRoot?.activeElement != null;
+    const activeColumn = (this.shadowRoot?.activeElement as HTMLElement | null)?.dataset?.columnField;
+    const columnsOpen = this.shadowRoot?.querySelector<HTMLDetailsElement>("[data-column-controls]")?.open === true;
     this.setShadowHtml(
       `<style>${baseStyles()}${tableStyles()}${featureTableGridStyles()}</style>${this.#applicationPresentationHtml()}${featureTableGridHtml(viewModel)}`,
     );
     this.#bindGrid();
     this.#placeWindow(previousScrollTop, previousScrollLeft);
-    if (restoreFocus) this.#restoreFocusedCell();
+    if (columnsOpen) this.#reopenColumnControls(activeColumn);
+    else if (restoreFocus) this.#restoreFocusedCell();
+  }
+
+  /** Keep the column controls open across a re-render, with focus back on the toggled column. */
+  #reopenColumnControls(activeColumn: string | undefined): void {
+    const details = this.shadowRoot?.querySelector<HTMLDetailsElement>("[data-column-controls]");
+    if (!details) return;
+    details.open = true;
+    const inputs = details.querySelectorAll<HTMLInputElement>("[data-column-field]");
+    if (activeColumn !== undefined) [...inputs].find((input) => input.dataset.columnField === activeColumn)?.focus();
   }
 
   #scroller(): HTMLElement | null {

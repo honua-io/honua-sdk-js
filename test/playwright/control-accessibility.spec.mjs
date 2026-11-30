@@ -337,6 +337,24 @@ test("the bounded feature table follows the grid key map with one tab stop and r
   expect(await attribute(page, "[data-status]", "aria-live")).toBe("polite");
 });
 
+test("the bounded feature table's column controls toggle from the keyboard and keep focus", async ({ page }) => {
+  await page.setContent(PAGE);
+  await page.addScriptTag({ content: script });
+  await page.evaluate(() => window.honuaAccessibilityFixture.mountBoundedTable());
+  await focusDeep(page, "[data-column-controls] summary");
+  await page.keyboard.press("Enter");
+  await focusDeep(page, "[data-column-field='ZONE']");
+  await page.keyboard.press("Space");
+  await expect.poll(() => attribute(page, "[data-column-field='ZONE']", "checked")).toBeNull();
+  const focusedColumn = () =>
+    page.evaluate(() => window.honuaAccessibilityFixture.scannedControl().shadowRoot.activeElement?.dataset.columnField);
+  expect(await focusedColumn()).toBe("ZONE");
+  expect(await attribute(page, "[data-cell-key='parcels:1::ZONE']", "role")).toBeUndefined();
+  await page.keyboard.press("Space");
+  await expect.poll(() => attribute(page, "[data-cell-key='parcels:1::ZONE']", "role")).toBe("gridcell");
+  expect(await focusedColumn()).toBe("ZONE");
+});
+
 const CONTAINER_TEXT = "rgb(1, 2, 3)";
 
 async function hostTextColours(page) {

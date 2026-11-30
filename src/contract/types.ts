@@ -933,6 +933,11 @@ export interface AttachmentEditOutcome {
 export interface AttachmentApi {
   query(request?: AttachmentQuery): Promise<ReadonlyArray<AttachmentGroup>>;
   list(parentId: FeatureId, options?: { signal?: AbortSignal }): Promise<ReadonlyArray<AttachmentInfo>>;
+  /**
+   * One window of a feature's attachments, bounded by the server. Implemented
+   * where the protocol pages attachment lists (gRPC-Web); absent elsewhere.
+   */
+  listPage?(parentId: FeatureId, window: AttachmentWindow): Promise<AttachmentPage>;
   add(request: AttachmentAdd): Promise<AttachmentEditOutcome>;
   update(request: AttachmentUpdate): Promise<AttachmentEditOutcome>;
   delete(request: AttachmentDelete): Promise<ReadonlyArray<AttachmentEditOutcome>>;
@@ -945,6 +950,19 @@ export interface AttachmentApi {
     attachmentId: FeatureId,
     options?: { signal?: AbortSignal },
   ): Promise<AttachmentDownloadUrl>;
+}
+
+/** A zero-based window over one feature's attachments. */
+export interface AttachmentWindow {
+  offset: number;
+  limit: number;
+  signal?: AbortSignal;
+}
+
+/** One window of attachments and whether more follow it. */
+export interface AttachmentPage {
+  items: ReadonlyArray<AttachmentInfo>;
+  truncated: boolean;
 }
 
 /** Signed attachment download URL and its expiry. */

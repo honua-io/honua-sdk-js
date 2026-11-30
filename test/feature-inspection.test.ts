@@ -529,3 +529,20 @@ it("reports a server that ignores the related-record window as a relationship fa
     expect.objectContaining({ code: "relationships-unbounded", capability: "queryRelated" }),
   ]);
 });
+
+it("pages attachments through AttachmentApi.listPage when the source has it", async () => {
+  const incidents = source({ capabilities: ["query", "attachments"] });
+  const listPage = vi.fn(async (parentId: unknown, window: { offset: number; limit: number }) => ({
+    items: [{ id: 1, parentId: parentId as number, name: "photo.jpg" }],
+    truncated: window.limit === 1,
+  }));
+  Object.assign(incidents.attachments, { listPage });
+  const inspection = createHonuaFeatureInspection<Incident>({ resolveSource: () => incidents });
+
+  const snapshot = await inspection.openFromTableRow({ target: sourceFeatureSelectionTarget("incidents", 1) });
+
+  expect(listPage).toHaveBeenCalledWith(1, expect.objectContaining({ offset: 0, signal: expect.any(AbortSignal) }));
+  expect(snapshot.diagnostics.map((diagnostic) => diagnostic.code)).not.toContain("attachments-unbounded");
+  expect(snapshot.attachments?.items.map((item) => item.name)).toEqual(["photo.jpg"]);
+  expect(incidents.attachments.list).not.toHaveBeenCalled();
+});

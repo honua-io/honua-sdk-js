@@ -7,7 +7,7 @@
   "packageMode": "packed",
   "zeroEgress": true,
   "evidenceDigest": "sha256:cc42fb3716a9e4a3f9f0991ee09db1e3fab4339e370855648aa7279912285872",
-  "maturityDigest": "sha256:2f7116bf7725377f9e4a372477274c600c3acec755249781110407009d246f29",
+  "maturityDigest": "sha256:267978e528a9d82247538d8fa972c176e29ebaaff698e0d4dade9763b3e17218",
   "workbench": "test/fixtures/packed-app-platform-reference-workbench.mjs",
   "journey": [
     "connect",

@@ -19,7 +19,7 @@ import { planCompensatingEdit, undoCommittedEdit } from "../contract/edit-compen
 import type { AttachmentInfo, FeatureId, Source, SourceId } from "../contract/types.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
-import { loadRelatedRecordWindow } from "./feature-inspection-related.js";
+import { attachmentWindowLoader, loadRelatedRecordWindow } from "./feature-inspection-related.js";
 import type { HonuaFeatureInspectionBoundedPage } from "./feature-inspection.js";
 
 export interface HonuaFeatureRecordsRelationship {
@@ -75,7 +75,7 @@ export interface CreateHonuaFeatureRecordsOptions<T = Record<string, unknown>> {
   readonly pageSize?: number;
   /** Required to add attachments: the size and type limits checked before anything is sent. */
   readonly limits?: AttachmentTransferLimits;
-  /** A bounded attachment listing; without one existing attachments are not listed. */
+  /** A bounded attachment listing; defaults to `AttachmentApi.listPage` where the source has it. */
   readonly loadAttachmentPage?: (request: {
     readonly source: Source<T>;
     readonly target: SourceQualifiedFeatureSelectionTarget;
@@ -158,7 +158,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     this.#publish({
       target,
       related: definitions.map((definition) => this.#relatedSection(definition, { status: "loading", page: 0 })),
-      attachments: this.#emptyAttachments(this.#options.loadAttachmentPage ? "loading" : "unavailable"),
+      attachments: this.#emptyAttachments(this.#listsAttachments() ? "loading" : "unavailable"),
     });
     await Promise.all([
       ...definitions.map((definition) => this.#loadRelated(definition, 0, selection.signal)),
@@ -235,6 +235,10 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     this.#listeners.clear();
   }
 
+  #listsAttachments(): boolean {
+    return this.#options.loadAttachmentPage !== undefined || attachmentWindowLoader(this.#options.source) !== undefined;
+  }
+
   #emptyAttachments(status: HonuaFeatureRecordsSectionStatus): HonuaFeatureRecordsAttachmentSection {
     const unavailable = uploadUnavailable(this.#options);
     return {
@@ -292,7 +296,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
   }
 
   async #loadAttachments(target: SourceQualifiedFeatureSelectionTarget, signal: AbortSignal): Promise<void> {
-    const load = this.#options.loadAttachmentPage;
+    const load = this.#options.loadAttachmentPage ?? attachmentWindowLoader(this.#options.source);
     if (!load) return;
     try {
       const page = await load({ source: this.#options.source, target, offset: 0, limit: this.#pageSize, signal });

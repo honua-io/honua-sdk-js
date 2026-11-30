@@ -18,7 +18,7 @@ import { featureSelectionKey, sourceFeatureSelectionTarget } from "../exploratio
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
-import { loadRelatedRecordWindow } from "./feature-inspection-related.js";
+import { attachmentWindowLoader, loadRelatedRecordWindow } from "./feature-inspection-related.js";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_MAX_PAGES = 5;
@@ -245,9 +245,9 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
   readonly searchFields?: readonly string[] | ((source: Source<T>) => readonly string[]);
   readonly selection?: HonuaFeatureInspectionSelectionAdapter;
   /**
-   * Executes a provably bounded attachment request. The canonical AttachmentApi
-   * has no pagination parameters, so inspection fails this subfeature closed
-   * unless the host supplies a protocol-aware bounded loader.
+   * Executes a bounded attachment request. Defaults to `AttachmentApi.listPage`
+   * where the source pages attachment lists; elsewhere inspection fails this
+   * subfeature closed unless the host supplies a protocol-aware loader.
    */
   readonly loadAttachmentPage?: (
     request: HonuaFeatureInspectionAttachmentPageRequest<T>,
@@ -885,7 +885,8 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
         diagnostics: [capabilityDiagnostic("attachments", target.sourceId, source.descriptor.protocol)],
       };
     }
-    if (!this.options.loadAttachmentPage) {
+    const loadAttachmentPage = this.options.loadAttachmentPage ?? attachmentWindowLoader(source);
+    if (!loadAttachmentPage) {
       return {
         items: [],
         total: 0,
@@ -896,13 +897,13 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
             capability: "attachments",
             sourceId: target.sourceId,
             message:
-              "Attachments were not requested because the canonical source API cannot bound the response. Configure loadAttachmentPage with a protocol-aware offset/limit implementation.",
+              "Attachments were not requested because this source cannot bound its attachment list. Configure loadAttachmentPage with a protocol-aware offset/limit implementation.",
           },
         ],
       };
     }
     try {
-      const result = await this.options.loadAttachmentPage({
+      const result = await loadAttachmentPage({
         source,
         target,
         offset: 0,

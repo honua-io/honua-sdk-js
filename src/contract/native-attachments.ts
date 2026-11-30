@@ -9,7 +9,9 @@ import type {
   AttachmentDownloadUrl,
   AttachmentEditOutcome,
   AttachmentInfo,
+  AttachmentPage,
   AttachmentUpdate,
+  AttachmentWindow,
   Capability,
   FeatureId,
   SourceDescriptor,
@@ -113,6 +115,32 @@ class NativeAttachmentApi implements AttachmentApi {
       tokens.add(pageToken);
     } while (pageToken);
     return items;
+  };
+
+  /** Walk server pages of `limit` rows until the window is filled, so no more than `offset + limit` rows are read. */
+  public readonly listPage = async (parentId: FeatureId, window: AttachmentWindow): Promise<AttachmentPage> => {
+    this.ensure();
+    if (
+      !Number.isSafeInteger(window.offset) ||
+      window.offset < 0 ||
+      !Number.isSafeInteger(window.limit) ||
+      window.limit < 1
+    ) {
+      throw new RangeError("Attachment windows need a non-negative integer offset and a positive integer limit.");
+    }
+    const end = window.offset + window.limit;
+    const items: AttachmentInfo[] = [];
+    const tokens = new Set<string>();
+    let pageToken = "";
+    do {
+      const request = { parent: this.parent(parentId), pageSize: window.limit, pageToken };
+      const page = await this.client.attachments.list(request, window.signal ? { signal: window.signal } : undefined);
+      items.push(...page.attachments.map((item) => attachmentInfo(item, parentId)));
+      pageToken = page.nextPageToken;
+      if (pageToken && tokens.has(pageToken)) throw new Error("Attachment pagination did not advance.");
+      tokens.add(pageToken);
+    } while (pageToken && items.length < end);
+    return { items: items.slice(window.offset, end), truncated: items.length > end || pageToken !== "" };
   };
 
   public readonly query: AttachmentApi["query"] = async (request) => {

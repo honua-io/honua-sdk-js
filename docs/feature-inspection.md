@@ -82,8 +82,10 @@ The workflow reads `Source.descriptor.schema` and effective
   sends the window to the server (`resultOffset`/`resultRecordCount` over
   GeoServices REST, `page_size` plus a bounded token walk over gRPC). A host may
   replace that with `loadRelationshipPage` for a protocol-specific loader;
-- attachments run only when `attachments` is advertised and the host supplies
-  `loadAttachmentPage`. That adapter receives an explicit `offset`, `limit`, and
+- attachments run when `attachments` is advertised and the list can be
+  bounded: through `AttachmentApi.listPage` where the source pages attachment
+  lists (gRPC-Web sends the limit as the server page size), or through a host
+  `loadAttachmentPage`, which receives an explicit `offset`, `limit`, and
   `AbortSignal` and must enforce the window upstream;
 - unavailable operations produce typed, actionable inspection diagnostics;
 - overlapping results, stored attachment results, relationship results, fields,
@@ -95,9 +97,9 @@ credential-free authorization scope, and source/application version. A
 superseding open or search aborts the previous request and ignores any late
 completion.
 
-The canonical `AttachmentApi.list` contract does not yet carry pagination
-parameters. Inspection therefore never calls it as a fallback: it emits
-`attachments-unbounded` and withholds attachments until a protocol-aware
+`AttachmentApi.list` returns every attachment, so inspection never calls it.
+On a source without `listPage` (GeoServices REST has no attachment paging) it
+emits `attachments-unbounded` and withholds attachments until a protocol-aware
 bounded loader is configured. A server that ignores the related-record window
 returns more rows than asked for; the source refuses that response with a
 `queryRelated.pagination` capability error and inspection reports
