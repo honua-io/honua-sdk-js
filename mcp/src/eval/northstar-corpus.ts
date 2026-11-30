@@ -37,7 +37,7 @@ import type { Scenario } from "./types.js";
  * `HONUA_EVAL_CORPUS=northstar` (or `--corpus northstar`), and included in
  * `all`. It is NOT part of the default analyst corpus, so the offline CI gate
  * (`test:eval`, analyst-only) is untouched. Run it live against a P1 surface
- * with `--driver bedrock` + `HONUA_MCP_REMOTE_URL=<server>/mcp` + credentials.
+ * with `--driver anthropic` or `--driver openai` + `HONUA_MCP_REMOTE_URL=<server>/mcp` + credentials.
  */
 
 /**

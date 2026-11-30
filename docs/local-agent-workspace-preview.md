@@ -37,7 +37,7 @@ workspace credential. An incomplete or rejected workspace credential never falls
 back to the legacy installer credential.
 
 The installer records a stable deployment identity in its private `.env`, starts
-PostGIS, Redis, the selected server and Console, checks the live workspace target,
+PostGIS, the selected server and Console, checks the live workspace target,
 and issues an independent `honua-local-workspace-agent` key. Its exact grants are
 `admin:read`, `admin:write`, `read:*`, and `agent:workspace`. The existing
 `honua-local-agent` key retains its existing grants and configuration. The new

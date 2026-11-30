@@ -1,0 +1,10 @@
+{
+  "name": "honua-mcp-live-model-sdks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Model SDKs installed only by the manual live MCP eval workflow (mcp-eval-live.yml), from this lockfile.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "openai": "7.57.0"
+  }
+}

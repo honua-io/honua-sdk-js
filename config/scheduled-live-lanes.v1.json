@@ -12,6 +12,7 @@
     { "id": "pmtiles-live", "workflow": "pmtiles-live-evidence.yml", "eligibleEvents": ["schedule"], "branch": "trunk", "required": false, "maxAgeDays": 35, "owner": "mikemcdougall", "replacement": "protocol certification and deterministic PMTiles browser coverage" },
     { "id": "sample-playground", "workflow": "sample-playground-live.yml", "eligibleEvents": ["schedule"], "branch": "trunk", "required": false, "maxAgeDays": 14, "owner": "mikemcdougall", "replacement": "sample contract and local playground registry smoke" },
     { "id": "sdk-shadow-parity", "workflow": "sdk-shadow-parity.yml", "eligibleEvents": ["schedule"], "branch": "trunk", "required": false, "maxAgeDays": 14, "owner": "mikemcdougall", "replacement": "canonical SDK verification graph" },
-    { "id": "mcp-cross-model-eval", "workflow": "mcp-eval-live.yml", "eligibleEvents": ["workflow_dispatch"], "branch": "trunk", "required": false, "maxAgeDays": 30, "owner": "mikemcdougall", "manualReason": "Paid Bedrock evaluation; explicit cost opt-in required", "replacement": "offline deterministic MCP eval" }
+    { "id": "mcp-cross-model-eval", "workflow": "mcp-eval-live.yml", "eligibleEvents": ["workflow_dispatch"], "branch": "trunk", "required": false, "maxAgeDays": 30, "owner": "mikemcdougall", "manualReason": "Paid Opus and Sol model evaluation; explicit cost opt-in and provider API keys required", "replacement": "offline deterministic MCP eval" },
+    { "id": "licensed-certification-drill", "workflow": "licensed-certification-drill.yml", "eligibleEvents": ["schedule"], "branch": "trunk", "required": false, "maxAgeDays": 9, "owner": "mikemcdougall", "replacement": "licensed certification drill test in PR CI" }
   ]
 }

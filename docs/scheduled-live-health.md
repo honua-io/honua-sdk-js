@@ -25,4 +25,11 @@ certification and sample bundle publication are optional: the repository has
 no `HONUA_MCP_REMOTE_URL` endpoint (`mcp-cert-scheduled.yml` certifies the
 pinned candidate weekly instead), and bundle publication needs an
 administration credential for the immutable-releases preflight. Do not
-dispatch the Bedrock workflow without explicit cost authorization.
+dispatch the cross-model evaluation without explicit cost authorization; it
+runs only the Opus and Sol models.
+
+The `Licensed certification drill` workflow runs weekly with synthetic license
+material only. It serves fabricated license responses to the licensed lane's
+probe (`scripts/licensed-certification-proof.mjs`) and fails unless the probe
+refuses expired, unexpiring, missing, Community and unentitled licenses and no
+key, licensee or license field reaches its output or receipt.
