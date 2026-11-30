@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -18,8 +18,10 @@ function prepScript() {
 function resolveLegs(models) {
   const directory = mkdtempSync(path.join(tmpdir(), "honua-eval-matrix-"));
   const output = path.join(directory, "output");
+  const script = path.join(directory, "prep.sh");
+  writeFileSync(script, prepScript());
   try {
-    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", prepScript()], {
+    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], {
       env: { PATH: process.env.PATH ?? "", MODELS: models, GITHUB_OUTPUT: output },
       stdio: ["ignore", "ignore", "ignore"],
     });
