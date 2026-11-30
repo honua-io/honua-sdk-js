@@ -77,32 +77,54 @@ import { useQuery } from "@honua/sdk-js/react";
 
 function Incidents() {
   const [source, setSource] = useState<Source | null>(null);
+  const [connectError, setConnectError] = useState<unknown>(null);
+  const [isConnecting, setIsConnecting] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const honua = createHonua();
     const controller = new AbortController();
+    setIsConnecting(true);
+    setConnectError(null);
     honua
       .connect("https://honua.example.com/rest/services/incidents/FeatureServer/0", {
         signal: controller.signal,
       })
       .then((connection) => {
-        if (!controller.signal.aborted) setSource(connection.source());
+        if (!controller.signal.aborted) {
+          setSource(connection.source());
+          setIsConnecting(false);
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setConnectError(err);
+          setIsConnecting(false);
+        }
+      });
     return () => {
       controller.abort();
       void honua.dispose();
     };
-  }, []);
+  }, [attempt]);
 
   const { data, isLoading, error, refetch } = useQuery(source, {
     pagination: { limit: 100 },
     returnGeometry: true,
   });
 
-  if (isLoading) return <p>Loading…</p>;
-  if (error) return <p>Query failed: {String(error)}</p>;
-  return <p>{data?.features.length ?? 0} incidents. <button type="button" onClick={refetch}>Refresh</button></p>;
+  const activeError = connectError ?? error;
+  const retry = () => (source ? refetch() : setAttempt((n) => n + 1));
+
+  if (isConnecting || isLoading) return <p>Loading…</p>;
+  if (activeError) {
+    return (
+      <p>
+        Failed: {String(activeError)} <button type="button" onClick={retry}>Retry</button>
+      </p>
+    );
+  }
+  return <p>{data?.features.length ?? 0} incidents. <button type="button" onClick={retry}>Refresh</button></p>;
 }
 ```
 

@@ -272,7 +272,9 @@ describe("browser evidence is sharded by owned failure domain", () => {
     assert.match(admissionScripts, /scripts\/browser-shards\.mjs check/u);
     assert.ok(graph.jobs.browser.needs.includes("admission"));
   });
+});
 
+describe("browser shard prebuild and MapLibre deduplication", () => {
   it("scopes coverages-wcs prebuild to map and avoids duplicating migration-browser-maplibre", () => {
     const browserSteps = steps(graph, "browser");
     assert.equal(

@@ -126,21 +126,6 @@ describe("the committed browser shard partition", () => {
     assert.ok(shardMap.byId.get("examples-2").specs.length <= 20);
   });
 
-  it("gates DuckDB parquet extension preparation to shards that own DuckDB specs", () => {
-    for (const shardId of ["examples-1", "examples-2", "offline", "realtime"]) {
-      const output = execFileSync(
-        process.execPath,
-        [path.join(root, "examples/overture-geoparquet/prepare-duckdb-extension.mjs")],
-        {
-          cwd: root,
-          encoding: "utf8",
-          env: { ...process.env, [BROWSER_SHARD_ENV]: shardId },
-        },
-      );
-      assert.equal(output.trim(), `duckDbParquetExtension=skipped shard=${shardId}`);
-    }
-  });
-
   it("owns the offline regression that motivated the split", () => {
     // #1280: a change to src/core/error-classifications.ts drifted the offline
     // shell manifest and took 16 offline tests red. That evidence belongs to
@@ -160,6 +145,23 @@ describe("the committed browser shard partition", () => {
   it("keeps realtime coverage together and realtime", () => {
     for (const spec of ["realtime-checkpoint-store.spec.mjs", "realtime-incident-dashboard.spec.mjs"]) {
       assert.equal(shardMap.claimedBy.get(spec), "realtime");
+    }
+  });
+});
+
+describe("DuckDB parquet extension shard gate", () => {
+  it("skips DuckDB parquet extension preparation on shards without DuckDB specs", () => {
+    for (const shardId of ["examples-1", "examples-2", "offline", "realtime"]) {
+      const output = execFileSync(
+        process.execPath,
+        [path.join(root, "examples/overture-geoparquet/prepare-duckdb-extension.mjs")],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...process.env, [BROWSER_SHARD_ENV]: shardId },
+        },
+      );
+      assert.equal(output.trim(), `duckDbParquetExtension=skipped shard=${shardId}`);
     }
   });
 });
