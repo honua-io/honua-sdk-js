@@ -45,8 +45,11 @@ test("the live eval evaluates only the Opus and Sol models", () => {
   assert.doesNotMatch(source, /bedrock|nova|sonnet/i);
 });
 
-test("the live eval pins each model SDK to an exact version", () => {
-  for (const leg of resolveLegs("both")) assert.match(leg.sdk, /^(@[a-z0-9-]+\/)?[a-z0-9-]+@\d+\.\d+\.\d+$/);
+test("the live eval installs model SDKs only from their exact-pinned lockfile", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../../mcp/live-model-sdks/package.json", import.meta.url), "utf8"));
+  for (const version of Object.values(manifest.dependencies)) assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.match(source, /npm ci --prefix live-model-sdks --ignore-scripts/);
+  assert.doesNotMatch(source, /npm install/);
 });
 
 test("the live eval runs only on manual dispatch from trunk", () => {
