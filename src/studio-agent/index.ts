@@ -7,7 +7,9 @@
  *  1. **Wire contract** ({@link StudioAiChatRequest} and friends) — the
  *     provider-neutral shapes honua-server's Studio AI proxy speaks over
  *     `POST /v1/studio/ai/chat` (SSE) and `GET /v1/studio/ai/capabilities`.
- *  2. **Transports** — {@link SseChatTransport} for the real proxy and
+ *  2. **Transports** — {@link SseChatTransport} for the real proxy,
+ *     {@link DirectProviderTransport} for a host that calls the model
+ *     provider itself with the user's own key, and
  *     {@link McpClient} for honua-server's `POST /mcp` tool plane. Both are
  *     hand-rolled, dependency-free `fetch` wrappers with typed error
  *     channels; `mcp-client.ts`'s module doc records why this does not use
@@ -83,7 +85,7 @@ export type {
   StudioAiTranscriptVerifierOptions,
 } from "./transcript-verifier.js";
 
-export { SseFrameParser } from "./sse-parser.js";
+export { SseFrameParser, readSseFrames } from "./sse-parser.js";
 export type { SseFrame } from "./sse-parser.js";
 
 export { ChatTransportError } from "./transport.js";
@@ -92,6 +94,14 @@ export type { ChatTransport } from "./transport.js";
 export { WORKFLOW_KNOWLEDGE, WORKFLOW_KNOWLEDGE_URI } from "./workflow-knowledge.js";
 
 export { SseChatTransport, fetchStudioAiCapabilities } from "./sse-transport.js";
+export { DirectProviderTransport } from "./direct-transport.js";
+export type {
+  DirectProviderApi,
+  DirectProviderCredentialSource,
+  DirectProviderKeyExposure,
+  DirectProviderTransportOptions,
+} from "./direct-transport.js";
+export { ANTHROPIC_MESSAGES_API_VERSION } from "./direct-anthropic.js";
 export type { FetchStudioAiCapabilitiesOptions, SseChatTransportOptions } from "./sse-transport.js";
 
 export { MCP_DEFAULT_MAX_TOOL_LIST_PAGES, McpClient } from "./mcp-client.js";
