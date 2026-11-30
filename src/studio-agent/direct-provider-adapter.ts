@@ -9,6 +9,13 @@
 import type { StudioAiChatEvent, StudioAiChatRequest, StudioAiStopReason } from "./ai-contract.js";
 import type { SseFrame } from "./sse-parser.js";
 
+/**
+ * Where the key is visible. `"process"` is a host the user controls (a local
+ * agent, a CLI, a server-side job). `"browser-page"` acknowledges that the key
+ * is readable by every script on the page.
+ */
+export type DirectProviderKeyExposure = "process" | "browser-page";
+
 /** Values the transport resolves before each request, so an adapter never reads options itself. */
 export interface DirectProviderRequestDefaults {
   readonly model: string;
@@ -28,7 +35,7 @@ export type DirectProviderTokenLimitField = "max_tokens" | "max_completion_token
 
 export interface DirectProviderAdapter {
   endpoint(baseUrl: string): string;
-  headers(apiKey: string | undefined, browserKeyExposure: boolean): Record<string, string>;
+  headers(apiKey: string | undefined, keyExposure: DirectProviderKeyExposure): Record<string, string>;
   body(request: StudioAiChatRequest, defaults: DirectProviderRequestDefaults): unknown;
   createStreamMapper(defaults: DirectProviderRequestDefaults): DirectProviderStreamMapper;
 }

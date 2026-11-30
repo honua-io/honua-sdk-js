@@ -9,7 +9,12 @@
  * @module
  */
 import type { RuntimeLayerSpecification, RuntimeSourceSpecification } from "../runtime/index.js";
-import { type HonuaController, HonuaControllerError, type HonuaControllerSnapshot } from "./controller.js";
+import {
+  HONUA_CONTROLLER_SNAPSHOT_VERSION,
+  type HonuaController,
+  HonuaControllerError,
+  type HonuaControllerSnapshot,
+} from "./controller.js";
 import {
   HONUA_WORKBENCH_DOCUMENT_FORMAT_V1,
   type HonuaWorkbenchComment,
@@ -72,6 +77,18 @@ function isComment(value: unknown): boolean {
   );
 }
 
+function isControllerSnapshot(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    value.version === HONUA_CONTROLLER_SNAPSHOT_VERSION &&
+    isRecord(value.viewport) &&
+    isRecord(value.exploration) &&
+    isRecord(value.visibility) &&
+    Array.isArray(value.overlays) &&
+    Array.isArray(value.annotations)
+  );
+}
+
 function isDraftStyle(value: unknown): boolean {
   return (
     isRecord(value) &&
@@ -89,7 +106,7 @@ export function assertWorkbenchDocument(value: unknown): asserts value is HonuaW
   const valid =
     isRecord(value) &&
     value.format === HONUA_WORKBENCH_DOCUMENT_FORMAT_V1 &&
-    isRecord(value.controller) &&
+    isControllerSnapshot(value.controller) &&
     Array.isArray(value.elements) &&
     value.elements.every(isElement) &&
     Array.isArray(value.comments) &&
@@ -104,28 +121,28 @@ export function assertWorkbenchDocument(value: unknown): asserts value is HonuaW
   }
 }
 
-function restoreSources(
-  controller: HonuaController,
-  sources: Readonly<Record<string, RuntimeSourceSpecification>>,
-): void {
+function syncSources(controller: HonuaController, sources: Readonly<Record<string, RuntimeSourceSpecification>>): void {
   const current = controller.listSources();
+  for (const sourceId of Object.keys(current)) if (!sources[sourceId]) controller.removeSource(sourceId);
   for (const [sourceId, source] of Object.entries(sources)) {
     if (!current[sourceId]) controller.addSource(sourceId, source);
     else if (JSON.stringify(current[sourceId]) !== JSON.stringify(source)) controller.updateSource(sourceId, source);
   }
 }
 
-function restoreLayerSet(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
+/** Removes layers the draft does not have, so no source removal or re-add trips over them. */
+function removeAbsentLayers(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
   const draftIds = new Set(layers.map((layer) => layer.id));
   for (const layer of controller.listLayers()) if (!draftIds.has(layer.id)) controller.removeLayer(layer.id);
+}
+
+/** Adds each missing layer and replaces each one that differs: a patch would keep properties the draft dropped. */
+function replaceLayers(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
   for (const layer of layers) {
     const current = controller.getLayer(layer.id);
-    if (!current) {
-      controller.addLayer(layer);
-    } else if (JSON.stringify(current) !== JSON.stringify(layer)) {
-      const { id: _id, ...update } = layer;
-      controller.updateLayer(layer.id, update);
-    }
+    if (current && JSON.stringify(current) === JSON.stringify(layer)) continue;
+    if (current) controller.removeLayer(layer.id);
+    controller.addLayer(layer);
   }
 }
 
@@ -142,11 +159,13 @@ function restoreLayerOrder(controller: HonuaController, layers: ReadonlyArray<Ru
 }
 
 /**
- * Puts the saved style back: sources first, then the layer set, then render
- * order. Adapter operations run only where the current style differs.
+ * Puts the saved style back: layers the draft lacks go first, then sources
+ * are added, updated or removed, then layers are added or replaced whole,
+ * then render order. Adapter operations run only where the style differs.
  */
 export function restoreDraftStyle(controller: HonuaController, style: HonuaWorkbenchDraftStyle): void {
-  restoreSources(controller, style.sources);
-  restoreLayerSet(controller, style.layers);
+  removeAbsentLayers(controller, style.layers);
+  syncSources(controller, style.sources);
+  replaceLayers(controller, style.layers);
   restoreLayerOrder(controller, style.layers);
 }

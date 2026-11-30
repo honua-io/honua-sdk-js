@@ -33,6 +33,12 @@ function createReferenceRenderer() {
     addLayer: (spec) => style.layers.push(structuredClone(spec)),
     updateLayer: (id, update) => Object.assign(layer(id), structuredClone(update)),
     setLayerPaint: (id, paint) => Object.assign(layer(id), { paint: structuredClone(paint) }),
+    removeLayer: (id) => {
+      const index = style.layers.findIndex((candidate) => candidate.id === id);
+      if (index !== -1) style.layers.splice(index, 1);
+      return index !== -1;
+    },
+    moveLayer: (id) => style.layers.push(...style.layers.splice(style.layers.indexOf(layer(id)), 1)),
     addOverlay: (overlay) => overlays.set(overlay.id, overlay),
     removeOverlay: (id) => overlays.delete(id),
     addAnnotation: (annotation) => annotations.set(annotation.id, annotation),

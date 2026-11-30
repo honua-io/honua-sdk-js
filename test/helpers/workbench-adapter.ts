@@ -61,6 +61,10 @@ export function createRecordingAdapter(): RecordingAdapter {
       const index = layers.findIndex((layer) => layer.id === layerId);
       layers.push(...layers.splice(index, 1));
     },
+    removeSource: (sourceId) => {
+      delete (style.sources as Record<string, unknown>)[sourceId];
+      return [];
+    },
     addOverlay: (overlay) => overlays.set(overlay.id, overlay),
     removeOverlay: (id) => overlays.delete(id),
     addAnnotation: (annotation) => annotations.set(annotation.id, annotation),

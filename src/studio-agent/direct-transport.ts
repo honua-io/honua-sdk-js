@@ -20,23 +20,17 @@ import { createAnthropicMessagesAdapter } from "./direct-anthropic.js";
 import { createOpenAiChatCompletionsAdapter } from "./direct-openai.js";
 import type {
   DirectProviderAdapter,
+  DirectProviderKeyExposure,
   DirectProviderRequestDefaults,
   DirectProviderStreamMapper,
   DirectProviderTokenLimitField,
 } from "./direct-provider-adapter.js";
+export type { DirectProviderKeyExposure } from "./direct-provider-adapter.js";
 import { readSseFrames } from "./sse-parser.js";
 import { type ChatTransport, ChatTransportError } from "./transport.js";
 
 /** Which provider wire format the transport speaks. */
 export type DirectProviderApi = "anthropic-messages" | "openai-chat-completions";
-
-/**
- * Where the key is visible. `"process"` is a host the user controls (a local
- * agent, a CLI, a server-side job). `"browser-page"` acknowledges that the key
- * is readable by every script on the page; it is required to construct the
- * transport in a browser.
- */
-export type DirectProviderKeyExposure = "process" | "browser-page";
 
 /** Supplies the user's provider key for each request. The SDK never stores what it returns. */
 export interface DirectProviderCredentialSource {
@@ -83,7 +77,7 @@ function runsInBrowserPage(): boolean {
 export class DirectProviderTransport implements ChatTransport {
   readonly #options: DirectProviderTransportOptions;
   readonly #adapter: DirectProviderAdapter;
-  readonly #browserKeyExposure: boolean;
+  readonly #keyExposure: DirectProviderKeyExposure;
 
   public constructor(options: DirectProviderTransportOptions) {
     const exposure = options.keyExposure ?? "process";
@@ -94,7 +88,7 @@ export class DirectProviderTransport implements ChatTransport {
     }
     this.#options = options;
     this.#adapter = createAdapter(options.api);
-    this.#browserKeyExposure = exposure === "browser-page";
+    this.#keyExposure = exposure;
   }
 
   /** The one provider this transport reaches, in the shape the session's capability check reads. */
@@ -153,7 +147,7 @@ export class DirectProviderTransport implements ChatTransport {
     try {
       response = await fetchImpl(url, {
         method: "POST",
-        headers: this.#adapter.headers(apiKey, this.#browserKeyExposure),
+        headers: this.#adapter.headers(apiKey, this.#keyExposure),
         body: JSON.stringify(this.#adapter.body(request, defaults)),
         signal,
         // A redirect would resend the key header to whatever origin it names.

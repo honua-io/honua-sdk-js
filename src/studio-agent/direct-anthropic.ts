@@ -281,12 +281,12 @@ export function createAnthropicMessagesAdapter(): DirectProviderAdapter {
   };
   return {
     endpoint: (baseUrl) => `${baseUrl}/messages`,
-    headers: (apiKey, browserKeyExposure) => ({
+    headers: (apiKey, keyExposure) => ({
       "content-type": "application/json",
       accept: "text/event-stream",
       "anthropic-version": ANTHROPIC_MESSAGES_API_VERSION,
       ...(apiKey ? { "x-api-key": apiKey } : {}),
-      ...(browserKeyExposure ? { "anthropic-dangerous-direct-browser-access": "true" } : {}),
+      ...(keyExposure === "browser-page" ? { "anthropic-dangerous-direct-browser-access": "true" } : {}),
     }),
     body: (request, defaults) => requestBody(request, defaults, reasoning),
     createStreamMapper: () => new AnthropicStreamMapper(remember),

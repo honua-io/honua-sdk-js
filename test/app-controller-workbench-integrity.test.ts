@@ -45,6 +45,25 @@ describe("workbench draft style", () => {
   });
 });
 
+describe("workbench draft style replacement", () => {
+  it("replaces a changed layer whole and removes sources the draft does not have", () => {
+    const { controller, workbench } = makeWorkbench();
+    controller.updateLayer(PARCEL_FILL.id, { filter: ["==", ["get", "zone"], "R1"] } as never);
+    const draft = workbench.toDocument();
+    workbench.openDraft({ ...draft, style: { sources: {}, layers: [PARCEL_FILL] } });
+    expect(controller.getLayer(PARCEL_FILL.id)).not.toHaveProperty("filter");
+    expect(Object.keys(controller.listSources())).toEqual([]);
+  });
+
+  it("refuses a draft whose controller snapshot is not a supported version before touching the style", () => {
+    const { controller, workbench } = makeWorkbench();
+    const draft = workbench.toDocument();
+    const broken = { ...draft, controller: { ...draft.controller, version: 999 }, style: { sources: {}, layers: [] } };
+    expect(() => workbench.openDraft(broken as unknown as HonuaWorkbenchDocument)).toThrow(/well-formed/);
+    expect(controller.listLayers().map((layer) => layer.id)).toEqual([PARCEL_FILL.id]);
+  });
+});
+
 describe("workbench save ordering", () => {
   it("ignores a save that resolves after another draft was opened", async () => {
     let resolveSave: (result: HonuaWorkbenchPersistenceResult) => void = () => undefined;
