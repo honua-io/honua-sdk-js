@@ -151,4 +151,46 @@ describe("honua scene refusals, cancellation and deadlines", () => {
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stderr)).toMatchObject({ commandId: "scene.job.status", errorKind: "transport" });
   });
+
+  it("aborts a hanging in-flight scene status request at the deadline without dismissing the job", async () => {
+    const methods: string[] = [];
+    let aborted = false;
+    const hangingFetch: typeof fetch = (_input, init) => {
+      methods.push((init?.method ?? "GET").toUpperCase());
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+            reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    };
+    vi.stubGlobal("fetch", hangingFetch);
+    const output = captureOutput();
+    const started = Date.now();
+    const code = await run([
+      "scene",
+      "status",
+      "job-hanging",
+      "--wait",
+      "--timeout-ms",
+      "40",
+      "--json",
+      "--base-url",
+      "https://scenes.test",
+      "--api-key",
+      API_KEY,
+    ]);
+    const elapsedMs = Date.now() - started;
+    output.restore();
+
+    expect(code).toBe(1);
+    expect(aborted).toBe(true);
+    expect(elapsedMs).toBeLessThan(1_000);
+    expect(methods).not.toContain("DELETE");
+    expect(JSON.parse(output.stderr())).toMatchObject({ commandId: "scene.job.status", errorKind: "transport" });
+  });
 });

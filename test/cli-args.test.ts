@@ -19,6 +19,7 @@ const SPECS: FlagSpec[] = [
   { name: "fields", multiple: true },
   { name: "count", boolean: true },
   { name: "json", boolean: true },
+  { name: "yes", boolean: true },
   { name: "output", alias: "o" },
 ];
 
@@ -58,6 +59,31 @@ describe("parseArgs", () => {
   it("rejects non-numeric --limit", () => {
     const parsed = parseArgs(["--limit", "abc"], SPECS);
     expect(() => getNumber(parsed, "limit")).toThrow(ArgError);
+  });
+
+  it.each(["false", "0", "no", "off", "FALSE", "Off"])(
+    "parses explicit false value =%s as false on confirmation and ordinary boolean flags",
+    (raw) => {
+      const confirmation = parseArgs([`--yes=${raw}`], SPECS);
+      expect(getBoolean(confirmation, "yes")).toBe(false);
+      const ordinary = parseArgs([`--count=${raw}`], SPECS);
+      expect(getBoolean(ordinary, "count")).toBe(false);
+    },
+  );
+
+  it.each(["true", "1", "yes", "on", "TRUE", "On"])(
+    "parses explicit true value =%s as true on confirmation and ordinary boolean flags",
+    (raw) => {
+      const confirmation = parseArgs([`--yes=${raw}`], SPECS);
+      expect(getBoolean(confirmation, "yes")).toBe(true);
+      const ordinary = parseArgs([`--count=${raw}`], SPECS);
+      expect(getBoolean(ordinary, "count")).toBe(true);
+    },
+  );
+
+  it.each(["maybe", "", "2", "yup"])("rejects invalid boolean flag value =%s with ArgError", (raw) => {
+    expect(() => parseArgs([`--yes=${raw}`], SPECS)).toThrow(ArgError);
+    expect(() => parseArgs([`--count=${raw}`], SPECS)).toThrow(ArgError);
   });
 });
 
