@@ -102,6 +102,16 @@ export interface CrsReferenceInit {
   readonly authorityCode?: string;
 }
 
+function assertAuthorityMatchesSrid(authorityCode: string | undefined, srid: number | undefined): void {
+  if (!authorityCode) return;
+  const match = EPSG_CODE_PATTERN.exec(authorityCode);
+  if (!match) return;
+  const parsed = assertPositiveSrid(Number(match[1]), "authorityCode");
+  if (srid !== undefined && srid !== parsed) {
+    throw new RangeError(`srid ${srid} conflicts with authorityCode ${JSON.stringify(authorityCode)}.`);
+  }
+}
+
 export class CrsReference {
   public readonly srid: number | undefined;
   public readonly authorityCode: string | undefined;
@@ -113,15 +123,7 @@ export class CrsReference {
     }
     if (init.srid !== undefined) assertPositiveSrid(init.srid, "srid");
     if (init.authorityCode !== undefined && !trimmedCode) throw new RangeError("authorityCode must not be blank.");
-    if (trimmedCode) {
-      const match = EPSG_CODE_PATTERN.exec(trimmedCode);
-      if (match) {
-        const parsed = assertPositiveSrid(Number(match[1]), "authorityCode");
-        if (init.srid !== undefined && init.srid !== parsed) {
-          throw new RangeError(`srid ${init.srid} conflicts with authorityCode ${JSON.stringify(init.authorityCode)}.`);
-        }
-      }
-    }
+    assertAuthorityMatchesSrid(trimmedCode, init.srid);
     this.srid = init.srid;
     this.authorityCode = trimmedCode;
   }

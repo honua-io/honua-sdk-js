@@ -330,19 +330,26 @@ function toSinkReceipt(payload: Readonly<Record<string, unknown>>): CommittedSin
   };
 }
 
+function receiptFromDataUriField(raw: unknown): CommittedSinkReceipt | undefined {
+  if (typeof raw !== "string" || !raw.startsWith("data:")) return undefined;
+  const decoded = decodeDataUriJson(raw);
+  return isCommittedSinkPayload(decoded) ? toSinkReceipt(decoded) : undefined;
+}
+
+function receiptFromCandidate(candidate: unknown): CommittedSinkReceipt | undefined {
+  if (isCommittedSinkPayload(candidate)) return toSinkReceipt(candidate);
+  if (!isRecordObject(candidate)) return undefined;
+  if (isCommittedSinkPayload(candidate.value)) return toSinkReceipt(candidate.value);
+  return receiptFromDataUriField(candidate.value) ?? receiptFromDataUriField(candidate.href);
+}
+
 export function parseCommittedSinkReceipt(
   results: Readonly<Record<string, unknown>>,
 ): CommittedSinkReceipt | undefined {
   const candidates: unknown[] = [results, ...Object.values(results)];
   for (const candidate of candidates) {
-    if (isCommittedSinkPayload(candidate)) return toSinkReceipt(candidate);
-    if (!isRecordObject(candidate)) continue;
-    if (isCommittedSinkPayload(candidate.value)) return toSinkReceipt(candidate.value);
-    for (const raw of [candidate.value, candidate.href]) {
-      if (typeof raw !== "string") continue;
-      const decoded = raw.startsWith("data:") ? decodeDataUriJson(raw) : undefined;
-      if (isCommittedSinkPayload(decoded)) return toSinkReceipt(decoded);
-    }
+    const receipt = receiptFromCandidate(candidate);
+    if (receipt) return receipt;
   }
   return undefined;
 }
