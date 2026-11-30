@@ -312,18 +312,19 @@ const COG_BUDGET_CANDIDATE: StacAssetCandidate = {
   provenance: [{ source: "https://data.example/items/item.json", retrievedAt: "2026-07-16T08:00:00.000Z" }],
 };
 
+const rangeOnlyCogDecoderFactory = () => ({
+  inspect: async ({ readRange }: { readRange: (r: { offset: number; length: number }) => Promise<Uint8Array> }) => {
+    await readRange({ offset: 0, length: 64 });
+    throw new Error("unreachable");
+  },
+  readWindow: async () => {
+    throw new Error("unreachable");
+  },
+});
+
 test("surfaces HonuaRasterBudgetError from COG range 413/429 while preserving plain 429 as HonuaCogError", async () => {
-  const decoderFactory = () => ({
-    inspect: async ({ readRange }: { readRange: (r: { offset: number; length: number }) => Promise<Uint8Array> }) => {
-      await readRange({ offset: 0, length: 64 });
-      throw new Error("unreachable");
-    },
-    readWindow: async () => {
-      throw new Error("unreachable");
-    },
-  });
   const cog413 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
-    decoderFactory,
+    decoderFactory: rangeOnlyCogDecoderFactory,
     fetchFn: vi.fn(async () => problemResponse413()),
   });
   await expect(cog413.inspect()).rejects.toMatchObject({
@@ -332,7 +333,7 @@ test("surfaces HonuaRasterBudgetError from COG range 413/429 while preserving pl
     dimension: "maxDecodedBytes",
   });
   const cog429 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
-    decoderFactory,
+    decoderFactory: rangeOnlyCogDecoderFactory,
     fetchFn: vi.fn(async () => problemResponse429()),
   });
   await expect(cog429.inspect()).rejects.toMatchObject({
@@ -341,7 +342,7 @@ test("surfaces HonuaRasterBudgetError from COG range 413/429 while preserving pl
     retryAfter: 7,
   });
   const plain429 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
-    decoderFactory,
+    decoderFactory: rangeOnlyCogDecoderFactory,
     fetchFn: vi.fn(async () => new Response(JSON.stringify({ detail: "slow down" }), { status: 429 })),
   });
   const plainErr = await plain429.inspect().catch((cause: unknown) => cause);
@@ -386,18 +387,9 @@ test("surfaces HonuaRasterBudgetError from Zarr server tile and direct store 413
 });
 
 test("accounts COG 413/429 error-body reads against the transfer budget and ledger", async () => {
-  const decoderFactory = () => ({
-    inspect: async ({ readRange }: { readRange: (r: { offset: number; length: number }) => Promise<Uint8Array> }) => {
-      await readRange({ offset: 0, length: 64 });
-      throw new Error("unreachable");
-    },
-    readWindow: async () => {
-      throw new Error("unreachable");
-    },
-  });
   const body = JSON.stringify({ detail: "budget exceeded", dimension: "maxDecodedBytes" });
   const session = openStacCogAsset(COG_BUDGET_CANDIDATE, {
-    decoderFactory,
+    decoderFactory: rangeOnlyCogDecoderFactory,
     limits: { maxMetadataBytes: 100, maxTotalBytes: 100 },
     fetchFn: vi.fn(
       async () => new Response(body, { status: 413, headers: { "Content-Type": "application/problem+json" } }),
