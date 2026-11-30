@@ -1,5 +1,14 @@
 import { type HonuaErrorCode, HonuaSdkError } from "../core/error-envelope.js";
 import { credentialScreenMessage, screenPersistedString } from "./credential-screen.js";
+import {
+  type OfflineEditConflictClass,
+  type OfflineEditPins,
+  copyOfflineEditPins,
+  isOfflineEditConflictClass,
+  isStoredOfflineEditPins,
+  isStoredResolutionProvenance,
+  keepLocalRefusal,
+} from "./replay-pins.js";
 
 export const HONUA_OFFLINE_EDIT_QUEUE_VERSION = "1.0" as const;
 export const DEFAULT_OFFLINE_EDIT_QUEUE_MAX_EDITS = 10_000;
@@ -17,17 +26,17 @@ const PARTITION_ORDER_INDEX = "partition-order";
 const PARTITION_STATE_ORDER_INDEX = "partition-state-order";
 const DEPENDENCY_INDEX = "dependency";
 const encoder = new TextEncoder();
-const ENQUEUE_KEYS = new Set(["authorizationScopeDigest", "sourceId", "idempotencyKey", "edit", "dependencyIds"]);
 const FEATURE_EDIT_KEYS = new Set(["operation", "featureId", "attributes", "geometry"]);
 const PARTITION_KEYS = ["authorizationScopeDigest", "sourceId"] as const;
+const ENQUEUE_KEYS = new Set([...PARTITION_KEYS, "idempotencyKey", "edit", "dependencyIds", "pins"]);
 const CLAIM_KEYS = new Set([...PARTITION_KEYS, "workerId", "limit", "leaseDurationMs"]);
 const LIST_KEYS = new Set([...PARTITION_KEYS, "limit"]);
 const PRUNE_KEYS = new Set([...PARTITION_KEYS, "terminalBefore", "limit"]);
 const APPLIED_KEYS = new Set(["serverOperationId", "serverGeneration"]);
 const RETRY_KEYS = new Set(["retryAt", "reasonCode"]);
-const CONFLICT_KEYS = new Set(["conflictId", "serverGeneration"]);
+const CONFLICT_KEYS = new Set(["conflictId", "serverGeneration", "conflictClass"]);
 const CANCEL_KEYS = new Set(["reasonCode"]);
-const RESOLVE_CONFLICT_KEYS = new Set(["conflictId", "choice", "resolvedBy", "note"]);
+const RESOLVE_CONFLICT_KEYS = new Set(["conflictId", "choice", "resolvedBy", "note", "acceptedRemoteVersion"]);
 
 export type OfflineEditJsonValue =
   | null
@@ -69,6 +78,8 @@ export interface EnqueueOfflineEditInput {
   readonly edit: OfflineFeatureEdit;
   /** Queue edit IDs returned by earlier enqueue operations. */
   readonly dependencyIds?: readonly `sha256:${string}`[];
+  /** Schema, plan, and base version the edit was authored against; part of its request fingerprint. */
+  readonly pins?: OfflineEditPins;
 }
 
 export interface OfflineEditLease {
@@ -92,6 +103,7 @@ export interface OfflineEditConflictOutcome {
   readonly conflictId: string;
   readonly detectedAt: string;
   readonly serverGeneration?: string;
+  readonly conflictClass?: OfflineEditConflictClass;
 }
 
 export interface OfflineEditCancellationOutcome {
@@ -144,6 +156,7 @@ export interface OfflineEditConflictResolutionOutcome {
   readonly detectedAt: string;
   /** Carried from the conflict this resolution closed, when it named one. */
   readonly serverGeneration?: string;
+  readonly conflictClass?: OfflineEditConflictClass;
   readonly choice: OfflineEditConflictResolutionChoice;
   readonly disposition: OfflineEditConflictResolutionDisposition;
   readonly acknowledgement: OfflineEditConflictResolutionAcknowledgement;
@@ -152,6 +165,8 @@ export interface OfflineEditConflictResolutionOutcome {
   readonly resolvedBy?: string;
   /** Reviewer note; screened before it is persisted. */
   readonly note?: string;
+  /** For `accept-client`: the remote version the reviewer saw and chose to write over. */
+  readonly acceptedRemoteVersion?: string;
 }
 
 export type OfflineEditAuditEventKind =
@@ -187,6 +202,7 @@ export interface OfflineQueuedEdit {
   readonly idempotencyKey: string;
   readonly edit: OfflineFeatureEdit;
   readonly dependencyIds: readonly `sha256:${string}`[];
+  readonly pins?: OfflineEditPins;
   readonly state: OfflineQueuedEditState;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -250,6 +266,7 @@ export interface MarkOfflineEditRetryInput {
 export interface MarkOfflineEditConflictedInput {
   readonly conflictId: string;
   readonly serverGeneration?: string;
+  readonly conflictClass?: OfflineEditConflictClass;
 }
 
 export interface CancelOfflineEditInput {
@@ -268,6 +285,7 @@ export interface ResolveOfflineEditConflictInput {
   readonly resolvedBy?: string;
   /** Reviewer note. Screened before it is persisted. */
   readonly note?: string;
+  readonly acceptedRemoteVersion?: string;
 }
 
 export interface OfflineEditQueue {
@@ -449,6 +467,7 @@ interface PreparedEdit {
   readonly idempotencyKey: string;
   readonly edit: OfflineFeatureEdit;
   readonly dependencyIds: readonly `sha256:${string}`[];
+  readonly pins?: OfflineEditPins;
 }
 
 /** Compact index row projected from an edit; carries no payload. */
@@ -936,8 +955,9 @@ async function prepareEdit(input: EnqueueOfflineEditInput, options: NormalizedQu
   const idempotencyKey = requiredPersistedIdentity(record.idempotencyKey, "idempotencyKey");
   const edit = captureFeatureEdit(record.edit, options.maxPayloadBytes);
   const dependencyIds = captureDependencies(record.dependencyIds, options.maxDependencies);
+  const pins = record.pins === undefined ? undefined : capturePins(record.pins);
   const identity = { authorizationScopeDigest, sourceId, idempotencyKey };
-  const request = { ...identity, edit, dependencyIds };
+  const request = { ...identity, edit, dependencyIds, ...(pins === undefined ? {} : { pins }) };
   const [id, requestFingerprint] = await Promise.all([
     sha256(`honua-offline-edit:v1:${canonicalJson(identity)}`),
     sha256(`honua-offline-edit-request:v1:${canonicalJson(request)}`),
@@ -1220,6 +1240,9 @@ function resolveConflictRecord(
   const resolvedBy =
     value.resolvedBy === undefined ? undefined : requiredPersistedIdentity(value.resolvedBy, "resolution.resolvedBy");
   const note = value.note === undefined ? undefined : requiredPersistedLabel(value.note, "resolution.note");
+  const accepted = value.acceptedRemoteVersion;
+  const refused = keepLocalRefusal({ conflict: record.conflict, choice, accepted });
+  if (refused) fail("invalid-edit", refused.message, { editId: record.id, path: refused.path });
 
   const at = timestamp(options.now);
   const requeued = choice === "accept-client";
@@ -1227,12 +1250,14 @@ function resolveConflictRecord(
     conflictId,
     detectedAt: record.conflict.detectedAt,
     ...(record.conflict.serverGeneration === undefined ? {} : { serverGeneration: record.conflict.serverGeneration }),
+    ...(record.conflict.conflictClass === undefined ? {} : { conflictClass: record.conflict.conflictClass }),
     choice,
     disposition: requeued ? "requeued" : "discarded",
     acknowledgement: "unacknowledged-by-server",
     resolvedAt: at,
     ...(resolvedBy === undefined ? {} : { resolvedBy }),
     ...(note === undefined ? {} : { note }),
+    ...(accepted === undefined ? {} : { acceptedRemoteVersion: accepted as string }),
   };
   const audit = appendAudit(
     record,
@@ -1349,13 +1374,28 @@ function captureRetry(value: MarkOfflineEditRetryInput, now: Date): OfflineEditR
 function captureConflict(value: MarkOfflineEditConflictedInput, detectedAt: string): OfflineEditConflictOutcome {
   const record = plainRecord(value, "outcome");
   allowedKeys(record, CONFLICT_KEYS, "outcome");
+  const conflictClass = record.conflictClass;
+  if (conflictClass !== undefined && !isOfflineEditConflictClass(conflictClass)) {
+    fail("invalid-edit", "conflictClass is not an offline edit conflict class.", { path: "conflictClass" });
+  }
   return {
     conflictId: requiredString(record.conflictId, "conflictId"),
     detectedAt,
     ...(record.serverGeneration === undefined
       ? {}
       : { serverGeneration: requiredString(record.serverGeneration, "serverGeneration") }),
+    ...(conflictClass === undefined ? {} : { conflictClass }),
   };
+}
+
+function capturePins(value: unknown): OfflineEditPins {
+  const record = plainRecord(value, "pins");
+  if (!isStoredOfflineEditPins(record)) {
+    fail("invalid-edit", "pins need a schema digest, an optional plan digest, and a normalized base version.", {
+      path: "pins",
+    });
+  }
+  return copyOfflineEditPins(record);
 }
 
 function appendAudit(
@@ -1731,6 +1771,7 @@ export function inspectStoredOfflineEdit(value: unknown): OfflineEditQueueInspec
   }
   if (!isStoredDependencyIds(value.dependencyIds, value.id)) return invalidRecord("corrupt-record");
   if (!isStoredFeatureEdit(value.edit)) return invalidRecord("corrupt-record");
+  if (value.pins !== undefined && !isStoredOfflineEditPins(value.pins)) return invalidRecord("corrupt-record");
   if (!isStoredOutcome(value)) return invalidRecord("corrupt-record");
   // The reviewer-authored members of a resolution are the only free text the
   // queue persists, so they are screened on the way back in as well as on the
@@ -2055,6 +2096,7 @@ function isStoredOutcome(value: Record<string, unknown>): boolean {
   if (state === "conflicted") {
     if (!isStoredRecord(conflict) || !isPersistedText(conflict.conflictId)) return false;
     if (!isNormalizedTimestamp(conflict.detectedAt)) return false;
+    if (conflict.conflictClass !== undefined && !isOfflineEditConflictClass(conflict.conflictClass)) return false;
   } else if (conflict !== undefined) {
     return false;
   }
@@ -2093,6 +2135,7 @@ function isStoredConflictResolution(value: unknown, state: unknown): boolean {
   if (!isNormalizedTimestamp(value.resolvedAt)) return false;
   if (value.resolvedBy !== undefined && !isPersistedText(value.resolvedBy)) return false;
   if (value.note !== undefined && !isPersistedText(value.note)) return false;
+  if (!isStoredResolutionProvenance(value)) return false;
   // `accept-client` is the only choice that keeps the edit deliverable; the
   // other two abandon it. A record whose disposition disagrees with its choice
   // cannot be trusted to describe what the queue actually did.

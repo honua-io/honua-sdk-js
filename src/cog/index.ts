@@ -12,7 +12,22 @@
  * @module
  */
 
+export {
+  DEFAULT_RASTER_PROMOTION_PROCESS_ID,
+  HonuaRasterBudgetError,
+  isHonuaRasterBudgetError,
+} from "../raster/budget-error.js";
+export type { HonuaRasterBudgetErrorOptions, HonuaRasterPromotionHint } from "../raster/budget-error.js";
 export { HonuaCogError, type HonuaCogErrorCode } from "./errors.js";
+export { createGeoTiffCogDecoder, loadGeoTiffCogDecoder } from "./geotiff-decoder.js";
+export type {
+  CreateGeoTiffCogDecoderOptions,
+  GeoTiffCustomSourceLike,
+  GeoTiffDocumentLike,
+  GeoTiffImageLike,
+  GeoTiffModuleLike,
+  GeoTiffSliceLike,
+} from "./geotiff-decoder.js";
 export { DEFAULT_COG_TRANSFER_LIMITS, normalizeCogTransferLimits } from "./range-transport.js";
 export {
   DEFAULT_COG_MAPLIBRE_RENDER_LIMITS,

@@ -44,6 +44,7 @@
  * @module
  */
 
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import {
   CESIUM_SCENE_CAPABILITIES,
   type CesiumLayerHandle,
@@ -90,14 +91,17 @@ export type CesiumSceneMountErrorCode = "disposed" | "invalid-option" | "layer-l
  * Cesium itself keep their own error types; this one is raised only by the
  * mount's own contract.
  */
-export class HonuaCesiumSceneMountError extends Error {
+export class HonuaCesiumSceneMountError extends HonuaSdkError {
   public constructor(
     public readonly code: CesiumSceneMountErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("runtime.scene.cesium-mount", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaCesiumSceneMountError";
   }
 }

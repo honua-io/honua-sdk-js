@@ -5,6 +5,8 @@
  * unchanged so a real gRPC error is not relabeled as a missing install.
  */
 
+import { HonuaSdkError } from "./error-envelope.js";
+
 const OPTIONAL_GRPC_PACKAGES = ["@connectrpc/connect-web", "@connectrpc/connect", "@bufbuild/protobuf"] as const;
 
 /**
@@ -17,7 +19,7 @@ const RESOLUTION_FAILURE =
 
 export type OptionalGrpcPackage = (typeof OPTIONAL_GRPC_PACKAGES)[number];
 
-export class HonuaOptionalGrpcPeerError extends Error {
+export class HonuaOptionalGrpcPeerError extends HonuaSdkError {
   public readonly peer: OptionalGrpcPackage;
 
   public constructor(peer: OptionalGrpcPackage, cause: unknown) {
@@ -26,7 +28,10 @@ export class HonuaOptionalGrpcPeerError extends Error {
       "Install @bufbuild/protobuf, @connectrpc/connect, and @connectrpc/connect-web.",
       "REST, including createHonua, does not load them.",
     ].join(" ");
-    super(message, cause instanceof Error ? { cause } : undefined);
+    super("core.grpc.optional-peer", message, {
+      ...(cause instanceof Error ? { cause } : {}),
+      context: { peer },
+    });
     this.name = "HonuaOptionalGrpcPeerError";
     this.peer = peer;
   }

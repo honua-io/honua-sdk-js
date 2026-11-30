@@ -1,4 +1,5 @@
 import { HonuaClient } from "../core/client.js";
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { HonuaRequestInterceptor } from "../core/types.js";
 import { clientConfig, isArcGisHostedUrl, isCredentialTargetTrusted } from "./client-config.js";
 import { FeatureLayerCompat } from "./feature-layer.js";
@@ -152,12 +153,14 @@ export interface PortalServiceOpenResult extends PortalOpenResultBase {
 export type PortalOpenResult = PortalFeatureServiceOpenResult | PortalServiceOpenResult;
 
 /** Error thrown when the Portal facade returns an Esri error envelope. */
-export class PortalError extends Error {
+export class PortalError extends HonuaSdkError {
   public readonly code: number | string | undefined;
   public readonly details: unknown;
 
   public constructor(message: string, code?: number | string, details?: unknown) {
-    super(message);
+    super("core.portal.error", message, {
+      context: code === undefined ? undefined : { portalCode: code },
+    });
     this.name = "PortalError";
     this.code = code;
     this.details = details;

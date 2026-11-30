@@ -229,7 +229,13 @@ describe("internal multidimensional format maturity contract", () => {
     expect(publicSurface).toMatch(/"\.\/zarr"/u);
     expect(publicSurface).not.toMatch(/"\.\/(?:netcdf|hdf5|multidimensional)"/iu);
     expect(governedFormatRecords(supportManifest.supportClaims, ["id", "label", "protocol", "api"])).toEqual([]);
-    expect(governedFormatRecords(coverage.capabilities, ["key", "entrypoints"])).toEqual([]);
+    const governedCoverage = governedFormatRecords(coverage.capabilities, ["key", "entrypoints"]);
+    expect(governedCoverage).toEqual([
+      expect.objectContaining({
+        key: "raster.multidim-coverage",
+        status: "partial",
+      }),
+    ]);
     expect(
       governedFormatRecords(sampleCatalog.samples, [
         "id",

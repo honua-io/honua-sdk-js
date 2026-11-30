@@ -11,6 +11,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { FeatureSelectionTarget, FieldFilterClause, FilterClause } from "../exploration/index.js";
 import type { SceneCameraState, SceneDetailState, SceneStoreSlice, SceneTimelineState } from "./types.js";
 
@@ -193,13 +194,16 @@ export type SceneStateSyncErrorCode =
   | "disposed"
   | "dispose-failed";
 
-export class HonuaSceneStateSyncError extends Error {
+export class HonuaSceneStateSyncError extends HonuaSdkError {
   public constructor(
     public readonly code: SceneStateSyncErrorCode,
     message: string,
     options: { readonly cause?: unknown } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super("runtime.scene.state-sync", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      context: { reason: code },
+    });
     this.name = "HonuaSceneStateSyncError";
   }
 }

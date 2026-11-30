@@ -38,6 +38,13 @@ import {
   type QueryPlanningEstimates,
 } from "../query-planner/types.js";
 import {
+  extractKernelInit,
+  findCollectionSourceId,
+  findLayerSourceId,
+  resolveKernelCollectionLocator,
+  resolveKernelLayerUrl,
+} from "./fluent-locators.js";
+import {
   type KernelConnectOptions,
   type KernelLifecycle,
   type KernelLifecycleOptions,
@@ -182,6 +189,8 @@ export interface ConnectionInspection {
 
 /** Instance-scoped policy and cache bounds for {@link createHonua}. */
 export interface HonuaKernelOptions {
+  /** Optional default Honua server base URL used by {@link HonuaKernel.layer} and {@link HonuaKernel.collection}. */
+  readonly baseUrl?: string | URL;
   readonly capabilityPolicy?: DiscoveryCapabilityPolicy;
   readonly discoveryCacheMaxEntries?: number;
 }
@@ -200,6 +209,8 @@ export interface HonuaKernelConnection<T = Record<string, unknown>> extends Asyn
   readonly sourceDescriptors: readonly SourceDescriptor[];
   inspect(options?: InspectOptions): Promise<ConnectionInspection>;
   source<TSource = T>(id?: SourceId): Source<TSource>;
+  layer<TSource = T>(layerId: number | string): Source<TSource>;
+  collection<TSource = T>(collectionId: string): Source<TSource>;
   explain(query: Readonly<Query<T>>, options?: ExplainOptions): Promise<QueryExecutionPlanV1>;
   query(query: Readonly<Query<T>>, options?: QueryOptions): Promise<FeatureQueryResult<T>>;
   query(plan: QueryExecutionPlanV1, options?: QueryOptions): Promise<FeatureQueryResult<T>>;
@@ -216,29 +227,49 @@ export interface HonuaKernel extends AsyncDisposable {
     locator: string | URL | ConnectLocator,
     options?: HonuaKernelConnectOptions,
   ): Promise<HonuaKernelConnection<T>>;
+  layer<T = Record<string, unknown>>(
+    serviceId: string,
+    layerId: number,
+    options?: HonuaKernelConnectOptions,
+  ): Promise<HonuaKernelConnection<T>>;
+  collection<T = Record<string, unknown>>(
+    collectionId: string,
+    options?: HonuaKernelConnectOptions,
+  ): Promise<HonuaKernelConnection<T>>;
   dispose(): Promise<void>;
 }
 
 /** Create an isolated Honua application kernel. */
 export function createHonua(options: HonuaKernelOptions = {}): HonuaKernel {
-  const snapshot = snapshotOwnDataObject(options, "createHonua() options");
-  return createHonuaKernel({
-    ...(snapshot.capabilityPolicy !== undefined
-      ? { capabilityPolicy: snapshot.capabilityPolicy as DiscoveryCapabilityPolicy }
-      : {}),
-    ...(snapshot.discoveryCacheMaxEntries !== undefined
-      ? { discoveryCacheMaxEntries: snapshot.discoveryCacheMaxEntries as number }
-      : {}),
-  });
+  const { lifecycleOptions, baseUrl } = extractKernelInit(snapshotOwnDataObject(options, "createHonua() options"));
+  return createHonuaKernel(lifecycleOptions, baseUrl);
 }
 
 /** @internal Test/adapter seam that keeps the production options intentionally small. */
-export function createHonuaKernel(options: KernelLifecycleOptions = {}): HonuaKernel {
-  return new HonuaKernelFacade(createKernelLifecycle(options));
+export function createHonuaKernel(options: KernelLifecycleOptions = {}, baseUrl?: string): HonuaKernel {
+  return new HonuaKernelFacade(createKernelLifecycle(options), baseUrl);
 }
 
 class HonuaKernelFacade implements HonuaKernel {
-  public constructor(private readonly lifecycle: KernelLifecycle) {}
+  public constructor(
+    private readonly lifecycle: KernelLifecycle,
+    private readonly baseUrl?: string,
+  ) {}
+
+  public async layer<T = Record<string, unknown>>(
+    serviceId: string,
+    layerId: number,
+    options: HonuaKernelConnectOptions = {},
+  ): Promise<HonuaKernelConnection<T>> {
+    return this.connect<T>(resolveKernelLayerUrl(this.baseUrl, serviceId, layerId), options);
+  }
+
+  public async collection<T = Record<string, unknown>>(
+    collectionId: string,
+    options: HonuaKernelConnectOptions = {},
+  ): Promise<HonuaKernelConnection<T>> {
+    return this.connect<T>(resolveKernelCollectionLocator(this.baseUrl, collectionId), options);
+  }
 
   public async connect<T = Record<string, unknown>>(
     locator: string | URL | ConnectLocator,
@@ -431,6 +462,16 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     } catch (error) {
       throw credentialSafeError(error, this.#secrets);
     }
+  }
+
+  public layer<TSource = T>(layerId: number | string): Source<TSource> {
+    this.#assertActive("resolve a layer");
+    return this.source<TSource>(findLayerSourceId(this.#current.sourceDescriptors, layerId));
+  }
+
+  public collection<TSource = T>(collectionId: string): Source<TSource> {
+    this.#assertActive("resolve a collection");
+    return this.source<TSource>(findCollectionSourceId(this.#current.sourceDescriptors, collectionId));
   }
 
   public async explain(query: Readonly<Query<T>>, options: ExplainOptions = {}): Promise<QueryExecutionPlanV1> {

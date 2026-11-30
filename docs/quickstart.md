@@ -38,28 +38,32 @@ rather than returning empty data.
 import { createHonua, explainQuery, envelope, queryFilter, type Query } from "@honua/sdk-js";
 
 // 1. connect — a public FeatureServer; nothing of Honua's is running.
-await using honua = createHonua();
-const data = await honua.connect(
-  "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/2020_Census_State_Apportionment/FeatureServer/0",
-);
-const states = data.source<{ NAME: string; Total_Pop_2020: number }>();
+const honua = createHonua();
+try {
+  const data = await honua.connect(
+    "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/2020_Census_State_Apportionment/FeatureServer/0",
+  );
+  const states = data.source<{ NAME: string; Total_Pop_2020: number }>();
 
-// 2. query — one typed, protocol-neutral filter expression.
-const query: Query = {
-  filter: queryFilter.and(
-    queryFilter.gt("Total_Pop_2020", 1_000_000),
-    queryFilter.spatial("intersects", envelope(-125, 24, -66, 50)),
-  ),
-  outFields: ["NAME", "Total_Pop_2020"],
-  pagination: { limit: 100 },
-};
+  // 2. query — one typed, protocol-neutral filter expression.
+  const query: Query = {
+    filter: queryFilter.and(
+      queryFilter.gt("Total_Pop_2020", 1_000_000),
+      queryFilter.spatial("intersects", envelope(-125, 24, -66, 50)),
+    ),
+    outFields: ["NAME", "Total_Pop_2020"],
+    pagination: { limit: 100 },
+  };
 
-// 3. explain — the serializable plan, inspectable before anything executes.
-const plan = explainQuery({ descriptor: states.descriptor, query });
-console.log(plan.fingerprint, plan.steps.map((step) => `${step.engine}:${step.operation}`));
+  // 3. explain — the serializable plan, inspectable before anything executes.
+  const plan = explainQuery({ descriptor: states.descriptor, query });
+  console.log(plan.fingerprint, plan.steps.map((step) => `${step.engine}:${step.operation}`));
 
-const result = await states.queryAll(query);
-console.log(`Loaded ${result.features.length} states`);
+  const result = await states.queryAll(query);
+  console.log(`Loaded ${result.features.length} states`);
+} finally {
+  await honua.dispose();
+}
 ```
 
 `Query.filter` compiles to GeoServices SQL-92, CQL2, FES 2.0, OData `$filter`,

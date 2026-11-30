@@ -59,22 +59,48 @@ export interface GpJobDocument {
   readonly error?: JobError;
 }
 
+interface DeadlineFetchScope {
+  readonly fetchFn: typeof fetch;
+  set(signal: AbortSignal | undefined): void;
+}
+
+function createDeadlineFetchScope(): DeadlineFetchScope {
+  let activeSignal: AbortSignal | undefined;
+  const fetchFn: typeof fetch = (input, init) => {
+    const baseFetch = globalThis.fetch.bind(globalThis);
+    if (!activeSignal) return baseFetch(input, init);
+    const signal = init?.signal ? AbortSignal.any([init.signal, activeSignal]) : activeSignal;
+    return baseFetch(input, { ...init, signal });
+  };
+  return {
+    fetchFn,
+    set(signal) {
+      activeSignal = signal;
+    },
+  };
+}
+
 /** Entry point for `honua gp execute|job ...`. */
 export async function gpProcessCommand(parsed: ParsedArgs, ctx: CommandContext): Promise<void> {
   const [verb, ...rest] = parsed.positionals;
-  const processes = (): HonuaOgcProcesses => createClient(ctx).ogcProcesses();
+  const deadlineScope = createDeadlineFetchScope();
+  const processes = (): HonuaOgcProcesses => createClient({ ...ctx, fetchFn: deadlineScope.fetchFn }).ogcProcesses();
   if (verb === "execute") {
-    await executeProcess({ positionals: rest, flags: parsed.flags }, processes());
+    await executeProcess({ positionals: rest, flags: parsed.flags }, processes(), deadlineScope);
     return;
   }
   if (verb === "job") {
-    await jobCommand({ positionals: rest, flags: parsed.flags }, processes());
+    await jobCommand({ positionals: rest, flags: parsed.flags }, processes(), deadlineScope);
     return;
   }
   throw new ArgError(GP_USAGE);
 }
 
-async function executeProcess(parsed: ParsedArgs, processes: HonuaOgcProcesses): Promise<void> {
+async function executeProcess(
+  parsed: ParsedArgs,
+  processes: HonuaOgcProcesses,
+  deadlineScope: DeadlineFetchScope,
+): Promise<void> {
   const processId = parsed.positionals[0];
   if (!processId) throw new ArgError(GP_USAGE);
   const mode = executionMode(parsed);
@@ -89,12 +115,16 @@ async function executeProcess(parsed: ParsedArgs, processes: HonuaOgcProcesses):
   });
   const awaitTerminal = getBoolean(parsed, "wait") || isJobTerminal(run.status);
   const document = awaitTerminal
-    ? await awaitJobDocument("execute", run, deadlineMs)
+    ? await awaitJobDocument("execute", run, { deadlineMs, deadlineScope })
     : snapshotDocument("execute", run);
   report(parsed, document);
 }
 
-async function jobCommand(parsed: ParsedArgs, processes: HonuaOgcProcesses): Promise<void> {
+async function jobCommand(
+  parsed: ParsedArgs,
+  processes: HonuaOgcProcesses,
+  deadlineScope: DeadlineFetchScope,
+): Promise<void> {
   const [action, jobId] = parsed.positionals;
   if (!jobId) throw new ArgError(GP_USAGE);
   const run = processes.job(jobId);
@@ -105,7 +135,7 @@ async function jobCommand(parsed: ParsedArgs, processes: HonuaOgcProcesses): Pro
       return;
     }
     case "results":
-      report(parsed, await awaitJobDocument("results", run, deadlineOf(parsed)));
+      report(parsed, await awaitJobDocument("results", run, { deadlineMs: deadlineOf(parsed), deadlineScope }));
       return;
     case "cancel":
       if (!getBoolean(parsed, "yes")) {
@@ -180,16 +210,28 @@ function requiredInput(spec: Record<string, unknown>): boolean {
   return minOccurs === undefined || (typeof minOccurs === "number" && minOccurs > 0);
 }
 
-async function awaitJobDocument(verb: GpVerb, run: IJobRun, deadlineMs: number): Promise<GpJobDocument> {
+async function awaitJobDocument(
+  verb: GpVerb,
+  run: IJobRun,
+  wait: { readonly deadlineMs: number; readonly deadlineScope: DeadlineFetchScope },
+): Promise<GpJobDocument> {
   const interrupt = new AbortController();
+  const deadline = new AbortController();
   const onInterrupt = () => interrupt.abort();
+  const timer = setTimeout(() => deadline.abort(new Error("gp job wait deadline elapsed")), wait.deadlineMs);
   process.once("SIGINT", onInterrupt);
+  wait.deadlineScope.set(deadline.signal);
   try {
-    const { outputs } = await run.results({ deadlineMs, signal: interrupt.signal });
+    const { outputs } = await run.results({ deadlineMs: wait.deadlineMs, signal: interrupt.signal });
     return { ...snapshotDocument(verb, run), outcome: "successful", outputs };
   } catch (error) {
+    if (deadline.signal.aborted && !interrupt.signal.aborted && !(error instanceof HonuaJobPollTimeoutError)) {
+      return { ...snapshotDocument(verb, run), status: run.status, outcome: "timeout" };
+    }
     return failureDocument(verb, run, error);
   } finally {
+    wait.deadlineScope.set(undefined);
+    clearTimeout(timer);
     process.removeListener("SIGINT", onInterrupt);
   }
 }

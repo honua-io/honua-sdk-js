@@ -7,15 +7,7 @@ import {
   createMemoryOfflineEditQueue,
   replayOfflineEditPass,
 } from "../src/offline/index.js";
-
-const AUTHORIZATION_SCOPE = `sha256:${"a".repeat(64)}` as const;
-const PARTITION = { authorizationScopeDigest: AUTHORIZATION_SCOPE, sourceId: "incidents" } as const;
-const PASS_OPTIONS = {
-  ...PARTITION,
-  workerId: "replay-worker",
-  limit: 100,
-  leaseDurationMs: 60_000,
-} as const;
+import { AUTHORIZATION_SCOPE, PARTITION, PASS_OPTIONS } from "./helpers/offline-replay-preflight.js";
 
 function enqueueInput(idempotencyKey: string) {
   return {

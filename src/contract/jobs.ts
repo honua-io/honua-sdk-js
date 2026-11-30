@@ -13,6 +13,8 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
+
 /**
  * Coarse-grained job lifecycle. The OGC API Processes 1.0 status values
  * (`accepted`, `running`, `successful`, `failed`, `dismissed`) are the
@@ -152,7 +154,7 @@ export function isJobTerminal(status: JobStatus): boolean {
  * signal aborted, the deadline elapsed, or the attempt cap was hit. `reason`
  * distinguishes the three so callers can branch (e.g. retry vs surface).
  */
-export class HonuaJobPollTimeoutError extends Error {
+export class HonuaJobPollTimeoutError extends HonuaSdkError {
   public readonly reason: "aborted" | "deadline" | "max-attempts";
   public readonly jobId: string;
   public readonly lastStatus: JobStatus;
@@ -163,7 +165,9 @@ export class HonuaJobPollTimeoutError extends Error {
     jobId: string,
     lastStatus: JobStatus,
   ) {
-    super(message);
+    super(reason === "aborted" ? "core.job-poll-aborted" : "core.job-poll-timeout", message, {
+      context: { reason, jobId, lastStatus },
+    });
     this.name = "HonuaJobPollTimeoutError";
     this.reason = reason;
     this.jobId = jobId;

@@ -1,3 +1,4 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type {
   OfflineEditEnqueueResult,
   OfflineEditJsonValue,
@@ -15,14 +16,14 @@ import type {
 export type HonuaFeatureEditorOfflineErrorCode = "invalid-draft" | "attachment-payload" | "invalid-value";
 
 /** A draft cannot be persisted without an explicit, lossless queue mapping. */
-export class HonuaFeatureEditorOfflineError extends Error {
-  public readonly name = "HonuaFeatureEditorOfflineError";
+export class HonuaFeatureEditorOfflineError extends HonuaSdkError {
+  public override readonly name = "HonuaFeatureEditorOfflineError";
 
   public constructor(
     public readonly code: HonuaFeatureEditorOfflineErrorCode,
     message: string,
   ) {
-    super(message);
+    super("offline.feature-editor", message, { context: { reason: code } });
   }
 }
 

@@ -51,9 +51,9 @@ function expectReviewedRoundTrip(roundTrip, evidence) {
 }
 
 /**
- * The stored row keeps the edited Z. The globe's height is not asserted: the
- * SDK's GeoServices query sends no `returnZ`, so a service that follows the
- * protocol default (as this fixture does) answers planar points on read.
+ * Both the stored row and the globe entity keep the edited Z: GeoServices
+ * queries against `hasZ: true` layers request `returnZ=true` so the
+ * protocol-default fixture returns 3D coordinates on read.
  */
 function expectReconciledViews(roundTrip, evidence) {
   const { globe, linked } = roundTrip;
@@ -63,8 +63,11 @@ function expectReconciledViews(roundTrip, evidence) {
     y: EDIT_TARGET_PLACEMENT.latitude,
     z: EDIT_TARGET_PLACEMENT.height,
   });
+  expect(evidence.queries.length, "fixture queries ran").toBeGreaterThan(0);
+  expect(evidence.queries.every((query) => query.returnZ), "hasZ layer queries request returnZ=true").toBe(true);
   expect(globe.longitude).toBeCloseTo(EDIT_TARGET_PLACEMENT.longitude, POSITION_TOLERANCE_DIGITS);
   expect(globe.latitude).toBeCloseTo(EDIT_TARGET_PLACEMENT.latitude, POSITION_TOLERANCE_DIGITS);
+  expect(globe.height, "the moved entity renders at its edited height").toBeCloseTo(EDIT_TARGET_PLACEMENT.height, 2);
   expect(globe.picked, "the moved entity is drawn at its new position").toBe(true);
   expect(roundTrip.mapRendered, "the 2D map draws the moved feature at its new position").toContain(EDIT_SERVICE.editedFeature);
   expect(linked.selectedEntityId).toMatch(new RegExp(`:s:${EDIT_SERVICE.editedFeature}$`));

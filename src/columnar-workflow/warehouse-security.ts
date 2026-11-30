@@ -1,3 +1,5 @@
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+
 /** Supported governed warehouse providers. BigQuery and CARTO SQL API are excluded. */
 export const GOVERNED_WAREHOUSE_PROVIDERS = ["redshift", "snowflake", "databricks", "duckdb"] as const;
 
@@ -16,13 +18,15 @@ export type HonuaWarehouseErrorCode =
   | "handoff-refused";
 
 /** Typed failure across governed warehouse discovery, planning, and columnar streaming. */
-export class HonuaWarehouseError extends Error {
+export class HonuaWarehouseError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaWarehouseErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
   ) {
-    super(message);
+    super("query.columnar.warehouse", message, {
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaWarehouseError";
   }
 }

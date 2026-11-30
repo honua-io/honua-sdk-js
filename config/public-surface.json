@@ -5,7 +5,7 @@
     "stableEntrypoints": 22,
     "rootRuntimeExports": 47,
     "rootTypeExports": 181,
-    "rootGzipBytes": 242697
+    "rootGzipBytes": 216894
   },
   "downstreamProjection": {
     "catalogOwner": "honua-io/honua-site",
@@ -559,6 +559,8 @@
     { "subpath": "./interactions/declarative", "tier": "experimental" },
     { "subpath": "./studio-agent", "tier": "experimental" },
     { "subpath": "./local-install", "tier": "experimental" },
+    { "subpath": "./admin", "tier": "experimental" },
+    { "subpath": "./scenes", "tier": "experimental" },
     { "subpath": "./portal", "tier": "experimental" }
 
   ]

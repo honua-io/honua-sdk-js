@@ -79,6 +79,8 @@ export interface QueryFeaturesRequest {
   where?: string;
   outFields?: string | string[];
   returnGeometry?: boolean;
+  returnZ?: boolean;
+  returnM?: boolean;
   outSr?: HonuaSpatialReference | number | string;
   /**
    * Explicit transport override. By default, feature and map-layer queries use
@@ -114,6 +116,8 @@ export interface MapLayerQueryRequest {
   where?: string;
   outFields?: string | string[];
   returnGeometry?: boolean;
+  returnZ?: boolean;
+  returnM?: boolean;
   outSr?: HonuaSpatialReference | number | string;
   method?: QueryMethod;
   orderByFields?: string;

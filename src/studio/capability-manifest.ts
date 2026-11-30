@@ -18,6 +18,8 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
+
 /**
  * Tenant, workspace, environment, and authentication scope a capability
  * manifest was generated for.
@@ -100,9 +102,9 @@ export interface StudioCapabilityEntry {
 }
 
 /** Typed failure raised when a capability manifest drops required governance fields. */
-export class HonuaCapabilityManifestContractError extends Error {
+export class HonuaCapabilityManifestContractError extends HonuaSdkError {
   public constructor(message: string) {
-    super(message);
+    super("app.studio.capability-manifest", message);
     this.name = "HonuaCapabilityManifestContractError";
   }
 }

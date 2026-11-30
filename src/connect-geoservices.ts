@@ -9,6 +9,7 @@ import type {
   ConnectSourceSchemaProjection,
 } from "./connect.js";
 import type { DiscoveryCapabilityEvidence, DiscoveryProvenance } from "./contract/discovery.js";
+import { geoServicesCoordinateLayout } from "./contract/geometry-layout.js";
 import { type Capability, PROTOCOL_DEFAULT_CAPABILITIES, type SourceSchema } from "./contract/types.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
@@ -895,9 +896,15 @@ function sourceSnapshot(
   if (!serviceId) throw new HonuaDiscoveryError("invalid-endpoint", "GeoServices discovery requires a service id.");
   const fields = Array.isArray(metadata.fields) ? Object.freeze([...metadata.fields]) : undefined;
   const primaryKey = fields?.find((field) => field.type === "esriFieldTypeOID")?.name;
-  const schema: SourceSchema | undefined = fields
-    ? Object.freeze({ fields, ...(primaryKey ? { primaryKey } : {}) })
-    : undefined;
+  const geometryLayout = metadata.geometryType ? geoServicesCoordinateLayout(metadata) : undefined;
+  const schema: SourceSchema | undefined =
+    fields || geometryLayout !== undefined
+      ? Object.freeze({
+          ...(fields ? { fields } : {}),
+          ...(primaryKey ? { primaryKey } : {}),
+          ...(geometryLayout !== undefined ? { geometryLayout } : {}),
+        })
+      : undefined;
   const schemaV2 = sourceSchemaProjection?.geoServices(metadata, {
     protocol: target.protocol as "geoservices-feature-service" | "geoservices-map-service",
     source: layerUrl(target, metadata.id),
