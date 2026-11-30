@@ -127,7 +127,11 @@ export type {
   HonuaFilterBuilderDraft,
   HonuaFilterBuilderProjection,
 } from "./filter-builder.js";
-export { filterBuilderSpatialOperatorsFor, filterBuilderSupportsSpatial } from "./filter-builder-spatial.js";
+export {
+  FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS,
+  filterBuilderSpatialOperatorsFor,
+  filterBuilderSupportsSpatial,
+} from "./filter-builder-spatial.js";
 export type {
   HonuaFilterBuilderDistanceUnit,
   HonuaFilterBuilderGeometrySource,

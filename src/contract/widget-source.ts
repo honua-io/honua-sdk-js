@@ -33,6 +33,7 @@ import type {
   SourceFreshnessContract,
   SourceId,
 } from "./types.js";
+import type { WidgetFiguresRequest, WidgetFiguresResult } from "./widget-source-figures.js";
 
 export const WIDGET_SOURCE_SCHEMA_VERSION = "honua.widget-source.v1" as const;
 
@@ -293,9 +294,12 @@ export interface WidgetSource<T = Record<string, unknown>> {
   timeSeries(request: WidgetTimeSeriesRequest<T>): Promise<WidgetTimeSeriesResult>;
   range(request: WidgetRangeRequest<T>): Promise<WidgetRangeResult>;
   topValues(request: WidgetTopValuesRequest<T>): Promise<WidgetTopValuesResult>;
+  /** Named figures in as few requests as the server allows; present when the server advertises them. */
+  figures?(request: WidgetFiguresRequest<T>): Promise<WidgetFiguresResult>;
 }
 
-interface ResolvedWidgetQuery<T> {
+/** @internal */
+export interface ResolvedWidgetQuery<T> {
   readonly query: Query<T>;
   readonly where?: string;
 }
@@ -964,7 +968,8 @@ async function range<T>(
   };
 }
 
-function resolveWidgetQuery<T>(
+/** @internal */
+export function resolveWidgetQuery<T>(
   source: Source<T>,
   request: WidgetSourceRequestBase<T>,
   extraWhere?: string,
@@ -986,6 +991,19 @@ function resolveWidgetQuery<T>(
     ...((request.signal ?? query.signal) ? { signal: request.signal ?? query.signal } : {}),
   };
   return { query: out, ...(where ? { where } : {}) };
+}
+
+/** The response envelope of one server-computed figure, built as every widget response is. @internal */
+export function widgetResponseBase<T, K extends WidgetSourceModelKind>(parts: {
+  readonly source: Source<T>;
+  readonly kind: K;
+  readonly request: WidgetSourceRequestBase<T>;
+  readonly resolved: ResolvedWidgetQuery<T>;
+  readonly options: WidgetSourceOptions;
+  readonly degraded: readonly DegradedReason[];
+}): WidgetSourceResponseBase<K> {
+  const { source, kind, request, resolved, options, degraded } = parts;
+  return baseResponse(source, kind, "server", request, resolved, options, degraded);
 }
 
 function baseResponse<T, K extends WidgetSourceModelKind>(
@@ -2083,7 +2101,8 @@ function readField(attributes: unknown, field: string): unknown {
   return (attributes as Record<string, unknown>)[field];
 }
 
-function normalizeBucketValue(value: unknown): WidgetSourceValue {
+/** @internal */
+export function normalizeBucketValue(value: unknown): WidgetSourceValue {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
     return value;
   }
@@ -2091,7 +2110,8 @@ function normalizeBucketValue(value: unknown): WidgetSourceValue {
   return String(value);
 }
 
-function label(value: WidgetSourceValue): string {
+/** @internal */
+export function label(value: WidgetSourceValue): string {
   return value === null ? "Null" : String(value);
 }
 
@@ -2104,11 +2124,13 @@ function numeric(value: unknown): number | undefined {
   return undefined;
 }
 
-function nullableNumeric(value: unknown): number | null {
+/** @internal */
+export function nullableNumeric(value: unknown): number | null {
   return numeric(value) ?? null;
 }
 
-function metricAlias(metric: AggregationMetric, prefix = "widget"): string {
+/** @internal */
+export function metricAlias(metric: AggregationMetric, prefix = "widget"): string {
   const field = metric.field === "*" ? "all" : metric.field.replace(/\W+/g, "_");
   return metric.alias ?? `${prefix}_${metric.fn}_${field}`;
 }
@@ -2248,6 +2270,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   throw new DOMException("The operation was aborted.", "AbortError");
 }
 
-function formatNumber(value: number): string {
+/** @internal */
+export function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : Number(value.toFixed(6)).toString();
 }
