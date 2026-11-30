@@ -1016,6 +1016,24 @@
       "freshnessPolicy": "release-gated"
     },
     {
+      "id": "studio-agent-direct-transport-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-direct-transport.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
+      "id": "studio-agent-direct-transport-request-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-direct-transport-requests.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
+      "id": "studio-agent-direct-transport-stream-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-direct-transport-streams.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
       "id": "warehouse-governed-source-fixtures",
       "kind": "fixture",
       "path": "test/warehouse-analytics-conformance.test.ts",
@@ -2703,17 +2721,20 @@
       "environment": "honua-facade",
       "executionMode": "transport",
       "status": "experimental",
-      "backendNeeded": "Honua Server with the Studio AI proxy for the default transport; the Studio MCP tool plane is optional when tool discovery is disabled",
+      "backendNeeded": "Honua Server with the Studio AI proxy for the default transport, or a model provider the caller reaches with its own key through DirectProviderTransport; the Studio MCP tool plane is optional when tool discovery is disabled",
       "serverAttach": {
         "disposition": "inherent",
         "rationale": "The default transports stream chat turns from Honua Server's Studio AI proxy and call the composition tools Honua Server advertises on its MCP plane; no third-party endpoint serves either contract. The open-endpoint path to agent-built maps is the natural-language map control with an application-supplied model callback."
       },
-      "api": "@honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, McpClient",
+      "api": "@honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, DirectProviderTransport, McpClient",
       "notes": "Streams a turn, dispatches local agent-tool calls through a kit and server-discovered composition tools through MCP, and repeats until the model stops; a certification session dispatches a model-selected tool only after one verified transcript provenance event. Fixture-proven against recorded proxy and MCP exchanges; no live server run is recorded in CI. Stays experimental. Promotion needs every one of: (1) a recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt; (2) the deprecated fixed tool-name table and its guard give way to a server-sourced default baseline and are removed; (3) Honua Server declares the Studio AI proxy and Studio tool contracts stable; (4) an API symbol review is recorded. Target package on promotion: @honua/sdk-js, because the stable `./cli` bounded qualification imports its MCP client and a move to @honua/app-platform would recreate a stable-to-app-platform import edge.",
       "evidence": [
         "studio-agent-session-fixtures",
         "studio-agent-tool-list-fixtures",
-        "studio-agent-transcript-fixtures"
+        "studio-agent-transcript-fixtures",
+        "studio-agent-direct-transport-fixtures",
+        "studio-agent-direct-transport-request-fixtures",
+        "studio-agent-direct-transport-stream-fixtures"
       ]
     }
   ],

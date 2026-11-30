@@ -33,6 +33,7 @@
 * [Zero-install playgrounds](playgrounds.md)
 * [3D scenes from the terminal](scene-cli.md)
 * [Source schema v2 migration](source-schema-v2-migration.md)
+* [Choosing a Studio agent chat transport](studio-agent-transports.md)
 * [Unified agent workflows](unified-agent-workflows.md)
 
 ## Concepts

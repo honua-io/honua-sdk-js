@@ -265,6 +265,7 @@ const COMPACT_CLASSIFICATIONS: Readonly<Record<HonuaErrorCode, CompactTag>> = {
   "app.controls.legend-derive": "v",
   "app.controls.catalog": "v",
   "app.studio.lifecycle": "p",
+  "app.studio.dashboard-package": "v",
   "app.studio.capability-manifest": "p",
   "app.session-data": "v",
 };

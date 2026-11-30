@@ -204,6 +204,70 @@ another map representation. Publication state, stable lifecycle identity,
 tenant/actor, authorization, optimistic concurrency, audit, and correlation
 remain outside the package.
 
+### Dashboard package schema and authoring helpers
+
+The sdk-js Studio agent path is the author of `honua_dashboard_package.v1`;
+Console and every other renderer are read-only consumers and own no
+migrations or authoring defaults.
+
+The canonical structure is the JSON Schema
+[`schemas/honua-dashboard-package.v1.json`](../schemas/honua-dashboard-package.v1.json)
+(`https://honua.io/schemas/honua-dashboard-package.v1.json`), shipped in the
+package. `validateStudioPackage("dashboard", value)` runs the validator
+generated from it and reports its errors under the stable codes below. The
+schema rejects the server-owned lifecycle fields
+(`HONUA_DASHBOARD_PACKAGE_SCHEMA_SERVER_OWNED_FIELDS`) and an embedded
+`mapPackage`, and admits any other additive property.
+
+| Code | Meaning |
+|---|---|
+| `missing-package-id`, `unsupported-format` | No `packageId`, or a `format` other than `honua_dashboard_package.v1` |
+| `missing-dashboard-data`, `missing-dashboard-source-id` | `data` is not an object, or `data.sourceId` is blank |
+| `missing-dashboard-layout`, `invalid-dashboard-layout-kind` | `layout.widgets` is not an array, or `layout.kind` is not `operations-dashboard` |
+| `invalid-dashboard-widget`, `missing-dashboard-widget-id`, `invalid-dashboard-widget-kind` | A widget is not an object, has a blank id, or a kind outside `HONUA_DASHBOARD_PACKAGE_SCHEMA_WIDGET_KINDS` |
+| `dashboard-lifecycle-field`, `embedded-dashboard-map-package` | A server-owned field, or an embedded map copy |
+| `dashboard-schema-violation` | Any other schema rule, with the schema keyword in `detail` |
+
+After changing the schema, run `npm run dashboard-package-schema:generate`
+and commit the regenerated `src/studio/generated/dashboard-package-schema-*`
+files; `npm run verify:dashboard-package-schema` and
+`test/studio/dashboard-package-schema-drift.test.ts` fail while they are
+stale, and the drift test also fails when the TypeScript declarations and the
+schema disagree on a property or its requiredness.
+
+Authoring and handoff:
+
+```ts doc-test=compile
+import {
+  addDashboardWidget,
+  createDashboardPackage,
+  readDashboardPackage,
+  referenceDashboardMap,
+  serializeDashboardPackage,
+} from "@honua/app-platform/studio";
+
+let dashboard = createDashboardPackage({ packageId: "permits", data: { sourceId: "parcels" } });
+dashboard = referenceDashboardMap(dashboard, "map-parcels-001");
+dashboard = addDashboardWidget(dashboard, { id: "total", kind: "count", sourceId: "parcels" });
+const bytes = serializeDashboardPackage(dashboard);
+
+const handedOff = readDashboardPackage(bytes);
+if (!handedOff.valid) console.warn(handedOff.diagnostics);
+```
+
+The helpers validate after every step and throw `HonuaDashboardPackageError`
+(with the diagnostics) rather than return a package the schema rejects.
+`serializeDashboardPackage` writes two-space JSON in the canonical property
+order. `readDashboardPackage` is the consumer path: it returns the bytes it
+was given, unchanged, beside the parsed package, so unknown additive fields
+and the author's formatting survive, and an unknown format fails closed
+without being rewritten. The handoff fixtures are in
+`test/fixtures/studio-dashboard-package/`.
+
+Coordinated server qualification of the dashboard family (the server schema
+projection and an installed-client run against it) is not part of the SDK
+contract above; it waits on the server lifecycle work.
+
 ## Cross-surface parity (MCP / QGIS)
 
 The parity layer that makes packages portable across Console, MCP, and QGIS —

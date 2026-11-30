@@ -89,6 +89,21 @@ export type {
 } from "./validation.js";
 
 export { validatePackageProvenance, validateStudioPackage } from "./validate.js";
+export {
+  HonuaDashboardPackageError,
+  addDashboardWidget,
+  createDashboardPackage,
+  readDashboardPackage,
+  referenceDashboardMap,
+  removeDashboardWidget,
+  serializeDashboardPackage,
+} from "./dashboard-package.js";
+export type { HonuaDashboardPackageInput, HonuaDashboardPackageReadResult } from "./dashboard-package.js";
+export {
+  HONUA_DASHBOARD_PACKAGE_SCHEMA_ID,
+  HONUA_DASHBOARD_PACKAGE_SCHEMA_SERVER_OWNED_FIELDS,
+  HONUA_DASHBOARD_PACKAGE_SCHEMA_WIDGET_KINDS,
+} from "./generated/dashboard-package-schema-meta.js";
 export type { ValidateStudioPackageOptions } from "./validate.js";
 
 export { HONUA_PACKAGE_PROVENANCE_FORMAT_V1, getPackageProvenance } from "./provenance.js";

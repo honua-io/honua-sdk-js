@@ -506,6 +506,7 @@ function createReactPackage() {
   // transitively pulling the map/style/studio stack). Copied so the package is
   // self-contained, mirroring the client-compat / migration split targets.
   const reactClosureDirectories = [
+    "app-controller",
     "contract",
     "control-plane",
     "core",

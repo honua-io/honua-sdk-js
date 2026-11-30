@@ -10,7 +10,7 @@
  * @module
  */
 import { HonuaSdkError } from "../core/error-envelope.js";
-import type { StudioAiChatEvent, StudioAiChatRequest } from "./ai-contract.js";
+import type { StudioAiCapabilitiesResponse, StudioAiChatEvent, StudioAiChatRequest } from "./ai-contract.js";
 
 export interface ChatTransport {
   /**
@@ -20,6 +20,12 @@ export interface ChatTransport {
    * of the platform's streaming surfaces).
    */
   streamChat(request: StudioAiChatRequest, signal: AbortSignal): AsyncIterable<StudioAiChatEvent>;
+  /**
+   * The providers this transport reaches. A transport that bypasses the
+   * server proxy answers this itself, so the session never asks the proxy
+   * about a model it does not route to.
+   */
+  capabilities?(): Promise<StudioAiCapabilitiesResponse>;
 }
 
 /**

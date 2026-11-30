@@ -449,6 +449,7 @@ classification is conservatively non-retryable.
 | `app.controls.legend-derive` | `app` | `validation` | no | Legend entries could not be derived from layer style |
 | `app.controls.catalog` | `app` | `validation` | no | Unknown component catalog identifier |
 | `app.studio.lifecycle` | `app` | `protocol` | no | Studio lifecycle API request failed |
+| `app.studio.dashboard-package` | `app` | `validation` | no | Dashboard package was refused by its v1 schema |
 | `app.studio.capability-manifest` | `app` | `protocol` | no | Studio capability manifest failed contract validation |
 | `app.session-data` | `app` | `validation` | no | Session data ingestion or map binding failed |
 <!-- error-code-registry:end -->

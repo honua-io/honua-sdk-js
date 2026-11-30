@@ -40,6 +40,7 @@ export type HonuaControllerErrorCode =
   | "invalid-annotation"
   | "invalid-snapshot"
   | "invalid-layer-source"
+  | "invalid-workbench"
   | "persistence-failed";
 
 export class HonuaControllerError extends HonuaSdkError {
@@ -1184,6 +1185,19 @@ export class HonuaController {
       throw new HonuaControllerError("disposed", `HonuaController cannot ${operation} after dispose()`);
     }
   }
+}
+
+/** Throws what `restore` would throw for a malformed snapshot, without changing anything. */
+export function assertControllerSnapshot(snapshot: HonuaControllerSnapshot): void {
+  if (snapshot.version !== HONUA_CONTROLLER_SNAPSHOT_VERSION) {
+    throw new HonuaControllerError(
+      "invalid-snapshot",
+      `HonuaController cannot restore snapshot version ${String(snapshot.version)}`,
+    );
+  }
+  normalizeViewport(snapshot.viewport);
+  for (const overlay of snapshot.overlays) normalizeOverlay(overlay);
+  for (const annotation of snapshot.annotations) normalizeAnnotation(annotation);
 }
 
 interface NormalizedVisibilityUpdate {

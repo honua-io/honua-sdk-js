@@ -24,10 +24,10 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 let packedSdk;
 
-function npmPackRoot(packTempDir) {
+function npmPackRoot(packTempDir, sourceDir = projectRoot) {
   const result = spawnSync(
     "npm",
-    ["pack", projectRoot, "--prefix", packTempDir, "--pack-destination", packTempDir, "--ignore-scripts", "--silent"],
+    ["pack", sourceDir, "--prefix", packTempDir, "--pack-destination", packTempDir, "--ignore-scripts", "--silent"],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );
   if (result.status !== 0) {
@@ -74,4 +74,15 @@ export function resolvePackedSdkPath(requestPath) {
   const { packageRoot } = packedSdkPackage();
   const resolved = path.resolve(packageRoot, requestPath.slice("/sdk/".length));
   return resolved.startsWith(`${packageRoot}${path.sep}`) ? resolved : null;
+}
+
+/**
+ * `npm pack` an already-prepared package directory (for example a split
+ * package under `dist/packages/`) and extract it into a throwaway directory
+ * removed when the process exits. Returns the extracted package root.
+ */
+export function packAndExtract(sourceDir, label) {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `honua-packed-${label}-`));
+  process.once("exit", () => fs.rmSync(workDir, { recursive: true, force: true }));
+  return extractTarball(npmPackRoot(workDir, sourceDir), workDir);
 }

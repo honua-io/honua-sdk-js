@@ -88,3 +88,13 @@ export type {
   UseHoverResult,
   UseSelectionResult,
 } from "./selection.js";
+
+// ── Application controller and workbench bindings ─────────────────
+
+export {
+  useHonuaController,
+  useHonuaControllerEvent,
+  useHonuaWorkbench,
+  useHonuaWorkbenchEvent,
+  useHonuaWorkbenchState,
+} from "./controller.js";

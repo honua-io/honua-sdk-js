@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "/studio-agent is reset for DirectProviderTransport (#1348): the subpath now carries the Anthropic Messages and OpenAI-compatible stream adapters, the reasoning-block replay memory, the truncated-turn and terminal-event handling and the browser key-exposure guard beside the proxy transport. The standard report:bundle-sizes command measures 88,037 minified and 28,062 gzip bytes. Only these exceeded ceilings change to ceil(actual * 1.1): 96,841 and 30,869 bytes; every other ceiling is unchanged.",
     "/portal gained its first dedicated guard at 377881 minified / 100678 gzip bytes (measured 336.4 KiB min / 90.7 KiB gzip, under a third of /client-compat) with forbiddenInputs proving zero /client-compat barrel, widget, geometry, MapLibre, Cesium, or turf retention; /agent-tools (measured 50645 min / 15176 gzip -> ceil(actual * 1.1) = 55710 / 16694) was reset for Anthropic and Vercel AI SDK tool adapters plus deterministic JSON envelopes; browser-iife and browser-esm gzip (measured 229291 / 229136 -> ceil(actual * 1.1) = 252221 / 252050) were reset for fluent typed OGC Processes helpers and immutable chains on HonuaOgcProcesses, while root . (209.8 KiB gzip), /source-schema, /admin, /scenes, and all tree-shake ceilings remain unchanged.",
     "Error hierarchy unification, HonuaRasterBudgetError, and lazy geotiff COG decoder: migrating 48 exported plain-Error classes onto HonuaSdkError (bringing /cog, /deckgl, /kepler, /analytics, /analytics/uplot, /studio-agent, and tree-shake:analytics-core into the tagged error envelope), adding HonuaRasterBudgetError (413/429 RFC 7807, WCS OWS, and GeoServices parsing), and adding the zero-static-dependency lazy geotiff decoder adapter in /cog grow only the exceeded metrics listed here; each exceeded metric is reset to ceil(measured * 1.1) while root . gzip (205.2 KiB), /admin, /scenes, tree-shake:root-connect, and tree-shake:error-leaf min stay within trunk ceilings.",
     "/admin and /scenes gained their first dedicated guards as lean, zero-UI experimental subpaths: /admin (HonuaAdminClient, createAdminClient, HonuaAdminRawClient across all 456 pinned OpenAPI operations, and control-plane Zarr store administration) measures 146,318 minified / 24,952 gzip bytes; /scenes (HonuaSceneClient, createSceneClient, openScene with endpoint-scoped public fetches and HonuaHttpError, and scoped protected-scene asset sessions) measures 44,192 minified / 13,073 gzip bytes. Both ceilings are ceil(actual * 1.1), both forbid UI, web-component, MapLibre, and Cesium static inputs, and root/browser ceilings remain unchanged.",
@@ -198,8 +199,8 @@
       "gzip": 13657
     },
     "/studio-agent": {
-      "min": 83936,
-      "gzip": 26934
+      "min": 96841,
+      "gzip": 30869
     },
     "/runtime": {
       "min": 770607,
