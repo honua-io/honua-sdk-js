@@ -769,7 +769,9 @@
       { "subpath": "./routing", "status": "experimental" },
       { "subpath": "./interactions/declarative", "status": "experimental" },
       { "subpath": "./studio-agent", "status": "experimental" },
-      { "subpath": "./local-install", "status": "experimental" }
+      { "subpath": "./local-install", "status": "experimental" },
+      { "subpath": "./admin", "status": "experimental" },
+      { "subpath": "./scenes", "status": "experimental" }
     ]
   },
   "protocols": [

@@ -241,6 +241,14 @@
     "./zarr": {
       "types": "./dist/src/zarr/index.d.ts",
       "default": "./dist/src/zarr/index.js"
+    },
+    "./admin": {
+      "types": "./dist/src/admin/index.d.ts",
+      "default": "./dist/src/admin/index.js"
+    },
+    "./scenes": {
+      "types": "./dist/src/scenes/index.d.ts",
+      "default": "./dist/src/scenes/index.js"
     }
   },
   "bin": {
