@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HonuaFeatureTableElement } from "../src/web-components/index.js";
 import { type Row, makeEngine, mount, shadow } from "./feature-table-element-fixture.js";
@@ -107,5 +107,27 @@ describe("<honua-feature-table> cancelled or moved touch and pen gestures", () =
 
     expect(selections).toHaveLength(0);
     expect(engine.snapshot.selection).toEqual([]);
+  });
+
+  it("leaves zero pending timers when disconnected during a gesture or tap-click window", async () => {
+    const { element, cell } = await mountTable();
+    vi.useFakeTimers();
+    try {
+      cell.dispatchEvent(pointer("pointerdown", { pointerType: "touch", ...start }));
+      element.remove();
+      expect(vi.getTimerCount()).toBe(0);
+
+      document.body.append(element);
+      const nextCell = shadow(element).querySelector<HTMLTableCellElement>(
+        "tbody tr[data-row-key='incidents:1'] [role='gridcell']",
+      )!;
+      nextCell.dispatchEvent(pointer("pointerdown", { pointerType: "touch", ...start }));
+      document.body.dispatchEvent(pointer("pointerup", { pointerType: "touch", ...start }));
+      expect(vi.getTimerCount()).toBe(1);
+      element.remove();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

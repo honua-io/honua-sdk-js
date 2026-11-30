@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-
+import { sha256Hex } from "../query-planner/canonical.js";
 import type {
   DiagnosticBodyPreview,
   DiagnosticBundleV1,
@@ -202,6 +201,6 @@ export function assertDiagnosticBundle(value: unknown): asserts value is Diagnos
 export function verifyDiagnosticSchemaBytes(bytes: Uint8Array): void {
   if (bytes.byteLength !== DIAGNOSTIC_SCHEMA_BYTES)
     throw new Error("Diagnostic schema byte count does not match the pin.");
-  const digest = createHash("sha256").update(bytes).digest("hex");
+  const digest = sha256Hex(bytes);
   if (digest !== DIAGNOSTIC_SCHEMA_SHA256) throw new Error("Diagnostic schema SHA-256 does not match the pin.");
 }

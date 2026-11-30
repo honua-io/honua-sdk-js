@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-
+import { sha256Hex } from "../query-planner/canonical.js";
 import {
   DIAGNOSTIC_MAX_BODY_BYTES,
   HonuaDiagnosticSafetyError,
@@ -37,7 +36,7 @@ function verifyBodyIntegrity(body: DiagnosticBodyPreview | undefined): void {
   }
   if (!body.redactionApplied && !body.truncated) {
     const previewBytes = new TextEncoder().encode(body.preview ?? "");
-    const digest = createHash("sha256").update(previewBytes).digest("hex");
+    const digest = sha256Hex(previewBytes);
     if (previewBytes.byteLength !== body.originalByteSize || digest !== body.contentSha256) {
       throw new HonuaDiagnosticSafetyError(
         "hash-drift",

@@ -256,4 +256,28 @@ describe("<honua-search> (survival tier, geocoding lane)", () => {
     expect(geocoder.forwardGeocode).toHaveBeenCalledWith("hono Harbor", { maxResults: 1 });
     expect(controller.getState().viewport.center).toEqual([CANDIDATE.longitude, CANDIDATE.latitude]);
   });
+
+  it("invalidates in-flight suggest requests when disconnected so late responses do not render", async () => {
+    let resolveSuggest: ((items: Array<{ text: string }>) => void) | undefined;
+    const geocoder: HonuaSearchGeocoderLike = {
+      suggest: vi.fn(
+        () =>
+          new Promise<Array<{ text: string }>>((resolve) => {
+            resolveSuggest = resolve;
+          }),
+      ),
+      forwardGeocode: vi.fn(async () => [CANDIDATE]),
+    };
+    const element = mountSearch(createHonuaWebComponentController(), geocoder);
+    type(element, "hono");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(geocoder.suggest).toHaveBeenCalledTimes(1);
+
+    element.remove();
+    resolveSuggest?.([{ text: "Honolulu Harbor" }]);
+    await flushMicrotasks();
+
+    expect(element.shadowRoot?.querySelectorAll("[role='option']")).toHaveLength(0);
+    expect(element.shadowRoot?.querySelector("[role='status']")?.textContent).toBe("");
+  });
 });

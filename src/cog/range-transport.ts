@@ -1,4 +1,5 @@
 import { cancelBody, parseContentRange } from "../core/http-range.js";
+import { HonuaRasterBudgetError, parseRasterBudgetErrorFromResponse } from "../raster/budget-error.js";
 import { HonuaCogError } from "./errors.js";
 import type {
   CogByteRangeRequest,
@@ -231,8 +232,7 @@ export class CogRangeTransport {
         );
       }
       if (response.status !== 206) {
-        await cancelBody(response);
-        throw new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`);
+        await throwNon206ResponseError(response, signal);
       }
 
       const contentEncoding = response.headers.get("content-encoding");
@@ -277,9 +277,9 @@ export class CogRangeTransport {
       record.outcome = "success";
       return bytes;
     } catch (cause) {
-      const error = signal.aborted ? abortedError(cause) : normalizeRangeError(cause);
-      record.outcome = error.code === "aborted" ? "aborted" : "rejected";
-      record.errorCode = error.code;
+      const error = normalizeCaughtRangeError(cause, signal);
+      record.outcome = error instanceof HonuaCogError && error.code === "aborted" ? "aborted" : "rejected";
+      record.errorCode = error.code ?? "http-error";
       throw error;
     } finally {
       this.releaseReservation(purpose, length);
@@ -439,6 +439,23 @@ function freezeRecord(record: MutableRangeRecord): CogRangeRecord {
     ...(record.validator ? { validator: record.validator } : {}),
     ...(record.errorCode ? { errorCode: record.errorCode } : {}),
   });
+}
+
+async function throwNon206ResponseError(response: Response, signal: AbortSignal): Promise<never> {
+  if (response.status === 413 || response.status === 429) {
+    const budgetError = await parseRasterBudgetErrorFromResponse(response, { surface: "cog", signal });
+    if (signal.aborted) throw abortedError();
+    if (budgetError) throw budgetError;
+    throw new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`);
+  }
+  await cancelBody(response);
+  throw new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`);
+}
+
+function normalizeCaughtRangeError(cause: unknown, signal: AbortSignal): HonuaCogError | HonuaRasterBudgetError {
+  if (signal.aborted) return abortedError(cause);
+  if (cause instanceof HonuaRasterBudgetError) return cause;
+  return normalizeRangeError(cause);
 }
 
 function normalizeRangeError(cause: unknown): HonuaCogError {

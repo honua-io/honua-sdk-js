@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import * as esbuild from "esbuild";
 
 import { describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "../src/query-planner/canonical.js";
 
 import {
   DIAGNOSTIC_SCHEMA_BYTES,
@@ -375,5 +377,29 @@ describe("diagnostic bundle v1", () => {
     await expect(
       replayDiagnosticBundle({ bundle, baseUrl: "https://example.test", signal: controller.signal, fetchFn }),
     ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("computes portable sha256Hex matching node:crypto across block boundaries and subarrays", () => {
+    for (const length of [0, 1, 55, 56, 63, 64, 65, 127, 128, 129, 256]) {
+      const full = new Uint8Array(length + 7);
+      for (let index = 0; index < full.byteLength; index += 1) full[index] = (index * 31 + 17) & 0xff;
+      const view = full.subarray(7);
+      expect(sha256Hex(view)).toBe(createHash("sha256").update(view).digest("hex"));
+    }
+  });
+
+  it("bundles @honua/sdk-js/diagnostics cleanly for browser without node:* built-ins", async () => {
+    const result = await esbuild.build({
+      entryPoints: ["src/diagnostics/index.ts"],
+      bundle: true,
+      platform: "browser",
+      format: "esm",
+      write: false,
+      metafile: true,
+    });
+    expect(result.errors).toEqual([]);
+    const inputs = Object.keys(result.metafile.inputs);
+    expect(inputs.some((input) => input.startsWith("node:"))).toBe(false);
+    expect(result.outputFiles[0]?.text).not.toContain("node:crypto");
   });
 });

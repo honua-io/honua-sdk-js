@@ -1,5 +1,7 @@
 const OWS_EXCEPTION_RE = /<(?:[\w.-]+:)?Exception\b([^>]*)>/i;
 const OWS_TEXT_RE = /<(?:[\w.-]+:)?ExceptionText\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?ExceptionText>/i;
+const SERVICE_EXCEPTION_RE =
+  /<(?:[\w.-]+:)?ServiceException\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[\w.-]+:)?ServiceException>)/i;
 const XML_ATTR_RE = /(\b[A-Za-z_][\w.-]*)\s*=\s*["']([^"']*)["']/g;
 const XML_ENTITIES: Readonly<Record<string, string>> = {
   "&lt;": "<",
@@ -31,15 +33,24 @@ export function parseXmlAttributes(attributeText: string): Readonly<Record<strin
   return attrs;
 }
 
-/** Extract OWS `Exception` code, optional `locator`, and `ExceptionText` from XML. */
+/** Extract OWS `Exception` or WCS 1.x `ServiceException` code, optional `locator`, and message text from XML. */
 export function parseOwsExceptionXml(xml: string): ParsedOwsException | undefined {
-  const match = OWS_EXCEPTION_RE.exec(xml);
-  if (!match) return undefined;
-  const attrs = parseXmlAttributes(match[1] ?? "");
-  const code = attrs.exceptioncode || "NoApplicableCode";
+  const owsMatch = OWS_EXCEPTION_RE.exec(xml);
+  if (owsMatch) {
+    const attrs = parseXmlAttributes(owsMatch[1] ?? "");
+    const code = attrs.exceptioncode?.trim() || "NoApplicableCode";
+    const locator = attrs.locator?.trim() || undefined;
+    const textMatch = OWS_TEXT_RE.exec(xml);
+    const text = textMatch?.[1] ? decodeXmlEntities(stripXmlMarkup(textMatch[1]).trim()) : "";
+    return { code, ...(locator ? { locator } : {}), message: text || `WCS request failed with ${code}.` };
+  }
+  const serviceMatch = SERVICE_EXCEPTION_RE.exec(xml);
+  if (!serviceMatch) return undefined;
+  const attrs = parseXmlAttributes(serviceMatch[1] ?? "");
+  const code = attrs.code?.trim() || attrs.exceptioncode?.trim() || "NoApplicableCode";
   const locator = attrs.locator?.trim() || undefined;
-  const textMatch = OWS_TEXT_RE.exec(xml);
-  const text = textMatch?.[1] ? decodeXmlEntities(stripXmlMarkup(textMatch[1]).trim()) : "";
+  const rawBody = serviceMatch[2] ?? "";
+  const text = rawBody ? decodeXmlEntities(stripXmlMarkup(rawBody).trim()) : "";
   return { code, ...(locator ? { locator } : {}), message: text || `WCS request failed with ${code}.` };
 }
 

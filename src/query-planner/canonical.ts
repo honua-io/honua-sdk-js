@@ -62,66 +62,77 @@ function sortJson(value: JsonValue): JsonValue {
 
 /** Portable synchronous SHA-256 over UTF-8 input (browser, worker, and Node). */
 export function sha256(value: string): `sha256:${string}` {
-  const bytes = new TextEncoder().encode(value);
-  const bitLength = bytes.length * 8;
-  const paddedLength = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLength);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  const high = Math.floor(bitLength / 0x1_0000_0000);
-  const low = bitLength >>> 0;
-  view.setUint32(paddedLength - 8, high, false);
-  view.setUint32(paddedLength - 4, low, false);
+  return `sha256:${sha256Hex(new TextEncoder().encode(value))}`;
+}
 
+/** Portable synchronous lowercase-hex SHA-256 over arbitrary bytes (browser, worker, and Node). */
+export function sha256Hex(bytes: Uint8Array): string {
   const state = new Uint32Array([
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
   ]);
   const words = new Uint32Array(64);
-  for (let offset = 0; offset < paddedLength; offset += 64) {
-    for (let index = 0; index < 16; index++) words[index] = view.getUint32(offset + index * 4, false);
-    for (let index = 16; index < 64; index++) {
-      const before15 = words[index - 15] ?? 0;
-      const before2 = words[index - 2] ?? 0;
-      const s0 = rotateRight(before15, 7) ^ rotateRight(before15, 18) ^ (before15 >>> 3);
-      const s1 = rotateRight(before2, 17) ^ rotateRight(before2, 19) ^ (before2 >>> 10);
-      words[index] = ((words[index - 16] ?? 0) + s0 + (words[index - 7] ?? 0) + s1) >>> 0;
-    }
-
-    let a = state[0] ?? 0;
-    let b = state[1] ?? 0;
-    let c = state[2] ?? 0;
-    let d = state[3] ?? 0;
-    let e = state[4] ?? 0;
-    let f = state[5] ?? 0;
-    let g = state[6] ?? 0;
-    let h = state[7] ?? 0;
-    for (let index = 0; index < 64; index++) {
-      const upper1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
-      const choose = (e & f) ^ (~e & g);
-      const temp1 = (h + upper1 + choose + (SHA256_CONSTANTS[index] ?? 0) + (words[index] ?? 0)) >>> 0;
-      const upper0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
-      const majority = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (upper0 + majority) >>> 0;
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-    state[0] = ((state[0] ?? 0) + a) >>> 0;
-    state[1] = ((state[1] ?? 0) + b) >>> 0;
-    state[2] = ((state[2] ?? 0) + c) >>> 0;
-    state[3] = ((state[3] ?? 0) + d) >>> 0;
-    state[4] = ((state[4] ?? 0) + e) >>> 0;
-    state[5] = ((state[5] ?? 0) + f) >>> 0;
-    state[6] = ((state[6] ?? 0) + g) >>> 0;
-    state[7] = ((state[7] ?? 0) + h) >>> 0;
+  const fullEnd = bytes.byteLength - (bytes.byteLength % 64);
+  const bodyView = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let offset = 0; offset < fullEnd; offset += 64) {
+    compressSha256Block(state, words, { view: bodyView, offset });
   }
-  return `sha256:${Array.from(state, (word) => word.toString(16).padStart(8, "0")).join("")}`;
+  const remainder = bytes.byteLength - fullEnd;
+  const tailLength = remainder + 9 <= 64 ? 64 : 128;
+  const tail = new Uint8Array(tailLength);
+  tail.set(bytes.subarray(fullEnd));
+  tail[remainder] = 0x80;
+  const bitLength = bytes.byteLength * 8;
+  const tailView = new DataView(tail.buffer);
+  tailView.setUint32(tailLength - 8, Math.floor(bitLength / 0x1_0000_0000), false);
+  tailView.setUint32(tailLength - 4, bitLength >>> 0, false);
+  for (let offset = 0; offset < tailLength; offset += 64) {
+    compressSha256Block(state, words, { view: tailView, offset });
+  }
+  return Array.from(state, (word) => word.toString(16).padStart(8, "0")).join("");
+}
+
+function compressSha256Block(
+  state: Uint32Array,
+  words: Uint32Array,
+  block: { readonly view: DataView; readonly offset: number },
+): void {
+  const { view, offset } = block;
+  for (let index = 0; index < 16; index++) words[index] = view.getUint32(offset + index * 4, false);
+  for (let index = 16; index < 64; index++) {
+    const before15 = words[index - 15] ?? 0;
+    const before2 = words[index - 2] ?? 0;
+    const s0 = rotateRight(before15, 7) ^ rotateRight(before15, 18) ^ (before15 >>> 3);
+    const s1 = rotateRight(before2, 17) ^ rotateRight(before2, 19) ^ (before2 >>> 10);
+    words[index] = ((words[index - 16] ?? 0) + s0 + (words[index - 7] ?? 0) + s1) >>> 0;
+  }
+  let [a, b, c, d, e, f, g, h] = [
+    state[0] ?? 0,
+    state[1] ?? 0,
+    state[2] ?? 0,
+    state[3] ?? 0,
+    state[4] ?? 0,
+    state[5] ?? 0,
+    state[6] ?? 0,
+    state[7] ?? 0,
+  ];
+  for (let index = 0; index < 64; index++) {
+    const upper1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+    const choose = (e & f) ^ (~e & g);
+    const temp1 = (h + upper1 + choose + (SHA256_CONSTANTS[index] ?? 0) + (words[index] ?? 0)) >>> 0;
+    const upper0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+    const majority = (a & b) ^ (a & c) ^ (b & c);
+    const temp2 = (upper0 + majority) >>> 0;
+    h = g;
+    g = f;
+    f = e;
+    e = (d + temp1) >>> 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (temp1 + temp2) >>> 0;
+  }
+  const delta = [a, b, c, d, e, f, g, h];
+  for (let index = 0; index < 8; index++) state[index] = ((state[index] ?? 0) + (delta[index] ?? 0)) >>> 0;
 }
 
 function rotateRight(value: number, amount: number): number {

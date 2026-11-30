@@ -249,3 +249,106 @@ test("geotiff decoder supports v2 top-level fromSource and loads real optional p
   await session.dispose();
   expect(typeof (await loadGeoTiffCogDecoder())).toBe("function");
 });
+
+test("geotiff decoder forwards AbortSignal through loadBoundedImages and stops loading images on abort", async () => {
+  const controller = new AbortController();
+  const seenSignals: Array<AbortSignal | undefined> = [];
+  let loadedCount = 0;
+  const factory = await loadGeoTiffCogDecoder({
+    importGeoTiff: async (): Promise<GeoTiffModuleLike> => ({
+      GeoTIFF: {
+        fromSource: async (_source, _options, signal) => {
+          seenSignals.push(signal);
+          return {
+            getImageCount: async (countSignal) => {
+              seenSignals.push(countSignal);
+              return 3;
+            },
+            getImage: async (index, imageSignal) => {
+              seenSignals.push(imageSignal);
+              loadedCount += 1;
+              if (index === 0) controller.abort();
+              return createFakeImage(256, 256);
+            },
+          };
+        },
+      },
+    }),
+  });
+  const session = openStacCogAsset(SAMPLE_CANDIDATE, { decoderFactory: factory, fetchFn: createBoundedRangeFetch() });
+  await expect(session.inspect({ signal: controller.signal })).rejects.toMatchObject({ code: "aborted" });
+  expect(loadedCount).toBe(1);
+  expect(seenSignals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+  await session.dispose();
+});
+
+test("geotiff range source rejects out-of-operation fetches after inspect completes", async () => {
+  let capturedSource: GeoTiffCustomSourceLike | undefined;
+  const factory = await loadGeoTiffCogDecoder({
+    importGeoTiff: async (): Promise<GeoTiffModuleLike> => ({
+      GeoTIFF: {
+        fromSource: async (source) => {
+          capturedSource = source;
+          return { getImageCount: async () => 1, getImage: async () => createFakeImage(256, 256) };
+        },
+      },
+    }),
+  });
+  const decoder = await factory({ assetUrl: SAMPLE_CANDIDATE.href!, signal: new AbortController().signal });
+  await decoder.inspect({ signal: new AbortController().signal, readRange: vi.fn(async () => new Uint8Array(4)) });
+  await expect(capturedSource!.fetch([{ offset: 0, length: 4 }])).rejects.toMatchObject({ code: "decoder-failed" });
+  await decoder.dispose?.();
+});
+
+function createCapturingGeoTiffModule(
+  image: GeoTiffImageLike,
+  onSource: (source: GeoTiffCustomSourceLike) => void,
+): () => Promise<GeoTiffModuleLike> {
+  return async () => ({
+    GeoTIFF: {
+      fromSource: async (source) => {
+        onSource(source);
+        return { getImageCount: async () => 1, getImage: async () => image };
+      },
+    },
+  });
+}
+
+test("geotiff range source isolates concurrent signals across overlapping reads", async () => {
+  let capturedSource: GeoTiffCustomSourceLike | undefined;
+  let releaseA: (() => void) | undefined;
+  let firstStarted: (() => void) | undefined;
+  const waitFirst = new Promise<void>((resolve) => {
+    firstStarted = resolve;
+  });
+  const sigA = new AbortController().signal;
+  const sigB = new AbortController().signal;
+  const image = createFakeImage(256, 256);
+  image.readRasters = vi.fn(async ({ signal }) => {
+    if (signal === sigA) {
+      firstStarted?.();
+      await new Promise<void>((resolve) => {
+        releaseA = resolve;
+      });
+    }
+    const [buf] = await capturedSource!.fetch([{ offset: 0, length: 4 }], signal);
+    return [new Uint8Array(buf!)];
+  });
+  const importGeoTiff = createCapturingGeoTiffModule(image, (source) => {
+    capturedSource = source;
+  });
+  const factory = await loadGeoTiffCogDecoder({ importGeoTiff });
+  const decoder = await factory({ assetUrl: SAMPLE_CANDIDATE.href!, signal: new AbortController().signal });
+  const readerA = vi.fn(async () => new Uint8Array([1, 2, 3, 4]));
+  const readerB = vi.fn(async () => new Uint8Array([5, 6, 7, 8]));
+  const meta = await decoder.inspect({ signal: sigA, readRange: readerA });
+  const req = { x: 0, y: 0, width: 2, height: 2, bands: [1] };
+  const readA = decoder.readWindow(req, { metadata: meta, signal: sigA, readRange: readerA });
+  await waitFirst;
+  const readB = decoder.readWindow(req, { metadata: meta, signal: sigB, readRange: readerB });
+  releaseA?.();
+  const [resA, resB] = await Promise.all([readA, readB]);
+  expect(Array.from(resA.bands[0]?.values ?? [])).toEqual([1, 2, 3, 4]);
+  expect(Array.from(resB.bands[0]?.values ?? [])).toEqual([5, 6, 7, 8]);
+  await decoder.dispose?.();
+});

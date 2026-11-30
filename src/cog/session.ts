@@ -1,4 +1,5 @@
 import type { StacAssetCandidate } from "../connect-stac-static.js";
+import { HonuaRasterBudgetError } from "../raster/budget-error.js";
 import { HonuaCogError } from "./errors.js";
 import { CogRangeTransport, normalizeCogTransferLimits } from "./range-transport.js";
 import type {
@@ -214,7 +215,7 @@ export class StacCogAssetSession {
       );
     } catch (cause) {
       if (signal.aborted || isAbortLike(cause)) throw abortedError(cause);
-      if (cause instanceof HonuaCogError) throw cause;
+      if (cause instanceof HonuaCogError || cause instanceof HonuaRasterBudgetError) throw cause;
       throw new HonuaCogError("decoder-failed", "The injected COG decoder failed during inspection.", { cause });
     }
     if (signal.aborted) throw abortedError();
@@ -284,7 +285,7 @@ export class StacCogAssetSession {
     });
   }
 
-  private operationError(cause: unknown, signal: AbortSignal | undefined): HonuaCogError {
+  private operationError(cause: unknown, signal: AbortSignal | undefined): HonuaCogError | HonuaRasterBudgetError {
     if (this.disposed || signal?.reason === DISPOSE_REASON || this.lifecycle.signal.reason === DISPOSE_REASON) {
       return new HonuaCogError("disposed", "The COG asset session has been disposed.", cause ? { cause } : undefined);
     }
@@ -298,7 +299,7 @@ export class StacCogAssetSession {
     if (signal?.aborted || isAbortLike(cause)) {
       return new HonuaCogError("aborted", "The COG operation was aborted.", cause ? { cause } : undefined);
     }
-    if (cause instanceof HonuaCogError) return cause;
+    if (cause instanceof HonuaCogError || cause instanceof HonuaRasterBudgetError) return cause;
     return new HonuaCogError("decoder-failed", "The injected COG decoder failed.", { cause });
   }
 
