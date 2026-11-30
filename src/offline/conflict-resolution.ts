@@ -442,8 +442,10 @@ function isRecordedDecision(
   input: AdjudicateOfflineEditConflictOptions,
 ): edit is OfflineQueuedEdit {
   const recorded = edit?.conflictResolution;
+  const expectedState = input.decision === "keep-local" ? "pending" : "cancelled";
   return (
     edit?.conflict === undefined &&
+    edit?.state === expectedState &&
     recorded?.conflictId === input.conflictId &&
     recorded.choice === DECISION_CHOICES[input.decision]
   );
@@ -516,8 +518,9 @@ async function cancelDependents(
     queue.countByState(partition),
   ]);
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  // Already-cancelled edits seed the walk, so a retry reaches past an intermediate edit a failed attempt cancelled.
-  const abandoned = new Set<string>([abandonedId, ...listed.filter((r) => r.state === "cancelled").map((r) => r.id)]);
+  // Already-cancelled edits reachable from the abandoned one join the walk, so
+  // a retry reaches past an intermediate edit a failed attempt cancelled.
+  const abandoned = reachableCancelled(listed, abandonedId);
   const cancelled: `sha256:${string}`[] = [];
   for (let next = nextRetirable(listed, abandoned); next; next = nextRetirable(listed, abandoned)) {
     await queue.cancel(next.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
@@ -525,6 +528,15 @@ async function cancelDependents(
     cancelled.push(next.id);
   }
   return Object.freeze({ cancelled: Object.freeze(cancelled), scan: total > listed.length ? "bounded" : "complete" });
+}
+
+/** The abandoned edit plus every listed cancelled edit that transitively depends on it. */
+function reachableCancelled(listed: readonly OfflineQueuedEdit[], abandonedId: string): Set<string> {
+  const reached = new Set<string>([abandonedId]);
+  const dependsOnReached = (record: OfflineQueuedEdit) =>
+    record.state === "cancelled" && !reached.has(record.id) && record.dependencyIds.some((id) => reached.has(id));
+  for (let next = listed.find(dependsOnReached); next; next = listed.find(dependsOnReached)) reached.add(next.id);
+  return reached;
 }
 
 /** The first listed pending edit that depends on something already abandoned. */

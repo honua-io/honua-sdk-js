@@ -208,3 +208,49 @@ describe("download header refusal", () => {
     expect(cancelled).toHaveBeenCalled();
   });
 });
+
+describe("limit refusal progress and ordering", () => {
+  it("ends a refused upload with a failed phase", async () => {
+    const { events, onProgress } = recorder();
+    const big = new Blob(["x".repeat(17)], { type: "image/png" });
+    await expect(
+      uploadAttachment(sourceWith({ add: vi.fn() }), { parentId: 7, attachment: big }, { limits: LIMITS, onProgress }),
+    ).rejects.toMatchObject({ reason: "limit-exceeded" });
+    expect(events.at(-1)?.phase).toBe("failed");
+  });
+
+  it("rejects invalid limits before resolving or fetching anything", async () => {
+    const downloadUrl = vi.fn(async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7 } }));
+    const fetchSpy = vi.fn();
+    await expect(
+      downloadAttachment(
+        sourceWith({ downloadUrl }),
+        { parentId: 7, attachmentId: 1 },
+        { limits: { maxBytes: 0 }, fetch: fetchSpy },
+      ),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(downloadUrl).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("body-less download bound", () => {
+  it("bounds a body-less response read as a whole", async () => {
+    const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7, contentType: "text/plain" } });
+    const bodiless = async () =>
+      ({
+        ok: true,
+        status: 200,
+        body: null,
+        headers: new Headers({ "content-type": "text/plain" }),
+        arrayBuffer: async () => new TextEncoder().encode("x".repeat(40)).buffer,
+      }) as unknown as Response;
+    await expect(
+      downloadAttachment(
+        sourceWith({ downloadUrl }),
+        { parentId: 7, attachmentId: 1 },
+        { limits: LIMITS, fetch: bodiless },
+      ),
+    ).rejects.toMatchObject({ reason: "limit-exceeded" });
+  });
+});

@@ -244,3 +244,33 @@ describe("adjudication retry provenance and chains", () => {
     expect((await store.get(leaf.edit.id, PARTITION))?.state).toBe("cancelled");
   });
 });
+
+describe("adjudication scope", () => {
+  it("leaves dependents of an unrelated cancelled edit alone", async () => {
+    const { store, conflicted } = await conflictedUpdate(remoteAt("v2"));
+    const other = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "other-20",
+      edit: { operation: "update", featureId: 20, attributes: { a: 1 } },
+    });
+    const otherDependent = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "other-21",
+      edit: { operation: "update", featureId: 21, attributes: { a: 2 } },
+      dependencyIds: [other.edit.id],
+    });
+    await store.cancel(other.edit.id, PARTITION, { reasonCode: "user-cancelled" });
+    const receipt = await adjudicateOfflineEditConflict(store, decide(conflicted, "discard"));
+    expect(receipt.linkedEdits.cancelled).not.toContain(otherDependent.edit.id);
+    expect((await store.get(otherDependent.edit.id, PARTITION))?.state).toBe("pending");
+  });
+
+  it("refuses a keep-local retry once the edit has been replayed", async () => {
+    const { store, conflicted } = await conflictedUpdate(remoteAt("v2"));
+    await adjudicateOfflineEditConflict(store, decide(conflicted, "keep-local"));
+    await replay(store, remoteAt("v2"));
+    await expect(adjudicateOfflineEditConflict(store, decide(conflicted, "keep-local"))).rejects.toMatchObject({
+      code: "invalid-transition",
+    });
+  });
+});

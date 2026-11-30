@@ -114,10 +114,11 @@ export async function uploadAttachment<T>(
   request: AttachmentAdd | AttachmentUpdate,
   options: AttachmentTransferOptions,
 ): Promise<AttachmentEditOutcome> {
+  requireValidLimits(options.limits);
   const report = reporter("upload", options.onProgress);
   report.emit("validating", { loadedBytes: 0 });
   const totalBytes = payloadBytes(request.attachment);
-  checkLimits(options.limits, { totalBytes, contentType: contentTypeOf(request), operation: "upload" });
+  checkLimits(report, options.limits, { totalBytes, contentType: contentTypeOf(request) });
   report.emit("transferring", { loadedBytes: 0, totalBytes });
   const signal = options.signal ?? request.signal;
   const forwarded = {
@@ -163,6 +164,7 @@ export async function downloadAttachment<T>(
   target: { readonly parentId: FeatureId; readonly attachmentId: FeatureId },
   options: AttachmentDownloadOptions,
 ): Promise<AttachmentDownloadResult> {
+  requireValidLimits(options.limits);
   const report = reporter("download", options.onProgress);
   const resolveUrl = source.attachments.downloadUrl;
   if (resolveUrl === undefined) {
@@ -181,7 +183,7 @@ export async function downloadAttachment<T>(
   const declared = declaredLength(response);
   const contentType = response.headers.get("content-type") ?? signed.attachment.contentType;
   try {
-    checkLimits(options.limits, { totalBytes: declared ?? 0, contentType, operation: "download" });
+    checkLimits(report, options.limits, { totalBytes: declared ?? 0, contentType });
   } catch (error) {
     await response.body?.cancel().catch(() => undefined);
     throw error;
@@ -276,25 +278,26 @@ function failure(report: Report, failed: TransferFailure): HonuaAttachmentTransf
   );
 }
 
-function checkLimits(
-  limits: AttachmentTransferLimits,
-  payload: { totalBytes: number; contentType: string | undefined; operation: AttachmentTransferOperation },
-): void {
-  const { operation } = payload;
+function requireValidLimits(limits: AttachmentTransferLimits): void {
   if (!Number.isSafeInteger(limits.maxBytes) || limits.maxBytes <= 0) {
     throw new TypeError("limits.maxBytes must be a positive safe integer.");
   }
+}
+
+/** Refuses an oversized or disallowed payload through `failure`, so progress reaches a terminal phase. */
+function checkLimits(
+  report: Report,
+  limits: AttachmentTransferLimits,
+  payload: { totalBytes: number; contentType: string | undefined },
+): void {
   if (payload.totalBytes > limits.maxBytes) {
-    throw new HonuaAttachmentTransferError({ reason: "limit-exceeded", operation }, "The attachment exceeds maxBytes.");
+    throw failure(report, { reason: "limit-exceeded", message: "The attachment exceeds maxBytes." });
   }
   const allowed = limits.allowedContentTypes;
   if (allowed === undefined) return;
   const type = payload.contentType?.split(";")[0]?.trim().toLowerCase();
   if (!type || !allowed.some((candidate) => candidate.toLowerCase() === type)) {
-    throw new HonuaAttachmentTransferError(
-      { reason: "content-type-refused", operation },
-      "The attachment media type is not allowed.",
-    );
+    throw failure(report, { reason: "content-type-refused", message: "The attachment media type is not allowed." });
   }
 }
 
@@ -303,7 +306,13 @@ async function readBounded(
   bounds: { maxBytes: number; report: Report; declared?: number },
 ): Promise<Uint8Array<ArrayBuffer>[]> {
   const reader = response.body?.getReader();
-  if (!reader) return [new Uint8Array(await response.arrayBuffer())];
+  if (!reader) {
+    const whole = new Uint8Array(await response.arrayBuffer());
+    if (whole.byteLength > bounds.maxBytes) {
+      throw failure(bounds.report, { reason: "limit-exceeded", message: "The download exceeded maxBytes." });
+    }
+    return [whole];
+  }
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let loadedBytes = 0;
   for (let next = await reader.read(); !next.done; next = await reader.read()) {
