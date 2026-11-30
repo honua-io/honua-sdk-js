@@ -10,7 +10,7 @@ and the protocol-neutral contract are all reachable from this one install.
 ## Generated support status
 
 The versioned source of truth is [`config/support-manifest.v1.json`](./config/support-manifest.v1.json).
-It projects 22 supported (documented below as stable), 31 experimental,
+It projects 22 supported (documented below as stable), 32 experimental,
 and 0 deprecated package entrypoints. Protocol status is independent
 of package lifecycle: raw endpoint support, facade requirements, execution mode, and
 evidence are listed in the generated
@@ -107,6 +107,7 @@ not re-exported from `@honua/sdk-js` or `@honua/sdk-js/honua`.
 | `@honua/sdk-js/local-install` | Node-only, manifest-pinned local Docker installer shared by `honua admin install local` and the bootstrap MCP tool; fails closed when the release image does not match the generated Admin API contract. Mints the `honua-local-agent` key with `LOCAL_AGENT_GRANTS` (`admin:read`, `admin:write`, `read:*`) and re-issues a legacy two-grant key on re-run (`credentialReissued`, `reason: "legacy-grants"`). |
 | `@honua/sdk-js/admin` | Lean, zero-UI Honua Server Admin REST client (`HonuaAdminClient`, `createAdminClient`, typed `raw` OpenAPI escape hatch across all pinned operations, and `/api/v1/admin/zarr-stores` registration) without UI, web-component, MapLibre, or Cesium dependencies ([guide](./docs/admin.md)). |
 | `@honua/sdk-js/scenes` | Lean, zero-UI 3D scene discovery, endpoint resolution, and protected-scene asset session client (`HonuaSceneClient`, `createSceneClient`, `openScene`, `createProtectedSceneAssetSession`) accepting `HonuaClient` directly with zero Cesium or UI dependencies ([guide](./docs/scenes.md)). |
+| `@honua/sdk-js/portal` | Lightweight ArcGIS Online / Enterprise Portal client (`HonuaPortalClient`, `createHonuaPortalClient`, `PortalFeatureService` with `.layer(layerId)` returning a Honua `Source`) decoupled from `/client-compat` widgets and MapLibre/Cesium bundles. |
 
 ## Deprecated compatibility entrypoints
 

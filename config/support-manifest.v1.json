@@ -774,7 +774,8 @@
       { "subpath": "./studio-agent", "status": "experimental" },
       { "subpath": "./local-install", "status": "experimental" },
       { "subpath": "./admin", "status": "experimental" },
-      { "subpath": "./scenes", "status": "experimental" }
+      { "subpath": "./scenes", "status": "experimental" },
+      { "subpath": "./portal", "status": "experimental" }
     ]
   },
   "protocols": [

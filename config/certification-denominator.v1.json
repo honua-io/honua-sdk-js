@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 97138,
-      "sha256": "sha256:602c8bd1f2e5363d2e8d5a220f139dce91f42f2f0fa8eac828cda527858346b0"
+      "bytes": 96415,
+      "sha256": "sha256:72918159de14f02ac9eae5aceb2e9ce6999801c0f050ceaabba7f4a484c7d88d"
     }
   ],
   "profiles": {
@@ -540,10 +540,10 @@
     }
   },
   "digests": {
-    "inputs": "sha256:cbbff36958af4703a57996d4106f279c00279a358f3abd2d48dc1241069815b9",
+    "inputs": "sha256:d7eb8f3c80b7c29d783906c6196cab8a6770d125de75aa6004e6bf578dcba2ae",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
-    "rows": "sha256:1a870ac24b877fa1271218c9d90c808c552989ee661fae6ca9bf6d1082be968a"
+    "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"
   },
   "summary": {
     "rows": 301,
@@ -5992,9 +5992,6 @@
         "pointer": "/supportClaims/38"
       },
       "evidence": [
-        "studio-agent-direct-transport-fixtures",
-        "studio-agent-direct-transport-request-fixtures",
-        "studio-agent-direct-transport-stream-fixtures",
         "studio-agent-session-fixtures",
         "studio-agent-tool-list-fixtures",
         "studio-agent-transcript-fixtures"
