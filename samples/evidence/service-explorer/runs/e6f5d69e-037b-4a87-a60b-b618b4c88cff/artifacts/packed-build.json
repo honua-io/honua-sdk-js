@@ -1,0 +1,124 @@
+{
+  "format": "honua.sdk.sample-packed-build-gate.v1",
+  "sampleId": "service-explorer",
+  "sourceRevision": "36cea9c8b0c13c587d81e27991c3677c46cff4e6",
+  "command": [
+    "npm",
+    "run",
+    "demo:service-explorer:build"
+  ],
+  "sdkMode": "packed",
+  "packageTarballSha256": "bbe46e386292a75b8df732744e8f5fa31dc2eec7237726c0008e08b6a3143d23",
+  "packageTarball": "samples/evidence/service-explorer/runs/e6f5d69e-037b-4a87-a60b-b618b4c88cff/artifacts/honua-sdk-js-0.5.2.tgz",
+  "packageTarballBytes": 3849730,
+  "sampleDistRoot": "samples/evidence/service-explorer/runs/e6f5d69e-037b-4a87-a60b-b618b4c88cff/artifacts/packed-sample-dist",
+  "resolution": {
+    "format": "honua.sdk.sample-resolution.v1",
+    "schemaVersion": 1,
+    "mode": "packed",
+    "package": {
+      "name": "@honua/sdk-js",
+      "version": "0.5.2"
+    },
+    "entrypoints": [
+      {
+        "specifier": "@honua/sdk-js/contract",
+        "exportTarget": "./dist/src/contract/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "c5c077a099dc9e582cd4fc7504e0c89af5f6e43d5726b31bba8a47a9b8d8094b"
+      },
+      {
+        "specifier": "@honua/sdk-js/runtime",
+        "exportTarget": "./dist/src/runtime/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "0adb60dbfcd571e74b5b91359bad95ce08af0acc24f9639655b80d2377dc5dbc"
+      },
+      {
+        "specifier": "@honua/sdk-js/map",
+        "exportTarget": "./dist/src/map/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "fdd920647810dc9a7ee108fd4f793d606373092a32874aae3bc3e4cd8efb975f"
+      },
+      {
+        "specifier": "@honua/sdk-js",
+        "exportTarget": "./dist/src/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "c9e8cf84ba6996b623aadc301b3654cc34c6992decf29a28789f6cbfb9f31e36"
+      }
+    ],
+    "bundle": [
+      {
+        "fileName": "assets/index-CW_Dfs-8.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 1872697,
+        "sha256": "969857318949a0fbd1c4c78e4cdd725488ea035eb105e1f79f298277909a6bf0"
+      },
+      {
+        "fileName": "assets/dist-xzinIzEQ.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 124915,
+        "sha256": "20a070bec66a6c8d674d0fa5c79ce11686994d330decc7d1695a154c0cb2a74b"
+      },
+      {
+        "fileName": "assets/odata-write-codec-XeWNKeJE.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 18685,
+        "sha256": "33ddbc2a38bcd84705172608d80958be355fdd6fd0e5f056bf0b883b4d30cfdb"
+      },
+      {
+        "fileName": "assets/index-YoSow0Bv.css",
+        "kind": "asset",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 108945,
+        "sha256": "8c3378343e07b0d0fd57c3f29a7d60f427d8a180c4f26df8aca92ca30a519ac5"
+      },
+      {
+        "fileName": "assets/maplibre-gl-worker-DddZ4Wha.js",
+        "kind": "asset",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 550379,
+        "sha256": "d18b45e7e28611c15c639e9fbcab7d53663dd1966cd3ff65f474a3fd1e96f1ad"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "assets/dist-xzinIzEQ.js",
+      "bytes": 124915,
+      "sha256": "20a070bec66a6c8d674d0fa5c79ce11686994d330decc7d1695a154c0cb2a74b"
+    },
+    {
+      "path": "assets/index-CW_Dfs-8.js",
+      "bytes": 1872697,
+      "sha256": "969857318949a0fbd1c4c78e4cdd725488ea035eb105e1f79f298277909a6bf0"
+    },
+    {
+      "path": "assets/index-YoSow0Bv.css",
+      "bytes": 108945,
+      "sha256": "8c3378343e07b0d0fd57c3f29a7d60f427d8a180c4f26df8aca92ca30a519ac5"
+    },
+    {
+      "path": "assets/maplibre-gl-worker-DddZ4Wha.js",
+      "bytes": 550379,
+      "sha256": "d18b45e7e28611c15c639e9fbcab7d53663dd1966cd3ff65f474a3fd1e96f1ad"
+    },
+    {
+      "path": "assets/odata-write-codec-XeWNKeJE.js",
+      "bytes": 18685,
+      "sha256": "33ddbc2a38bcd84705172608d80958be355fdd6fd0e5f056bf0b883b4d30cfdb"
+    },
+    {
+      "path": "honua-sample-sdk-resolution.json",
+      "bytes": 2397,
+      "sha256": "68cf1c48f74c56bc4a4fe3bc7a459691bb68a4064b8105b29ffa82c252276419"
+    },
+    {
+      "path": "index.html",
+      "bytes": 11330,
+      "sha256": "b6573eb74f39acc8436fb36f9aa27978f448d9826fe2b3a066914ccb425bbe53"
+    }
+  ]
+}

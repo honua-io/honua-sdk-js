@@ -10,7 +10,7 @@
       "path": "config/support-manifest.v1.json",
       "format": "honua.sdk.support-manifest.v1",
       "schemaVersion": 1,
-      "sha256": "968b3792444f84a77ef53fc7c6b7f5876e27fc38cdecbd798512fbecfca122de"
+      "sha256": "7ddd4ae1f66f91b9f04219faf6209c50f9ee88f4245a08a9f1ae0c2c1b9cddec"
     },
     "packageExports": {
       "path": "package.json",
@@ -21,14 +21,14 @@
       "path": "samples/catalog.v2.json",
       "format": "honua.sdk.sample-catalog.v2",
       "schemaVersion": 2,
-      "sha256": "b4626a28d04883364b37ebcdc81ef6470061a58a26b339729c5d0d156574a934"
+      "sha256": "1ac024784d3d0d0557e50acdb8185dc9c6b58c281da38b74f2b46b9df63b8b79"
     },
     "qualificationEvidence": {
       "root": "samples/evidence",
       "format": "honua.sdk.sample-qualification-evidence.v1",
       "schemaVersion": 1,
       "receiptCount": 36,
-      "sha256": "2f2f4392db107476b3ee22807391a64e3a60691127dff007fcd6a87eb33ff5e9"
+      "sha256": "8f9d01811bf8c912fe1c7ba43329ed67916232ed871432285d6bc2e4283bc717"
     }
   },
   "statusVocabulary": {
@@ -259,7 +259,7 @@
           "maplibre-quickstart"
         ],
         "evidenceBindingIds": [
-          "qualification:350f3e1c61f9e20ebac5a39dbd60560435a8baaeff9f4d29691dc4a6afd755b3"
+          "qualification:87ec4d45eda1e76c80f9b20009cebfc1eedea23ea854d1e44389b89d4faa0991"
         ],
         "selectedSampleId": "maplibre-quickstart"
       }
@@ -280,7 +280,7 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "service-explorer"
       }
@@ -335,7 +335,7 @@
           "imagery-cog-quickstart"
         ],
         "evidenceBindingIds": [
-          "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9"
+          "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c"
         ],
         "selectedSampleId": "imagery-cog-quickstart"
       }
@@ -373,7 +373,7 @@
           "migration-workbench"
         ],
         "evidenceBindingIds": [
-          "qualification:8e0a9c481ee735460e9ba23e9f8d61a0763cb8a3008b7c4ffd11cc3769a0cc74"
+          "qualification:2ee1787cbfc1d33209e2ec3064e28ecdba6e43cdb63ec78baf380a66875a9f78"
         ],
         "selectedSampleId": "migration-workbench"
       }
@@ -813,7 +813,7 @@
       "qualification": {
         "state": "qualified",
         "catalogStatus": "qualified",
-        "evidenceBindingId": "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9",
+        "evidenceBindingId": "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c",
         "evidence": {
           "receiptCount": 9,
           "gates": [
@@ -832,9 +832,9 @@
             "source"
           ],
           "sourceRevisions": [
-            "9c2234a14347e3ca00540ce73e6e45561dc0227d"
+            "36cea9c8b0c13c587d81e27991c3677c46cff4e6"
           ],
-          "sha256": "d33987a8a785e0183ffbb5222765dc21307db10c795ab3090f982b891b324c9a"
+          "sha256": "6c7b7591d4f480edde61a098397932abc92ddc5dd4a48f37c63677cc1ef3844f"
         }
       }
     },
@@ -902,7 +902,7 @@
       "qualification": {
         "state": "qualified",
         "catalogStatus": "qualified",
-        "evidenceBindingId": "qualification:350f3e1c61f9e20ebac5a39dbd60560435a8baaeff9f4d29691dc4a6afd755b3",
+        "evidenceBindingId": "qualification:87ec4d45eda1e76c80f9b20009cebfc1eedea23ea854d1e44389b89d4faa0991",
         "evidence": {
           "receiptCount": 9,
           "gates": [
@@ -921,9 +921,9 @@
             "source"
           ],
           "sourceRevisions": [
-            "9c2234a14347e3ca00540ce73e6e45561dc0227d"
+            "36cea9c8b0c13c587d81e27991c3677c46cff4e6"
           ],
-          "sha256": "52a0ce9007e9497adcf4c86564b915eca72a45746d804b87004d27c8db1955c9"
+          "sha256": "6bf0439c3e6c3ca1e1e1de9f3807922fe7d0db4296e9680dcfa2a9b49d0d7b37"
         }
       }
     },
@@ -973,7 +973,7 @@
       "qualification": {
         "state": "qualified",
         "catalogStatus": "qualified",
-        "evidenceBindingId": "qualification:8e0a9c481ee735460e9ba23e9f8d61a0763cb8a3008b7c4ffd11cc3769a0cc74",
+        "evidenceBindingId": "qualification:2ee1787cbfc1d33209e2ec3064e28ecdba6e43cdb63ec78baf380a66875a9f78",
         "evidence": {
           "receiptCount": 9,
           "gates": [
@@ -992,9 +992,9 @@
             "source"
           ],
           "sourceRevisions": [
-            "9c2234a14347e3ca00540ce73e6e45561dc0227d"
+            "36cea9c8b0c13c587d81e27991c3677c46cff4e6"
           ],
-          "sha256": "12fb3a7e3b282934be932a94c3fa48ce8fa62401fdd7d304a0a27003a5a2120b"
+          "sha256": "5dc957597df70196bf03d46cd795c57fa56014d24ef2ccbc14762f8ef9883a1f"
         }
       }
     },
@@ -1495,7 +1495,7 @@
       "qualification": {
         "state": "qualified",
         "catalogStatus": "qualified",
-        "evidenceBindingId": "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c",
+        "evidenceBindingId": "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71",
         "evidence": {
           "receiptCount": 9,
           "gates": [
@@ -1514,9 +1514,9 @@
             "source"
           ],
           "sourceRevisions": [
-            "9c2234a14347e3ca00540ce73e6e45561dc0227d"
+            "36cea9c8b0c13c587d81e27991c3677c46cff4e6"
           ],
-          "sha256": "84c4abe8a5583523f11d87c4821fa1f5f125356753635fdb2c6036c71c21c8ed"
+          "sha256": "ac15e502d789e0734b6a8ac49d9a7560ef91002567686d6cbbdda32f1353f62b"
         }
       }
     },
@@ -1788,117 +1788,117 @@
   ],
   "evidenceBindings": [
     {
-      "id": "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9",
+      "id": "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c",
       "sampleId": "imagery-cog-quickstart",
       "source": {
         "repository": "honua-io/honua-sdk-js",
         "path": "examples/imagery-cog-quickstart",
-        "revision": "9c2234a14347e3ca00540ce73e6e45561dc0227d",
-        "evidenceNeutralSha256": "9c6be73ebd26e37621c60b0d200a844e684928c4de238661e5430c73374dada8",
+        "revision": "36cea9c8b0c13c587d81e27991c3677c46cff4e6",
+        "evidenceNeutralSha256": "9fbd99afe464fe5709a004dd893a74f1eaa24e190d5358a83ccd416c48cdaccd",
         "receipts": [
           {
             "gate": "accessibility",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/accessibility.v1.json",
-            "receiptSha256": "26a5943131d8da230acf74b2d4da1451a130df088a23fcf31a118987d13c9cda",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:41.037Z",
-            "expiresAt": "2026-12-06T09:04:41.037Z",
+            "receiptSha256": "fc7fee2f80e10d9e871d65059f9afd978c7ace8faf20412d65ef92b1b4bf9674",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:31.720Z",
+            "expiresAt": "2026-12-07T01:23:31.720Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/accessibility.json",
-            "reportBytes": 11878,
-            "reportSha256": "19696f10396f47dcb07a57bb9cc988d2dff07f51afa1075ae2c364a1909095d3"
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/accessibility.json",
+            "reportBytes": 11882,
+            "reportSha256": "2ad4d7f89caa3315a440115d9e336810bd9c93b6577b879c753c10166f721c9d"
           },
           {
             "gate": "browser",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/browser.v1.json",
-            "receiptSha256": "564e783ded190da52a1eb5e8f0cb98b67b55f5de27296d80db0d3da0239b9ecb",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:41.292Z",
-            "expiresAt": "2026-12-06T09:04:41.292Z",
+            "receiptSha256": "78de91f0f914d7c786f032c6d12b22eebc6526f2b25180843e5ad174586427b4",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:31.964Z",
+            "expiresAt": "2026-12-07T01:23:31.964Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/browser.json",
-            "reportBytes": 11872,
-            "reportSha256": "dd45063730ddec48f73d1f9e4503d98d0025e9da3d965bedbf3cb64979cf8ee4"
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/browser.json",
+            "reportBytes": 11876,
+            "reportSha256": "6a1b8069655a0a029e167c20a8e48efe02d7c33f4a42a36990479f21b7a91e46"
           },
           {
             "gate": "console",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/console.v1.json",
-            "receiptSha256": "05a8783e7e81120c805fb85e05b1db0c3ac34b904f98a96da59e3a376217e345",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:41.545Z",
-            "expiresAt": "2026-12-06T09:04:41.545Z",
+            "receiptSha256": "7003b2a4f53e71de5749e3f8cd96208887cb298d7577bf4859c848b1c98bf0d8",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:32.212Z",
+            "expiresAt": "2026-12-07T01:23:32.212Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/console.json",
-            "reportBytes": 11872,
-            "reportSha256": "cc3e094c6381ddbf0fdc6aa71f3f941b2753d71c6063a2c45f8fe03684ca13a1"
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/console.json",
+            "reportBytes": 11876,
+            "reportSha256": "698a2e83fee23225291807fb7fb269d887b2579b3a7f890ae0f8e2e402ab5b69"
           },
           {
             "gate": "fixture",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/fixture.v1.json",
-            "receiptSha256": "6a1009730a6bf31fba3be46dad7a82e4ef8354e750dd3d8ba2a4c39712fc4ef4",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/a43f50d1-7289-4c26-8513-c356b2a6e81c",
-            "observedAt": "2026-11-29T09:04:44.227Z",
-            "expiresAt": "2026-12-06T09:04:44.227Z",
+            "receiptSha256": "73d293a3bb6b2ed5104bb88970bc66ab76c6f49c4e49e717edb760d7af9f0ff8",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/e89eaae5-1913-47fb-9793-8678436193f2",
+            "observedAt": "2026-11-30T01:23:34.813Z",
+            "expiresAt": "2026-12-07T01:23:34.813Z",
             "reportKind": "fixture-probe-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/a43f50d1-7289-4c26-8513-c356b2a6e81c/artifacts/fixture.json",
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/e89eaae5-1913-47fb-9793-8678436193f2/artifacts/fixture.json",
             "reportBytes": 718,
-            "reportSha256": "944fa4601425ad7235f42fb87cbe1bf2c055bc8f4d9ef2708d0bbd1b0d155df6"
+            "reportSha256": "6192bb64767faf91aff896a53602a8592afca4401eaf6a1f1a49368ce9d74e54"
           },
           {
             "gate": "live",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/live.v1.json",
-            "receiptSha256": "2edf6ba4ac103bd48334371e1e1f9632f340a65232d913d0531e0f4b5478e8ee",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/f4c09e8e-570c-41ba-9af3-cab1b95ce175",
-            "observedAt": "2026-11-29T09:05:35.279Z",
-            "expiresAt": "2026-12-06T09:05:35.279Z",
+            "receiptSha256": "8d00953e340aea1cfe8899b6efff2eec8d2e06dff584f1a652fa000d4dc549d7",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/ea9e4fdf-bd25-4fd8-b091-68eae6d6796f",
+            "observedAt": "2026-11-30T01:24:24.801Z",
+            "expiresAt": "2026-12-07T01:24:24.801Z",
             "reportKind": "live-evidence-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/f4c09e8e-570c-41ba-9af3-cab1b95ce175/artifacts/live.json",
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/ea9e4fdf-bd25-4fd8-b091-68eae6d6796f/artifacts/live.json",
             "reportBytes": 10102,
-            "reportSha256": "8bf36469bbac30952963b8f1ca8be181433535f0a0e45d922876e39c718e12ae"
+            "reportSha256": "1f006307a1755df74f3b22aae574ea377a65959eff0aeed14ac50142e5e9ba3b"
           },
           {
             "gate": "performance",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/performance.v1.json",
-            "receiptSha256": "cf105e6699c4d411507774b08ff1e358c8fdb5de390a3464442e9d1c467f4889",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:41.792Z",
-            "expiresAt": "2026-12-06T09:04:41.792Z",
+            "receiptSha256": "b9a7d30724aa6d8e52c9edce3bf3e7ca547075f94cf688034c8b67969397ef23",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:32.456Z",
+            "expiresAt": "2026-12-07T01:23:32.456Z",
             "reportKind": "performance-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/performance.json",
-            "reportBytes": 1091,
-            "reportSha256": "73b9a4290db00ff9b472e6fa46ab6961f28d7e361060f9b7bdab03ef643636a2"
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/performance.json",
+            "reportBytes": 1078,
+            "reportSha256": "4a6420593d1ac324ecbf928dd91a758c6f8d7a3eedb744555a4acdee95e5ab25"
           },
           {
             "gate": "responsive",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/responsive.v1.json",
-            "receiptSha256": "7ff8bd8043cfd7b141c411634ad656ce93699d3cdccac3c59b00b9bc687ff9a2",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:42.055Z",
-            "expiresAt": "2026-12-06T09:04:42.055Z",
+            "receiptSha256": "767cfc6fcefbcf694e9e40d429c2b47ef394f3ac4016f6093e1baaa1a73df489",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:32.708Z",
+            "expiresAt": "2026-12-07T01:23:32.708Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/responsive.json",
-            "reportBytes": 11875,
-            "reportSha256": "b0a0638ea13867f36a76bb0daa59fc75f461ecfaa43fde4ddf6c19e63002fc4e"
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/responsive.json",
+            "reportBytes": 11879,
+            "reportSha256": "dbc6008acaec20bea4b6db22fab4ccecaac7fdc1607c13c79bc58c4bd6bba6d2"
           },
           {
             "gate": "screenshot",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/screenshot.v1.json",
-            "receiptSha256": "ee839438b9b63a679b1fbcd22b36bd9ac45395df5b8fc7ad1b3eab54565097ae",
-            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731",
-            "observedAt": "2026-11-29T09:04:42.306Z",
-            "expiresAt": "2026-12-06T09:04:42.306Z",
+            "receiptSha256": "bdd7b869996774af6bf30752abe0798670e4807f9e276dbf48b8eaf32450cea5",
+            "runRoot": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c",
+            "observedAt": "2026-11-30T01:23:32.958Z",
+            "expiresAt": "2026-12-07T01:23:32.958Z",
             "reportKind": "screenshot-report",
-            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/bcdf2eed-b75b-4b96-aa46-4038a18e0731/artifacts/screenshot.json",
+            "reportPath": "samples/evidence/imagery-cog-quickstart/runs/999ab901-0962-43cd-8beb-2ccc50b9208c/artifacts/screenshot.json",
             "reportBytes": 2548,
-            "reportSha256": "eb2eec18245d0a5480a33583cc78e688120cb9588385f468de8fedb48ad39381"
+            "reportSha256": "e5c93e113f4bd9f3abd56fbb546c01c349120a34e585e28e0e233328ba5ef86d"
           }
         ]
       },
@@ -1906,128 +1906,128 @@
         "gate": "packed-build",
         "sdkMode": "packed",
         "receiptPath": "samples/evidence/imagery-cog-quickstart/receipts/packed-build.v1.json",
-        "receiptSha256": "7459af9fc2548552fbc3d0d84b7378003a2b2f622374cf4a8d06f8bab07f347c",
-        "runRoot": "samples/evidence/imagery-cog-quickstart/runs/f82aa519-7d2c-4fcd-916b-a82108d5152b",
-        "observedAt": "2026-11-29T09:05:40.833Z",
-        "expiresAt": "2026-12-06T09:05:40.833Z",
+        "receiptSha256": "7372aa41ca98fe92ec5f36e002e77215cbbfdb2fea59c7ad53b7d45c44214ad5",
+        "runRoot": "samples/evidence/imagery-cog-quickstart/runs/7d2968b3-9036-4d2c-8bc8-031eb7953bb3",
+        "observedAt": "2026-11-30T01:24:30.317Z",
+        "expiresAt": "2026-12-07T01:24:30.317Z",
         "reportKind": "packed-build-report",
-        "reportPath": "samples/evidence/imagery-cog-quickstart/runs/f82aa519-7d2c-4fcd-916b-a82108d5152b/artifacts/packed-build.json",
+        "reportPath": "samples/evidence/imagery-cog-quickstart/runs/7d2968b3-9036-4d2c-8bc8-031eb7953bb3/artifacts/packed-build.json",
         "reportBytes": 13836,
-        "reportSha256": "9a97363337365f7f7c912e73e7d768cb6be5dae91460eea1bf4ae1a511270cb2"
+        "reportSha256": "b6e3aa9022b4b6258c0ed7c124fafdce33843205b10ed9f1d230236cdc55697b"
       }
     },
     {
-      "id": "qualification:350f3e1c61f9e20ebac5a39dbd60560435a8baaeff9f4d29691dc4a6afd755b3",
+      "id": "qualification:87ec4d45eda1e76c80f9b20009cebfc1eedea23ea854d1e44389b89d4faa0991",
       "sampleId": "maplibre-quickstart",
       "source": {
         "repository": "honua-io/honua-sdk-js",
         "path": "examples/maplibre-quickstart",
-        "revision": "9c2234a14347e3ca00540ce73e6e45561dc0227d",
-        "evidenceNeutralSha256": "9c6be73ebd26e37621c60b0d200a844e684928c4de238661e5430c73374dada8",
+        "revision": "36cea9c8b0c13c587d81e27991c3677c46cff4e6",
+        "evidenceNeutralSha256": "9fbd99afe464fe5709a004dd893a74f1eaa24e190d5358a83ccd416c48cdaccd",
         "receipts": [
           {
             "gate": "accessibility",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/accessibility.v1.json",
-            "receiptSha256": "a1f128fdf27e74776a4cb1b9c34f3874b7c73701dbc9cfb6d355bb5103fdf5c4",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:35.604Z",
-            "expiresAt": "2026-12-06T09:03:35.604Z",
+            "receiptSha256": "c1999c2ed6d66a0f7240e7db30d837aa7f7ed52bfff5e381673725cbd76b33a3",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:26.363Z",
+            "expiresAt": "2026-12-07T01:22:26.363Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/accessibility.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/accessibility.json",
             "reportBytes": 11377,
-            "reportSha256": "11fac348197e3cd4b4a83874d9b5a34952fffbd31f444ee1f9e0d0ccbe23fdc0"
+            "reportSha256": "8509509820f1ed85e24bf9075bc9873b47750e30cb460760ee54d21273d43909"
           },
           {
             "gate": "browser",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/browser.v1.json",
-            "receiptSha256": "ef15fc106938711819c93b5d2e741a8156c45e3d170930e6dd37bf92fd53d513",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:35.857Z",
-            "expiresAt": "2026-12-06T09:03:35.857Z",
+            "receiptSha256": "153eb6a40cd8399232d2a7190d261bcecf60c22f941315f2aab5b4ccfaff926b",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:26.601Z",
+            "expiresAt": "2026-12-07T01:22:26.601Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/browser.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/browser.json",
             "reportBytes": 11371,
-            "reportSha256": "4808d1468f5a4817792fb54dbb123650f0c50227f5a965e3ec35cfe0867ca745"
+            "reportSha256": "e868109ecc97c2f0521752ebcdb6077a1730f0240319d858e8a82a6feeefba7b"
           },
           {
             "gate": "console",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/console.v1.json",
-            "receiptSha256": "f6fd82bad16ec330958cf2714a32c246b5417ee229d268a19a6ed49eca0c0372",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:36.108Z",
-            "expiresAt": "2026-12-06T09:03:36.108Z",
+            "receiptSha256": "8f54e46d6d585aecba2586edda5074d7d08192b3f38defa7bf9cdfcea98750a7",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:26.840Z",
+            "expiresAt": "2026-12-07T01:22:26.840Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/console.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/console.json",
             "reportBytes": 11371,
-            "reportSha256": "045bcb65a7f466d6aae61a0c4aba8f0a72a8821facb633adddd3f7090af48d33"
+            "reportSha256": "cb3d144870813a1bde33c9809db3a6744fa6bf4f87d4c00a23bc88bee371071f"
           },
           {
             "gate": "fixture",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/fixture.v1.json",
-            "receiptSha256": "7f366858677be73004c1d345f717538d52635d9484641cd59a82971ce40be5c7",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/073a0581-7d20-412d-a8b2-f25af9c8013d",
-            "observedAt": "2026-11-29T09:03:39.072Z",
-            "expiresAt": "2026-12-06T09:03:39.072Z",
+            "receiptSha256": "55ddc23cbdf48a758da1c1c7e9974f6eb9306a502581c74b5b94431a95a79d6c",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/14b30a15-a0c2-4a39-8562-acb68ff2c5b5",
+            "observedAt": "2026-11-30T01:22:29.729Z",
+            "expiresAt": "2026-12-07T01:22:29.729Z",
             "reportKind": "fixture-probe-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/073a0581-7d20-412d-a8b2-f25af9c8013d/artifacts/fixture.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/14b30a15-a0c2-4a39-8562-acb68ff2c5b5/artifacts/fixture.json",
             "reportBytes": 714,
-            "reportSha256": "66e8de5037ccc3067be38fb74ee6f3efb9603ab73f8ae790101bf48002ab20c0"
+            "reportSha256": "39b1cc7a89012ed58f22a3bf4b90627c970297bd94f0560e9cbb2b9110e5e7ce"
           },
           {
             "gate": "live",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/live.v1.json",
-            "receiptSha256": "5cb5984c72c895f34e0ed21f54f3d33b9813a63b33f35aecdb4341f199e489dc",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/8928de35-8bcd-4cc1-ae44-ddc956bc06d3",
-            "observedAt": "2026-11-29T09:03:43.180Z",
-            "expiresAt": "2026-12-06T09:03:43.180Z",
+            "receiptSha256": "cff16496e69eda7256ff5c1e96fd83c96b35834cbe5b2ae8203ee3ff55d375bd",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/4a935eb3-b445-4ac0-8d32-1df4cf92a684",
+            "observedAt": "2026-11-30T01:22:33.657Z",
+            "expiresAt": "2026-12-07T01:22:33.657Z",
             "reportKind": "live-evidence-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/8928de35-8bcd-4cc1-ae44-ddc956bc06d3/artifacts/live.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/4a935eb3-b445-4ac0-8d32-1df4cf92a684/artifacts/live.json",
             "reportBytes": 2502,
-            "reportSha256": "079cbbf2dc00a1940002a2dc8e54ef73adf07839086d1b4d54f06f9fbad5f38c"
+            "reportSha256": "91350e4964cc0e8aa206bdd335c3e1061cd1e330d08a3a969398cf6c2a3ff8e8"
           },
           {
             "gate": "performance",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/performance.v1.json",
-            "receiptSha256": "4e8fce6cbc3349f1ebd4dc2aa0ff406345da0d20c9c38611e02ddb64c7922bf3",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:36.370Z",
-            "expiresAt": "2026-12-06T09:03:36.370Z",
+            "receiptSha256": "ff9609eb43c9c6f6980ef3e2053f6a0f2bff46b2ac0195ea6473fe48e91030a8",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:27.086Z",
+            "expiresAt": "2026-12-07T01:22:27.086Z",
             "reportKind": "performance-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/performance.json",
-            "reportBytes": 1113,
-            "reportSha256": "821e6ff67ecb597a66c63ae5536d7d409879df46e451b813b02fe1e2babb76a1"
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/performance.json",
+            "reportBytes": 1068,
+            "reportSha256": "82fbb8d6599ea5418e89f85c222464b65804e259f348d6c34b8f80ec4d286524"
           },
           {
             "gate": "responsive",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/responsive.v1.json",
-            "receiptSha256": "71db34bbceacd7a8bd1754c53291feedc72fffe1a9497d37bc846c94b2e3e8c0",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:36.606Z",
-            "expiresAt": "2026-12-06T09:03:36.606Z",
+            "receiptSha256": "9ec1ff3dbe538f701a78b00cb60bdae89306359202b3bda2bf494ab7c514d0f7",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:27.355Z",
+            "expiresAt": "2026-12-07T01:22:27.355Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/responsive.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/responsive.json",
             "reportBytes": 11374,
-            "reportSha256": "18941b4861fed2baad734145f1c72fcd99c9d913cc59eb78375865bfc3983855"
+            "reportSha256": "6f65c70e256189de2617d61d684bab0a65e4eb59ba8143482096091f38a6d93a"
           },
           {
             "gate": "screenshot",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/maplibre-quickstart/receipts/screenshot.v1.json",
-            "receiptSha256": "622794dc092436b4db054b18c1fa967b906da955009ba74e6bf0cb02a8a0ede1",
-            "runRoot": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407",
-            "observedAt": "2026-11-29T09:03:36.849Z",
-            "expiresAt": "2026-12-06T09:03:36.849Z",
+            "receiptSha256": "dacbda019dbc0589f96b0d7145eb1fb254ef0e37be31016b7e36dd69109ed576",
+            "runRoot": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330",
+            "observedAt": "2026-11-30T01:22:27.587Z",
+            "expiresAt": "2026-12-07T01:22:27.587Z",
             "reportKind": "screenshot-report",
-            "reportPath": "samples/evidence/maplibre-quickstart/runs/a9593201-a01b-4734-9e2e-9f5a63397407/artifacts/screenshot.json",
+            "reportPath": "samples/evidence/maplibre-quickstart/runs/d8c3a325-2ba8-4bea-8cc9-06e74fc2a330/artifacts/screenshot.json",
             "reportBytes": 2532,
-            "reportSha256": "fe8d1796efe159b57bf793109550141d001c23c1d855cd82e5d68067d81545a6"
+            "reportSha256": "b0f79b55ad6337e6fc593d6299c3f458eaebe9b23ac1de1289c376dbb8afb134"
           }
         ]
       },
@@ -2035,128 +2035,128 @@
         "gate": "packed-build",
         "sdkMode": "packed",
         "receiptPath": "samples/evidence/maplibre-quickstart/receipts/packed-build.v1.json",
-        "receiptSha256": "7b5112a217be9e1da30a6f93f44b9f3ee3d0bb3d35936eece61bb124527fdf53",
-        "runRoot": "samples/evidence/maplibre-quickstart/runs/1600a609-3840-4b21-bb86-f5ab7f285744",
-        "observedAt": "2026-11-29T09:03:48.851Z",
-        "expiresAt": "2026-12-06T09:03:48.851Z",
+        "receiptSha256": "ba77cb5c1789520ee38286261ebad2b998dd197201e6b7a8273fd3a6c8d37d79",
+        "runRoot": "samples/evidence/maplibre-quickstart/runs/f75a22ce-623f-43fc-b479-36ce23f02cfc",
+        "observedAt": "2026-11-30T01:22:39.196Z",
+        "expiresAt": "2026-12-07T01:22:39.196Z",
         "reportKind": "packed-build-report",
-        "reportPath": "samples/evidence/maplibre-quickstart/runs/1600a609-3840-4b21-bb86-f5ab7f285744/artifacts/packed-build.json",
+        "reportPath": "samples/evidence/maplibre-quickstart/runs/f75a22ce-623f-43fc-b479-36ce23f02cfc/artifacts/packed-build.json",
         "reportBytes": 8093,
-        "reportSha256": "161dc588d8abb3458322a93070e1aaa879c6fbca74356a5942e01695f7bfa597"
+        "reportSha256": "995c46e10a0701227812345993b823c3f8d2356f03490fa5f37e6460600392b7"
       }
     },
     {
-      "id": "qualification:8e0a9c481ee735460e9ba23e9f8d61a0763cb8a3008b7c4ffd11cc3769a0cc74",
+      "id": "qualification:2ee1787cbfc1d33209e2ec3064e28ecdba6e43cdb63ec78baf380a66875a9f78",
       "sampleId": "migration-workbench",
       "source": {
         "repository": "honua-io/honua-sdk-js",
         "path": "examples/migration-workbench",
-        "revision": "9c2234a14347e3ca00540ce73e6e45561dc0227d",
-        "evidenceNeutralSha256": "9c6be73ebd26e37621c60b0d200a844e684928c4de238661e5430c73374dada8",
+        "revision": "36cea9c8b0c13c587d81e27991c3677c46cff4e6",
+        "evidenceNeutralSha256": "9fbd99afe464fe5709a004dd893a74f1eaa24e190d5358a83ccd416c48cdaccd",
         "receipts": [
           {
             "gate": "accessibility",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/accessibility.v1.json",
-            "receiptSha256": "81cfac4900197292cc125b18f27caffe2374391ca63bc38d87077823c6ae8eb6",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:50.998Z",
-            "expiresAt": "2026-12-06T09:05:50.998Z",
+            "receiptSha256": "dd11e6f87d9ca14f92ed1cf6c0f6848059b103149299885763da6736b7f49f5b",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:40.079Z",
+            "expiresAt": "2026-12-07T01:24:40.079Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/accessibility.json",
-            "reportBytes": 8832,
-            "reportSha256": "8800b5434726698373b2562b5faa464ea58cf49a26d684eed6bc5b5e3b55959f"
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/accessibility.json",
+            "reportBytes": 8808,
+            "reportSha256": "4a51ee0bf433549112b499cdd79128adc019f2dbfefe30cbbe825e1e1fa0e724"
           },
           {
             "gate": "browser",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/browser.v1.json",
-            "receiptSha256": "fd973e35019945c74bde3c05ec5e614c922b06d82b35cce1d968b6c5563eecb9",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:51.256Z",
-            "expiresAt": "2026-12-06T09:05:51.256Z",
+            "receiptSha256": "8784e14cd3669806b82ac9c589006eb3cd8cc1801c338e0a650a7708b30128da",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:40.319Z",
+            "expiresAt": "2026-12-07T01:24:40.319Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/browser.json",
-            "reportBytes": 8826,
-            "reportSha256": "e2fc5d26b1cd8198470b0a8e80bbaaf4ab1f1c4597d6ac2e34333ee57a7d3043"
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/browser.json",
+            "reportBytes": 8802,
+            "reportSha256": "18508bfee3653d1c76ceb65302eb8ae4874d112e6aeb41a6630c4d5ebb518683"
           },
           {
             "gate": "console",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/console.v1.json",
-            "receiptSha256": "f2ac763e7876eabe4062cd4d1755be53ab4075701c66ab87bd81554642a0c767",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:51.513Z",
-            "expiresAt": "2026-12-06T09:05:51.513Z",
+            "receiptSha256": "601992e3ddcc73ab5c264ef7a8d42e8bd38595bd90a0e30babede60d133b0a47",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:40.578Z",
+            "expiresAt": "2026-12-07T01:24:40.578Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/console.json",
-            "reportBytes": 8826,
-            "reportSha256": "f878106b76872f455c1ef06d26e1a30a56b20d1b5544327a993fbc9346652394"
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/console.json",
+            "reportBytes": 8802,
+            "reportSha256": "ec12dc27a2712deed8a5aec53dbc7709a9d1a0c6ca6e3960230dde123e278023"
           },
           {
             "gate": "fixture",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/fixture.v1.json",
-            "receiptSha256": "f19172cbff03a5762ff705b3058edad38a34eb0557611ba09019aee903aee5fc",
-            "runRoot": "samples/evidence/migration-workbench/runs/3fc52903-1cb6-48f1-8a87-f8962288d330",
-            "observedAt": "2026-11-29T09:05:53.767Z",
-            "expiresAt": "2026-12-06T09:05:53.767Z",
+            "receiptSha256": "f7e7a13cf066ec19efc2c5bc975aba82546e1f1aa13dddfddd4191b3dbe478c4",
+            "runRoot": "samples/evidence/migration-workbench/runs/24c60208-e484-4ea3-b6e6-21f16dc4df68",
+            "observedAt": "2026-11-30T01:24:42.794Z",
+            "expiresAt": "2026-12-07T01:24:42.794Z",
             "reportKind": "fixture-probe-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/3fc52903-1cb6-48f1-8a87-f8962288d330/artifacts/fixture.json",
+            "reportPath": "samples/evidence/migration-workbench/runs/24c60208-e484-4ea3-b6e6-21f16dc4df68/artifacts/fixture.json",
             "reportBytes": 723,
-            "reportSha256": "d8ef486abfbe539e88398396eed68af13954fc7d6e8f64a3119da569022ca5ab"
+            "reportSha256": "d6ac37456066cd28d13b62a5505e77aa06a044b4e509d13cccea6875737dbccd"
           },
           {
             "gate": "live",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/live.v1.json",
-            "receiptSha256": "2fa3f1d5b6a3241c77e7b9ac8105fa090c62614f743d6a7f6415045f04a1f623",
-            "runRoot": "samples/evidence/migration-workbench/runs/dd9e598b-39f3-4f89-b504-c4057942505b",
-            "observedAt": "2026-11-29T09:05:58.551Z",
-            "expiresAt": "2026-12-06T09:05:58.551Z",
+            "receiptSha256": "adaf69c398ededc96bada522058748798ad8e02aa988c9265280298c54368ecc",
+            "runRoot": "samples/evidence/migration-workbench/runs/38330f77-2dc8-41a9-896d-4bb54ff1274f",
+            "observedAt": "2026-11-30T01:24:47.490Z",
+            "expiresAt": "2026-12-07T01:24:47.490Z",
             "reportKind": "live-evidence-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/dd9e598b-39f3-4f89-b504-c4057942505b/artifacts/live.json",
+            "reportPath": "samples/evidence/migration-workbench/runs/38330f77-2dc8-41a9-896d-4bb54ff1274f/artifacts/live.json",
             "reportBytes": 2253,
-            "reportSha256": "e676249a3d30b96e24b2783d378dd45ecd752aac9b5a95939a2eba3c6bcf328b"
+            "reportSha256": "538597999478028fc5cb0af00ea277290835910a7b0110ee8666b285f7b35a44"
           },
           {
             "gate": "performance",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/performance.v1.json",
-            "receiptSha256": "5308b906c8c9adfb81c3b39625faaba4a5c375ab352e655ec24949e32fedf82b",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:51.768Z",
-            "expiresAt": "2026-12-06T09:05:51.768Z",
+            "receiptSha256": "f0e07c7c22876233336b4032e90b5c3463f2aa0222fcf17bd29838f4b59ef37a",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:40.814Z",
+            "expiresAt": "2026-12-07T01:24:40.814Z",
             "reportKind": "performance-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/performance.json",
-            "reportBytes": 1110,
-            "reportSha256": "c9440d990c3f777943d29e013ea4fcde76f7fb83e3afd77438072af814c41d20"
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/performance.json",
+            "reportBytes": 1105,
+            "reportSha256": "a1a748e44d6ddfbdedfb7034ada6ef546856d155f3e9e3da2c6314be040423b5"
           },
           {
             "gate": "responsive",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/responsive.v1.json",
-            "receiptSha256": "224cd26c5aa1ad6cc378b88bea6048178d619bb6b268929e2fc9d6958bd7e23d",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:52.024Z",
-            "expiresAt": "2026-12-06T09:05:52.024Z",
+            "receiptSha256": "d3feff0199ee13a6b424dd84cc2ba01533ae6f0968c05fa3a50b34ad88379e2a",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:41.057Z",
+            "expiresAt": "2026-12-07T01:24:41.057Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/responsive.json",
-            "reportBytes": 8829,
-            "reportSha256": "a87e647b60f2a6e27fdfb57dd153932b509fbdffa904fe2f923adc9ce1d9ad39"
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/responsive.json",
+            "reportBytes": 8805,
+            "reportSha256": "0cd919a23b57784746a8bd01f03a9084c31c3f22ef7ed8a76e45b6b9ef7e50d4"
           },
           {
             "gate": "screenshot",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/migration-workbench/receipts/screenshot.v1.json",
-            "receiptSha256": "6c821af039849eeba2e6a0f0a4b20af12456e0f2042b35555e0e66b52305f16a",
-            "runRoot": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24",
-            "observedAt": "2026-11-29T09:05:52.269Z",
-            "expiresAt": "2026-12-06T09:05:52.269Z",
+            "receiptSha256": "659d28d0fca92a4893c20daea979da5ac6547ca07ca05d9ce02f67ad4845fe8a",
+            "runRoot": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3",
+            "observedAt": "2026-11-30T01:24:41.300Z",
+            "expiresAt": "2026-12-07T01:24:41.300Z",
             "reportKind": "screenshot-report",
-            "reportPath": "samples/evidence/migration-workbench/runs/1ef6cb8e-4d1a-4ba1-b758-86a6228ece24/artifacts/screenshot.json",
+            "reportPath": "samples/evidence/migration-workbench/runs/e9ca3524-415a-4fa6-a3d1-8180362705a3/artifacts/screenshot.json",
             "reportBytes": 2541,
-            "reportSha256": "acb76d76b2458c6095442ff8ee2cdb14564942dfa1bd7affbd7ca806f4ef2806"
+            "reportSha256": "3e5b5153244bd4140058831c9d4455ae6ce23d9bdd6ec195f97e613755d0cb8c"
           }
         ]
       },
@@ -2164,128 +2164,128 @@
         "gate": "packed-build",
         "sdkMode": "packed",
         "receiptPath": "samples/evidence/migration-workbench/receipts/packed-build.v1.json",
-        "receiptSha256": "5d52148bd6900df580128bba0949ad34e06b2a04b38cebe3c7d0ba2a1d624922",
-        "runRoot": "samples/evidence/migration-workbench/runs/3c4c8e7f-4094-45d1-bb74-1cad5e5d0b9e",
-        "observedAt": "2026-11-29T09:06:03.750Z",
-        "expiresAt": "2026-12-06T09:06:03.750Z",
+        "receiptSha256": "a6e7994b6d8bc92f2e6e0b5e4fae3eaeb7f75d8f6fab54ffbd8c04e90c3646f5",
+        "runRoot": "samples/evidence/migration-workbench/runs/f5211042-0237-4870-a647-af177fd3c13f",
+        "observedAt": "2026-11-30T01:24:52.637Z",
+        "expiresAt": "2026-12-07T01:24:52.637Z",
         "reportKind": "packed-build-report",
-        "reportPath": "samples/evidence/migration-workbench/runs/3c4c8e7f-4094-45d1-bb74-1cad5e5d0b9e/artifacts/packed-build.json",
+        "reportPath": "samples/evidence/migration-workbench/runs/f5211042-0237-4870-a647-af177fd3c13f/artifacts/packed-build.json",
         "reportBytes": 6190,
-        "reportSha256": "35b7ab6a304fea1deea716c0e00646de2c7776c5b0f9a01e9c56516d4382ae39"
+        "reportSha256": "c0676beb817fcd8ff3fdde0f1292659b587cdf62568440e0f2422cce04939023"
       }
     },
     {
-      "id": "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c",
+      "id": "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71",
       "sampleId": "service-explorer",
       "source": {
         "repository": "honua-io/honua-sdk-js",
         "path": "examples/service-explorer",
-        "revision": "9c2234a14347e3ca00540ce73e6e45561dc0227d",
-        "evidenceNeutralSha256": "9c6be73ebd26e37621c60b0d200a844e684928c4de238661e5430c73374dada8",
+        "revision": "36cea9c8b0c13c587d81e27991c3677c46cff4e6",
+        "evidenceNeutralSha256": "9fbd99afe464fe5709a004dd893a74f1eaa24e190d5358a83ccd416c48cdaccd",
         "receipts": [
           {
             "gate": "accessibility",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/accessibility.v1.json",
-            "receiptSha256": "99ccb3e395b329ea00495f6844de950c8d5f97996dcbcd00c59e0c0a289493b5",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:14.315Z",
-            "expiresAt": "2026-12-06T09:06:14.315Z",
+            "receiptSha256": "55a39ca6521727be85201a44c7affe61d10d51e7e4cae0a9316761fe49ef3b51",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:03.338Z",
+            "expiresAt": "2026-12-07T01:25:03.338Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/accessibility.json",
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/accessibility.json",
             "reportBytes": 9158,
-            "reportSha256": "7dd8b2fc571ff6df335bc1c67fa3bc73abe5d1097ee188614f651d4ba40e23c4"
+            "reportSha256": "bd5a3df341cf8faf6db2649c714a5238bb7530b95f6b720a119565923eddf43b"
           },
           {
             "gate": "browser",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/browser.v1.json",
-            "receiptSha256": "77385bb6f547a4568409ac2293fb9fe3e293058bc395b57e9812cb508b51a43b",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:14.568Z",
-            "expiresAt": "2026-12-06T09:06:14.568Z",
+            "receiptSha256": "41024ed1b00957653655f44f72c52f9e8399d99e3345f2367c99a9463ef79cf3",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:03.601Z",
+            "expiresAt": "2026-12-07T01:25:03.601Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/browser.json",
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/browser.json",
             "reportBytes": 9152,
-            "reportSha256": "3e2b43232fe1b429bfecd1a3c7a359fccd2b40a4eb166acfc20bf14509655fdb"
+            "reportSha256": "54d6fc8de2cdf58d79a02ea483d4175be677348ab0b4a2495588c66c30cc9ff0"
           },
           {
             "gate": "console",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/console.v1.json",
-            "receiptSha256": "9b0aecef84293be73ca46e2c087e88835a1bc6f272ee60db1f97edbe1c1d01b4",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:14.820Z",
-            "expiresAt": "2026-12-06T09:06:14.820Z",
+            "receiptSha256": "4e85061d73be56ae0985352011855cadfaebb6a422754a9ef172233c5a3a2bcd",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:03.856Z",
+            "expiresAt": "2026-12-07T01:25:03.856Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/console.json",
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/console.json",
             "reportBytes": 9152,
-            "reportSha256": "e04d552945a095140f2b305445a1a5778b3cac7c2b4566417ae87b86b871b63d"
+            "reportSha256": "fd5894c5e4fb1bd0c31415a7e1bf3f2f3b1c1e3a5983f3fe84655f5cbe93b3a7"
           },
           {
             "gate": "fixture",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/fixture.v1.json",
-            "receiptSha256": "dab387b0e4b662a275f2df11160bb7bb57fd96727574c12f06c164d57eb29bda",
-            "runRoot": "samples/evidence/service-explorer/runs/4bbf8b1d-df75-4b9f-9ab2-d1994c87b47c",
-            "observedAt": "2026-11-29T09:06:17.420Z",
-            "expiresAt": "2026-12-06T09:06:17.420Z",
+            "receiptSha256": "b38e8befd99c5a651f0e04fe92213e2b1856a22ff28d2680fe35e4510f326b00",
+            "runRoot": "samples/evidence/service-explorer/runs/88026a7f-92eb-4818-ac1e-ec07085a4ecc",
+            "observedAt": "2026-11-30T01:25:06.432Z",
+            "expiresAt": "2026-12-07T01:25:06.432Z",
             "reportKind": "fixture-probe-report",
-            "reportPath": "samples/evidence/service-explorer/runs/4bbf8b1d-df75-4b9f-9ab2-d1994c87b47c/artifacts/fixture.json",
+            "reportPath": "samples/evidence/service-explorer/runs/88026a7f-92eb-4818-ac1e-ec07085a4ecc/artifacts/fixture.json",
             "reportBytes": 717,
-            "reportSha256": "c881be0b260ba8dcaabb1e03cafaf411ce902e948d98f4bfd4dc0a7d326ea94c"
+            "reportSha256": "62c55628906db46ad6ec6eeaca3ca8b3886ca204dfd9acdf086a341fa2e25b28"
           },
           {
             "gate": "live",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/live.v1.json",
-            "receiptSha256": "3542c6a2b8ad1b0917be72633d2ef4431529a03a73ece830982966b9a32f2dbb",
-            "runRoot": "samples/evidence/service-explorer/runs/22914bf2-e847-4165-ade1-6c6d712b8628",
-            "observedAt": "2026-11-29T09:07:07.447Z",
-            "expiresAt": "2026-12-06T09:07:07.447Z",
+            "receiptSha256": "31444eecfda2112b6680b4805a90484d66445c97e7ee993bbcfff0c7b4893f00",
+            "runRoot": "samples/evidence/service-explorer/runs/7146739b-3424-4574-a031-812b8eb8f29d",
+            "observedAt": "2026-11-30T01:25:56.454Z",
+            "expiresAt": "2026-12-07T01:25:56.454Z",
             "reportKind": "live-evidence-report",
-            "reportPath": "samples/evidence/service-explorer/runs/22914bf2-e847-4165-ade1-6c6d712b8628/artifacts/live.json",
-            "reportBytes": 2319,
-            "reportSha256": "2298b24717c2a7cd6a8571533d52bcea18a7ccdff9f0526a9532d8ab003aecd2"
+            "reportPath": "samples/evidence/service-explorer/runs/7146739b-3424-4574-a031-812b8eb8f29d/artifacts/live.json",
+            "reportBytes": 2334,
+            "reportSha256": "d164f56de03e7c13fd217f1e28fa8801590940f15fe635fed855dde15438ff58"
           },
           {
             "gate": "performance",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/performance.v1.json",
-            "receiptSha256": "db5f8b27ca5d6ea218bac3c7455b63f5c9536b5bed390bc762bb79dba6d2e9e7",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:15.078Z",
-            "expiresAt": "2026-12-06T09:06:15.078Z",
+            "receiptSha256": "2fa2eeb4d0d26b892105f760e46d575ddc0e0af3091e58feb6202b1c0cdc54ed",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:04.121Z",
+            "expiresAt": "2026-12-07T01:25:04.121Z",
             "reportKind": "performance-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/performance.json",
-            "reportBytes": 1115,
-            "reportSha256": "c348b06e1ae8e7b3a801ceeae693f5b0eed98751829c3ff78066e2f1a16ff937"
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/performance.json",
+            "reportBytes": 1079,
+            "reportSha256": "2328d41d9617c368c3e554c5597a1798f07c4c607907d1854a728ea6479736bb"
           },
           {
             "gate": "responsive",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/responsive.v1.json",
-            "receiptSha256": "fa16034fff414114b7a0c9fdcd8dbe0c5bf3f8cfb80875852b4750f51b8bf94c",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:15.333Z",
-            "expiresAt": "2026-12-06T09:06:15.333Z",
+            "receiptSha256": "1ca770c2e60612dbac22a52f0b58a0c11739a39387a9defad23d8adf93f99c05",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:04.379Z",
+            "expiresAt": "2026-12-07T01:25:04.379Z",
             "reportKind": "playwright-gate-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/responsive.json",
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/responsive.json",
             "reportBytes": 9155,
-            "reportSha256": "37777d649c7fea36e990515a6e277fc49c52c2c5fdfbf1b38d67b955984b6023"
+            "reportSha256": "4aafb4600877d147af35ea97094464d1ea2a2c0e4341c4f9b354da36e027a481"
           },
           {
             "gate": "screenshot",
             "sdkMode": "source",
             "receiptPath": "samples/evidence/service-explorer/receipts/screenshot.v1.json",
-            "receiptSha256": "e66b716ac6adee94c4653299fc1a7b794a57c774c87f8db9ca7105d8d1844794",
-            "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
-            "observedAt": "2026-11-29T09:06:15.583Z",
-            "expiresAt": "2026-12-06T09:06:15.583Z",
+            "receiptSha256": "15498ad8c9510b2ff77dcd236f4aa90e686f788ef8cf48882eb5b068560eb685",
+            "runRoot": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8",
+            "observedAt": "2026-11-30T01:25:04.645Z",
+            "expiresAt": "2026-12-07T01:25:04.645Z",
             "reportKind": "screenshot-report",
-            "reportPath": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/screenshot.json",
+            "reportPath": "samples/evidence/service-explorer/runs/e77424a5-8f14-446b-91d5-ce5f478e1fc8/artifacts/screenshot.json",
             "reportBytes": 2521,
-            "reportSha256": "a737d4fc7bde7bc18a80f212dde95503ef5d35d720b32761ce1f629381fd7551"
+            "reportSha256": "a3acb6eb61d217b90caacba9665a2fcf64e99132686f2079976c47d235a90d7d"
           }
         ]
       },
@@ -2293,14 +2293,14 @@
         "gate": "packed-build",
         "sdkMode": "packed",
         "receiptPath": "samples/evidence/service-explorer/receipts/packed-build.v1.json",
-        "receiptSha256": "518ba377819fec31309de95913875c272e3de7840cf1c6da860f000ddf77f1eb",
-        "runRoot": "samples/evidence/service-explorer/runs/6d748afa-d1ae-4d7c-8da8-9f47dee4e6aa",
-        "observedAt": "2026-11-29T09:07:12.935Z",
-        "expiresAt": "2026-12-06T09:07:12.935Z",
+        "receiptSha256": "87b47aaf6cd20f560ccc80db175c1bd2cfec01955dd9407993b0f2cbb4935c0e",
+        "runRoot": "samples/evidence/service-explorer/runs/e6f5d69e-037b-4a87-a60b-b618b4c88cff",
+        "observedAt": "2026-11-30T01:26:01.966Z",
+        "expiresAt": "2026-12-07T01:26:01.966Z",
         "reportKind": "packed-build-report",
-        "reportPath": "samples/evidence/service-explorer/runs/6d748afa-d1ae-4d7c-8da8-9f47dee4e6aa/artifacts/packed-build.json",
+        "reportPath": "samples/evidence/service-explorer/runs/e6f5d69e-037b-4a87-a60b-b618b4c88cff/artifacts/packed-build.json",
         "reportBytes": 4357,
-        "reportSha256": "be28cd4a58e173805d954393b5a1fd3cc6bcb28416432bf02ce217335d8da04b"
+        "reportSha256": "9139cd938991f7cb80cc669e17153bed5a8ba85828c9d02247242c9b15543b82"
       }
     }
   ],
@@ -5380,7 +5380,7 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "service-explorer"
       }
@@ -5956,7 +5956,7 @@
           "maplibre-quickstart"
         ],
         "evidenceBindingIds": [
-          "qualification:350f3e1c61f9e20ebac5a39dbd60560435a8baaeff9f4d29691dc4a6afd755b3"
+          "qualification:87ec4d45eda1e76c80f9b20009cebfc1eedea23ea854d1e44389b89d4faa0991"
         ],
         "selectedSampleId": "maplibre-quickstart"
       }
@@ -7384,7 +7384,7 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "service-explorer"
       }
@@ -7956,7 +7956,7 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "service-explorer"
       }
@@ -8251,7 +8251,7 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "service-explorer"
       }
@@ -9202,9 +9202,35 @@
           "migration-workbench"
         ],
         "evidenceBindingIds": [
-          "qualification:8e0a9c481ee735460e9ba23e9f8d61a0763cb8a3008b7c4ffd11cc3769a0cc74"
+          "qualification:2ee1787cbfc1d33209e2ec3064e28ecdba6e43cdb63ec78baf380a66875a9f78"
         ],
         "selectedSampleId": "migration-workbench"
+      }
+    },
+    {
+      "id": "nl-map-control-client-only",
+      "label": "Natural-language map control",
+      "operations": [
+        "agent-tools"
+      ],
+      "api": "@honua/sdk-js/nl-map-control createNlMapControl(), createRecordedNlLlm()",
+      "apiEntrypoints": [
+        "./nl-map-control"
+      ],
+      "supportStatus": "experimental",
+      "environment": "client-only",
+      "executionMode": "native",
+      "truthEvidence": [
+        "nl-map-control-fixtures",
+        "nl-map-control-browser"
+      ],
+      "candidateEvidence": [],
+      "coverage": {
+        "state": "experimental",
+        "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier.",
+        "candidateSampleIds": [],
+        "qualifyingSampleIds": [],
+        "evidenceBindingIds": []
       }
     },
     {
@@ -9565,6 +9591,9 @@
         "cesium-scene-adapter-fixtures",
         "cesium-scene-mount-fixtures",
         "cesium-scene-adapter-browser",
+        "cesium-scene-symbology-browser",
+        "cesium-protected-scene-browser",
+        "cesium-scene-edit-browser",
         "scene-bundle-isolation"
       ],
       "candidateEvidence": [],
@@ -9616,6 +9645,33 @@
       }
     },
     {
+      "id": "studio-agent-honua-facade",
+      "label": "Studio agent session",
+      "operations": [
+        "agent-tools"
+      ],
+      "api": "@honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, McpClient",
+      "apiEntrypoints": [
+        "./studio-agent"
+      ],
+      "supportStatus": "experimental",
+      "environment": "honua-facade",
+      "executionMode": "transport",
+      "truthEvidence": [
+        "studio-agent-session-fixtures",
+        "studio-agent-tool-list-fixtures",
+        "studio-agent-transcript-fixtures"
+      ],
+      "candidateEvidence": [],
+      "coverage": {
+        "state": "experimental",
+        "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier.",
+        "candidateSampleIds": [],
+        "qualifyingSampleIds": [],
+        "evidenceBindingIds": []
+      }
+    },
+    {
       "id": "unified-raster-direct-cog-client-only",
       "label": "Unified bounded direct COG operations",
       "operations": [
@@ -9632,6 +9688,32 @@
       "executionMode": "native",
       "truthEvidence": [
         "unified-raster-fixtures"
+      ],
+      "candidateEvidence": [],
+      "coverage": {
+        "state": "experimental",
+        "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier.",
+        "candidateSampleIds": [],
+        "qualifyingSampleIds": [],
+        "evidenceBindingIds": []
+      }
+    },
+    {
+      "id": "warehouse-governed-source-honua-facade",
+      "label": "Governed warehouse sources",
+      "operations": [
+        "query",
+        "stream"
+      ],
+      "api": "@honua/sdk-js/columnar-workflow validateWarehouseSourceCapabilities(), createGovernedWarehouseSource()",
+      "apiEntrypoints": [
+        "./columnar-workflow"
+      ],
+      "supportStatus": "experimental",
+      "environment": "honua-facade",
+      "executionMode": "facade",
+      "truthEvidence": [
+        "warehouse-governed-source-fixtures"
       ],
       "candidateEvidence": [],
       "coverage": {
@@ -9994,7 +10076,7 @@
           "imagery-cog-quickstart"
         ],
         "evidenceBindingIds": [
-          "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9"
+          "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c"
         ],
         "selectedSampleId": "imagery-cog-quickstart"
       }
@@ -10321,8 +10403,8 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:350f3e1c61f9e20ebac5a39dbd60560435a8baaeff9f4d29691dc4a6afd755b3",
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:87ec4d45eda1e76c80f9b20009cebfc1eedea23ea854d1e44389b89d4faa0991",
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "maplibre-quickstart"
       }
@@ -10345,7 +10427,7 @@
           "migration-workbench"
         ],
         "evidenceBindingIds": [
-          "qualification:8e0a9c481ee735460e9ba23e9f8d61a0763cb8a3008b7c4ffd11cc3769a0cc74"
+          "qualification:2ee1787cbfc1d33209e2ec3064e28ecdba6e43cdb63ec78baf380a66875a9f78"
         ],
         "selectedSampleId": "migration-workbench"
       }
@@ -10467,7 +10549,7 @@
           "imagery-cog-quickstart"
         ],
         "evidenceBindingIds": [
-          "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9"
+          "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c"
         ],
         "selectedSampleId": "imagery-cog-quickstart"
       }
@@ -10604,8 +10686,8 @@
           "service-explorer"
         ],
         "evidenceBindingIds": [
-          "qualification:2fa8e2fbce675f26fbfc06bee5f529bb37d33dc59edf45d9c6918465b8c624e9",
-          "qualification:e8dafb235323ea8372e7086ecc395c3cd64b44c8f28b76f387eaa29d6e494a7c"
+          "qualification:5e9c1465d883416d02ade409c9f207e17253f77db92ef54939400ed71168df0c",
+          "qualification:0385eb948104815380c81cd0973575a460c7435bfcf577aac97c674ccb093e71"
         ],
         "selectedSampleId": "imagery-cog-quickstart"
       }
@@ -14253,6 +14335,14 @@
     },
     {
       "targetType": "support-claim",
+      "targetId": "nl-map-control-client-only",
+      "supportStatus": "experimental",
+      "coverageState": "experimental",
+      "candidateSampleIds": [],
+      "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier."
+    },
+    {
+      "targetType": "support-claim",
       "targetId": "odata-standalone",
       "supportStatus": "supported",
       "coverageState": "partial",
@@ -14366,7 +14456,23 @@
     },
     {
       "targetType": "support-claim",
+      "targetId": "studio-agent-honua-facade",
+      "supportStatus": "experimental",
+      "coverageState": "experimental",
+      "candidateSampleIds": [],
+      "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier."
+    },
+    {
+      "targetType": "support-claim",
       "targetId": "unified-raster-direct-cog-client-only",
+      "supportStatus": "experimental",
+      "coverageState": "experimental",
+      "candidateSampleIds": [],
+      "reason": "SDK support truth is beta or experimental; sample evidence cannot promote the support tier."
+    },
+    {
+      "targetType": "support-claim",
+      "targetId": "warehouse-governed-source-honua-facade",
       "supportStatus": "experimental",
       "coverageState": "experimental",
       "candidateSampleIds": [],
