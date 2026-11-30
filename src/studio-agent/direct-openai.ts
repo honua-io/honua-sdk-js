@@ -18,10 +18,12 @@ import {
   type DirectProviderRequestDefaults,
   type DirectProviderStreamMapper,
   asRecord,
+  confirmedToolStops,
   messageStopEvent,
   optionalNumber,
   optionalString,
   toolCallStopEvent,
+  truncatedStreamEvent,
 } from "./direct-provider-adapter.js";
 import type { SseFrame } from "./sse-parser.js";
 
@@ -59,7 +61,7 @@ function requestBody(request: StudioAiChatRequest, defaults: DirectProviderReque
     model: defaults.model,
     stream: true,
     stream_options: { include_usage: true },
-    max_tokens: defaults.maxTokens,
+    [defaults.tokenLimitField]: defaults.maxTokens,
     messages: [
       ...(request.system ? [{ role: "system", content: request.system }] : []),
       ...request.messages.map(toOpenAiMessage),
@@ -100,14 +102,17 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
   }
 
   public map(frame: SseFrame): readonly StudioAiChatEvent[] {
-    if (frame.data.trim() === "[DONE]") return this.finish();
+    if (frame.data.trim() === "[DONE]") return this.#complete();
     let chunk: Record<string, unknown>;
     try {
       chunk = asRecord(JSON.parse(frame.data));
     } catch {
       return [];
     }
-    if (chunk.error !== undefined) return [errorEvent(asRecord(chunk.error))];
+    if (chunk.error !== undefined) {
+      this.#stopped = true;
+      return [errorEvent(asRecord(chunk.error))];
+    }
     const events = this.#start(chunk);
     const usage = asRecord(chunk.usage);
     this.#promptTokens = optionalNumber(usage.prompt_tokens) ?? this.#promptTokens;
@@ -117,10 +122,19 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
     return events;
   }
 
+  /** At end of stream: a turn that never reported why it stopped was cut off. */
   public finish(): readonly StudioAiChatEvent[] {
-    if (this.#stopped || !this.#started) return [];
+    if (this.#stopped) return [];
+    if (this.#stopReason !== undefined) return this.#complete();
     this.#stopped = true;
-    return [...this.#closeToolCalls(), messageStopEvent(this.#stopReason, this.#promptTokens, this.#completionTokens)];
+    return [truncatedStreamEvent()];
+  }
+
+  #complete(): readonly StudioAiChatEvent[] {
+    if (this.#stopped) return [];
+    this.#stopped = true;
+    const stops = confirmedToolStops(this.#stopReason, this.#closeToolCalls());
+    return [...stops, messageStopEvent(this.#stopReason, this.#promptTokens, this.#completionTokens)];
   }
 
   #start(chunk: Record<string, unknown>): StudioAiChatEvent[] {
@@ -137,10 +151,7 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
     const toolCalls = Array.isArray(delta.tool_calls) ? delta.tool_calls : [];
     for (const call of toolCalls) events.push(...this.#toolCallDelta(asRecord(call)));
     const finishReason = optionalString(choice.finish_reason);
-    if (finishReason) {
-      this.#stopReason = STOP_REASONS[finishReason];
-      events.push(...this.#closeToolCalls());
-    }
+    if (finishReason) this.#stopReason = STOP_REASONS[finishReason] ?? "EndTurn";
     return events;
   }
 

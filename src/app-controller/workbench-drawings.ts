@@ -7,7 +7,21 @@
  */
 import type { HonuaController } from "./controller.js";
 import { COMMENT_ANNOTATION_PREFIX, ELEMENT_OVERLAY_PREFIX } from "./workbench-document.js";
-import type { HonuaWorkbenchComment, HonuaWorkbenchElement } from "./workbench-types.js";
+import {
+  HONUA_WORKBENCH_ELEMENT_SOURCE_ID,
+  type HonuaWorkbenchComment,
+  type HonuaWorkbenchElement,
+} from "./workbench-types.js";
+
+let fallbackSequence = 0;
+
+/** An id unique across sessions, so a drawing made after reopening a draft never reuses a saved id. */
+export function newDrawingId(prefix: string): string {
+  const random = globalThis.crypto?.randomUUID?.();
+  if (random) return `${prefix}-${random}`;
+  fallbackSequence += 1;
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${fallbackSequence}`;
+}
 
 export class WorkbenchDrawings {
   readonly #controller: HonuaController;
@@ -75,6 +89,29 @@ export class WorkbenchDrawings {
   public eraseAll(): void {
     for (const id of [...this.#elements.keys()]) this.eraseElement(id);
     for (const id of [...this.#comments.keys()]) this.eraseComment(id);
+  }
+
+  /**
+   * Redraws any record whose overlay or note the controller lost to an
+   * operation outside the workbench (`clearOverlays`, `restore`). The records
+   * are the source of truth; the controller drawings are their projection.
+   */
+  public reconcile(): void {
+    const overlayIds = new Set(this.#controller.getOverlays().map((overlay) => overlay.id));
+    for (const element of this.#elements.values()) {
+      if (!overlayIds.has(`${ELEMENT_OVERLAY_PREFIX}${element.id}`)) this.drawElement(element);
+    }
+    const annotationIds = new Set(this.#controller.getAnnotations().map((annotation) => annotation.id));
+    for (const comment of this.#comments.values()) {
+      if (!annotationIds.has(`${COMMENT_ANNOTATION_PREFIX}${comment.id}`)) this.drawComment(comment);
+    }
+  }
+
+  /** Erases every drawing and drops the shared selection of the elements it owned. */
+  public release(): void {
+    const owned = [...this.#elements.keys()].map((id) => ({ sourceId: HONUA_WORKBENCH_ELEMENT_SOURCE_ID, id }));
+    if (owned.length > 0) this.#controller.clearSelection(owned);
+    this.eraseAll();
   }
 
   /** Forgets every record without touching the controller, for when the controller is already gone. */

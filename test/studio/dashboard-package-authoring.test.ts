@@ -75,9 +75,30 @@ describe("dashboard package authoring helpers", () => {
     expect(JSON.stringify(pkg)).not.toContain("sourceBindings");
   });
 
+  it("keep own extension keys whose names shadow object built-ins", () => {
+    const pkg = createDashboardPackage({ packageId: "d", data: { sourceId: "parcels" } });
+    const extended = addDashboardWidget({ ...pkg, constructor: "kept" } as typeof pkg, { id: "w", kind: "count" });
+    expect(Object.hasOwn(extended, "constructor")).toBe(true);
+  });
+
   it("return the same package when removing a widget that is not there", () => {
     const pkg = authorParcelDashboard();
     expect(removeDashboardWidget(pkg, "missing")).toBe(pkg);
+  });
+});
+
+describe("dashboard package bytes", () => {
+  it("refuse to serialize a package whose JSON form the schema rejects", () => {
+    const pkg = createDashboardPackage({ packageId: "d", data: { sourceId: "parcels" } });
+    const sneaky = { ...pkg, metadata: { toJSON: () => "not an object" } } as unknown as typeof pkg;
+    expect(() => serializeDashboardPackage(sneaky)).toThrow(HonuaDashboardPackageError);
+  });
+
+  it("reject a whitespace-only packageId", () => {
+    const bytes = JSON.stringify({ ...JSON.parse(fixtureBytes("authored.v1.json")), packageId: "  " });
+    expect(readDashboardPackage(bytes).diagnostics).toContainEqual(
+      expect.objectContaining({ code: "missing-package-id" }),
+    );
   });
 });
 

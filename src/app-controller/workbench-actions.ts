@@ -5,11 +5,8 @@
  * @module
  */
 import { HonuaControllerError } from "./controller.js";
-import type {
-  HonuaWorkbenchActionDefinition,
-  HonuaWorkbenchActionOutcome,
-  HonuaWorkbenchLike,
-} from "./workbench-types.js";
+import type { HonuaWorkbenchActionDefinition, HonuaWorkbenchActionOutcome } from "./workbench-types.js";
+import type { HonuaWorkbench } from "./workbench.js";
 
 export function workbenchError(message: string): HonuaControllerError {
   return new HonuaControllerError("invalid-workbench", `HonuaWorkbench ${message}`);
@@ -22,7 +19,7 @@ function messageOf(error: unknown): string {
 export interface WorkbenchActionRun {
   readonly action: HonuaWorkbenchActionDefinition;
   readonly input: unknown;
-  readonly workbench: HonuaWorkbenchLike;
+  readonly workbench: HonuaWorkbench;
   /** Whether the host configured the publish hook a `published` action needs. */
   readonly canPublish: boolean;
 }

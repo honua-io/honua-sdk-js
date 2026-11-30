@@ -56,6 +56,8 @@ async function readBody(request) {
 function createDraftStore() {
   const drafts = new Map();
   return async function handleDraft(request, response, draftId) {
+    const document = request.method === "PUT" ? JSON.parse(await readBody(request)) : undefined;
+    // Compare and commit with no await in between, so two writes naming one ETag cannot both land.
     const current = drafts.get(draftId);
     if (request.method === "GET") {
       if (!current) return sendJson(response, { status: 404, body: { error: "no draft" } });
@@ -67,7 +69,7 @@ function createDraftStore() {
     if (!matches) return sendJson(response, { status: 412, body: { error: "stale", current: current?.etag ?? null } });
     const version = (current?.version ?? 0) + 1;
     const etag = `"draft-${draftId}-${version}"`;
-    drafts.set(draftId, { document: JSON.parse(await readBody(request)), version, etag });
+    drafts.set(draftId, { document, version, etag });
     return sendJson(response, { status: 200, body: { version: String(version) }, headers: { etag } });
   };
 }

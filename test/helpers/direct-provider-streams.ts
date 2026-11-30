@@ -168,6 +168,7 @@ export interface RecordedChat {
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly body: Record<string, unknown>;
+  readonly redirect: RequestRedirect | undefined;
 }
 
 export interface ScriptedProvider {
@@ -216,7 +217,7 @@ export function scriptedProvider(kind: TransportKind, turns: readonly LogicalTur
       return answer.response;
     }
     if (url !== CHAT_PATHS[kind]) throw new Error(`Unexpected request: ${url}`);
-    chats.push({ url, headers: { ...(init?.headers as Record<string, string>) }, body });
+    chats.push({ url, headers: { ...(init?.headers as Record<string, string>) }, body, redirect: init?.redirect });
     const turn = queue.shift() ?? { text: "" };
     return new Response(byteStream(ENCODERS[kind](turn), init?.signal), {
       status: 200,
@@ -291,4 +292,22 @@ export function followUpRequest(tools: StudioAiChatRequest["tools"]): StudioAiCh
       { role: "tool", content: '{"ok":true}', toolCallId: ADD_LAYER.id, toolName: ADD_LAYER.name },
     ],
   };
+}
+
+/** A provider answer that streams `body` and then never closes the connection. */
+export function heldOpenResponse(body: string): Response {
+  const bytes = new TextEncoder().encode(body);
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+      },
+    }),
+    { status: 200 },
+  );
+}
+
+/** A fetch that answers every chat request with the given raw stream body. */
+export function rawStreamFetch(body: string): typeof fetch {
+  return (async () => new Response(byteStream(body, undefined), { status: 200 })) as unknown as typeof fetch;
 }

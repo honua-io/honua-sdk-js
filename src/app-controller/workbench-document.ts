@@ -1,15 +1,20 @@
 /**
- * Building and checking the {@link HonuaWorkbenchDocument} a workbench saves
- * and reopens.
+ * Building, checking and restoring the {@link HonuaWorkbenchDocument} a
+ * workbench saves and reopens.
+ *
+ * The draft keeps the whole map style as it stood at save time (sources and
+ * layers in render order), so reopening reproduces layer deletions, order and
+ * source edits rather than only the layers that were touched.
  *
  * @module
  */
-import type { RuntimeLayerSpecification } from "../runtime/index.js";
+import type { RuntimeLayerSpecification, RuntimeSourceSpecification } from "../runtime/index.js";
 import { type HonuaController, HonuaControllerError, type HonuaControllerSnapshot } from "./controller.js";
 import {
   HONUA_WORKBENCH_DOCUMENT_FORMAT_V1,
   type HonuaWorkbenchComment,
   type HonuaWorkbenchDocument,
+  type HonuaWorkbenchDraftStyle,
   type HonuaWorkbenchElement,
 } from "./workbench-types.js";
 
@@ -23,18 +28,6 @@ function snapshotWithoutWorkbenchDrawings(snapshot: HonuaControllerSnapshot): Ho
     overlays: snapshot.overlays.filter((overlay) => !overlay.id.startsWith(ELEMENT_OVERLAY_PREFIX)),
     annotations: snapshot.annotations.filter((annotation) => !annotation.id.startsWith(COMMENT_ANNOTATION_PREFIX)),
   };
-}
-
-/** The layers named by the controller's pending layer edits, as they stand now. */
-function changedLayers(controller: HonuaController): RuntimeLayerSpecification[] {
-  const layerIds = new Set(
-    controller
-      .getPendingLayerSourceMutations()
-      .filter((mutation) => mutation.action !== "layer-removed")
-      .map((mutation) => mutation.layerId)
-      .filter((layerId): layerId is string => layerId !== undefined),
-  );
-  return controller.listLayers().filter((layer) => layerIds.has(layer.id));
 }
 
 export interface WorkbenchDocumentParts {
@@ -51,40 +44,109 @@ export function buildWorkbenchDocument(parts: WorkbenchDocumentParts): HonuaWork
     controller: snapshotWithoutWorkbenchDrawings(parts.controller.snapshot()),
     elements: [...parts.elements],
     comments: [...parts.comments],
-    layers: changedLayers(parts.controller),
+    style: { sources: parts.controller.listSources(), layers: parts.controller.listLayers() },
     ...(parts.activeToolId ? { activeToolId: parts.activeToolId } : {}),
     openPanelIds: [...parts.openPanelIds],
   }) as HonuaWorkbenchDocument;
 }
 
-/** Refuses anything that is not a v1 workbench document, rather than guessing at its shape. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isElement(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    isRecord(value.geometry) &&
+    typeof value.geometry.type === "string"
+  );
+}
+
+function isComment(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.targetId === "string" &&
+    typeof value.text === "string"
+  );
+}
+
+function isDraftStyle(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isRecord(value.sources) &&
+    Array.isArray(value.layers) &&
+    value.layers.every((layer) => isRecord(layer) && typeof layer.id === "string")
+  );
+}
+
+/**
+ * Refuses anything that is not a well-formed v1 workbench document, checking
+ * every nested record before the workbench changes anything.
+ */
 export function assertWorkbenchDocument(value: unknown): asserts value is HonuaWorkbenchDocument {
-  const document = value as Partial<HonuaWorkbenchDocument> | null;
   const valid =
-    typeof document === "object" &&
-    document !== null &&
-    document.format === HONUA_WORKBENCH_DOCUMENT_FORMAT_V1 &&
-    typeof document.controller === "object" &&
-    Array.isArray(document.elements) &&
-    Array.isArray(document.comments) &&
-    Array.isArray(document.layers) &&
-    Array.isArray(document.openPanelIds);
+    isRecord(value) &&
+    value.format === HONUA_WORKBENCH_DOCUMENT_FORMAT_V1 &&
+    isRecord(value.controller) &&
+    Array.isArray(value.elements) &&
+    value.elements.every(isElement) &&
+    Array.isArray(value.comments) &&
+    value.comments.every(isComment) &&
+    isDraftStyle(value.style) &&
+    Array.isArray(value.openPanelIds);
   if (!valid) {
     throw new HonuaControllerError(
       "invalid-snapshot",
-      `HonuaWorkbench can only open a ${HONUA_WORKBENCH_DOCUMENT_FORMAT_V1} document`,
+      `HonuaWorkbench can only open a well-formed ${HONUA_WORKBENCH_DOCUMENT_FORMAT_V1} document`,
     );
   }
 }
 
-/** Puts each saved layer back: an update when the layer exists, an add when it does not. */
-export function restoreLayers(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
+function restoreSources(
+  controller: HonuaController,
+  sources: Readonly<Record<string, RuntimeSourceSpecification>>,
+): void {
+  const current = controller.listSources();
+  for (const [sourceId, source] of Object.entries(sources)) {
+    if (!current[sourceId]) controller.addSource(sourceId, source);
+    else if (JSON.stringify(current[sourceId]) !== JSON.stringify(source)) controller.updateSource(sourceId, source);
+  }
+}
+
+function restoreLayerSet(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
+  const draftIds = new Set(layers.map((layer) => layer.id));
+  for (const layer of controller.listLayers()) if (!draftIds.has(layer.id)) controller.removeLayer(layer.id);
   for (const layer of layers) {
-    if (controller.getLayer(layer.id)) {
+    const current = controller.getLayer(layer.id);
+    if (!current) {
+      controller.addLayer(layer);
+    } else if (JSON.stringify(current) !== JSON.stringify(layer)) {
       const { id: _id, ...update } = layer;
       controller.updateLayer(layer.id, update);
-    } else {
-      controller.addLayer(layer);
     }
   }
+}
+
+function restoreLayerOrder(controller: HonuaController, layers: ReadonlyArray<RuntimeLayerSpecification>): void {
+  const wanted = layers.map((layer) => layer.id).join("\u0000");
+  if (
+    controller
+      .listLayers()
+      .map((layer) => layer.id)
+      .join("\u0000") === wanted
+  )
+    return;
+  for (const layer of layers) controller.moveLayer(layer.id, { position: "top" });
+}
+
+/**
+ * Puts the saved style back: sources first, then the layer set, then render
+ * order. Adapter operations run only where the current style differs.
+ */
+export function restoreDraftStyle(controller: HonuaController, style: HonuaWorkbenchDraftStyle): void {
+  restoreSources(controller, style.sources);
+  restoreLayerSet(controller, style.layers);
+  restoreLayerOrder(controller, style.layers);
 }

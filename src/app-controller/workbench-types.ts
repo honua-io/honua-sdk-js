@@ -6,7 +6,7 @@
  * @module
  */
 import type { FilterClause } from "../exploration/index.js";
-import type { RuntimeLayerSpecification } from "../runtime/index.js";
+import type { RuntimeLayerSpecification, RuntimeSourceSpecification } from "../runtime/index.js";
 import type {
   HonuaControllerSnapshot,
   HonuaCoordinate,
@@ -14,6 +14,7 @@ import type {
   HonuaOverlayStyle,
 } from "./controller.js";
 import type { HonuaMutationClass } from "./mutation-classes.js";
+import type { HonuaWorkbench } from "./workbench.js";
 
 export const HONUA_WORKBENCH_DOCUMENT_FORMAT_V1 = "honua_workbench_document.v1" as const;
 
@@ -50,10 +51,10 @@ export interface HonuaWorkbenchPanelState extends HonuaWorkbenchPanelDefinition 
   readonly open: boolean;
 }
 
-/** What an action handler may use: the workbench itself and the caller's input. */
+/** What an action handler receives: the workbench it runs on and the caller's input. */
 export interface HonuaWorkbenchActionContext<TInput = unknown> {
   readonly input: TInput;
-  readonly workbench: HonuaWorkbenchLike;
+  readonly workbench: HonuaWorkbench;
 }
 
 export interface HonuaWorkbenchActionDefinition<TInput = unknown, TResult = unknown> {
@@ -94,14 +95,19 @@ export interface HonuaWorkbenchComment {
 
 export type HonuaWorkbenchCommentInput = Omit<HonuaWorkbenchComment, "id"> & { readonly id?: string };
 
+/** The map style a draft carries: every source, and every layer in render order. */
+export interface HonuaWorkbenchDraftStyle {
+  readonly sources: Readonly<Record<string, RuntimeSourceSpecification>>;
+  readonly layers: ReadonlyArray<RuntimeLayerSpecification>;
+}
+
 /** The draft a workbench saves and reopens. It carries no actor, tenant or authorization: those are the server's. */
 export interface HonuaWorkbenchDocument {
   readonly format: typeof HONUA_WORKBENCH_DOCUMENT_FORMAT_V1;
   readonly controller: HonuaControllerSnapshot;
   readonly elements: ReadonlyArray<HonuaWorkbenchElement>;
   readonly comments: ReadonlyArray<HonuaWorkbenchComment>;
-  /** Layers the draft changed, as they stand at save time. */
-  readonly layers: ReadonlyArray<RuntimeLayerSpecification>;
+  readonly style: HonuaWorkbenchDraftStyle;
   readonly activeToolId?: string;
   readonly openPanelIds: ReadonlyArray<string>;
 }
@@ -211,11 +217,3 @@ export type HonuaWorkbenchEventFor<TType extends HonuaWorkbenchEventType> = Honu
       : never
     : never
   : never;
-
-/** The workbench surface an action handler sees. */
-export interface HonuaWorkbenchLike {
-  getElements(): ReadonlyArray<HonuaWorkbenchElement>;
-  getComments(): ReadonlyArray<HonuaWorkbenchComment>;
-  getFilters(): Readonly<Record<string, FilterClause>>;
-  getActiveTool(): HonuaWorkbenchToolDefinition | undefined;
-}

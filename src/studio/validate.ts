@@ -103,7 +103,7 @@ export function validateStudioPackage<T = unknown>(
   }
 
   const packageId = packageIdOf(family, value);
-  if (!packageId) {
+  if (!packageId || packageId.trim() === "") {
     diagnostics.push({
       code: "missing-package-id",
       severity: "error",

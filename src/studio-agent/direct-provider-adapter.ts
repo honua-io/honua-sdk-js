@@ -13,6 +13,7 @@ import type { SseFrame } from "./sse-parser.js";
 export interface DirectProviderRequestDefaults {
   readonly model: string;
   readonly maxTokens: number;
+  readonly tokenLimitField: DirectProviderTokenLimitField;
 }
 
 /** Turns one provider stream into provider-neutral events; one instance per streamed turn. */
@@ -21,6 +22,9 @@ export interface DirectProviderStreamMapper {
   /** Events still owed when the provider closes the stream, such as a terminal `messageStop`. */
   finish(): readonly StudioAiChatEvent[];
 }
+
+/** Where an OpenAI-compatible endpoint takes the output ceiling. */
+export type DirectProviderTokenLimitField = "max_tokens" | "max_completion_tokens";
 
 export interface DirectProviderAdapter {
   endpoint(baseUrl: string): string;
@@ -60,6 +64,27 @@ export function messageStopEvent(
     ...(promptTokens === undefined ? {} : { promptTokens }),
     ...(completionTokens === undefined ? {} : { completionTokens }),
   };
+}
+
+/** The error a mapper reports when the provider closes the stream before the turn's terminal event. */
+export function truncatedStreamEvent(): StudioAiChatEvent {
+  return {
+    type: "error",
+    errorCode: "stream_truncated",
+    errorMessage: "The model provider closed the stream before the turn finished.",
+  };
+}
+
+/**
+ * Tool-call stops released only when the provider confirmed the turn ended
+ * to call tools. A turn cut off by length, a content filter or a lost
+ * connection leaves its calls without a stop, so the session never runs them.
+ */
+export function confirmedToolStops(
+  stopReason: StudioAiStopReason | undefined,
+  pending: readonly StudioAiChatEvent[],
+): readonly StudioAiChatEvent[] {
+  return stopReason === "ToolCall" ? pending : [];
 }
 
 /** Parses one frame's JSON data, or `undefined` for a keepalive or a malformed frame. */

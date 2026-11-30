@@ -23,15 +23,20 @@ export class WorkbenchChrome {
   readonly #events: WorkbenchEventHub;
   readonly #tools = new Map<string, HonuaWorkbenchToolDefinition>();
   readonly #panels = new Map<string, HonuaWorkbenchPanelState>();
+  readonly #panelRegistrations = new Map<string, symbol>();
   #activeToolId: string | undefined;
 
   public constructor(events: WorkbenchEventHub) {
     this.#events = events;
   }
 
+  /** Registers a tool; the returned function removes this registration only, never a later one with the same id. */
   public registerTool(tool: HonuaWorkbenchToolDefinition): () => void {
-    this.#tools.set(tool.id, { ...tool });
+    const registered = { ...tool };
+    this.#tools.set(tool.id, registered);
+    this.#events.notifyChange();
     return () => {
+      if (this.#tools.get(tool.id) !== registered) return;
       if (this.#activeToolId === tool.id) this.setActiveTool(undefined);
       this.#tools.delete(tool.id);
       this.#events.notifyChange();
@@ -67,10 +72,16 @@ export class WorkbenchChrome {
       throw workbenchError(`expected a ${expected} from the active tool, got ${geometryType}`);
   }
 
+  /** Registers a panel; the returned function removes this registration only. */
   public registerPanel(panel: HonuaWorkbenchPanelDefinition): () => void {
+    const registration = Symbol(panel.id);
     this.#panels.set(panel.id, { ...panel, open: panel.initiallyOpen ?? false });
+    this.#panelRegistrations.set(panel.id, registration);
+    this.#events.notifyChange();
     return () => {
+      if (this.#panelRegistrations.get(panel.id) !== registration) return;
       this.#panels.delete(panel.id);
+      this.#panelRegistrations.delete(panel.id);
       this.#events.notifyChange();
     };
   }

@@ -50,6 +50,17 @@ export function createRecordingAdapter(): RecordingAdapter {
     addLayer: (layer) => (style.layers as RuntimeLayerSpecification[]).push(structuredClone(layer)),
     updateLayer: (layerId, update) => updateLayerIn(style, layerId, update),
     setLayerPaint: (layerId, paint) => updateLayerIn(style, layerId, { paint } as RuntimeLayerUpdate),
+    removeLayer: (layerId) => {
+      const layers = style.layers as RuntimeLayerSpecification[];
+      const index = layers.findIndex((layer) => layer.id === layerId);
+      if (index !== -1) layers.splice(index, 1);
+      return index !== -1;
+    },
+    moveLayer: (layerId) => {
+      const layers = style.layers as RuntimeLayerSpecification[];
+      const index = layers.findIndex((layer) => layer.id === layerId);
+      layers.push(...layers.splice(index, 1));
+    },
     addOverlay: (overlay) => overlays.set(overlay.id, overlay),
     removeOverlay: (id) => overlays.delete(id),
     addAnnotation: (annotation) => annotations.set(annotation.id, annotation),

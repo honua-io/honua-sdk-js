@@ -17,14 +17,15 @@
  * @experimental
  * @module
  */
-import { type FilterClause, type Unsubscribe, isExpressionFilterClause } from "../exploration/index.js";
+import type { FilterClause, Unsubscribe } from "../exploration/index.js";
 import { type HonuaController, HonuaControllerError } from "./controller.js";
 import { HONUA_WORKBENCH_MUTATION_CLASSES } from "./mutation-classes.js";
 import { callPersistenceHook, runWorkbenchAction, workbenchError } from "./workbench-actions.js";
 import { WorkbenchChrome } from "./workbench-chrome.js";
-import { assertWorkbenchDocument, buildWorkbenchDocument, restoreLayers } from "./workbench-document.js";
-import { WorkbenchDrawings } from "./workbench-drawings.js";
-import { WorkbenchEventHub } from "./workbench-events.js";
+import { assertWorkbenchDocument, buildWorkbenchDocument, restoreDraftStyle } from "./workbench-document.js";
+import { WorkbenchDraftBase } from "./workbench-draft.js";
+import { WorkbenchDrawings, newDrawingId } from "./workbench-drawings.js";
+import { WorkbenchEventHub, filterChangeEvent } from "./workbench-events.js";
 import {
   HONUA_WORKBENCH_ELEMENT_SOURCE_ID,
   type HonuaWorkbenchActionDefinition,
@@ -36,7 +37,6 @@ import {
   type HonuaWorkbenchElementInput,
   type HonuaWorkbenchEventFor,
   type HonuaWorkbenchEventType,
-  type HonuaWorkbenchLike,
   type HonuaWorkbenchPanelDefinition,
   type HonuaWorkbenchPanelState,
   type HonuaWorkbenchPersistence,
@@ -56,18 +56,11 @@ export interface HonuaWorkbenchOptions {
   readonly base?: HonuaWorkbenchVersion;
 }
 
-let generatedId = 0;
-
-function nextId(prefix: string): string {
-  generatedId += 1;
-  return `${prefix}-${generatedId}`;
-}
-
 export function createHonuaWorkbench(options: HonuaWorkbenchOptions): HonuaWorkbench {
   return new HonuaWorkbench(options);
 }
 
-export class HonuaWorkbench implements HonuaWorkbenchLike {
+export class HonuaWorkbench {
   public readonly controller: HonuaController;
 
   readonly #actions = new Map<string, HonuaWorkbenchActionDefinition>();
@@ -78,20 +71,27 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
   readonly #unsubscribeFilters: Unsubscribe;
   readonly #unsubscribeControllerDisposed: Unsubscribe;
   readonly #unsubscribeSelection: Unsubscribe;
+  readonly #unsubscribeDrawings: readonly Unsubscribe[];
   #controllerDisposed = false;
-  #base: HonuaWorkbenchVersion;
+  readonly #draft: WorkbenchDraftBase;
   #disposed = false;
 
   public constructor(options: HonuaWorkbenchOptions) {
     this.controller = options.controller;
     this.#drawings = new WorkbenchDrawings(options.controller);
     this.#persistence = options.persistence ?? {};
-    this.#base = { ...options.base };
+    this.#draft = new WorkbenchDraftBase(options.base);
     for (const tool of options.tools ?? []) this.registerTool(tool);
     for (const panel of options.panels ?? []) this.registerPanel(panel);
     for (const action of options.actions ?? []) this.registerAction(action);
-    this.#unsubscribeFilters = this.controller.context.subscribe("filters", () => this.#emitFilterChange());
+    this.#unsubscribeFilters = this.controller.context.subscribe("filters", () =>
+      this.#events.emit(filterChangeEvent(this.getFilters())),
+    );
     this.#unsubscribeSelection = this.controller.on("selection-change", () => this.#events.notifyChange());
+    this.#unsubscribeDrawings = [
+      this.controller.on("overlay-change", () => this.#drawings.reconcile()),
+      this.controller.on("annotation-change", () => this.#drawings.reconcile()),
+    ];
     this.#unsubscribeControllerDisposed = this.controller.on("disposed", () => {
       this.#controllerDisposed = true;
       this.dispose();
@@ -153,8 +153,11 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
 
   public registerAction<TInput, TResult>(action: HonuaWorkbenchActionDefinition<TInput, TResult>): () => void {
     this.#assertLive("registerAction");
-    this.#actions.set(action.id, action as HonuaWorkbenchActionDefinition);
+    const registered = action as HonuaWorkbenchActionDefinition;
+    this.#actions.set(action.id, registered);
+    this.#events.notifyChange();
     return () => {
+      if (this.#actions.get(action.id) !== registered) return;
       this.#actions.delete(action.id);
       this.#events.notifyChange();
     };
@@ -189,7 +192,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
 
   public addElement(input: HonuaWorkbenchElementInput): HonuaWorkbenchElement {
     this.#assertLive("addElement");
-    const element: HonuaWorkbenchElement = structuredClone({ ...input, id: input.id ?? nextId("element") });
+    const element: HonuaWorkbenchElement = structuredClone({ ...input, id: input.id ?? newDrawingId("element") });
     const action = this.#drawings.element(element.id) !== undefined ? "updated" : "added";
     this.#drawings.drawElement(element);
     this.#emitElementChange(action, element.id);
@@ -237,7 +240,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
   public addComment(input: HonuaWorkbenchCommentInput): HonuaWorkbenchComment {
     this.#assertLive("addComment");
     if (input.text.trim() === "") throw workbenchError("needs comment text");
-    const comment: HonuaWorkbenchComment = structuredClone({ ...input, id: input.id ?? nextId("comment") });
+    const comment: HonuaWorkbenchComment = structuredClone({ ...input, id: input.id ?? newDrawingId("comment") });
     this.#drawings.drawComment(comment);
     this.#emitCommentChange("added", comment.id);
     return structuredClone(comment);
@@ -266,7 +269,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
   }
 
   public getVersion(): HonuaWorkbenchVersion {
-    return { ...this.#base };
+    return this.#draft.version();
   }
 
   /** The whole draft as it stands, without storing it. */
@@ -280,39 +283,39 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     });
   }
 
-  /**
-   * Stores the draft through the host hook against the version this workbench
-   * last saved or opened. A conflict leaves every local change in place.
-   */
+  /** Stores the draft against the version last saved or opened; a conflict keeps every local change. */
   public async saveDraft(): Promise<HonuaWorkbenchSaveOutcome> {
     this.#assertLive("saveDraft");
     const save = this.#persistence.saveDraft;
     if (!save) throw new HonuaControllerError("persistence-failed", "HonuaWorkbench has no saveDraft hook");
-    const result = await callPersistenceHook("saveDraft", () => save(this.toDocument(), this.getVersion()));
-    if (result.conflict) {
+    const document = this.toDocument();
+    const { result, current } = await this.#draft.save((base) =>
+      callPersistenceHook("saveDraft", () => save(document, base)),
+    );
+    const conflict = result.conflict === true;
+    if (current && conflict)
       this.#events.emit({ type: "draft-conflict", mutationClass: "draft", detail: result.detail });
-      return { ...this.#base, saved: false, conflict: true, detail: result.detail };
+    if (current && !conflict) {
+      this.#events.emit({
+        type: "draft-saved",
+        mutationClass: "draft",
+        ...(result.version ? { version: result.version } : {}),
+      });
     }
-    this.#base = { version: result.version, concurrencyToken: result.concurrencyToken };
-    this.#events.emit({
-      type: "draft-saved",
-      mutationClass: "draft",
-      ...(result.version ? { version: result.version } : {}),
-    });
-    return { ...this.#base, saved: true, conflict: false, detail: result.detail };
+    return { ...this.#draft.version(), saved: !conflict && current, conflict, detail: result.detail };
   }
 
   /** Replaces the workbench state with a saved draft. */
   public openDraft(document: HonuaWorkbenchDocument, base: HonuaWorkbenchVersion = {}): void {
     this.#assertLive("openDraft");
     assertWorkbenchDocument(document);
+    restoreDraftStyle(this.controller, document.style);
     this.controller.restore(document.controller);
-    restoreLayers(this.controller, document.layers);
     this.#drawings.replace(document.elements, document.comments);
     this.#emitElementChange("restored", undefined);
     this.#emitCommentChange("restored", undefined);
     this.#chrome.restore(document);
-    this.#base = { ...base };
+    this.#draft.open(base);
     this.#events.emit({
       type: "draft-opened",
       mutationClass: "draft",
@@ -324,7 +327,8 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
   public async proposePublication(): Promise<HonuaWorkbenchPublicationResult> {
     this.#assertLive("proposePublication");
     const propose = this.#persistence.proposePublication;
-    if (!propose) return { ...this.#base, status: "refused", detail: "No proposePublication hook is configured." };
+    if (!propose)
+      return { ...this.#draft.version(), status: "refused", detail: "No proposePublication hook is configured." };
     const result = await callPersistenceHook("proposePublication", () => propose(this.toDocument(), this.getVersion()));
     this.#events.emit({ type: "publication-proposed", mutationClass: "published", detail: result });
     return result;
@@ -338,9 +342,13 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     return this.#events.on(type, listener);
   }
 
-  /** Called after every workbench change and every shared-selection change; the hook point for external stores such as React's. */
+  /** Called after every workbench or shared-selection change, each counted by `revision`. */
   public subscribe(listener: () => void): Unsubscribe {
     return this.#events.subscribe(listener);
+  }
+
+  public get revision(): number {
+    return this.#events.revision;
   }
 
   /**
@@ -351,11 +359,12 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     if (this.#disposed) return;
     this.#unsubscribeFilters();
     this.#unsubscribeControllerDisposed();
+    for (const unsubscribe of this.#unsubscribeDrawings) unsubscribe();
     if (this.#controllerDisposed) {
       this.#drawings.forget();
     } else {
       this.#unsubscribeSelection();
-      this.#drawings.eraseAll();
+      this.#drawings.release();
     }
     this.#events.clear();
     this.#disposed = true;
@@ -379,14 +388,6 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
       ...(commentId ? { commentId } : {}),
       comments: this.getComments(),
     });
-  }
-
-  #emitFilterChange(): void {
-    const filters = this.getFilters();
-    const expressionClauseIds = Object.entries(filters)
-      .filter(([, clause]) => isExpressionFilterClause(clause))
-      .map(([id]) => id);
-    this.#events.emit({ type: "filter-change", mutationClass: "local", filters, expressionClauseIds });
   }
 
   #assertLive(operation: string): void {

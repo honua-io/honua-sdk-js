@@ -48,6 +48,19 @@ never writes it to disk, web storage or a log.
 reaches, and the session uses that answer for its tool-support check instead
 of asking the proxy.
 
+How it guards a turn:
+
+- **Tool calls run only on a confirmed tool-use finish.** A turn the provider
+  stops for length or a content filter, or a stream that closes before the
+  provider's terminal event, never releases its tool calls; a truncated stream
+  ends the turn with an `error` event (`errorCode: "stream_truncated"`).
+- **The turn ends at the provider's terminal event**, even if the connection
+  stays open, and the response body is cancelled.
+- **Redirects are refused**, so the key header is never resent to another
+  origin.
+- Hosted reasoning models on chat-completions endpoints take the output
+  ceiling as `max_completion_tokens`; set `tokenLimitField` to send it there.
+
 What the direct transport does not do:
 
 - **No signed transcript.** The proxy signs certified transcripts; a provider

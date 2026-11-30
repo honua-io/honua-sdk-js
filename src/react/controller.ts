@@ -49,24 +49,28 @@ export function useHonuaController(
   return useOwnedResource(create, deps);
 }
 
-/** A workbench over `controller`, re-created when the controller changes and disposed with the component. */
+/**
+ * A workbench over `controller`, re-created when the controller changes and
+ * disposed with the component. While a new controller's workbench is being
+ * created the hook returns `undefined`, never the previous controller's.
+ */
 export function useHonuaWorkbench(
   controller: HonuaController | undefined,
   create: (controller: HonuaController) => HonuaWorkbench,
 ): HonuaWorkbench | undefined {
-  const [workbench, setWorkbench] = useState<HonuaWorkbench | undefined>(undefined);
+  const [binding, setBinding] = useState<{ controller: HonuaController; workbench: HonuaWorkbench } | undefined>();
   const createRef = useRef(create);
   createRef.current = create;
   useEffect(() => {
     if (!controller) return undefined;
-    const created = createRef.current(controller);
-    setWorkbench(created);
+    const created = { controller, workbench: createRef.current(controller) };
+    setBinding(created);
     return () => {
-      created.dispose();
-      setWorkbench((current) => (current === created ? undefined : current));
+      created.workbench.dispose();
+      setBinding((current) => (current === created ? undefined : current));
     };
   }, [controller]);
-  return workbench;
+  return binding && binding.controller === controller ? binding.workbench : undefined;
 }
 
 /** Listens to one controller event for as long as the component is mounted; the latest listener always runs. */
@@ -94,37 +98,35 @@ export function useHonuaWorkbenchEvent<TType extends HonuaWorkbenchEventType>(
 const NO_SUBSCRIPTION = (): (() => void) => () => undefined;
 
 /**
- * A value read from the workbench, re-read after every workbench change.
- * `select` runs only when the workbench changed, so it may build new arrays.
+ * A value read from the workbench. The snapshot is keyed by the workbench's
+ * own `revision` and by `select`, so a change made before this component
+ * subscribed, or a new selector, is never served from a stale cache.
  */
 export function useHonuaWorkbenchState<T>(
   workbench: HonuaWorkbench | undefined,
   select: (workbench: HonuaWorkbench) => T,
 ): T | undefined {
-  const cache = useRef<{ workbench: HonuaWorkbench | undefined; version: number; value: T | undefined }>({
-    workbench: undefined,
-    version: -1,
-    value: undefined,
-  });
-  const version = useRef(0);
-  const selectRef = useRef(select);
-  selectRef.current = select;
+  const cache = useRef<SelectionCache<T> | undefined>(undefined);
   const subscribe = useCallback(
-    (notify: () => void): (() => void) =>
-      workbench
-        ? workbench.subscribe(() => {
-            version.current += 1;
-            notify();
-          })
-        : NO_SUBSCRIPTION(),
+    (notify: () => void): (() => void) => (workbench ? workbench.subscribe(notify) : NO_SUBSCRIPTION()),
     [workbench],
   );
   const read = (): T | undefined => {
+    if (!workbench) return undefined;
     const current = cache.current;
-    if (current.workbench === workbench && current.version === version.current) return current.value;
-    const value = workbench ? selectRef.current(workbench) : undefined;
-    cache.current = { workbench, version: version.current, value };
+    if (current?.workbench === workbench && current.revision === workbench.revision && current.select === select) {
+      return current.value;
+    }
+    const value = select(workbench);
+    cache.current = { workbench, revision: workbench.revision, select, value };
     return value;
   };
   return useSyncExternalStore(subscribe, read, read);
+}
+
+interface SelectionCache<T> {
+  readonly workbench: HonuaWorkbench;
+  readonly revision: number;
+  readonly select: (workbench: HonuaWorkbench) => T;
+  readonly value: T;
 }

@@ -101,6 +101,7 @@ export type {
   DirectProviderKeyExposure,
   DirectProviderTransportOptions,
 } from "./direct-transport.js";
+export type { DirectProviderTokenLimitField } from "./direct-provider-adapter.js";
 export { ANTHROPIC_MESSAGES_API_VERSION } from "./direct-anthropic.js";
 export type { FetchStudioAiCapabilitiesOptions, SseChatTransportOptions } from "./sse-transport.js";
 

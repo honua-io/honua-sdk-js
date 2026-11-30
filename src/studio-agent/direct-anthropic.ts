@@ -25,11 +25,13 @@ import {
   type DirectProviderRequestDefaults,
   type DirectProviderStreamMapper,
   asRecord,
+  confirmedToolStops,
   messageStopEvent,
   optionalNumber,
   optionalString,
   parseFrameData,
   toolCallStopEvent,
+  truncatedStreamEvent,
 } from "./direct-provider-adapter.js";
 
 /** The Messages API version this adapter speaks. */
@@ -138,6 +140,8 @@ class AnthropicStreamMapper implements DirectProviderStreamMapper {
   readonly #blocks = new Map<number, OpenBlock>();
   readonly #reasoningBlocks: ContentBlock[] = [];
   readonly #toolCallIds: string[] = [];
+  readonly #pendingToolStops: StudioAiChatEvent[] = [];
+  #stopped = false;
   readonly #remember: (toolCallId: string, blocks: readonly ContentBlock[]) => void;
   #stopReason: StudioAiStopReason | undefined;
   #promptTokens: number | undefined;
@@ -165,18 +169,22 @@ class AnthropicStreamMapper implements DirectProviderStreamMapper {
       case "message_stop":
         return this.#messageStop();
       case "error":
+        this.#stopped = true;
         return [errorEvent(asRecord(data.error))];
       default:
         return [];
     }
   }
 
+  /** At end of stream: a turn without `message_stop` was cut off. */
   public finish(): readonly StudioAiChatEvent[] {
-    return [];
+    if (this.#stopped) return [];
+    this.#stopped = true;
+    return [truncatedStreamEvent()];
   }
 
   #messageStart(message: Record<string, unknown>): readonly StudioAiChatEvent[] {
-    this.#promptTokens = optionalNumber(asRecord(message.usage).input_tokens);
+    this.#promptTokens = promptTokens(asRecord(message.usage));
     const model = optionalString(message.model);
     return [{ type: "messageStart", ...(model ? { model } : {}) }];
   }
@@ -220,7 +228,10 @@ class AnthropicStreamMapper implements DirectProviderStreamMapper {
   #blockStop(index: number): readonly StudioAiChatEvent[] {
     const block = this.#blocks.get(index);
     if (!block) return [];
-    if (block.toolCallId) return [toolCallStopEvent(block.toolCallId, block.text)];
+    if (block.toolCallId) {
+      this.#pendingToolStops.push(toolCallStopEvent(block.toolCallId, block.text));
+      return [];
+    }
     if (block.type === "thinking") {
       this.#reasoningBlocks.push({ type: "thinking", thinking: block.text, signature: block.signature });
     } else if (block.type === "redacted_thinking") {
@@ -236,10 +247,20 @@ class AnthropicStreamMapper implements DirectProviderStreamMapper {
   }
 
   #messageStop(): readonly StudioAiChatEvent[] {
+    this.#stopped = true;
+    const stops = confirmedToolStops(this.#stopReason, this.#pendingToolStops);
     const firstToolCall = this.#toolCallIds[0];
     if (firstToolCall && this.#reasoningBlocks.length > 0) this.#remember(firstToolCall, this.#reasoningBlocks);
-    return [messageStopEvent(this.#stopReason, this.#promptTokens, this.#completionTokens)];
+    return [...stops, messageStopEvent(this.#stopReason, this.#promptTokens, this.#completionTokens)];
   }
+}
+
+/** Every input token the provider billed: uncached plus cache reads and cache writes. */
+function promptTokens(usage: Record<string, unknown>): number | undefined {
+  const counts = [usage.input_tokens, usage.cache_read_input_tokens, usage.cache_creation_input_tokens]
+    .map(optionalNumber)
+    .filter((count): count is number => count !== undefined);
+  return counts.length > 0 ? counts.reduce((sum, count) => sum + count, 0) : undefined;
 }
 
 function errorEvent(error: Record<string, unknown>): StudioAiChatEvent {

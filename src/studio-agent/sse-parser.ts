@@ -101,25 +101,23 @@ export class SseFrameParser {
 }
 
 /**
- * Decodes a response body into complete SSE frames as they arrive. The reader
- * lock is released however the iteration ends; read errors propagate so each
- * transport can report them in its own terms.
+ * Decodes a response body into complete SSE frames as they arrive. A caller
+ * that stops early cancels the body, so the connection does not stay open;
+ * read errors propagate so each transport can report them in its own terms.
  */
 export async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const parser = new SseFrameParser();
+  let finished = false;
   try {
-    while (true) {
+    while (!finished) {
       const { value, done } = await reader.read();
-      if (done) return;
-      yield* parser.push(decoder.decode(value, { stream: true }));
+      finished = done;
+      if (!done) yield* parser.push(decoder.decode(value, { stream: true }));
     }
   } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // Already released when the stream errored or closed.
-    }
+    if (!finished) await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }

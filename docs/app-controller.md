@@ -152,7 +152,10 @@ and saves and reopens all of it as one draft document. It keeps no second
 state model: selection, filters and extent stay in the controller's
 exploration context, elements are drawn through controller overlays and
 comments through controller notes, so renderer details stay behind the
-controller's adapter.
+controller's adapter. If the host clears or restores the controller's
+overlays, the workbench draws its elements and comments again: its records
+are the source of truth. Element and comment ids are random per session, so
+a drawing made after reopening a draft never reuses a saved id.
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
 import { createHonuaController, createHonuaWorkbench } from "@honua/app-platform/app-controller";
@@ -170,7 +173,7 @@ const workbench = createHonuaWorkbench({
       label: "Highlight selected",
       mutationClass: "draft",
       run: ({ workbench }) => {
-        for (const element of workbench.getElements()) {
+        for (const element of workbench.getSelectedElements()) {
           workbench.updateElement(element.id, { style: { pointColor: "#b3261e" } });
         }
       },
@@ -216,13 +219,18 @@ Every mutation is listed in `HONUA_CONTROLLER_MUTATION_CLASSES` and
 | `published` | The server, after it authorizes the change and a person approves it | `proposePublication`, actions classed `published` |
 
 The draft document (`honua_workbench_document.v1`) carries the controller
-snapshot, elements, comments, the layers the draft changed, the active tool
-and open panels. It carries no actor, tenant or authorization fields: the
+snapshot, elements, comments, the whole map style at save time (every source,
+and every layer in render order, so deletions and reordering come back on
+reopen), the active tool and open panels. `openDraft` checks every nested
+record before it changes anything, then restores sources, layers and their
+order before the controller snapshot. It carries no actor, tenant or authorization fields: the
 persistence hook is the server boundary, and the server owns identity,
 permissions, approval and provenance. `saveDraft` sends the version and
 concurrency token the workbench last saved or opened; a hook that answers
 `conflict: true` leaves every local change and the base version in place, so
-the user can reopen the current draft and continue. A `published` action, or
+the user can reopen the current draft and continue. Saves run one at a time,
+and a save still in flight when another draft is opened changes nothing
+(`saved: false`, `conflict: false`). A `published` action, or
 `proposePublication`, is refused when no `proposePublication` hook is
 configured. The SDK never approves anything; an agent-made change on a Honua
 Server still waits for one human approval.

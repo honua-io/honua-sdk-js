@@ -79,7 +79,7 @@ const CANONICAL_ORDER = [
 function inCanonicalOrder(pkg: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const ordered: Record<string, unknown> = {};
   for (const key of CANONICAL_ORDER) if (pkg[key] !== undefined) ordered[key] = pkg[key];
-  for (const [key, value] of Object.entries(pkg)) if (!(key in ordered)) ordered[key] = value;
+  for (const [key, value] of Object.entries(pkg)) if (!Object.hasOwn(ordered, key)) ordered[key] = value;
   return ordered;
 }
 
@@ -131,7 +131,10 @@ export function referenceDashboardMap(
 
 /** The canonical bytes of a valid package: two-space JSON in its own property order, newline-terminated. */
 export function serializeDashboardPackage(pkg: HonuaDashboardPackage): string {
-  return `${JSON.stringify(assertValid(pkg, "serialize the dashboard package"), null, 2)}\n`;
+  const bytes = `${JSON.stringify(assertValid(pkg, "serialize the dashboard package"), null, 2)}\n`;
+  // JSON.stringify runs toJSON hooks, so the bytes, not the object, are what must satisfy the schema.
+  assertValid(JSON.parse(bytes), "serialize the dashboard package");
+  return bytes;
 }
 
 /**

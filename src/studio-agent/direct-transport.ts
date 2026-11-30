@@ -22,6 +22,7 @@ import type {
   DirectProviderAdapter,
   DirectProviderRequestDefaults,
   DirectProviderStreamMapper,
+  DirectProviderTokenLimitField,
 } from "./direct-provider-adapter.js";
 import { readSseFrames } from "./sse-parser.js";
 import { type ChatTransport, ChatTransportError } from "./transport.js";
@@ -54,6 +55,11 @@ export interface DirectProviderTransportOptions {
   readonly keyExposure?: DirectProviderKeyExposure;
   /** Output ceiling when a request sets none. @default 16000 */
   readonly maxTokens?: number;
+  /**
+   * The request field an OpenAI-compatible endpoint takes the ceiling in. Hosted
+   * reasoning models need `"max_completion_tokens"`. @default "max_tokens"
+   */
+  readonly tokenLimitField?: DirectProviderTokenLimitField;
   /** Name reported by {@link DirectProviderTransport.capabilities}. @default the `api` value */
   readonly providerName?: string;
   /** Override for tests. Defaults to `globalThis.fetch`. */
@@ -116,6 +122,7 @@ export class DirectProviderTransport implements ChatTransport {
     const defaults: DirectProviderRequestDefaults = {
       model: request.model ?? this.#options.model,
       maxTokens: request.maxTokens ?? this.#options.maxTokens ?? DEFAULT_MAX_TOKENS,
+      tokenLimitField: this.#options.tokenLimitField ?? "max_tokens",
     };
     const startedAt = Date.now();
     const response = await this.#post(request, defaults, signal);
@@ -149,6 +156,8 @@ export class DirectProviderTransport implements ChatTransport {
         headers: this.#adapter.headers(apiKey, this.#browserKeyExposure),
         body: JSON.stringify(this.#adapter.body(request, defaults)),
         signal,
+        // A redirect would resend the key header to whatever origin it names.
+        redirect: "error",
       });
     } catch (error) {
       if (signal.aborted) return undefined;
@@ -164,7 +173,13 @@ async function* mappedEvents(
   response: Response & { readonly body: ReadableStream<Uint8Array> },
   mapper: DirectProviderStreamMapper,
 ): AsyncGenerator<StudioAiChatEvent> {
-  for await (const frame of readSseFrames(response.body)) yield* mapper.map(frame);
+  for await (const frame of readSseFrames(response.body)) {
+    for (const event of mapper.map(frame)) {
+      yield event;
+      // The turn's outcome is known; a provider that keeps the socket open must not hold the turn.
+      if (event.type === "messageStop" || event.type === "error") return;
+    }
+  }
   yield* mapper.finish();
 }
 

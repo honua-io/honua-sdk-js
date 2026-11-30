@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 96792,
-      "sha256": "sha256:4e2956630190e74f76351929b318cc10e85cdd0eca77d89fd7810abf819d3973"
+      "bytes": 97021,
+      "sha256": "sha256:68a4485b6d4186149710c99c1c695aa74a7651271dd4e60f94cf8f7416bb13d5"
     }
   ],
   "profiles": {
@@ -540,10 +540,10 @@
     }
   },
   "digests": {
-    "inputs": "sha256:07aec3d0fb4535b1aa9161eeff05a377bcc744dee64b078ca028db3a83a3ac74",
+    "inputs": "sha256:d96dc9229acfff09c8ca6c1676686c55002253d5a7673f01ede46d00a5ac55ab",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
-    "rows": "sha256:314d81f9010dec11abf9128521a0f66ce8466129caf88575058b25fe0be1d9e3"
+    "rows": "sha256:1a870ac24b877fa1271218c9d90c808c552989ee661fae6ca9bf6d1082be968a"
   },
   "summary": {
     "rows": 301,
@@ -5994,6 +5994,7 @@
       "evidence": [
         "studio-agent-direct-transport-fixtures",
         "studio-agent-direct-transport-request-fixtures",
+        "studio-agent-direct-transport-stream-fixtures",
         "studio-agent-session-fixtures",
         "studio-agent-tool-list-fixtures",
         "studio-agent-transcript-fixtures"
