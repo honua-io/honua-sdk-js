@@ -1,6 +1,7 @@
 {
  "$comment": [
-  "Bundle budgets updated for #2851, #2834, and connect() protocol code-splitting: added dedicated ceilings for the remaining browser-targeted stable entrypoints (/exploration: 31003 min / 8847 gzip -> 34104 / 9732; /interactions: 26633 / 8874 -> 29297 / 9762; /filter-registry: 43503 / 12415 -> 47854 / 13657), tightened tree-shake:root-connect (175890 min / 50164 gzip -> 193479 / 55181), tree-shake:root-createHonua (410545 / 108637 -> 451600 / 119501), and /source-schema (512761 / 96028 -> 564038 / 105631) after lazy-splitting protocol discovery adapters in src/connect.ts, reset /contract min (410988 -> 452087) for GeoServices Z/M coordinate propagation (#2834), and reset root . min (849680 -> 934648) while keeping root gzip (207586 measured) under the unchanged 216894 ceiling.",
+  "Bundle budgets updated for #2851, #2834, and connect() protocol code-splitting: added dedicated ceilings for the remaining browser-targeted stable entrypoints (/exploration: 31003 min / 8847 gzip -> 34104 / 9732; /interactions: 26633 / 8874 -> 29297 / 9762; /filter-registry: 43503 / 12415 -> 47854 / 13657), tightened tree-shake:root-connect (175890 min / 50164 gzip -> 193479 / 55181), tree-shake:root-createHonua (410545 / 108637 -> 451600 / 119501), and /source-schema (512761 / 96028 -> 564038 / 105631) after lazy-splitting protocol discovery adapters in src/connect.ts, kept /contract min at trunk's 458844 ceiling, and reset root . min (849680 -> 934648) while keeping root gzip (207586 measured) under the unchanged 216894 ceiling.",
+  "Editing attachment lifecycle and committed undo add the attachment transfer helpers (progress, limits, abort, typed failures) and the compensating-edit planner to /contract, measured at 417130 minified bytes; four attachment error codes join the compact runtime classification table, measuring tree-shake:error-leaf at 17607 minified / 4656 gzip and tree-shake:pmtiles-lifecycle at 36153 minified bytes. Only those exceeded metrics are reset to ceil(actual * 1.1); every other ceiling is unchanged.",
   "/web-components min was reset for honua-scene-measurement and honua-scene-bookmarks: the kit gains keyboard-operable scene measurement (client-side slant, area and height with the lazily loaded Cesium overlay) and scene bookmarks over the scene store. report:bundle-sizes measures 1586821 minified bytes, 10778 over the prior ceiling; only this metric changes, to 1745504, ceil(actual * 1.1). /web-components gzip and /controls stay inside their ceilings.",
   "/controls min and gzip were reset for #2825 and #2828: shared filter state carries canonical expression clauses (any-of groups, within-distance, several areas) through the registry and the exploration context, and honua-chart queries its own figure in a statistics batch shared by the bound panels and draws line and pie shapes; /controls folds the web-components kit in through the registry's dynamic import. report:bundle-sizes measures 1457885 minified and 395834 gzip bytes, 3748 and 437 over the prior ceilings; only these change, to 1603674 and 435418, ceil(actual * 1.1). /web-components stays inside both ceilings.",
   "/web-components gzip was reset for #2816: bindHonuaChartToStatistic feeds honua-chart from a statistics batch, on top of the trunk work merged into this branch. report:bundle-sizes measures 402105 gzip bytes, 768 over the prior ceiling; only this metric changes, to 442316, ceil(actual * 1.1), in bundle-budgets.json and config/app-platform-reference-evidence.v1.json, with the app-platform qualification regenerated.",
@@ -146,7 +147,7 @@
    "gzip": 284741
   },
   "/contract": {
-   "min": 452087,
+   "min": 458844,
    "gzip": 121698
   },
   "/source-schema": {
@@ -334,8 +335,8 @@
    "gzip": 11569
   },
   "tree-shake:error-leaf": {
-   "min": 17484,
-   "gzip": 4648
+   "min": 19368,
+   "gzip": 5122
   },
   "tree-shake:error-registry": {
    "min": 18942,
@@ -346,7 +347,7 @@
    "gzip": 101098
   },
   "tree-shake:pmtiles-lifecycle": {
-   "min": 35990,
+   "min": 39769,
    "gzip": 10223
   }
  }
