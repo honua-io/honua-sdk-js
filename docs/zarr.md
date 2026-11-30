@@ -8,22 +8,26 @@ resource: "honua://capability/raster.multidim-coverage"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-`@honua/sdk-js/zarr` is an experimental client for Honua Server's versioned
-Zarr registration and tile-serving contract. It reuses an existing
-`HonuaClient`, so API keys, bearer tokens, cancellation, retry policy, timeout,
-and request interceptors remain active.
+`@honua/sdk-js/zarr` is an experimental data-plane client for Honua Server's
+versioned Zarr datacube tile-serving contract and direct chunk reads. It reuses
+an existing `HonuaClient`, so API keys, bearer tokens, cancellation, retry
+policy, timeout, and request interceptors remain active. Control-plane store
+registration (`/api/v1/admin/zarr-stores`) lives on `@honua/sdk-js/admin` via
+`createAdminZarrStoresClient` (legacy registration methods on `HonuaZarrClient`
+remain as deprecated delegates).
 
 ```ts doc-test=compile
+import { createAdminClient, createAdminZarrStoresClient } from "@honua/sdk-js/admin";
 import { HonuaClient } from "@honua/sdk-js/honua";
 import { createZarrClient } from "@honua/sdk-js/zarr";
 
-const client = new HonuaClient({
+const admin = createAdminClient({
   baseUrl: "https://your-honua-server.example",
-  apiKey: process.env.HONUA_API_KEY,
+  adminKey: process.env.HONUA_ADMIN_KEY,
 });
-const zarr = createZarrClient(client);
+const zarrStores = createAdminZarrStoresClient(admin);
 
-const registered = await zarr.register({
+const registered = await zarrStores.register({
   layerId: 7,
   name: "Daily temperature",
   provider: "AwsS3",
@@ -31,7 +35,13 @@ const registered = await zarr.register({
   rootPath: "temperature/daily.zarr",
 });
 
-const scanned = await zarr.refresh(registered.id);
+const scanned = await zarrStores.refresh(registered.id);
+
+const client = new HonuaClient({
+  baseUrl: "https://your-honua-server.example",
+  apiKey: process.env.HONUA_API_KEY,
+});
+const zarr = createZarrClient(client);
 // Supply the extent advertised by the associated layer/coverage metadata. The
 // registration summary does not expose the scanned store extent itself.
 const readiness = {
@@ -54,6 +64,7 @@ const tile = await zarr.tile({
   datetime: "2026-08-13T00:00:00Z",
   maxResponseBytes: 2 * 1024 * 1024,
 });
+void tile;
 ```
 
 ## Contract and limits
