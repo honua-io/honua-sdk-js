@@ -11,6 +11,7 @@ import {
   CrsReference,
   type GeoJsonFeatureCollectionLike,
   LayerReference,
+  OGC_PROCESS_IDS,
   type OgcJsonObject,
   assertPositiveSrid,
   decodeBase64Utf8,
@@ -265,16 +266,74 @@ export function buildDissolveParams(options: OgcDissolveOptions = {}): OgcJsonOb
   return params;
 }
 
-export function buildOverlayPrimaryInputs(layer: LayerReference): OgcJsonObject {
+export function buildCatalogDissolveParams(options: OgcDissolveOptions = {}): OgcJsonObject {
+  const params: OgcJsonObject = { dissolve: "true" };
+  const groupBy = formatFieldList(options.fields);
+  if (groupBy) params.groupByFields = groupBy;
+  return params;
+}
+
+function appendLayerMetadataInputs(layer: LayerReference, inputs: OgcJsonObject): OgcJsonObject {
+  if (layer.selection) Object.assign(inputs, layer.selection.toInputs());
+  if (layer.where) inputs.where = layer.where;
+  if (layer.crs) inputs.sourceCrs = layer.crs.code;
+  if (layer.outputCrs) inputs.outSrid = layer.outputCrs.toSridString();
+  return inputs;
+}
+
+export function buildManagedPrimaryInputs(layer: LayerReference, operation: string): OgcJsonObject {
   if (layer.kind === "inlineGeoJson" && layer.inlineGeoJson) {
-    const inputs: OgcJsonObject = { input: encodeGeoJsonDataUri(layer.inlineGeoJson) };
-    if (layer.selection) Object.assign(inputs, layer.selection.toInputs());
-    if (layer.where) inputs.where = layer.where;
-    if (layer.crs) inputs.sourceCrs = layer.crs.code;
-    if (layer.outputCrs) inputs.outSrid = layer.outputCrs.toSridString();
-    return inputs;
+    return appendLayerMetadataInputs(layer, { input: encodeGeoJsonDataUri(layer.inlineGeoJson) });
   }
-  return layer.toInputs();
+  if (layer.kind === "artifactRef" && layer.artifactRef) {
+    return appendLayerMetadataInputs(layer, { input: layer.artifactRef.toInputValue() });
+  }
+  throw new RangeError(
+    `${operation} requires an inlineGeoJson or artifactRef LayerReference; got ${JSON.stringify(layer.kind)}.`,
+  );
+}
+
+export function resolveBufferRequest(
+  layer: LayerReference,
+  params: OgcJsonObject,
+): { readonly processId: string; readonly inputs: OgcJsonObject } {
+  if (layer.kind === "catalogLayer") {
+    return { processId: OGC_PROCESS_IDS.buffer, inputs: { ...layer.toInputs(), ...params } };
+  }
+  if (layer.kind === "inlineGeoJson" || layer.kind === "artifactRef") {
+    return {
+      processId: OGC_PROCESS_IDS.bufferManaged,
+      inputs: { ...buildManagedPrimaryInputs(layer, "buffer"), ...params },
+    };
+  }
+  throw new RangeError(
+    `buffer requires a catalogLayer, inlineGeoJson, or artifactRef LayerReference; got ${JSON.stringify(layer.kind)}.`,
+  );
+}
+
+export function resolveDissolveRequest(
+  layer: LayerReference,
+  options: OgcDissolveOptions = {},
+): { readonly processId: string; readonly inputs: OgcJsonObject } {
+  if (layer.kind === "catalogLayer") {
+    return {
+      processId: OGC_PROCESS_IDS.dissolveLayer,
+      inputs: { ...layer.toInputs(), ...buildCatalogDissolveParams(options) },
+    };
+  }
+  if (layer.kind === "inlineGeoJson" || layer.kind === "artifactRef") {
+    return {
+      processId: OGC_PROCESS_IDS.dissolve,
+      inputs: { ...buildManagedPrimaryInputs(layer, "dissolve"), ...buildDissolveParams(options) },
+    };
+  }
+  throw new RangeError(
+    `dissolve requires a catalogLayer, inlineGeoJson, or artifactRef LayerReference; got ${JSON.stringify(layer.kind)}.`,
+  );
+}
+
+export function buildOverlayPrimaryInputs(layer: LayerReference): OgcJsonObject {
+  return buildManagedPrimaryInputs(layer, "Overlay processes (overlay.*)");
 }
 
 export function buildOverlayInputs(layer: LayerInput, overlayKey: string, overlay: OverlayInput): OgcJsonObject {

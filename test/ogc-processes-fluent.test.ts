@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 
 import type { IJobRun, JobResultsOptions } from "../src/contract/jobs.js";
+import { HonuaAbortError } from "../src/core/errors.js";
 import { createOgcProcessChain, runFluentBuffer } from "../src/core/ogc-processes-fluent.js";
+import type { OgcProcessExecuteRequest } from "../src/core/types.js";
 import {
   ArtifactReference,
   CrsReference,
@@ -152,9 +154,10 @@ test("ogc-processes fluent: executes buffer, clip, and dissolve with typed wire 
     groupByFields: ["zone"],
     execution: { idempotencyKey: "buf-key-1" },
   });
-  expect(calls[0]?.url).toContain(`/processes/${OGC_PROCESS_IDS.buffer}/execution`);
+  expect(calls[0]?.url).toContain(`/processes/${OGC_PROCESS_IDS.bufferManaged}/execution`);
   expect(calls[0]?.headers.get("Idempotency-Key")).toBe("buf-key-1");
-  expect(calls[0]?.body.inputs).toMatchObject({
+  expect(calls[0]?.body.inputs).toEqual({
+    input: encodeGeoJsonDataUri(SAMPLE_FC),
     distance: "250",
     unit: "meters",
     dissolve: "true",
@@ -310,4 +313,172 @@ test("ogc-processes fluent: forwards execution.signal to job.results polling wit
     .run();
 
   expect(observedPollSignals).toEqual([execAbort.signal, pollAbort.signal]);
+});
+
+test("ogc-processes fluent: dispatches buffer and dissolve by LayerReference.kind against server catalog", async () => {
+  const { gp, calls } = makeProcessesHarness([
+    { result: { href: "honua-feature-stream:cat-buf" } },
+    { result: { href: "honua-feature-stream:art-buf" } },
+    { result: { href: "honua-feature-stream:cat-dis" } },
+    { result: { href: "honua-feature-stream:inl-dis" } },
+  ]);
+
+  await gp.buffer(7, 100, { unit: "feet", dissolve: false });
+  await gp.buffer(LayerReference.fromArtifact("honua-feature-stream:src-1"), 50);
+  await gp.dissolve(LayerReference.fromCatalogLayer(7, { selection: new LayerSelection({ where: "a = 1" }) }), {
+    fields: ["zone"],
+    unit: "miles",
+  });
+  await gp.dissolve(SAMPLE_FC, { fields: ["zone"], unit: "kilometers" });
+
+  expect(calls[0]?.url).toContain(`/processes/${OGC_PROCESS_IDS.buffer}/execution`);
+  expect(calls[0]?.body.inputs).toEqual({ layerId: "7", distance: "100", unit: "feet", dissolve: "false" });
+  expect(calls[1]?.url).toContain(`/processes/${OGC_PROCESS_IDS.bufferManaged}/execution`);
+  expect(calls[1]?.body.inputs).toEqual({
+    input: "honua-feature-stream:src-1",
+    distance: "50",
+    unit: "meters",
+    dissolve: "false",
+  });
+  expect(calls[2]?.url).toContain(`/processes/${OGC_PROCESS_IDS.dissolveLayer}/execution`);
+  expect(calls[2]?.body.inputs).toEqual({ layerId: "7", where: "a = 1", dissolve: "true", groupByFields: "zone" });
+  expect(calls[3]?.url).toContain(`/processes/${OGC_PROCESS_IDS.dissolve}/execution`);
+  expect(calls[3]?.body.inputs).toEqual({
+    input: encodeGeoJsonDataUri(SAMPLE_FC),
+    distance: "0",
+    unit: "kilometers",
+    dissolve: "true",
+    groupByFields: "zone",
+  });
+});
+
+test("ogc-processes fluent: fails fast on unsupported catalogLayer and queryResult inputs", async () => {
+  const { gp, calls } = makeProcessesHarness([]);
+  const queryRef = LayerReference.fromQueryResult("qr-42");
+
+  await expect(gp.buffer(queryRef, 100)).rejects.toThrow(RangeError);
+  await expect(gp.dissolve(queryRef)).rejects.toThrow(RangeError);
+  await expect(gp.clip(7, CLIP_FC)).rejects.toThrow(RangeError);
+  await expect(gp.intersect(7, CLIP_FC)).rejects.toThrow(RangeError);
+  await expect(gp.union(7, CLIP_FC)).rejects.toThrow(RangeError);
+  await expect(gp.erase(7, CLIP_FC)).rejects.toThrow(RangeError);
+  await expect(gp.clip(queryRef, CLIP_FC)).rejects.toThrow(RangeError);
+  await expect(gp.chain(7).clip(CLIP_FC).run()).rejects.toThrow(RangeError);
+  await expect(gp.chain(queryRef).buffer(10).run()).rejects.toThrow(RangeError);
+  await expect(gp.chain(queryRef).dissolve().run()).rejects.toThrow(RangeError);
+  expect(calls).toHaveLength(0);
+});
+
+test("ogc-processes fluent: chain dispatches catalogLayer then artifactRef across buffer, clip, and dissolve", async () => {
+  const { gp, calls } = makeProcessesHarness([
+    { result: { href: "honua-feature-stream:s1" } },
+    { result: { href: "honua-feature-stream:s2" } },
+    { result: { href: "honua-feature-stream:s3" } },
+    { result: { href: "honua-feature-stream:s4" } },
+    { result: { href: "honua-feature-stream:cat-d" } },
+  ]);
+
+  const multi = await gp
+    .chain(7)
+    .buffer(100)
+    .clip(CLIP_FC)
+    .buffer(50)
+    .dissolve({ fields: ["zone"] })
+    .run();
+  expect(multi.steps.map((step) => step.processId)).toEqual([
+    OGC_PROCESS_IDS.buffer,
+    OGC_PROCESS_IDS.clip,
+    OGC_PROCESS_IDS.bufferManaged,
+    OGC_PROCESS_IDS.dissolve,
+  ]);
+  expect(calls[0]?.body.inputs).toEqual({ layerId: "7", distance: "100", unit: "meters", dissolve: "false" });
+  expect(calls[2]?.body.inputs).toEqual({
+    input: "honua-feature-stream:s2",
+    distance: "50",
+    unit: "meters",
+    dissolve: "false",
+  });
+  expect(calls[3]?.body.inputs).toEqual({
+    input: "honua-feature-stream:s3",
+    distance: "0",
+    unit: "meters",
+    dissolve: "true",
+    groupByFields: "zone",
+  });
+
+  const catDissolve = await gp
+    .chain(7)
+    .dissolve({ fields: ["zone"] })
+    .run();
+  expect(catDissolve.steps[0]?.processId).toBe(OGC_PROCESS_IDS.dissolveLayer);
+  expect(calls[4]?.body.inputs).toEqual({ layerId: "7", dissolve: "true", groupByFields: "zone" });
+});
+
+function makeSignalTrackingRunner(onStep?: (stepIndex: number) => void) {
+  const submitSignals: Array<AbortSignal | undefined> = [];
+  const pollSignals: Array<AbortSignal | undefined> = [];
+  let count = 0;
+  const runner = {
+    async execute<T>(request: OgcProcessExecuteRequest): Promise<IJobRun<T>> {
+      count += 1;
+      const stepNumber = count;
+      submitSignals.push(request.signal);
+      return {
+        id: `job-${stepNumber}`,
+        type: request.processId,
+        status: "running",
+        progress: undefined,
+        poll: async () => ({ status: "successful", result: { outputs: {} as Record<string, T> } }),
+        watch: () => () => {},
+        cancel: async () => "dismissed",
+        async results(options?: JobResultsOptions) {
+          pollSignals.push(options?.signal);
+          onStep?.(stepNumber);
+          return {
+            outputs: { result: { href: `honua-feature-stream:step-${stepNumber}` } } as unknown as Record<string, T>,
+          };
+        },
+      };
+    },
+  };
+  return { runner, submitSignals, pollSignals };
+}
+
+test("ogc-processes fluent: chain.run({ signal }) forwards signal, combines step signals, and aborts", async () => {
+  const { runner, submitSignals, pollSignals } = makeSignalTrackingRunner();
+  const runAbort = new AbortController();
+  await createOgcProcessChain(runner, SAMPLE_FC).buffer(25).run({ signal: runAbort.signal });
+  expect(submitSignals).toEqual([runAbort.signal]);
+  expect(pollSignals).toEqual([runAbort.signal]);
+
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await expect(createOgcProcessChain(runner, SAMPLE_FC).buffer(25).run({ signal: preAborted.signal })).rejects.toThrow(
+    HonuaAbortError,
+  );
+  expect(submitSignals).toHaveLength(1);
+
+  const midAbort = new AbortController();
+  const mid = makeSignalTrackingRunner((step) => {
+    if (step === 1) midAbort.abort();
+  });
+  await expect(
+    createOgcProcessChain(mid.runner, SAMPLE_FC).buffer(25).dissolve().run({ signal: midAbort.signal }),
+  ).rejects.toThrow(HonuaAbortError);
+  expect(mid.submitSignals).toHaveLength(1);
+
+  const stepAbort = new AbortController();
+  const pollAbort = new AbortController();
+  const outerAbort = new AbortController();
+  const combined = makeSignalTrackingRunner();
+  await createOgcProcessChain(combined.runner, SAMPLE_FC, {
+    execution: { signal: stepAbort.signal, pollOptions: { signal: pollAbort.signal } },
+  })
+    .buffer(10)
+    .run({ signal: outerAbort.signal });
+  expect(combined.submitSignals[0]?.aborted).toBe(false);
+  expect(combined.pollSignals[0]?.aborted).toBe(false);
+  outerAbort.abort();
+  expect(combined.submitSignals[0]?.aborted).toBe(true);
+  expect(combined.pollSignals[0]?.aborted).toBe(true);
 });
