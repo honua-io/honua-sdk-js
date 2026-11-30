@@ -12,6 +12,7 @@ import {
   LayerReference,
   OGC_PROCESS_IDS,
   type OgcJsonObject,
+  formatFieldList,
   validateIdempotencyKey,
 } from "./ogc-processes-models.js";
 import {
@@ -35,6 +36,7 @@ import {
   resolveDissolveRequest,
 } from "./ogc-processes-sink.js";
 import type { OgcProcessExecuteRequest, OgcProcessInputs } from "./types.js";
+import { combineAbortSignals } from "./wire-shared.js";
 
 export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
@@ -163,29 +165,11 @@ function resolveStepExecution(
 const OVERLAY_STEP_KINDS: ReadonlySet<PlannedStepKind> = new Set(["clip", "intersect", "union", "erase"]);
 const NOOP = (): void => {};
 
-function combineAbortSignals(
-  primary?: AbortSignal,
-  secondary?: AbortSignal,
-): { readonly signal: AbortSignal | undefined; readonly cleanup: () => void } {
-  if (!primary) return { signal: secondary, cleanup: NOOP };
-  if (!secondary || primary === secondary) return { signal: primary, cleanup: NOOP };
-  if (typeof AbortSignal.any === "function") {
-    return { signal: AbortSignal.any([primary, secondary]), cleanup: NOOP };
-  }
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (primary.aborted || secondary.aborted) {
-    controller.abort();
-    return { signal: controller.signal, cleanup: NOOP };
-  }
-  primary.addEventListener("abort", abort, { once: true });
-  secondary.addEventListener("abort", abort, { once: true });
+function snapshotDissolveOptions(options: OgcDissolveOptions): OgcDissolveOptions {
+  const fields = formatFieldList(options.fields);
   return {
-    signal: controller.signal,
-    cleanup: () => {
-      primary.removeEventListener("abort", abort);
-      secondary.removeEventListener("abort", abort);
-    },
+    ...(fields !== undefined ? { fields } : {}),
+    ...(options.unit !== undefined ? { unit: options.unit } : {}),
   };
 }
 
@@ -204,8 +188,8 @@ function applyRunSignal(
   return {
     execution: { ...execution, signal: execMerged.signal, ...(pollOptions ? { pollOptions } : {}) },
     cleanup: () => {
-      execMerged.cleanup();
-      pollMerged?.cleanup();
+      execMerged.dispose();
+      pollMerged?.dispose();
     },
   };
 }
@@ -317,7 +301,7 @@ export class HonuaOgcProcessChain {
       kind: "dissolve",
       processId: OGC_PROCESS_IDS.dissolve,
       params: {},
-      dissolveOptions: options,
+      dissolveOptions: snapshotDissolveOptions(options),
       execution: options.execution,
     });
   }

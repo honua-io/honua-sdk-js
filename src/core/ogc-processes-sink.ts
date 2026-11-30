@@ -273,7 +273,8 @@ export function buildCatalogDissolveParams(options: OgcDissolveOptions = {}): Og
   return params;
 }
 
-function appendLayerMetadataInputs(layer: LayerReference, inputs: OgcJsonObject): OgcJsonObject {
+function layerMetadataInputs(layer: LayerReference): OgcJsonObject {
+  const inputs: OgcJsonObject = {};
   if (layer.selection) Object.assign(inputs, layer.selection.toInputs());
   if (layer.where) inputs.where = layer.where;
   if (layer.crs) inputs.sourceCrs = layer.crs.code;
@@ -283,10 +284,10 @@ function appendLayerMetadataInputs(layer: LayerReference, inputs: OgcJsonObject)
 
 export function buildManagedPrimaryInputs(layer: LayerReference, operation: string): OgcJsonObject {
   if (layer.kind === "inlineGeoJson" && layer.inlineGeoJson) {
-    return appendLayerMetadataInputs(layer, { input: encodeGeoJsonDataUri(layer.inlineGeoJson) });
+    return { input: encodeGeoJsonDataUri(layer.inlineGeoJson), ...layerMetadataInputs(layer) };
   }
   if (layer.kind === "artifactRef" && layer.artifactRef) {
-    return appendLayerMetadataInputs(layer, { input: layer.artifactRef.toInputValue() });
+    return { input: layer.artifactRef.toInputValue(), ...layerMetadataInputs(layer) };
   }
   throw new RangeError(
     `${operation} requires an inlineGeoJson or artifactRef LayerReference; got ${JSON.stringify(layer.kind)}.`,

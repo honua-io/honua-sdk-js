@@ -408,10 +408,10 @@ test("ogc-processes fluent: chain dispatches catalogLayer then artifactRef acros
 
 test("ogc-processes fluent: chain dispatches catalogLayer dissolve to generalization.dissolve without distance/unit", async () => {
   const { gp, calls } = makeProcessesHarness([{ result: { href: "honua-feature-stream:cat-d" } }]);
-  const catDissolve = await gp
-    .chain(7)
-    .dissolve({ fields: ["zone"] })
-    .run();
+  const fields = ["zone"];
+  const chain = gp.chain(7).dissolve({ fields });
+  fields.push("mutated_after_append");
+  const catDissolve = await chain.run();
   expect(catDissolve.steps[0]?.processId).toBe(OGC_PROCESS_IDS.dissolveLayer);
   expect(calls[0]?.body.inputs).toEqual({ layerId: "7", dissolve: "true", groupByFields: "zone" });
 });
