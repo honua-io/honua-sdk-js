@@ -155,20 +155,12 @@ describe("honua scene refusals, cancellation and deadlines", () => {
   it("aborts a hanging in-flight scene status request at the deadline without dismissing the job", async () => {
     const methods: string[] = [];
     let aborted = false;
-    const hangingFetch: typeof fetch = (_input, init) => {
-      methods.push((init?.method ?? "GET").toUpperCase());
-      return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener(
-          "abort",
-          () => {
-            aborted = true;
-            reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
-          },
-          { once: true },
-        );
-      });
-    };
-    vi.stubGlobal("fetch", hangingFetch);
+    vi.stubGlobal(
+      "fetch",
+      createHangingSceneFetch(methods, () => {
+        aborted = true;
+      }),
+    );
     const output = captureOutput();
     const started = Date.now();
     const code = await run([
@@ -177,7 +169,7 @@ describe("honua scene refusals, cancellation and deadlines", () => {
       "job-hanging",
       "--wait",
       "--timeout-ms",
-      "40",
+      "100",
       "--json",
       "--base-url",
       "https://scenes.test",
@@ -194,3 +186,23 @@ describe("honua scene refusals, cancellation and deadlines", () => {
     expect(JSON.parse(output.stderr())).toMatchObject({ commandId: "scene.job.status", errorKind: "transport" });
   });
 });
+
+function createHangingSceneFetch(methods: string[], onAbort: () => void): typeof fetch {
+  return (_input, init) => {
+    methods.push((init?.method ?? "GET").toUpperCase());
+    if (init?.signal?.aborted) {
+      onAbort();
+      return Promise.reject(init.signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener(
+        "abort",
+        () => {
+          onAbort();
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+  };
+}

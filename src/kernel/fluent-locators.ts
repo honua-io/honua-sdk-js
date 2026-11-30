@@ -50,10 +50,14 @@ export function resolveKernelLayerUrl(baseUrl: string | undefined, serviceId: st
       "layer(serviceId, layerId) requires createHonua({ baseUrl }) or a full FeatureServer URL.",
     );
   }
-  const encodedService = trimmed
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
+  const segments = trimmed.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    throw new HonuaDiscoveryError(
+      "invalid-endpoint",
+      "layer() serviceId must not contain empty, '.', or '..' path segments.",
+    );
+  }
+  const encodedService = segments.map((segment) => encodeURIComponent(segment)).join("/");
   return `${baseUrl}/rest/services/${encodedService}/FeatureServer/${layerId}`;
 }
 

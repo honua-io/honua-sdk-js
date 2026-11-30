@@ -162,61 +162,78 @@ describe("honua gp deadline versus caller cancellation", () => {
     expect(process.listenerCount("SIGINT")).toBe(0);
   });
 
-  it("aborts a hanging in-flight GP status or results request at the deadline without dismissing the job", async () => {
-    for (const hangOn of ["status", "results"] as const) {
-      const methods: string[] = [];
-      let aborted = false;
-      const hangingFetch: typeof fetch = (input, init) => {
-        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-        methods.push((init?.method ?? "GET").toUpperCase());
-        const shouldHang =
-          (hangOn === "status" && url.pathname.endsWith("/jobs/job-1")) ||
-          (hangOn === "results" && url.pathname.endsWith("/jobs/job-1/results"));
-        if (!shouldHang && url.pathname.endsWith("/jobs/job-1")) {
-          return Promise.resolve(
-            new Response(JSON.stringify(jobStatusBody("successful")), {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            }),
-          );
-        }
-        return new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener(
-            "abort",
-            () => {
-              aborted = true;
-              reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
-            },
-            { once: true },
-          );
-        });
-      };
-      vi.stubGlobal("fetch", hangingFetch);
-      const output = captureOutput();
-      const started = Date.now();
-      const code = await run([
-        "gp",
-        "job",
-        "results",
-        "job-1",
-        "--timeout-ms",
-        "40",
-        "--json",
-        "--base-url",
-        "https://gp.test",
-      ]);
-      const elapsedMs = Date.now() - started;
-      output.restore();
+  it("aborts a hanging in-flight GP status request at the deadline without dismissing the job", async () => {
+    await assertGpDeadlineAbortsFetch("status");
+  });
 
-      expect(code, hangOn).toBe(GP_EXIT_CODES.timeout);
-      expect(aborted, hangOn).toBe(true);
-      expect(elapsedMs, hangOn).toBeLessThan(1_000);
-      expect(methods, hangOn).not.toContain("DELETE");
-      const document = JSON.parse(output.stdout());
-      expect(document, hangOn).toMatchObject({ verb: "results", outcome: "timeout" });
-    }
+  it("aborts a hanging in-flight GP results request at the deadline without dismissing the job", async () => {
+    await assertGpDeadlineAbortsFetch("results");
   });
 });
+
+function createGpHangingFetch(hangOn: "status" | "results", methods: string[], onAbort: () => void): typeof fetch {
+  return (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    methods.push((init?.method ?? "GET").toUpperCase());
+    const shouldHang =
+      (hangOn === "status" && url.pathname.endsWith("/jobs/job-1")) ||
+      (hangOn === "results" && url.pathname.endsWith("/jobs/job-1/results"));
+    if (!shouldHang && url.pathname.endsWith("/jobs/job-1")) {
+      return Promise.resolve(
+        new Response(JSON.stringify(jobStatusBody("successful")), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+    if (init?.signal?.aborted) {
+      onAbort();
+      return Promise.reject(init.signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener(
+        "abort",
+        () => {
+          onAbort();
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+  };
+}
+
+async function assertGpDeadlineAbortsFetch(hangOn: "status" | "results"): Promise<void> {
+  const methods: string[] = [];
+  let aborted = false;
+  vi.stubGlobal(
+    "fetch",
+    createGpHangingFetch(hangOn, methods, () => {
+      aborted = true;
+    }),
+  );
+  const output = captureOutput();
+  const started = Date.now();
+  const code = await run([
+    "gp",
+    "job",
+    "results",
+    "job-1",
+    "--timeout-ms",
+    "150",
+    "--json",
+    "--base-url",
+    "https://gp.test",
+  ]);
+  const elapsedMs = Date.now() - started;
+  output.restore();
+
+  expect(code, hangOn).toBe(GP_EXIT_CODES.timeout);
+  expect(aborted, hangOn).toBe(true);
+  expect(elapsedMs, hangOn).toBeLessThan(1_000);
+  expect(methods, hangOn).not.toContain("DELETE");
+  expect(JSON.parse(output.stdout()), hangOn).toMatchObject({ verb: "results", outcome: "timeout" });
+}
 
 describe("honua gp job", () => {
   it("reports status and progress", async () => {
