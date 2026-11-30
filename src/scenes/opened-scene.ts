@@ -30,16 +30,6 @@ interface PublicAssetScope {
   readonly pathPrefix: string;
 }
 
-interface OpenedSceneState {
-  readonly resolution: HonuaSceneResolution;
-  readonly session: SceneProtectedAssetSession | undefined;
-  readonly fetchFn: typeof fetch;
-  readonly primaryBaseUrl: string | undefined;
-  readonly publicScopes: readonly PublicAssetScope[];
-  readonly lifecycleController: AbortController;
-  status: "open" | "closed";
-}
-
 const HTTP_MOVED_PERMANENTLY = 301;
 const HTTP_FOUND = 302;
 const HTTP_SEE_OTHER = 303;
@@ -57,93 +47,109 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
   HTTP_PERMANENT_REDIRECT,
 ]);
 
+class OpenedSceneHandle implements HonuaOpenedScene {
+  public readonly sceneId: string;
+  public readonly resolution: HonuaSceneResolution;
+  public readonly session: SceneProtectedAssetSession | undefined;
+  public readonly tilesetUrl: string | undefined;
+  public readonly copcUrl: string | undefined;
+  public readonly terrainUrl: string | undefined;
+
+  private readonly fetchFn: typeof fetch;
+  private readonly primaryBaseUrl: string | undefined;
+  private readonly publicScopes: readonly PublicAssetScope[];
+  private readonly lifecycleController = new AbortController();
+  private status: "open" | "closed" = "open";
+
+  public constructor(
+    resolution: HonuaSceneResolution,
+    session: SceneProtectedAssetSession | undefined,
+    configuredFetch?: typeof fetch,
+  ) {
+    this.sceneId = resolution.sceneId;
+    this.resolution = resolution;
+    this.session = session;
+    this.tilesetUrl = resolution.tilesetUrl;
+    this.copcUrl = resolution.copcUrl;
+    this.terrainUrl = resolution.terrainUrl;
+    this.fetchFn = configuredFetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
+    this.primaryBaseUrl =
+      resolution.tilesetUrl ?? resolution.copcUrl ?? resolution.terrainUrl ?? resolution.endpoints[0]?.url;
+    this.publicScopes = collectPublicAssetScopes(resolution);
+  }
+
+  public get isClosed(): boolean {
+    return this.status === "closed";
+  }
+
+  public async fetchAsset(request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<Response> {
+    if (this.status === "closed") {
+      throw new HonuaSceneAccessSessionError("disposed", `Opened scene "${this.sceneId}" has been closed.`);
+    }
+    const normalized = normalizeAssetRequest(request, this.primaryBaseUrl, signal);
+    if (this.session) return this.session.fetchAsset(normalized);
+    return this.fetchPublicAsset(normalized);
+  }
+
+  public async fetchJson<T = unknown>(request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<T> {
+    const response = await this.fetchAsset(request, signal);
+    assertOkJsonResponse(this.sceneId, response);
+    return (await response.json()) as T;
+  }
+
+  public close(): void {
+    if (this.status === "closed") return;
+    this.status = "closed";
+    this.lifecycleController.abort();
+    this.session?.dispose();
+  }
+
+  public [Symbol.dispose](): void {
+    this.close();
+  }
+
+  public toJSON(): Record<string, unknown> {
+    return {
+      sceneId: this.sceneId,
+      closed: this.isClosed,
+      protected: this.session !== undefined,
+      ...(this.session ? { session: this.session.snapshot() } : {}),
+      ...(this.tilesetUrl !== undefined ? { tilesetUrl: this.tilesetUrl } : {}),
+      ...(this.copcUrl !== undefined ? { copcUrl: this.copcUrl } : {}),
+      ...(this.terrainUrl !== undefined ? { terrainUrl: this.terrainUrl } : {}),
+    };
+  }
+
+  public toString(): string {
+    return `HonuaOpenedScene { sceneId=${this.sceneId}, closed=${String(this.isClosed)}, protected=${String(this.session !== undefined)} }`;
+  }
+
+  private async fetchPublicAsset(normalized: SceneAssetResourceRequest): Promise<Response> {
+    assertPublicAssetInScope(normalized.url, this.publicScopes);
+    const requestSignal = mergeSignals(this.lifecycleController.signal, normalized.signal);
+    const response = await this.fetchFn(normalized.url, {
+      method: normalized.method ?? "GET",
+      headers: normalized.headers,
+      redirect: "manual",
+      signal: requestSignal,
+    });
+    if (response.type === "opaqueredirect" || REDIRECT_STATUSES.has(response.status)) {
+      throw new HonuaSceneAccessSessionError(
+        "redirect-denied",
+        `Redirect refused while fetching public scene "${this.sceneId}" asset.`,
+        { statusCode: response.status },
+      );
+    }
+    return response;
+  }
+}
+
 export function buildOpenedScene(
   resolution: HonuaSceneResolution,
   session: SceneProtectedAssetSession | undefined,
   configuredFetch?: typeof fetch,
 ): HonuaOpenedScene {
-  const state = createOpenedSceneState(resolution, session, configuredFetch);
-  const close = (): void => closeOpenedScene(state);
-  return {
-    sceneId: resolution.sceneId,
-    resolution,
-    session,
-    tilesetUrl: resolution.tilesetUrl,
-    copcUrl: resolution.copcUrl,
-    terrainUrl: resolution.terrainUrl,
-    get isClosed(): boolean {
-      return state.status === "closed";
-    },
-    fetchAsset: (request, signal) => fetchOpenedSceneAsset(state, request, signal),
-    fetchJson: <T = unknown>(request: string | SceneAssetResourceRequest, signal?: AbortSignal) =>
-      fetchOpenedSceneJson<T>(state, request, signal),
-    close,
-    [Symbol.dispose]: close,
-    toJSON: () => serializeOpenedScene(state),
-    toString: () => formatOpenedScene(state),
-  };
-}
-
-function createOpenedSceneState(
-  resolution: HonuaSceneResolution,
-  session: SceneProtectedAssetSession | undefined,
-  configuredFetch?: typeof fetch,
-): OpenedSceneState {
-  return {
-    resolution,
-    session,
-    fetchFn: configuredFetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init)),
-    primaryBaseUrl:
-      resolution.tilesetUrl ?? resolution.copcUrl ?? resolution.terrainUrl ?? resolution.endpoints[0]?.url,
-    publicScopes: collectPublicAssetScopes(resolution),
-    lifecycleController: new AbortController(),
-    status: "open",
-  };
-}
-
-function closeOpenedScene(state: OpenedSceneState): void {
-  if (state.status === "closed") return;
-  state.status = "closed";
-  state.lifecycleController.abort();
-  state.session?.dispose();
-}
-
-async function fetchOpenedSceneJson<T = unknown>(
-  state: OpenedSceneState,
-  request: string | SceneAssetResourceRequest,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetchOpenedSceneAsset(state, request, signal);
-  assertOkJsonResponse(state.resolution.sceneId, response);
-  return (await response.json()) as T;
-}
-
-async function fetchOpenedSceneAsset(
-  state: OpenedSceneState,
-  request: string | SceneAssetResourceRequest,
-  signal?: AbortSignal,
-): Promise<Response> {
-  if (state.status === "closed") {
-    throw new HonuaSceneAccessSessionError("disposed", `Opened scene "${state.resolution.sceneId}" has been closed.`);
-  }
-  const normalized = normalizeAssetRequest(request, state.primaryBaseUrl, signal);
-  if (state.session) return state.session.fetchAsset(normalized);
-  assertPublicAssetInScope(normalized.url, state.publicScopes);
-  const requestSignal = mergeSignals(state.lifecycleController.signal, normalized.signal);
-  const response = await state.fetchFn(normalized.url, {
-    method: normalized.method ?? "GET",
-    headers: normalized.headers,
-    redirect: "error",
-    signal: requestSignal,
-  });
-  if (response.type === "opaqueredirect" || REDIRECT_STATUSES.has(response.status)) {
-    throw new HonuaSceneAccessSessionError(
-      "redirect-denied",
-      `Redirect refused while fetching public scene "${state.resolution.sceneId}" asset.`,
-      { statusCode: response.status },
-    );
-  }
-  return response;
+  return new OpenedSceneHandle(resolution, session, configuredFetch);
 }
 
 function collectPublicAssetScopes(resolution: HonuaSceneResolution): PublicAssetScope[] {
@@ -189,24 +195,6 @@ function assertPublicAssetInScope(url: string, scopes: readonly PublicAssetScope
       `Scene asset URL "${parsed.origin}${parsed.pathname}" is outside the resolved scene endpoints.`,
     );
   }
-}
-
-function serializeOpenedScene(state: OpenedSceneState): Record<string, unknown> {
-  const { resolution, session } = state;
-  return {
-    sceneId: resolution.sceneId,
-    closed: state.status === "closed",
-    protected: session !== undefined,
-    ...(session ? { session: session.snapshot() } : {}),
-    ...(resolution.tilesetUrl !== undefined ? { tilesetUrl: resolution.tilesetUrl } : {}),
-    ...(resolution.copcUrl !== undefined ? { copcUrl: resolution.copcUrl } : {}),
-    ...(resolution.terrainUrl !== undefined ? { terrainUrl: resolution.terrainUrl } : {}),
-  };
-}
-
-function formatOpenedScene(state: OpenedSceneState): string {
-  const { resolution, session, status } = state;
-  return `HonuaOpenedScene { sceneId=${resolution.sceneId}, closed=${String(status === "closed")}, protected=${String(session !== undefined)} }`;
 }
 
 function normalizeAssetRequest(

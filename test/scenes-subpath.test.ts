@@ -291,9 +291,23 @@ it("@honua/sdk-js/scenes enforces public scope, rejects credentials and redirect
   await expect(opened.fetchAsset("redirect.json")).rejects.toSatisfy(
     (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "redirect-denied",
   );
-  expect(observedInits[0]?.redirect).toBe("error");
+  expect(observedInits[0]?.redirect).toBe("manual");
   await expect(opened.fetchJson("missing.json")).rejects.toSatisfy(
     (error: unknown) => error instanceof HonuaHttpError && isHonuaError(error) && error.statusCode === 404,
+  );
+  opened.close();
+});
+
+it("@honua/sdk-js/scenes refuses opaqueredirect responses on public scene asset fetches", async () => {
+  const client = new HonuaClient({
+    baseUrl: "https://honua.example.test",
+    fetchFn: async () => Response.json(makePublicResolvePayload()),
+  });
+  const assetFetch = vi.fn(async () => ({ type: "opaqueredirect", status: 0 }) as unknown as Response);
+
+  const opened = await openScene(client, "public-harbor", { fetchFn: assetFetch });
+  await expect(opened.fetchAsset("tileset.json")).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "redirect-denied",
   );
   opened.close();
 });
