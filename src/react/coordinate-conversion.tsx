@@ -32,8 +32,8 @@ export function useCoordinateConversion(
   systems: HonuaCoordinateSystems = BUILT_IN_SYSTEMS,
 ): HonuaCoordinateConversionResult {
   const { sourceCrs, targetCrs, precision, format, input } = request;
-  const inputKey = typeof input === "string" ? input : `${input.x},${input.y}`;
-  // A position input is keyed by value, so a new object with the same coordinates does not reconvert.
+  const inputKey = typeof input === "string" ? `text:${input}` : `pos:${input.x},${input.y}`;
+  // Tag by input representation so switching between `{ x: 1, y: 2 }` and `"1,2"` reconverts.
   return useMemo(
     () => convertCoordinate(request, systems),
     [sourceCrs, targetCrs, precision, format, inputKey, systems],

@@ -124,6 +124,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
   readonly #listeners = new Set<(snapshot: HonuaFeatureRecordsSnapshot<T>) => void>();
   #snapshot: HonuaFeatureRecordsSnapshot<T>;
   #selection: AbortController | undefined;
+  #selectionGeneration = 0;
   /** The page request in flight per relationship; a newer page aborts the older one. */
   readonly #relatedRequests = new Map<number, AbortController>();
   #transfer: AbortController | undefined;
@@ -148,6 +149,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
   }
 
   public async open(target: SourceQualifiedFeatureSelectionTarget | undefined): Promise<void> {
+    this.#selectionGeneration += 1;
     this.#selection?.abort();
     this.#transfer?.abort();
     if (!target || target.sourceId !== this.sourceId) {
@@ -201,8 +203,10 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const target = this.#snapshot.target;
     const entry = this.#findAttachment(attachmentId);
     if (!target || !entry?.addedHere) return this.#notice("error", "Only an attachment added here can be undone.");
+    const generation = this.#selectionGeneration;
     const plan = planCompensatingEdit({ operation: "attachment-add", parentId: target.id, attachmentId });
     const receipt = await undoCommittedEdit(this.#options.source, plan);
+    if (generation !== this.#selectionGeneration) return;
     if (receipt.status !== "undone") {
       return this.#notice(
         "error",
@@ -216,22 +220,29 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const target = this.#snapshot.target;
     const entry = this.#findAttachment(attachmentId);
     if (!target || !entry) return;
+    const generation = this.#selectionGeneration;
     const name = entry.info.name ?? String(attachmentId);
     const transfer = this.#beginTransfer();
+    const onProgress = (progress: AttachmentTransferProgress) => {
+      if (generation === this.#selectionGeneration) this.#progress(name, progress);
+    };
     try {
       const result = await deleteAttachments(
         this.#options.source,
         { parentId: target.id, attachmentIds: [attachmentId] },
-        { signal: transfer.signal, onProgress: (progress) => this.#progress(name, progress) },
+        { signal: transfer.signal, onProgress },
       );
+      if (generation !== this.#selectionGeneration) return;
       if (result.status !== "deleted") throw new Error("the server did not confirm the delete");
       this.#withoutAttachment(attachmentId, `Deleted ${name}.`);
     } catch (error) {
+      if (generation !== this.#selectionGeneration) return;
       this.#failTransfer(error, `${name} was not deleted`);
     }
   }
 
   public dispose(): void {
+    this.#selectionGeneration += 1;
     this.#selection?.abort();
     this.#transfer?.abort();
     this.#listeners.clear();

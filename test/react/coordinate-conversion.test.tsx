@@ -35,6 +35,20 @@ describe("useCoordinateConversion", () => {
     expect(result.current).toMatchObject({ text: "30.0, 10.0" });
   });
 
+  it("recomputes when switching between a position object and matching coordinate text", () => {
+    const systems = createHonuaCoordinateSystems();
+    const { result, rerender } = renderHook(
+      ({ input }: { input: string | { x: number; y: number } }) =>
+        useCoordinateConversion({ sourceCrs: "EPSG:4326", targetCrs: "CRS:84", precision: 0, input }, systems),
+      { initialProps: { input: { x: 1, y: 2 } as string | { x: number; y: number } } },
+    );
+    expect(result.current).toMatchObject({ status: "converted", text: "1, 2" });
+    rerender({ input: "1,2" });
+    expect(result.current).toMatchObject({ status: "converted", text: "2, 1" });
+    rerender({ input: { x: 1, y: 2 } });
+    expect(result.current).toMatchObject({ status: "converted", text: "1, 2" });
+  });
+
   it("returns the refusal instead of throwing", () => {
     const { result } = renderHook(() => useCoordinateConversion({ targetCrs: "EPSG:4326", precision: 1, input: "0, 0" }));
     expect(result.current).toMatchObject({ status: "refused", code: "crs-required" });

@@ -353,6 +353,55 @@ it("does not list an upload under a feature selected while it was sending", asyn
   expect(controller.snapshot.attachments.items.map((item) => item.info.id)).not.toContain(42);
 });
 
+it("does not remove the new feature's attachment when a delete or undo from the previous feature finishes late", async () => {
+  const { source, remove } = fakeSource();
+  let finishDelete: () => void = () => undefined;
+  remove.mockImplementationOnce(
+    (request: { attachmentIds: readonly unknown[] }) =>
+      new Promise((resolve) => {
+        finishDelete = () => resolve(request.attachmentIds.map((attachmentId) => ({ success: true, attachmentId })));
+      }),
+  );
+  const controller = createHonuaFeatureRecords({
+    source,
+    relationships: [{ id: 3, label: "Permits", outFields: ["PERMIT"] }],
+    pageSize: 2,
+    limits: { maxBytes: 100, allowedContentTypes: ["text/plain"] },
+    loadAttachmentPage: async ({ target }) => ({
+      items: [
+        { id: 7, parentId: target.id, name: `site-${String(target.id)}.jpg`, size: 10 },
+        ...(target.id === 2 ? [{ id: 42, parentId: 2, name: "other-42.txt", size: 5 }] : []),
+      ],
+      total: target.id === 2 ? 2 : 1,
+    }),
+  });
+  await controller.open(TARGET);
+  const deleting = controller.deleteAttachment(7);
+  await controller.open(sourceFeatureSelectionTarget("parcels", 2));
+  finishDelete();
+  await deleting;
+  expect(controller.snapshot.target?.id).toBe(2);
+  expect(controller.snapshot.attachments.items.map((item) => item.info.id)).toEqual([7, 42]);
+  expect(controller.snapshot.notice).toBeUndefined();
+
+  await controller.open(TARGET);
+  await controller.addAttachment(new File(["note"], "note.txt", { type: "text/plain" }));
+  let finishUndo: () => void = () => undefined;
+  remove.mockImplementationOnce(
+    (request: { attachmentIds: readonly unknown[] }) =>
+      new Promise((resolve) => {
+        finishUndo = () => resolve(request.attachmentIds.map((attachmentId) => ({ success: true, attachmentId })));
+      }),
+  );
+  const undoing = controller.undoAttachment(42);
+  await controller.open(sourceFeatureSelectionTarget("parcels", 2));
+  finishUndo();
+  await undoing;
+  expect(controller.snapshot.target?.id).toBe(2);
+  expect(controller.snapshot.attachments.items.map((item) => item.info.id)).toEqual([7, 42]);
+  expect(controller.snapshot.notice).toBeUndefined();
+});
+
 it("keeps the chosen file across re-renders and uploads it", async () => {
   const { source, add } = fakeSource();
   const controller = records(source);

@@ -54,3 +54,19 @@ it("refuses a malformed window before any request", async () => {
   await expect(api.listPage?.(1, { offset: 0, limit: 0 })).rejects.toThrow(RangeError);
   expect(list).not.toHaveBeenCalled();
 });
+
+it("refuses a repeated continuation token across both list and listPage", async () => {
+  const list = vi.fn(async () => ({
+    attachments: [{ attachmentId: 1n, name: "a1", sizeBytes: 1n }],
+    nextPageToken: "stuck",
+  }));
+  const api = nativeAttachmentApi({
+    client: { attachments: { list } } as unknown as HonuaClient,
+    descriptor: { id: "photos", protocol: "grpc" } as SourceDescriptor,
+    caps: new Set(["attachments"]),
+    serviceId: "map",
+    layerId: 7,
+  });
+  await expect(api.list(1)).rejects.toThrow("Attachment pagination did not advance.");
+  await expect(api.listPage?.(1, { offset: 0, limit: 5 })).rejects.toThrow("Attachment pagination did not advance.");
+});
