@@ -13,6 +13,7 @@ import {
   type GeoArrowTimestampUnit,
   createGeoArrowBatch,
 } from "../columnar/index.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 
 const GEOARROW_WKB_EXTENSION = "geoarrow.wkb";
 const EXTENSION_NAME = "ARROW:extension:name";
@@ -39,14 +40,17 @@ export type HonuaArrowWkbErrorCode =
   | "invalid-payload"
   | "unsupported-layout";
 
-export class HonuaArrowWkbError extends Error {
+export class HonuaArrowWkbError extends HonuaSdkError {
   constructor(
     readonly code: HonuaArrowWkbErrorCode,
     message: string,
     readonly details?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("query.columnar.wkb", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, details),
+    });
     this.name = "HonuaArrowWkbError";
   }
 }

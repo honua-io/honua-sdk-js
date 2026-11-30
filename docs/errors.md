@@ -395,6 +395,62 @@ classification is conservatively non-retryable.
 | `app.disposed` | `app` | `validation` | no | Generated app runtime is disposed |
 | `app.export-unsafe` | `app` | `validation` | no | Component export refused because the artifact could not be proven credential-free |
 | `app.export-failed` | `app` | `internal` | no | Component export adapter failed to produce an artifact |
+| `core.job-poll-timeout` | `core` | `timeout` | yes | Remote job polling exceeded its deadline or attempt budget |
+| `core.job-poll-aborted` | `core` | `cancellation` | no | Remote job polling was aborted by caller |
+| `core.grpc.optional-peer` | `core` | `capability` | no | Optional gRPC-Web peer package is unavailable |
+| `core.pbf-decode` | `core` | `protocol` | no | FeaturePBuffer payload could not be decoded |
+| `core.portal.error` | `core` | `protocol` | no | Portal facade returned an error envelope |
+| `core.admin.transient` | `core` | `protocol` | yes | Retryable admin API response failure |
+| `core.admin.rejected` | `core` | `protocol` | no | Non-retryable admin API response failure |
+| `core.geoparquet.where-clause` | `core` | `validation` | no | GeoParquet WHERE filter expression is invalid |
+| `core.geoparquet.decode` | `core` | `protocol` | no | GeoParquet lossless result value could not be decoded |
+| `core.geoparquet.native-geometry` | `core` | `validation` | no | GeoParquet native geometry column could not be decoded |
+| `core.raster.budget-exceeded` | `core` | `validation` | no | Raster request exceeded a synchronous budget limit |
+| `core.raster.concurrency-exceeded` | `core` | `protocol` | yes | Raster concurrency limit was reached |
+| `core.cog.cancelled` | `core` | `cancellation` | no | Direct COG operation was aborted or disposed |
+| `core.cog.validation` | `core` | `validation` | no | Direct COG input, metadata, or state is invalid |
+| `core.cog.capability` | `core` | `capability` | no | Direct COG asset or environment lacks a required capability |
+| `core.cog.limit` | `core` | `validation` | no | Direct COG request exceeded a transfer or render limit |
+| `core.cog.protocol` | `core` | `protocol` | no | Direct COG HTTP range response failed |
+| `core.cog.internal` | `core` | `internal` | no | Direct COG decoder or renderer operation failed |
+| `query.columnar.geoarrow` | `query` | `validation` | no | GeoArrow batch layout, bounds, or peer operation failed |
+| `query.columnar.patch` | `query` | `validation` | no | Columnar batch patch validation or state parsing failed |
+| `query.columnar.transfer` | `query` | `validation` | no | Columnar batch ownership or transfer failed |
+| `query.columnar.transfer-cancelled` | `query` | `cancellation` | no | Columnar batch transfer was aborted |
+| `query.columnar.worker` | `query` | `internal` | no | Columnar worker execution or transport failed |
+| `query.columnar.wkb` | `query` | `validation` | no | Arrow WKB geometry column decoding failed |
+| `query.columnar.workflow` | `query` | `validation` | no | Columnar workflow request or execution failed |
+| `query.columnar.warehouse` | `query` | `validation` | no | Governed warehouse configuration or security validation failed |
+| `map.deckgl-adapter` | `map` | `validation` | no | deck.gl adapter input, peer, or lifecycle operation failed |
+| `map.kepler-bridge` | `map` | `validation` | no | Kepler.gl bridge input, peer, or lifecycle operation failed |
+| `runtime.analytics` | `runtime` | `validation` | no | Analytics query, binding, or visualization operation failed |
+| `runtime.diagnostic-safety` | `runtime` | `validation` | no | Diagnostic payload failed credential or safety sanitization |
+| `runtime.scene.access-session` | `runtime` | `authentication` | no | Protected scene asset access session failed |
+| `runtime.scene.quantized-mesh` | `runtime` | `protocol` | no | Quantized-mesh manifest or tile decoding failed |
+| `runtime.scene.cesium-mount` | `runtime` | `internal` | no | Cesium scene primitive mount failed |
+| `runtime.scene.cesium-owner` | `runtime` | `validation` | no | Cesium scene owner lifecycle or ceiling check failed |
+| `runtime.scene.cesium-entity` | `runtime` | `validation` | no | Cesium entity projection or adapter failed |
+| `runtime.scene.state-sync` | `runtime` | `validation` | no | Scene state synchronizer port or lifecycle operation failed |
+| `offline.feature-editor` | `offline` | `validation` | no | Feature editor draft could not be queued losslessly offline |
+| `agent.nl-map-control` | `agent` | `validation` | no | Natural-language map control planning or execution failed |
+| `agent.nl-map-control.clarification` | `agent` | `validation` | no | Natural-language map request requires user clarification |
+| `agent.chat.transport` | `agent` | `network` | yes | Studio chat transport failed |
+| `agent.mcp.transport` | `agent` | `network` | yes | MCP transport request failed |
+| `agent.mcp.protocol` | `agent` | `protocol` | no | MCP JSON-RPC protocol error returned |
+| `agent.mcp.tool` | `agent` | `protocol` | no | MCP tool call reported an error |
+| `agent.operator.intent` | `agent` | `validation` | no | Operator intent validation failed |
+| `agent.operator.plan` | `agent` | `validation` | no | Operator plan construction or validation failed |
+| `agent.operator.execution` | `agent` | `internal` | no | Operator execution failed |
+| `agent.operator.approval` | `agent` | `authentication` | no | Operator approval verification failed |
+| `agent.operator.map` | `agent` | `internal` | no | Operator map binding failed |
+| `agent.operator.app` | `agent` | `internal` | no | Operator application binding failed |
+| `app.controller` | `app` | `validation` | no | Application controller operation failed |
+| `app.collaboration` | `app` | `protocol` | no | Map collaboration session or sync operation failed |
+| `app.controls.legend-derive` | `app` | `validation` | no | Legend entries could not be derived from layer style |
+| `app.controls.catalog` | `app` | `validation` | no | Unknown component catalog identifier |
+| `app.studio.lifecycle` | `app` | `protocol` | no | Studio lifecycle API request failed |
+| `app.studio.capability-manifest` | `app` | `protocol` | no | Studio capability manifest failed contract validation |
+| `app.session-data` | `app` | `validation` | no | Session data ingestion or map binding failed |
 <!-- error-code-registry:end -->
 
 ## Narrowing in `catch`

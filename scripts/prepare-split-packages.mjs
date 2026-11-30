@@ -100,7 +100,7 @@ function createSdkPackage() {
   // entrypoint moved out to `@honua/app-platform` in the 1.0 scope split
   // (docs/decisions/scope-split-and-1.0.md).
   copyDirectory(path.join(DIST_SRC_ROOT, "contract"), path.join(packageRoot, "contract"));
-  copyDirectory(path.join(DIST_SRC_ROOT, "cog"), path.join(packageRoot, "cog"));
+  copyCogRuntimeClosure(packageRoot);
   copyDirectory(path.join(DIST_SRC_ROOT, "columnar"), path.join(packageRoot, "columnar"));
   copyDirectory(path.join(DIST_SRC_ROOT, "core"), path.join(packageRoot, "core"));
   copyDirectory(path.join(DIST_SRC_ROOT, "kernel"), path.join(packageRoot, "kernel"));
@@ -853,6 +853,12 @@ function copyContractRuntimeClosure(packageRoot) {
   // contract/source.js value-imports the query planner.
   copyDirectory(path.join(DIST_SRC_ROOT, "query-planner"), path.join(packageRoot, "query-planner"));
   copyColumnarRuntimeClosure(packageRoot);
+}
+
+function copyCogRuntimeClosure(packageRoot) {
+  copyDirectory(path.join(DIST_SRC_ROOT, "cog"), path.join(packageRoot, "cog"));
+  copyEmittedModule(packageRoot, "raster/budget-error");
+  copyEmittedModule(packageRoot, "raster/ows-exception");
 }
 
 function copyDirectory(sourceDirectory, destinationDirectory) {

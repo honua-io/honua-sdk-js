@@ -12,6 +12,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { SceneProtectedAssetSession } from "./scene-access-session.js";
 
 /** Quantized-Mesh 1.0 extension identifiers. */
@@ -28,7 +29,7 @@ const NORMAL_UNIT_LENGTH_TOLERANCE = 0.05;
 const ACCEPTED_TERRAIN_FORMAT = "quantized-mesh-1.0";
 
 /** Typed error for quantized-mesh manifest, transport, or binary decode failures. */
-export class HonuaQuantizedMeshError extends Error {
+export class HonuaQuantizedMeshError extends HonuaSdkError {
   public readonly code: "invalid-manifest" | "unsupported-format" | "tile-unavailable" | "invalid-tile" | "http-error";
   public readonly statusCode?: number;
 
@@ -37,7 +38,10 @@ export class HonuaQuantizedMeshError extends Error {
     message: string,
     options: { readonly statusCode?: number; readonly cause?: unknown } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super("runtime.scene.quantized-mesh", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      context: { reason: code, ...(options.statusCode === undefined ? {} : { statusCode: options.statusCode }) },
+    });
     this.name = "HonuaQuantizedMeshError";
     this.code = code;
     this.statusCode = options.statusCode;

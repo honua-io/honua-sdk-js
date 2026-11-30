@@ -26,6 +26,7 @@
  */
 
 import type { AggregationFn, AggregationTimeIntervalSpec, SourceId } from "../contract/types.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import type { FeatureSelectionTarget, FilterClause } from "../exploration/types.js";
 
 /**
@@ -612,14 +613,17 @@ export type HonuaAnalyticsErrorCode =
  * Error raised by the analytics contract. Mirrors the deck.gl adapter's
  * `code` + `detail` shape so app-platform error handling stays uniform.
  */
-export class HonuaAnalyticsError extends Error {
+export class HonuaAnalyticsError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaAnalyticsErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("runtime.analytics", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaAnalyticsError";
   }
 }

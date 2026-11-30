@@ -42,6 +42,7 @@
  */
 
 import type { Source } from "../contract/types.js";
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import type { CesiumSceneRuntimeTarget } from "./cesium-adapter.js";
 import {
@@ -84,14 +85,17 @@ export type CesiumSceneOwnerErrorCode =
  * `HonuaCesiumSceneMountError` and `HonuaCesiumEntityAdapterError` — so a caller
  * can still tell a layer-ceiling refusal from an entity-ceiling refusal.
  */
-export class HonuaCesiumSceneOwnerError extends Error {
+export class HonuaCesiumSceneOwnerError extends HonuaSdkError {
   public constructor(
     public readonly code: CesiumSceneOwnerErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("runtime.scene.cesium-owner", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaCesiumSceneOwnerError";
   }
 }

@@ -31,6 +31,7 @@ import {
   temporalFilterToExpression,
 } from "../contract/query-filter.js";
 import type { AggregationFn, AggregationSpec, Query, SortSpec } from "../contract/types.js";
+import { HonuaSdkError } from "./error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import type { SpatialFilter } from "./spatial-filter.js";
 
@@ -114,13 +115,15 @@ export type GeoParquetWhereRejectionCode =
  * DuckDB SQL. Carries a fixed {@link GeoParquetWhereRejectionCode} rather than
  * the offending text.
  */
-export class GeoParquetWhereClauseError extends Error {
+export class GeoParquetWhereClauseError extends HonuaSdkError {
   public readonly code: GeoParquetWhereRejectionCode;
   /** The denylisted keyword for `GEOPARQUET_WHERE_FORBIDDEN_KEYWORD`; never caller text otherwise. */
   public readonly keyword: string | undefined;
 
   public constructor(code: GeoParquetWhereRejectionCode, detail: string, keyword?: string) {
-    super(`geoparquet: ${code}: ${detail}`);
+    super("core.geoparquet.where-clause", `geoparquet: ${code}: ${detail}`, {
+      context: keyword ? { reason: code, keyword } : { reason: code },
+    });
     this.name = "GeoParquetWhereClauseError";
     this.code = code;
     this.keyword = keyword;

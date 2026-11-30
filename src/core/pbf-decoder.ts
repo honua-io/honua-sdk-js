@@ -11,6 +11,8 @@
  * @module
  */
 
+import { HonuaSdkError } from "./error-envelope.js";
+
 // ── Wire format constants ────────────────────────────────────
 
 const WIRE_VARINT = 0;
@@ -26,9 +28,9 @@ const WIRE_32BIT = 5;
  * hostile payload). `HonuaClient` treats this as a signal to fall back to a
  * fresh `f=json` request, which decodes the same data correctly.
  */
-export class PbfDecodeError extends Error {
+export class PbfDecodeError extends HonuaSdkError {
   public constructor(message: string) {
-    super(message);
+    super("core.pbf-decode", message);
     this.name = "PbfDecodeError";
   }
 }

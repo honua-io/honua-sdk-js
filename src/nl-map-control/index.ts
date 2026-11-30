@@ -61,6 +61,7 @@ import {
   toHonuaOpenAiToolDefinitions,
 } from "../agent-tools/index.js";
 import type { Capability, Query } from "../contract/index.js";
+import { HonuaSdkError } from "../core/error-envelope.js";
 import {
   type CanonicalQuery,
   type JsonValue,
@@ -325,7 +326,7 @@ export type NlMapControlErrorCode =
   | "approval-invalid"
   | "fixture-mismatch";
 
-export class HonuaNlMapControlError extends Error {
+export class HonuaNlMapControlError extends HonuaSdkError {
   public readonly code: NlMapControlErrorCode;
   public readonly issues: readonly NlPlanIssue[];
 
@@ -334,7 +335,10 @@ export class HonuaNlMapControlError extends Error {
     message: string,
     options: { readonly issues?: readonly NlPlanIssue[]; readonly cause?: unknown } = {},
   ) {
-    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    super("agent.nl-map-control", message, {
+      ...(options.cause !== undefined ? { cause: options.cause } : {}),
+      context: { reason: code, issueCount: options.issues?.length ?? 0 },
+    });
     this.name = "HonuaNlMapControlError";
     this.code = code;
     this.issues = options.issues ?? [];

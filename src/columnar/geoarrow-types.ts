@@ -1,3 +1,4 @@
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import type { ColumnarBatchIdentityV1, ColumnarBatchLimits, ColumnarBatchV1 } from "./types.js";
 
 export type { ColumnarBatchIdentityV1 } from "./types.js";
@@ -321,14 +322,17 @@ export type HonuaGeoArrowErrorCode =
   | "missing-peer";
 
 /** Typed failures for layout drift, conversion bounds, and optional peers. */
-export class HonuaGeoArrowError extends Error {
+export class HonuaGeoArrowError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaGeoArrowErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("query.columnar.geoarrow", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaGeoArrowError";
   }
 }
