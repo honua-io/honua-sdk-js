@@ -521,6 +521,41 @@ export type {
   HonuaOgcProcessesOptions,
 } from "./core/ogc-processes.js";
 export {
+  ArtifactReference,
+  CrsReference,
+  FEATURE_STREAM_PREFIX,
+  HonuaOgcProcessChain,
+  LayerDestination,
+  LayerReference,
+  LayerSelection,
+  OGC_PROCESS_IDS,
+  encodeGeoJsonDataUri,
+  parseCommittedSinkReceipt,
+} from "./core/ogc-processes-fluent.js";
+export type {
+  ArtifactReferenceInit,
+  CommittedSinkReceipt,
+  CrsReferenceInit,
+  GeoJsonFeatureCollectionLike,
+  LayerDestinationInit,
+  LayerInput,
+  LayerLoadMode,
+  LayerReferenceInit,
+  LayerReferenceKind,
+  LayerSelectionInit,
+  OgcBufferOptions,
+  OgcDissolveOptions,
+  OgcJsonObject,
+  OgcPersistDestinationInput,
+  OgcPersistResult,
+  OgcProcessChainOptions,
+  OgcProcessChainRunResult,
+  OgcProcessChainStepResult,
+  OgcProcessExecutionOptions,
+  OverlayInput,
+  SinkSourceInput,
+} from "./core/ogc-processes-fluent.js";
+export {
   createHonuaStacSearch,
   HonuaStacSearch,
 } from "./core/stac.js";

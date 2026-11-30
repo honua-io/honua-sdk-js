@@ -40,6 +40,21 @@ import {
   type HonuaInteractionIssue,
   validateHonuaInteraction,
 } from "../interactions/declarative-contract.js";
+import {
+  type HonuaAnthropicToolDefinition,
+  type HonuaVercelAiNamedToolDefinition,
+  type HonuaVercelAiToolSet,
+  type HonuaVercelAiToolsOptions,
+  createVercelAiToolSet,
+  mapAnthropicToolDefinitions,
+  mapVercelAiNamedToolDefinitions,
+} from "./provider-adapters.js";
+export type * from "./provider-adapters.js";
+export {
+  serializeHonuaAgentToolEnvelope,
+  toHonuaAgentToolEnvelope,
+  toHonuaAnthropicToolResult,
+} from "./provider-adapters.js";
 
 export const HONUA_AGENT_TOOL_NAMES = [
   "inspectMap",
@@ -63,7 +78,7 @@ export const HONUA_AGENT_TOOL_NAMES = [
 export type HonuaAgentToolName = (typeof HONUA_AGENT_TOOL_NAMES)[number];
 export type HonuaAgentToolMode = "read" | "action";
 export type HonuaAgentToolStatus = "ok" | "dry-run" | "denied" | "error";
-export type HonuaAgentProviderToolFormat = "honua" | "mcp" | "openai";
+export type HonuaAgentProviderToolFormat = "honua" | "mcp" | "openai" | "anthropic" | "vercel-ai";
 
 export interface HonuaAgentJsonSchema {
   readonly type?: string | readonly string[];
@@ -440,7 +455,9 @@ export type HonuaProviderToolDefinition =
   | HonuaAgentToolDefinition
   | HonuaAgentToolDefinitionLike
   | HonuaMcpCompatibleToolDefinition
-  | HonuaOpenAiToolDefinition;
+  | HonuaOpenAiToolDefinition
+  | HonuaAnthropicToolDefinition
+  | HonuaVercelAiNamedToolDefinition;
 
 export interface HonuaAiMapKitOptions {
   readonly runtime?: HonuaAgentRuntime;
@@ -458,6 +475,8 @@ export interface HonuaAiMapKit {
   readonly tools: ReadonlyArray<HonuaAgentToolDefinition>;
   readonly providerTools: ReadonlyArray<HonuaProviderToolDefinition>;
   readonly mcpTools: ReadonlyArray<HonuaMcpCompatibleToolDefinition>;
+  readonly anthropicTools: ReadonlyArray<HonuaAnthropicToolDefinition>;
+  readonly vercelAiTools: HonuaVercelAiToolSet;
   execute(call: HonuaAgentToolCall): Promise<HonuaAgentToolResult>;
   context(options?: HonuaAgentContextOptions): Promise<HonuaAgentSemanticMapContext>;
   systemPrompt(options?: HonuaAgentContextOptions): Promise<string>;
@@ -990,6 +1009,8 @@ export function createHonuaAiMapKit(options: HonuaAiMapKitOptions): HonuaAiMapKi
     tools,
     providerTools: convertHonuaAgentToolDefinitions(tools, options.providerFormat ?? "honua"),
     mcpTools: toHonuaMcpToolDefinitions(tools),
+    anthropicTools: toHonuaAnthropicToolDefinitions(tools),
+    vercelAiTools: toHonuaVercelAiTools(tools, { execute, now: policy.now }),
     execute,
     context(contextOptions = {}) {
       return createHonuaAgentMapContext(runtime, { ...options.context, ...contextOptions });
@@ -1015,6 +1036,8 @@ export function normalizeAiMapKitPolicy(policy: HonuaAiMapKitPolicy = {}): Honua
   };
 }
 
+const KNOWN_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set(HONUA_AGENT_TOOL_NAMES);
+
 export function convertHonuaAgentToolDefinitions(
   definitions: ReadonlyArray<HonuaAgentToolDefinitionLike> = HONUA_AGENT_TOOL_DEFINITIONS,
   format: HonuaAgentProviderToolFormat = "honua",
@@ -1026,7 +1049,29 @@ export function convertHonuaAgentToolDefinitions(
       return toHonuaMcpToolDefinitions(definitions);
     case "openai":
       return toHonuaOpenAiToolDefinitions(definitions);
+    case "anthropic":
+      return toHonuaAnthropicToolDefinitions(definitions);
+    case "vercel-ai":
+      return mapVercelAiNamedToolDefinitions({ definitions, knownToolNames: KNOWN_AGENT_TOOL_NAMES });
   }
+}
+
+export function toHonuaAnthropicToolDefinitions(
+  definitions: ReadonlyArray<HonuaAgentToolDefinitionLike> = HONUA_AGENT_TOOL_DEFINITIONS,
+): ReadonlyArray<HonuaAnthropicToolDefinition> {
+  return mapAnthropicToolDefinitions(definitions);
+}
+
+export function toHonuaVercelAiTools(
+  definitionsOrOptions?: ReadonlyArray<HonuaAgentToolDefinitionLike> | HonuaVercelAiToolsOptions,
+  options?: Omit<HonuaVercelAiToolsOptions, "definitions">,
+): HonuaVercelAiToolSet {
+  return createVercelAiToolSet(definitionsOrOptions, options, {
+    defaultDefinitions: HONUA_AGENT_TOOL_DEFINITIONS,
+    knownToolNames: KNOWN_AGENT_TOOL_NAMES,
+    createExecutor: createHonuaAgentToolExecutor,
+    normalizePolicy: normalizeAiMapKitPolicy,
+  });
 }
 
 export function toHonuaMcpToolDefinitions(

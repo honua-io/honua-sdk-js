@@ -286,7 +286,7 @@
       "stableEntrypoints": 22,
       "rootRuntimeExports": 47,
       "rootTypeExports": 181,
-      "rootGzipBytes": 216894
+      "rootGzipBytes": 242697
     },
     "downstreamProjection": {
       "catalogOwner": "honua-io/honua-site",
@@ -769,7 +769,8 @@
       { "subpath": "./routing", "status": "experimental" },
       { "subpath": "./interactions/declarative", "status": "experimental" },
       { "subpath": "./studio-agent", "status": "experimental" },
-      { "subpath": "./local-install", "status": "experimental" }
+      { "subpath": "./local-install", "status": "experimental" },
+      { "subpath": "./portal", "status": "experimental" }
     ]
   },
   "protocols": [

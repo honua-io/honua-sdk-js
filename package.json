@@ -241,6 +241,10 @@
     "./zarr": {
       "types": "./dist/src/zarr/index.d.ts",
       "default": "./dist/src/zarr/index.js"
+    },
+    "./portal": {
+      "types": "./dist/src/portal/index.d.ts",
+      "default": "./dist/src/portal/index.js"
     }
   },
   "bin": {

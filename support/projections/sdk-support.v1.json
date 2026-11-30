@@ -2722,7 +2722,7 @@
       "stableEntrypoints": 22,
       "rootRuntimeExports": 47,
       "rootTypeExports": 181,
-      "rootGzipBytes": 216894
+      "rootGzipBytes": 242697
     },
     "downstreamProjection": {
       "catalogOwner": "honua-io/honua-site",
@@ -3427,6 +3427,10 @@
       },
       {
         "subpath": "./local-install",
+        "status": "experimental"
+      },
+      {
+        "subpath": "./portal",
         "status": "experimental"
       }
     ]
