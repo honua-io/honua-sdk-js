@@ -118,3 +118,14 @@ describe("committed undo failures", () => {
     expect(remove).toHaveBeenCalledWith({ parentId: 5, attachmentIds: [50] });
   });
 });
+
+describe("token loss on undo", () => {
+  it("reports a GeoServices invalid-token failure as lost authorization", async () => {
+    const plan = planCompensatingEdit({ operation: "create", featureId: 5 });
+    const expired = await undoCommittedEdit(
+      sourceWith({ applyEdits: async () => Promise.reject(new HonuaHttpError(498, "Invalid token", {})) }),
+      plan,
+    );
+    expect(expired.status).toBe("authorization-lost");
+  });
+});

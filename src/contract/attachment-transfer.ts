@@ -15,7 +15,11 @@
 
 import { HonuaSdkError } from "../core/error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
-import { isAuthorizationLossError, isAuthorizationLossOutcome } from "./authorization-loss.js";
+import {
+  isAuthorizationLossError,
+  isAuthorizationLossOutcome,
+  isAuthorizationLossStatus,
+} from "./authorization-loss.js";
 import type {
   AttachmentAdd,
   AttachmentDelete,
@@ -359,5 +363,5 @@ function declaredLength(response: Response): number | undefined {
 }
 
 function responseFailure(status: number): AttachmentTransferFailureReason {
-  return status === 401 || status === 403 ? "authorization-lost" : "transport-failed";
+  return isAuthorizationLossStatus(status) ? "authorization-lost" : "transport-failed";
 }

@@ -350,7 +350,7 @@ typed failures. Every call takes `limits: { maxBytes, allowedContentTypes? }`
   which have no byte acknowledgement, stay indeterminate until they complete.
 - **Success is never reported early.** `completed` is emitted only after the
   server accepted the operation. A rejected outcome throws `rejected`; a
-  401/403/498/499 outcome, HTTP 401/403, an auth error, or gRPC
+  401/403/498/499 outcome or HTTP status, an auth error, or gRPC
   PERMISSION_DENIED/UNAUTHENTICATED throws `authorization-lost`; an aborted
   signal throws `aborted`; anything else `transport-failed`. A delete with
   some requested ids rejected or missing from the server's outcomes resolves

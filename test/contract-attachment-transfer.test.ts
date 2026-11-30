@@ -281,3 +281,18 @@ describe("download refusal cleanup and progress chaining", () => {
     expect(own).toHaveBeenCalledWith({ loadedBytes: 2, totalBytes: 2 });
   });
 });
+
+describe("token loss on transfer", () => {
+  it("reports a token-required failure as lost authorization", async () => {
+    const tokenRequired = sourceWith({
+      add: async () => Promise.reject(new HonuaHttpError(499, "Token required", {})),
+    });
+    await expect(
+      uploadAttachment(
+        tokenRequired,
+        { parentId: 7, attachment: "note", contentType: "text/plain" },
+        { limits: LIMITS },
+      ),
+    ).rejects.toMatchObject({ reason: "authorization-lost" });
+  });
+});
