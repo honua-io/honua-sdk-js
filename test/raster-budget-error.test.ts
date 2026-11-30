@@ -3,7 +3,10 @@ import { expect, test, vi } from "vitest";
 import {
   DEFAULT_RASTER_PROMOTION_PROCESS_ID as COG_DEFAULT_PROCESS_ID,
   HonuaRasterBudgetError as CogRasterBudgetError,
+  HonuaCogError,
+  openStacCogAsset,
 } from "../src/cog/index.js";
+import type { StacAssetCandidate } from "../src/connect-stac-static.js";
 import { HonuaClient } from "../src/core/client.js";
 import { serializeHonuaError } from "../src/core/error-envelope.js";
 import { HonuaHttpError, isHonuaError } from "../src/core/errors.js";
@@ -20,6 +23,13 @@ import {
   isHonuaRasterBudgetError,
   parseRasterBudgetError,
 } from "../src/raster/index.js";
+import {
+  HonuaZarrError,
+  HonuaZarrServiceError,
+  HonuaRasterBudgetError as ZarrRasterBudgetError,
+  createZarrClient,
+  openDirectZarrStore,
+} from "../src/zarr/index.js";
 
 function problemResponse413(): Response {
   return new Response(
@@ -233,4 +243,160 @@ test("handles legacy process execution URLs, default processId fallback, and pla
   expect(plain413?.code).toBe("RASTER_BUDGET_EXCEEDED");
   expect(parseRasterBudgetError({ statusCode: 500, body: { detail: "boom" } })).toBeUndefined();
   expect(isHonuaRasterBudgetError(new HonuaHttpError(413, "raw", undefined))).toBe(false);
+});
+
+test("maps WCS 1.0/1.1 ServiceExceptionReport XML (prefixed, unprefixed, self-closing) to HonuaRasterBudgetError", async () => {
+  const xml413 =
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<ogc:ServiceExceptionReport xmlns:ogc="http://www.opengis.net/ogc" version="1.2.0">' +
+    '<ogc:ServiceException code="InvalidParameterValue" locator="maxOutputCells">' +
+    "Output cells exceed &lt;limit&gt; (parameter: maxOutputCells)" +
+    "</ogc:ServiceException></ogc:ServiceExceptionReport>";
+  const fetchFn: typeof fetch = vi.fn(
+    async () => new Response(xml413, { status: 413, headers: { "Content-Type": "application/vnd.ogc.se_xml" } }),
+  );
+  const wcs = createWcsClient(new HonuaClient({ baseUrl: "https://honua.example", fetchFn }), {
+    basePath: "/ogc/services/img/wcs",
+  });
+  const err = await wcs.getCoverage("dem", { bbox: [-158, 21, -157, 22] }).catch((cause: unknown) => cause);
+  expect(err).toBeInstanceOf(HonuaRasterBudgetError);
+  expect(err).toMatchObject({
+    statusCode: 413,
+    surface: "wcs",
+    dimension: "maxOutputCells",
+    exceptionCode: "InvalidParameterValue",
+    message: "Output cells exceed <limit> (parameter: maxOutputCells)",
+  });
+  const selfClosing = parseRasterBudgetError({
+    statusCode: 429,
+    body: '<ServiceExceptionReport><ServiceException code="NoApplicableCode" locator="maxConcurrentGlobal"/></ServiceExceptionReport>',
+    headers: { "retry-after": "9" },
+  });
+  expect(selfClosing).toMatchObject({
+    statusCode: 429,
+    dimension: "maxConcurrentGlobal",
+    exceptionCode: "NoApplicableCode",
+    retryAfter: 9,
+  });
+});
+
+test("parseRetryAfter ignores whitespace-only Retry-After headers instead of returning 0 ms", () => {
+  const blank = new HonuaHttpError(429, "throttled", undefined, {
+    responseHeaders: new Headers({ "Retry-After": "   " }),
+  });
+  expect(blank.receipt.retryAfterMs).toBeUndefined();
+  const padded = new HonuaHttpError(429, "throttled", undefined, {
+    responseHeaders: new Headers({ "Retry-After": " 12 " }),
+  });
+  expect(padded.receipt.retryAfterMs).toBe(12_000);
+});
+
+const COG_BUDGET_CANDIDATE: StacAssetCandidate = {
+  id: "item:cog",
+  state: "classified",
+  kind: "cog",
+  confidence: "high",
+  documentUrl: "https://data.example/items/item.json",
+  objectType: "item",
+  objectId: "item",
+  collectionId: "imagery",
+  itemId: "item",
+  assetKey: "visual",
+  href: "https://data.example/scenes/item.tif",
+  mediaType: "image/tiff; application=geotiff; profile=cloud-optimized",
+  roles: ["data"],
+  metadata: { crs: ["EPSG:4326"] },
+  evidence: [
+    { kind: "media-type", value: "image/tiff; application=geotiff; profile=cloud-optimized", supports: ["cog"] },
+  ],
+  provenance: [{ source: "https://data.example/items/item.json", retrievedAt: "2026-07-16T08:00:00.000Z" }],
+};
+
+const rangeOnlyCogDecoderFactory = () => ({
+  inspect: async ({ readRange }: { readRange: (r: { offset: number; length: number }) => Promise<Uint8Array> }) => {
+    await readRange({ offset: 0, length: 64 });
+    throw new Error("unreachable");
+  },
+  readWindow: async () => {
+    throw new Error("unreachable");
+  },
+});
+
+test("surfaces HonuaRasterBudgetError from COG range 413/429 while preserving plain 429 as HonuaCogError", async () => {
+  const cog413 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
+    decoderFactory: rangeOnlyCogDecoderFactory,
+    fetchFn: vi.fn(async () => problemResponse413()),
+  });
+  await expect(cog413.inspect()).rejects.toMatchObject({
+    name: "HonuaRasterBudgetError",
+    statusCode: 413,
+    dimension: "maxDecodedBytes",
+  });
+  const cog429 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
+    decoderFactory: rangeOnlyCogDecoderFactory,
+    fetchFn: vi.fn(async () => problemResponse429()),
+  });
+  await expect(cog429.inspect()).rejects.toMatchObject({
+    name: "HonuaRasterBudgetError",
+    statusCode: 429,
+    retryAfter: 7,
+  });
+  const plain429 = openStacCogAsset(COG_BUDGET_CANDIDATE, {
+    decoderFactory: rangeOnlyCogDecoderFactory,
+    fetchFn: vi.fn(async () => new Response(JSON.stringify({ detail: "slow down" }), { status: 429 })),
+  });
+  const plainErr = await plain429.inspect().catch((cause: unknown) => cause);
+  expect(plainErr).toBeInstanceOf(HonuaCogError);
+  expect(plainErr).not.toBeInstanceOf(HonuaRasterBudgetError);
+});
+
+test("surfaces HonuaRasterBudgetError from Zarr server tile and direct store 413/429 responses", async () => {
+  expect(ZarrRasterBudgetError).toBe(HonuaRasterBudgetError);
+  const tile413 = createZarrClient(
+    new HonuaClient({ baseUrl: "https://honua.example", fetchFn: vi.fn(async () => problemResponse413()) }),
+  );
+  await expect(
+    tile413.tile({ layerId: 1, tileMatrixSetId: "WebMercatorQuad", z: 0, x: 0, y: 0 }),
+  ).rejects.toBeInstanceOf(HonuaRasterBudgetError);
+  const tilePlain429 = createZarrClient(
+    new HonuaClient({
+      baseUrl: "https://honua.example",
+      fetchFn: vi.fn(async () => new Response(JSON.stringify({ detail: "limit" }), { status: 429 })),
+    }),
+  );
+  const plainTileErr = await tilePlain429
+    .tile({ layerId: 1, tileMatrixSetId: "WebMercatorQuad", z: 0, x: 0, y: 0 })
+    .catch((cause: unknown) => cause);
+  expect(plainTileErr).toBeInstanceOf(HonuaZarrServiceError);
+  const direct429 = openDirectZarrStore({
+    url: "https://data.example/temp.zarr",
+    fetchFn: vi.fn(async () => problemResponse429()),
+  });
+  await expect(direct429.inspect()).rejects.toMatchObject({
+    name: "HonuaRasterBudgetError",
+    statusCode: 429,
+    retryAfter: 7,
+  });
+  const directPlain429 = openDirectZarrStore({
+    url: "https://data.example/temp.zarr",
+    fetchFn: vi.fn(async () => new Response(JSON.stringify({ detail: "limit" }), { status: 429 })),
+  });
+  const directPlainErr = await directPlain429.inspect().catch((cause: unknown) => cause);
+  expect(directPlainErr).toBeInstanceOf(HonuaZarrError);
+  expect(directPlainErr).not.toBeInstanceOf(HonuaRasterBudgetError);
+});
+
+test("accounts COG 413/429 error-body reads against the transfer budget and ledger", async () => {
+  const body = JSON.stringify({ detail: "budget exceeded", dimension: "maxDecodedBytes" });
+  const session = openStacCogAsset(COG_BUDGET_CANDIDATE, {
+    decoderFactory: rangeOnlyCogDecoderFactory,
+    limits: { maxMetadataBytes: 100, maxTotalBytes: 100 },
+    fetchFn: vi.fn(
+      async () => new Response(body, { status: 413, headers: { "Content-Type": "application/problem+json" } }),
+    ),
+  });
+  await expect(session.inspect()).rejects.toMatchObject({ name: "HonuaRasterBudgetError", statusCode: 413 });
+  expect(session.transfer().bytesFetched).toBe(new TextEncoder().encode(body).byteLength);
+  expect(session.transfer().metadataBytes).toBe(new TextEncoder().encode(body).byteLength);
+  await expect(session.inspect()).rejects.toMatchObject({ code: "byte-limit-exceeded" });
 });

@@ -18,8 +18,10 @@ export interface GeoJsonFeatureCollectionLike {
 
 export const OGC_PROCESS_IDS = {
   buffer: "analytics.buffer-aggregate",
+  bufferManaged: "analytics.buffer-aggregate-managed",
   clip: "overlay.clip",
   dissolve: "analytics.buffer-aggregate-managed",
+  dissolveLayer: "generalization.dissolve",
   intersect: "overlay.intersect",
   union: "overlay.union",
   erase: "overlay.erase",
@@ -354,7 +356,7 @@ export class LayerReference {
     switch (this.kind) {
       case "inlineGeoJson":
         if (!this.inlineGeoJson) throw new RangeError("inlineGeoJson layer reference requires a FeatureCollection.");
-        return { inputGeoJson: JSON.stringify(this.inlineGeoJson) };
+        return { [this.inputKey]: encodeGeoJsonDataUri(this.inlineGeoJson) };
       case "queryResult":
         if (!this.queryResultId) throw new RangeError("queryResult layer reference requires a queryResultId.");
         return { queryResultId: this.queryResultId };

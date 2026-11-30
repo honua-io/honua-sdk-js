@@ -537,6 +537,66 @@ describe("direct Zarr chunk reader", () => {
   });
 });
 
+describe("DirectZarrSession dispose cancellation", () => {
+  it("aborts in-flight stream reads and cancels the body reader on dispose()", async () => {
+    let readerCancelled = false;
+    let streamStarted: (() => void) | undefined;
+    const waitStarted = new Promise<void>((resolve) => {
+      streamStarted = resolve;
+    });
+    const fetchFn: typeof fetch = async () => {
+      const body = new ReadableStream<Uint8Array>({
+        pull() {
+          streamStarted?.();
+          return new Promise(() => undefined);
+        },
+        cancel() {
+          readerCancelled = true;
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Length": "128" },
+      });
+    };
+    const session = openDirectZarrStore({ url: STORE, fetchFn });
+    const pending = session.inspect();
+    await waitStarted;
+    session.dispose();
+    await expect(pending).rejects.toMatchObject({ name: "HonuaAbortError" });
+    expect(readerCancelled).toBe(true);
+  });
+});
+
+describe("ZarrObjectTransport reader exit cleanup", () => {
+  it("cancels the body reader cleanly when the declared byte count is reached before stream EOF", async () => {
+    let readerCancelled = false;
+    const payload = new TextEncoder().encode(JSON.stringify({ zarr_format: 2 }));
+    const fetchFn: typeof fetch = async () => {
+      let sent = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(payload);
+          }
+        },
+        cancel() {
+          readerCancelled = true;
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Length": String(payload.byteLength) },
+      });
+    };
+    const session = openDirectZarrStore({ url: STORE, fetchFn });
+    await session.inspect().catch(() => undefined);
+    expect(readerCancelled).toBe(true);
+    session.dispose();
+  });
+});
+
 function v3Array(codec: string): Map<string, Uint8Array> {
   const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
   const codecs =

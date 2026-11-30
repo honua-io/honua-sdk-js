@@ -803,6 +803,7 @@
     "apache-arrow": "^17.0.0",
     "cesium": "^1.139.0",
     "fzstd": "~0.1.1",
+    "geotiff": "^2.1.0 || ^3.0.0",
     "hyparquet": "~1.33.0",
     "maplibre-gl": "^6.4.1",
     "pmtiles": "^4.0.0",
@@ -897,6 +898,9 @@
       "optional": true
     },
     "fzstd": {
+      "optional": true
+    },
+    "geotiff": {
       "optional": true
     },
     "hyparquet": {

@@ -6,11 +6,13 @@
  */
 
 import type { IJobRun, JobResult, JobResultsOptions } from "../contract/jobs.js";
+import { HonuaAbortError } from "./errors.js";
 import {
   type CrsReference,
   LayerReference,
   OGC_PROCESS_IDS,
   type OgcJsonObject,
+  formatFieldList,
   validateIdempotencyKey,
 } from "./ogc-processes-models.js";
 import {
@@ -24,15 +26,17 @@ import {
   type OverlayInput,
   type SinkSourceInput,
   buildBufferParams,
-  buildDissolveParams,
   buildOverlayInputs,
   buildOverlayPrimaryInputs,
   buildSinkInputs,
   coerceLayerInput,
   coerceOverlayInput,
   parseCommittedSinkReceipt,
+  resolveBufferRequest,
+  resolveDissolveRequest,
 } from "./ogc-processes-sink.js";
 import type { OgcProcessExecuteRequest, OgcProcessInputs } from "./types.js";
+import { combineAbortSignals } from "./wire-shared.js";
 
 export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
@@ -51,6 +55,10 @@ export interface OgcProcessChainStepResult {
   readonly processId: string;
   readonly job: IJobRun<unknown>;
   readonly results: OgcJsonObject;
+}
+
+export interface OgcProcessChainRunOptions {
+  readonly signal?: AbortSignal;
 }
 
 export interface OgcProcessChainRunResult {
@@ -75,6 +83,7 @@ interface PlannedStep {
   readonly kind: PlannedStepKind;
   readonly processId: string;
   readonly params: OgcJsonObject;
+  readonly dissolveOptions?: OgcDissolveOptions;
   readonly destination?: LayerDestination;
   readonly execution?: OgcProcessExecutionOptions;
 }
@@ -154,10 +163,82 @@ function resolveStepExecution(
 }
 
 const OVERLAY_STEP_KINDS: ReadonlySet<PlannedStepKind> = new Set(["clip", "intersect", "union", "erase"]);
+const NOOP = (): void => {};
 
-function buildStepInputs(layer: LayerReference, step: PlannedStep): OgcJsonObject {
-  const base = OVERLAY_STEP_KINDS.has(step.kind) ? buildOverlayPrimaryInputs(layer) : layer.toInputs();
-  return { ...base, ...step.params };
+function snapshotDissolveOptions(options: OgcDissolveOptions): OgcDissolveOptions {
+  const fields = formatFieldList(options.fields);
+  return {
+    ...(fields !== undefined ? { fields } : {}),
+    ...(options.unit !== undefined ? { unit: options.unit } : {}),
+  };
+}
+
+function applyRunSignal(
+  execution: OgcProcessExecutionOptions,
+  runSignal: AbortSignal | undefined,
+): { readonly execution: OgcProcessExecutionOptions; readonly cleanup: () => void } {
+  if (!runSignal) return { execution, cleanup: NOOP };
+  const execMerged = combineAbortSignals(execution.signal, runSignal);
+  const pollSignal = execution.pollOptions?.signal;
+  const pollMerged = pollSignal ? combineAbortSignals(pollSignal, runSignal) : undefined;
+  const pollOptions =
+    pollMerged && execution.pollOptions
+      ? { ...execution.pollOptions, signal: pollMerged.signal }
+      : execution.pollOptions;
+  return {
+    execution: { ...execution, signal: execMerged.signal, ...(pollOptions ? { pollOptions } : {}) },
+    cleanup: () => {
+      execMerged.dispose();
+      pollMerged?.dispose();
+    },
+  };
+}
+
+function resolveStepRequest(
+  layer: LayerReference,
+  step: PlannedStep,
+): { readonly processId: string; readonly inputs: OgcJsonObject } {
+  if (step.kind === "persist" && step.destination) {
+    return { processId: step.processId, inputs: buildSinkInputs(layer, step.destination) };
+  }
+  if (step.kind === "buffer") {
+    return resolveBufferRequest(layer, step.params);
+  }
+  if (step.kind === "dissolve") {
+    return resolveDissolveRequest(layer, step.dissolveOptions);
+  }
+  if (OVERLAY_STEP_KINDS.has(step.kind)) {
+    return { processId: step.processId, inputs: { ...buildOverlayPrimaryInputs(layer), ...step.params } };
+  }
+  return { processId: step.processId, inputs: { ...layer.toInputs(), ...step.params } };
+}
+
+async function executeChainStep(
+  runner: OgcProcessExecutorLike,
+  layer: LayerReference,
+  stepSpec: {
+    readonly step: PlannedStep;
+    readonly chainOptions: OgcProcessChainOptions;
+    readonly stepIndex: number;
+    readonly runSignal?: AbortSignal;
+  },
+): Promise<OgcProcessChainStepResult> {
+  if (stepSpec.runSignal?.aborted) throw new HonuaAbortError();
+  const resolved = resolveStepRequest(layer, stepSpec.step);
+  const { execution, cleanup } = applyRunSignal(
+    resolveStepExecution(stepSpec.step, stepSpec.chainOptions, stepSpec.stepIndex),
+    stepSpec.runSignal,
+  );
+  try {
+    const outcome = await runProcessToOutputs(runner, {
+      processId: resolved.processId,
+      inputs: resolved.inputs,
+      execution,
+    });
+    return { processId: resolved.processId, job: outcome.job, results: outcome.results };
+  } finally {
+    cleanup();
+  }
 }
 
 function createInitialChainState(input: LayerInput, options: OgcProcessChainOptions = {}): ChainState {
@@ -219,7 +300,8 @@ export class HonuaOgcProcessChain {
     return this.append({
       kind: "dissolve",
       processId: OGC_PROCESS_IDS.dissolve,
-      params: buildDissolveParams(options),
+      params: {},
+      dissolveOptions: snapshotDissolveOptions(options),
       execution: options.execution,
     });
   }
@@ -274,30 +356,28 @@ export class HonuaOgcProcessChain {
     });
   }
 
-  public async run(): Promise<OgcProcessChainRunResult> {
+  public async run(options?: OgcProcessChainRunOptions): Promise<OgcProcessChainRunResult> {
     if (this.state.steps.length === 0) {
       throw new RangeError("HonuaOgcProcessChain has no steps to run.");
     }
+    const runSignal = options?.signal;
+    if (runSignal?.aborted) throw new HonuaAbortError();
     let layer = this.state.initial;
     const completed: OgcProcessChainStepResult[] = [];
     let sinkReceipt: CommittedSinkReceipt | undefined;
     for (let index = 0; index < this.state.steps.length; index += 1) {
       const step = this.state.steps[index] as PlannedStep;
-      const execution = resolveStepExecution(step, this.state.options, index + 1);
-      const inputs =
-        step.kind === "persist" && step.destination
-          ? buildSinkInputs(layer, step.destination)
-          : buildStepInputs(layer, step);
-      const outcome = await runProcessToOutputs(this.runner, {
-        processId: step.processId,
-        inputs,
-        execution,
+      const stepResult = await executeChainStep(this.runner, layer, {
+        step,
+        chainOptions: this.state.options,
+        stepIndex: index + 1,
+        runSignal,
       });
-      completed.push({ processId: step.processId, job: outcome.job, results: outcome.results });
+      completed.push(stepResult);
       if (step.kind === "persist") {
-        sinkReceipt = parseCommittedSinkReceipt(outcome.results) ?? sinkReceipt;
+        sinkReceipt = parseCommittedSinkReceipt(stepResult.results) ?? sinkReceipt;
       } else if (index < this.state.steps.length - 1) {
-        layer = LayerReference.fromResult(outcome.results, { crs: this.state.crs });
+        layer = LayerReference.fromResult(stepResult.results, { crs: this.state.crs });
       }
     }
     const lastStep = completed[completed.length - 1] as OgcProcessChainStepResult;
@@ -316,14 +396,9 @@ export async function runFluentBuffer(
   input: LayerInput,
   params: { readonly distance: number; readonly options?: OgcBufferOptions },
 ): Promise<OgcJsonObject> {
-  const inputs = { ...coerceLayerInput(input).toInputs(), ...buildBufferParams(params.distance, params.options) };
-  return (
-    await runProcessToOutputs(runner, {
-      processId: OGC_PROCESS_IDS.buffer,
-      inputs,
-      execution: params.options?.execution,
-    })
-  ).results;
+  const layer = coerceLayerInput(input);
+  const { processId, inputs } = resolveBufferRequest(layer, buildBufferParams(params.distance, params.options));
+  return (await runProcessToOutputs(runner, { processId, inputs, execution: params.options?.execution })).results;
 }
 
 export async function runFluentDissolve(
@@ -331,10 +406,9 @@ export async function runFluentDissolve(
   input: LayerInput,
   options: OgcDissolveOptions = {},
 ): Promise<OgcJsonObject> {
-  const inputs = { ...coerceLayerInput(input).toInputs(), ...buildDissolveParams(options) };
-  return (
-    await runProcessToOutputs(runner, { processId: OGC_PROCESS_IDS.dissolve, inputs, execution: options.execution })
-  ).results;
+  const layer = coerceLayerInput(input);
+  const { processId, inputs } = resolveDissolveRequest(layer, options);
+  return (await runProcessToOutputs(runner, { processId, inputs, execution: options.execution })).results;
 }
 
 export type OgcOverlayKind = "clip" | "intersect" | "union" | "erase";

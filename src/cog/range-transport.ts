@@ -1,4 +1,5 @@
 import { cancelBody, parseContentRange } from "../core/http-range.js";
+import { HonuaRasterBudgetError, parseRasterBudgetErrorFromResponse } from "../raster/budget-error.js";
 import { HonuaCogError } from "./errors.js";
 import type {
   CogByteRangeRequest,
@@ -231,8 +232,12 @@ export class CogRangeTransport {
         );
       }
       if (response.status !== 206) {
-        await cancelBody(response);
-        throw new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`);
+        const failed = await parseNon206Response(response, {
+          signal,
+          maxBodyBytes: this.remainingErrorBodyBytes(purpose, length),
+        });
+        record.bytesReceived += failed.bytesRead;
+        throw failed.error;
       }
 
       const contentEncoding = response.headers.get("content-encoding");
@@ -277,9 +282,9 @@ export class CogRangeTransport {
       record.outcome = "success";
       return bytes;
     } catch (cause) {
-      const error = signal.aborted ? abortedError(cause) : normalizeRangeError(cause);
-      record.outcome = error.code === "aborted" ? "aborted" : "rejected";
-      record.errorCode = error.code;
+      const error = normalizeCaughtRangeError(cause, signal);
+      record.outcome = error instanceof HonuaCogError && error.code === "aborted" ? "aborted" : "rejected";
+      record.errorCode = error.code ?? "http-error";
       throw error;
     } finally {
       this.releaseReservation(purpose, length);
@@ -318,6 +323,21 @@ export class CogRangeTransport {
   private releaseReservation(purpose: CogRangePurpose, length: number): void {
     if (purpose === "metadata") this.counters.reservedMetadataBytes -= length;
     else this.counters.reservedWindowBytes -= length;
+  }
+
+  private remainingErrorBodyBytes(purpose: CogRangePurpose, reservedForSelf: number): number {
+    const purposeUsed =
+      (purpose === "metadata"
+        ? this.counters.metadataBytes + this.counters.reservedMetadataBytes
+        : this.counters.windowBytes + this.counters.reservedWindowBytes) - reservedForSelf;
+    const purposeLimit = purpose === "metadata" ? this.limits.maxMetadataBytes : this.limits.maxWindowBytes;
+    const totalUsed =
+      this.counters.metadataBytes +
+      this.counters.windowBytes +
+      this.counters.reservedMetadataBytes +
+      this.counters.reservedWindowBytes -
+      reservedForSelf;
+    return Math.max(0, Math.min(purposeLimit - purposeUsed, this.limits.maxTotalBytes - totalUsed));
   }
 
   private incrementRequests(purpose: CogRangePurpose): void {
@@ -439,6 +459,31 @@ function freezeRecord(record: MutableRangeRecord): CogRangeRecord {
     ...(record.validator ? { validator: record.validator } : {}),
     ...(record.errorCode ? { errorCode: record.errorCode } : {}),
   });
+}
+
+async function parseNon206Response(
+  response: Response,
+  options: { readonly signal: AbortSignal; readonly maxBodyBytes: number },
+): Promise<{ readonly error: HonuaCogError | HonuaRasterBudgetError; readonly bytesRead: number }> {
+  const { signal, maxBodyBytes } = options;
+  if (response.status === 413 || response.status === 429) {
+    const parsed = await parseRasterBudgetErrorFromResponse(response, { surface: "cog", signal, maxBodyBytes });
+    if (signal.aborted) return { error: abortedError(), bytesRead: parsed.bytesRead };
+    const error =
+      parsed.error ?? new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`);
+    return { error, bytesRead: parsed.bytesRead };
+  }
+  await cancelBody(response);
+  return {
+    error: new HonuaCogError("http-error", `The COG range request failed with HTTP ${response.status}.`),
+    bytesRead: 0,
+  };
+}
+
+function normalizeCaughtRangeError(cause: unknown, signal: AbortSignal): HonuaCogError | HonuaRasterBudgetError {
+  if (signal.aborted) return abortedError(cause);
+  if (cause instanceof HonuaRasterBudgetError) return cause;
+  return normalizeRangeError(cause);
 }
 
 function normalizeRangeError(cause: unknown): HonuaCogError {

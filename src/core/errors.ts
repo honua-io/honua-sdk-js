@@ -496,7 +496,7 @@ function firstMetadata(
 }
 
 function parseRetryAfter(headers: Pick<Headers, "get">): number | undefined {
-  const value = headers.get("retry-after");
+  const value = headers.get("retry-after")?.trim();
   if (!value) return undefined;
   const seconds = Number(value);
   if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;

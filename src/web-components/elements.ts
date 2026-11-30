@@ -907,6 +907,7 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
   #ignoreClickSelection = false;
   #pointerGesture = 0;
   #endPointerGesture: (() => void) | undefined;
+  #clickSelectionTimer: ReturnType<typeof setTimeout> | undefined;
   #applyingContext = false;
   #publishingApplication = false;
   #contextFollowUp: HonuaApplicationContextChangeEvent<T> | undefined;
@@ -1016,6 +1017,8 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
 
   public disconnectedCallback(): void {
     this.#endPointerGesture?.();
+    this.#clearClickSelectionTimer();
+    this.#ignoreClickSelection = false;
     super.disconnectedCallback();
     this.#tableConnected = false;
     this.#tableUnsubscribe?.();
@@ -1404,12 +1407,18 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
       doc.removeEventListener("pointercancel", release);
       if (this.#endPointerGesture === release) this.#endPointerGesture = undefined;
       if (event?.type === "pointerup") onUp(event as PointerEvent);
+      this.#clearClickSelectionTimer();
+      if (!event || !this.#tableConnected) {
+        if (this.#pointerGesture === gesture) this.#ignoreClickSelection = false;
+        return;
+      }
       // The click is dispatched after pointerup listeners return. A held press
       // must not clear the flag before that click, and a press that never
       // produces a click must not swallow a later one. The release can land
       // outside the host, so the document observes it. A touch or pen click
       // comes from a later tap gesture, so its window is longer.
-      setTimeout(() => {
+      this.#clickSelectionTimer = setTimeout(() => {
+        this.#clickSelectionTimer = undefined;
         if (this.#pointerGesture === gesture) this.#ignoreClickSelection = false;
       }, clickWindowMs);
     };
@@ -1417,6 +1426,13 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     doc.addEventListener("pointermove", onMove);
     doc.addEventListener("pointerup", release);
     doc.addEventListener("pointercancel", release);
+  }
+
+  #clearClickSelectionTimer(): void {
+    if (this.#clickSelectionTimer !== undefined) {
+      clearTimeout(this.#clickSelectionTimer);
+      this.#clickSelectionTimer = undefined;
+    }
   }
 
   #focusCell(cell: HTMLTableCellElement): void {
@@ -1672,6 +1688,7 @@ export class HonuaSearchElement<T = Record<string, unknown>> extends HonuaElemen
   }
 
   public disconnectedCallback(): void {
+    this.#suggestToken += 1;
     this.#clearSuggestTimer();
     super.disconnectedCallback();
   }

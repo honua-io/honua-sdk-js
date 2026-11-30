@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
-
 import { HonuaSdkError } from "../core/error-envelope.js";
+import { sha256Hex } from "../query-planner/canonical.js";
 import { assertDiagnosticBundle } from "./schema.js";
 import type {
   CreateDiagnosticBundleOptions,
@@ -213,7 +212,7 @@ export function sanitizeDiagnosticBody(
   } catch {
     return {
       preview: "[BINARY_BODY_OMITTED]",
-      contentSha256: createHash("sha256").update(bytes).digest("hex"),
+      contentSha256: sha256Hex(bytes),
       originalByteSize: bytes.byteLength,
       redactionApplied: true,
       truncated: true,
@@ -239,7 +238,7 @@ export function sanitizeDiagnosticBody(
   const preview = new TextDecoder().decode(bounded);
   return {
     preview,
-    contentSha256: createHash("sha256").update(bytes).digest("hex"),
+    contentSha256: sha256Hex(bytes),
     originalByteSize: bytes.byteLength,
     redactionApplied: sanitized !== decoded,
     truncated: bytes.byteLength > previewBytes || sanitizedBytes.byteLength > previewBytes,

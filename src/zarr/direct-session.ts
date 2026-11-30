@@ -101,7 +101,8 @@ export class DirectZarrSession {
   private readonly codecs: ReadonlyMap<string, ZarrChunkCodec>;
   private readonly variableName: string | undefined;
   private readonly cacheKey: string | undefined;
-  private readonly sessionSignal: AbortSignal | undefined;
+  private readonly lifecycle = new AbortController();
+  private readonly sessionSignal: AbortSignal;
   private readonly onProgress: ((event: ZarrDirectProgress) => void) | undefined;
   private inspection: Promise<ZarrDirectInspection> | undefined;
   private store: ParsedStore | undefined;
@@ -116,7 +117,9 @@ export class DirectZarrSession {
     this.codecs = codecMap(options.codecs);
     this.variableName = options.variable;
     this.cacheKey = options.cacheKey;
-    this.sessionSignal = options.signal;
+    this.sessionSignal = options.signal
+      ? AbortSignal.any([this.lifecycle.signal, options.signal])
+      : this.lifecycle.signal;
     this.onProgress = options.onProgress;
   }
 
@@ -280,7 +283,9 @@ export class DirectZarrSession {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.lifecycle.abort(new HonuaAbortError("Direct Zarr session was disposed."));
   }
 
   private async loadInspection(signal: AbortSignal): Promise<ZarrDirectInspection> {
@@ -1462,9 +1467,8 @@ function bytesAsBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy;
 }
 
-function linkSignals(session: AbortSignal | undefined, call: AbortSignal | undefined): AbortSignal {
-  if (session && call) return AbortSignal.any([session, call]);
-  return session ?? call ?? new AbortController().signal;
+function linkSignals(session: AbortSignal, call: AbortSignal | undefined): AbortSignal {
+  return call ? AbortSignal.any([session, call]) : session;
 }
 
 function throwIfAborted(signal: AbortSignal): void {

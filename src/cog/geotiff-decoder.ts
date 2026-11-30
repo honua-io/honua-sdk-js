@@ -40,8 +40,8 @@ export interface GeoTiffCustomSourceLike {
 
 /** Minimal structural subset of an opened `geotiff` handle. */
 export interface GeoTiffDocumentLike {
-  getImageCount(): Promise<number>;
-  getImage(index: number): Promise<GeoTiffImageLike>;
+  getImageCount(signal?: AbortSignal): Promise<number>;
+  getImage(index: number, signal?: AbortSignal): Promise<GeoTiffImageLike>;
   close?(): Promise<void>;
 }
 
@@ -120,25 +120,35 @@ async function loadGeoTiffFromSource(importer: () => Promise<unknown>): Promise<
   return mod?.GeoTIFF?.fromSource ? mod.GeoTIFF.fromSource.bind(mod.GeoTIFF) : fromSource.bind(mod);
 }
 
+interface BoundGeoTiffReader {
+  readonly readRange: CogRangeReader;
+  readonly signal: AbortSignal;
+}
+
 class BoundedGeoTiffRangeSource implements GeoTiffCustomSourceLike {
-  private activeReader: CogRangeReader | undefined;
   private readonly readers = new WeakMap<AbortSignal, CogRangeReader>();
+  private readonly activeBindings = new Set<BoundGeoTiffReader>();
   private closed = false;
 
   public readonly fileSize = null;
 
-  public bind(readRange: CogRangeReader, signal: AbortSignal): void {
+  public async withReader<T>(readRange: CogRangeReader, signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
     if (this.closed) throw new HonuaCogError("disposed", "The GeoTIFF range source is closed.");
-    this.activeReader = readRange;
+    const binding: BoundGeoTiffReader = { readRange, signal };
     this.readers.set(signal, readRange);
+    this.activeBindings.add(binding);
+    try {
+      return await operation();
+    } finally {
+      this.activeBindings.delete(binding);
+      this.readers.delete(signal);
+    }
   }
 
   public async fetch(slices: readonly GeoTiffSliceLike[], signal?: AbortSignal): Promise<ArrayBuffer[]> {
     if (this.closed) throw new HonuaCogError("disposed", "The GeoTIFF range source is closed.");
-    const readRange = (signal && this.readers.get(signal)) || this.activeReader;
-    if (!readRange) {
-      throw new HonuaCogError("decoder-failed", "GeoTIFF requested bytes outside an active Honua decoder operation.");
-    }
+    if (signal?.aborted) throw new HonuaCogError("aborted", "The COG range request was aborted.");
+    const readRange = this.resolveReader(signal);
     return Promise.all(
       slices.map(async ({ offset, length }) => copyToArrayBuffer(await readRange({ offset, length }))),
     );
@@ -146,7 +156,25 @@ class BoundedGeoTiffRangeSource implements GeoTiffCustomSourceLike {
 
   public async close(): Promise<void> {
     this.closed = true;
-    this.activeReader = undefined;
+    this.activeBindings.clear();
+  }
+
+  private resolveReader(signal: AbortSignal | undefined): CogRangeReader {
+    if (signal) {
+      const bound = this.readers.get(signal);
+      if (bound) return bound;
+      throw new HonuaCogError("decoder-failed", "GeoTIFF requested bytes for an unbound or completed operation.");
+    }
+    const live = [...this.activeBindings].filter((binding) => !binding.signal.aborted);
+    if (live.length === 1) return live[0]!.readRange;
+    if (live.length > 1) {
+      throw new HonuaCogError(
+        "decoder-failed",
+        "GeoTIFF requested bytes without an AbortSignal while multiple decoder operations were active.",
+      );
+    }
+    if (this.activeBindings.size > 0) throw new HonuaCogError("aborted", "The COG range request was aborted.");
+    throw new HonuaCogError("decoder-failed", "GeoTIFF requested bytes outside an active Honua decoder operation.");
   }
 }
 
@@ -163,18 +191,20 @@ function createGeoTiffDecoderInstance(
 
   return {
     async inspect(context: CogDecoderInspectContext): Promise<CogDecodedMetadata> {
-      source.bind(context.readRange, context.signal);
-      tiff ??= await fromSource(source, { cache: true }, context.signal);
-      images = await loadBoundedImages(tiff, assetUrl, bounds.maxOverviewImages);
-      metadata = buildGeoTiffCogMetadata(images, assetUrl);
-      return metadata;
+      return source.withReader(context.readRange, context.signal, async () => {
+        tiff ??= await fromSource(source, { cache: true }, context.signal);
+        const options = { assetUrl, maxOverviewImages: bounds.maxOverviewImages, signal: context.signal };
+        images = await loadBoundedImages(tiff, options);
+        metadata = buildGeoTiffCogMetadata(images, assetUrl);
+        return metadata;
+      });
     },
     async readWindow(request: CogWindowRequest, context: CogDecoderReadContext): Promise<CogDecodedWindow> {
       if (!metadata || !tiff || images.length === 0) {
         throw new HonuaCogError("decoder-failed", "Inspect the GeoTIFF before reading a window.");
       }
-      source.bind(context.readRange, context.signal);
-      return decodeWindowFromImages({ images, request, context, bounds });
+      const decode = () => decodeWindowFromImages({ images, request, context, bounds });
+      return source.withReader(context.readRange, context.signal, decode);
     },
     async dispose(): Promise<void> {
       if (disposed) return;
@@ -189,10 +219,12 @@ function createGeoTiffDecoderInstance(
 
 async function loadBoundedImages(
   tiff: GeoTiffDocumentLike,
-  assetUrl: string,
-  maxOverviewImages: number,
+  options: { readonly assetUrl: string; readonly maxOverviewImages: number; readonly signal: AbortSignal },
 ): Promise<GeoTiffImageLike[]> {
-  const imageCount = await tiff.getImageCount();
+  const { assetUrl, maxOverviewImages, signal } = options;
+  if (signal.aborted) throw new HonuaCogError("aborted", "The COG inspection was aborted.");
+  const imageCount = await tiff.getImageCount(signal);
+  if (signal.aborted) throw new HonuaCogError("aborted", "The COG inspection was aborted.");
   if (!Number.isSafeInteger(imageCount) || imageCount <= 0) {
     throw new HonuaCogError("invalid-metadata", `GeoTIFF ${assetUrl} contains no images.`);
   }
@@ -202,7 +234,13 @@ async function loadBoundedImages(
       `GeoTIFF image count ${imageCount} exceeds the ${maxOverviewImages}-image ceiling.`,
     );
   }
-  return Promise.all(Array.from({ length: imageCount }, (_, index) => tiff.getImage(index)));
+  const loaded: GeoTiffImageLike[] = [];
+  for (let index = 0; index < imageCount; index += 1) {
+    if (signal.aborted) throw new HonuaCogError("aborted", "The COG inspection was aborted.");
+    loaded.push(await tiff.getImage(index, signal));
+  }
+  if (signal.aborted) throw new HonuaCogError("aborted", "The COG inspection was aborted.");
+  return loaded;
 }
 
 function computeWindowBox(
