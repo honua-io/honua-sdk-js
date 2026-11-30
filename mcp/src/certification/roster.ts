@@ -286,10 +286,12 @@ export function describeRosterParity(result: RosterParityResult, advertisedCount
   return parts.join("; ");
 }
 
-/** Whether the certified topology has a durable control plane (default: yes). */
+/** Whether the certified topology has a durable control plane (default: yes); any other value is refused. */
 export function resolveDurableControlPlane(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = (env.HONUA_MCP_CERT_TOPOLOGY ?? "durable").trim().toLowerCase();
-  return raw !== "ephemeral";
+  if (raw === "durable") return true;
+  if (raw === "ephemeral") return false;
+  throw new Error(`HONUA_MCP_CERT_TOPOLOGY must be "durable" or "ephemeral", not ${JSON.stringify(raw)}`);
 }
 
 function errorMessage(err: unknown): string {

@@ -138,6 +138,7 @@ describe("roster parity", () => {
   it("reads the topology from HONUA_MCP_CERT_TOPOLOGY (durable by default)", () => {
     expect(resolveDurableControlPlane({})).toBe(true);
     expect(resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: "ephemeral" })).toBe(false);
+    expect(() => resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: "redis-off" })).toThrow(/durable" or "ephemeral/);
   });
 });
 
