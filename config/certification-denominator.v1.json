@@ -90,7 +90,7 @@
     "browsers": [
       "chromium"
     ],
-    "evidenceDigest": "sha256:cc42fb3716a9e4a3f9f0991ee09db1e3fab4339e370855648aa7279912285872",
+    "evidenceDigest": "sha256:99f06e2e33679425bad25da041888423c2fec3d4d9ffcd20fa7869928220b15e",
     "maturityDigest": "sha256:267978e528a9d82247538d8fa972c176e29ebaaff698e0d4dade9763b3e17218"
   },
   "inputs": [
@@ -102,7 +102,7 @@
     {
       "path": "config/app-platform-reference-qualification.v1.json",
       "bytes": 6985,
-      "sha256": "sha256:5aaf4cbd10019379d0b7973fe16da71079b2218b8d291682c492530fb53febcf"
+      "sha256": "sha256:9cc7140e05ae6b4b49bde3642517364059b27164a981457a7407fbbe8becaac5"
     },
     {
       "path": "config/capability-crosswalk.v1.json",
@@ -139,13 +139,13 @@
     },
     {
       "path": "config/sdk-coverage-crosswalk.v1.json",
-      "bytes": 14692,
-      "sha256": "sha256:a13af66281778c60cfab0d597cada1ab530a3f6d332f9e8fb1a99dc8dac7670e"
+      "bytes": 18884,
+      "sha256": "sha256:a458ed009639fadf62deb47684ff9e81bece4cb674656722dda6a3c29cdaea0d"
     },
     {
       "path": "config/sdk-coverage.v1.json",
-      "bytes": 21439,
-      "sha256": "sha256:ee91bd4e9ce56c2a9e41d4c6df72e11cbce18b37d187d5d70a41b9cf69a102e7",
+      "bytes": 25431,
+      "sha256": "sha256:8e5acd5cb3346c484bdea686cb4762d7cda9f4a850f0bcebf9a673e4c6ca9b06",
       "releaseManagedFields": [
         "sdk.version"
       ]
@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 96239,
-      "sha256": "sha256:71c91a704628e9f6a2499747a65e30ce8cadb253a38b4be098a3aaea868a4009"
+      "bytes": 97197,
+      "sha256": "sha256:5a5bfc826b2696fafe1845de6735a98d774c0716cdf3c93fe0a644a90c3b08c0"
     }
   ],
   "profiles": {
@@ -540,10 +540,10 @@
     }
   },
   "digests": {
-    "inputs": "sha256:5b069f178265b8a4a4122373f674f9f51edded4e20602feb9938bef71579f3b3",
+    "inputs": "sha256:4f21d17f731f81dec13b840501850c1183e1703b68bc3a228833250aedc80e46",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
-    "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"
+    "rows": "sha256:1a870ac24b877fa1271218c9d90c808c552989ee661fae6ca9bf6d1082be968a"
   },
   "summary": {
     "rows": 301,
@@ -5992,6 +5992,9 @@
         "pointer": "/supportClaims/38"
       },
       "evidence": [
+        "studio-agent-direct-transport-fixtures",
+        "studio-agent-direct-transport-request-fixtures",
+        "studio-agent-direct-transport-stream-fixtures",
         "studio-agent-session-fixtures",
         "studio-agent-tool-list-fixtures",
         "studio-agent-transcript-fixtures"

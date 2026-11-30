@@ -1,6 +1,7 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { MapCollaborationErrorCode } from "./types.js";
 
-export class HonuaCollaborationError extends Error {
+export class HonuaCollaborationError extends HonuaSdkError {
   public readonly code: MapCollaborationErrorCode;
   public readonly details: unknown;
   public readonly retryAfterMs: number | undefined;
@@ -16,12 +17,20 @@ export class HonuaCollaborationError extends Error {
       readonly cause?: unknown;
     } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    const resyncRequired = options.resyncRequired ?? (code === "resync-required" || code === "stale-cursor");
+    super("app.collaboration", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      context: {
+        reason: code,
+        resyncRequired,
+        ...(options.retryAfterMs === undefined ? {} : { retryAfterMs: options.retryAfterMs }),
+      },
+    });
     this.name = "HonuaCollaborationError";
     this.code = code;
     this.details = options.details;
     this.retryAfterMs = options.retryAfterMs;
-    this.resyncRequired = options.resyncRequired ?? (code === "resync-required" || code === "stale-cursor");
+    this.resyncRequired = resyncRequired;
   }
 }
 

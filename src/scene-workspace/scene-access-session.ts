@@ -11,6 +11,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { SceneDiscoveryRequestExecutor } from "./scene-discovery.js";
 
 /** Transport used to carry the short-lived scene access token on asset requests. */
@@ -153,7 +154,7 @@ const MAX_REDIRECT_HOPS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** Typed error raised by protected-scene asset sessions; never embeds tokens. */
-export class HonuaSceneAccessSessionError extends Error {
+export class HonuaSceneAccessSessionError extends HonuaSdkError {
   public readonly code: SceneAccessSessionErrorCode;
   public readonly statusCode?: number;
 
@@ -162,7 +163,10 @@ export class HonuaSceneAccessSessionError extends Error {
     message: string,
     options: { readonly statusCode?: number; readonly cause?: unknown } = {},
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super("runtime.scene.access-session", message, {
+      ...(options.cause === undefined ? {} : { cause: options.cause }),
+      context: { reason: code, ...(options.statusCode === undefined ? {} : { statusCode: options.statusCode }) },
+    });
     this.name = "HonuaSceneAccessSessionError";
     this.code = code;
     this.statusCode = options.statusCode;
@@ -649,12 +653,12 @@ function normalizePathPrefix(prefix: string): string {
   return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
 }
 
-function isUnambiguousAssetPath(pathname: string): boolean {
+export function isUnambiguousAssetPath(pathname: string): boolean {
   // Avoid percent-encoded traversal and separators that intermediaries may decode.
   return !pathname.includes("..") && !pathname.includes("\\") && !/%(?:25|2e|2f|5c)/i.test(pathname);
 }
 
-function isPathWithinPrefix(pathname: string, normalizedPrefix: string): boolean {
+export function isPathWithinPrefix(pathname: string, normalizedPrefix: string): boolean {
   if (!isUnambiguousAssetPath(pathname)) return false;
   const barePrefix = normalizedPrefix.endsWith("/") ? normalizedPrefix.slice(0, -1) : normalizedPrefix;
   return pathname === barePrefix || pathname.startsWith(normalizedPrefix);

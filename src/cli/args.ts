@@ -28,6 +28,16 @@ export interface ParsedArgs {
 
 export class ArgError extends Error {}
 
+const BOOLEAN_TRUE_VALUES = new Set(["true", "1", "yes", "on"]);
+const BOOLEAN_FALSE_VALUES = new Set(["false", "0", "no", "off"]);
+
+function parseBooleanFlagValue(flag: string, raw: string): boolean {
+  const normalized = raw.trim().toLowerCase();
+  if (BOOLEAN_TRUE_VALUES.has(normalized)) return true;
+  if (BOOLEAN_FALSE_VALUES.has(normalized)) return false;
+  throw new ArgError(`Invalid boolean value for ${flag}: ${raw}. Expected true/false, 1/0, yes/no, or on/off.`);
+}
+
 function findSpec(specs: ReadonlyArray<FlagSpec>, token: string): FlagSpec | undefined {
   if (token.startsWith("--")) {
     const name = token.slice(2);
@@ -78,11 +88,7 @@ export function parseArgs(argv: ReadonlyArray<string>, specs: ReadonlyArray<Flag
     }
 
     if (spec.boolean) {
-      if (inlineValue !== undefined) {
-        flags[spec.name] = inlineValue !== "false" && inlineValue !== "0";
-      } else {
-        flags[spec.name] = true;
-      }
+      flags[spec.name] = inlineValue !== undefined ? parseBooleanFlagValue(lookup, inlineValue) : true;
       continue;
     }
 

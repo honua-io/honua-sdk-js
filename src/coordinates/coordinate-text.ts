@@ -10,6 +10,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { HonuaCoordinatePosition, HonuaCoordinateReferenceSystem } from "./reference-systems.js";
 
 export type HonuaCoordinateTextFormat = "decimal" | "dms";
@@ -34,8 +35,12 @@ interface Component {
 }
 
 /** Why text could not be read as a coordinate. */
-export class HonuaCoordinateTextError extends Error {
+export class HonuaCoordinateTextError extends HonuaSdkError {
   public readonly name = "HonuaCoordinateTextError";
+
+  public constructor(message: string) {
+    super("core.coordinate.invalid-text", message);
+  }
 }
 
 /** Symbols only: letter marks would collide with the S and E hemispheres. */

@@ -1,3 +1,5 @@
+import { HONUA_EXTENSION_ERROR_CODES } from "./error-code-registry-extensions.js";
+
 /**
  * Canonical descriptive registry for public Honua SDK error codes.
  *
@@ -783,6 +785,7 @@ export const HONUA_ERROR_CODE_REGISTRY = Object.freeze({
     false,
     "Component export adapter failed to produce an artifact",
   ),
+  ...HONUA_EXTENSION_ERROR_CODES,
 } as const satisfies Record<string, HonuaErrorCodeDescriptor>);
 
 export type HonuaErrorCode = keyof typeof HONUA_ERROR_CODE_REGISTRY;

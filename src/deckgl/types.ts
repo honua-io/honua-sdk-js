@@ -1,3 +1,5 @@
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+
 export const DECK_GL_ADAPTER_CONTRACT_VERSION = "1.0" as const;
 
 export type DeckGlLayerKind =
@@ -219,14 +221,17 @@ export type HonuaDeckGlAdapterErrorCode =
   | "dispose-failed"
   | "disposed";
 
-export class HonuaDeckGlAdapterError extends Error {
+export class HonuaDeckGlAdapterError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaDeckGlAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("map.deckgl-adapter", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaDeckGlAdapterError";
   }
 }

@@ -100,7 +100,7 @@ function createSdkPackage() {
   // entrypoint moved out to `@honua/app-platform` in the 1.0 scope split
   // (docs/decisions/scope-split-and-1.0.md).
   copyDirectory(path.join(DIST_SRC_ROOT, "contract"), path.join(packageRoot, "contract"));
-  copyDirectory(path.join(DIST_SRC_ROOT, "cog"), path.join(packageRoot, "cog"));
+  copyCogRuntimeClosure(packageRoot);
   copyDirectory(path.join(DIST_SRC_ROOT, "columnar"), path.join(packageRoot, "columnar"));
   copyDirectory(path.join(DIST_SRC_ROOT, "core"), path.join(packageRoot, "core"));
   copyDirectory(path.join(DIST_SRC_ROOT, "kernel"), path.join(packageRoot, "kernel"));
@@ -347,15 +347,12 @@ function createSdkPackage() {
         default: "./webmap/index.js",
       },
     },
-    dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
-    },
     peerDependencies: {
       ...optionalGrpcRuntimePeerDependencies(),
       "@deck.gl/layers": rootPackageJson.peerDependencies["@deck.gl/layers"],
       "@kepler.gl/actions": rootPackageJson.peerDependencies["@kepler.gl/actions"],
       "@kepler.gl/processors": rootPackageJson.peerDependencies["@kepler.gl/processors"],
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "apache-arrow": rootPackageJson.peerDependencies["apache-arrow"],
     },
     peerDependenciesMeta: {
@@ -363,6 +360,7 @@ function createSdkPackage() {
       "@deck.gl/layers": { optional: true },
       "@kepler.gl/actions": { optional: true },
       "@kepler.gl/processors": { optional: true },
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       "apache-arrow": { optional: true },
     },
   });
@@ -508,6 +506,7 @@ function createReactPackage() {
   // transitively pulling the map/style/studio stack). Copied so the package is
   // self-contained, mirroring the client-compat / migration split targets.
   const reactClosureDirectories = [
+    "app-controller",
     "contract",
     "control-plane",
     "core",
@@ -567,19 +566,17 @@ function createReactPackage() {
         default: "./react/index.js",
       },
     },
-    dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
-    },
     peerDependencies: {
       "@honua/sdk": version,
       ...optionalGrpcRuntimePeerDependencies(),
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       react: rootPackageJson.peerDependencies.react,
       "react-dom": rootPackageJson.peerDependencies["react-dom"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
     },
     peerDependenciesMeta: {
       ...optionalGrpcRuntimePeerDependenciesMeta(),
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       react: { optional: true },
       "react-dom": { optional: true },
       "maplibre-gl": { optional: true },
@@ -695,8 +692,6 @@ function createAppPlatformPackage() {
       "./custom-elements.json": "./custom-elements.json",
     },
     dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
       ...geometryRuntimeDependencies(),
       // Static web-component imports must resolve in a clean consumer install.
       "terra-draw": rootPackageJson.devDependencies["terra-draw"],
@@ -706,11 +701,13 @@ function createAppPlatformPackage() {
     peerDependencies: {
       "@honua/sdk": version,
       ...optionalGrpcRuntimePeerDependencies(),
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
       cesium: rootPackageJson.peerDependencies.cesium,
     },
     peerDependenciesMeta: {
       ...optionalGrpcRuntimePeerDependenciesMeta(),
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       "maplibre-gl": { optional: true },
       cesium: { optional: true },
     },
@@ -861,6 +858,12 @@ function copyContractRuntimeClosure(packageRoot) {
   // contract/source.js value-imports the query planner.
   copyDirectory(path.join(DIST_SRC_ROOT, "query-planner"), path.join(packageRoot, "query-planner"));
   copyColumnarRuntimeClosure(packageRoot);
+}
+
+function copyCogRuntimeClosure(packageRoot) {
+  copyDirectory(path.join(DIST_SRC_ROOT, "cog"), path.join(packageRoot, "cog"));
+  copyEmittedModule(packageRoot, "raster/budget-error");
+  copyEmittedModule(packageRoot, "raster/ows-exception");
 }
 
 function copyDirectory(sourceDirectory, destinationDirectory) {

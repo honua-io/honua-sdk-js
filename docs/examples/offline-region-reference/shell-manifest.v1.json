@@ -28,8 +28,8 @@
     },
     {
       "url": "/dist/src/contract/discovery.js",
-      "byteLength": 24676,
-      "integrity": "sha256:04febc823b6bd176ce28574c45982c00109e8d9e6cd754aa48a9623e561be8f7",
+      "byteLength": 25970,
+      "integrity": "sha256:7d0dd15562ac55e6cd527b2f9b00bac6e5593d2f795a2e22d7019b6b086e126a",
       "mediaType": "application/javascript"
     },
     {
@@ -46,14 +46,14 @@
     },
     {
       "url": "/dist/src/core/error-classifications.js",
-      "byteLength": 16466,
-      "integrity": "sha256:d5d1b6bd1bde6c8e896bcb9aaf8b169c9d54045209777aed014c6b5187dc6284",
+      "byteLength": 10326,
+      "integrity": "sha256:e0a3db90bf777608e5981d7f96f293cbca43678b44723785e9f0c5463f923e3e",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/error-envelope.js",
-      "byteLength": 14633,
-      "integrity": "sha256:2d5d2b7cd32a47c3d311929b3bb4ea118dd9431dc815902ad27945e175cb255b",
+      "byteLength": 14869,
+      "integrity": "sha256:eb40ef4888c254aea0a31a7a43e254a3459474c8b8510ae350ddacb186e49a7f",
       "mediaType": "application/javascript"
     },
     {

@@ -9,7 +9,8 @@
  *
  * @module
  */
-import type { StudioAiChatEvent, StudioAiChatRequest } from "./ai-contract.js";
+import { HonuaSdkError } from "../core/error-envelope.js";
+import type { StudioAiCapabilitiesResponse, StudioAiChatEvent, StudioAiChatRequest } from "./ai-contract.js";
 
 export interface ChatTransport {
   /**
@@ -19,6 +20,12 @@ export interface ChatTransport {
    * of the platform's streaming surfaces).
    */
   streamChat(request: StudioAiChatRequest, signal: AbortSignal): AsyncIterable<StudioAiChatEvent>;
+  /**
+   * The providers this transport reaches. A transport that bypasses the
+   * server proxy answers this itself, so the session never asks the proxy
+   * about a model it does not route to.
+   */
+  capabilities?(): Promise<StudioAiCapabilitiesResponse>;
 }
 
 /**
@@ -26,11 +33,11 @@ export interface ChatTransport {
  * failures (network, non-2xx, malformed stream) — distinct from an in-band
  * `{ type: "error" }` event, which is a normal, well-formed turn outcome.
  */
-export class ChatTransportError extends Error {
-  public readonly cause?: unknown;
+export class ChatTransportError extends HonuaSdkError {
+  public override readonly cause?: unknown;
 
   public constructor(message: string, cause?: unknown) {
-    super(message);
+    super("agent.chat.transport", message, cause === undefined ? {} : { cause });
     this.name = "ChatTransportError";
     this.cause = cause;
   }

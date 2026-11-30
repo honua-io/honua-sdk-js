@@ -173,6 +173,18 @@ export default defineConfig({
         replacement: path.resolve(import.meta.dirname, "src/source-schema.ts"),
       },
       {
+        find: "@honua/sdk-js/admin",
+        replacement: path.resolve(import.meta.dirname, "src/admin/index.ts"),
+      },
+      {
+        find: "@honua/sdk-js/scenes",
+        replacement: path.resolve(import.meta.dirname, "src/scenes/index.ts"),
+      },
+      {
+        find: "@honua/sdk-js/zarr",
+        replacement: path.resolve(import.meta.dirname, "src/zarr/index.ts"),
+      },
+      {
         find: "@honua/sdk-js",
         replacement: path.resolve(import.meta.dirname, "src/index.ts"),
       },

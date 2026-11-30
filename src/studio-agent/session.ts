@@ -516,11 +516,15 @@ class StudioAgentSessionImpl implements StudioAgentSession {
 
   public capabilities(): Promise<StudioAiCapabilitiesResponse> {
     if (!this.#capabilities) {
-      this.#capabilities = fetchStudioAiCapabilities({
-        ...(this.#options.baseUrl !== undefined ? { baseUrl: this.#options.baseUrl } : {}),
-        ...(this.#options.auth ? { auth: this.#options.auth } : {}),
-        ...(this.#options.fetchImpl ? { fetchImpl: this.#options.fetchImpl } : {}),
-      }).catch((error: unknown) => {
+      const fromTransport = this.#transport.capabilities?.();
+      this.#capabilities = (
+        fromTransport ??
+        fetchStudioAiCapabilities({
+          ...(this.#options.baseUrl !== undefined ? { baseUrl: this.#options.baseUrl } : {}),
+          ...(this.#options.auth ? { auth: this.#options.auth } : {}),
+          ...(this.#options.fetchImpl ? { fetchImpl: this.#options.fetchImpl } : {}),
+        })
+      ).catch((error: unknown) => {
         // Do not cache a failure: a transient capabilities outage must not
         // permanently refuse every later turn.
         this.#capabilities = undefined;

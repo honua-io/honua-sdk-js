@@ -732,6 +732,14 @@ function serializeQueryParams(params: URLSearchParams, request: QueryFeaturesReq
   if (request.returnCentroid !== undefined) {
     params.set("returnCentroid", String(request.returnCentroid));
   }
+  if (request.returnGeometry !== false) {
+    if (request.returnZ !== undefined) {
+      params.set("returnZ", String(request.returnZ));
+    }
+    if (request.returnM !== undefined) {
+      params.set("returnM", String(request.returnM));
+    }
+  }
   if (request.groupByFieldsForStatistics !== undefined) {
     params.set("groupByFieldsForStatistics", request.groupByFieldsForStatistics);
   }

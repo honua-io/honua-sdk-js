@@ -58,6 +58,7 @@
         "ai-spatial-app-builder.spec.mjs",
         "analytics-uplot.spec.mjs",
         "app-platform-reference-components.spec.mjs",
+        "app-workbench-journey.spec.mjs",
         "automatic-source-workflow.spec.mjs",
         "catalog-picker.spec.mjs",
         "columnar-query-quickstart.spec.mjs",

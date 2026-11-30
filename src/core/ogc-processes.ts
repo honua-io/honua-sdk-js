@@ -38,6 +38,7 @@ import { isJobTerminal } from "../contract/jobs.js";
 import type { HonuaClient } from "./client.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { JobRunLifecycle } from "./job-run-lifecycle.js";
+import * as gp from "./ogc-processes-fluent.js";
 import type { HonuaProtocolTransport } from "./protocol-transport.js";
 import type {
   HonuaOgcConformanceResponse,
@@ -528,6 +529,42 @@ export class HonuaOgcProcesses {
       ...(jobControlOptions !== undefined ? { jobControlOptions } : {}),
       capabilityPolicy: this.capabilityPolicy,
     });
+  }
+
+  public buffer(input: gp.LayerInput, distance: number, options?: gp.OgcBufferOptions) {
+    return gp.runFluentBuffer(this, input, { distance, options });
+  }
+
+  public clip(input: gp.LayerInput, clip: gp.OverlayInput, options?: gp.OgcProcessExecutionOptions) {
+    return gp.runFluentOverlay(this, { kind: "clip", input, overlay: clip, execution: options });
+  }
+
+  public dissolve(input: gp.LayerInput, options?: gp.OgcDissolveOptions) {
+    return gp.runFluentDissolve(this, input, options);
+  }
+
+  public intersect(input: gp.LayerInput, overlay: gp.OverlayInput, options?: gp.OgcProcessExecutionOptions) {
+    return gp.runFluentOverlay(this, { kind: "intersect", input, overlay, execution: options });
+  }
+
+  public union(input: gp.LayerInput, overlay: gp.OverlayInput, options?: gp.OgcProcessExecutionOptions) {
+    return gp.runFluentOverlay(this, { kind: "union", input, overlay, execution: options });
+  }
+
+  public erase(input: gp.LayerInput, overlay: gp.OverlayInput, options?: gp.OgcProcessExecutionOptions) {
+    return gp.runFluentOverlay(this, { kind: "erase", input, overlay, execution: options });
+  }
+
+  public persistLayer(
+    result: gp.SinkSourceInput,
+    destination: gp.OgcPersistDestinationInput,
+    options?: gp.OgcProcessExecutionOptions,
+  ) {
+    return gp.runFluentPersistLayer(this, result, { destination, options });
+  }
+
+  public chain(input: gp.LayerInput, options?: gp.OgcProcessChainOptions) {
+    return gp.createOgcProcessChain(this, input, options);
   }
 
   /**

@@ -86,6 +86,7 @@ import {
   wfsProtocolModule,
 } from "../query-planner/wfs-protocol-module.js";
 import { wfsSpatialFilterNeedsGeometryProperty, wfsSrsNameFromOutSr } from "../query-planner/wfs-v1.js";
+import { resolvePrimaryGeometryLayout } from "./discovery.js";
 import { canonicalEditResult } from "./edit-result.js";
 import { toApplyEditsRequest } from "./feature-layer-edits.js";
 import { nativeAttachmentApi } from "./native-attachments.js";
@@ -4307,6 +4308,18 @@ function applyQueryAllLimit<F>(
   return { features: features.slice(0, limit), exceededTransferLimit: true };
 }
 
+function geoServicesCoordinateFlags(
+  descriptor: SourceDescriptor,
+  returnGeometry: boolean | undefined,
+): { returnZ?: boolean; returnM?: boolean } {
+  if (returnGeometry === false) return {};
+  const layout = resolvePrimaryGeometryLayout(descriptor);
+  if (layout === "xyz") return { returnZ: true };
+  if (layout === "xym") return { returnM: true };
+  if (layout === "xyzm") return { returnZ: true, returnM: true };
+  return {};
+}
+
 function toFeatureLayerRequest<T>(
   request: Query<T> | undefined,
   descriptor: SourceDescriptor,
@@ -4314,6 +4327,8 @@ function toFeatureLayerRequest<T>(
   where?: string;
   outFields?: string | string[];
   returnGeometry?: boolean;
+  returnZ?: boolean;
+  returnM?: boolean;
   outSr?: string | number;
   orderByFields?: string;
   geometry?: Record<string, unknown>;
@@ -4325,8 +4340,9 @@ function toFeatureLayerRequest<T>(
   signal?: AbortSignal;
   method?: import("../core/types.js").QueryMethod;
 } {
-  if (!request) return {};
-  const out: Record<string, unknown> = {};
+  const coordFlags = geoServicesCoordinateFlags(descriptor, request?.returnGeometry);
+  if (!request) return coordFlags;
+  const out: Record<string, unknown> = { ...coordFlags };
   const ctx = queryFilterContext(descriptor);
   // The typed filter, the deprecated source-native `where`, and a field-bound
   // temporal predicate are conjunctive: each contributes a SQL-92 fragment and
@@ -4457,8 +4473,17 @@ function compileGeoServicesQueryFilter<T>(
 function toExtentOnlyRequest(
   params: ReturnType<typeof toFeatureLayerRequest>,
 ): ReturnType<typeof toFeatureLayerRequest> & { returnGeometry: false } {
-  const { resultOffset: _offset, resultRecordCount: _count, outFields: _outFields, ...rest } = params;
+  const {
+    resultOffset: _offset,
+    resultRecordCount: _count,
+    outFields: _outFields,
+    returnZ: _returnZ,
+    returnM: _returnM,
+    ...rest
+  } = params;
   void _offset;
+  void _returnZ;
+  void _returnM;
   void _count;
   void _outFields;
   return {

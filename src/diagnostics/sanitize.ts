@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import { assertDiagnosticBundle } from "./schema.js";
 import type {
   CreateDiagnosticBundleOptions,
@@ -80,11 +81,11 @@ const SAFE_QUERY_NAMES = new Set([
   "where",
 ]);
 
-export class HonuaDiagnosticSafetyError extends Error {
+export class HonuaDiagnosticSafetyError extends HonuaSdkError {
   readonly code: string;
 
   constructor(code: string, message: string) {
-    super(message);
+    super("runtime.diagnostic-safety", message, { context: { reason: code } });
     this.name = "HonuaDiagnosticSafetyError";
     this.code = code;
   }

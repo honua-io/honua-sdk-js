@@ -99,7 +99,8 @@ export type DiscoveryDiagnosticCode =
   | "conflicting-evidence"
   | "inferred-capabilities-rejected"
   | "evidence-exceeds-adapter"
-  | "capability-policy-restricted";
+  | "capability-policy-restricted"
+  | "geometry-layout-unknown";
 
 export interface DiscoveryDiagnostic {
   readonly code: DiscoveryDiagnosticCode;
@@ -422,13 +423,53 @@ export function inspectDiscoveredSource(
     );
   }
   assertResolutionIntegrity(resolution);
+  const layoutDiagnostic = unknownGeometryLayoutDiagnostic(descriptor);
+  const diagnostics = layoutDiagnostic
+    ? Object.freeze([...resolution.diagnostics, freezeDiagnostic(layoutDiagnostic)])
+    : resolution.diagnostics;
   return Object.freeze({
     descriptor: immutableDescriptor(descriptor, resolution.capabilities),
     discovery: resolution.discovery,
     provenance: resolution.provenance,
     capabilityDecisions: resolution.decisions,
-    diagnostics: resolution.diagnostics,
+    diagnostics,
   });
+}
+
+type SchemaV2GeometryShape = {
+  readonly geometry?: {
+    readonly state?: string;
+    readonly primaryField?: { readonly state?: string; readonly field?: string };
+    readonly fields?: readonly {
+      readonly field: string;
+      readonly layout: "xy" | "xyz" | "xym" | "xyzm" | "unknown";
+    }[];
+  };
+};
+
+/** Resolve the primary geometry coordinate layout from a descriptor's schemaV2 or schema metadata. */
+export function resolvePrimaryGeometryLayout(
+  descriptor: SourceDescriptor,
+): "xy" | "xyz" | "xym" | "xyzm" | "unknown" | undefined {
+  const v2Geometry = (descriptor.schemaV2 as SchemaV2GeometryShape | undefined)?.geometry;
+  if (v2Geometry?.state === "known" && v2Geometry.primaryField?.state === "known" && v2Geometry.fields) {
+    const primary = v2Geometry.fields.find((field) => field.field === v2Geometry.primaryField?.field);
+    if (primary) return primary.layout;
+  }
+  return descriptor.schema?.geometryLayout;
+}
+
+function unknownGeometryLayoutDiagnostic(descriptor: SourceDescriptor): DiscoveryDiagnostic | undefined {
+  if (descriptor.protocol !== "geoservices-feature-service" && descriptor.protocol !== "geoservices-map-service") {
+    return undefined;
+  }
+  if (resolvePrimaryGeometryLayout(descriptor) !== "unknown") return undefined;
+  return {
+    code: "geometry-layout-unknown",
+    severity: "warning",
+    message:
+      "GeoServices layer metadata did not declare hasZ/hasM coordinate layout; queries omit returnZ/returnM rather than assuming 2D or 3D.",
+  };
 }
 
 function assertResolutionIntegrity(resolution: DiscoveryCapabilityResolution): void {

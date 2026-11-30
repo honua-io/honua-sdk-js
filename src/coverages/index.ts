@@ -11,6 +11,18 @@
  * @module
  */
 
+export {
+  DEFAULT_RASTER_PROMOTION_PROCESS_ID,
+  HonuaRasterBudgetError,
+  isHonuaRasterBudgetError,
+  parseRasterBudgetError,
+  parseRasterBudgetErrorFromHttpError,
+} from "../raster/budget-error.js";
+export type {
+  HonuaRasterBudgetErrorOptions,
+  HonuaRasterPromotionHint,
+  RasterBudgetParseInput,
+} from "../raster/budget-error.js";
 export * from "./client.js";
 export * from "./errors.js";
 export * from "./maplibre.js";

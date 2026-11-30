@@ -21,7 +21,7 @@ import {
   type StudioAiChatRequest,
   type StudioAiTokenSource,
 } from "./ai-contract.js";
-import { SseFrameParser } from "./sse-parser.js";
+import { readSseFrames } from "./sse-parser.js";
 import { type ChatTransport, ChatTransportError } from "./transport.js";
 
 export interface SseChatTransportOptions {
@@ -47,6 +47,13 @@ function parseChatEventFrame(data: string, sseEventName: string): StudioAiChatEv
     return { ...body, type } as StudioAiChatEvent;
   } catch {
     return { type: "error", errorMessage: "Malformed event payload from the Studio AI proxy." };
+  }
+}
+
+async function* chatEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StudioAiChatEvent> {
+  for await (const frame of readSseFrames(body)) {
+    const event = parseChatEventFrame(frame.data, frame.event);
+    if (event) yield event;
   }
 }
 
@@ -90,28 +97,11 @@ export class SseChatTransport implements ChatTransport {
       throw new ChatTransportError("Studio AI proxy response had no body to stream.");
     }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    const parser = new SseFrameParser();
     try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        for (const frame of parser.push(chunk)) {
-          const event = parseChatEventFrame(frame.data, frame.event);
-          if (event) yield event;
-        }
-      }
+      yield* chatEvents(response.body);
     } catch (error) {
       if (signal.aborted) return;
       throw new ChatTransportError("Studio AI proxy stream failed.", error);
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch {
-        // Already released (stream errored/closed) — fine to ignore.
-      }
     }
   }
 }

@@ -17,6 +17,24 @@
   ],
   "capabilities": [
     {
+      "key": "admin.control-plane",
+      "status": "partial",
+      "sinceVersion": "0.5.3",
+      "entrypoints": [
+        "HonuaAdminClient (@honua/sdk-js/admin)",
+        "createAdminClient (@honua/sdk-js/admin)",
+        "createAdminRawClient (@honua/sdk-js/admin)",
+        "createAdminZarrStoresClient (@honua/sdk-js/admin)"
+      ],
+      "evidence": [
+        "test/admin-client.test.ts",
+        "test/admin-subpath.test.ts",
+        "test/admin-zarr-stores.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK publishes the lean @honua/sdk-js/admin REST client (HonuaAdminClient, createAdminClient, createAdminRawClient, createAdminZarrStoresClient) covering all 456 pinned OpenAPI operations against a Honua Server facade; control-plane execution remains server-attached and experimental."
+    },
+    {
       "key": "ai.agent-operations",
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
@@ -277,6 +295,24 @@
       "note": "SDK provides client-side COG range-read session and MapLibre integration for consuming Cloud-Optimized GeoTIFFs (StacCogAssetSession); it does not serve or tile COGs server-side, which remains honua-server's responsibility."
     },
     {
+      "key": "raster.multidim-coverage",
+      "status": "partial",
+      "sinceVersion": "0.5.3",
+      "entrypoints": [
+        "HonuaZarrClient (@honua/sdk-js/zarr)",
+        "createAdminZarrStoresClient (@honua/sdk-js/admin)",
+        "openDirectZarrStore (@honua/sdk-js/zarr)"
+      ],
+      "evidence": [
+        "test/admin-zarr-stores.test.ts",
+        "test/zarr-client.test.ts",
+        "test/zarr-direct-reader.test.ts",
+        "test/zarr-server-facade.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "Experimental Zarr v2/v3 coverage registration (@honua/sdk-js/admin createAdminZarrStoresClient), bounded datacube PNG tile handoff (@honua/sdk-js/zarr createZarrClient), and bounded direct Zarr chunk reads (openDirectZarrStore) are implemented; NetCDF4, HDF5, and GRIB client paths remain unavailable pending server ingestion and live fixture gates."
+    },
+    {
       "key": "routing.solve",
       "status": "covered",
       "sinceVersion": "0.1.0-beta.0",
@@ -291,6 +327,38 @@
         "test/routing-providers.test.ts"
       ],
       "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "scene.catalog",
+      "status": "partial",
+      "sinceVersion": "0.5.3",
+      "entrypoints": [
+        "HonuaSceneClient (@honua/sdk-js/scenes)",
+        "createSceneClient (@honua/sdk-js/scenes)",
+        "listScenes / getScene / resolveScene (@honua/sdk-js/scenes)"
+      ],
+      "evidence": [
+        "test/scene-discovery.test.ts",
+        "test/scenes-subpath.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK publishes zero-UI 3D scene catalog discovery (listScenes, getScene, resolveScene) on @honua/sdk-js/scenes against a Honua Server /api/scenes facade; catalog serving and ingest remain server-side."
+    },
+    {
+      "key": "serve.3d-tiles-scene",
+      "status": "partial",
+      "sinceVersion": "0.5.3",
+      "entrypoints": [
+        "HonuaSceneClient.openScene (@honua/sdk-js/scenes)",
+        "createProtectedSceneAssetSession (@honua/sdk-js/scenes)",
+        "openScene (@honua/sdk-js/scenes)"
+      ],
+      "evidence": [
+        "test/scene-protected-session-and-copc.test.ts",
+        "test/scenes-subpath.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK resolves 3D Tiles scene endpoints, opens protected scene asset sessions with scoped token refresh, and fetches scene assets via @honua/sdk-js/scenes (openScene, createProtectedSceneAssetSession); tile serving remains honua-server's responsibility and Cesium rendering stays optional in @honua/app-platform/scene-workspace."
     },
     {
       "key": "serve.geoservices-featureserver",
@@ -361,6 +429,24 @@
         "test/tile-layer-compat.test.ts"
       ],
       "source": "support-manifest"
+    },
+    {
+      "key": "serve.grpc",
+      "status": "partial",
+      "sinceVersion": "0.5.3",
+      "entrypoints": [
+        "@honua/sdk-js/grpc-web",
+        "HonuaClient (gRPC-Web transport)",
+        "connect() (protocol: \"grpc\")"
+      ],
+      "evidence": [
+        "test/client-grpc-attachments.test.ts",
+        "test/client-grpc-edits.test.ts",
+        "test/connect-grpc.test.ts",
+        "test/grpc-adapter.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK implements FeatureService queries, streaming, extents, OIDs, related queries, attachments, and edits over gRPC/gRPC-Web via @honua/sdk-js/grpc-web and connect(); SceneService, TileService, and ElevationService gRPC bindings remain outside this surface."
     },
     {
       "key": "serve.odata",

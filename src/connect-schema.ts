@@ -2,6 +2,7 @@
 
 import type { GeoParquetGeometryPlan, GeoParquetSourceProfile } from "./connect-geoparquet.js";
 import type { DiscoverySourceMetadata } from "./contract/discovery.js";
+import { geoServicesCoordinateLayout } from "./contract/geometry-layout.js";
 import {
   type AxisOrder,
   type CrsBinding,
@@ -560,14 +561,6 @@ function geoServicesTemporal(metadata: HonuaLayerMetadata, fields: readonly Honu
   const instant = start ?? end;
   if (instant) return { state: "instant", field: instant };
   return { state: "unknown", reason: "conflicting" };
-}
-
-function geoServicesCoordinateLayout(metadata: HonuaLayerMetadata): GeometryFieldSchema["layout"] {
-  if (metadata.hasZ === true && metadata.hasM === true) return "xyzm";
-  if (metadata.hasZ === true) return "xyz";
-  if (metadata.hasM === true) return "xym";
-  if (metadata.hasZ === false && metadata.hasM === false) return "xy";
-  return "unknown";
 }
 
 function odataField(

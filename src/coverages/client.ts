@@ -1,4 +1,6 @@
 import { HonuaHttpError } from "../core/errors.js";
+import { HonuaRasterBudgetError, parseRasterBudgetErrorFromHttpError } from "../raster/budget-error.js";
+import { decodeXmlEntities, parseOwsExceptionXml } from "../raster/ows-exception.js";
 import { HonuaCoverageError, HonuaCoverageServiceError, HonuaWcsExceptionError } from "./errors.js";
 import type {
   CoverageAxis,
@@ -397,8 +399,10 @@ function tooLarge(limit: number, received: number): HonuaCoverageError {
 }
 
 function translateServiceError(error: unknown, protocol: "ogc-coverages" | "wcs"): unknown {
-  if (error instanceof HonuaCoverageError) return error;
+  if (error instanceof HonuaCoverageError || error instanceof HonuaRasterBudgetError) return error;
   if (!(error instanceof HonuaHttpError)) return error;
+  const budgetError = parseRasterBudgetErrorFromHttpError(error, protocol);
+  if (budgetError) return budgetError;
   const rawBody =
     typeof error.body === "string"
       ? error.body
@@ -726,13 +730,7 @@ function parseWcsCoverageDescriptions(xml: string): readonly WcsCoverageDescript
 }
 
 function parseWcsException(xml: string): { code: string; locator?: string; message: string } | undefined {
-  const exception = xml.match(/<(?:[\w.-]+:)?Exception\b([^>]*)>/i);
-  if (!exception) return undefined;
-  const attributes = exception[1] ?? "";
-  const code = attributeValue(attributes, "exceptionCode") ?? "NoApplicableCode";
-  const locator = attributeValue(attributes, "locator");
-  const message = firstElement(xml, "ExceptionText") ?? `WCS request failed with ${code}.`;
-  return { code, ...(locator ? { locator } : {}), message };
+  return parseOwsExceptionXml(xml);
 }
 
 function elementValues(xml: string, localName: string): string[] {
@@ -775,12 +773,7 @@ function stripTags(value: string): string {
 }
 
 function decodeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+  return decodeXmlEntities(value);
 }
 
 function parseScalar(value: string): string | number {

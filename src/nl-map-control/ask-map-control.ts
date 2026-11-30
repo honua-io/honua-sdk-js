@@ -1,3 +1,4 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 import { canonicalStringify, toJsonValue } from "../query-planner/index.js";
 import {
   HonuaNlMapControlError,
@@ -8,9 +9,9 @@ import {
 } from "./index.js";
 
 /** A clarification is a planning outcome, never an executable substitute query. */
-export class HonuaAskMapClarification extends Error {
+export class HonuaAskMapClarification extends HonuaSdkError {
   public constructor(message: string) {
-    super(message);
+    super("agent.nl-map-control.clarification", message);
     this.name = "HonuaAskMapClarification";
   }
 }
