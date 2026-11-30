@@ -1,0 +1,31 @@
+{
+  "projectName": "chromium",
+  "browserName": "chromium",
+  "source": "browser-performance-api",
+  "metric": "sample-ready-duration",
+  "unit": "ms",
+  "budget": {
+    "operator": "<=",
+    "value": 5000
+  },
+  "value": 346.10000000009313,
+  "observations": {
+    "navigation": {
+      "entryType": "navigation",
+      "sampleReadyMs": 346.10000000009313,
+      "responseStartMs": 4.600000000093132,
+      "domContentLoadedMs": 102.80000000004657,
+      "loadEventMs": 115.10000000009313
+    },
+    "resources": {
+      "count": 14,
+      "transferBytes": 2465165,
+      "decodedBodyBytes": 2460965,
+      "completedByMs": 186.20000000006985
+    },
+    "interaction": {
+      "name": "evidence-drawer-keyboard-workflow",
+      "durationMs": 14.699999999953434
+    }
+  }
+}
