@@ -4,7 +4,7 @@ import "./maplibre-vite-worker.js";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { HonuaClient } from "@honua/sdk-js/honua";
+import { HonuaClient } from "@honua/sdk-js";
 import {
   HonuaMapProvider,
   HonuaProvider,
@@ -117,7 +117,7 @@ function Quickstart() {
     <div className="app-shell">
       <aside className="panel">
         <header>
-          <p className="eyebrow">@honua/react</p>
+          <p className="eyebrow">@honua/sdk-js/react</p>
           <h1>External map + bridge components</h1>
           <p className="lede">
             The app owns a plain <code>maplibre-gl</code> map (the <code>@vis.gl/react-maplibre</code> interop shape);{" "}
