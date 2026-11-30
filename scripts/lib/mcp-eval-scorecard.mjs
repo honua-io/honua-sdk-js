@@ -22,6 +22,11 @@ import path from "node:path";
 // Repo-relative, POSIX-separated so the rendered page is identical on every OS.
 export const RUNS_DIR = "mcp/evals/runs";
 export const OUTPUT_PATH = "docs/generated/mcp-eval-scorecard.md";
+
+/** Whether committed-page freshness is relaxed because trunk regenerates the page. */
+export function scorecardFreshnessRelaxed(env = process.env) {
+  return /^(1|true|yes|on)$/i.test(env.HONUA_DERIVED_ARTIFACTS_RELAX ?? "");
+}
 export const ADMIN_FAMILY_PATH = "mcp/evals/admin-family.v1.json";
 
 /** Corpus sources scanned for scenario titles so the matrix reads as workflows, not ids. */
@@ -925,9 +930,8 @@ export function renderScorecardMarkdown(model) {
     "HONUA_MCP_REMOTE_URL=\"https://demo.honua.io/mcp\" \\",
     "HONUA_API_KEY=\"$HONUA_DEMO_API_KEY\" \\",
     "HONUA_EVAL_REQUIRE_AUTH=1 \\",
-    "HONUA_EVAL_BEDROCK=1 AWS_REGION=us-west-2 \\",
-    "HONUA_EVAL_BEDROCK_MODEL=\"us.anthropic.claude-sonnet-4-5-20250929-v1:0\" \\",
-    "  npm run --prefix mcp eval:live -- --driver bedrock",
+    "ANTHROPIC_API_KEY=\"$ANTHROPIC_API_KEY\" HONUA_EVAL_ANTHROPIC_MODEL=claude-opus-5-5 \\",
+    "  npm run --prefix mcp eval:live -- --driver anthropic",
     "```",
     "",
     "Then commit the artifact under `mcp/evals/runs/<YYYY-MM-DD>/` and regenerate:",

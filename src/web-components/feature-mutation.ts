@@ -208,6 +208,94 @@ export function createHonuaFeatureMutationReconciler<T>(
   };
 }
 
+/** What a realtime feature event says about the write that caused it. */
+export interface HonuaFeatureMutationEcho {
+  /** Request correlation identity the server carried from the write to the event. */
+  readonly correlationId?: string;
+  readonly sourceId?: SourceId;
+  readonly featureId?: FeatureId;
+  /** Feature version the write produced. */
+  readonly version?: number | string;
+}
+
+/** How the server will identify a local write when it echoes it back. */
+export interface HonuaFeatureMutationEchoIdentity {
+  readonly correlationId?: string;
+  readonly version?: number | string;
+}
+
+export interface HonuaFeatureMutationEchoMatch<T = Record<string, unknown>> {
+  readonly receipt: HonuaFeatureMutationReceipt<T>;
+  readonly matchedBy: "correlation-id" | "feature-version";
+}
+
+/**
+ * Maps realtime echoes back to the local mutation that caused them, so the
+ * echo can be fed to the reconciler under the same `mutationId` and be
+ * reported as a duplicate instead of applied twice.
+ *
+ * An echo matches only by request correlation id together with its source and
+ * feature id, or by source, feature id, and the exact version the write produced. A bare feature id never matches:
+ * another writer's later edit to the same feature must still be applied.
+ */
+export interface HonuaFeatureMutationEchoLedger<T = Record<string, unknown>> {
+  remember(receipt: HonuaFeatureMutationReceipt<T>, identity: HonuaFeatureMutationEchoIdentity): void;
+  match(echo: HonuaFeatureMutationEcho): HonuaFeatureMutationEchoMatch<T> | undefined;
+  forget(mutationId: string): void;
+}
+
+const DEFAULT_ECHO_LEDGER_ENTRIES = 1000;
+
+/** A bounded, oldest-first-evicting echo ledger. */
+export function createHonuaFeatureMutationEchoLedger<T>(
+  options: { readonly maxEntries?: number } = {},
+): HonuaFeatureMutationEchoLedger<T> {
+  const maxEntries = options.maxEntries ?? DEFAULT_ECHO_LEDGER_ENTRIES;
+  if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0)
+    throw new TypeError("maxEntries must be a positive integer.");
+  const byKey = new Map<string, HonuaFeatureMutationReceipt<T>>();
+  const keysByMutation = new Map<string, readonly string[]>();
+  const forget = (mutationId: string) => {
+    for (const key of keysByMutation.get(mutationId) ?? []) {
+      if (byKey.get(key)?.mutationId === mutationId) byKey.delete(key);
+    }
+    keysByMutation.delete(mutationId);
+  };
+  return {
+    remember(receipt, identity) {
+      forget(receipt.mutationId);
+      const keys = echoKeys({ ...identity, sourceId: receipt.sourceId, featureId: receipt.featureId });
+      for (const key of keys) byKey.set(key, receipt);
+      keysByMutation.set(receipt.mutationId, keys);
+      const oldest = keysByMutation.keys().next().value;
+      if (keysByMutation.size > maxEntries && oldest !== undefined) forget(oldest);
+    },
+    match(echo) {
+      const [correlationKey, versionKey] = [correlationEchoKey(echo), versionEchoKey(echo)];
+      const byCorrelation = correlationKey === undefined ? undefined : byKey.get(correlationKey);
+      if (byCorrelation) return Object.freeze({ receipt: byCorrelation, matchedBy: "correlation-id" });
+      const byVersion = versionKey === undefined ? undefined : byKey.get(versionKey);
+      return byVersion ? Object.freeze({ receipt: byVersion, matchedBy: "feature-version" }) : undefined;
+    },
+    forget,
+  };
+}
+
+function echoKeys(echo: HonuaFeatureMutationEcho): readonly string[] {
+  return [correlationEchoKey(echo), versionEchoKey(echo)].filter((key): key is string => key !== undefined);
+}
+
+function correlationEchoKey(echo: HonuaFeatureMutationEcho): string | undefined {
+  if (!echo.correlationId) return undefined;
+  // One request may write several features, so the correlation id alone does not name one mutation.
+  return `correlation\u0000${echo.correlationId}\u0000${echo.sourceId ?? ""}\u0000${String(echo.featureId ?? "")}`;
+}
+
+function versionEchoKey(echo: HonuaFeatureMutationEcho): string | undefined {
+  if (echo.sourceId === undefined || echo.featureId === undefined || echo.version === undefined) return undefined;
+  return `version\u0000${echo.sourceId}\u0000${String(echo.featureId)}\u0000${String(echo.version)}`;
+}
+
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw signal.reason;
 }

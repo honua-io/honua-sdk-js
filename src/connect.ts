@@ -11,21 +11,11 @@ import type { LayerDescriptor } from "./gen/geospatial/v1/metadata_types_pb.js";
  * @experimental
  */
 
-import {
-  type GeoParquetSourceProfile,
-  type GeoParquetSourceProfiler,
-  discoverGeoParquetSources,
-} from "./connect-geoparquet.js";
-import {
-  type StacStaticDiscoveryInspection,
-  type StacStaticTraversalOptions,
-  type StacStaticTraversalPolicy,
-  discoverStaticStac,
-  fetchStacRootDocument,
-  isStaticStacDocument,
-  normalizeStacStaticTraversalPolicy,
-  stacStaticTraversalPolicyIdentity,
-  validateCachedStacStaticInspection,
+import type { GeoParquetSourceProfile, GeoParquetSourceProfiler } from "./connect-geoparquet.js";
+import type {
+  StacStaticDiscoveryInspection,
+  StacStaticTraversalOptions,
+  StacStaticTraversalPolicy,
 } from "./connect-stac-static.js";
 import { isOgcVectorTileTemplate } from "./core/ogc-vector-tile-template.js";
 export type {
@@ -44,12 +34,7 @@ export type {
   StacStaticTraversalOptions,
   StacStaticTraversalPolicy,
 } from "./connect-stac-static.js";
-import {
-  type ConnectTarget,
-  discoverGeoServicesImageSources,
-  discoverGeoServicesSources,
-  resolveConnectTarget,
-} from "./connect-geoservices.js";
+import type { ConnectTarget } from "./connect-geoservices.js";
 export type { GeoParquetSourceProfiler } from "./connect-geoparquet.js";
 import { snapshotCacheData, validateCachedEvidence } from "./connect-cache-data.js";
 import {
@@ -63,22 +48,8 @@ import {
   isPmtilesSchemeInput,
   validateConnectEndpoint,
 } from "./connect-endpoint.js";
-import { discoverGrpcSources } from "./connect-grpc.js";
-import { discoverOdataSources } from "./connect-odata.js";
-import {
-  discoverOgcMapsSources,
-  discoverOgcProcessesMetadata,
-  discoverOgcRecordsSources,
-  discoverOgcTilesSources,
-} from "./connect-ogc.js";
 import type { OgcProcessesDiscoveryResult } from "./connect-ogc.js";
-import { validateCachedPmtilesSnapshot } from "./connect-pmtiles-cache-validation.js";
-import {
-  type PmtilesDiscoveryLimits,
-  discoverPmtilesSources,
-  normalizePmtilesDiscoveryLimits,
-  pmtilesDiscoveryPolicyIdentity,
-} from "./connect-pmtiles.js";
+import type { PmtilesDiscoveryLimits } from "./connect-pmtiles.js";
 export { validateConnectEndpoint } from "./connect-endpoint.js";
 export {
   HONUA_CONNECT_ADAPTER_VERSION,
@@ -96,10 +67,7 @@ import {
   mapLibreTileMatrixTemplate,
 } from "./connect-raster-evidence.js";
 import { unavailableSourceSchemaState } from "./connect-schema.js";
-import { assertCachedTransport, defaultFeatureServiceTransport } from "./connect-transport.js";
 import { canonicalizeUrlQuery, isCredentialQueryName } from "./connect-url-safety.js";
-import { discoverWfsSources } from "./connect-wfs.js";
-import { discoverWmsWmtsSources } from "./connect-wms-wmts.js";
 import {
   type DiscoveryCacheIdentity,
   type DiscoveryCapabilityEvidence,
@@ -119,7 +87,6 @@ import type { PmtilesArchiveDescription, PmtilesModuleLike } from "./contract/pm
 import type { SourceSchemaV2Envelope } from "./contract/schema-envelope.js";
 import { type SchemaIdentity, parseSchemaIdentity } from "./contract/schema.js";
 import { normalizeCapabilityDescriptor } from "./contract/source-capability-support.js";
-import { createDatasetWithAdapterSeeds } from "./contract/source.js";
 import type {
   CapabilityAwareSource,
   Dataset,
@@ -132,7 +99,7 @@ import type {
 } from "./contract/types.js";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "./contract/types.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
-import { HonuaClient } from "./core/client.js";
+import type { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
 import type { HonuaOdataMetadata } from "./core/odata.js";
 import { negotiateOgcCapabilities } from "./core/ogc-conformance.js";
@@ -459,13 +426,8 @@ export async function connectWithSourceSchemaProjection(
   sourceCapabilityProjection?: ConnectSourceCapabilityProjection,
 ): Promise<HonuaConnection> {
   throwIfAborted(options.signal);
-  const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
-  const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
-  const target = resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
-  if (target.protocol !== "stac" && options.stac !== undefined) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "stac traversal options are only valid for STAC connections.");
-  }
-  const stacPolicy = target.protocol === "stac" ? normalizeStacStaticTraversalPolicy(options.stac) : undefined;
+  const target = await resolveConnectTargetLazy(options);
+  const { stacPolicy, stacProfile, pmtilesLimits, pmtilesProfile } = await loadConnectProtocolPolicies(target, options);
   if (
     options.collectionId !== undefined &&
     (typeof options.collectionId !== "string" ||
@@ -521,13 +483,6 @@ export async function connectWithSourceSchemaProjection(
   // fold a stable digest of them into the cache identity — otherwise distinct
   // inputs for the same primary asset URL would collide on one cached snapshot.
   const assetVariant = geoParquetAssetVariant(target.protocol, options.geoparquet);
-  const pmtilesLimits = normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
-  if (target.protocol !== "pmtiles" && options.pmtiles !== undefined) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "pmtiles discovery options are only valid for PMTiles connections.",
-    );
-  }
 
   const focusedProjectionIdentity = [sourceSchemaProjection?.cacheIdentity, sourceCapabilityProjection?.cacheIdentity]
     .filter((value): value is string => value !== undefined)
@@ -549,9 +504,9 @@ export async function connectWithSourceSchemaProjection(
     ...(target.serviceId ? { serviceId: target.serviceId } : {}),
     ...(target.layerId !== undefined ? { layerId: target.layerId } : {}),
     ...(assetVariant ? { assetVariant } : {}),
-    ...(target.protocol === "pmtiles" ? { profile: pmtilesDiscoveryPolicyIdentity(pmtilesLimits) } : {}),
+    ...(pmtilesProfile ? { profile: pmtilesProfile } : {}),
     ...(target.protocol === "grpc" ? { profile: "grpc-native-descriptors@1.1" } : {}),
-    ...(stacPolicy ? { profile: stacStaticTraversalPolicyIdentity(stacPolicy) } : {}),
+    ...(stacProfile ? { profile: stacProfile } : {}),
   });
   if (options.client) assertClientEndpoint(options.client, target.clientBaseUrl);
   const cacheContext = Object.freeze({ ...(options.signal ? { signal: options.signal } : {}) });
@@ -578,8 +533,11 @@ export async function connectWithSourceSchemaProjection(
     }
   }
 
-  const transport = await defaultFeatureServiceTransport(snapshot, options, target);
-  const client = discoveryClient(options, target, transport);
+  const transport =
+    options.client || target.protocol !== "geoservices-feature-service"
+      ? undefined
+      : await (await import("./connect-transport.js")).defaultFeatureServiceTransport(snapshot, options, target);
+  const client = await discoveryClient(options, target, transport);
   if (!snapshot) {
     snapshot =
       target.protocol === "grpc"
@@ -595,7 +553,7 @@ export async function connectWithSourceSchemaProjection(
                 : target.protocol === "geoparquet"
                   ? await discoverGeoParquet(identity, options, sourceSchemaProjection)
                   : target.protocol === "pmtiles"
-                    ? await discoverPmtiles(client, identity, options, pmtilesLimits, sourceSchemaProjection)
+                    ? await discoverPmtiles(client, identity, options, pmtilesLimits!, sourceSchemaProjection)
                     : target.protocol === "ogc-records"
                       ? await discoverOgcRecords(client, identity, target, options, sourceSchemaProjection)
                       : target.protocol === "ogc-tiles"
@@ -605,7 +563,13 @@ export async function connectWithSourceSchemaProjection(
                           : target.protocol === "geoservices-image-service"
                             ? await discoverGeoServicesImage(client, identity, target, options, sourceSchemaProjection)
                             : target.protocol === "wms" || target.protocol === "wmts"
-                              ? await discoverWmsWmtsSources(client, identity, target, options, sourceSchemaProjection)
+                              ? await (await import("./connect-wms-wmts.js")).discoverWmsWmtsSources(
+                                  client,
+                                  identity,
+                                  target,
+                                  options,
+                                  sourceSchemaProjection,
+                                )
                               : await discoverGeoServices(client, identity, target, options, sourceSchemaProjection);
     if (transport) snapshot = Object.freeze({ ...snapshot, transport });
     if (
@@ -691,6 +655,7 @@ export async function connectWithSourceSchemaProjection(
     }),
   );
   const id = options.id?.trim() || identity.endpoint;
+  const { createDatasetWithAdapterSeeds } = await import("./contract/source.js");
   const dataset = createDatasetWithAdapterSeeds(
     {
       id,
@@ -753,6 +718,48 @@ function descriptorWithCapabilityProfile(
   return Object.freeze(normalizeCapabilityDescriptor({ ...descriptor, capabilityProfile }));
 }
 
+async function resolveConnectTargetLazy(options: ConnectOptions): Promise<ConnectTarget> {
+  const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
+  const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
+  const { resolveConnectTarget } = await import("./connect-geoservices.js");
+  return resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
+}
+
+async function loadConnectProtocolPolicies(
+  target: ConnectTarget,
+  options: ConnectOptions,
+): Promise<{
+  readonly stacPolicy: StacStaticTraversalPolicy | undefined;
+  readonly stacProfile: string | undefined;
+  readonly pmtilesLimits: PmtilesDiscoveryLimits | undefined;
+  readonly pmtilesProfile: string | undefined;
+}> {
+  if (target.protocol !== "stac" && options.stac !== undefined) {
+    throw new HonuaDiscoveryError("invalid-endpoint", "stac traversal options are only valid for STAC connections.");
+  }
+  if (target.protocol !== "pmtiles" && options.pmtiles !== undefined) {
+    throw new HonuaDiscoveryError(
+      "invalid-endpoint",
+      "pmtiles discovery options are only valid for PMTiles connections.",
+    );
+  }
+  let stacPolicy: StacStaticTraversalPolicy | undefined;
+  let stacProfile: string | undefined;
+  if (target.protocol === "stac") {
+    const stacStatic = await import("./connect-stac-static.js");
+    stacPolicy = stacStatic.normalizeStacStaticTraversalPolicy(options.stac);
+    stacProfile = stacStatic.stacStaticTraversalPolicyIdentity(stacPolicy);
+  }
+  let pmtilesLimits: PmtilesDiscoveryLimits | undefined;
+  let pmtilesProfile: string | undefined;
+  if (target.protocol === "pmtiles") {
+    const pmtilesMod = await import("./connect-pmtiles.js");
+    pmtilesLimits = pmtilesMod.normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
+    pmtilesProfile = pmtilesMod.pmtilesDiscoveryPolicyIdentity(pmtilesLimits);
+  }
+  return { stacPolicy, stacProfile, pmtilesLimits, pmtilesProfile };
+}
+
 /** Options for {@link discoverOgcProcesses}. */
 export interface OgcProcessesDiscoveryOptions {
   /** OGC API Processes service root URL (facade or third-party). */
@@ -803,7 +810,10 @@ export async function discoverOgcProcesses(
   const basePath = url.pathname && url.pathname !== "/" ? url.pathname : "";
   const clientBaseUrl = url.origin;
   if (options.client) assertClientEndpoint(options.client, clientBaseUrl);
-  const client = options.client ?? new HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
+  const client =
+    options.client ??
+    new (await import("./core/client.js")).HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
+  const { discoverOgcProcessesMetadata } = await import("./connect-ogc.js");
   return discoverOgcProcessesMetadata(client, endpoint, basePath, {
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
@@ -891,7 +901,8 @@ async function discoverStac(
     ...(options.signal ? { signal: options.signal } : {}),
     refresh: options.refresh === true,
   };
-  const rootResponse = await fetchStacRootDocument(client, identity.endpoint, {
+  const stacStaticMod = await import("./connect-stac-static.js");
+  const rootResponse = await stacStaticMod.fetchStacRootDocument(client, identity.endpoint, {
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
     ...(options.metadata ? { metadata: options.metadata } : {}),
@@ -900,8 +911,8 @@ async function discoverStac(
   });
   const landing = rootResponse.value as HonuaStacLandingResponse;
   throwIfAborted(options.signal);
-  if (isStaticStacDocument(landing)) {
-    const discovered = await discoverStaticStac(client, identity.endpoint, rootResponse, {
+  if (stacStaticMod.isStaticStacDocument(landing)) {
+    const discovered = await stacStaticMod.discoverStaticStac(client, identity.endpoint, rootResponse, {
       ...(options.signal ? { signal: options.signal } : {}),
       ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
       ...(options.metadata ? { metadata: options.metadata } : {}),
@@ -988,6 +999,7 @@ async function discoverGeoServices(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverGeoServicesSources } = await import("./connect-geoservices.js");
   const discovered = await discoverGeoServicesSources(client, target, options, sourceSchemaProjection);
   return Object.freeze({
     version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
@@ -1000,14 +1012,14 @@ async function discoverGeoServices(
   });
 }
 
-function discoveryClient(
+async function discoveryClient(
   options: ConnectOptions,
   target: ConnectTarget,
   transport: HonuaTransport | undefined,
-): HonuaClient {
+): Promise<HonuaClient> {
   const client =
     options.client ??
-    new HonuaClient({
+    new (await import("./core/client.js")).HonuaClient({
       ...(target.protocol === "grpc" ? { transport: "grpc-web" as const } : {}),
       ...options.clientOptions,
       ...(transport ? { transport } : {}),
@@ -1026,6 +1038,7 @@ async function discoverGrpc(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverGrpcSources } = await import("./connect-grpc.js");
   const discovered = await discoverGrpcSources(client, target, {
     ...options,
     ...(sourceSchemaProjection ? { sourceSchemaProjection } : {}),
@@ -1048,6 +1061,7 @@ async function discoverGeoServicesImage(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverGeoServicesImageSources } = await import("./connect-geoservices.js");
   const discovered = await discoverGeoServicesImageSources(client, target, options, sourceSchemaProjection);
   if (discovered.sources.length === 0) {
     throw new HonuaDiscoveryError(
@@ -1073,6 +1087,7 @@ async function discoverWfs(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverWfsSources } = await import("./connect-wfs.js");
   const discovered = await discoverWfsSources(client, identity, options);
   const sources = sourceSchemaProjection
     ? Object.freeze(
@@ -1105,6 +1120,7 @@ async function discoverOdata(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverOdataSources } = await import("./connect-odata.js");
   const discovered = await discoverOdataSources(
     client,
     identity,
@@ -1130,6 +1146,7 @@ async function discoverOgcRecords(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverOgcRecordsSources } = await import("./connect-ogc.js");
   const discovered = await discoverOgcRecordsSources(
     client,
     identity,
@@ -1168,6 +1185,7 @@ async function discoverOgcTiles(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverOgcTilesSources } = await import("./connect-ogc.js");
   const discovered = await discoverOgcTilesSources(
     client,
     identity,
@@ -1206,6 +1224,7 @@ async function discoverOgcMaps(
   options: ConnectOptions,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverOgcMapsSources } = await import("./connect-ogc.js");
   const discovered = await discoverOgcMapsSources(
     client,
     identity,
@@ -1249,6 +1268,7 @@ async function discoverGeoParquet(
       "GeoParquet discovery requires a footer metadata reader; pass geoparquet.profiler (for example a GeoparquetRuntime from @honua/sdk-js/geoparquet).",
     );
   }
+  const { discoverGeoParquetSources } = await import("./connect-geoparquet.js");
   const discovered = await discoverGeoParquetSources(profiler, identity, options, sourceSchemaProjection);
   return Object.freeze({
     version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
@@ -1265,9 +1285,10 @@ async function discoverPmtiles(
   client: HonuaClient,
   identity: DiscoveryCacheIdentity,
   options: ConnectOptions,
-  limits: ReturnType<typeof normalizePmtilesDiscoveryLimits>,
+  limits: PmtilesDiscoveryLimits,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
+  const { discoverPmtilesSources } = await import("./connect-pmtiles.js");
   const discovered = await awaitAbortable(
     discoverPmtilesSources(client, identity, options, limits, sourceSchemaProjection),
     options.signal,
@@ -1626,10 +1647,11 @@ async function validateSnapshot(
   tileMatrixSetId: string | undefined,
   sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
   stacPolicy: StacStaticTraversalPolicy | undefined,
-  pmtilesLimits: PmtilesDiscoveryLimits,
+  pmtilesLimits: PmtilesDiscoveryLimits | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
   if (target.protocol === "pmtiles") {
-    return validateCachedPmtilesSnapshot(value, identity, pmtilesLimits, sourceSchemaProjection);
+    const { validateCachedPmtilesSnapshot } = await import("./connect-pmtiles-cache-validation.js");
+    return validateCachedPmtilesSnapshot(value, identity, pmtilesLimits!, sourceSchemaProjection);
   }
   const projectionApplies = Boolean(sourceSchemaProjection && sourceSchemaProjectionApplies(target.protocol));
   const owned = snapshotCacheData(value);
@@ -1649,7 +1671,10 @@ async function validateSnapshot(
       expectedIdentityKey: identity.key,
     });
   }
-  assertCachedTransport(owned.transport, target.protocol);
+  if (owned.transport !== undefined) {
+    const { assertCachedTransport } = await import("./connect-transport.js");
+    assertCachedTransport(owned.transport, target.protocol);
+  }
   const sharedEvidence = validateCachedEvidence(target.protocol, owned.evidence, true);
   const sourceIds = new Set<string>();
   const sources = owned.sources.map((source) => {
@@ -1793,6 +1818,7 @@ async function validateSnapshot(
     if (target.protocol !== "stac" || !stacPolicy) {
       throw new HonuaDiscoveryError("invalid-discovery-cache", "Static STAC cache details require a STAC target.");
     }
+    const { validateCachedStacStaticInspection } = await import("./connect-stac-static.js");
     stacStatic = await validateCachedStacStaticInspection(owned.stacStatic, identity.endpoint, stacPolicy);
     if (sources.length !== 1 || sources[0]?.locator.layout !== "stac-static") {
       throw new HonuaDiscoveryError(

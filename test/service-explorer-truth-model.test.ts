@@ -898,6 +898,12 @@ function fixtureConnection(options: {
     source: vi.fn((_id?: string) => {
       throw new Error("Fixture source execution is outside S1.");
     }) as unknown as <T = Record<string, unknown>>(id?: string) => Source<T>,
+    layer: vi.fn((_layerId: number | string) => {
+      throw new Error("Fixture layer execution is outside S1.");
+    }) as unknown as <T = Record<string, unknown>>(layerId: number | string) => Source<T>,
+    collection: vi.fn((_collectionId: string) => {
+      throw new Error("Fixture collection execution is outside S1.");
+    }) as unknown as <T = Record<string, unknown>>(collectionId: string) => Source<T>,
     explain: vi.fn(() => {
       throw new Error("Fixture explain execution is outside S1.");
     }) as unknown as HonuaKernelConnection["explain"],

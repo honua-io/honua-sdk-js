@@ -127,17 +127,21 @@ describe("roster parity", () => {
     expect(result.unrostered).toEqual([]);
   });
 
-  it("tolerates absent durable-control-plane tools only on a Redis-off topology", () => {
+  it("tolerates absent durable-control-plane tools only on an ephemeral topology", () => {
     const advertised = ["honua_list_layers", "honua_query_features"];
     expect(checkRosterParity(advertised, roster(), durable).missingDefault).toEqual(["honua_admin_connections_create"]);
-    const redisOff = checkRosterParity(advertised, roster(), { durableControlPlane: false });
-    expect(redisOff.ok).toBe(true);
-    expect(redisOff.tolerated).toEqual(["honua_admin_connections_create"]);
+    const ephemeral = checkRosterParity(advertised, roster(), { durableControlPlane: false });
+    expect(ephemeral.ok).toBe(true);
+    expect(ephemeral.tolerated).toEqual(["honua_admin_connections_create"]);
   });
 
   it("reads the topology from HONUA_MCP_CERT_TOPOLOGY (durable by default)", () => {
     expect(resolveDurableControlPlane({})).toBe(true);
-    expect(resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: "redis-off" })).toBe(false);
+    expect(resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: " " })).toBe(true);
+    expect(resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: "ephemeral" })).toBe(false);
+    expect(() => resolveDurableControlPlane({ HONUA_MCP_CERT_TOPOLOGY: "redis-off" })).toThrow(
+      /durable" or "ephemeral/,
+    );
   });
 });
 

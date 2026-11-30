@@ -193,6 +193,12 @@
       "reason": "Generated standalone projects (scripts/sample-playgrounds.mjs), regenerated per sample rather than versioned. Every package manifest under this tree stays private, so a new playground joins this exclusion automatically instead of silently entering the cut."
     },
     {
+      "id": "mcp-live-model-sdks",
+      "npmName": "honua-mcp-live-model-sdks",
+      "source": { "kind": "workspace-package", "packageManifest": "mcp/live-model-sdks/package.json" },
+      "reason": "Lockfile for the model SDKs that only the manual live MCP eval workflow installs. It is private, ships in no tarball and is never published."
+    },
+    {
       "id": "content-addressed-sample-bundles",
       "source": {
         "kind": "non-registry-artifact",

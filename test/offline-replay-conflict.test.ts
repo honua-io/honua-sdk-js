@@ -24,16 +24,9 @@ import {
   createFixtureReplicaSyncTransport,
   createHonuaReplicaSync,
 } from "../src/replica-sync/index.js";
+import { AUTHORIZATION_SCOPE, PARTITION, PASS_OPTIONS } from "./helpers/offline-replay-preflight.js";
 
-const AUTHORIZATION_SCOPE = `sha256:${"a".repeat(64)}` as const;
-const PARTITION = { authorizationScopeDigest: AUTHORIZATION_SCOPE, sourceId: "incidents" } as const;
 const REPLICA = { replicaId: "replica-field-crew-7", datasetId: "public-safety" } as const;
-const PASS_OPTIONS = {
-  ...PARTITION,
-  workerId: "replay-worker",
-  limit: 100,
-  leaseDurationMs: 60_000,
-} as const;
 const NOW = "2026-08-01T10:00:00.000Z";
 
 function queue(): OfflineEditQueue {
@@ -384,6 +377,7 @@ describe("offline replay sync-conflict losslessness", () => {
     sourceId: true,
     idempotencyKey: true,
     dependencyIds: true,
+    pins: true,
     state: true,
     createdAt: true,
     updatedAt: true,
@@ -400,6 +394,7 @@ describe("offline replay sync-conflict losslessness", () => {
     "conflict.conflictId": true,
     "conflict.detectedAt": true,
     "conflict.serverGeneration": true,
+    "conflict.conflictClass": true,
     "conflictResolution.conflictId": true,
     "conflictResolution.detectedAt": true,
     "conflictResolution.serverGeneration": true,
@@ -409,6 +404,8 @@ describe("offline replay sync-conflict losslessness", () => {
     "conflictResolution.resolvedAt": true,
     "conflictResolution.resolvedBy": true,
     "conflictResolution.note": true,
+    "conflictResolution.conflictClass": true,
+    "conflictResolution.acceptedRemoteVersion": true,
   };
 
   it("accounts for every field of the durable record exactly once", () => {

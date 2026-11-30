@@ -90,15 +90,12 @@ the gap:
 
 | Stable entrypoints | Ceiling |
 | --- | --- |
-| `.`, `./honua`, `./auth`, `./contract`, `./client-compat`, `./runtime`, `./expr`, `./webmap`, `./geocoding`, `./style`, `./map`, `./realtime`, `./react`, `./geometry`, `./agent-tools`, `./agent-safety` | Per-entrypoint row in `bundle-budgets.json` |
+| `.`, `./honua`, `./auth`, `./contract`, `./client-compat`, `./runtime`, `./expr`, `./webmap`, `./geocoding`, `./exploration`, `./interactions`, `./filter-registry`, `./style`, `./map`, `./realtime`, `./react`, `./geometry`, `./agent-tools`, `./agent-safety` | Per-entrypoint row in `bundle-budgets.json` |
 | `./browser` | `browser-iife` and `browser-esm` rows |
-| `./exploration`, `./interactions`, `./filter-registry` | None |
 | `./migration`, `./cli` | None; Node-only, bounded by the runtime tarball ceiling |
 
-Adding the three browser ceilings means adding measurement targets to
-`scripts/report-bundle-sizes.mjs`, which regenerates the derived
-`docs/bundle-sizes.md`. That belongs in a trunk-regenerated change, not in this
-proposal.
+Every browser-targeted stable entrypoint now carries a minified and gzipped
+ceiling in `bundle-budgets.json` enforced by `npm run verify:bundle-budgets`.
 
 ## Deprecated symbols
 
