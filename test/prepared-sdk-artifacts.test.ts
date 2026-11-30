@@ -132,9 +132,7 @@ describe("prepared SDK artifact contract", () => {
     }
 
     for (const playwright of ["test:playwright", "test:playwright:prepared"]) {
-      expect(scripts[playwright], playwright).toContain(
-        "node examples/overture-geoparquet/prepare-duckdb-extension.mjs",
-      );
+      expect(scripts[playwright], playwright).toContain("node scripts/prepare-duckdb-for-playwright.mjs");
     }
 
     const ci = fs.readFileSync(path.join(getProjectRoot(), ".github", "workflows", "ci.yml"), "utf8");

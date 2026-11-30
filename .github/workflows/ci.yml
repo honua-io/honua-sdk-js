@@ -813,7 +813,9 @@ jobs:
 
       - name: Patched MapLibre runtime compatibility
         # The optional peer requires MapLibre >=6.4.1 within major 6 (#1671).
-        run: npm run test:maplibre-compat:prepared
+        # migration-browser-maplibre.spec.mjs runs inside the browser smoke
+        # suite below, so run only the vitest peer-major matrix here.
+        run: npm run test:maplibre-majors
 
       # The offline region reference's application shell manifest is
       # hand-maintained and pins an exact byte length plus SHA-256 digest per
