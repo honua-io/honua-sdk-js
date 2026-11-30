@@ -107,7 +107,9 @@ describe("honua-dashboard-package.v1 schema ↔ TypeScript declarations", () => 
       authored.filter((field) => HONUA_DASHBOARD_PACKAGE_SCHEMA_SERVER_OWNED_FIELDS.includes(field as never)),
     ).toEqual([]);
   });
+});
 
+describe("honua-dashboard-package.v1 generated validator verdicts", () => {
   test("the compiled validator agrees with the published schema", () => {
     const canonical = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
     const valid = {

@@ -88,7 +88,7 @@ export class WorkbenchChrome {
     this.#events.emit({ type: "panel-change", mutationClass: "local", panelId, open });
   }
 
-  /** The active tool and open panels a saved draft recorded; ids this workbench no longer has are skipped. */
+  /** The active tool and open panels a saved draft recorded; ids this workbench does not have are skipped. */
   public restore(document: HonuaWorkbenchDocument): void {
     const open = new Set(document.openPanelIds);
     for (const panelId of [...this.#panels.keys()]) this.setPanelOpen(panelId, () => open.has(panelId));
