@@ -225,7 +225,16 @@ async function replayWhenConnected(queue, partition, disconnected) {
   const receipt = await replayOfflineEditPass(
     queue,
     createFixtureReplayTransport(new URL(REPLAY_PATH, window.location.href)),
-    { ...partition, workerId: REPLAY_WORKER_ID, limit: REPLAY_LIMIT, leaseDurationMs: REPLAY_LEASE_DURATION_MS },
+    {
+      ...partition,
+      workerId: REPLAY_WORKER_ID,
+      limit: REPLAY_LIMIT,
+      leaseDurationMs: REPLAY_LEASE_DURATION_MS,
+      conflictPolicy: "manual",
+      // The fixture session never changes scope; a real app derives this
+      // digest from the credentials its transport is about to use.
+      preflight: () => ({ authorizationScopeDigest: partition.authorizationScopeDigest }),
+    },
   );
   return {
     claimedCount: receipt.claimedCount,

@@ -14,6 +14,7 @@ import {
   loadMcpEvalRuns,
   loadScenarioIndex,
   renderScorecardMarkdown,
+  scorecardFreshnessRelaxed,
 } from "../../scripts/lib/mcp-eval-scorecard.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -389,7 +390,7 @@ test("hostile artifact text cannot escape a code span or a link destination", ()
   assert.ok(markdown.includes("%28hostile%29"), "a parenthesised artifact name should be percent-encoded");
 });
 
-test("the committed page matches the generator output", () => {
+test("the committed page matches the generator output", { skip: scorecardFreshnessRelaxed() && "regenerated on trunk" }, () => {
   const published = fs.readFileSync(path.join(root, OUTPUT_PATH), "utf8").replace(/\r\n/g, "\n");
   assert.equal(published, generateScorecardMarkdown(root), `${OUTPUT_PATH} is stale — run npm run docs:mcp-scorecard`);
 });

@@ -123,6 +123,13 @@ object. Specifically refused:
 | replica conflict policy             | always `last-writer-wins` — the upload pipeline commits the client edit *and* records a reviewable conflict |
 | `sourceId`                          | omitted unless `sourceIdForLayer` is supplied; a service-local layer id is not a Honua `SourceId`, and a multi-layer replica has no single source |
 
+The reported `last-writer-wins` describes what the server does, not what the
+SDK does for queued offline edits: `replayOfflineEditPass()` refuses that
+policy by name. Replay such edits with `conflictPolicy: "manual"` and a
+preflight, which holds back an edit whose pinned base version the remote has
+moved past (see "Pins and the replay preflight" in `docs/offline-regions.md`).
+Whether the deployed server still behaves this way is checked by the live lane.
+
 **`merge` cannot be submitted.** The resolve endpoint's request body carries a
 single `action` member and no merge payload. Sending `mergeFields` would commit
 the *server's* merge, not the caller's, so a `merge` resolution is refused with
@@ -149,3 +156,26 @@ each published code onto the offline replay acknowledgement vocabulary:
 
 `classifyGeoServicesEditResult` is exported as a pure function so a caller can
 classify a result it obtained by other means.
+
+## Live evidence lane
+
+`npm run test:replica-sync:live` runs the shared transport conformance suite
+against a deployment with `sync.offline` enabled and a service that advertises
+`Sync`. It is opt-in and never a pull-request gate.
+
+| Variable | Meaning |
+| --- | --- |
+| `HONUA_REPLICA_SYNC_LIVE_ENABLED` | `true` to run the lane |
+| `HONUA_REPLICA_SYNC_LIVE_BASE_URL` | deployment base URL |
+| `HONUA_REPLICA_SYNC_LIVE_SERVICE_ID` | a Sync-advertising FeatureServer |
+| `HONUA_REPLICA_SYNC_LIVE_UNSUPPORTED_SERVICE_ID` | a service without Sync, for the refusal case |
+| `HONUA_REPLICA_SYNC_LIVE_MUTATE` | `true` to also run the batch-resolution case, which submits a resolution request for an unknown conflict; it does not prove a committed write |
+| `HONUA_REPLICA_SYNC_LIVE_API_KEY` / `HONUA_REPLICA_SYNC_LIVE_BEARER_TOKEN` | credentials |
+| `HONUA_REPLICA_SYNC_LIVE_REPORT_PATH` | evidence path, default `test-results/replica-sync-live/report.json` |
+
+An enabled run fails unless every selected case executed and passed: a
+skipped case is missing evidence, so it fails the run rather than passing it,
+and an enabled lane without a base URL or service id fails rather than
+skipping. Every enabled run writes a `honua.replica-sync-live-evidence`
+document — outcome, reason, the deployment's origin and service ids, and the
+full conformance report — and never writes credentials.

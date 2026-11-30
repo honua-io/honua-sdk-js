@@ -413,6 +413,8 @@ const enqueued = await queue.enqueue({
     featureId: incidentId,
     attributes: { status: "contained" },
   },
+  // What the edit was authored against; replay checks each one before it writes.
+  pins: { schemaDigest: sourceSchemaDigest, planDigest: manifestDigest, baseVersion: incidentVersion },
 });
 
 const receipt = await replayOfflineEditPass(queue, async (request, { signal }) => {
@@ -431,11 +433,89 @@ const receipt = await replayOfflineEditPass(queue, async (request, { signal }) =
   workerId: replayWorkerId,
   limit: 10,
   leaseDurationMs: 30_000,
+  conflictPolicy: "manual",
+  preflight: async (request, { signal }) => ({
+    authorizationScopeDigest: await currentAuthorizationScopeDigest({ signal }),
+    schemaDigest: await currentSchemaDigest(request.sourceId, { signal }),
+    planDigest: manifestDigest,
+    remote: await observeRemoteFeature(request.sourceId, request.featureId, { signal }),
+  }),
 });
 
 console.log(enqueued.status); // "enqueued" or "duplicate"
 console.log(receipt.appliedCount);
 ```
+
+## Pins and the replay preflight
+
+An edit can wait in the queue for days. `enqueue()` accepts optional `pins` —
+the source `schemaDigest`, the offline `planDigest`, and the feature's
+`baseVersion` — which are persisted with the edit and bound into its request
+fingerprint, so reusing the idempotency key with different pins is an
+`idempotency-conflict`. Source and authorization scope are already pinned by
+the queue partition.
+
+Every pass requires a `preflight`. For each claimed edit, before the
+transport, it asks the application what is true now and compares that with
+the pins:
+
+| Observation | Result | Transport called |
+| --- | --- | --- |
+| `authorizationScopeDigest` differs from the edit's partition (narrower or broader) | `unacknowledged`, `authorization-changed`; the pass stops | no |
+| preflight throws, or omits a member the edit pinned | `unacknowledged`, `preflight-failed` or `invalid-preflight`; the pass stops | no |
+| `schemaDigest` differs | conflict, `conflictClass: "schema-drift"` | no |
+| `planDigest` differs | conflict, `conflictClass: "plan-drift"` | no |
+| `remote: { state: "absent" }` for an update or delete | conflict, `conflictClass: "remote-deleted"` | no |
+| `remote.version` differs from `baseVersion` | conflict, `conflictClass: "remote-modified"`, observed version kept as `serverGeneration` | no |
+| everything matches | delivered | yes |
+
+The preflight and the transport must use one credential snapshot: derive
+`authorizationScopeDigest` from the exact credentials the transport will send
+for that edit, so an account switch between the two cannot move the write to
+another account. A preflight that outlives the edit's lease stops the pass with
+`lease-expired` before the transport runs, because another worker may have
+reclaimed the edit.
+
+A preflight conflict is a durable `conflicted` record like a server-reported
+one, so the declared conflict policy, the sync-conflict projection, and local
+status all see it; the record and the item receipt carry its `conflictClass`.
+The replay request carries the pins too, with `baseVersion` replaced by the
+remote version a `keep-local` decision accepted, so a transport that can send a
+conditional write on `baseVersion` should, closing the window between the
+preflight and the write. An unpinned edit gets the authorization check and, if
+the preflight reports one, the remote-deleted check. An update or delete queued
+without `pins.baseVersion` therefore still overwrites a remote change by last
+writer wins: pin the base version for every edit that must not.
+
+## Adjudicating a conflict
+
+`adjudicateOfflineEditConflict()` closes one conflicted edit with a reviewer's
+decision and returns a frozen receipt with its provenance: who decided, when,
+the note, the conflict class, the remote version the conflict observed, and
+the edit's pins.
+
+| Decision | Recorded choice | Edit becomes | Linked edits |
+| --- | --- | --- | --- |
+| `keep-local` | `accept-client` | `pending` | wait for it as before |
+| `keep-remote` | `accept-server` | `cancelled` | pending dependents cancelled (`dependency-abandoned`) |
+| `discard` | `discard` | `cancelled` | pending dependents cancelled (`dependency-abandoned`) |
+
+After a `remote-modified` conflict, `keep-local` records the observed remote
+version as `acceptedRemoteVersion`, so the next preflight lets the edit write
+over exactly that version and conflicts again if the remote has moved since.
+`keep-local` is refused with `code: "unsafe-local-decision"` after a
+`remote-deleted`, `schema-drift`, or `plan-drift` conflict: re-author the edit
+instead. The queue enforces the same rule for a raw `accept-client`
+resolution: it can end only a server-reported conflict, or a `remote-modified`
+one that accepts the observed version, because any other would conflict again
+on the next pass. Dependents are found with one bounded listing; `linkedEdits.scan` is
+`bounded` when the partition held more records than that listing reads.
+Repeating the same decision after a partial failure finishes the remaining
+cancellations. The walk passes through dependents that were already cancelled, by a
+user or an earlier attempt, because an edit behind a cancelled one can never
+replay either; dependents of unrelated cancelled edits are left alone. The queue refuses an `acceptedRemoteVersion` other than the
+one the open conflict observed. A merge is not a decision here; the refusal
+below applies.
 
 ## Replay conflicts in the sync-conflict vocabulary
 
@@ -464,6 +544,8 @@ const receipt = await replayOfflineEditPass(queue, transport, {
   workerId: replayWorkerId,
   limit: 10,
   leaseDurationMs: 30_000,
+  conflictPolicy: "manual",
+  preflight,
   replica,
 });
 
@@ -530,9 +612,9 @@ server decision?
 | `last-writer-wins` | server-adjudicated | refuse | needs-remote-edit-time |
 
 - **`manual`** parks the conflicted edit for a reviewer. That is the whole
-  policy, and it needs nothing remote. It is also what an *omitted* policy does,
-  which is exactly why declaring the policy matters: without the declaration a
-  `client-wins` replica silently gets `manual` behaviour.
+  policy, and it needs nothing remote. The policy is a required option, so a
+  `client-wins` replica can never silently get `manual` behaviour, and no pass
+  falls back to last-writer-wins.
 - **`server-wins`** means the server's committed row stands, so the queued edit
   lost and is abandoned — the pass records an `accept-server` resolution against
   it and the record becomes `cancelled`. This is honoured **for the outbound
@@ -562,6 +644,7 @@ try {
     workerId: replayWorkerId,
     limit: 10,
     leaseDurationMs: 30_000,
+    preflight,
     replica,
     conflictPolicy: registeredReplica.conflictPolicy,
   });
@@ -923,7 +1006,9 @@ can prove is unusable, and it always says how many.
   foreign-version, corrupt, or credential-shaped record is discarded with a
   stable reason code and a count, never returned as though it were current.
 - `replayOfflineEditPass()` claims immediately before each sequential
-  invocation of an application-owned transport, up to one explicit pass bound.
+  invocation of an application-owned transport, up to one explicit pass bound,
+  and runs the required preflight first, so no edit is delivered under an
+  authorization scope other than the one it was queued under.
   Transport requests omit authorization
   scope, lease, and audit state. Applied, retryable, and conflicted responses
   must be plain bounded data whose edit id, request fingerprint, and idempotency
