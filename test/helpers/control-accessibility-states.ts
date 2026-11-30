@@ -40,6 +40,7 @@ import {
 import { featureEditor, featureInspection } from "./control-accessibility-editing.js";
 import * as kit from "./control-accessibility-kit.js";
 import * as probes from "./control-accessibility-probes.js";
+import { coordinateConversion, featureTableRecords, mountBoundedTable } from "./control-accessibility-records.js";
 import { SCENE_SCANNED_CONTROLS } from "./control-accessibility-scene-states.js";
 
 export type ControlState = "default" | "open" | "error" | "empty";
@@ -314,6 +315,8 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "controls.data-export": controls.dataExport,
   "controls.basemap-switcher": controls.basemapSwitcher,
   ...SCENE_SCANNED_CONTROLS,
+  "web-components.coordinate-conversion": coordinateConversion,
+  "web-components.feature-table-records": featureTableRecords,
 };
 
 /** Apply the theme once, on the container, through the application mount path; every control inherits it. */
@@ -353,6 +356,7 @@ defineHonuaBasemapSwitcher();
 (globalThis as { honuaAccessibilityFixture?: unknown }).honuaAccessibilityFixture = {
   mountControl,
   mountChartKind,
+  mountBoundedTable,
   controlIds: Object.keys(SCANNED_CONTROLS),
   statesWithoutAFixture: STATES_WITHOUT_A_FIXTURE,
   ...probes,

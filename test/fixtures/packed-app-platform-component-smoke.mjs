@@ -244,6 +244,41 @@ for (const type of ["click", "dblclick", "remove"]) {
   assert.equal(measureListeners.get(type)?.length ?? 0, 0, `${type} listener released`);
 }
 
+// <honua-coordinate-conversion> and its React binding from the installed bytes,
+// against the IOGP Guidance Note 7-2 Pseudo-Mercator example.
+const { HonuaCoordinateConversionElement } = webComponents;
+assert.equal(customElements.get("honua-coordinate-conversion"), HonuaCoordinateConversionElement);
+const conversion = document.createElement("honua-coordinate-conversion");
+conversion.setAttribute("source-crs", "EPSG:4326");
+conversion.setAttribute("target-crs", "EPSG:3857");
+conversion.setAttribute("precision", "2");
+document.body.append(conversion);
+assert.equal(conversion.convertText(`24°22'54.433"N, 100°20'00.000"W`).text, "-11169055.58, 2800000.00");
+assert.equal(conversion.shadowRoot?.querySelector("[data-output]")?.textContent, "-11169055.58, 2800000.00");
+assert.equal(conversion.convertText("90, 0").code, "out-of-range");
+conversion.remove();
+
+const [{ createElement }, { renderToString }, honuaReact] = await Promise.all([
+  import("react"),
+  import("react-dom/server"),
+  import("@honua/react"),
+]);
+const reactMarkup = renderToString(
+  createElement(honuaReact.HonuaCoordinateConversion, { sourceCrs: "EPSG:4326", targetCrs: "EPSG:3857", precision: 2 }),
+);
+assert.match(reactMarkup, /^<honua-coordinate-conversion source-crs="EPSG:4326" target-crs="EPSG:3857" precision="2">/);
+function ConvertedText() {
+  const result = honuaReact.useCoordinateConversion({
+    sourceCrs: "EPSG:3857",
+    targetCrs: "EPSG:4326",
+    precision: 3,
+    format: "dms",
+    input: "-11169055.576258447, 2800000.003136157",
+  });
+  return createElement("output", null, result.status === "converted" ? result.text : result.message);
+}
+assert.equal(renderToString(createElement(ConvertedText)), `<output>24°22&#x27;54.433&quot;N, 100°20&#x27;00.000&quot;W</output>`);
+
 console.log(
-  "packedAppPlatformComponents=ok packedMeasurement=manifest+antimeridian+teardown productionFeatureEditor=mounted boundedFeatureTable=50000rows exportCapabilityFailure=closed securityRedaction=proved",
+  "packedAppPlatformComponents=ok packedMeasurement=manifest+antimeridian+teardown packedCoordinateConversion=reference+react productionFeatureEditor=mounted boundedFeatureTable=50000rows exportCapabilityFailure=closed securityRedaction=proved",
 );

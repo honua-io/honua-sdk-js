@@ -56,6 +56,8 @@ const HOSTS = {
   "web-components.scene-measurement": "honua-scene-measurement",
   "web-components.scene-bookmarks": "honua-scene-bookmarks",
   "web-components.exploration": "honua-exploration",
+  "web-components.coordinate-conversion": "honua-coordinate-conversion",
+  "web-components.feature-table-records": "honua-feature-table-records",
 };
 
 function componentIds() {

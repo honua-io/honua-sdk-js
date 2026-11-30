@@ -398,6 +398,7 @@ classification is conservatively non-retryable.
 | `core.job-poll-timeout` | `core` | `timeout` | yes | Remote job polling exceeded its deadline or attempt budget |
 | `core.job-poll-aborted` | `core` | `cancellation` | no | Remote job polling was aborted by caller |
 | `core.grpc.optional-peer` | `core` | `capability` | no | Optional gRPC-Web peer package is unavailable |
+| `core.coordinate.invalid-text` | `core` | `validation` | no | Coordinate text could not be read in the named system |
 | `core.pbf-decode` | `core` | `protocol` | no | FeaturePBuffer payload could not be decoded |
 | `core.portal.error` | `core` | `protocol` | no | Portal facade returned an error envelope |
 | `core.admin.transient` | `core` | `protocol` | yes | Retryable admin API response failure |

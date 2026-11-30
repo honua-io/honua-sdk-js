@@ -258,6 +258,103 @@ test("basemap switcher radios move with the arrow keys", async ({ page }) => {
   expect(await attribute(page, "[data-base-id='streets']", "aria-checked")).toBe("true");
 });
 
+test("coordinate conversion converts a pasted coordinate on Enter and copies the result from the keyboard", async ({
+  page,
+  context,
+}) => {
+  // The clipboard needs a secure context, which a blank page is not.
+  await page.route("https://controls.honua.test/", (route) => route.fulfill({ contentType: "text/html", body: PAGE }));
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://controls.honua.test" });
+  await page.goto("https://controls.honua.test/");
+  await page.addScriptTag({ content: script });
+  await page.evaluate(() => window.honuaAccessibilityFixture.mountControl("web-components.coordinate-conversion", "empty", "light"));
+  await page.evaluate(() => navigator.clipboard.writeText("21.3069, -157.8583"));
+  await focusDeep(page, "[data-input]");
+  await page.keyboard.press("ControlOrMeta+V");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "[data-output]", "textContent")).toBe("-17572705.57, 2428510.98");
+  expect(await attribute(page, "[data-input]", "value")).toBe("21.3069, -157.8583");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain('"Copy"');
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("-17572705.57, 2428510.98");
+  expect(await attribute(page, "[data-status]", "textContent")).toBe("Copied.");
+});
+
+test("table records page related records and step through delete from the keyboard", async ({ page }) => {
+  await mount(page, { control: "web-components.feature-table-records", state: "default", theme: "light" });
+  await focusDeep(page, "[data-focus='next-0']");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => attribute(page, "[data-focus='prev-0']", "disabled")).toBeNull();
+  expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain('"Next"');
+  await focusDeep(page, "[data-focus='delete-7']");
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain('"Keep"');
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => window.honuaAccessibilityFixture.focusedStop()?.key)).toContain('"Delete site.jpg"');
+  expect(await attribute(page, "[data-delete='7']", "textContent")).toBe("Delete site.jpg");
+});
+
+async function focusedCell(page) {
+  return page.evaluate(() => {
+    const cell = window.honuaAccessibilityFixture.scannedControl().shadowRoot.activeElement;
+    return { key: cell?.getAttribute("data-cell-key"), tabindex: cell?.getAttribute("tabindex") };
+  });
+}
+
+async function pressAndRead(page, key, expected) {
+  await page.keyboard.press(key);
+  if (expected) await expect.poll(async () => (await focusedCell(page)).key, { message: key }).toBe(expected);
+  return (await focusedCell(page)).key;
+}
+
+test("the bounded feature table follows the grid key map with one tab stop and restores focus", async ({ page }) => {
+  await page.setContent(PAGE);
+  await page.addScriptTag({ content: script });
+  await page.evaluate(() => window.honuaAccessibilityFixture.mountBoundedTable());
+  await focusDeep(page, "[data-cell-key='parcels:1::OBJECTID']");
+  expect(await pressAndRead(page, "ArrowDown")).toBe("parcels:2::OBJECTID");
+  expect(await pressAndRead(page, "ArrowRight")).toBe("parcels:2::NAME");
+  expect(await pressAndRead(page, "End")).toBe("parcels:2::ZONE");
+  expect(await pressAndRead(page, "Home")).toBe("parcels:2::OBJECTID");
+  expect(await pressAndRead(page, "ArrowUp")).toBe("parcels:1::OBJECTID");
+  const paged = await pressAndRead(page, "PageDown");
+  expect(paged, "PageDown keeps focus on a rendered cell further down").toMatch(/^parcels:(\d+)::OBJECTID$/);
+  expect(paged).not.toBe("parcels:1::OBJECTID");
+  expect(await pressAndRead(page, "ControlOrMeta+Home", "parcels:1::OBJECTID")).toBe("parcels:1::OBJECTID");
+  expect((await focusedCell(page)).tabindex).toBe("0");
+  expect(
+    await page.evaluate(
+      () =>
+        window.honuaAccessibilityFixture.scannedControl().shadowRoot.querySelectorAll('[role="gridcell"][tabindex="0"]').length,
+    ),
+  ).toBe(1);
+  await page.keyboard.press("Space");
+  await expect.poll(() => attribute(page, "[data-row-key='parcels:1']", "aria-selected")).toBe("true");
+  expect((await focusedCell(page)).key).toBe("parcels:1::OBJECTID");
+  expect(await attribute(page, "[data-status]", "role")).toBe("status");
+  expect(await attribute(page, "[data-status]", "aria-live")).toBe("polite");
+});
+
+test("the bounded feature table's column controls toggle from the keyboard and keep focus", async ({ page }) => {
+  await page.setContent(PAGE);
+  await page.addScriptTag({ content: script });
+  await page.evaluate(() => window.honuaAccessibilityFixture.mountBoundedTable());
+  await focusDeep(page, "[data-column-controls] summary");
+  await page.keyboard.press("Enter");
+  await focusDeep(page, "[data-column-field='ZONE']");
+  await page.keyboard.press("Space");
+  await expect.poll(() => attribute(page, "[data-column-field='ZONE']", "checked")).toBeNull();
+  const focusedColumn = () =>
+    page.evaluate(() => window.honuaAccessibilityFixture.scannedControl().shadowRoot.activeElement?.dataset.columnField);
+  expect(await focusedColumn()).toBe("ZONE");
+  expect(await attribute(page, "[data-cell-key='parcels:1::ZONE']", "role")).toBeUndefined();
+  await page.keyboard.press("Space");
+  await expect.poll(() => attribute(page, "[data-cell-key='parcels:1::ZONE']", "role")).toBe("gridcell");
+  expect(await focusedColumn()).toBe("ZONE");
+});
+
 const CONTAINER_TEXT = "rgb(1, 2, 3)";
 
 async function hostTextColours(page) {

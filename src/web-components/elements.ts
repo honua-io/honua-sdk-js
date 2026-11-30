@@ -27,6 +27,7 @@ import {
 } from "./chart-selection.js";
 import type { HonuaChartStatisticSource } from "./chart-statistic.js";
 import { createHonuaWebComponentController } from "./controller.js";
+import { HonuaCoordinateConversionElement } from "./coordinate-conversion.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { HonuaExplorationElement } from "./exploration-element.js";
 import { redactHonuaExportText } from "./export-redaction.js";
@@ -63,6 +64,7 @@ import {
   type HonuaFeatureTableSnapshot,
   featureTableWindow,
 } from "./feature-table-engine.js";
+import { HonuaFeatureTableRecordsElement } from "./feature-table-records-element.js";
 import {
   type HonuaFeatureTableMessages,
   featureTableFocusMoveForKey,
@@ -1078,12 +1080,24 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     const previousScrollTop = this.#scroller()?.scrollTop ?? 0;
     const previousScrollLeft = this.#scroller()?.scrollLeft ?? 0;
     const restoreFocus = this.shadowRoot?.activeElement != null;
+    const activeColumn = (this.shadowRoot?.activeElement as HTMLElement | null)?.dataset?.columnField;
+    const columnsOpen = this.shadowRoot?.querySelector<HTMLDetailsElement>("[data-column-controls]")?.open === true;
     this.setShadowHtml(
       `<style>${baseStyles()}${tableStyles()}${featureTableGridStyles()}</style>${this.#applicationPresentationHtml()}${featureTableGridHtml(viewModel)}`,
     );
     this.#bindGrid();
     this.#placeWindow(previousScrollTop, previousScrollLeft);
-    if (restoreFocus) this.#restoreFocusedCell();
+    if (columnsOpen) this.#reopenColumnControls(activeColumn);
+    if (restoreFocus && activeColumn === undefined) this.#restoreFocusedCell();
+  }
+
+  /** Keep the column controls open across a re-render, with focus back on the toggled column. */
+  #reopenColumnControls(activeColumn: string | undefined): void {
+    const details = this.shadowRoot?.querySelector<HTMLDetailsElement>("[data-column-controls]");
+    if (!details) return;
+    details.open = true;
+    const inputs = details.querySelectorAll<HTMLInputElement>("[data-column-field]");
+    if (activeColumn !== undefined) [...inputs].find((input) => input.dataset.columnField === activeColumn)?.focus();
   }
 
   #scroller(): HTMLElement | null {
@@ -1301,7 +1315,8 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     const scroller = root.querySelector<HTMLElement>("[data-scroller]");
     if (scroller && this.#table) {
       scroller.addEventListener("scroll", () => {
-        if (this.#restoringScroll) return;
+        // A scroll queued before a re-render replaced this scroller reads 0 once detached.
+        if (this.#restoringScroll || !scroller.isConnected) return;
         void this.#table?.setScroll({
           scrollTop: scroller.scrollTop,
           rowHeight: this.rowHeight(),
@@ -3196,6 +3211,8 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-directions", HonuaDirectionsElement],
     ["honua-indicator", HonuaIndicatorElement],
     ["honua-nearby", HonuaNearbyElement],
+    ["honua-coordinate-conversion", HonuaCoordinateConversionElement],
+    ["honua-feature-table-records", HonuaFeatureTableRecordsElement],
     ["honua-add-data", HonuaAddDataElement],
     ["honua-sun-study", HonuaSunStudyElement],
     ["honua-scene-measurement", HonuaSceneMeasurementElement],
@@ -3990,6 +4007,8 @@ declare global {
     "honua-directions": HonuaDirectionsElement;
     "honua-indicator": HonuaIndicatorElement;
     "honua-nearby": HonuaNearbyElement;
+    "honua-coordinate-conversion": HonuaCoordinateConversionElement;
+    "honua-feature-table-records": HonuaFeatureTableRecordsElement;
     "honua-add-data": HonuaAddDataElement;
     "honua-sun-study": HonuaSunStudyElement;
     "honua-scene-measurement": HonuaSceneMeasurementElement;

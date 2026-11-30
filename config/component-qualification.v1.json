@@ -136,17 +136,17 @@
     }
   ],
   "summary": {
-    "components": 43,
+    "components": 45,
     "gates": 19,
-    "cells": 817,
-    "passing": 536,
-    "failing": 52,
-    "pending": 134,
-    "notApplicable": 95,
+    "cells": 855,
+    "passing": 562,
+    "failing": 54,
+    "pending": 140,
+    "notApplicable": 99,
     "productionQualifiedComponents": 2,
     "productionTierComponents": 2,
     "accessibilityScan": {
-      "passing": 40,
+      "passing": 42,
       "failing": 0,
       "unscanned": 3
     }
@@ -1957,10 +1957,11 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
             "test/playwright/web-components-basic.spec.mjs",
             "test/web-components-feature-table-element.test.ts"
           ],
-          "note": "The kit's strongest keyboard coverage: ArrowDown/Enter/Tab dispatched as real KeyboardEvents against both the controller lane and the bounded engine lane, asserting the resulting focus move, selection, and — for Tab — that the grid does not preventDefault a key the page owns. Also verified end to end in a real browser. Not yet dispatched as DOM events: Home/End, Ctrl+Home/Ctrl+End, PageUp/PageDown, Space, and Shift+click additive sort; the key-to-move mapping behind the paging keys is unit-tested separately, so the gap is the DOM delivery path rather than the behavior."
+          "note": "ArrowDown/Enter/Tab dispatched as real KeyboardEvents against both the controller lane and the bounded engine lane, asserting the resulting focus move, selection, and — for Tab — that the grid does not preventDefault a key the page owns. In Chromium, real key presses on the bounded lane move focus with the arrows, Home and End, PageDown (loading the page it lands on) and Ctrl+Home, keep exactly one tabbable cell, and select the focused row with Space; Space on a column control hides and shows that column. Shift+click additive sort is not yet driven from the keyboard."
         },
         {
           "gate": "screen-reader-semantics",
@@ -1976,10 +1977,11 @@
           "requirement": "REQ-004",
           "status": "passing",
           "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
             "test/web-components-feature-table-element.test.ts",
             "test/web-components-lifecycle-gates.test.ts"
           ],
-          "note": "The shared setShadowHtml() capture/restore path is asserted per tag: the focused control survives a controller-driven re-render. For the search element the covered case is its text input, which additionally keeps its typed value and selection range. Stronger than the harness's generic check: the exact cell keeps focus across the re-render that focusing itself causes, via a data-cell-key attribute deliberately ordered ahead of data-field so the base class's alphabetical data-* scan selects the cell rather than the column. The roving tabindex is restored with it, and rows are asserted to stay out of the tab sequence so the grid keeps a single tab stop."
+          "note": "The shared setShadowHtml() capture/restore path is asserted per tag: the focused control survives a controller-driven re-render. For the search element the covered case is its text input, which additionally keeps its typed value and selection range. Stronger than the harness's generic check: the exact cell keeps focus across the re-render that focusing itself causes, via a data-cell-key attribute deliberately ordered ahead of data-field so the base class's alphabetical data-* scan selects the cell rather than the column. The roving tabindex is restored with it, and rows are asserted to stay out of the tab sequence so the grid keeps a single tab stop. In Chromium, focus stays on the landed cell after PageDown moves the window and after Ctrl+Home moves it back, including when the replaced scroller's late scroll event arrives, and a toggled column control stays open and focused across the re-render it causes."
         },
         {
           "gate": "reduced-motion",
@@ -7650,6 +7652,356 @@
           "requirement": "REQ-005",
           "status": "pending",
           "note": "No test re-renders this component and asserts handler count. The existing bind/unbind assertions walk a collaborator's listener count 0 -> 1 -> 0, which is adjacent but does not catch double-add on repeated render."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.coordinate-conversion",
+      "tag": "honua-coordinate-conversion",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 13,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 2
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "In Chromium a coordinate pasted into the field converts on a real Enter, Tab reaches Copy, and a real Enter on Copy writes the result to the clipboard and announces it. The coordinate field and Convert are a native form, so Enter converts from the field, and Copy is a native button; the suite submits by Enter and pastes into the field."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "A labelled section, the field labelled with the source system and its axis order, the result in an output named by the target system and its axis order, notes as a list, copy and idle text in a role=status aria-live=polite line and a refusal in a role=alert line."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "A conversion rewrites only the output, notes and status in place, so the focused field keeps focus and its text while results arrive from typing, map clicks or the extent."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "Label, field and result labels, Convert, Copy, copied, copy-failed and idle text resolve through HonuaCoordinateConversionMessages, and refusals can be reworded by code; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across conversion, refusal, copy, map-click, extent and disconnect cases; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "Disconnecting removes the map event listeners: a map click after detach is ignored and one after reconnect is converted."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-coordinate-conversion-element.test.ts"
+          ],
+          "note": "After repeated label and system re-renders, one Enter in the field emits exactly one honua-coordinate-change."
+        },
+        {
+          "gate": "memory-leak",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-memory-leak.spec.mjs"
+          ],
+          "note": "Chromium's HeapProfiler.collectGarbage is used with a WeakRef for every catalog component; after removal and repeated forced collections, no detached element remains reachable."
+        },
+        {
+          "gate": "ssr-import",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-ssr-import.test.ts"
+          ],
+          "note": "Both kit entrypoints, the element module, the catalog, and the registry are imported in a DOM-free Node environment with window and document asserted absent; no custom element is defined and no browser global is touched at module scope."
+        },
+        {
+          "gate": "secure-export",
+          "requirement": "REQ-005",
+          "status": "not-applicable",
+          "note": "This component does not expose print, renderer snapshot, or sanitized state export actions; the secure export contract is owned by honua-print-export."
+        },
+        {
+          "gate": "bundle-budget",
+          "requirement": "NFR-001",
+          "status": "passing",
+          "evidence": [
+            "bundle-budgets.json",
+            "scripts/report-bundle-sizes.mjs"
+          ],
+          "note": "The owning kit's entrypoint (/controls or /web-components) carries a declared min+gzip ceiling enforced by npm run verify:bundle-budgets, with maplibre-gl, cesium, deck.gl, PDF/image encoders, and localization frameworks declared as forbidden static inputs (NFR-001)."
+        }
+      ]
+    },
+    {
+      "id": "web-components.feature-table-records",
+      "tag": "honua-feature-table-records",
+      "source": "web-components",
+      "supportTier": "survival-tier",
+      "productionQualified": false,
+      "openGates": [
+        "high-contrast",
+        "responsive-layout",
+        "rtl",
+        "visual-regression"
+      ],
+      "summary": {
+        "passing": 13,
+        "failing": 1,
+        "pending": 3,
+        "notApplicable": 2
+      },
+      "gates": [
+        {
+          "gate": "keyboard-behavior",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs",
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "In Chromium a real Enter on Next requests the next related page and keeps focus on Next, and Enter on Delete moves focus to Keep, whose Enter returns it to Delete without deleting. Related-record paging, upload, cancel, undo, delete and its confirm and keep steps are native buttons and the file picker a native file input, each reachable by Tab and operated by Enter or Space."
+        },
+        {
+          "gate": "screen-reader-semantics",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "A labelled section, one section per relationship labelled by its heading with aria-busy while a page loads and a captioned table with column headers, attachment actions named with the attachment, a labelled progress bar, and outcomes in a polite status line that becomes role=alert on failure."
+        },
+        {
+          "gate": "focus-restoration",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "A re-render returns focus to the control with the same data-focus key, so paging keeps focus on Next, and the delete step moves focus to Keep and back to Delete."
+        },
+        {
+          "gate": "reduced-motion",
+          "requirement": "REQ-004",
+          "status": "not-applicable",
+          "note": "The component owns no animation: its shadow styles declare no transition, animation, or keyframes, and it does not move the map camera. There is nothing for prefers-reduced-motion to suppress. Re-evaluate if animated affordances are added."
+        },
+        {
+          "gate": "high-contrast",
+          "requirement": "REQ-004",
+          "status": "pending"
+        },
+        {
+          "gate": "responsive-layout",
+          "requirement": "REQ-004",
+          "status": "failing",
+          "note": "The remaining components do not yet declare an @media or @container rule; their narrow layouts remain unqualified until focused emitted-style evidence exists."
+        },
+        {
+          "gate": "localization",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "Every label, action, page and empty text resolves through HonuaFeatureTableRecordsMessages; German rendering is asserted."
+        },
+        {
+          "gate": "pseudo-locale",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/pseudo-locale.spec.mjs"
+          ],
+          "note": "The browser probe expands every visible alphabetic label by approximately 35% at a 280px viewport and finds no clipping or truncation across the complete component catalog."
+        },
+        {
+          "gate": "rtl",
+          "requirement": "REQ-004",
+          "status": "pending",
+          "note": "No verdict rather than a known failure, which is the honest distinction for this component: unlike the rest of the kit its styles declare no physical left/right offsets at all, so it is not demonstrably RTL-hostile. It also uses no logical properties and nothing renders it under dir=rtl, so it is simply unverified."
+        },
+        {
+          "gate": "accessibility-scan",
+          "requirement": "REQ-004",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/control-accessibility.spec.mjs"
+          ],
+          "note": "Each state is mounted in Chromium in both themes, the dark theme applied once on the container, and scanned with axe-core's WCAG 2.1 A and AA rules, Tab is walked through the control with the focus indicator and its contrast checked at every stop, and non-text contrast is measured for field boundaries, slider thumbs and chart bars."
+        },
+        {
+          "gate": "visual-regression",
+          "requirement": "REQ-005",
+          "status": "pending",
+          "note": "No committed reference screenshot exists for this component yet. The feature-table baseline is the first component visual comparison; remaining components stay pending until their fixtures have deterministic, reviewable baselines."
+        },
+        {
+          "gate": "strict-csp",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/playwright/web-components-csp.spec.mjs"
+          ],
+          "note": "The browser catalog mounts every native and web component under a strict same-origin Content-Security-Policy with no style-src unsafe-inline, exercises representative rerenders, and asserts that no securitypolicyviolation events occur."
+        },
+        {
+          "gate": "zero-console-error",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "console.error and console.warn are spied across paging, upload, cancel, undo, delete and failure cases; neither is called."
+        },
+        {
+          "gate": "deterministic-disposal",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "Disconnecting drops the controller subscription and aborts an upload in flight; the aborted upload is reported as cancelled."
+        },
+        {
+          "gate": "duplicate-listener",
+          "requirement": "REQ-005",
+          "status": "passing",
+          "evidence": [
+            "test/web-components-feature-table-records.test.ts"
+          ],
+          "note": "After repeated re-renders, one click on Next requests exactly one related-record page."
         },
         {
           "gate": "memory-leak",

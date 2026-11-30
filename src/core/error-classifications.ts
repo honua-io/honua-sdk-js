@@ -214,6 +214,7 @@ const COMPACT_CLASSIFICATIONS: Readonly<Record<HonuaErrorCode, CompactTag>> = {
   "core.job-poll-timeout": "T",
   "core.job-poll-aborted": "x",
   "core.grpc.optional-peer": "c",
+  "core.coordinate.invalid-text": "v",
   "core.pbf-decode": "p",
   "core.portal.error": "p",
   "core.admin.transient": "P",

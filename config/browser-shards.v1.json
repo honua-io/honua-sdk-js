@@ -51,22 +51,42 @@
       ]
     },
     {
-      "id": "examples",
-      "name": "Browser: examples and general smoke",
-      "owns": "Quickstarts, scaffolded and generated apps, the migration browser surfaces, web components, and the general-purpose smoke that proves an example still boots. A failure here is usually an example or a public-surface regression rather than a rendering one.",
+      "id": "accessibility",
+      "name": "Browser: control accessibility and localization",
+      "owns": "WCAG 2.1 AA axe-core scans, keyboard reachability, focus contrast, and pseudo-locale overflow checks across the control catalog. Isolated so the exhaustive axe sweep never crowds quickstart or migration browser shards.",
+      "specs": [
+        "control-accessibility.spec.mjs",
+        "pseudo-locale.spec.mjs"
+      ]
+    },
+    {
+      "id": "examples-1",
+      "name": "Browser: examples, quickstarts, and controls",
+      "owns": "Quickstarts, scaffolded and generated apps, interactive data workflows, and general-purpose smoke that proves examples still boot. A failure here is usually a quickstart, control, or public-surface regression.",
       "specs": [
         "ai-spatial-app-builder.spec.mjs",
         "analytics-uplot.spec.mjs",
-        "app-platform-reference-components.spec.mjs",
         "app-workbench-journey.spec.mjs",
         "automatic-source-workflow.spec.mjs",
         "catalog-picker.spec.mjs",
         "columnar-query-quickstart.spec.mjs",
-        "control-accessibility.spec.mjs",
         "data-export.spec.mjs",
         "deckgl-hexbin.spec.mjs",
-        "filter-builder.spec.mjs",
         "geocoding-quickstart.spec.mjs",
+        "query-planner-resource.spec.mjs",
+        "quickstart-map.spec.mjs",
+        "react-quickstart.spec.mjs",
+        "sample-console-teardown.spec.mjs",
+        "service-explorer.spec.mjs"
+      ]
+    },
+    {
+      "id": "examples-2",
+      "name": "Browser: migration and web components",
+      "owns": "Migration browser surfaces, installed-package codemod verification, MapLibre peer-major browser compatibility, and framework-neutral web component panels, controls, CSP, and lifecycle specs.",
+      "specs": [
+        "app-platform-reference-components.spec.mjs",
+        "filter-builder.spec.mjs",
         "migration-browser-installed-package.spec.mjs",
         "migration-browser-maplibre.spec.mjs",
         "migration-browser-owls.spec.mjs",
@@ -74,12 +94,6 @@
         "migration-browser-rewritten-samples.spec.mjs",
         "migration-browser-smoke.spec.mjs",
         "migration-workbench.spec.mjs",
-        "pseudo-locale.spec.mjs",
-        "query-planner-resource.spec.mjs",
-        "quickstart-map.spec.mjs",
-        "react-quickstart.spec.mjs",
-        "sample-console-teardown.spec.mjs",
-        "service-explorer.spec.mjs",
         "web-components-basic.spec.mjs",
         "web-components-csp.spec.mjs",
         "web-components-map-controls.spec.mjs",
