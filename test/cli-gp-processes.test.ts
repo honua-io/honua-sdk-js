@@ -206,6 +206,7 @@ function createGpHangingFetch(hangOn: "status" | "results", methods: string[], o
 async function assertGpDeadlineAbortsFetch(hangOn: "status" | "results"): Promise<void> {
   const methods: string[] = [];
   let aborted = false;
+  vi.useFakeTimers();
   vi.stubGlobal(
     "fetch",
     createGpHangingFetch(hangOn, methods, () => {
@@ -213,26 +214,29 @@ async function assertGpDeadlineAbortsFetch(hangOn: "status" | "results"): Promis
     }),
   );
   const output = captureOutput();
-  const started = Date.now();
-  const code = await run([
-    "gp",
-    "job",
-    "results",
-    "job-1",
-    "--timeout-ms",
-    "150",
-    "--json",
-    "--base-url",
-    "https://gp.test",
-  ]);
-  const elapsedMs = Date.now() - started;
-  output.restore();
+  try {
+    const runPromise = run([
+      "gp",
+      "job",
+      "results",
+      "job-1",
+      "--timeout-ms",
+      "150",
+      "--json",
+      "--base-url",
+      "https://gp.test",
+    ]);
+    await vi.advanceTimersByTimeAsync(150);
+    const code = await runPromise;
 
-  expect(code, hangOn).toBe(GP_EXIT_CODES.timeout);
-  expect(aborted, hangOn).toBe(true);
-  expect(elapsedMs, hangOn).toBeLessThan(1_000);
-  expect(methods, hangOn).not.toContain("DELETE");
-  expect(JSON.parse(output.stdout()), hangOn).toMatchObject({ verb: "results", outcome: "timeout" });
+    expect(code, hangOn).toBe(GP_EXIT_CODES.timeout);
+    expect(aborted, hangOn).toBe(true);
+    expect(methods, hangOn).not.toContain("DELETE");
+    expect(JSON.parse(output.stdout()), hangOn).toMatchObject({ verb: "results", outcome: "timeout" });
+  } finally {
+    output.restore();
+    vi.useRealTimers();
+  }
 }
 
 describe("honua gp job", () => {

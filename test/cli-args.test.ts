@@ -60,7 +60,9 @@ describe("parseArgs", () => {
     const parsed = parseArgs(["--limit", "abc"], SPECS);
     expect(() => getNumber(parsed, "limit")).toThrow(ArgError);
   });
+});
 
+describe("parseArgs explicit boolean flag values", () => {
   it.each(["false", "0", "no", "off", "FALSE", "Off"])(
     "parses explicit false value =%s as false on confirmation and ordinary boolean flags",
     (raw) => {

@@ -9,6 +9,7 @@ import type {
   ConnectSourceSchemaProjection,
 } from "./connect.js";
 import type { DiscoveryCapabilityEvidence, DiscoveryProvenance } from "./contract/discovery.js";
+import { geoServicesCoordinateLayout } from "./contract/geometry-layout.js";
 import { type Capability, PROTOCOL_DEFAULT_CAPABILITIES, type SourceSchema } from "./contract/types.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
@@ -895,7 +896,7 @@ function sourceSnapshot(
   if (!serviceId) throw new HonuaDiscoveryError("invalid-endpoint", "GeoServices discovery requires a service id.");
   const fields = Array.isArray(metadata.fields) ? Object.freeze([...metadata.fields]) : undefined;
   const primaryKey = fields?.find((field) => field.type === "esriFieldTypeOID")?.name;
-  const geometryLayout = geoServicesGeometryLayout(metadata);
+  const geometryLayout = metadata.geometryType ? geoServicesCoordinateLayout(metadata) : undefined;
   const schema: SourceSchema | undefined =
     fields || geometryLayout !== undefined
       ? Object.freeze({
@@ -920,15 +921,6 @@ function sourceSnapshot(
     ...(schemaV2 ? { schemaV2 } : {}),
     evidence,
   });
-}
-
-function geoServicesGeometryLayout(metadata: HonuaLayerMetadata): SourceSchema["geometryLayout"] {
-  if (!metadata.geometryType) return undefined;
-  if (metadata.hasZ === true && metadata.hasM === true) return "xyzm";
-  if (metadata.hasZ === true) return "xyz";
-  if (metadata.hasM === true) return "xym";
-  if (metadata.hasZ === false && metadata.hasM === false) return "xy";
-  return "unknown";
 }
 
 function layerEvidence(

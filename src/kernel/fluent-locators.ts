@@ -3,12 +3,14 @@ import type { SourceDescriptor, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
 import type { KernelLifecycleOptions } from "./lifecycle.js";
 
+const INVALID_ENDPOINT = "invalid-endpoint" as const;
+
 /** Normalize an optional kernel base URL into a trimmed HTTP(S) string. */
 export function normalizeKernelBaseUrl(baseUrl: string | URL | undefined): string | undefined {
   if (baseUrl === undefined) return undefined;
   const raw = typeof baseUrl === "string" ? baseUrl.trim() : baseUrl.toString().trim();
   if (!raw) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "createHonua({ baseUrl }) requires a non-empty base URL.");
+    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "createHonua({ baseUrl }) requires a non-empty base URL.");
   }
   return raw.replace(/\/+$/u, "");
 }
@@ -35,10 +37,10 @@ export function extractKernelInit(snapshot: Record<string, unknown>): {
 export function resolveKernelLayerUrl(baseUrl: string | undefined, serviceId: string, layerId: number): string {
   const trimmed = typeof serviceId === "string" ? serviceId.trim() : "";
   if (!trimmed) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "layer() requires a non-empty serviceId or FeatureServer URL.");
+    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "layer() requires a non-empty serviceId or FeatureServer URL.");
   }
   if (!Number.isInteger(layerId) || layerId < 0) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "layer() requires a non-negative integer layerId.");
+    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "layer() requires a non-negative integer layerId.");
   }
   if (/^https?:\/\//iu.test(trimmed)) {
     const clean = trimmed.replace(/\/+$/u, "");
@@ -46,14 +48,14 @@ export function resolveKernelLayerUrl(baseUrl: string | undefined, serviceId: st
   }
   if (!baseUrl) {
     throw new HonuaDiscoveryError(
-      "invalid-endpoint",
+      INVALID_ENDPOINT,
       "layer(serviceId, layerId) requires createHonua({ baseUrl }) or a full FeatureServer URL.",
     );
   }
   const segments = trimmed.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
     throw new HonuaDiscoveryError(
-      "invalid-endpoint",
+      INVALID_ENDPOINT,
       "layer() serviceId must not contain empty, '.', or '..' path segments.",
     );
   }
@@ -68,10 +70,10 @@ export function resolveKernelCollectionLocator(
 ): { readonly url: string; readonly protocol: "ogc-features"; readonly collectionId: string } {
   const trimmed = typeof collectionId === "string" ? collectionId.trim() : "";
   if (!trimmed) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "collection() requires a non-empty collectionId.");
+    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "collection() requires a non-empty collectionId.");
   }
   if (!baseUrl) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "collection(collectionId) requires createHonua({ baseUrl }).");
+    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "collection(collectionId) requires createHonua({ baseUrl }).");
   }
   const url = /\/ogc\/features$/iu.test(baseUrl) ? baseUrl : `${baseUrl}/ogc/features`;
   return { url, protocol: "ogc-features", collectionId: trimmed };

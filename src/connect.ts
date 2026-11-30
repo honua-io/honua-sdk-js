@@ -426,20 +426,8 @@ export async function connectWithSourceSchemaProjection(
   sourceCapabilityProjection?: ConnectSourceCapabilityProjection,
 ): Promise<HonuaConnection> {
   throwIfAborted(options.signal);
-  const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
-  const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
-  const { resolveConnectTarget } = await import("./connect-geoservices.js");
-  const target = resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
-  if (target.protocol !== "stac" && options.stac !== undefined) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "stac traversal options are only valid for STAC connections.");
-  }
-  let stacPolicy: StacStaticTraversalPolicy | undefined;
-  let stacProfile: string | undefined;
-  if (target.protocol === "stac") {
-    const stacStatic = await import("./connect-stac-static.js");
-    stacPolicy = stacStatic.normalizeStacStaticTraversalPolicy(options.stac);
-    stacProfile = stacStatic.stacStaticTraversalPolicyIdentity(stacPolicy);
-  }
+  const target = await resolveConnectTargetLazy(options);
+  const { stacPolicy, stacProfile, pmtilesLimits, pmtilesProfile } = await loadConnectProtocolPolicies(target, options);
   if (
     options.collectionId !== undefined &&
     (typeof options.collectionId !== "string" ||
@@ -495,19 +483,6 @@ export async function connectWithSourceSchemaProjection(
   // fold a stable digest of them into the cache identity — otherwise distinct
   // inputs for the same primary asset URL would collide on one cached snapshot.
   const assetVariant = geoParquetAssetVariant(target.protocol, options.geoparquet);
-  if (target.protocol !== "pmtiles" && options.pmtiles !== undefined) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "pmtiles discovery options are only valid for PMTiles connections.",
-    );
-  }
-  let pmtilesLimits: PmtilesDiscoveryLimits | undefined;
-  let pmtilesProfile: string | undefined;
-  if (target.protocol === "pmtiles") {
-    const pmtilesMod = await import("./connect-pmtiles.js");
-    pmtilesLimits = pmtilesMod.normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
-    pmtilesProfile = pmtilesMod.pmtilesDiscoveryPolicyIdentity(pmtilesLimits);
-  }
 
   const focusedProjectionIdentity = [sourceSchemaProjection?.cacheIdentity, sourceCapabilityProjection?.cacheIdentity]
     .filter((value): value is string => value !== undefined)
@@ -741,6 +716,48 @@ function descriptorWithCapabilityProfile(
   capabilityProfile: CapabilityProfile,
 ): SourceDescriptor {
   return Object.freeze(normalizeCapabilityDescriptor({ ...descriptor, capabilityProfile }));
+}
+
+async function resolveConnectTargetLazy(options: ConnectOptions): Promise<ConnectTarget> {
+  const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
+  const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
+  const { resolveConnectTarget } = await import("./connect-geoservices.js");
+  return resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
+}
+
+async function loadConnectProtocolPolicies(
+  target: ConnectTarget,
+  options: ConnectOptions,
+): Promise<{
+  readonly stacPolicy: StacStaticTraversalPolicy | undefined;
+  readonly stacProfile: string | undefined;
+  readonly pmtilesLimits: PmtilesDiscoveryLimits | undefined;
+  readonly pmtilesProfile: string | undefined;
+}> {
+  if (target.protocol !== "stac" && options.stac !== undefined) {
+    throw new HonuaDiscoveryError("invalid-endpoint", "stac traversal options are only valid for STAC connections.");
+  }
+  if (target.protocol !== "pmtiles" && options.pmtiles !== undefined) {
+    throw new HonuaDiscoveryError(
+      "invalid-endpoint",
+      "pmtiles discovery options are only valid for PMTiles connections.",
+    );
+  }
+  let stacPolicy: StacStaticTraversalPolicy | undefined;
+  let stacProfile: string | undefined;
+  if (target.protocol === "stac") {
+    const stacStatic = await import("./connect-stac-static.js");
+    stacPolicy = stacStatic.normalizeStacStaticTraversalPolicy(options.stac);
+    stacProfile = stacStatic.stacStaticTraversalPolicyIdentity(stacPolicy);
+  }
+  let pmtilesLimits: PmtilesDiscoveryLimits | undefined;
+  let pmtilesProfile: string | undefined;
+  if (target.protocol === "pmtiles") {
+    const pmtilesMod = await import("./connect-pmtiles.js");
+    pmtilesLimits = pmtilesMod.normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
+    pmtilesProfile = pmtilesMod.pmtilesDiscoveryPolicyIdentity(pmtilesLimits);
+  }
+  return { stacPolicy, stacProfile, pmtilesLimits, pmtilesProfile };
 }
 
 /** Options for {@link discoverOgcProcesses}. */
