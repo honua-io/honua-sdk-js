@@ -1,8 +1,12 @@
 import { HonuaCogError } from "./errors.js";
+import {
+  COG_BYTES_PER_SAMPLE,
+  type GeoTiffImageLike,
+  buildGeoTiffCogMetadata,
+  overviewDecimation,
+} from "./geotiff-metadata.js";
+import { DEFAULT_COG_TRANSFER_LIMITS } from "./range-transport.js";
 import type {
-  CogBand,
-  CogDataType,
-  CogDecodedCrs,
   CogDecodedMetadata,
   CogDecodedWindow,
   CogDecoder,
@@ -10,33 +14,16 @@ import type {
   CogDecoderInspectContext,
   CogDecoderReadContext,
   CogRangeReader,
-  CogSampleArray,
   CogWindowRequest,
 } from "./types.js";
+
+export type { GeoTiffImageLike } from "./geotiff-metadata.js";
 
 const GEOTIFF_PEER_SPECIFIER = "geotiff";
 const DEFAULT_MAX_OVERVIEW_IMAGES = 32;
 const HARD_MAX_OVERVIEW_IMAGES = 64;
-
-const SAMPLE_TYPES: Readonly<Record<string, CogDataType>> = Object.freeze({
-  "1:8": "uint8",
-  "1:16": "uint16",
-  "1:32": "uint32",
-  "2:8": "int8",
-  "2:16": "int16",
-  "2:32": "int32",
-  "3:32": "float32",
-  "3:64": "float64",
-});
-const GEOTIFF_UNITS: ReadonlyMap<number, string> = new Map([
-  [9001, "metre"],
-  [9002, "foot"],
-  [9003, "us-survey-foot"],
-  [9101, "radian"],
-  [9102, "degree"],
-  [9103, "arc-minute"],
-  [9104, "arc-second"],
-]);
+const HARD_MAX_INTERMEDIATE_PIXELS = 16_777_216;
+const HARD_MAX_INTERMEDIATE_BYTES = 256 * 1024 * 1024;
 
 /** Minimal structural slice shape passed by `geotiff` to a custom range source. */
 export interface GeoTiffSliceLike {
@@ -49,30 +36,6 @@ export interface GeoTiffCustomSourceLike {
   fetch(slices: readonly GeoTiffSliceLike[], signal?: AbortSignal): Promise<ArrayBuffer[]>;
   readonly fileSize: number | null;
   close(): Promise<void>;
-}
-
-/** Minimal structural subset of a `geotiff` image directory. */
-export interface GeoTiffImageLike {
-  readonly isTiled: boolean;
-  getWidth(): number;
-  getHeight(): number;
-  getSamplesPerPixel(): number;
-  getSampleFormat(sample?: number): number;
-  getBitsPerSample(sample?: number): number;
-  getBoundingBox(): readonly [number, number, number, number];
-  getResolution(): readonly [number, number] | readonly [number, number, number];
-  getGeoKeys(): Readonly<Record<string, unknown>> | undefined;
-  getGDALNoData(): number | null;
-  getFileDirectory(): Readonly<Record<string, unknown>> & { getValue?(key: string): unknown };
-  readRasters(options: {
-    readonly window: readonly [number, number, number, number];
-    readonly samples: readonly number[];
-    readonly width: number;
-    readonly height: number;
-    readonly resampleMethod: "nearest" | "bilinear";
-    readonly interleave: false;
-    readonly signal?: AbortSignal;
-  }): Promise<ArrayLike<CogSampleArray>>;
 }
 
 /** Minimal structural subset of an opened `geotiff` handle. */
@@ -94,29 +57,16 @@ export interface CreateGeoTiffCogDecoderOptions {
   readonly importGeoTiff?: () => Promise<unknown>;
   /** Upper bound on IFD images inspected per COG (defaults to 32, capped at 64). */
   readonly maxOverviewImages?: number;
+  /** Upper bound on overview pixels allocated before resampling (defaults to 4,194,304). */
+  readonly maxIntermediatePixels?: number;
+  /** Upper bound on intermediate decoded bytes allocated before resampling (defaults to 64 MiB). */
+  readonly maxIntermediateBytes?: number;
 }
 
-const defaultImportGeoTiff = (): Promise<unknown> => import(GEOTIFF_PEER_SPECIFIER);
-
-/** Create a lazy {@link CogDecoderFactory} backed by the optional `geotiff` peer. */
-export function createGeoTiffCogDecoder(options: CreateGeoTiffCogDecoderOptions = {}): CogDecoderFactory {
-  const maxOverviewImages = normalizeMaxOverviewImages(options.maxOverviewImages);
-  const importer = options.importGeoTiff ?? defaultImportGeoTiff;
-  let modulePromise: Promise<GeoTiffFromSourceFn> | undefined;
-  return async ({ assetUrl }) => {
-    modulePromise ??= loadGeoTiffFromSource(importer).catch((error) => {
-      modulePromise = undefined;
-      throw error;
-    });
-    return createGeoTiffDecoderInstance(assetUrl, await modulePromise, maxOverviewImages);
-  };
-}
-
-/** Eagerly load the optional `geotiff` peer and return a ready {@link CogDecoderFactory}. */
-export async function loadGeoTiffCogDecoder(options: CreateGeoTiffCogDecoderOptions = {}): Promise<CogDecoderFactory> {
-  const maxOverviewImages = normalizeMaxOverviewImages(options.maxOverviewImages);
-  const fromSource = await loadGeoTiffFromSource(options.importGeoTiff ?? defaultImportGeoTiff);
-  return ({ assetUrl }) => createGeoTiffDecoderInstance(assetUrl, fromSource, maxOverviewImages);
+interface DecoderBounds {
+  readonly maxOverviewImages: number;
+  readonly maxIntermediatePixels: number;
+  readonly maxIntermediateBytes: number;
 }
 
 type GeoTiffFromSourceFn = (
@@ -124,6 +74,29 @@ type GeoTiffFromSourceFn = (
   options?: { readonly cache?: boolean },
   signal?: AbortSignal,
 ) => Promise<GeoTiffDocumentLike>;
+
+const defaultImportGeoTiff = (): Promise<unknown> => import(GEOTIFF_PEER_SPECIFIER);
+
+/** Create a lazy {@link CogDecoderFactory} backed by the optional `geotiff` peer. */
+export function createGeoTiffCogDecoder(options: CreateGeoTiffCogDecoderOptions = {}): CogDecoderFactory {
+  const bounds = normalizeDecoderBounds(options);
+  const importer = options.importGeoTiff ?? defaultImportGeoTiff;
+  let modulePromise: Promise<GeoTiffFromSourceFn> | undefined;
+  return async ({ assetUrl }) => {
+    modulePromise ??= loadGeoTiffFromSource(importer).catch((error) => {
+      modulePromise = undefined;
+      throw error;
+    });
+    return createGeoTiffDecoderInstance(assetUrl, await modulePromise, bounds);
+  };
+}
+
+/** Eagerly load the optional `geotiff` peer and return a ready {@link CogDecoderFactory}. */
+export async function loadGeoTiffCogDecoder(options: CreateGeoTiffCogDecoderOptions = {}): Promise<CogDecoderFactory> {
+  const bounds = normalizeDecoderBounds(options);
+  const fromSource = await loadGeoTiffFromSource(options.importGeoTiff ?? defaultImportGeoTiff);
+  return ({ assetUrl }) => createGeoTiffDecoderInstance(assetUrl, fromSource, bounds);
+}
 
 async function loadGeoTiffFromSource(importer: () => Promise<unknown>): Promise<GeoTiffFromSourceFn> {
   let loaded: unknown;
@@ -180,7 +153,7 @@ class BoundedGeoTiffRangeSource implements GeoTiffCustomSourceLike {
 function createGeoTiffDecoderInstance(
   assetUrl: string,
   fromSource: GeoTiffFromSourceFn,
-  maxOverviewImages: number,
+  bounds: DecoderBounds,
 ): CogDecoder {
   const source = new BoundedGeoTiffRangeSource();
   let tiff: GeoTiffDocumentLike | undefined;
@@ -192,29 +165,17 @@ function createGeoTiffDecoderInstance(
     async inspect(context: CogDecoderInspectContext): Promise<CogDecodedMetadata> {
       source.bind(context.readRange, context.signal);
       tiff ??= await fromSource(source, { cache: true }, context.signal);
-      const imageCount = await tiff.getImageCount();
-      if (!Number.isSafeInteger(imageCount) || imageCount <= 0) {
-        throw new HonuaCogError("invalid-metadata", `GeoTIFF ${assetUrl} contains no images.`);
-      }
-      if (imageCount > maxOverviewImages) {
-        throw new HonuaCogError(
-          "invalid-metadata",
-          `GeoTIFF image count ${imageCount} exceeds the ${maxOverviewImages}-image ceiling.`,
-        );
-      }
-      images = await Promise.all(Array.from({ length: imageCount }, (_, index) => tiff!.getImage(index)));
-      metadata = buildMetadataFromImages(images, assetUrl);
+      images = await loadBoundedImages(tiff, assetUrl, bounds.maxOverviewImages);
+      metadata = buildGeoTiffCogMetadata(images, assetUrl);
       return metadata;
     },
-
     async readWindow(request: CogWindowRequest, context: CogDecoderReadContext): Promise<CogDecodedWindow> {
       if (!metadata || !tiff || images.length === 0) {
         throw new HonuaCogError("decoder-failed", "Inspect the GeoTIFF before reading a window.");
       }
       source.bind(context.readRange, context.signal);
-      return decodeWindowFromImages(images, request, context);
+      return decodeWindowFromImages({ images, request, context, bounds });
     },
-
     async dispose(): Promise<void> {
       if (disposed) return;
       disposed = true;
@@ -226,74 +187,55 @@ function createGeoTiffDecoderInstance(
   };
 }
 
-function buildMetadataFromImages(images: readonly GeoTiffImageLike[], assetUrl: string): CogDecodedMetadata {
-  const base = images[0];
-  if (!base) throw new HonuaCogError("invalid-metadata", `GeoTIFF ${assetUrl} contains no base image.`);
-  const tiledPyramid = images.every((image, index) => image.isTiled && (index === 0 || isReducedImage(image)));
-  const geoKeys = base.getGeoKeys() ?? {};
-  const [minX, minY, maxX, maxY] = base.getBoundingBox();
-  const [resolutionX, resolutionY] = base.getResolution();
-  const unit = geoTiffResolutionUnit(geoKeys);
-  const sampleCount = base.getSamplesPerPixel();
-  const photometric = directoryField(base, "PhotometricInterpretation");
-  const nodata = base.getGDALNoData();
-  const bands: CogBand[] = Array.from({ length: sampleCount }, (_, sample) => {
-    const interpretation = colorInterpretation(photometric, sample, sampleCount);
-    return {
-      index: sample + 1,
-      dataType: sampleDataType(base, sample),
-      ...(interpretation ? { name: interpretation, colorInterpretation: interpretation } : {}),
-      ...(nodata === null ? {} : { nodata }),
-    };
-  });
-  const overviewDecimations = images
-    .slice(1)
-    .map((image) => overviewDecimation(base.getWidth(), image.getWidth()))
-    .filter((value, index, values) => value > 1 && values.indexOf(value) === index)
-    .sort((left, right) => left - right);
-  return {
-    format: tiledPyramid ? "cog" : "geotiff",
-    width: base.getWidth(),
-    height: base.getHeight(),
-    crs: crsFromGeoKeys(geoKeys),
-    bands,
-    resolution: { x: Math.abs(resolutionX), y: Math.abs(resolutionY), ...(unit ? { unit } : {}) },
-    footprint: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [minX, minY],
-          [maxX, minY],
-          [maxX, maxY],
-          [minX, maxY],
-          [minX, minY],
-        ],
-      ],
-    },
-    overviewDecimations,
-  };
+async function loadBoundedImages(
+  tiff: GeoTiffDocumentLike,
+  assetUrl: string,
+  maxOverviewImages: number,
+): Promise<GeoTiffImageLike[]> {
+  const imageCount = await tiff.getImageCount();
+  if (!Number.isSafeInteger(imageCount) || imageCount <= 0) {
+    throw new HonuaCogError("invalid-metadata", `GeoTIFF ${assetUrl} contains no images.`);
+  }
+  if (imageCount > maxOverviewImages) {
+    throw new HonuaCogError(
+      "invalid-metadata",
+      `GeoTIFF image count ${imageCount} exceeds the ${maxOverviewImages}-image ceiling.`,
+    );
+  }
+  return Promise.all(Array.from({ length: imageCount }, (_, index) => tiff.getImage(index)));
 }
 
-async function decodeWindowFromImages(
-  images: readonly GeoTiffImageLike[],
+function computeWindowBox(
   request: CogWindowRequest,
-  context: CogDecoderReadContext,
-): Promise<CogDecodedWindow> {
+  image: GeoTiffImageLike,
+  decimation: number,
+): readonly [number, number, number, number] {
+  return [
+    Math.max(0, Math.floor(request.x / decimation)),
+    Math.max(0, Math.floor(request.y / decimation)),
+    Math.min(image.getWidth(), Math.ceil((request.x + request.width) / decimation)),
+    Math.min(image.getHeight(), Math.ceil((request.y + request.height) / decimation)),
+  ];
+}
+
+async function decodeWindowFromImages(input: {
+  readonly images: readonly GeoTiffImageLike[];
+  readonly request: CogWindowRequest;
+  readonly context: CogDecoderReadContext;
+  readonly bounds: DecoderBounds;
+}): Promise<CogDecodedWindow> {
+  const { images, request, context, bounds } = input;
   const { metadata, signal } = context;
   const decimation = request.sampling?.overviewDecimation ?? 1;
   const image = images.find((candidate) => overviewDecimation(metadata.width, candidate.getWidth()) === decimation);
-  if (!image) {
-    throw new HonuaCogError("invalid-window", `GeoTIFF overview decimation ${decimation} is unavailable.`);
-  }
-  const left = Math.max(0, Math.floor(request.x / decimation));
-  const top = Math.max(0, Math.floor(request.y / decimation));
-  const right = Math.min(image.getWidth(), Math.ceil((request.x + request.width) / decimation));
-  const bottom = Math.min(image.getHeight(), Math.ceil((request.y + request.height) / decimation));
+  if (!image) throw new HonuaCogError("invalid-window", `GeoTIFF overview decimation ${decimation} is unavailable.`);
+  const windowBox = computeWindowBox(request, image, decimation);
   const bands = request.bands ?? metadata.bands.map((band) => band.index);
+  assertIntermediateBounds(windowBox, bands, { metadata, bounds });
   const width = request.sampling?.width ?? request.width;
   const height = request.sampling?.height ?? request.height;
   const values = await image.readRasters({
-    window: [left, top, right, bottom],
+    window: windowBox,
     samples: bands.map((band) => band - 1),
     width,
     height,
@@ -313,67 +255,53 @@ async function decodeWindowFromImages(
   };
 }
 
-function sampleDataType(image: GeoTiffImageLike, sample: number): CogDataType {
-  const format = image.getSampleFormat(sample);
-  const bits = image.getBitsPerSample(sample);
-  const resolved = SAMPLE_TYPES[`${format}:${bits}`];
-  if (!resolved) {
-    throw new HonuaCogError("unsupported-sample-type", `Unsupported GeoTIFF sample format ${format} (${bits}-bit).`);
-  }
-  return resolved;
-}
-
-function crsFromGeoKeys(keys: Readonly<Record<string, unknown>>): CogDecodedCrs {
-  const code = keys.ProjectedCSTypeGeoKey ?? keys.GeographicTypeGeoKey;
-  if (!isAuthoritativeGeoKey(code)) {
-    const label = keys.GTCitationGeoKey ?? keys.GeogCitationGeoKey ?? "No authoritative CRS code";
-    return { kind: "unsupported", description: String(label) };
-  }
-  const name = keys.GTCitationGeoKey ?? keys.GeogCitationGeoKey ?? `EPSG:${code}`;
-  return { kind: "known", authority: "EPSG", code: String(code), name: String(name) };
-}
-
-function geoTiffResolutionUnit(keys: Readonly<Record<string, unknown>>): string | undefined {
-  const code = isAuthoritativeGeoKey(keys.ProjectedCSTypeGeoKey)
-    ? keys.ProjLinearUnitsGeoKey
-    : isAuthoritativeGeoKey(keys.GeographicTypeGeoKey)
-      ? keys.GeogAngularUnitsGeoKey
-      : undefined;
-  if (!isAuthoritativeGeoKey(code)) return undefined;
-  return GEOTIFF_UNITS.get(code) ?? `EPSG:${code}`;
-}
-
-function isAuthoritativeGeoKey(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value !== 32767;
-}
-
-function isReducedImage(image: GeoTiffImageLike): boolean {
-  const subfileType = directoryField(image, "SubfileType");
-  const newSubfileType = directoryField(image, "NewSubfileType");
-  return subfileType === 2 || (typeof newSubfileType === "number" && (newSubfileType & 1) === 1);
-}
-
-function directoryField(image: GeoTiffImageLike, key: string): unknown {
-  const dir = image.getFileDirectory();
-  return typeof dir.getValue === "function" ? dir.getValue(key) : dir[key];
-}
-
-function colorInterpretation(photometric: unknown, sample: number, sampleCount: number): string | undefined {
-  if (photometric === 2 && sampleCount >= 3) return ["red", "green", "blue"][sample] ?? "alpha";
-  return sample === 0 ? "gray" : undefined;
-}
-
-function overviewDecimation(baseWidth: number, imageWidth: number): number {
-  return Math.max(1, Math.round(baseWidth / imageWidth));
-}
-
-function normalizeMaxOverviewImages(value: number | undefined): number {
-  const resolved = value ?? DEFAULT_MAX_OVERVIEW_IMAGES;
-  if (!Number.isSafeInteger(resolved) || resolved <= 0 || resolved > HARD_MAX_OVERVIEW_IMAGES) {
+function assertIntermediateBounds(
+  windowBox: readonly [number, number, number, number],
+  bands: readonly number[],
+  options: { readonly metadata: CogDecodedMetadata; readonly bounds: DecoderBounds },
+): void {
+  const pixels = Math.max(0, windowBox[2] - windowBox[0]) * Math.max(0, windowBox[3] - windowBox[1]);
+  if (!Number.isSafeInteger(pixels) || pixels > options.bounds.maxIntermediatePixels) {
     throw new HonuaCogError(
-      "invalid-metadata",
-      `maxOverviewImages must be a positive safe integer no greater than ${HARD_MAX_OVERVIEW_IMAGES}.`,
+      "invalid-window",
+      `Source overview window (${pixels} pixels) exceeds the ${options.bounds.maxIntermediatePixels}-pixel intermediate ceiling.`,
     );
+  }
+  const byIndex = new Map(options.metadata.bands.map((band) => [band.index, COG_BYTES_PER_SAMPLE[band.dataType]]));
+  let bytes = 0;
+  for (const band of bands) bytes += pixels * (byIndex.get(band) ?? 8);
+  if (!Number.isSafeInteger(bytes) || bytes > options.bounds.maxIntermediateBytes) {
+    throw new HonuaCogError(
+      "invalid-window",
+      `Source overview allocation (${bytes} bytes) exceeds the ${options.bounds.maxIntermediateBytes}-byte intermediate ceiling.`,
+    );
+  }
+}
+
+function normalizeDecoderBounds(options: CreateGeoTiffCogDecoderOptions): DecoderBounds {
+  return {
+    maxOverviewImages: boundedPositiveInt(
+      options.maxOverviewImages,
+      DEFAULT_MAX_OVERVIEW_IMAGES,
+      HARD_MAX_OVERVIEW_IMAGES,
+    ),
+    maxIntermediatePixels: boundedPositiveInt(
+      options.maxIntermediatePixels,
+      DEFAULT_COG_TRANSFER_LIMITS.maxWindowPixels,
+      HARD_MAX_INTERMEDIATE_PIXELS,
+    ),
+    maxIntermediateBytes: boundedPositiveInt(
+      options.maxIntermediateBytes,
+      DEFAULT_COG_TRANSFER_LIMITS.maxDecodedBytes,
+      HARD_MAX_INTERMEDIATE_BYTES,
+    ),
+  };
+}
+
+function boundedPositiveInt(value: number | undefined, fallback: number, hardMax: number): number {
+  const resolved = value ?? fallback;
+  if (!Number.isSafeInteger(resolved) || resolved <= 0 || resolved > hardMax) {
+    throw new HonuaCogError("invalid-metadata", `GeoTIFF decoder bound must be a positive safe integer <= ${hardMax}.`);
   }
   return resolved;
 }

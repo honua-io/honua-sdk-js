@@ -5,6 +5,7 @@ import {
   mergeHonuaErrorContext,
 } from "../core/error-envelope.js";
 import type { HonuaHttpError } from "../core/errors.js";
+import { parseOwsExceptionXml } from "./ows-exception.js";
 
 /** Default OGC API Processes identifier advertised for raster budget promotion. */
 export const DEFAULT_RASTER_PROMOTION_PROCESS_ID = "raster.resample" as const;
@@ -17,18 +18,7 @@ const RASTER_PROBLEM_TYPES = new Set([
 ]);
 const RASTER_PROBLEM_CODES = new Set(["RASTER_BUDGET_EXCEEDED", "RASTER_CONCURRENCY_EXCEEDED"]);
 const RASTER_SURFACES = new Set(["imageserver", "wms", "ogc-coverages", "wcs", "cog", "zarr", "elevation", "raster"]);
-const OWS_EXCEPTION_RE = /<(?:[\w.-]+:)?Exception\b([^>]*)>/i;
-const OWS_TEXT_RE = /<(?:[\w.-]+:)?ExceptionText\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?ExceptionText>/i;
-const XML_ATTR_RE = /(\b[A-Za-z_][\w.-]*)\s*=\s*["']([^"']*)["']/g;
-const BREACH_RE = /dimension=([^;\s]+);\s*requested=(\d+);\s*limit=(\d+)/;
 const PROMOTION_URL_RE = /\/ogc\/processes\/(?:processes\/)?([^/?#]+)\/execution/;
-const XML_ENTITIES: Readonly<Record<string, string>> = {
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&apos;": "'",
-  "&amp;": "&",
-};
 
 /** Structured async-promotion guidance returned when a synchronous raster budget is exceeded. */
 export interface HonuaRasterPromotionHint {
@@ -298,11 +288,11 @@ function parseGeoServicesDetails(details: unknown): {
   let guidance: string | undefined;
   for (const entry of details) {
     if (typeof entry !== "string") continue;
-    const breach = BREACH_RE.exec(entry);
+    const breach = parseBreachDetail(entry);
     if (breach) {
-      dimension = breach[1];
-      requested = Number.parseInt(breach[2] ?? "", 10);
-      limit = Number.parseInt(breach[3] ?? "", 10);
+      dimension = breach.dimension;
+      requested = breach.requested;
+      limit = breach.limit;
     } else if (entry.startsWith("promotion=")) {
       submitUrl = entry.slice("promotion=".length).trim() || undefined;
     } else if (submitUrl !== undefined && guidance === undefined && entry.trim().length > 0) {
@@ -321,6 +311,26 @@ function parseGeoServicesDetails(details: unknown): {
   return { dimension, requested, limit, promotion };
 }
 
+function parseBreachDetail(
+  entry: string,
+): { readonly dimension: string; readonly requested: number; readonly limit: number } | undefined {
+  let dimension: string | undefined;
+  let requested: number | undefined;
+  let limit: number | undefined;
+  for (const segment of entry.split(";")) {
+    const eq = segment.indexOf("=");
+    if (eq <= 0) continue;
+    const key = segment.slice(0, eq).trim();
+    const val = segment.slice(eq + 1).trim();
+    if (key === "dimension" && val.length > 0) dimension = val;
+    else if (key === "requested" && /^\d+$/.test(val)) requested = Number.parseInt(val, 10);
+    else if (key === "limit" && /^\d+$/.test(val)) limit = Number.parseInt(val, 10);
+  }
+  return dimension !== undefined && requested !== undefined && limit !== undefined
+    ? { dimension, requested, limit }
+    : undefined;
+}
+
 function extractPromotionProcessId(submitUrl: string): string | undefined {
   const match = PROMOTION_URL_RE.exec(submitUrl);
   if (!match?.[1]) return undefined;
@@ -330,24 +340,6 @@ function extractPromotionProcessId(submitUrl: string): string | undefined {
     return match[1];
   }
 }
-
-function parseOwsExceptionXml(xml: string): { code: string; locator?: string; message: string } | undefined {
-  const match = OWS_EXCEPTION_RE.exec(xml);
-  if (!match) return undefined;
-  const attrs: Record<string, string> = Object.create(null);
-  for (const attr of (match[1] ?? "").matchAll(XML_ATTR_RE)) {
-    const key = attr[1]?.toLowerCase();
-    if (key) attrs[key] = decodeXmlEntities(attr[2] ?? "");
-  }
-  const code = attrs.exceptioncode || "NoApplicableCode";
-  const locator = optionalString(attrs.locator);
-  const textMatch = OWS_TEXT_RE.exec(xml);
-  const stripped = textMatch?.[1] ? decodeXmlEntities(textMatch[1].replace(/<[^>]+>/g, "").trim()) : "";
-  return { code, ...(locator ? { locator } : {}), message: stripped || `WCS request failed with ${code}.` };
-}
-
-const decodeXmlEntities = (value: string): string =>
-  value.replace(/&(lt|gt|quot|apos|amp);/g, (m) => XML_ENTITIES[m] ?? m);
 
 function extractRetryAfterSeconds(
   headers: RasterBudgetParseInput["headers"],
