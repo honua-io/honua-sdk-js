@@ -6,12 +6,14 @@ const SENSITIVE_KEY_SUBSTRING =
 const SENSITIVE_AUTH_OR_DSN_SEGMENT = /(?:^|[-_ ])(?:auth|dsn)(?:$|[-_ ])/i;
 const SENSITIVE_CAMEL_AUTH_OR_DSN = /(?:^auth|[a-z]Auth|^dsn|[a-z]Dsn)(?:[A-Z0-9]|$)/;
 
+const SCHEME_SEPARATOR = "://";
+const SCHEME_CHAR = /[a-z0-9+.-]/i;
+const VALID_SCHEME = /^[a-z][a-z0-9+.-]*$/i;
 const QUERY_SECRET_PATTERN =
   /([?&](?:token|access_token|api_key|apikey|key|secret|password|passphrase|sig|signature|auth)=)([^&#\s]+)/gi;
 const BEARER_TOKEN_PATTERN = /\b(Bearer)\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const AUTH_HEADER_BASIC_PATTERN = /((?:Proxy-)?Authorization\s*[:=]\s*Basic)\s+\S+/gi;
 const STANDALONE_BASIC_TOKEN_PATTERN = /\b(Basic)\s+([A-Za-z0-9\-._~+/]{6,}={0,2})/gi;
-const CREDENTIALED_URI_PATTERN = /([a-z][a-z0-9+.-]*:\/\/)([^/\s@:?#]+(?::[^/\s@?#]*)?)@/gi;
 
 export function isSensitiveAgentKey(key: string): boolean {
   return (
@@ -27,9 +29,40 @@ function looksLikeBasicToken(token: string): boolean {
   return hasDigitOrSymbol || hasMixedCase;
 }
 
+function findSchemeStart(value: string, sep: number, minIndex: number): number {
+  let start = sep;
+  while (start > minIndex && SCHEME_CHAR.test(value[start - 1] ?? "")) {
+    start -= 1;
+  }
+  return start;
+}
+
+function scrubCredentialedUris(value: string): string {
+  if (!value.includes(SCHEME_SEPARATOR)) return value;
+  let result = "";
+  let cursor = 0;
+  while (cursor < value.length) {
+    const sep = value.indexOf(SCHEME_SEPARATOR, cursor);
+    if (sep < 0) return result + value.slice(cursor);
+    const afterSep = sep + SCHEME_SEPARATOR.length;
+    const rest = value.slice(afterSep);
+    const authorityEnd = rest.search(/[/?#\s]/);
+    const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd);
+    const atIndex = authority.lastIndexOf("@");
+    const scheme = value.slice(findSchemeStart(value, sep, cursor), sep);
+    if (atIndex > 0 && VALID_SCHEME.test(scheme)) {
+      result += `${value.slice(cursor, afterSep)}[REDACTED]@`;
+      cursor = afterSep + atIndex + 1;
+    } else {
+      result += value.slice(cursor, afterSep);
+      cursor = afterSep;
+    }
+  }
+  return result;
+}
+
 export function scrubSensitiveString(value: string): string {
-  return value
-    .replace(CREDENTIALED_URI_PATTERN, "$1[REDACTED]@")
+  return scrubCredentialedUris(value)
     .replace(QUERY_SECRET_PATTERN, "$1[REDACTED]")
     .replace(BEARER_TOKEN_PATTERN, "$1 [REDACTED]")
     .replace(AUTH_HEADER_BASIC_PATTERN, "$1 [REDACTED]")
