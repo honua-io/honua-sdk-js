@@ -88,10 +88,16 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
     missing:
       "Without a bounded engine (the table property) the table shares selection only, through its map controller.",
   },
-  unbound(
-    "web-components.feature-inspection",
-    "Reads selection through the application context, not the exploration context.",
-  ),
+  {
+    id: "web-components.feature-inspection",
+    attributeBinding: true,
+    publishes: [],
+    follows: ["selection"],
+    events: [],
+    verbs: [],
+    missing:
+      "Opens the first selected feature and closes on an empty selection; its own selection changes reach the context only through the selection adapter the host configures.",
+  },
   throughController(
     "web-components.search",
     ["selection", "extent"],
@@ -182,4 +188,23 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
   unbound("web-components.sun-study", "Sets the scene's sun and shadow time, which has no exploration slice."),
   unbound("web-components.scene-measurement", "Measures points on a scene viewer, which has no exploration slice."),
   unbound("web-components.scene-bookmarks", "Saves and restores scene store views, which have no exploration slice."),
+  {
+    id: "web-components.coordinate-conversion",
+    attributeBinding: true,
+    publishes: [],
+    follows: ["extent"],
+    events: [],
+    verbs: [],
+    missing:
+      'Follows the extent centre only with follow="center"; map clicks and the pointer come from the map named by its for attribute, not from a slice.',
+  },
+  {
+    id: "web-components.feature-table-records",
+    attributeBinding: true,
+    publishes: [],
+    follows: ["selection"],
+    events: [],
+    verbs: [],
+    missing: "Publishes nothing; it shows the first selected feature of its own source.",
+  },
 ];

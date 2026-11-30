@@ -65,6 +65,8 @@ const factories: Readonly<Record<string, ElementFactory>> = {
   "web-components.scene-measurement": () => document.createElement("honua-scene-measurement"),
   "web-components.scene-bookmarks": () => document.createElement("honua-scene-bookmarks"),
   "web-components.exploration": () => document.createElement("honua-exploration"),
+  "web-components.coordinate-conversion": () => document.createElement("honua-coordinate-conversion"),
+  "web-components.feature-table-records": () => document.createElement("honua-feature-table-records"),
 };
 
 function defineNativeTestElements(): void {

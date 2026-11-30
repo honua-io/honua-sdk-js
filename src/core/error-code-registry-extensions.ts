@@ -17,6 +17,11 @@ export const HONUA_EXTENSION_ERROR_CODES = Object.freeze({
   "core.job-poll-timeout": retryable("core", "timeout", "Remote job polling exceeded its deadline or attempt budget"),
   "core.job-poll-aborted": nonRetryable("core", "cancellation", "Remote job polling was aborted by caller"),
   "core.grpc.optional-peer": nonRetryable("core", "capability", "Optional gRPC-Web peer package is unavailable"),
+  "core.coordinate.invalid-text": nonRetryable(
+    "core",
+    "validation",
+    "Coordinate text could not be read in the named system",
+  ),
   "core.pbf-decode": nonRetryable("core", "protocol", "FeaturePBuffer payload could not be decoded"),
   "core.portal.error": nonRetryable("core", "protocol", "Portal facade returned an error envelope"),
   "core.admin.transient": retryable("core", "protocol", "Retryable admin API response failure"),

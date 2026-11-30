@@ -130,6 +130,7 @@ import {
   type FeatureId,
   type FeatureInfoRequestBinding,
   PROTOCOL_DEFAULT_CAPABILITIES,
+  type PaginationSpec,
   type Protocol,
   type Query,
   type RelatedGroup,
@@ -469,7 +470,7 @@ export function geoServicesFeatureSource<T>(
     async queryRelated<R>(request: RelatedQuery) {
       ensureCapability(descriptor, caps, "queryRelated");
       const response = await layer.queryRelatedRecords(toRelatedRecordsRequest(request));
-      return canonicalRelatedResult<R>(response);
+      return canonicalRelatedResult<R>(response, request, descriptor);
     },
     attachments: client.isGrpcWeb
       ? nativeAttachmentApi({ client, descriptor, caps, serviceId, layerId })
@@ -576,7 +577,7 @@ export function geoServicesMapServiceSource<T>(
     async queryRelated<R>(request: RelatedQuery) {
       ensureCapability(descriptor, caps, "queryRelated");
       const response = await layer.queryRelatedRecords(toRelatedRecordsRequest(request));
-      return canonicalRelatedResult<R>(response);
+      return canonicalRelatedResult<R>(response, request, descriptor);
     },
     attachments: unsupportedAttachmentApi(descriptor),
   });
@@ -5057,22 +5058,20 @@ function readField(attributes: unknown, field: string): unknown {
 
 // ── Edit / related / attachment translators ───────────────────
 
-function toRelatedRecordsRequest(request: RelatedQuery): {
-  relationshipId: number;
-  objectIds?: number[] | string;
-  where?: string;
-  outFields?: string | string[];
-  returnGeometry?: boolean;
-  signal?: AbortSignal;
-} {
-  const out: {
-    relationshipId: number;
-    objectIds?: number[] | string;
-    where?: string;
-    outFields?: string | string[];
-    returnGeometry?: boolean;
-    signal?: AbortSignal;
-  } = { relationshipId: request.relationshipId };
+type RelatedRecordsLayerRequest = Pick<
+  import("../core/types.js").QueryRelatedRecordsRequest,
+  | "relationshipId"
+  | "objectIds"
+  | "where"
+  | "outFields"
+  | "returnGeometry"
+  | "resultOffset"
+  | "resultRecordCount"
+  | "signal"
+>;
+
+function toRelatedRecordsRequest(request: RelatedQuery): RelatedRecordsLayerRequest {
+  const out: RelatedRecordsLayerRequest = { relationshipId: request.relationshipId };
   if (request.sourceIds.length > 0) {
     // Unsafe int64 IDs stay exact decimal strings rather than rounding through Number.
     const numeric = request.sourceIds.map(Number);
@@ -5081,11 +5080,29 @@ function toRelatedRecordsRequest(request: RelatedQuery): {
   if (request.where !== undefined) out.where = request.where;
   if (request.outFields && request.outFields.length > 0) out.outFields = [...request.outFields];
   if (request.returnGeometry !== undefined) out.returnGeometry = request.returnGeometry;
+  if (request.pagination) Object.assign(out, relatedWindow(request.pagination));
   if (request.signal) out.signal = request.signal;
   return out;
 }
 
-function canonicalRelatedResult<R>(response: import("../core/types.js").HonuaRelatedRecordsResponse): RelatedResult<R> {
+/** A related-record window is always bounded: an offset without a limit would read every row after it. */
+function relatedWindow(pagination: PaginationSpec): { resultOffset: number; resultRecordCount: number } {
+  const offset = pagination.offset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new RangeError(`Related-record pagination.offset must be a non-negative integer, not ${offset}.`);
+  }
+  const limit = pagination.limit;
+  if (limit === undefined || !Number.isSafeInteger(limit) || limit < 1) {
+    throw new RangeError(`Related-record pagination.limit must be a positive integer, not ${limit}.`);
+  }
+  return { resultOffset: offset, resultRecordCount: limit };
+}
+
+function canonicalRelatedResult<R>(
+  response: import("../core/types.js").HonuaRelatedRecordsResponse,
+  request: RelatedQuery,
+  descriptor: SourceDescriptor,
+): RelatedResult<R> {
   const groups: RelatedGroup<R>[] = (response.relatedRecordGroups ?? []).map((g: HonuaRelatedRecordGroup) => ({
     sourceId: g.objectId,
     features: (g.relatedRecords ?? []).map((f) => ({
@@ -5093,8 +5110,15 @@ function canonicalRelatedResult<R>(response: import("../core/types.js").HonuaRel
       geometry: f.geometry ?? null,
     })),
   }));
+  const limit = request.pagination?.limit;
+  const returned = groups.reduce((sum, group) => sum + group.features.length, 0);
+  if (limit !== undefined && returned > limit) {
+    // The server ignored the window; the caller asked for a bound it cannot have.
+    throw new HonuaCapabilityNotSupportedError("queryRelated.pagination", descriptor.protocol, descriptor.id);
+  }
   const out: RelatedResult<R> = { groups };
   if (response.fields) out.fields = response.fields;
+  if (response.exceededTransferLimit !== undefined) out.exceededTransferLimit = response.exceededTransferLimit;
   return out;
 }
 

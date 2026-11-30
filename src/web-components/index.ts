@@ -667,3 +667,54 @@ export type {
   HonuaWebComponentRuntimeLike,
   HonuaWebComponentState,
 } from "./types.js";
+export {
+  HONUA_COORDINATE_CHANGE_EVENT,
+  HonuaCoordinateConversionElement,
+  defineHonuaCoordinateConversion,
+} from "./coordinate-conversion.js";
+export type {
+  HonuaCoordinateChangeDetail,
+  HonuaCoordinateConversionMessages,
+  HonuaCoordinateInput,
+  HonuaCoordinateOrigin,
+} from "./coordinate-conversion.js";
+export {
+  CRS84,
+  EPSG_3857,
+  EPSG_4326,
+  HONUA_BUILT_IN_COORDINATE_SYSTEMS,
+  HonuaCoordinateTextError,
+  convertCoordinate,
+  createHonuaCoordinateSystems,
+} from "../coordinates/index.js";
+export type {
+  CreateHonuaCoordinateSystemsOptions,
+  HonuaCoordinateAxisOrder,
+  HonuaCoordinateBounds,
+  HonuaCoordinateConversion,
+  HonuaCoordinateConversionRequest,
+  HonuaCoordinateConversionResult,
+  HonuaCoordinatePosition,
+  HonuaCoordinateReferenceSystem,
+  HonuaCoordinateRefusal,
+  HonuaCoordinateRefusalCode,
+  HonuaCoordinateSystems,
+  HonuaCoordinateTextFormat,
+  HonuaCoordinateTransform,
+} from "../coordinates/index.js";
+export { loadRelatedRecordWindow } from "./feature-inspection-related.js";
+export type { HonuaRelatedRecordWindow, HonuaRelatedRecordWindowRequest } from "./feature-inspection-related.js";
+export { createHonuaFeatureRecords } from "./feature-table-records.js";
+export type {
+  CreateHonuaFeatureRecordsOptions,
+  HonuaFeatureRecordsAttachment,
+  HonuaFeatureRecordsAttachmentSection,
+  HonuaFeatureRecordsController,
+  HonuaFeatureRecordsRelatedSection,
+  HonuaFeatureRecordsRelationship,
+  HonuaFeatureRecordsSectionStatus,
+  HonuaFeatureRecordsSnapshot,
+  HonuaFeatureRecordsTransfer,
+} from "./feature-table-records.js";
+export { HonuaFeatureTableRecordsElement, defineHonuaFeatureTableRecords } from "./feature-table-records-element.js";
+export type { HonuaFeatureTableRecordsMessages } from "./feature-table-records-element.js";

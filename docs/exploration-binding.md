@@ -264,7 +264,7 @@ in step with the catalog and the adapters.
 | `web-components.layer-list` | yes | none | none | none | `setFilter` | Its state has no exploration slice; it shares the map controller, whose selection and viewport the context follows. |
 | `web-components.legend` | yes | none | none | none | `setFilter` | Its state has no exploration slice; it shares the map controller, whose selection and viewport the context follows. |
 | `web-components.feature-table` | yes | `selection`, `sort`, `filters`, `page` | `selection`, `sort`, `visibleFields`, `filters` | `selection` | `setFilter`, `selectFeature` | Without a bounded engine (the table property) the table shares selection only, through its map controller. |
-| `web-components.feature-inspection` | no | none | none | none | none | Reads selection through the application context, not the exploration context. |
+| `web-components.feature-inspection` | yes | none | `selection` | none | none | Opens the first selected feature and closes on an empty selection; its own selection changes reach the context only through the selection adapter the host configures. |
 | `web-components.search` | yes | `selection`, `extent` | none | none | `setFilter` | Publishes through its map controller; it does not follow shared filters. |
 | `web-components.editor` | yes | none | `selection` | none | `setFilter` | Follows the shared selection through its map controller. |
 | `web-components.feature-editor` | no | none | none | none | none | Edits a source directly; its selection arrives through its own adapter. |
@@ -296,3 +296,5 @@ in step with the catalog and the adapters.
 | `web-components.sun-study` | no | none | none | none | none | Sets the scene's sun and shadow time, which has no exploration slice. |
 | `web-components.scene-measurement` | no | none | none | none | none | Measures points on a scene viewer, which has no exploration slice. |
 | `web-components.scene-bookmarks` | no | none | none | none | none | Saves and restores scene store views, which have no exploration slice. |
+| `web-components.coordinate-conversion` | yes | none | `extent` | none | none | Follows the extent centre only with follow="center"; map clicks and the pointer come from the map named by its for attribute, not from a slice. |
+| `web-components.feature-table-records` | yes | none | `selection` | none | none | Publishes nothing; it shows the first selected feature of its own source. |

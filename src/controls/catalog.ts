@@ -564,6 +564,28 @@ export const HONUA_COMPONENT_CATALOG: readonly HonuaComponentCatalogEntry[] = [
     events: [],
     collidesWithIds: [],
   },
+  {
+    id: "web-components.coordinate-conversion",
+    tag: "honua-coordinate-conversion",
+    source: "web-components",
+    className: "HonuaCoordinateConversionElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["coordinate-systems (optional)"],
+    events: ["honua-coordinate-change"],
+    collidesWithIds: [],
+  },
+  {
+    id: "web-components.feature-table-records",
+    tag: "honua-feature-table-records",
+    source: "web-components",
+    className: "HonuaFeatureTableRecordsElement",
+    supportTier: "survival-tier",
+    canonical: true,
+    requiredAdapters: ["feature-records-controller"],
+    events: [],
+    collidesWithIds: [],
+  },
 ];
 
 /** Looks up one catalog entry by its stable id. */

@@ -9,7 +9,9 @@ import type {
   AttachmentDownloadUrl,
   AttachmentEditOutcome,
   AttachmentInfo,
+  AttachmentPage,
   AttachmentUpdate,
+  AttachmentWindow,
   Capability,
   FeatureId,
   SourceDescriptor,
@@ -90,6 +92,12 @@ function uploadMetadata(request: AttachmentAdd | AttachmentUpdate, attachment: B
   };
 }
 
+interface AttachmentWalkOptions {
+  readonly pageSize: number;
+  readonly maxItems?: number;
+  readonly callOptions?: CallSignal;
+}
+
 class NativeAttachmentApi implements AttachmentApi {
   private readonly client: HonuaClient;
   private readonly source: NativeAttachmentSource;
@@ -100,20 +108,45 @@ class NativeAttachmentApi implements AttachmentApi {
   }
 
   public readonly list = async (parentId: FeatureId, options?: CallSignal): Promise<AttachmentInfo[]> => {
+    const { items } = await this.walkPages(parentId, { pageSize: 100, callOptions: options });
+    return items;
+  };
+
+  /** Walk server pages of `limit` rows until the window is filled, so no more than `offset + limit` rows are read. */
+  public readonly listPage = async (parentId: FeatureId, window: AttachmentWindow): Promise<AttachmentPage> => {
+    this.ensure();
+    if (
+      !Number.isSafeInteger(window.offset) ||
+      window.offset < 0 ||
+      !Number.isSafeInteger(window.limit) ||
+      window.limit < 1
+    ) {
+      throw new RangeError("Attachment windows need a non-negative integer offset and a positive integer limit.");
+    }
+    const end = window.offset + window.limit;
+    const callOptions = window.signal ? { signal: window.signal } : undefined;
+    const { items, hasMore } = await this.walkPages(parentId, { pageSize: window.limit, maxItems: end, callOptions });
+    return { items: items.slice(window.offset, end), truncated: items.length > end || hasMore };
+  };
+
+  private async walkPages(
+    parentId: FeatureId,
+    options: AttachmentWalkOptions,
+  ): Promise<{ items: AttachmentInfo[]; hasMore: boolean }> {
     this.ensure();
     const items: AttachmentInfo[] = [];
     const tokens = new Set<string>();
     let pageToken = "";
     do {
-      const request = { parent: this.parent(parentId), pageSize: 100, pageToken };
-      const page = await this.client.attachments.list(request, options);
+      const request = { parent: this.parent(parentId), pageSize: options.pageSize, pageToken };
+      const page = await this.client.attachments.list(request, options.callOptions);
       items.push(...page.attachments.map((item) => attachmentInfo(item, parentId)));
       pageToken = page.nextPageToken;
       if (pageToken && tokens.has(pageToken)) throw new Error("Attachment pagination did not advance.");
       tokens.add(pageToken);
-    } while (pageToken);
-    return items;
-  };
+    } while (pageToken && (options.maxItems === undefined || items.length < options.maxItems));
+    return { items, hasMore: pageToken !== "" };
+  }
 
   public readonly query: AttachmentApi["query"] = async (request) => {
     this.ensure();

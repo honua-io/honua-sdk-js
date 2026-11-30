@@ -43,7 +43,21 @@ const EXPLORATION_SUITE = "test/web-components-exploration-binding.test.ts";
 const RENDERS_NOTHING =
   "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify.";
 
-export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA, SUN_STUDY, EXPLORATION, ...SCENE_PANEL_IDS];
+const COORDINATES = "web-components.coordinate-conversion";
+const COORDINATES_SUITE = "test/web-components-coordinate-conversion-element.test.ts";
+const TABLE_RECORDS = "web-components.feature-table-records";
+const TABLE_RECORDS_SUITE = "test/web-components-feature-table-records.test.ts";
+
+export const PANEL_IDS: readonly string[] = [
+  INDICATOR,
+  NEARBY,
+  ADD_DATA,
+  SUN_STUDY,
+  EXPLORATION,
+  COORDINATES,
+  TABLE_RECORDS,
+  ...SCENE_PANEL_IDS,
+];
 
 const RENDERS_NOTHING_GROUP: QualificationGroup = { ids: [EXPLORATION], note: RENDERS_NOTHING };
 const NOTHING_RENDERED: GateDeclaration = { notApplicable: [RENDERS_NOTHING_GROUP] };
@@ -81,6 +95,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   "keyboard-behavior": {
     passing: [
       {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "The coordinate field and Convert are a native form, so Enter converts from the field, and Copy is a native button; the suite submits by Enter and pastes into the field.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "Related-record paging, upload, cancel, undo, delete and its confirm and keep steps are native buttons and the file picker a native file input, each reachable by Tab and operated by Enter or Space.",
+      },
+      {
         ids: [SUN_STUDY],
         evidence: [SUN_STUDY_SUITE],
         note: "Date, time-of-day and shadow controls are native date, range and checkbox inputs and play is a native button, so each is reachable and operable from the keyboard; the suite drives each through its input or change event.",
@@ -95,6 +119,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   },
   "screen-reader-semantics": {
     passing: [
+      {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "A labelled section, the field labelled with the source system and its axis order, the result in an output named by the target system and its axis order, notes as a list, copy and idle text in a role=status aria-live=polite line and a refusal in a role=alert line.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "A labelled section, one section per relationship labelled by its heading with aria-busy while a page loads and a captioned table with column headers, attachment actions named with the attachment, a labelled progress bar, and outcomes in a polite status line that becomes role=alert on failure.",
+      },
       {
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
@@ -119,6 +153,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   },
   "focus-restoration": {
     passing: [
+      {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "A conversion rewrites only the output, notes and status in place, so the focused field keeps focus and its text while results arrive from typing, map clicks or the extent.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "A re-render returns focus to the control with the same data-focus key, so paging keeps focus on Next, and the delete step moves focus to Keep and back to Delete.",
+      },
       {
         ids: [SUN_STUDY],
         evidence: [SUN_STUDY_SUITE],
@@ -145,6 +189,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   localization: {
     passing: [
       {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "Label, field and result labels, Convert, Copy, copied, copy-failed and idle text resolve through HonuaCoordinateConversionMessages, and refusals can be reworded by code; German rendering is asserted.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "Every label, action, page and empty text resolves through HonuaFeatureTableRecordsMessages; German rendering is asserted.",
+      },
+      {
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
         note: "Label, unbound, loading, empty, error and comparison text resolve through HonuaIndicatorMessages and numbers format with the locale attribute; German rendering is asserted.",
@@ -168,6 +222,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   },
   "zero-console-error": {
     passing: [
+      {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "console.error and console.warn are spied across conversion, refusal, copy, map-click, extent and disconnect cases; neither is called.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "console.error and console.warn are spied across paging, upload, cancel, undo, delete and failure cases; neither is called.",
+      },
       {
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
@@ -193,6 +257,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   "deterministic-disposal": {
     passing: [
       {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "Disconnecting removes the map event listeners: a map click after detach is ignored and one after reconnect is converted.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "Disconnecting drops the controller subscription and aborts an upload in flight; the aborted upload is reported as cancelled.",
+      },
+      {
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],
         note: "Disconnecting drops the statistic and comparison subscriptions to zero, an update after detach is not rendered until reconnect, and reconnect takes exactly one subscription per statistic.",
@@ -216,6 +290,16 @@ const PANEL_DECLARATIONS: Readonly<Partial<Record<HonuaComponentQualificationGat
   },
   "duplicate-listener": {
     passing: [
+      {
+        ids: [COORDINATES],
+        evidence: [COORDINATES_SUITE],
+        note: "After repeated label and system re-renders, one Enter in the field emits exactly one honua-coordinate-change.",
+      },
+      {
+        ids: [TABLE_RECORDS],
+        evidence: [TABLE_RECORDS_SUITE],
+        note: "After repeated re-renders, one click on Next requests exactly one related-record page.",
+      },
       {
         ids: [INDICATOR],
         evidence: [INDICATOR_SUITE],

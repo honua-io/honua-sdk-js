@@ -834,6 +834,12 @@ export interface RelatedQuery {
   where?: string;
   outFields?: readonly string[];
   returnGeometry?: boolean;
+  /**
+   * One window over the related records of every `sourceIds` entry together,
+   * in origin order; `limit` is required. A response larger than `limit` is
+   * refused. GeoServices REST relies on the server honoring `resultOffset`.
+   */
+  pagination?: PaginationSpec;
   signal?: AbortSignal;
 }
 
@@ -846,6 +852,8 @@ export interface RelatedGroup<T = Record<string, unknown>> {
 /** Canonical related-records response. */
 export interface RelatedResult<T = Record<string, unknown>> {
   groups: ReadonlyArray<RelatedGroup<T>>;
+  /** True if the server signalled related records past the requested window. */
+  exceededTransferLimit?: boolean;
   fields?: readonly HonuaFieldInfo[];
   degraded?: readonly DegradedReason[];
 }
@@ -928,6 +936,11 @@ export interface AttachmentEditOutcome {
 export interface AttachmentApi {
   query(request?: AttachmentQuery): Promise<ReadonlyArray<AttachmentGroup>>;
   list(parentId: FeatureId, options?: { signal?: AbortSignal }): Promise<ReadonlyArray<AttachmentInfo>>;
+  /**
+   * One window of a feature's attachments, bounded by the server. Implemented
+   * where the protocol pages attachment lists (gRPC-Web); absent elsewhere.
+   */
+  listPage?(parentId: FeatureId, window: AttachmentWindow): Promise<AttachmentPage>;
   add(request: AttachmentAdd): Promise<AttachmentEditOutcome>;
   update(request: AttachmentUpdate): Promise<AttachmentEditOutcome>;
   delete(request: AttachmentDelete): Promise<ReadonlyArray<AttachmentEditOutcome>>;
@@ -940,6 +953,19 @@ export interface AttachmentApi {
     attachmentId: FeatureId,
     options?: { signal?: AbortSignal },
   ): Promise<AttachmentDownloadUrl>;
+}
+
+/** A zero-based window over one feature's attachments. */
+export interface AttachmentWindow {
+  offset: number;
+  limit: number;
+  signal?: AbortSignal;
+}
+
+/** One window of attachments and whether more follow it. */
+export interface AttachmentPage {
+  items: ReadonlyArray<AttachmentInfo>;
+  truncated: boolean;
 }
 
 /** Signed attachment download URL and its expiry. */

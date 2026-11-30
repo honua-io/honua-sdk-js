@@ -98,3 +98,6 @@ export {
   useHonuaWorkbenchEvent,
   useHonuaWorkbenchState,
 } from "./controller.js";
+
+export { HonuaCoordinateConversion, useCoordinateConversion } from "./coordinate-conversion.js";
+export type { HonuaCoordinateConversionProps } from "./coordinate-conversion.js";

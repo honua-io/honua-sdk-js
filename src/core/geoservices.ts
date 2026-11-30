@@ -293,51 +293,17 @@ export async function queryRelatedRecords(
   transport: HonuaProtocolTransport,
   request: QueryRelatedRecordsRequest,
 ): Promise<HonuaRelatedRecordsResponse> {
-  const method: QueryMethod = request.method ?? "GET";
-  const params = new URLSearchParams();
-  params.set("f", "json");
-  params.set("relationshipId", String(request.relationshipId));
-  if (request.objectIds !== undefined) {
-    params.set("objectIds", Array.isArray(request.objectIds) ? request.objectIds.join(",") : String(request.objectIds));
-  }
-  params.set("where", request.where ?? "1=1");
-  params.set("outFields", normalizeOutFields(request.outFields));
-  params.set("returnGeometry", String(request.returnGeometry ?? true));
-
-  if (request.extraParams) {
-    for (const [key, value] of Object.entries(request.extraParams)) {
-      params.set(key, String(value));
-    }
-  }
-
-  const path = `${restLayerPath(request.serviceId, "FeatureServer", request.layerId)}/queryRelatedRecords`;
-  if (method === "GET") {
-    return transport.requestJson<HonuaRelatedRecordsResponse>(
-      "GET",
-      `${path}?${params.toString()}`,
-      undefined,
-      request.signal,
-    );
-  }
-
-  return transport.requestJson<HonuaRelatedRecordsResponse>(
-    "POST",
-    path,
-    {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: params.toString(),
-    },
-    request.signal,
-  );
+  return requestRelatedRecords(transport, request, "FeatureServer");
 }
 
 export async function queryMapRelatedRecords(
   transport: HonuaProtocolTransport,
   request: MapRelatedRecordsRequest,
 ): Promise<HonuaRelatedRecordsResponse> {
-  const method: QueryMethod = request.method ?? "GET";
+  return requestRelatedRecords(transport, request, "MapServer");
+}
+
+function relatedRecordsParams(request: QueryRelatedRecordsRequest | MapRelatedRecordsRequest): URLSearchParams {
   const params = new URLSearchParams();
   params.set("f", "json");
   params.set("relationshipId", String(request.relationshipId));
@@ -347,15 +313,22 @@ export async function queryMapRelatedRecords(
   params.set("where", request.where ?? "1=1");
   params.set("outFields", normalizeOutFields(request.outFields));
   params.set("returnGeometry", String(request.returnGeometry ?? true));
-
-  if (request.extraParams) {
-    for (const [key, value] of Object.entries(request.extraParams)) {
-      params.set(key, String(value));
-    }
+  if (request.resultOffset !== undefined) params.set("resultOffset", String(request.resultOffset));
+  if (request.resultRecordCount !== undefined) params.set("resultRecordCount", String(request.resultRecordCount));
+  for (const [key, value] of Object.entries(request.extraParams ?? {})) {
+    params.set(key, String(value));
   }
+  return params;
+}
 
-  const path = `${restLayerPath(request.serviceId, "MapServer", request.layerId)}/queryRelatedRecords`;
-  if (method === "GET") {
+async function requestRelatedRecords(
+  transport: HonuaProtocolTransport,
+  request: QueryRelatedRecordsRequest | MapRelatedRecordsRequest,
+  serviceKind: "FeatureServer" | "MapServer",
+): Promise<HonuaRelatedRecordsResponse> {
+  const params = relatedRecordsParams(request);
+  const path = `${restLayerPath(request.serviceId, serviceKind, request.layerId)}/queryRelatedRecords`;
+  if ((request.method ?? "GET") === "GET") {
     return transport.requestJson<HonuaRelatedRecordsResponse>(
       "GET",
       `${path}?${params.toString()}`,
@@ -363,16 +336,10 @@ export async function queryMapRelatedRecords(
       request.signal,
     );
   }
-
   return transport.requestJson<HonuaRelatedRecordsResponse>(
     "POST",
     path,
-    {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: params.toString(),
-    },
+    { headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params.toString() },
     request.signal,
   );
 }

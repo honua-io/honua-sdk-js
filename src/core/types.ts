@@ -148,6 +148,10 @@ export interface QueryRelatedRecordsRequest {
   where?: string;
   outFields?: string | string[];
   returnGeometry?: boolean;
+  /** Zero-based position of the first related record in one window across every origin. */
+  resultOffset?: number;
+  /** Most related records to return in that window. */
+  resultRecordCount?: number;
   method?: QueryMethod;
   extraParams?: Record<string, string | number | boolean>;
   signal?: AbortSignal;
@@ -162,6 +166,10 @@ export interface MapRelatedRecordsRequest {
   where?: string;
   outFields?: string | string[];
   returnGeometry?: boolean;
+  /** Zero-based position of the first related record in one window across every origin. */
+  resultOffset?: number;
+  /** Most related records to return in that window. */
+  resultRecordCount?: number;
   method?: QueryMethod;
   extraParams?: Record<string, string | number | boolean>;
   signal?: AbortSignal;
@@ -1133,6 +1141,8 @@ export interface HonuaRelatedRecordGroup {
 /** Response from `queryRelatedRecords`. */
 export interface HonuaRelatedRecordsResponse {
   relatedRecordGroups?: HonuaRelatedRecordGroup[];
+  /** True when related records exist past the requested window. */
+  exceededTransferLimit?: boolean;
   fields?: HonuaFieldInfo[];
   geometryType?: GeoServicesGeometryType;
   spatialReference?: HonuaSpatialReference;

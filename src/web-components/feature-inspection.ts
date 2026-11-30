@@ -18,6 +18,7 @@ import { featureSelectionKey, sourceFeatureSelectionTarget } from "../exploratio
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
+import { attachmentWindowLoader, loadRelatedRecordWindow } from "./feature-inspection-related.js";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_MAX_PAGES = 5;
@@ -244,16 +245,17 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
   readonly searchFields?: readonly string[] | ((source: Source<T>) => readonly string[]);
   readonly selection?: HonuaFeatureInspectionSelectionAdapter;
   /**
-   * Executes a provably bounded attachment request. The canonical AttachmentApi
-   * has no pagination parameters, so inspection fails this subfeature closed
-   * unless the host supplies a protocol-aware bounded loader.
+   * Executes a bounded attachment request. Defaults to `AttachmentApi.listPage`
+   * where the source pages attachment lists; elsewhere inspection fails this
+   * subfeature closed unless the host supplies a protocol-aware loader.
    */
   readonly loadAttachmentPage?: (
     request: HonuaFeatureInspectionAttachmentPageRequest<T>,
   ) => Promise<HonuaFeatureInspectionBoundedPage<AttachmentInfo>>;
   /**
-   * Executes a provably bounded related-record request. RelatedQuery currently
-   * has no pagination parameters, so the host must supply this adapter.
+   * Executes a bounded related-record request. Defaults to the canonical
+   * `Source.queryRelated` with `pagination`, which refuses a response larger
+   * than the limit; supply this only for a protocol-specific loader.
    */
   readonly loadRelationshipPage?: (
     request: HonuaFeatureInspectionRelationshipPageRequest<T>,
@@ -883,7 +885,8 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
         diagnostics: [capabilityDiagnostic("attachments", target.sourceId, source.descriptor.protocol)],
       };
     }
-    if (!this.options.loadAttachmentPage) {
+    const loadAttachmentPage = this.options.loadAttachmentPage ?? attachmentWindowLoader(source);
+    if (!loadAttachmentPage) {
       return {
         items: [],
         total: 0,
@@ -894,13 +897,13 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
             capability: "attachments",
             sourceId: target.sourceId,
             message:
-              "Attachments were not requested because the canonical source API cannot bound the response. Configure loadAttachmentPage with a protocol-aware offset/limit implementation.",
+              "Attachments were not requested because this source cannot bound its attachment list. Configure loadAttachmentPage with a protocol-aware offset/limit implementation.",
           },
         ],
       };
     }
     try {
-      const result = await this.options.loadAttachmentPage({
+      const result = await loadAttachmentPage({
         source,
         target,
         offset: 0,
@@ -961,21 +964,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
         diagnostics: [capabilityDiagnostic("queryRelated", target.sourceId, source.descriptor.protocol)],
       };
     }
-    if (!this.options.loadRelationshipPage) {
-      return {
-        items: [],
-        diagnostics: [
-          {
-            code: "relationships-unbounded",
-            capability: "queryRelated",
-            sourceId: target.sourceId,
-            message:
-              "Related records were not requested because the canonical source API cannot bound the response. Configure loadRelationshipPage with a protocol-aware offset/limit implementation.",
-          },
-        ],
-      };
-    }
-    const loadRelationshipPage = this.options.loadRelationshipPage;
+    const loadRelationshipPage = this.options.loadRelationshipPage ?? loadRelatedRecordWindow;
     const diagnostics: HonuaFeatureInspectionDiagnostic[] = [];
     const items = await Promise.all(
       definitions.map(async (definition): Promise<CachedRelationship<T> | undefined> => {
@@ -1306,6 +1295,15 @@ function diagnosticForError(
       code: "feature-not-found",
       sourceId,
       message: `Feature "${String(error.featureId)}" is no longer available in source "${sourceId}". Clear the selection or refresh its origin.`,
+    };
+  }
+  if (error instanceof HonuaCapabilityNotSupportedError && error.capability === "queryRelated.pagination") {
+    return {
+      code: "relationships-unbounded",
+      capability: "queryRelated",
+      sourceId,
+      message:
+        "Related records were withheld because the server returned more rows than the requested page window. Upgrade the server or configure loadRelationshipPage with a loader that bounds the response.",
     };
   }
   if (error instanceof HonuaCapabilityNotSupportedError) {

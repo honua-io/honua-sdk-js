@@ -52,6 +52,8 @@ export const ACCESSIBILITY_SCANNED_IDS = [
   "controls.basemap-switcher",
   "web-components.scene-measurement",
   "web-components.scene-bookmarks",
+  "web-components.coordinate-conversion",
+  "web-components.feature-table-records",
 ] as const;
 
 /** Why a catalog entry is not yet scanned, and who owns scanning it. */
@@ -109,6 +111,16 @@ export const SCANNED_KEYBOARD_GROUPS: readonly QualificationGroup[] = [
     ids: ["web-components.feature-editor"],
     evidence: [ACCESSIBILITY_SCAN_SPEC, "test/web-components-feature-editor-element.test.ts"],
     note: "In Chromium a field typed into and left with Tab is recorded and focus moves on to the next field, Ctrl+Z and Ctrl+Shift+Z undo and redo it, and Escape cancels the draft without sending it.",
+  },
+  {
+    ids: ["web-components.coordinate-conversion"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium a coordinate pasted into the field converts on a real Enter, Tab reaches Copy, and a real Enter on Copy writes the result to the clipboard and announces it.",
+  },
+  {
+    ids: ["web-components.feature-table-records"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium a real Enter on Next requests the next related page and keeps focus on Next, and Enter on Delete moves focus to Keep, whose Enter returns it to Delete without deleting.",
   },
   {
     ids: ["controls.basemap-switcher"],
