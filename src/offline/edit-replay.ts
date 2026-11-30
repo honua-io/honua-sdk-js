@@ -232,9 +232,11 @@ export async function replayOfflineEditPass(
       stoppedReason = "cancelled";
       break;
     }
+    // The lease clock starts before the claim, so time spent claiming counts against it.
+    const leaseDeadline = performance.now() + normalized.leaseDurationMs;
     const queued = await claimNext(pass);
     if (!queued) break;
-    const step = await replayClaimed(pass, queued);
+    const step = await replayClaimed(pass, { queued, leaseDeadline });
     outcomes.push(step.receipt);
     if (step.invoked) invokedCount += 1;
     if (step.stop) {
@@ -286,13 +288,20 @@ async function claimNext(pass: ReplayPass): Promise<OfflineQueuedEdit | undefine
   return queued;
 }
 
-async function replayClaimed(pass: ReplayPass, queued: OfflineQueuedEdit): Promise<ReplayStep> {
+interface ClaimedEdit {
+  readonly queued: OfflineQueuedEdit;
+  /** `performance.now()` value after which the lease may already have expired. */
+  readonly leaseDeadline: number;
+}
+
+async function replayClaimed(pass: ReplayPass, claim: ClaimedEdit): Promise<ReplayStep> {
+  const { queued } = claim;
   if (pass.options.signal?.aborted) return stopStep(queued.id, "cancelled");
   if (pass.touchedEditIds.has(queued.id)) return stopStep(queued.id, "repeated-claim");
   const leaseToken = queued.lease?.token;
   if (!leaseToken) return stopStep(queued.id, "missing-lease");
   pass.touchedEditIds.add(queued.id);
-  const delivery = await deliver(pass, queued);
+  const delivery = await deliver(pass, claim);
   const { invoked } = delivery;
   if (delivery.kind === "unacknowledged") return { ...stopStep(queued.id, delivery.reason), invoked };
   let conflicted: OfflineQueuedEdit | undefined;
@@ -322,9 +331,9 @@ async function replayClaimed(pass: ReplayPass, queued: OfflineQueuedEdit): Promi
 }
 
 /** Fresh checks first; the transport is reached only when they all hold. */
-async function deliver(pass: ReplayPass, queued: OfflineQueuedEdit): Promise<Delivery> {
+async function deliver(pass: ReplayPass, claim: ClaimedEdit): Promise<Delivery> {
+  const { queued, leaseDeadline } = claim;
   const { signal } = pass.options;
-  const leaseDeadline = performance.now() + pass.options.leaseDurationMs;
   const verdict = await runOfflineEditReplayPreflight(pass.options.preflight, queued, signal);
   if (verdict.kind === "stop") return { kind: "unacknowledged", reason: verdict.reason, invoked: false };
   // A preflight that outlived the lease may race a worker that reclaimed the edit.

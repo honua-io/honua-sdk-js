@@ -199,3 +199,22 @@ describe("lease deadline", () => {
     expect(receipt.outcomes[0]?.reasonCode).toBe("lease-expired");
   });
 });
+
+describe("lease deadline includes the claim", () => {
+  it("counts a slow claim against the lease before delivering", async () => {
+    const { store } = await pinnedQueue();
+    const claimReady = store.claimReady.bind(store);
+    store.claimReady = async (options) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return claimReady(options);
+    };
+    const { delivered, transport } = applyingTransport();
+    const preflight: OfflineEditReplayPreflight = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { ...CURRENT, remote: { state: "present", version: "v1" } };
+    };
+    const receipt = await replayOfflineEditPass(store, transport, { ...pass(preflight), leaseDurationMs: 40 });
+    expect(delivered).toHaveLength(0);
+    expect(receipt.outcomes[0]?.reasonCode).toBe("lease-expired");
+  });
+});
