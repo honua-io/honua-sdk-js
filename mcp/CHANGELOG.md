@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.7.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.6.4...mcp-server-v0.7.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp:** remove the SDK skill exposure ([#2869](https://github.com/honua-io/honua-sdk-js/issues/2869))
+
+### Features
+
+* **mcp:** remove the SDK skill exposure ([#2869](https://github.com/honua-io/honua-sdk-js/issues/2869)) ([77d6eac](https://github.com/honua-io/honua-sdk-js/commit/77d6eac7faa69974e209c2213994b5e15e89cb81))
+
+
+### Bug Fixes
+
+* **mcp:** advance reviewed SDK peer bridge to 0.5 and 0.6 ([#2880](https://github.com/honua-io/honua-sdk-js/issues/2880)) ([1470c96](https://github.com/honua-io/honua-sdk-js/commit/1470c96d8b7de7a3b48efbf33c39012e597365e1))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @honua/sdk-js bumped from file:.. to 0.6.0
+  * peerDependencies
+    * @honua/sdk-js bumped from ^0.5.0 || ^0.6.0 to ^0.6.0
+
 ## [0.6.4](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.6.3...mcp-server-v0.6.4) (2026-11-30)
 
 
