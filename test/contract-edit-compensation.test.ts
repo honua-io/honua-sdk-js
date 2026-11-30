@@ -147,3 +147,15 @@ describe("compensation snapshots", () => {
     });
   });
 });
+
+describe("un-snapshottable prior state", () => {
+  it("refuses instead of throwing when the prior state cannot be cloned", () => {
+    const edit: CommittedEdit = {
+      operation: "update",
+      before: { id: 5, attributes: { status: "open", format: () => "open" } },
+      after: { id: 5, attributes: { status: "closed" } },
+    };
+    const plan = planCompensatingEdit(edit);
+    expect(plan).toMatchObject({ kind: "refused", reason: "prior-state-not-cloneable" });
+  });
+});

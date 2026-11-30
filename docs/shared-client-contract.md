@@ -367,7 +367,7 @@ whether one exists, without I/O:
 | Committed edit | Compensation | Refused when |
 | --- | --- | --- |
 | create | delete the created feature | no committed id (`missing-committed-id`) |
-| update | write the full prior feature (`before`, as read) back | a changed member has no prior value (`missing-prior-value`) |
+| update | write a snapshot of the full prior feature (`before`, as read) back | a changed member has no prior value (`missing-prior-value`), or `before` holds values that cannot be cloned (`prior-state-not-cloneable`) |
 | delete | none | always (`delete-not-reversible`: re-adding mints a new identity) |
 | attachment add | delete the added attachment | no committed attachment id |
 | attachment update or delete | none | always (`attachment-content-not-retained`) |

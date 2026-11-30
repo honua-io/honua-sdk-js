@@ -332,3 +332,17 @@ describe("terminal progress byte counts", () => {
     expect(events.at(-1)).toMatchObject({ phase: "failed", loadedBytes: 10 });
   });
 });
+
+describe("batch delete authorization evidence", () => {
+  it("reports lost authorization when any rejected row lost access", async () => {
+    const mixed = sourceWith({
+      delete: async () => [
+        { success: false, attachmentId: 1, error: { code: 1004, description: "conflict" } },
+        { success: false, attachmentId: 2, error: { code: 401, description: "expired" } },
+      ],
+    });
+    await expect(deleteAttachments(mixed, { parentId: 7, attachmentIds: [1, 2] })).rejects.toMatchObject({
+      reason: "authorization-lost",
+    });
+  });
+});

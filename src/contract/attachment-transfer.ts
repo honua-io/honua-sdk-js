@@ -158,7 +158,9 @@ export async function deleteAttachments<T>(
   );
   const [first] = outcomes;
   if (!first) throw failure(report, { reason: "rejected", message: "The server reported no delete outcome." });
-  if (!outcomes.some((outcome) => outcome.success)) requireAccepted(report, first);
+  // With nothing deleted, any row that lost access decides the reason, so the caller can reauthenticate.
+  if (!outcomes.some((outcome) => outcome.success))
+    requireAccepted(report, outcomes.find(isAuthorizationLossOutcome) ?? first);
   const partial = !coversEveryRequest(request.attachmentIds, outcomes);
   report.emit("completed", { loadedBytes: 0 });
   return Object.freeze({ status: partial ? "partial" : "deleted", outcomes: Object.freeze([...outcomes]) });

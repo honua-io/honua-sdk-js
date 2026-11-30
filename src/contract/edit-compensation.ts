@@ -17,7 +17,7 @@
  * | Committed edit | Compensation | When refused |
  * | --- | --- | --- |
  * | create | delete the created feature | no committed feature id |
- * | update | write the full prior feature back | a changed member has no prior value |
+ * | update | write the full prior feature back | a changed member has no prior value, or the prior state cannot be snapshotted |
  * | delete | refused: re-adding mints a new identity | always |
  * | attachment add | delete the added attachment | no committed attachment id |
  * | attachment update / delete | refused: the prior content is not retained | always |
@@ -56,11 +56,14 @@ export type CompensationRefusalReason =
   /** The server's id for what was created is unknown. */
   | "missing-committed-id"
   /** An updated member has no prior value to restore. */
-  | "missing-prior-value";
+  | "missing-prior-value"
+  /** The prior state holds values that cannot be snapshotted (functions, class instances, proxies). */
+  | "prior-state-not-cloneable";
 
 export type CompensationPlan<T = Record<string, unknown>> =
   | {
       readonly kind: "reversible";
+      /** The caller's input, held by reference; only `compensation` is a snapshot. */
       readonly edit: CommittedEdit<T>;
       readonly compensation:
         | { readonly target: "features"; readonly envelope: EditEnvelope<T> }
@@ -141,13 +144,23 @@ function planUpdateCompensation<T>(
   if (edit.after.geometry !== undefined && edit.before.geometry === undefined) return refuse("missing-prior-value");
   // The whole prior feature, not only the changed members: protocols that
   // replace a feature on update would otherwise erase what the undo omitted.
+  // A snapshot, so later edits to the caller's feature cannot change what undo restores.
+  const snapshot = snapshotOf({ attributes: before, geometry: edit.before.geometry });
+  if (snapshot === undefined) return refuse("prior-state-not-cloneable");
   const update = {
     id,
-    // A snapshot, so later edits to the caller's feature cannot change what undo restores.
-    attributes: structuredClone(before) as T,
-    ...(edit.before.geometry === undefined ? {} : { geometry: structuredClone(edit.before.geometry) }),
+    attributes: snapshot.attributes as T,
+    ...(snapshot.geometry === undefined ? {} : { geometry: snapshot.geometry }),
   } as CanonicalFeature<T>;
   return reversible(edit, { target: "features", envelope: { updates: [update] } });
+}
+
+function snapshotOf<S>(state: S): S | undefined {
+  try {
+    return structuredClone(state);
+  } catch {
+    return undefined;
+  }
 }
 
 function reversible<T>(
