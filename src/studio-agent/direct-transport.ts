@@ -195,9 +195,17 @@ function withLatency(event: StudioAiChatEvent, startedAt: number): StudioAiChatE
 
 const PROVIDER_MESSAGE_LIMIT = 300;
 
-/** The status plus the provider's own error message, when its body carries one. */
+/** Statuses whose provider text can quote the submitted credential back. */
+const CREDENTIAL_STATUSES = new Set([401, 403]);
+
+/**
+ * The status, plus the provider's own error message when its body carries
+ * one. Authentication failures report the status only: some providers quote
+ * part of the submitted key in that message.
+ */
 async function providerFailure(response: Response): Promise<string> {
   const prefix = `The model provider responded ${response.status} for the chat request.`;
+  if (CREDENTIAL_STATUSES.has(response.status)) return prefix;
   try {
     const body = (await response.json()) as { readonly error?: { readonly message?: unknown } };
     const message = body.error?.message;

@@ -8,8 +8,9 @@
  * them in memory, keyed by the tool call they preceded, and re-attaches them
  * when the session replays that assistant message. They are never persisted.
  *
- * Sampling parameters (`temperature`) are not sent: the current Messages API
- * version rejects them on every model.
+ * Sampling parameters (`temperature`) are not sent: from API version
+ * `2026-10-21` (https://platform.claude.com/docs/en/api/versioning) the
+ * Messages API rejects them on every model.
  *
  * @module
  */

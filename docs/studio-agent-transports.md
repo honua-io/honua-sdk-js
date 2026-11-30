@@ -61,6 +61,8 @@ How it guards a turn:
   stays open, and the response body is cancelled.
 - **Redirects are refused**, so the key header is never resent to another
   origin.
+- **Authentication failures (401, 403) report the status only**, never the
+  provider's message, which can quote part of the submitted key.
 - Hosted reasoning models on chat-completions endpoints take the output
   ceiling as `max_completion_tokens`; set `tokenLimitField` to send it there.
 

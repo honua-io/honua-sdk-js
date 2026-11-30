@@ -121,6 +121,24 @@ describe("direct transport connection handling", () => {
   });
 });
 
+describe("provider failures", () => {
+  it("never repeats the provider's message on an authentication failure", async () => {
+    const quoted = { error: { message: `Invalid key ${API_KEY.slice(0, 8)}...` } };
+    const fetchImpl = (async () => new Response(JSON.stringify(quoted), { status: 401 })) as unknown as typeof fetch;
+    const failure = collect(direct("anthropic-messages", fetchImpl), USER_TURN);
+    await expect(failure).rejects.toThrow("The model provider responded 401 for the chat request.");
+    await expect(failure).rejects.not.toThrow(API_KEY.slice(0, 8));
+  });
+
+  it("keeps the provider's message for other failures", async () => {
+    const body = { error: { message: "Model is overloaded" } };
+    const fetchImpl = (async () => new Response(JSON.stringify(body), { status: 529 })) as unknown as typeof fetch;
+    await expect(collect(direct("anthropic-messages", fetchImpl), USER_TURN)).rejects.toThrow(
+      /529.*Model is overloaded/,
+    );
+  });
+});
+
 describe("OpenAI-compatible output ceiling field", () => {
   it("sends the ceiling under the configured field", async () => {
     const provider = scriptedProvider("openai-chat-completions", [{ text: "ok" }]);
