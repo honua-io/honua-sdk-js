@@ -5,6 +5,7 @@ import {
   mergeHonuaErrorContext,
 } from "../core/error-envelope.js";
 import type { HonuaHttpError } from "../core/errors.js";
+import { ResponseBodyLimitError, readBoundedResponseBytes } from "../core/response-body.js";
 import { parseOwsExceptionXml } from "./ows-exception.js";
 
 /** Default OGC API Processes identifier advertised for raster budget promotion. */
@@ -125,18 +126,23 @@ export function parseRasterBudgetErrorFromHttpError(
   });
 }
 
+/** Result of parsing an HTTP 413/429 `Response`, including bounded error-body bytes consumed. */
+export interface RasterBudgetResponseParseResult {
+  readonly error: HonuaRasterBudgetError | undefined;
+  readonly bytesRead: number;
+}
+
 /** Parse a {@link HonuaRasterBudgetError} from a raw HTTP 413/429 `Response` with a bounded body read. */
 export async function parseRasterBudgetErrorFromResponse(
   response: Response,
   options: { readonly surface?: string; readonly signal?: AbortSignal; readonly maxBodyBytes?: number } = {},
-): Promise<HonuaRasterBudgetError | undefined> {
-  if (response.status !== HTTP_PAYLOAD_TOO_LARGE && response.status !== HTTP_TOO_MANY_REQUESTS) return undefined;
-  const text = await readBoundedErrorText(
-    response,
-    options.maxBodyBytes ?? MAX_BUDGET_ERROR_BODY_BYTES,
-    options.signal,
-  );
-  if (options.signal?.aborted) return undefined;
+): Promise<RasterBudgetResponseParseResult> {
+  if (response.status !== HTTP_PAYLOAD_TOO_LARGE && response.status !== HTTP_TOO_MANY_REQUESTS) {
+    return { error: undefined, bytesRead: 0 };
+  }
+  const limit = Math.min(MAX_BUDGET_ERROR_BODY_BYTES, options.maxBodyBytes ?? MAX_BUDGET_ERROR_BODY_BYTES);
+  const { text, bytesRead } = await readBoundedErrorText(response, limit, options.signal);
+  if (options.signal?.aborted) return { error: undefined, bytesRead };
   let body: unknown = text;
   if (text) {
     try {
@@ -145,69 +151,41 @@ export async function parseRasterBudgetErrorFromResponse(
       body = text;
     }
   }
-  return parseRasterBudgetError({
+  const error = parseRasterBudgetError({
     statusCode: response.status,
     body,
     headers: response.headers,
     surface: options.surface,
   });
+  return { error, bytesRead };
 }
 
 async function readBoundedErrorText(
   response: Response,
   limit: number,
   signal: AbortSignal | undefined,
-): Promise<string | undefined> {
+): Promise<{ readonly text: string | undefined; readonly bytesRead: number }> {
   const declared = response.headers.get("content-length");
-  if (declared !== null) {
-    const length = Number(declared);
-    if (!Number.isSafeInteger(length) || length < 0 || length > limit) {
-      await response.body?.cancel().catch(() => undefined);
-      return undefined;
-    }
+  if (limit <= 0 || hasInvalidOrOversizedLength(declared, limit)) {
+    await response.body?.cancel().catch(() => undefined);
+    return { text: undefined, bytesRead: 0 };
   }
-  if (!response.body) return undefined;
-  const reader = response.body.getReader();
-  const onAbort = () => void reader.cancel().catch(() => undefined);
-  if (signal?.aborted) onAbort();
-  else signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    const bytes = await collectBoundedChunks(reader, limit, signal);
-    return bytes ? new TextDecoder().decode(bytes) : undefined;
-  } catch {
-    await reader.cancel().catch(() => undefined);
-    return undefined;
-  } finally {
-    signal?.removeEventListener("abort", onAbort);
-    reader.releaseLock();
+    const bytes = await readBoundedResponseBytes(response, limit, signal);
+    return { text: bytes.byteLength > 0 ? new TextDecoder().decode(bytes) : undefined, bytesRead: bytes.byteLength };
+  } catch (error) {
+    await response.body?.cancel().catch(() => undefined);
+    const bytesRead = error instanceof ResponseBodyLimitError ? error.receivedBytes : 0;
+    return { text: undefined, bytesRead };
   }
 }
 
-async function collectBoundedChunks(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  limit: number,
-  signal: AbortSignal | undefined,
-): Promise<Uint8Array | undefined> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    if (signal?.aborted) return undefined;
-    const next = await reader.read();
-    if (next.done) break;
-    total += next.value.byteLength;
-    if (total > limit) {
-      await reader.cancel().catch(() => undefined);
-      return undefined;
-    }
-    chunks.push(next.value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+function hasInvalidOrOversizedLength(declared: string | null, limit: number): boolean {
+  if (declared === null) return false;
+  const trimmed = declared.trim();
+  if (!/^\d+$/.test(trimmed)) return true;
+  const length = Number(trimmed);
+  return !Number.isSafeInteger(length) || length > limit;
 }
 
 /** Parse a {@link HonuaRasterBudgetError} across RFC 7807, WCS OWS XML, and GeoServices envelopes. */

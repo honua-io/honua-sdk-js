@@ -384,3 +384,27 @@ test("surfaces HonuaRasterBudgetError from Zarr server tile and direct store 413
   expect(directPlainErr).toBeInstanceOf(HonuaZarrError);
   expect(directPlainErr).not.toBeInstanceOf(HonuaRasterBudgetError);
 });
+
+test("accounts COG 413/429 error-body reads against the transfer budget and ledger", async () => {
+  const decoderFactory = () => ({
+    inspect: async ({ readRange }: { readRange: (r: { offset: number; length: number }) => Promise<Uint8Array> }) => {
+      await readRange({ offset: 0, length: 64 });
+      throw new Error("unreachable");
+    },
+    readWindow: async () => {
+      throw new Error("unreachable");
+    },
+  });
+  const body = JSON.stringify({ detail: "budget exceeded", dimension: "maxDecodedBytes" });
+  const session = openStacCogAsset(COG_BUDGET_CANDIDATE, {
+    decoderFactory,
+    limits: { maxMetadataBytes: 100, maxTotalBytes: 100 },
+    fetchFn: vi.fn(
+      async () => new Response(body, { status: 413, headers: { "Content-Type": "application/problem+json" } }),
+    ),
+  });
+  await expect(session.inspect()).rejects.toMatchObject({ name: "HonuaRasterBudgetError", statusCode: 413 });
+  expect(session.transfer().bytesFetched).toBe(new TextEncoder().encode(body).byteLength);
+  expect(session.transfer().metadataBytes).toBe(new TextEncoder().encode(body).byteLength);
+  await expect(session.inspect()).rejects.toMatchObject({ code: "byte-limit-exceeded" });
+});

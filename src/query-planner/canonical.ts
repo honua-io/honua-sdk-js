@@ -65,16 +65,17 @@ export function sha256(value: string): `sha256:${string}` {
   return `sha256:${sha256Hex(new TextEncoder().encode(value))}`;
 }
 
+const SHA256_INITIAL_STATE: readonly number[] = [
+  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
 /** Portable synchronous lowercase-hex SHA-256 over arbitrary bytes (browser, worker, and Node). */
 export function sha256Hex(bytes: Uint8Array): string {
-  const state = new Uint32Array([
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ]);
-  const words = new Uint32Array(64);
+  let state: readonly number[] = SHA256_INITIAL_STATE;
   const fullEnd = bytes.byteLength - (bytes.byteLength % 64);
   const bodyView = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let offset = 0; offset < fullEnd; offset += 64) {
-    compressSha256Block(state, words, { view: bodyView, offset });
+    state = compressSha256Block(state, { view: bodyView, offset });
   }
   const remainder = bytes.byteLength - fullEnd;
   const tailLength = remainder + 9 <= 64 ? 64 : 128;
@@ -86,13 +87,14 @@ export function sha256Hex(bytes: Uint8Array): string {
   tailView.setUint32(tailLength - 8, Math.floor(bitLength / 0x1_0000_0000), false);
   tailView.setUint32(tailLength - 4, bitLength >>> 0, false);
   for (let offset = 0; offset < tailLength; offset += 64) {
-    compressSha256Block(state, words, { view: tailView, offset });
+    state = compressSha256Block(state, { view: tailView, offset });
   }
-  return Array.from(state, (word) => word.toString(16).padStart(8, "0")).join("");
+  return state.map((word) => word.toString(16).padStart(8, "0")).join("");
 }
 
-function expandSha256Words(words: Uint32Array, block: { readonly view: DataView; readonly offset: number }): void {
+function expandSha256Words(block: { readonly view: DataView; readonly offset: number }): Uint32Array {
   const { view, offset } = block;
+  const words = new Uint32Array(64);
   for (let index = 0; index < 16; index++) words[index] = view.getUint32(offset + index * 4, false);
   for (let index = 16; index < 64; index++) {
     const before15 = words[index - 15] ?? 0;
@@ -101,15 +103,15 @@ function expandSha256Words(words: Uint32Array, block: { readonly view: DataView;
     const s1 = rotateRight(before2, 17) ^ rotateRight(before2, 19) ^ (before2 >>> 10);
     words[index] = ((words[index - 16] ?? 0) + s0 + (words[index - 7] ?? 0) + s1) >>> 0;
   }
+  return words;
 }
 
 function compressSha256Block(
-  state: Uint32Array,
-  words: Uint32Array,
+  state: readonly number[],
   block: { readonly view: DataView; readonly offset: number },
-): void {
-  expandSha256Words(words, block);
-  let [a, b, c, d, e, f, g, h] = state;
+): readonly number[] {
+  const words = expandSha256Words(block);
+  let [a, b, c, d, e, f, g, h] = state as [number, number, number, number, number, number, number, number];
   for (let index = 0; index < 64; index++) {
     const upper1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
     const choose = (e & f) ^ (~e & g);
@@ -119,8 +121,16 @@ function compressSha256Block(
     const temp2 = (upper0 + majority) >>> 0;
     [h, g, f, e, d, c, b, a] = [g, f, e, (d + temp1) >>> 0, c, b, a, (temp1 + temp2) >>> 0];
   }
-  const delta = [a, b, c, d, e, f, g, h];
-  for (let index = 0; index < 8; index++) state[index] = ((state[index] ?? 0) + (delta[index] ?? 0)) >>> 0;
+  return [
+    ((state[0] ?? 0) + a) >>> 0,
+    ((state[1] ?? 0) + b) >>> 0,
+    ((state[2] ?? 0) + c) >>> 0,
+    ((state[3] ?? 0) + d) >>> 0,
+    ((state[4] ?? 0) + e) >>> 0,
+    ((state[5] ?? 0) + f) >>> 0,
+    ((state[6] ?? 0) + g) >>> 0,
+    ((state[7] ?? 0) + h) >>> 0,
+  ];
 }
 
 function rotateRight(value: number, amount: number): number {

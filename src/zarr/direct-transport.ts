@@ -148,26 +148,11 @@ export class ZarrObjectTransport {
       record.outcome = "missing";
       return null;
     }
-    if (response.status === 413 || response.status === 429) {
-      const budgetError = await parseRasterBudgetErrorFromResponse(response, { surface: "zarr", signal });
-      if (signal.aborted) {
-        record.outcome = "aborted";
-        throw new HonuaAbortError("Direct Zarr read was cancelled.");
-      }
-      if (budgetError) throw budgetError;
-      throw new HonuaZarrError("service-error", `The Zarr object request failed with HTTP ${response.status}.`, {
-        key: safeKey,
-        purpose,
-        status: response.status,
-      });
-    }
     if (response.status !== 200 && response.status !== 206) {
-      await cancelBody(response);
-      throw new HonuaZarrError("service-error", `The Zarr object request failed with HTTP ${response.status}.`, {
-        key: safeKey,
-        purpose,
-        status: response.status,
-      });
+      const failure = await this.parseNonOkResponse(response, { key: safeKey, purpose, signal });
+      record.bytesReceived = failure.bytesRead;
+      if (failure.aborted) record.outcome = "aborted";
+      throw failure.error;
     }
 
     const declared = declaredLength(response, maxBytes, safeKey, purpose);
@@ -194,6 +179,39 @@ export class ZarrObjectTransport {
     const validator = response.headers.get("etag") ?? response.headers.get("last-modified") ?? undefined;
     if (purpose === "metadata" && validator && !this.metadataValidator) this.metadataValidator = validator;
     return { bytes, ...(validator ? { validator } : {}) };
+  }
+
+  private async parseNonOkResponse(
+    response: Response,
+    options: { readonly key: string; readonly purpose: "metadata" | "chunk"; readonly signal: AbortSignal },
+  ): Promise<{ readonly error: Error; readonly bytesRead: number; readonly aborted: boolean }> {
+    const { key, purpose, signal } = options;
+    let bytesRead = 0;
+    if (response.status === 413 || response.status === 429) {
+      const remaining = Math.max(0, this.limits.maxTotalBytes - (this.metadataBytes + this.chunkBytes));
+      const parsed = await parseRasterBudgetErrorFromResponse(response, {
+        surface: "zarr",
+        signal,
+        maxBodyBytes: remaining,
+      });
+      bytesRead = parsed.bytesRead;
+      if (purpose === "metadata") this.metadataBytes += bytesRead;
+      else this.chunkBytes += bytesRead;
+      if (signal.aborted)
+        return { error: new HonuaAbortError("Direct Zarr read was cancelled."), bytesRead, aborted: true };
+      if (parsed.error) return { error: parsed.error, bytesRead, aborted: false };
+    } else {
+      await cancelBody(response);
+    }
+    return {
+      error: new HonuaZarrError("service-error", `The Zarr object request failed with HTTP ${response.status}.`, {
+        key,
+        purpose,
+        status: response.status,
+      }),
+      bytesRead,
+      aborted: false,
+    };
   }
 
   private assertRequestBudget(purpose: "metadata" | "chunk"): void {
