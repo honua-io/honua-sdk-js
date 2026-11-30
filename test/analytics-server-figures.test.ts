@@ -105,6 +105,7 @@ describe("a watched batch with a failed figure", () => {
     expect(watch.figure("total").artifact?.marks[0]?.value).toBe(5);
     expect(watch.figure("textSum").artifact).toBeUndefined();
     expect(watch.figure("textSum").error).toBeInstanceOf(HonuaAnalyticsError);
+    expect(watch.figure("textSum").status).toBe("error");
     watch.dispose();
   });
 });

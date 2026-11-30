@@ -202,15 +202,16 @@ class StatisticsBatchWatch implements AnalyticsStatisticsBatchWatch {
   }
 }
 
-/** One figure of a batch: its artifact, or the batch's error, or the reason the server gave for this figure alone. */
+/** One figure of a batch: its artifact, or the batch's error, or (as status `"error"` in a ready batch) the reason the server gave for this figure alone. */
 export function analyticsFigureSnapshot(
   batch: AnalyticsStatisticsBatchSnapshot,
   id: string,
 ): AnalyticsStatisticSnapshot {
   const artifact = batch.artifacts[id];
-  const error = batch.error ?? batch.failures?.[id];
+  const failure = batch.failures?.[id];
+  const error = batch.error ?? failure;
   return {
-    status: batch.status,
+    status: batch.status === "ready" && failure ? "error" : batch.status,
     ...(artifact ? { artifact } : {}),
     ...(error === undefined ? {} : { error }),
   };
@@ -219,7 +220,7 @@ export function analyticsFigureSnapshot(
 function createFigureWatch(batch: AnalyticsStatisticsBatchWatch, id: string): AnalyticsFigureWatch {
   return {
     get status() {
-      return batch.status;
+      return analyticsFigureSnapshot(batch, id).status;
     },
     get artifact() {
       return batch.artifacts[id];
