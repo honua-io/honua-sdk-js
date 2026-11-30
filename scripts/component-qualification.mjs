@@ -178,6 +178,7 @@ export function buildManifest({ catalog, qualification }, fileExists) {
       notApplicable: overall.notApplicable,
       productionQualifiedComponents: rows.filter((row) => qualification.isComponentProductionQualified(row.id)).length,
       productionTierComponents: entries.filter((entry) => entry.supportTier === "production-tier").length,
+      accessibilityScan: accessibilityScanCounts(rows),
     },
     components: rows.map((row) => {
       const summary = qualification.summarizeComponentQualification(row.id);
@@ -212,6 +213,13 @@ export function buildManifest({ catalog, qualification }, fileExists) {
   return { manifest, failures };
 }
 
+/** Catalog entries by their accessibility-scan verdict; a pending cell is an entry not yet scanned. */
+function accessibilityScanCounts(rows) {
+  const statuses = rows.map((row) => row.gates.find((cell) => cell.gate === "accessibility-scan")?.status);
+  const count = (status) => statuses.filter((candidate) => candidate === status).length;
+  return { passing: count("passing"), failing: count("failing"), unscanned: count("pending") };
+}
+
 /** The docs table: components down the side, gates across the top. */
 export function renderTable(manifest) {
   const lines = [TABLE_START];
@@ -230,6 +238,12 @@ export function renderTable(manifest) {
       `gate. That is a different axis from the catalog's \`supportTier\`, which records the functional maturity a feature ` +
       `issue delivered: ${manifest.summary.productionTierComponents} component(s) are \`production-tier\` and still carry ` +
       `open gates, listed per component as \`openGates\` in the manifest.`,
+  );
+  lines.push("");
+  const scan = manifest.summary.accessibilityScan;
+  lines.push(
+    `Accessibility scan: ${scan.passing} entries pass, ${scan.failing} fail and ${scan.unscanned} are not yet scanned, ` +
+      "each with its reason and owner in the manifest.",
   );
   lines.push("");
   const header = ["Component", "Tier", ...manifest.gates.map((gate) => gate.id)];

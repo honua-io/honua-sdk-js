@@ -6,6 +6,7 @@ import {
   resolveSnappingConfig,
 } from "../contract/edit-snapping.js";
 import { listenForHonuaMapReady, resolveHonuaMapFromContext } from "../controls/element-utils.js";
+import { themedCss } from "../controls/theme-tokens.js";
 import type { HonuaClient } from "../core/client.js";
 import type { FilterClause } from "../filter-registry/index.js";
 import type { MapDocumentLocator } from "../runtime/index.js";
@@ -613,15 +614,13 @@ export class HonuaLayerListElement<T = Record<string, unknown>> extends HonuaEle
       <style>${baseStyles()}${listStyles()}${layerListStyles()}</style>
       <fieldset class="panel" part="panel">
         <legend>${escapeHtml(label)}</legend>
-        <div class="stack" role="list">
-          ${
-            layers.length === 0
-              ? `<p class="empty">${escapeHtml(this.#messages.noLayers ?? "No layers")}</p>`
-              : layers
-                  .map((layer, index) => this.renderRow(layer, index, layers.length, supportsOpacity, supportsReorder))
-                  .join("")
-          }
-        </div>
+        ${
+          layers.length === 0
+            ? `<p class="empty">${escapeHtml(this.#messages.noLayers ?? "No layers")}</p>`
+            : `<div class="stack" role="list">${layers
+                .map((layer, index) => this.renderRow(layer, index, layers.length, supportsOpacity, supportsReorder))
+                .join("")}</div>`
+        }
       </fieldset>
     `);
     this.bindRows(supportsReorder);
@@ -3463,15 +3462,8 @@ function formatLayerOpacityValue(format: HonuaLayerListMessages["opacityValue"],
 }
 
 function baseStyles(): string {
-  return `
+  return themedCss`
     :host {
-      --honua-ui-bg: #ffffff;
-      --honua-ui-fg: #172033;
-      --honua-ui-muted: #667085;
-      --honua-ui-border: #d0d5dd;
-      --honua-ui-accent: #1d4ed8;
-      --honua-ui-accent-fg: #ffffff;
-      --honua-ui-surface: #f8fafc;
       box-sizing: border-box;
       color: var(--honua-ui-fg);
       display: block;
@@ -3513,7 +3505,7 @@ function formatMapVisibleLayers(format: HonuaMapMessages["visibleLayers"], count
 }
 
 function mapStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .map {
@@ -3612,7 +3604,7 @@ function mapStyles(): string {
 }
 
 function listStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .panel {
@@ -3702,7 +3694,7 @@ function layerListStyles(): string {
 }
 
 function searchStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .search {
@@ -3716,7 +3708,7 @@ function searchStyles(): string {
     form button { padding-block: 0; padding-inline: 10px; }
     form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; min-width: 0; }
     input {
-      border: 1px solid var(--honua-ui-border);
+      border: 1px solid var(--honua-ui-muted);
       border-radius: 6px;
       min-height: 32px;
       min-width: 0;
@@ -3769,7 +3761,7 @@ function searchStyles(): string {
 }
 
 function editorStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .editor {
@@ -3809,7 +3801,7 @@ function editorStyles(): string {
 }
 
 function controlPanelStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .control-panel {

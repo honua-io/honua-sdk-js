@@ -98,6 +98,7 @@
         "unit-contract": ["test/feature-inspection-qualification.test.ts"],
         "browser-functional": ["test/playwright/app-platform-reference-components.spec.mjs"],
         "packed-journey": ["test/fixtures/packed-app-platform-reference-workbench.mjs"],
+        "automated-axe": ["test/playwright/control-accessibility.spec.mjs"],
         "deterministic-disposal": ["test/feature-inspection-qualification.test.ts"],
         "duplicate-listener": ["test/feature-inspection-qualification.test.ts"],
         "memory-leak": ["test/playwright/web-components-memory-leak.spec.mjs"]
@@ -112,6 +113,7 @@
       "gateEvidence": {
         "unit-contract": ["test/web-components-feature-editor-element.test.ts"],
         "packed-journey": ["test/fixtures/packed-app-platform-reference-workbench.mjs"],
+        "automated-axe": ["test/playwright/control-accessibility.spec.mjs"],
         "deterministic-disposal": ["test/web-components-feature-editor-element.test.ts"],
         "duplicate-listener": ["test/web-components-feature-editor-element.test.ts"],
         "memory-leak": ["test/playwright/web-components-memory-leak.spec.mjs"]

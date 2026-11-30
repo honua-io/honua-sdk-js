@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://honua.io/schemas/honua-gp-job-output.v1.json",
+  "title": "Honua server geoprocessing CLI JSON output (v1)",
+  "description": "The document `honua gp execute` and `honua gp job status|results|cancel` write to stdout with --json. `status` is the last server status observed; `outcome` adds `timeout` (the CLI deadline passed, the job keeps running) and `interrupted` (the caller stopped waiting). The exit code follows `outcome`: 0 for success, accepted or running, and for `dismissed` after `job cancel`; 1 for failed or dismissed; 124 for timeout; 130 for interrupted.",
+  "type": "object",
+  "required": ["format", "verb", "status", "outcome"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "honua.gp-job-output.v1" },
+    "verb": { "enum": ["execute", "status", "results", "cancel"] },
+    "processId": { "type": "string", "minLength": 1 },
+    "jobId": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["accepted", "running", "successful", "failed", "dismissed"] },
+    "outcome": { "enum": ["accepted", "running", "successful", "failed", "dismissed", "timeout", "interrupted"] },
+    "progress": {
+      "type": "object",
+      "properties": {
+        "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "message": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "outputs": { "type": "object" },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "details": {}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "verb": { "enum": ["execute", "results"] }, "outcome": { "const": "successful" } } },
+      "then": { "required": ["outputs"] }
+    },
+    {
+      "if": { "properties": { "verb": { "enum": ["execute", "results"] }, "outcome": { "const": "failed" } } },
+      "then": { "required": ["error"] }
+    }
+  ]
+}

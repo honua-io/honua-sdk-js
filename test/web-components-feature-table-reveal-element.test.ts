@@ -54,11 +54,14 @@ describe("<honua-feature-table> pointer, reveal, and theme", () => {
 
   it("paints headers and selected rows with theme colors that stay readable in both themes", () => {
     const stylesheet = shadow(mount()).querySelector("style")?.textContent ?? "";
-    expect(stylesheet).toContain("th { background: var(--honua-ui-surface); color: var(--honua-ui-fg);");
     expect(stylesheet).toContain(
-      'tr[aria-selected="true"] td { background: var(--honua-ui-accent); color: var(--honua-ui-accent-fg);',
+      "th { background: var(--honua-ui-surface, #f8fafc); color: var(--honua-ui-fg, #172033);",
+    );
+    expect(stylesheet).toContain(
+      'tr[aria-selected="true"] td { background: var(--honua-ui-accent, #1d4ed8); color: var(--honua-ui-accent-fg, #ffffff);',
     );
     expect(stylesheet).not.toMatch(/th \{ background: #f8fafc/);
+    expect(stylesheet).not.toMatch(/:host \{[^}]*--honua-ui-[a-z-]+:/);
     expect(stylesheet).not.toContain("#dbeafe");
 
     const lightHeader = contrast("#172033", "#f8fafc");

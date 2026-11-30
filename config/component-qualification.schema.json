@@ -118,9 +118,21 @@
         "pending",
         "notApplicable",
         "productionQualifiedComponents",
-        "productionTierComponents"
+        "productionTierComponents",
+        "accessibilityScan"
       ],
       "properties": {
+        "accessibilityScan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["passing", "failing", "unscanned"],
+          "description": "Catalog entries by their accessibility-scan cell: passing, failing, and not yet scanned (pending, each with its recorded reason and owner).",
+          "properties": {
+            "passing": { "type": "integer", "minimum": 0 },
+            "failing": { "type": "integer", "minimum": 0 },
+            "unscanned": { "type": "integer", "minimum": 0 }
+          }
+        },
         "components": {
           "type": "integer",
           "minimum": 1

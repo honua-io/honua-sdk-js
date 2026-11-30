@@ -11,6 +11,7 @@
 
 import { queryFilter } from "../contract/query-filter.js";
 import type { AttachmentInfo, FeatureId, Source, SourceId } from "../contract/types.js";
+import { themedCss } from "../controls/theme-tokens.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import { featureSelectionKey, sourceFeatureSelectionTarget } from "../exploration/selection.js";
@@ -1642,19 +1643,17 @@ export class HonuaFeatureInspectionElement<T = Record<string, unknown>> extends 
         <form role="search"><label for="honua-inspection-search">${escapeHtml(messages.searchLabel)}</label>
           <div class="search-row"><input id="honua-inspection-search" name="q" type="search" value="${escapeAttribute(
             search.query,
-          )}" data-focus-id="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="${String(
-            search.results.length > 0,
-          )}" aria-controls="honua-inspection-results" />
+          )}" data-focus-id="search" autocomplete="off" aria-controls="honua-inspection-results" />
           <button type="submit" data-focus-id="search-submit">${escapeHtml(messages.searchButtonLabel)}</button></div></form>
-        <ol id="honua-inspection-results" class="results" role="listbox" aria-label="${escapeAttribute(
+        <ol id="honua-inspection-results" class="results" aria-label="${escapeAttribute(
           messages.searchResultsLabel,
         )}">${search.results
           .map(
             (result, index) =>
-              `<li role="option" aria-selected="${String(
+              `<li><button type="button" aria-current="${String(
                 featureSelectionKey(result.target) ===
                   (state?.feature ? featureSelectionKey(state.feature.target) : undefined),
-              )}"><button type="button" data-focus-id="search-${index}" data-search-index="${index}">${escapeHtml(result.title)}<small>${escapeHtml(
+              )}" data-focus-id="search-${index}" data-search-index="${index}">${escapeHtml(result.title)}<small>${escapeHtml(
                 result.subtitle ?? result.target.sourceId,
               )}</small></button></li>`,
           )
@@ -1680,7 +1679,8 @@ export class HonuaFeatureInspectionElement<T = Record<string, unknown>> extends 
   readonly #onKeyDown = (event: Event): void => {
     const keyboardEvent = event as KeyboardEvent;
     const target = keyboardEvent.composedPath()[0];
-    if (target instanceof HTMLButtonElement && (keyboardEvent.key === "Enter" || keyboardEvent.key === " ")) {
+    const commandButton = target instanceof HTMLButtonElement && target.type !== "submit";
+    if (commandButton && (keyboardEvent.key === "Enter" || keyboardEvent.key === " ")) {
       keyboardEvent.preventDefault();
       this.#activate(target);
       return;
@@ -1910,9 +1910,9 @@ function renderDiagnostics(
 ): string {
   const diagnostics = [...details, ...search];
   if (diagnostics.length === 0) return "";
-  return `<ul class="diagnostics" role="alert" aria-label="${escapeAttribute(messages.diagnosticsLabel)}">${diagnostics
+  return `<div class="diagnostics" role="alert" aria-label="${escapeAttribute(messages.diagnosticsLabel)}"><ul>${diagnostics
     .map((diagnostic) => `<li>${escapeHtml(messages.diagnostic(diagnostic))}</li>`)
-    .join("")}</ul>`;
+    .join("")}</ul></div>`;
 }
 
 function statusText<T>(
@@ -1994,14 +1994,14 @@ function restoreInspectionFocus(root: ShadowRoot, snapshot: InspectionFocusSnaps
 }
 
 function inspectionStyles(): string {
-  return `:host{display:block;min-inline-size:0;max-inline-size:100%;container-type:inline-size;color:var(--honua-color-text,#17202a);font:var(--honua-font,normal 400 1rem/1.5 system-ui,sans-serif)}
+  return themedCss`:host{display:block;min-inline-size:0;max-inline-size:100%;container-type:inline-size;color:var(--honua-ui-fg);font:var(--honua-font,normal 400 1rem/1.5 system-ui,sans-serif)}
   *{box-sizing:border-box}.inspection{display:grid;min-inline-size:0;gap:.75rem}.search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
-  label,h2,h3{font-weight:600}input,button,a{font:inherit}input{min-inline-size:0;max-inline-size:100%;padding:.5rem;border:1px solid var(--honua-color-border,#777);border-radius:.25rem}
-  button{max-inline-size:100%;padding:.45rem .7rem;overflow-wrap:anywhere}.results,.links,.diagnostics{margin:0;padding-inline-start:1.25rem}.results:empty{display:none}.results button{inline-size:100%;text-align:start}.results small{display:block}
-  .details{min-inline-size:0;border:1px solid var(--honua-color-border,#aaa);border-radius:.375rem;padding:1rem;overflow-wrap:anywhere}.details header{display:flex;justify-content:space-between;gap:1rem}.details h2{margin:0}
+  label,h2,h3{font-weight:600}input,button,a{font:inherit}input{min-inline-size:0;max-inline-size:100%;padding:.5rem;border:1px solid var(--honua-ui-muted);border-radius:.25rem}
+  button{max-inline-size:100%;padding:.45rem .7rem;overflow-wrap:anywhere}.results,.links,.diagnostics ul{margin:0;padding-inline-start:1.25rem}.results:empty{display:none}.results button{inline-size:100%;text-align:start}.results button[aria-current="true"]{font-weight:600}.results small{display:block}
+  .details{min-inline-size:0;border:1px solid var(--honua-ui-border);border-radius:.375rem;padding:1rem;overflow-wrap:anywhere}.details header{display:flex;justify-content:space-between;gap:1rem}.details h2{margin:0}
   dl{display:grid;gap:.25rem}dl div{display:grid;grid-template-columns:minmax(8rem,1fr) 2fr;gap:.5rem}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}
-  nav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.status{min-height:1.5em}.diagnostics{color:var(--honua-color-danger,#8b1a1a)}
-  :focus-visible{outline:3px solid var(--honua-color-focus,#1565c0);outline-offset:2px}
+  nav{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.status{min-height:1.5em}.diagnostics{color:var(--honua-ui-danger)}
+  :focus-visible{outline:3px solid var(--honua-ui-accent);outline-offset:2px}
   @container(max-width:320px){.search-row,dl div{grid-template-columns:minmax(0,1fr)}.search-row button,nav button{inline-size:100%}.details header{align-items:stretch;flex-direction:column}}
   @media(max-width:320px){.search-row,dl div{grid-template-columns:minmax(0,1fr)}.search-row button,nav button{inline-size:100%}}
   @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

@@ -12,6 +12,7 @@
  * @module
  */
 
+import { themedCss, withThemeTokenDefaults } from "../controls/theme-tokens.js";
 import type { FilterClause } from "../exploration/types.js";
 import { chartDrawsShape, chartMarkColor, chartShapeStyles, chartShapeSvg } from "./chart-shapes.js";
 import type { HonuaChartDatum, HonuaChartMessages, HonuaChartModel } from "./types.js";
@@ -126,13 +127,13 @@ export function chartBarStyles(model: HonuaChartModel, escapeColor: (value: stri
   return data
     .map(
       (datum, index) =>
-        `.bar-${index} { --bar: ${(datum.value / max) * PERCENT}%; --bar-color: ${escapeColor(chartMarkColor(model.kind, datum, index))}; }`,
+        `.bar-${index} { --bar: ${(datum.value / max) * PERCENT}%; --bar-color: ${escapeColor(withThemeTokenDefaults(chartMarkColor(model.kind, datum, index)))}; }`,
     )
     .join("\n");
 }
 
 function chartLayoutStyles(): string {
-  return `
+  return themedCss`
     :host { direction: inherit; }
     :host([dir="rtl"]) { direction: rtl; }
     .chart {
@@ -162,7 +163,7 @@ function chartLayoutStyles(): string {
 }
 
 function chartMarkStyles(): string {
-  return `
+  return themedCss`
     .mark:focus-visible { outline: 2px solid var(--honua-ui-accent); outline-offset: 2px; }
     .mark[aria-pressed="true"] { border-width: 2px; font-weight: 700; outline: 2px solid var(--honua-ui-fg); }
     .mark-selected { grid-column: 1 / -1; font-size: 12px; }

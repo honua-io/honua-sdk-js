@@ -16,7 +16,7 @@
  */
 
 import { HonuaHttpError } from "../../core/errors.js";
-import type { HonuaProblemDetails } from "../types.js";
+import type { HonuaControlPlaneResult, HonuaProblemDetails } from "../types.js";
 
 /**
  * Failure classes a command can raise.
@@ -214,4 +214,24 @@ function retryAfterMsOf(error: unknown): number | undefined {
   }
   if (typeof error !== "object" || error === null) return undefined;
   return validRetryAfterMs((error as { readonly retryAfterMs?: unknown }).retryAfterMs);
+}
+
+/**
+ * Unwrap a {@link HonuaControlPlaneResult}, converting the "this deployment
+ * does not expose the capability" arm into a typed failure classified from its
+ * HTTP status, so every command and transport reports the gap the same way.
+ */
+export function unwrapCommandResult<T>(
+  result: HonuaControlPlaneResult<T>,
+  commandId: string,
+  trace: { readonly correlationId: string; readonly idempotencyKey: string },
+): T {
+  if (result.supported) return result.value;
+  const kind = result.statusCode !== undefined ? classifyCommandStatus(result.statusCode) : "transport";
+  throw new HonuaCommandError(kind, commandId, result.reason, {
+    correlationId: trace.correlationId,
+    idempotencyKey: trace.idempotencyKey,
+    ...(result.statusCode !== undefined ? { statusCode: result.statusCode } : {}),
+    ...(result.problem ? { problem: result.problem } : {}),
+  });
 }
