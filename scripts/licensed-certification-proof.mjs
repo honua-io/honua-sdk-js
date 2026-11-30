@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const LICENSE_PATH = "/api/v1/admin/license";
+export const LICENSE_PATH = "/api/v1/admin/license";
 const REQUIRED_ENTITLEMENT = "streaming.feature-subscriptions";
 const LICENSED_EDITIONS = ["Pro", "Enterprise"];
 const PROBE_TIMEOUT_MS = 30_000;
@@ -34,12 +34,29 @@ function canonicalJson(value) {
   return JSON.stringify(value);
 }
 
+const UTC_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export function parseStrictTimestamp(value) {
+  const match = typeof value === "string" ? UTC_TIMESTAMP.exec(value) : null;
+  if (!match) return Number.NaN;
+  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
+  const calendar = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  const isRealDate =
+    calendar.getUTCFullYear() === year &&
+    calendar.getUTCMonth() === month - 1 &&
+    calendar.getUTCDate() === day &&
+    calendar.getUTCHours() === hour &&
+    calendar.getUTCMinutes() === minute &&
+    calendar.getUTCSeconds() === second;
+  return isRealDate ? Date.parse(value) : Number.NaN;
+}
+
 function requireUnexpiredLicense(data, now) {
   if (data.validationState === "Expired") refuse("Licensed certification refuses an expired license.");
   if (data.validationState !== "Valid" || data.isValid !== true) {
     refuse("Licensed certification requires a configured, valid license.");
   }
-  const expiresAt = typeof data.expiresAt === "string" ? Date.parse(data.expiresAt) : Number.NaN;
+  const expiresAt = parseStrictTimestamp(data.expiresAt);
   if (Number.isNaN(expiresAt)) refuse("Licensed certification requires a license with an expiry timestamp.");
   if (expiresAt <= now.getTime()) refuse("Licensed certification refuses an expired license.");
 }
@@ -50,6 +67,9 @@ function requireLicensedEntitlement(data) {
   }
   if (typeof data.licenseId !== "string" || !data.licenseId.trim()) {
     refuse("Licensed certification requires a nonempty server licenseId.");
+  }
+  if (data.issuedAt != null && Number.isNaN(parseStrictTimestamp(data.issuedAt))) {
+    refuse("Licensed certification requires issuedAt to be absent or a valid timestamp.");
   }
   const entitlement = Array.isArray(data.entitlements)
     ? data.entitlements.find((candidate) => candidate?.key === REQUIRED_ENTITLEMENT)

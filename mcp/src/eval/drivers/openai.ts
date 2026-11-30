@@ -1,4 +1,5 @@
 import type { ModelDriver, Scenario, TranscriptStep, WorkflowContext, WorkflowTranscript } from "../types.js";
+import { providerErrorMessage } from "./provider-error.js";
 
 /**
  * GPT client driver for the cross-model eval (honua-server #1956).
@@ -139,7 +140,7 @@ export class OpenAiDriver implements ModelDriver {
       transcript.driverError = `exceeded ${MAX_ITERATIONS} tool-use iterations without finishing`;
       return transcript;
     } catch (err) {
-      transcript.driverError = err instanceof Error ? err.message : String(err);
+      transcript.driverError = providerErrorMessage(err);
       return transcript;
     }
   }

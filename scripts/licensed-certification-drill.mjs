@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LICENSE_PATH } from "./licensed-certification-proof.mjs";
 
 const DEFAULT_PROBE = fileURLToPath(new URL("./licensed-certification-proof.mjs", import.meta.url));
 const MINUTE_MS = 60_000;
@@ -17,6 +18,7 @@ const DAY_MS = 1_440 * MINUTE_MS;
 const LICENSE_TERM_DAYS = 30;
 const TOKEN_BYTES = 12;
 const GROUP_AND_OTHER_PERMISSIONS = 0o077;
+const DRILL_LICENSE_ID = "drill-license-id";
 
 function syntheticMaterial() {
   const token = () => randomBytes(TOKEN_BYTES).toString("hex");
@@ -37,7 +39,7 @@ function licenseData(material, overrides = {}) {
     expiresAt: new Date(Date.now() + LICENSE_TERM_DAYS * DAY_MS).toISOString(),
     issuedAt: new Date(Date.now() - DAY_MS).toISOString(),
     licensedTo: material.licensedTo,
-    licenseId: "drill-license-id",
+    licenseId: DRILL_LICENSE_ID,
     licenseKey: material.licenseKey,
     signature: material.signature,
     entitlements: [{ key: "streaming.feature-subscriptions", name: "Feature subscriptions", isActive: true }],
@@ -62,6 +64,16 @@ export const DRILL_SCENARIOS = [
     respond: (m) => envelope(m, { expiresAt: new Date(Date.now() - MINUTE_MS).toISOString() }),
   },
   { id: "license-without-expiry", expect: /expiry timestamp/, respond: (m) => envelope(m, { expiresAt: null }) },
+  {
+    id: "impossible-expiry-date",
+    expect: /expiry timestamp/,
+    respond: (m) => envelope(m, { expiresAt: `${new Date().getUTCFullYear() + 1}-02-30T00:00:00Z` }),
+  },
+  {
+    id: "issued-at-carries-material",
+    expect: /issuedAt/,
+    respond: (m) => envelope(m, { issuedAt: { licenseKey: m.licenseKey } }),
+  },
   {
     id: "no-license-configured",
     expect: /configured, valid license/,
@@ -110,13 +122,33 @@ function leakedFields(material, texts) {
     .map(([field]) => field);
 }
 
+function receiptFailures(outFile) {
+  if (!existsSync(outFile)) return ["valid license wrote no receipt"];
+  const failures = [];
+  if ((statSync(outFile).mode & GROUP_AND_OTHER_PERMISSIONS) !== 0) failures.push("receipt is readable beyond its owner");
+  let receipt;
+  try {
+    receipt = JSON.parse(readFileSync(outFile, "utf8"));
+  } catch {
+    return [...failures, "receipt is not JSON"];
+  }
+  const identityMatches =
+    receipt.schema === "honua.licensed-certification-proof/v1" &&
+    receipt.license_identity?.license_id === DRILL_LICENSE_ID &&
+    receipt.license_identity?.edition === "Pro" &&
+    receipt.entitlement?.key === "streaming.feature-subscriptions" &&
+    receipt.entitlement?.active === true &&
+    /^sha256:[0-9a-f]{64}$/.test(receipt.license_fingerprint ?? "");
+  if (!identityMatches) failures.push("receipt does not carry the licensed identity and entitlement");
+  return failures;
+}
+
 function proofFailures({ run, outFile, requests }) {
   const failures = [];
   if (run.exitCode !== 0) failures.push("valid license was refused");
-  if (!requests.some((request) => request.apiKeyMatched)) failures.push("probe did not present the API key");
-  if (!existsSync(outFile)) failures.push("valid license wrote no receipt");
-  else if ((statSync(outFile).mode & GROUP_AND_OTHER_PERMISSIONS) !== 0) failures.push("receipt is readable beyond its owner");
-  return failures;
+  const probed = requests.some((request) => request.apiKeyMatched && request.path === LICENSE_PATH);
+  if (!probed) failures.push("probe did not present the API key to the license endpoint");
+  return [...failures, ...receiptFailures(outFile)];
 }
 
 function refusalFailures({ scenario, run, outFile, requests }) {

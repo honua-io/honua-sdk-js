@@ -116,8 +116,9 @@ named surface and expect the same numbers.
 - **Paid cross-model eval** (`.github/workflows/mcp-eval-live.yml`) — manual only.
   Runs the corpus through the Opus (`claude-opus-5-5`) and Sol (`gpt-6.1-sol`)
   models against a live surface, then appends the artifacts and regenerates the
-  leaderboard. Each leg needs its provider API key secret and fails before any
-  model call when the key is absent.
+  leaderboard. Each leg reads its provider API key from the `live-model-eval`
+  environment (deployment branches: trunk only) and fails before any model call
+  when the key is absent.
 
 Seed data under `runs/2026-07-05/` is the first real cross-model run: Claude Opus
 4.6 8/8 and Nova 2 Lite 5/8 on the operator corpus against the authenticated live

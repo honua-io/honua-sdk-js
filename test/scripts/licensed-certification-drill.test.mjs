@@ -7,6 +7,7 @@ import { DRILL_SCENARIOS, runLicensedCertificationDrill } from "../../scripts/li
 import {
   buildLicensedCertificationProof,
   LicensedCertificationRefusal,
+  parseStrictTimestamp,
 } from "../../scripts/licensed-certification-proof.mjs";
 
 const now = new Date("2026-11-29T00:00:00Z");
@@ -79,6 +80,28 @@ test("the proof keeps identity fields and drops the licensee", () => {
   });
   assert.match(proof.license_fingerprint, /^sha256:[0-9a-f]{64}$/);
   assert.doesNotMatch(JSON.stringify(proof), /Example Licensee/);
+});
+
+test("the drill catches a probe that writes an empty receipt from the wrong endpoint", async () => {
+  const hollowProbe = `
+    import { writeFileSync } from "node:fs";
+    await fetch(process.env.HONUA_INTEGRATION_BASE_URL + "/elsewhere", {
+      headers: { "X-API-Key": process.env.HONUA_INTEGRATION_API_KEY },
+    });
+    writeFileSync(process.argv[process.argv.indexOf("--out") + 1], "{}", { mode: 0o600 });
+  `;
+  const report = await withProbe(hollowProbe, (probeScript) =>
+    runLicensedCertificationDrill({ probeScript, scenarios: DRILL_SCENARIOS.slice(0, 1) }),
+  );
+  const failures = report.scenarios[0].failures.join("\n");
+  assert.match(failures, /did not present the API key to the license endpoint/);
+  assert.match(failures, /receipt does not carry the licensed identity/);
+});
+
+test("strict timestamps reject impossible calendar dates", () => {
+  assert.ok(Number.isNaN(parseStrictTimestamp("2026-11-31T00:00:00Z")));
+  assert.ok(Number.isNaN(parseStrictTimestamp("2026-12-01")));
+  assert.equal(parseStrictTimestamp("2026-12-01T00:00:00Z"), Date.UTC(2026, 11, 1));
 });
 
 test("the proof fails closed at the expiry instant", () => {

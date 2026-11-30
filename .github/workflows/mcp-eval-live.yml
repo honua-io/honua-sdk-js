@@ -10,12 +10,14 @@ name: MCP Live Cross-Model Eval
 # Evaluations run only on the Opus and Sol models. Select one or both via the
 # `models` input; each runs as its own matrix leg so the artifacts compare cleanly.
 #
-# Required repo secrets (Settings → Secrets and variables → Actions):
-#   HONUA_MCP_AUTH_TOKEN  — bearer token for the live /mcp
-#   HONUA_MCP_API_KEY     — x-api-key for the live /mcp
-#   ANTHROPIC_API_KEY     — Opus leg
-#   OPENAI_API_KEY        — Sol leg
-# A leg whose provider key is absent fails before any model call.
+# Required secrets:
+#   HONUA_MCP_AUTH_TOKEN  — repository secret, bearer token for the live /mcp
+#   HONUA_MCP_API_KEY     — repository secret, x-api-key for the live /mcp
+#   ANTHROPIC_API_KEY     — `live-model-eval` environment secret, Opus leg
+#   OPENAI_API_KEY        — `live-model-eval` environment secret, Sol leg
+# Keep the provider keys in the `live-model-eval` environment with a deployment
+# branch policy of trunk only, so a workflow edited on another branch cannot read
+# them. A leg whose provider key is absent fails before any model call.
 on:
   workflow_dispatch:
     inputs:
@@ -97,6 +99,7 @@ jobs:
     needs: prep
     if: github.ref == 'refs/heads/trunk'
     runs-on: ubuntu-latest
+    environment: live-model-eval
     permissions:
       contents: read
     timeout-minutes: 110

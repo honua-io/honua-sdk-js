@@ -52,5 +52,5 @@ test("the live eval pins each model SDK to an exact version", () => {
 test("the live eval runs only on manual dispatch from trunk", () => {
   assert.match(source, /\non:\n {2}workflow_dispatch:\n/);
   assert.doesNotMatch(source, /\n {2}(push|pull_request|pull_request_target|schedule):/);
-  assert.match(source, /\n {4}if: github\.ref == 'refs\/heads\/trunk'\n/);
+  assert.match(source, /\n {4}if: github\.ref == 'refs\/heads\/trunk'\n {4}runs-on: ubuntu-latest\n {4}environment: live-model-eval\n/);
 });
