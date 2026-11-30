@@ -23,26 +23,21 @@ entry point (`@honua/sdk-js/react`, published standalone as `@honua/react`).
 ## Install
 
 ```bash
-npm install @honua/sdk @honua/sdk-js @honua/react react react-dom maplibre-gl
+npm install @honua/sdk-js react react-dom maplibre-gl
 ```
 
-From the first release after 0.4.0, `@honua/react` takes its `HonuaClient`
-from its `@honua/sdk` peer, so create the client from `@honua/sdk`. A
-`HonuaClient` from `@honua/sdk-js/honua` is a separate declaration and fails to
-type-check as `HonuaProvider`'s `client`. On 0.4.0, `@honua/react` still bundles
-its own client copy that no public import provides. Use the
-`@honua/sdk-js/react` subpath with `HonuaClient` from `@honua/sdk-js/honua`
-there. That pairing type-checks on every release and is the same surface this
-monorepo uses.
+Import the React bindings from `@honua/sdk-js/react` alongside `@honua/sdk-js`.
+If you adopt the opt-in [split-package target](split-packages.md), install
+`@honua/react` with its peer dependencies instead.
 
 ## Provider setup
 
-Wrap your app once with a `HonuaClient`. The provider owns a session-scoped
-query cache shared by every hook below it.
+Wrap your app once with a `HonuaClient` from `@honua/sdk-js`. The provider owns
+a session-scoped query cache shared by every hook below it.
 
 ```tsx doc-test=skip reason="partial excerpt requires application host context"
-import { HonuaClient } from "@honua/sdk";
-import { HonuaProvider } from "@honua/react";
+import { HonuaClient } from "@honua/sdk-js";
+import { HonuaProvider } from "@honua/sdk-js/react";
 
 const client = new HonuaClient({ baseUrl: "https://honua.example.com" });
 
@@ -70,24 +65,36 @@ export function Root() {
 | `useSelection()` / `useHover()` *(experimental)* | Read/write the shared selection & hover state of the enclosing `HonuaSelectionProvider`. |
 | `useMapSelectionBinding(map, options)` / `useMapHoverBinding(map, options)` *(experimental)* | Two-way-bind MapLibre layers to the shared selection/hover state. |
 
+Open remote sources with `createHonua().connect()` and pass the discovered
+`Source` straight into `useQuery` or `HonuaSourceLayer` (or build a local
+descriptor set with `useDataset` when you already hold static descriptors):
+
 ```tsx doc-test=compile
-import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { useDataset, useQuery } from "@honua/react";
+import { useEffect, useState } from "react";
+import { createHonua } from "@honua/sdk-js";
+import type { Source } from "@honua/sdk-js/contract";
+import { useQuery } from "@honua/sdk-js/react";
 
 function Incidents() {
-  const dataset = useDataset({
-    id: "ops",
-    sources: [
-      {
-        id: "incidents",
-        protocol: "geoservices-feature-service",
-        locator: { url: "https://honua.example.com", serviceId: "incidents", layerId: 0 },
-        capabilities: PROTOCOL_DEFAULT_CAPABILITIES["geoservices-feature-service"],
-      },
-    ],
-  });
+  const [source, setSource] = useState<Source | null>(null);
 
-  const source = dataset.source("incidents");
+  useEffect(() => {
+    const honua = createHonua();
+    const controller = new AbortController();
+    honua
+      .connect("https://honua.example.com/rest/services/incidents/FeatureServer/0", {
+        signal: controller.signal,
+      })
+      .then((connection) => {
+        if (!controller.signal.aborted) setSource(connection.source());
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      void honua.dispose();
+    };
+  }, []);
+
   const { data, isLoading, error, refetch } = useQuery(source, {
     pagination: { limit: 100 },
     returnGeometry: true,
@@ -95,7 +102,7 @@ function Incidents() {
 
   if (isLoading) return <p>Loading…</p>;
   if (error) return <p>Query failed: {String(error)}</p>;
-  return <p>{data?.features.length ?? 0} incidents. <button onClick={refetch}>Refresh</button></p>;
+  return <p>{data?.features.length ?? 0} incidents. <button type="button" onClick={refetch}>Refresh</button></p>;
 }
 ```
 
@@ -136,7 +143,7 @@ Three `useQuery` options extend the cache semantics (all `@experimental`):
 ```tsx doc-test=compile
 import { Suspense } from "react";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { useDataset, useQuery } from "@honua/react";
+import { useDataset, useQuery } from "@honua/sdk-js/react";
 
 function Rows() {
   const dataset = useDataset({
@@ -174,7 +181,7 @@ export function Panel() {
 add on mount and remove on unmount.
 
 ```tsx doc-test=skip reason="partial excerpt requires application host context"
-import { HonuaMap, HonuaLayer, HonuaPopup } from "@honua/react";
+import { HonuaMap, HonuaLayer, HonuaPopup } from "@honua/sdk-js/react";
 import { HONUA_MAP_DOCUMENT_FORMAT_V1 } from "@honua/sdk-js/runtime";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -215,7 +222,7 @@ its `useMap()` and everything works:
 
 ```tsx doc-test=skip reason="requires the @vis.gl/react-maplibre host application"
 import { Map, useMap } from "@vis.gl/react-maplibre";
-import { HonuaMapProvider, HonuaSourceLayer } from "@honua/react";
+import { HonuaMapProvider, HonuaSourceLayer } from "@honua/sdk-js/react";
 
 function HonuaOverlay({ source }) {
   const { current } = useMap();
@@ -256,7 +263,7 @@ Prop changes are **diffed in place, never torn down**:
 ```tsx doc-test=compile
 import type { DataToMapLibreMap } from "@honua/sdk-js/map";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { HonuaSourceLayer, useDataset } from "@honua/react";
+import { HonuaSourceLayer, useDataset } from "@honua/sdk-js/react";
 
 export function IncidentLayer({ map }: { map: DataToMapLibreMap | null }) {
   const dataset = useDataset({
@@ -307,7 +314,7 @@ layer's source-qualified targets, so map and non-map components stay in sync:
 ```tsx doc-test=compile
 import type { DataToMapLibreMap } from "@honua/sdk-js/map";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { HonuaMapProvider, HonuaSelectionProvider, HonuaSourceLayer, useDataset, useSelection } from "@honua/react";
+import { HonuaMapProvider, HonuaSelectionProvider, HonuaSourceLayer, useDataset, useSelection } from "@honua/sdk-js/react";
 
 function Sidebar() {
   const { selected, clear } = useSelection();

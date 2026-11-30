@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -116,9 +117,28 @@ describe("the committed browser shard partition", () => {
     assert.equal(shardMap.claimedBy.size, discoveredSpecs.length);
   });
 
-  it("splits at least the four failure domains REQ-004 names", () => {
+  it("splits the browser failure domains with balanced example shards", () => {
     const ids = shardMap.shards.map((entry) => entry.id).sort();
-    assert.deepEqual(ids, ["examples", "map", "offline", "realtime"]);
+    assert.deepEqual(ids, ["examples-1", "examples-2", "map", "offline", "realtime"]);
+    assert.equal(shardMap.claimedBy.get("migration-browser-maplibre.spec.mjs"), "examples-2");
+    assert.equal(shardMap.claimedBy.get("react-quickstart.spec.mjs"), "examples-1");
+    assert.ok(shardMap.byId.get("examples-1").specs.length <= 20);
+    assert.ok(shardMap.byId.get("examples-2").specs.length <= 20);
+  });
+
+  it("gates DuckDB parquet extension preparation to shards that own DuckDB specs", () => {
+    for (const shardId of ["examples-1", "examples-2", "offline", "realtime"]) {
+      const output = execFileSync(
+        process.execPath,
+        [path.join(root, "examples/overture-geoparquet/prepare-duckdb-extension.mjs")],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...process.env, [BROWSER_SHARD_ENV]: shardId },
+        },
+      );
+      assert.equal(output.trim(), `duckDbParquetExtension=skipped shard=${shardId}`);
+    }
   });
 
   it("owns the offline regression that motivated the split", () => {

@@ -272,6 +272,31 @@ describe("browser evidence is sharded by owned failure domain", () => {
     assert.match(admissionScripts, /scripts\/browser-shards\.mjs check/u);
     assert.ok(graph.jobs.browser.needs.includes("admission"));
   });
+
+  it("scopes coverages-wcs prebuild to map and avoids duplicating migration-browser-maplibre", () => {
+    const browserSteps = steps(graph, "browser");
+    assert.equal(
+      jobCommands(graph, "browser").has("npm run samples:bundles:build"),
+      false,
+      "browser shards must not redundantly rebuild all gallery sample bundles",
+    );
+    const coveragesBuild = browserSteps.find((step) =>
+      invokedCommands(stepScript(step)).has("npm run demo:coverages-wcs:build"),
+    );
+    assert.ok(coveragesBuild, "map shard must prebuild coverages-wcs-basic for vite preview");
+    assert.equal(coveragesBuild.if, "matrix.shard == 'map'");
+
+    const maplibreMajors = browserSteps.find((step) =>
+      invokedCommands(stepScript(step)).has("npm run test:maplibre-majors"),
+    );
+    assert.ok(maplibreMajors, "examples-2 shard must run the MapLibre peer-major matrix");
+    assert.equal(maplibreMajors.if, "matrix.shard == 'examples-2'");
+    assert.equal(
+      jobCommands(graph, "browser").has("npm run test:maplibre-compat:prepared"),
+      false,
+      "migration-browser-maplibre.spec.mjs already runs in test:playwright:prepared",
+    );
+  });
 });
 
 describe("candidate browser impact routing is validated before installation", () => {
