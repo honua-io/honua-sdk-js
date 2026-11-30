@@ -375,7 +375,6 @@ test("ogc-processes fluent: chain dispatches catalogLayer then artifactRef acros
     { result: { href: "honua-feature-stream:s2" } },
     { result: { href: "honua-feature-stream:s3" } },
     { result: { href: "honua-feature-stream:s4" } },
-    { result: { href: "honua-feature-stream:cat-d" } },
   ]);
 
   const multi = await gp
@@ -405,13 +404,16 @@ test("ogc-processes fluent: chain dispatches catalogLayer then artifactRef acros
     dissolve: "true",
     groupByFields: "zone",
   });
+});
 
+test("ogc-processes fluent: chain dispatches catalogLayer dissolve to generalization.dissolve without distance/unit", async () => {
+  const { gp, calls } = makeProcessesHarness([{ result: { href: "honua-feature-stream:cat-d" } }]);
   const catDissolve = await gp
     .chain(7)
     .dissolve({ fields: ["zone"] })
     .run();
   expect(catDissolve.steps[0]?.processId).toBe(OGC_PROCESS_IDS.dissolveLayer);
-  expect(calls[4]?.body.inputs).toEqual({ layerId: "7", dissolve: "true", groupByFields: "zone" });
+  expect(calls[0]?.body.inputs).toEqual({ layerId: "7", dissolve: "true", groupByFields: "zone" });
 });
 
 function makeSignalTrackingRunner(onStep?: (stepIndex: number) => void) {
