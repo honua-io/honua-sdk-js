@@ -39,6 +39,7 @@ export type HonuaControllerErrorCode =
   | "invalid-annotation"
   | "invalid-snapshot"
   | "invalid-layer-source"
+  | "invalid-workbench"
   | "persistence-failed";
 
 export class HonuaControllerError extends Error {
