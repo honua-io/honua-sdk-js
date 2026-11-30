@@ -1,25 +1,21 @@
 name: MCP Live Cross-Model Eval
 
 # PAID, MANUAL-ONLY lane. This workflow makes real, billable model API calls
-# (Claude / Nova via Amazon Bedrock) against a live remote honua /mcp surface. It
-# is gated to `workflow_dispatch` ONLY and MUST NEVER run on push or pull_request.
+# (Opus and Sol) against a live remote honua /mcp surface. It is gated to
+# `workflow_dispatch` on trunk ONLY and MUST NEVER run on push or pull_request.
 # The offline, deterministic eval that gates every PR lives in the `mcp-sdk` job of
 # ci.yml; this is its live counterpart, run on demand to publish a cross-model
 # comparison artifact and refresh the committed leaderboard.
 #
-# All LLM usage goes through AWS Bedrock (the only sanctioned provider). Known-good
-# models on this account: `us.anthropic.claude-opus-4-6-v1` and
-# `us.amazon.nova-2-lite-v1:0`. Select one or both via the `models` input; each
-# runs as its own matrix leg so the artifacts compare cleanly.
+# Evaluations run only on the Opus and Sol models. Select one or both via the
+# `models` input; each runs as its own matrix leg so the artifacts compare cleanly.
 #
 # Required repo secrets (Settings → Secrets and variables → Actions):
 #   HONUA_MCP_AUTH_TOKEN  — bearer token for the live /mcp
 #   HONUA_MCP_API_KEY     — x-api-key for the live /mcp
-#
-# AWS credentials are not stored: each leg runs in the `bedrock-eval` environment
-# (trunk only) and assumes the GitHub OIDC role configured in repository/environment
-# variable `HONUA_MCP_EVAL_BEDROCK_ROLE_ARN` (`honua-sdk-js-gha-bedrock-eval` from
-# honua-iac bootstrap/aws-ci-oidc-roles), which trusts only that environment.
+#   ANTHROPIC_API_KEY     — Opus leg
+#   OPENAI_API_KEY        — Sol leg
+# A leg whose provider key is absent fails before any model call.
 on:
   workflow_dispatch:
     inputs:
@@ -47,13 +43,13 @@ on:
           - northstar
           - all
       models:
-        description: "Bedrock model(s) to evaluate"
+        description: "Model(s) to evaluate"
         required: true
         default: both
         type: choice
         options:
-          - opus-4-6
-          - nova-2-lite
+          - opus
+          - sol
           - both
       require_auth:
         description: "Refuse to run if the surface would be reached anonymously"
@@ -73,7 +69,6 @@ permissions:
 
 env:
   NODE_VERSION: "22.23.3"
-  AWS_REGION: us-west-2
 
 jobs:
   prep:
@@ -86,27 +81,24 @@ jobs:
         env:
           MODELS: ${{ inputs.models }}
         run: |
+          opus='{"slug":"opus","driver":"anthropic","model":"claude-opus-5-5","sdk":"@anthropic-ai/sdk@1.8.0"}'
+          sol='{"slug":"sol","driver":"openai","model":"gpt-6.1-sol","sdk":"openai@7.57.0"}'
           case "$MODELS" in
-            opus-4-6)
-              echo 'matrix={"include":[{"model":"us.anthropic.claude-opus-4-6-v1","slug":"opus-4-6"}]}' >> "$GITHUB_OUTPUT" ;;
-            nova-2-lite)
-              echo 'matrix={"include":[{"model":"us.amazon.nova-2-lite-v1:0","slug":"nova-2-lite"}]}' >> "$GITHUB_OUTPUT" ;;
-            both)
-              echo 'matrix={"include":[{"model":"us.anthropic.claude-opus-4-6-v1","slug":"opus-4-6"},{"model":"us.amazon.nova-2-lite-v1:0","slug":"nova-2-lite"}]}' >> "$GITHUB_OUTPUT" ;;
+            opus) legs="$opus" ;;
+            sol) legs="$sol" ;;
+            both) legs="$opus,$sol" ;;
             *)
               echo "unknown models input: $MODELS" >&2; exit 1 ;;
           esac
+          echo "matrix={\"include\":[${legs}]}" >> "$GITHUB_OUTPUT"
 
   mcp-eval-live:
     name: MCP live eval (${{ matrix.slug }})
     needs: prep
+    if: github.ref == 'refs/heads/trunk'
     runs-on: ubuntu-latest
-    # Bedrock credentials come from GitHub OIDC: honua-iac
-    # bootstrap/aws-ci-oidc-roles trusts only jobs in this environment.
-    environment: bedrock-eval
     permissions:
       contents: read
-      id-token: write
     timeout-minutes: 110
     strategy:
       fail-fast: false
@@ -114,18 +106,23 @@ jobs:
     defaults:
       run:
         working-directory: mcp
+    env:
+      ANTHROPIC_API_KEY: ${{ matrix.driver == 'anthropic' && secrets.ANTHROPIC_API_KEY || '' }}
+      OPENAI_API_KEY: ${{ matrix.driver == 'openai' && secrets.OPENAI_API_KEY || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Require Bedrock OIDC role
+      - name: Require the leg's provider API key
+        working-directory: .
         env:
-          ROLE_ARN: ${{ vars.HONUA_MCP_EVAL_BEDROCK_ROLE_ARN }}
+          DRIVER: ${{ matrix.driver }}
         run: |
           set -euo pipefail
-          [[ "${ROLE_ARN}" =~ ^arn:aws:iam::[0-9]{12}:role/honua-sdk-js-gha-bedrock-eval$ ]] || {
-            echo "::error::Configure HONUA_MCP_EVAL_BEDROCK_ROLE_ARN to the honua-sdk-js-gha-bedrock-eval OIDC role ARN"
-            exit 1
-          }
+          case "$DRIVER" in
+            anthropic) [ -n "${ANTHROPIC_API_KEY}" ] || { echo "::error::Configure the ANTHROPIC_API_KEY secret for the Opus leg"; exit 1; } ;;
+            openai) [ -n "${OPENAI_API_KEY}" ] || { echo "::error::Configure the OPENAI_API_KEY secret for the Sol leg"; exit 1; } ;;
+            *) echo "::error::unknown driver: $DRIVER"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -143,17 +140,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install the leg's model SDK
+        env:
+          MODEL_SDK: ${{ matrix.sdk }}
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund "$MODEL_SDK"
+
       - name: Build MCP package
         run: npm run build
 
-      - name: Configure AWS credentials for Bedrock (OIDC)
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.HONUA_MCP_EVAL_BEDROCK_ROLE_ARN }}
-          role-duration-seconds: 7200
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Run live eval (Bedrock, ${{ matrix.model }})
+      - name: Run live eval (${{ matrix.model }})
         env:
           # Auth-enforced live lane: no dev-auth bypass. The selected single auth
           # mode is explicit; the run refuses to proceed anonymously when require_auth is true. The
@@ -162,14 +157,12 @@ jobs:
           HONUA_MCP_AUTH_TOKEN: ${{ inputs.auth_mode == 'bearer' && secrets.HONUA_MCP_AUTH_TOKEN || '' }}
           HONUA_API_KEY: ${{ inputs.auth_mode == 'api-key' && secrets.HONUA_MCP_API_KEY || '' }}
           HONUA_EVAL_REQUIRE_AUTH: ${{ inputs.require_auth }}
-          # Bedrock driver: opt-in flag + model id. Credentials come from the AWS
-          # credential chain the OIDC step above populated.
-          HONUA_EVAL_BEDROCK: "1"
-          HONUA_EVAL_BEDROCK_MODEL: ${{ matrix.model }}
+          HONUA_EVAL_ANTHROPIC_MODEL: ${{ matrix.model }}
+          OPENAI_MODEL: ${{ matrix.model }}
         run: >
           node dist/src/eval/cli.js
           --corpus ${{ inputs.corpus }}
-          --driver bedrock
+          --driver ${{ matrix.driver }}
           --artifact-only
 
       - name: Stage artifact for leaderboard

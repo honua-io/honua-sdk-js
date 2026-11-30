@@ -261,9 +261,8 @@ Re-run a live cross-model row (billable; needs credentials and a reachable `/mcp
 HONUA_MCP_REMOTE_URL="https://demo.honua.io/mcp" \
 HONUA_API_KEY="$HONUA_DEMO_API_KEY" \
 HONUA_EVAL_REQUIRE_AUTH=1 \
-HONUA_EVAL_BEDROCK=1 AWS_REGION=us-west-2 \
-HONUA_EVAL_BEDROCK_MODEL="us.anthropic.claude-sonnet-4-5-20250929-v1:0" \
-  npm run --prefix mcp eval:live -- --driver bedrock
+ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" HONUA_EVAL_ANTHROPIC_MODEL=claude-opus-5-5 \
+  npm run --prefix mcp eval:live -- --driver anthropic
 ```
 
 Then commit the artifact under `mcp/evals/runs/<YYYY-MM-DD>/` and regenerate:

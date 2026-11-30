@@ -482,6 +482,9 @@ jobs:
       - name: Test workflow OIDC role variable policy
         run: node --test test/scripts/workflow-oidc-role-variables.test.mjs
 
+      - name: Test live-lane license drill and eval model policy
+        run: node --test test/scripts/licensed-certification-drill.test.mjs test/scripts/mcp-eval-live-workflow.test.mjs
+
       - name: Typecheck
         run: npm run typecheck
 
