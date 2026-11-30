@@ -22,6 +22,11 @@ import path from "node:path";
 // Repo-relative, POSIX-separated so the rendered page is identical on every OS.
 export const RUNS_DIR = "mcp/evals/runs";
 export const OUTPUT_PATH = "docs/generated/mcp-eval-scorecard.md";
+
+/** Whether committed-page freshness is relaxed because trunk regenerates the page. */
+export function scorecardFreshnessRelaxed(env = process.env) {
+  return /^(1|true|yes|on)$/i.test(env.HONUA_DERIVED_ARTIFACTS_RELAX ?? "");
+}
 export const ADMIN_FAMILY_PATH = "mcp/evals/admin-family.v1.json";
 
 /** Corpus sources scanned for scenario titles so the matrix reads as workflows, not ids. */
