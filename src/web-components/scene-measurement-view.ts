@@ -1,6 +1,7 @@
 /** Markup and text of `<honua-scene-measurement>`. */
 
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { SceneAnalysisPosition, SceneMeasurement } from "../scene-workspace/analysis-widgets.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { formatAreaValue, formatDistanceValue } from "./measurement-units.js";
@@ -73,7 +74,7 @@ export const SCENE_MEASUREMENT_MINIMUM_POINTS: Readonly<Record<SceneMeasurementM
 };
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section, form { display: grid; gap: 0.5rem; }
 h3, p, ol { margin: 0; }
 label { display: grid; gap: 0.25rem; }

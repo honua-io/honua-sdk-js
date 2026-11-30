@@ -1,6 +1,7 @@
 /** Markup and text of `<honua-scene-bookmarks>`. */
 
 import { escapeHtml } from "../controls/element-utils.js";
+import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { SceneBookmark } from "../scene-workspace/types.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { localeNumberFormat } from "./number-format.js";
@@ -34,7 +35,7 @@ export interface SceneBookmarksControls {
 }
 
 const STYLES = `
-:host { display: block; }
+:host { display: block; ${HOST_TEXT_TOKEN} }
 section, form { display: grid; gap: 0.5rem; }
 h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; display: grid; gap: 0.5rem; }
