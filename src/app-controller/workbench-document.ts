@@ -10,10 +10,10 @@
  */
 import type { RuntimeLayerSpecification, RuntimeSourceSpecification } from "../runtime/index.js";
 import {
-  HONUA_CONTROLLER_SNAPSHOT_VERSION,
   type HonuaController,
   HonuaControllerError,
   type HonuaControllerSnapshot,
+  assertControllerSnapshot,
 } from "./controller.js";
 import {
   HONUA_WORKBENCH_DOCUMENT_FORMAT_V1,
@@ -77,16 +77,17 @@ function isComment(value: unknown): boolean {
   );
 }
 
+/** The controller's own restore checks, run on the snapshot before anything changes. */
 function isControllerSnapshot(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    value.version === HONUA_CONTROLLER_SNAPSHOT_VERSION &&
-    isRecord(value.viewport) &&
-    isRecord(value.exploration) &&
-    isRecord(value.visibility) &&
-    Array.isArray(value.overlays) &&
-    Array.isArray(value.annotations)
-  );
+  if (!isRecord(value) || !Array.isArray(value.overlays) || !Array.isArray(value.annotations)) return false;
+  if (!isRecord(value.visibility) || !isRecord(value.exploration) || value.exploration.version !== 1) return false;
+  if (!isRecord(value.exploration.state)) return false;
+  try {
+    assertControllerSnapshot(value as unknown as HonuaControllerSnapshot);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Every layer names an id, and any source a layer draws from is one the draft carries. */

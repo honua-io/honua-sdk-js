@@ -64,6 +64,18 @@ describe("workbench draft style replacement", () => {
     expect(controller.listLayers().map((layer) => layer.id)).toEqual([PARCEL_FILL.id]);
   });
 
+  it("refuses a draft with a malformed overlay entry before touching the style", () => {
+    const { controller, workbench } = makeWorkbench();
+    const draft = workbench.toDocument();
+    const broken = {
+      ...draft,
+      controller: { ...draft.controller, overlays: [null] },
+      style: { sources: {}, layers: [] },
+    };
+    expect(() => workbench.openDraft(broken as unknown as HonuaWorkbenchDocument)).toThrow(/well-formed/);
+    expect(controller.listLayers().map((layer) => layer.id)).toEqual([PARCEL_FILL.id]);
+  });
+
   it("refuses a draft whose controller snapshot is not a supported version before touching the style", () => {
     const { controller, workbench } = makeWorkbench();
     const draft = workbench.toDocument();
