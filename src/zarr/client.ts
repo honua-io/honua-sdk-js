@@ -1,4 +1,6 @@
 import { type HonuaAdminZarrStoresClient, createAdminZarrStoresClient } from "../admin/zarr-stores.js";
+import { HonuaHttpError } from "../core/errors.js";
+import { HonuaRasterBudgetError, parseRasterBudgetErrorFromHttpError } from "../raster/budget-error.js";
 import { HonuaZarrError } from "./errors.js";
 import {
   DEFAULT_ZARR_TILE_BYTES,
@@ -115,7 +117,7 @@ export class HonuaZarrClient {
       });
       return await toTileResult(response, resolveUrl(this.client.serverBaseUrl, path));
     } catch (error) {
-      throw translateZarrError(error);
+      throw translateZarrTileError(error);
     }
   }
 
@@ -363,6 +365,15 @@ function isUsableSpatialExtent(value: unknown): value is readonly [number, numbe
   }
   const [minX, minY, maxX, maxY] = value as [number, number, number, number];
   return maxX > minX && maxY > minY;
+}
+
+function translateZarrTileError(error: unknown): unknown {
+  if (error instanceof HonuaRasterBudgetError) return error;
+  if (error instanceof HonuaHttpError) {
+    const budgetError = parseRasterBudgetErrorFromHttpError(error, "zarr");
+    if (budgetError) return budgetError;
+  }
+  return translateZarrError(error);
 }
 
 function resolveUrl(baseUrl: string, path: string): string {

@@ -1,5 +1,6 @@
 import { HonuaAbortError } from "../core/errors.js";
 import { cancelBody } from "../core/http-range.js";
+import { parseRasterBudgetErrorFromResponse } from "../raster/budget-error.js";
 import type { ZarrDirectLimits, ZarrTransferLedger, ZarrTransferRecord } from "./direct-types.js";
 import { HonuaZarrError } from "./errors.js";
 
@@ -148,12 +149,10 @@ export class ZarrObjectTransport {
       return null;
     }
     if (response.status !== 200 && response.status !== 206) {
-      await cancelBody(response);
-      throw new HonuaZarrError("service-error", `The Zarr object request failed with HTTP ${response.status}.`, {
-        key: safeKey,
-        purpose,
-        status: response.status,
-      });
+      const failure = await this.parseNonOkResponse(response, { key: safeKey, purpose, signal });
+      record.bytesReceived = failure.bytesRead;
+      if (failure.aborted) record.outcome = "aborted";
+      throw failure.error;
     }
 
     const declared = declaredLength(response, maxBytes, safeKey, purpose);
@@ -180,6 +179,39 @@ export class ZarrObjectTransport {
     const validator = response.headers.get("etag") ?? response.headers.get("last-modified") ?? undefined;
     if (purpose === "metadata" && validator && !this.metadataValidator) this.metadataValidator = validator;
     return { bytes, ...(validator ? { validator } : {}) };
+  }
+
+  private async parseNonOkResponse(
+    response: Response,
+    options: { readonly key: string; readonly purpose: "metadata" | "chunk"; readonly signal: AbortSignal },
+  ): Promise<{ readonly error: Error; readonly bytesRead: number; readonly aborted: boolean }> {
+    const { key, purpose, signal } = options;
+    let bytesRead = 0;
+    if (response.status === 413 || response.status === 429) {
+      const remaining = Math.max(0, this.limits.maxTotalBytes - (this.metadataBytes + this.chunkBytes));
+      const parsed = await parseRasterBudgetErrorFromResponse(response, {
+        surface: "zarr",
+        signal,
+        maxBodyBytes: remaining,
+      });
+      bytesRead = parsed.bytesRead;
+      if (purpose === "metadata") this.metadataBytes += bytesRead;
+      else this.chunkBytes += bytesRead;
+      if (signal.aborted)
+        return { error: new HonuaAbortError("Direct Zarr read was cancelled."), bytesRead, aborted: true };
+      if (parsed.error) return { error: parsed.error, bytesRead, aborted: false };
+    } else {
+      await cancelBody(response);
+    }
+    return {
+      error: new HonuaZarrError("service-error", `The Zarr object request failed with HTTP ${response.status}.`, {
+        key,
+        purpose,
+        status: response.status,
+      }),
+      bytesRead,
+      aborted: false,
+    };
   }
 
   private assertRequestBudget(purpose: "metadata" | "chunk"): void {
@@ -362,37 +394,66 @@ async function readBody(
     throw new HonuaZarrError("invalid-response", "The Zarr object response has no body.", { key, purpose });
   }
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
+  const onAbort = () => void reader.cancel().catch(() => undefined);
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  let finished = false;
   try {
-    while (received < expected) {
-      if (signal.aborted) {
-        await reader.cancel().catch(() => undefined);
-        throw new HonuaAbortError("Direct Zarr read was cancelled.");
-      }
-      const next = await reader.read();
-      if (next.done) break;
-      received += next.value.byteLength;
-      if (received > expected) {
-        await reader.cancel().catch(() => undefined);
-        throw new HonuaZarrError("response-too-large", "The Zarr object response exceeded its declared length.", {
-          key,
-          purpose,
-          limit: expected,
-        });
-      }
-      chunks.push(next.value);
+    const result = await readExpectedChunks(reader, { expected, signal, key, purpose });
+    finished = result.finished;
+    if (result.received !== expected) {
+      throw new HonuaZarrError("invalid-response", "The Zarr object response ended before its declared length.", {
+        key,
+        purpose,
+      });
     }
+    return concatChunks(result.chunks, result.received);
+  } catch (error) {
+    if (signal.aborted || isAbortLike(error)) throw new HonuaAbortError("Direct Zarr read was cancelled.");
+    throw error;
   } finally {
+    if (!finished) await reader.cancel().catch(() => undefined);
+    signal.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
-  if (received !== expected) {
-    throw new HonuaZarrError("invalid-response", "The Zarr object response ended before its declared length.", {
-      key,
-      purpose,
-    });
+}
+
+async function readExpectedChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  options: {
+    readonly expected: number;
+    readonly signal: AbortSignal;
+    readonly key: string;
+    readonly purpose: "metadata" | "chunk";
+  },
+): Promise<{ readonly chunks: readonly Uint8Array[]; readonly received: number; readonly finished: boolean }> {
+  const { expected, signal, key, purpose } = options;
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  let finished = false;
+  while (received < expected) {
+    if (signal.aborted) throw new HonuaAbortError("Direct Zarr read was cancelled.");
+    const next = await reader.read();
+    if (next.done) {
+      finished = true;
+      break;
+    }
+    received += next.value.byteLength;
+    if (received > expected) {
+      throw new HonuaZarrError("response-too-large", "The Zarr object response exceeded its declared length.", {
+        key,
+        purpose,
+        limit: expected,
+      });
+    }
+    chunks.push(next.value);
   }
-  const bytes = new Uint8Array(received);
+  if (signal.aborted) throw new HonuaAbortError("Direct Zarr read was cancelled.");
+  return { chunks, received, finished };
+}
+
+function concatChunks(chunks: readonly Uint8Array[], totalBytes: number): Uint8Array {
+  const bytes = new Uint8Array(totalBytes);
   let offset = 0;
   for (const chunk of chunks) {
     bytes.set(chunk, offset);

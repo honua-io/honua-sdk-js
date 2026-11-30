@@ -83,7 +83,8 @@ describe("direct COG scheduled semantic evidence", () => {
     expect(honua).not.toMatch(/from ["']\.\/cog\//);
     expect(browserBuild).toContain("assertNoDirectCogRetention");
     expect(packageJson.dependencies?.geotiff).toBeUndefined();
-    expect(packageJson.peerDependencies?.geotiff).toBeUndefined();
+    expect(packageJson.peerDependencies?.geotiff).toBe("^2.1.0 || ^3.0.0");
+    expect(packageJson.peerDependenciesMeta?.geotiff?.optional).toBe(true);
     expect(packageJson.devDependencies.geotiff).toBe("3.0.5");
   });
 

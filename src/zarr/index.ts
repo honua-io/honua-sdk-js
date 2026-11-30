@@ -15,6 +15,12 @@
  * @module
  */
 
+export {
+  DEFAULT_RASTER_PROMOTION_PROCESS_ID,
+  HonuaRasterBudgetError,
+  isHonuaRasterBudgetError,
+} from "../raster/budget-error.js";
+export type { HonuaRasterBudgetErrorOptions, HonuaRasterPromotionHint } from "../raster/budget-error.js";
 export { createZarrClient, HonuaZarrClient } from "./client.js";
 export {
   DirectZarrSession,

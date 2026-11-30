@@ -354,6 +354,7 @@ function createSdkPackage() {
       "@kepler.gl/processors": rootPackageJson.peerDependencies["@kepler.gl/processors"],
       "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "apache-arrow": rootPackageJson.peerDependencies["apache-arrow"],
+      geotiff: rootPackageJson.peerDependencies.geotiff,
     },
     peerDependenciesMeta: {
       ...optionalGrpcRuntimePeerDependenciesMeta(),
@@ -362,6 +363,7 @@ function createSdkPackage() {
       "@kepler.gl/processors": { optional: true },
       "@maplibre/maplibre-gl-style-spec": { optional: true },
       "apache-arrow": { optional: true },
+      geotiff: { optional: true },
     },
   });
 
