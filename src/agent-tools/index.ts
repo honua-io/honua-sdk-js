@@ -41,6 +41,32 @@ import {
   validateHonuaInteraction,
 } from "../interactions/declarative-contract.js";
 import {
+  DEFAULT_MAX_RESPONSE_BYTES,
+  applyResponseByteLimit,
+  argumentRejection,
+  asRecord,
+  auditOutcome,
+  enforceMaxResults,
+  filterSelectionSummaryByPolicy,
+  filterSnapshotByPolicy,
+  filterSourcesByPolicy,
+  firstWidgetId,
+  isCapability,
+  isDryRun,
+  layerIdFromParameters,
+  positiveLimit,
+  realtimeStateNote,
+  safeToolExamples,
+  sanitizeAndBoundToolResult,
+  sanitizeLayerSummary,
+  sanitizeMapSnapshot,
+  sanitizeRecord,
+  sanitizeSourceSummary,
+  sourceIdFromParameters,
+  sourceIdsFromParameters,
+  targetIdsFromParameters,
+} from "./execution-helpers.js";
+import {
   type HonuaAnthropicToolDefinition,
   type HonuaVercelAiNamedToolDefinition,
   type HonuaVercelAiToolSet,
@@ -49,12 +75,8 @@ import {
   mapAnthropicToolDefinitions,
   mapVercelAiNamedToolDefinitions,
 } from "./provider-adapters.js";
-import { measureUtf8JsonBytes, sanitizeAgentRecord, sanitizeAgentValue, scrubSensitiveString } from "./sanitize.js";
-import {
-  type AgentArgValidationIssue,
-  SHALLOW_INTERACTION_ARGS_SCHEMA,
-  validateToolArgsAgainstSchema,
-} from "./validate-args.js";
+import { sanitizeAgentRecord, sanitizeAgentValue, scrubSensitiveString } from "./sanitize.js";
+import { SHALLOW_INTERACTION_ARGS_SCHEMA, validateToolArgsAgainstSchema } from "./validate-args.js";
 export type * from "./provider-adapters.js";
 export {
   HONUA_VERCEL_AI_SCHEMA_SYMBOL,
@@ -1284,8 +1306,6 @@ export function createHonuaAgentToolExecutor(
   return (call) => executeHonuaAgentTool(runtime, call, options);
 }
 
-const DEFAULT_MAX_RESPONSE_BYTES = 262_144;
-
 function wrapCustomAgentToolExecutor(
   execute: (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult>,
   policy: HonuaAiMapKitPolicy,
@@ -1312,47 +1332,6 @@ function wrapCustomAgentToolExecutor(
     const nextCall = { ...call, args } as HonuaAgentToolCall;
     const outcome = await execute(nextCall);
     return sanitizeAndBoundToolResult(outcome, policy);
-  };
-}
-
-function sanitizeAndBoundToolResult(
-  outcome: HonuaAgentToolResult,
-  options: HonuaAgentToolExecutorOptions,
-): HonuaAgentToolResult {
-  const sanitizedData = outcome.data !== undefined ? sanitizeAgentValue(outcome.data) : undefined;
-  const maxBytes = positiveLimit(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
-  if (sanitizedData !== undefined) {
-    const byteLength = measureUtf8JsonBytes(sanitizedData);
-    if (byteLength > maxBytes) {
-      return {
-        ...outcome,
-        status: "error",
-        data: {
-          message: `Tool "${outcome.tool}" response exceeded maxResponseBytes (${maxBytes} bytes).`,
-          byteLength,
-          maxResponseBytes: maxBytes,
-        },
-        audit: { ...outcome.audit, status: "error", outcome: "error" },
-      };
-    }
-  }
-  return {
-    ...outcome,
-    ...(sanitizedData !== undefined ? { data: sanitizedData } : {}),
-    ...(outcome.deniedReason ? { deniedReason: scrubSensitiveString(outcome.deniedReason) } : {}),
-  };
-}
-
-function argumentRejection(
-  tool: HonuaAgentToolName,
-  issues: ReadonlyArray<AgentArgValidationIssue>,
-): {
-  readonly message: string;
-  readonly issues: ReadonlyArray<AgentArgValidationIssue>;
-} {
-  return {
-    message: `Invalid arguments for "${tool}": ${issues.map((issue) => `${issue.path}: ${issue.message}`).join(" ")}`,
-    issues,
   };
 }
 
@@ -1675,48 +1654,6 @@ async function explainCapabilityGap(
   });
 }
 
-function filterSourcesByPolicy(
-  sources: ReadonlyArray<HonuaAgentSourceSummary>,
-  options: HonuaAgentToolExecutorOptions,
-): ReadonlyArray<HonuaAgentSourceSummary> {
-  if (!options.allowedSourceIds) return sources;
-  return sources.filter((source) => options.allowedSourceIds?.includes(source.id));
-}
-
-function filterSnapshotByPolicy(
-  snapshot: HonuaAgentMapSnapshot,
-  options: HonuaAgentToolExecutorOptions,
-): HonuaAgentMapSnapshot {
-  const sources = filterSourcesByPolicy(snapshot.sources, options);
-  const layers = snapshot.layers.filter((layer) => {
-    if (options.allowedLayerIds && !options.allowedLayerIds.includes(layer.id)) return false;
-    if (options.allowedSourceIds && layer.sourceId && !options.allowedSourceIds.includes(layer.sourceId)) return false;
-    return true;
-  });
-  const selection = options.allowedSourceIds
-    ? snapshot.selection.filter(
-        (target) => !isSourceQualifiedSelectionTarget(target) || options.allowedSourceIds?.includes(target.sourceId),
-      )
-    : snapshot.selection;
-  return { ...snapshot, sources, layers, selection };
-}
-
-function filterSelectionSummaryByPolicy(
-  summary: HonuaAgentSelectionSummary,
-  options: HonuaAgentToolExecutorOptions,
-): HonuaAgentSelectionSummary {
-  if (!options.allowedSourceIds) return summary;
-  const allowed = options.allowedSourceIds;
-  const bySource = summary.bySource.filter(
-    (entry) => entry.sourceId === "unqualified" || allowed.includes(entry.sourceId),
-  );
-  const targets = summary.targets.filter(
-    (target) => !isSourceQualifiedSelectionTarget(target) || allowed.includes(target.sourceId),
-  );
-  const count = bySource.reduce((total, entry) => total + entry.count, 0);
-  return { count, bySource, targets };
-}
-
 async function summarizeSelection(
   runtime: HonuaAgentRuntime,
   args: SummarizeSelectionArgs = {},
@@ -1770,10 +1707,6 @@ function capabilitiesFor(input: {
   return [...PROTOCOL_DEFAULT_CAPABILITIES[input.protocol]].filter(isCapability);
 }
 
-function isCapability(value: unknown): value is Capability {
-  return typeof value === "string" && CAPABILITIES.includes(value as Capability);
-}
-
 function capabilitySupportedMessage(input: ExplainCapabilityGapArgs): string {
   const target = input.sourceId
     ? `source "${input.sourceId}"`
@@ -1807,32 +1740,9 @@ function deniedToolReason(
   return undefined;
 }
 
-function isDryRun(args: Readonly<Record<string, unknown>>, options: HonuaAgentToolExecutorOptions): boolean {
-  return options.dryRun === true || args.dryRun === true;
-}
-
 function requireRuntimeMethod<T>(method: T | undefined, tool: HonuaAgentToolName): asserts method is T {
   if (typeof method === "function") return;
   throw new HonuaAgentToolError("missing-runtime-method", `Runtime does not implement tool "${tool}"`, { tool });
-}
-
-function applyResponseByteLimit(spec: {
-  readonly tool: HonuaAgentToolName;
-  readonly status: HonuaAgentToolStatus;
-  readonly sanitizedData: unknown;
-  readonly maxBytes: number;
-}): { readonly status: HonuaAgentToolStatus; readonly data: unknown } {
-  if (spec.sanitizedData === undefined) return { status: spec.status, data: undefined };
-  const byteLength = measureUtf8JsonBytes(spec.sanitizedData);
-  if (byteLength <= spec.maxBytes) return { status: spec.status, data: spec.sanitizedData };
-  return {
-    status: "error",
-    data: {
-      message: `Tool "${spec.tool}" response exceeded maxResponseBytes (${spec.maxBytes} bytes).`,
-      byteLength,
-      maxResponseBytes: spec.maxBytes,
-    },
-  };
 }
 
 function result<TData>(
@@ -1908,164 +1818,4 @@ function auditEvent(
     ...(message ? { message } : {}),
     timestamp: options.now?.() ?? new Date().toISOString(),
   };
-}
-
-function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
-}
-
-function enforceMaxResults(
-  tool: HonuaAgentToolName,
-  parameters: Readonly<Record<string, unknown>>,
-  options: HonuaAgentToolExecutorOptions,
-): Readonly<Record<string, unknown>> {
-  if (tool !== "runWidgetQuery" || options.maxResults === undefined) return parameters;
-  const limit =
-    typeof parameters.limit === "number" && Number.isFinite(parameters.limit) ? parameters.limit : undefined;
-  if (limit !== undefined && limit > 0 && limit <= options.maxResults) return parameters;
-  return { ...parameters, limit: options.maxResults };
-}
-
-function extractStringValues(value: unknown): SourceId[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string");
-}
-
-function sourceIdsFromParameters(parameters: Readonly<Record<string, unknown>>): ReadonlyArray<SourceId> {
-  const ids: SourceId[] = [];
-  if (typeof parameters.sourceId === "string") ids.push(parameters.sourceId);
-  const widget = asRecord(parameters.widget);
-  if (typeof widget?.sourceId === "string") ids.push(widget.sourceId);
-  const layer = asRecord(parameters.layer);
-  if (typeof layer?.source === "string") ids.push(layer.source);
-  if (typeof layer?.sourceId === "string") ids.push(layer.sourceId);
-  const clause = asRecord(parameters.clause);
-  if (typeof clause?.sourceId === "string") ids.push(clause.sourceId);
-  ids.push(...extractStringValues(clause?.appliesTo));
-  return [...new Set(ids)];
-}
-
-function sourceIdFromParameters(parameters: Readonly<Record<string, unknown>>): SourceId | undefined {
-  return sourceIdsFromParameters(parameters)[0];
-}
-
-function layerIdFromParameters(
-  parameters: Readonly<Record<string, unknown>>,
-  tool?: HonuaAgentToolName,
-): string | undefined {
-  if (typeof parameters.layerId === "string") return parameters.layerId;
-  const layer = asRecord(parameters.layer);
-  if (typeof layer?.id === "string") return layer.id;
-  return tool === "setFilter" && typeof parameters.id === "string" ? parameters.id : undefined;
-}
-
-function targetIdsFromParameters(parameters: Readonly<Record<string, unknown>>): ReadonlyArray<string> {
-  const ids: string[] = [];
-  if (parameters.id !== undefined && (typeof parameters.id === "string" || typeof parameters.id === "number")) {
-    ids.push(String(parameters.id));
-  }
-  for (const key of ["widgetId", "interactionId"] as const) {
-    if (typeof parameters[key] === "string") ids.push(parameters[key]);
-  }
-  const widget = asRecord(parameters.widget);
-  if (typeof widget?.id === "string") ids.push(widget.id);
-  const interaction = asRecord(parameters.interaction);
-  if (typeof interaction?.id === "string") ids.push(interaction.id);
-  const layerId = layerIdFromParameters(parameters);
-  if (layerId) ids.push(layerId);
-  const sourceId = sourceIdFromParameters(parameters);
-  if (sourceId) ids.push(sourceId);
-  return [...new Set(ids)];
-}
-
-function auditOutcome(status: HonuaAgentToolStatus): HonuaAgentAuditEvent["outcome"] {
-  if (status === "denied") return "denied";
-  if (status === "dry-run") return "dry-run";
-  if (status === "error") return "error";
-  return "allowed";
-}
-
-function positiveLimit(value: number | undefined, fallback: number): number {
-  return value && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
-}
-
-/**
- * Redact secret-bearing metadata from a full map snapshot before it leaves the
- * tool executor for an LLM. `inspectMap` returns raw runtime metadata
- * (connection strings, tokens) on sources/layers/realtime/metadata; the
- * context/system-prompt path already sanitizes, but the executor result builder
- * did not, so tool results bypassed redaction.
- */
-function sanitizeMapSnapshot(snapshot: HonuaAgentMapSnapshot): HonuaAgentMapSnapshot {
-  return {
-    ...snapshot,
-    sources: snapshot.sources.map(sanitizeSourceSummary),
-    layers: snapshot.layers.map(sanitizeLayerSummary),
-    ...(snapshot.realtime ? { realtime: sanitizeRecord(snapshot.realtime) } : {}),
-    ...(snapshot.metadata ? { metadata: sanitizeRecord(snapshot.metadata) } : {}),
-  };
-}
-
-function sanitizeSourceSummary(source: HonuaAgentSourceSummary): HonuaAgentSourceSummary {
-  return {
-    id: source.id,
-    ...(source.title ? { title: source.title } : {}),
-    ...(source.protocol ? { protocol: source.protocol } : {}),
-    ...(source.capabilities ? { capabilities: [...source.capabilities].filter(isCapability) } : {}),
-    ...(source.metadata ? { metadata: sanitizeRecord(source.metadata) } : {}),
-  };
-}
-
-function sanitizeLayerSummary(layer: HonuaAgentLayerSummary): HonuaAgentLayerSummary {
-  return {
-    id: layer.id,
-    ...(layer.sourceId ? { sourceId: layer.sourceId } : {}),
-    ...(layer.type ? { type: layer.type } : {}),
-    ...(layer.title ? { title: layer.title } : {}),
-    ...(layer.visible !== undefined ? { visible: layer.visible } : {}),
-    ...(layer.metadata ? { metadata: sanitizeRecord(layer.metadata) } : {}),
-  };
-}
-
-function sanitizeRecord(record: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
-  return sanitizeAgentRecord(record);
-}
-
-function realtimeStateNote(snapshot: HonuaAgentMapSnapshot): string | undefined {
-  if (!snapshot.realtime && !snapshot.snapshotTimestamp && !snapshot.sourceVersion) return undefined;
-  const timestamp = snapshot.snapshotTimestamp ?? "unknown timestamp";
-  const sourceVersion = snapshot.sourceVersion ?? "unknown source version";
-  return `Snapshot timestamp: ${timestamp}; source version: ${sourceVersion}. Treat live state as bounded to this snapshot.`;
-}
-
-function safeToolExamples(
-  sources: ReadonlyArray<HonuaAgentSourceSummary>,
-  layers: ReadonlyArray<HonuaAgentLayerSummary>,
-): HonuaAgentSemanticMapContext["safeExamples"] {
-  const sourceId = sources[0]?.id ?? "source-id";
-  const layerId = layers[0]?.id ?? "layer-id";
-  return [
-    {
-      user: "What sources and capabilities are available?",
-      toolCall: { name: "listCapabilities", args: { sourceId } },
-    },
-    {
-      user: "Preview a map move without changing state.",
-      toolCall: { name: "setViewport", args: { zoom: 12, dryRun: true } },
-    },
-    {
-      user: "Apply a source-scoped equality filter after approval.",
-      toolCall: {
-        name: "setFilter",
-        args: { id: layerId, clause: { field: "status", operator: "=", value: "open", appliesTo: [sourceId] } },
-      },
-    },
-  ];
-}
-
-function firstWidgetId(runtime: HonuaGeneratedAppRuntimeLikeForAgents, kind: string): string | undefined {
-  const widget = runtime.manifest?.layout?.widgets?.find((entry) => entry.kind === kind);
-  return typeof widget?.id === "string" ? widget.id : undefined;
 }

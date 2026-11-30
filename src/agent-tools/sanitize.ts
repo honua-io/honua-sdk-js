@@ -41,7 +41,7 @@ export function scrubSensitiveString(value: string): string {
 function sanitizePlainObject(
   value: Record<string, unknown>,
   depth: number,
-  ancestors: Set<object>,
+  ancestors: ReadonlySet<object>,
 ): Record<string, unknown> {
   const sanitized: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
@@ -51,27 +51,19 @@ function sanitizePlainObject(
   return sanitized;
 }
 
-export function sanitizeAgentValue(value: unknown, depth = 0, ancestors: Set<object> = new Set()): unknown {
+export function sanitizeAgentValue(value: unknown, depth = 0, ancestors: ReadonlySet<object> = new Set()): unknown {
   if (typeof value === "string") return scrubSensitiveString(value);
   if (typeof value === "bigint") return value.toString();
   if (value === null || typeof value !== "object") return value;
   if (depth > MAX_SANITIZE_DEPTH) return "[MaxDepthExceeded]";
   if (ancestors.has(value)) return "[Circular]";
+  const nextAncestors = new Set(ancestors);
+  nextAncestors.add(value);
   if (Array.isArray(value)) {
-    ancestors.add(value);
-    try {
-      return value.map((item) => sanitizeAgentValue(item, depth + 1, ancestors));
-    } finally {
-      ancestors.delete(value);
-    }
+    return value.map((item) => sanitizeAgentValue(item, depth + 1, nextAncestors));
   }
   if (!isPlainObject(value)) return value;
-  ancestors.add(value);
-  try {
-    return sanitizePlainObject(value, depth, ancestors);
-  } finally {
-    ancestors.delete(value);
-  }
+  return sanitizePlainObject(value, depth, nextAncestors);
 }
 
 export function sanitizeAgentRecord(record: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {

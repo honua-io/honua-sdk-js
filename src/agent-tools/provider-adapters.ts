@@ -197,7 +197,7 @@ export function toHonuaAgentToolEnvelope<TData = unknown>(
 
 const MAX_CANONICAL_DEPTH = 32;
 
-function canonicalizeJsonValue(value: unknown, depth = 0, ancestors: Set<object> = new Set()): unknown {
+function canonicalizeJsonValue(value: unknown, depth = 0, ancestors: ReadonlySet<object> = new Set()): unknown {
   if (typeof value === "bigint") {
     return value.toString();
   }
@@ -210,26 +210,23 @@ function canonicalizeJsonValue(value: unknown, depth = 0, ancestors: Set<object>
   if (ancestors.has(value)) {
     return "[Circular]";
   }
-  ancestors.add(value);
-  try {
-    const toJson = (value as { readonly toJSON?: unknown }).toJSON;
-    if (typeof toJson === "function") {
-      return canonicalizeJsonValue(toJson.call(value), depth + 1, ancestors);
-    }
-    if (Array.isArray(value)) {
-      return value.map((item) => canonicalizeJsonValue(item, depth + 1, ancestors));
-    }
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, entryValue]) => entryValue !== undefined && typeof entryValue !== "function")
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-    const sorted: Record<string, unknown> = {};
-    for (const [key, entryValue] of entries) {
-      sorted[key] = canonicalizeJsonValue(entryValue, depth + 1, ancestors);
-    }
-    return sorted;
-  } finally {
-    ancestors.delete(value);
+  const nextAncestors = new Set(ancestors);
+  nextAncestors.add(value);
+  const toJson = (value as { readonly toJSON?: unknown }).toJSON;
+  if (typeof toJson === "function") {
+    return canonicalizeJsonValue(toJson.call(value), depth + 1, nextAncestors);
   }
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeJsonValue(item, depth + 1, nextAncestors));
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entryValue]) => entryValue !== undefined && typeof entryValue !== "function")
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const sorted: Record<string, unknown> = {};
+  for (const [key, entryValue] of entries) {
+    sorted[key] = canonicalizeJsonValue(entryValue, depth + 1, nextAncestors);
+  }
+  return sorted;
 }
 
 export function serializeHonuaAgentToolEnvelope(
