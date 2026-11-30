@@ -473,6 +473,8 @@ export interface SourceSchema {
   primaryKey?: string;
   /** Hint that the source's records carry temporal validity. */
   timeField?: string;
+  /** Declared coordinate layout of the primary geometry field, when known. */
+  geometryLayout?: "xy" | "xyz" | "xym" | "xyzm" | "unknown";
 }
 
 export interface SourceFreshnessContract {

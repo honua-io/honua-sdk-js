@@ -18,6 +18,25 @@ export type HonuaTransportPreference = HonuaTransport | "auto";
 export const HONUA_TRANSPORT_PROBE_TIMEOUT_MS = 5_000;
 
 const MAX_TIMER_MS = 2_147_483_647;
+let grpcFallbackWarned = false;
+
+/** @internal Reset the one-time gRPC-Web fallback diagnostic flag (tests only). */
+export function resetGrpcRuntimeFallbackWarning(): void {
+  grpcFallbackWarned = false;
+}
+
+function warnOnGrpcRuntimeFallback(error: unknown): void {
+  if (grpcFallbackWarned || typeof console === "undefined" || typeof console.warn !== "function") return;
+  grpcFallbackWarned = true;
+  const inBrowser = typeof (globalThis as { document?: unknown }).document !== "undefined";
+  const guidance = inBrowser
+    ? 'Import `createHonuaClient` from "@honua/sdk-js/grpc-web" in browser bundles so the gRPC-Web peers are statically bundled.'
+    : 'Install "@bufbuild/protobuf", "@connectrpc/connect", and "@connectrpc/connect-web" (or import from "@honua/sdk-js/grpc-web" in browser bundles) to enable gRPC-Web.';
+  const detail = error instanceof Error && error.message ? ` (${error.message})` : "";
+  console.warn(
+    `[@honua/sdk-js] Falling back to REST transport because the gRPC-Web runtime could not be loaded${detail}. ${guidance}`,
+  );
+}
 
 /** Options for {@link selectHonuaTransport}. */
 export interface SelectHonuaTransportOptions extends Omit<HonuaClientOptions, "transport"> {
@@ -146,7 +165,11 @@ export async function selectHonuaTransportWith(
   } catch (error) {
     signal?.throwIfAborted();
     if (answer !== undefined) return isGrpcWebAnswer(answer) ? "grpc-web" : "rest";
-    if (sent || isGrpcRuntimeLoadFailure(error)) return "rest";
+    if (isGrpcRuntimeLoadFailure(error)) {
+      warnOnGrpcRuntimeFallback(error);
+      return "rest";
+    }
+    if (sent) return "rest";
     throw error;
   } finally {
     clearTimeout(timer);

@@ -145,6 +145,7 @@ import {
   HonuaImageService,
   HonuaMapLayer,
   HonuaMapService,
+  type HonuaOgcFeatureCollection,
   HonuaOgcFeatures,
   HonuaService,
 } from "./surfaces.js";
@@ -906,6 +907,22 @@ export class HonuaClient {
       serviceId,
       layerId,
     });
+  }
+
+  /**
+   * Shorthand for {@link featureLayer}, matching `client.layer(...)` in Python
+   * and `sources.Layer(...)` in .NET.
+   */
+  public layer<T = Record<string, unknown>>(serviceId: string, layerId: number): HonuaFeatureLayer<T> {
+    return this.featureLayer<T>(serviceId, layerId);
+  }
+
+  /**
+   * Shorthand for `client.ogcFeatures().collection(collectionId)`, matching
+   * `client.collection(...)` in Python and `sources.Collection(...)` in .NET.
+   */
+  public collection(collectionId: string | number): HonuaOgcFeatureCollection {
+    return this.ogcFeatures().collection(collectionId);
   }
 
   public mapService(serviceId: string): HonuaMapService {
