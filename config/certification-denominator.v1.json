@@ -129,8 +129,8 @@
     },
     {
       "path": "config/release-artifacts.v1.json",
-      "bytes": 8987,
-      "sha256": "sha256:2be16e6fc5b5dd173201ec9979a59a6daf4b53feb2dd4fa3b6b5b5f3e754d780"
+      "bytes": 9344,
+      "sha256": "sha256:bce5df2f004e984e10e93827f2b18c1068f02af0433072a39db5515ba6f32237"
     },
     {
       "path": "release-please-config.json",
@@ -540,7 +540,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:21d83cc0ebe907c21512a3bed5a2f364cf490f2d29bcce18f7e6f348e164f196",
+    "inputs": "sha256:4201359ce17c88fabf99428634aa9b998690fff3afe7781ea46e7f61274a9ccf",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
     "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"
