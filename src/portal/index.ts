@@ -15,13 +15,13 @@ import {
   type SourceDescriptor,
 } from "../contract/types.js";
 import type { HonuaClient } from "../core/client.js";
+import { trimTrailingSlashes } from "../core/path-utils.js";
 import {
   type PortalCompatOptions,
   PortalError,
   PortalHttpClient,
   type PortalItem,
   isPortalFeatureService,
-  trimTrailingSlashes,
 } from "./portal-http-client.js";
 
 export {

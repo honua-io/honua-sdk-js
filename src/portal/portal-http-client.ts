@@ -3,6 +3,8 @@ import { identityManager } from "../client-compat/identity-manager.js";
 import { createClientTokenInterceptor } from "../client-compat/request.js";
 import { parseFeatureLayerUrl } from "../client-compat/url.js";
 import { HonuaClient } from "../core/client.js";
+import { cancelBody } from "../core/http-range.js";
+import { trimTrailingSlashes } from "../core/path-utils.js";
 import type { HonuaRequestInterceptor } from "../core/types.js";
 import {
   type GeoServicesErrorEnvelope,
@@ -70,7 +72,7 @@ export class PortalHttpClient {
   /** Exchange username/password for a portal token via `POST /sharing/rest/generateToken`. */
   public async generateToken(options: PortalGenerateTokenOptions): Promise<PortalTokenCredential> {
     const endpoint = `${this.sharingRestBase}/generateToken`;
-    assertCredentialTransportSafe(endpoint, this.allowInsecureHttp);
+    this.assertTransportSafe(endpoint);
     const body = buildGenerateTokenBody(options, this.sharingRestBase);
 
     const response = await this.fetchFn(endpoint, {
@@ -195,11 +197,7 @@ export class PortalHttpClient {
 
   protected buildServiceClient(baseUrl: string): HonuaClient {
     const hasCredentials = Boolean(this.token || this.apiKey);
-    if (
-      !hasCredentials ||
-      !this.isTrustedServiceOrigin(baseUrl) ||
-      !isHttpsOrAllowed(baseUrl, this.allowInsecureHttp)
-    ) {
+    if (!hasCredentials || !this.isTrustedServiceOrigin(baseUrl) || !this.isTransportSafe(baseUrl)) {
       return new HonuaClient({ baseUrl, fetchFn: this.fetchFn });
     }
     const interceptors: HonuaRequestInterceptor[] = [];
@@ -212,6 +210,24 @@ export class PortalHttpClient {
       ...(this.apiKey ? { apiKey: this.apiKey } : {}),
       ...(interceptors.length > 0 ? { interceptors } : {}),
     });
+  }
+
+  private isTransportSafe(rawUrl: string): boolean {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "https:") return true;
+      return this.allowInsecureHttp && parsed.protocol === "http:";
+    } catch {
+      return false;
+    }
+  }
+
+  private assertTransportSafe(rawUrl: string): void {
+    if (!this.isTransportSafe(rawUrl)) {
+      throw new PortalError(
+        "Credentialed Portal requests require HTTPS; pass allowInsecureHttp: true for local development.",
+      );
+    }
   }
 
   private async getJson<T>(
@@ -229,7 +245,7 @@ export class PortalHttpClient {
     }
     const url = `${this.sharingRestBase}${path}?${query.toString()}`;
     if (portalToken || this.apiKey) {
-      assertCredentialTransportSafe(url, this.allowInsecureHttp);
+      this.assertTransportSafe(url);
     }
     const response = await this.fetchFn(url, {
       redirect: "manual",
@@ -293,14 +309,6 @@ function buildGenerateTokenBody(options: PortalGenerateTokenOptions, sharingRest
   return body;
 }
 
-async function cancelBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // Ignore stream cancellation failures on already-disturbed bodies.
-  }
-}
-
 async function tryThrowJsonPortalError(response: Response, fallbackMessage: string): Promise<void> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("json")) {
@@ -327,38 +335,12 @@ async function readPortalJsonResponse<T>(response: Response, fallbackMessage: st
   return (await response.json()) as T;
 }
 
-function isHttpsOrAllowed(rawUrl: string, allowInsecureHttp: boolean): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === "https:") return true;
-    return allowInsecureHttp && parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function assertCredentialTransportSafe(rawUrl: string, allowInsecureHttp: boolean): void {
-  if (!isHttpsOrAllowed(rawUrl, allowInsecureHttp)) {
-    throw new PortalError(
-      "Credentialed Portal requests require HTTPS; pass allowInsecureHttp: true for local development.",
-    );
-  }
-}
-
 function normalizeSharingRestBase(portalUrl: string): string {
   const trimmed = trimTrailingSlashes(portalUrl);
   if (/\/sharing\/rest$/i.test(trimmed)) {
     return trimmed;
   }
   return `${trimmed}/sharing/rest`;
-}
-
-export function trimTrailingSlashes(value: string): string {
-  let end = value.length;
-  while (end > 0 && value.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return value.slice(0, end);
 }
 
 function defaultReferer(sharingRestBase: string): string | undefined {

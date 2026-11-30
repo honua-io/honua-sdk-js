@@ -1,9 +1,9 @@
 import { HonuaHttpError } from "../core/errors.js";
+import { cancelBody } from "../core/http-range.js";
 import {
   HonuaSceneAccessSessionError,
   type SceneAssetResourceRequest,
   type SceneProtectedAssetSession,
-  cancelResponseBody,
   hasUrlEmbeddedCredentials,
   isPathWithinPrefix,
 } from "../scene-workspace/scene-access-session.js";
@@ -136,7 +136,7 @@ class OpenedSceneHandle implements HonuaOpenedScene {
       signal: requestSignal,
     });
     if (response.type === "opaqueredirect" || REDIRECT_STATUSES.has(response.status)) {
-      await cancelResponseBody(response);
+      await cancelBody(response);
       throw new HonuaSceneAccessSessionError(
         "redirect-denied",
         `Redirect refused while fetching public scene "${this.sceneId}" asset.`,
@@ -250,7 +250,7 @@ function mergeSignals(first?: AbortSignal, second?: AbortSignal): AbortSignal | 
 
 async function assertOkJsonResponse(sceneId: string, response: Response): Promise<void> {
   if (response.ok) return;
-  await cancelResponseBody(response);
+  await cancelBody(response);
   if (response.status === HTTP_UNAUTHORIZED) {
     throw new HonuaSceneAccessSessionError("unauthorized", `Scene "${sceneId}" asset request returned HTTP 401.`, {
       statusCode: HTTP_UNAUTHORIZED,

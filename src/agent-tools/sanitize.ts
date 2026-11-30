@@ -23,7 +23,7 @@ export function isSensitiveAgentKey(key: string): boolean {
 
 function looksLikeBasicToken(token: string): boolean {
   const hasDigitOrSymbol = /[0-9+/=_-]/.test(token);
-  const hasMixedCase = /[a-z]/.test(token) && /[A-Z]/.test(token);
+  const hasMixedCase = /[a-z]/.test(token) && /[A-Z]/.test(token.slice(1));
   return hasDigitOrSymbol || hasMixedCase;
 }
 

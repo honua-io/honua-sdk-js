@@ -1,4 +1,5 @@
 import type { HonuaClient } from "../core/client.js";
+import { trimTrailingSlashes } from "../core/path-utils.js";
 import {
   type PortalCompatOptions,
   PortalError,
@@ -7,7 +8,6 @@ import {
   type PortalOpenOptions,
   isPortalFeatureService,
   isPortalImageService,
-  trimTrailingSlashes,
 } from "../portal/portal-http-client.js";
 import { FeatureLayerCompat } from "./feature-layer.js";
 import { parseImageServiceUrl, parseMapServiceUrl } from "./url.js";

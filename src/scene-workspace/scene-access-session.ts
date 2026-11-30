@@ -12,6 +12,7 @@
  */
 
 import { HonuaSdkError } from "../core/error-envelope.js";
+import { cancelBody } from "../core/http-range.js";
 import type { SceneDiscoveryRequestExecutor } from "./scene-discovery.js";
 
 /** Transport used to carry the short-lived scene access token on asset requests. */
@@ -378,7 +379,7 @@ export function createProtectedSceneAssetSession(
         signal,
       });
       if (response.type === "opaqueredirect") {
-        await cancelResponseBody(response);
+        await cancelBody(response);
         throw new HonuaSceneAccessSessionError(
           "redirect-denied",
           "Redirect target is unavailable to the scene session.",
@@ -388,7 +389,7 @@ export function createProtectedSceneAssetSession(
         return response;
       }
       const location = response.headers.get("location");
-      await cancelResponseBody(response);
+      await cancelBody(response);
       targetUrl = resolveRedirectTarget(location, targetUrl, {
         scope: envelope.scope,
         method,
@@ -426,7 +427,7 @@ export function createProtectedSceneAssetSession(
       const envelope = await ensureLiveEnvelope({ signal: request.signal });
       const firstResponse = await executeSingleFetch(request, envelope);
       if (firstResponse.status === 403) {
-        await cancelResponseBody(firstResponse);
+        await cancelBody(firstResponse);
         throw new HonuaSceneAccessSessionError("forbidden", `Access forbidden for protected scene "${sceneId}".`, {
           statusCode: 403,
         });
@@ -434,11 +435,11 @@ export function createProtectedSceneAssetSession(
       if (firstResponse.status !== 401) {
         return firstResponse;
       }
-      await cancelResponseBody(firstResponse);
+      await cancelBody(firstResponse);
       const rotated = await ensureLiveEnvelope({ forceRefresh: active === envelope, signal: request.signal });
       const retryResponse = await executeSingleFetch(request, rotated);
       if (retryResponse.status === 401) {
-        await cancelResponseBody(retryResponse);
+        await cancelBody(retryResponse);
         throw new HonuaSceneAccessSessionError(
           "unauthorized",
           `Protected scene "${sceneId}" rejected credentials after envelope refresh.`,
@@ -446,7 +447,7 @@ export function createProtectedSceneAssetSession(
         );
       }
       if (retryResponse.status === 403) {
-        await cancelResponseBody(retryResponse);
+        await cancelBody(retryResponse);
         throw new HonuaSceneAccessSessionError("forbidden", `Access forbidden for protected scene "${sceneId}".`, {
           statusCode: 403,
         });
@@ -664,14 +665,6 @@ function hasRawAtInAuthority(rawUrl: string): boolean {
 
 export function hasUrlEmbeddedCredentials(rawUrl: string, parsed?: URL): boolean {
   return Boolean(parsed && (parsed.username !== "" || parsed.password !== "")) || hasRawAtInAuthority(rawUrl);
-}
-
-export async function cancelResponseBody(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // Ignore stream cancellation failures on already-disturbed or locked bodies.
-  }
 }
 
 function sanitizeCallerHeaders(

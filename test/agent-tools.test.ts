@@ -525,6 +525,7 @@ test("agent-tools: scrubs value-level credentials across all tools, keeps author
         connectionCount: 4,
         cookie: "sid=secret",
         description: "Basic parcels layer",
+        title: "Basic Overview",
         note: "Bearer eyJabc.def.ghi Basic dXNlcjpwYXNz Authorization: Basic rawpass https://u:p@db.internal/x?token=tok123&api_key=k99",
       },
     }),
@@ -538,6 +539,7 @@ test("agent-tools: scrubs value-level credentials across all tools, keeps author
   expect(payload.connectionCount).toBe(4);
   expect(payload.cookie).toBeUndefined();
   expect(payload.description).toBe("Basic parcels layer");
+  expect(payload.title).toBe("Basic Overview");
   expect(String(payload.note)).not.toMatch(/eyJabc|dXNlcjpwYXNz|rawpass|u:p@|tok123|k99/);
 
   const bounded = createHonuaAgentToolExecutor(leakyRuntime, { maxResponseBytes: 32 });
