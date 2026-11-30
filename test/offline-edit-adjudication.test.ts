@@ -210,3 +210,37 @@ describe("adjudication retry", () => {
     expect(receipt.linkedEdits.cancelled).toEqual([dependent.id]);
   });
 });
+
+describe("adjudication retry provenance and chains", () => {
+  it("reports the recorded reviewer, not the retrying caller", async () => {
+    const { store, conflicted } = await conflictedUpdate(remoteAt("v2"));
+    await adjudicateOfflineEditConflict(store, decide(conflicted, "discard"));
+    const retried = await adjudicateOfflineEditConflict(store, {
+      ...decide(conflicted, "discard"),
+      decidedBy: "someone-else",
+      note: "different note",
+    });
+    expect(retried.provenance).toMatchObject({ decidedBy: REVIEWER, note: "checked on site" });
+  });
+
+  it("finishes a transitive chain when a retry follows a partial cancellation", async () => {
+    const { store, conflicted, dependent } = await conflictedUpdate(remoteAt("v2"));
+    const leaf = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "leaf-9",
+      edit: { operation: "update", featureId: 9, attributes: { parent: 8 } },
+      dependencyIds: [dependent.id],
+    });
+    const cancel = store.cancel.bind(store);
+    let calls = 0;
+    store.cancel = async (...args) => {
+      calls += 1;
+      if (calls > 1) throw new Error("storage hiccup");
+      return cancel(...args);
+    };
+    await expect(adjudicateOfflineEditConflict(store, decide(conflicted, "discard"))).rejects.toThrow("storage hiccup");
+    store.cancel = cancel;
+    await adjudicateOfflineEditConflict(store, decide(conflicted, "discard"));
+    expect((await store.get(leaf.edit.id, PARTITION))?.state).toBe("cancelled");
+  });
+});

@@ -516,7 +516,8 @@ async function cancelDependents(
     queue.countByState(partition),
   ]);
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  const abandoned = new Set<string>([abandonedId]);
+  // Already-cancelled edits seed the walk, so a retry reaches past an intermediate edit a failed attempt cancelled.
+  const abandoned = new Set<string>([abandonedId, ...listed.filter((r) => r.state === "cancelled").map((r) => r.id)]);
   const cancelled: `sha256:${string}`[] = [];
   for (let next = nextRetirable(listed, abandoned); next; next = nextRetirable(listed, abandoned)) {
     await queue.cancel(next.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
@@ -549,9 +550,9 @@ function adjudicationReceipt(parts: {
     });
   }
   const provenance: OfflineEditAdjudicationProvenanceV1 = {
-    decidedBy: input.decidedBy,
+    decidedBy: recorded.resolvedBy ?? input.decidedBy,
     decidedAt: recorded.resolvedAt,
-    ...(input.note === undefined ? {} : { note: input.note }),
+    ...(recorded.note === undefined ? {} : { note: recorded.note }),
     ...(recorded.conflictClass === undefined ? {} : { conflictClass: recorded.conflictClass }),
     ...(recorded.serverGeneration === undefined ? {} : { observedRemoteVersion: recorded.serverGeneration }),
     ...(updated.pins === undefined ? {} : { pins: updated.pins }),

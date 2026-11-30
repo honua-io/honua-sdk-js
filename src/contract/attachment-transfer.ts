@@ -180,7 +180,12 @@ export async function downloadAttachment<T>(
   const response = await fetchSigned(report, { url: signed.url, options });
   const declared = declaredLength(response);
   const contentType = response.headers.get("content-type") ?? signed.attachment.contentType;
-  checkLimits(options.limits, { totalBytes: declared ?? 0, contentType, operation: "download" });
+  try {
+    checkLimits(options.limits, { totalBytes: declared ?? 0, contentType, operation: "download" });
+  } catch (error) {
+    await response.body?.cancel().catch(() => undefined);
+    throw error;
+  }
   const chunks = await settle(report, signal, () =>
     readBounded(response, {
       maxBytes: options.limits.maxBytes,

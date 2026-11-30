@@ -190,3 +190,21 @@ describe("attachment review hardening", () => {
     expect(result.status).toBe("partial");
   });
 });
+
+describe("download header refusal", () => {
+  it("cancels the response body when the declared size is refused", async () => {
+    const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7 } });
+    const cancelled = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel: cancelled });
+    const oversized = async () =>
+      new Response(body, { status: 200, headers: { "content-type": "text/plain", "content-length": "999" } });
+    await expect(
+      downloadAttachment(
+        sourceWith({ downloadUrl }),
+        { parentId: 7, attachmentId: 1 },
+        { limits: LIMITS, fetch: oversized },
+      ),
+    ).rejects.toMatchObject({ reason: "limit-exceeded" });
+    expect(cancelled).toHaveBeenCalled();
+  });
+});
