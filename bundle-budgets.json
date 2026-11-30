@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "/studio-agent is reset for DirectProviderTransport (#1348): the subpath now carries the Anthropic Messages and OpenAI-compatible stream adapters, the reasoning-block replay memory, the truncated-turn and terminal-event handling and the browser key-exposure guard beside the proxy transport. The standard report:bundle-sizes command measures 88,037 minified and 28,062 gzip bytes. Only these exceeded ceilings change to ceil(actual * 1.1): 96,841 and 30,869 bytes; every other ceiling is unchanged.",
     "Error hierarchy unification, HonuaRasterBudgetError, and lazy geotiff COG decoder: migrating 48 exported plain-Error classes onto HonuaSdkError (bringing /cog, /deckgl, /kepler, /analytics, /analytics/uplot, /studio-agent, and tree-shake:analytics-core into the tagged error envelope), adding HonuaRasterBudgetError (413/429 RFC 7807, WCS OWS, and GeoServices parsing), and adding the zero-static-dependency lazy geotiff decoder adapter in /cog grow only the exceeded metrics listed here; each exceeded metric is reset to ceil(measured * 1.1) while root . gzip (205.2 KiB), /admin, /scenes, tree-shake:root-connect, and tree-shake:error-leaf min stay within trunk ceilings.",
     "/admin and /scenes gained their first dedicated guards as lean, zero-UI experimental subpaths: /admin (HonuaAdminClient, createAdminClient, HonuaAdminRawClient across all 456 pinned OpenAPI operations, and control-plane Zarr store administration) measures 146,318 minified / 24,952 gzip bytes; /scenes (HonuaSceneClient, createSceneClient, openScene with endpoint-scoped public fetches and HonuaHttpError, and scoped protected-scene asset sessions) measures 44,192 minified / 13,073 gzip bytes. Both ceilings are ceil(actual * 1.1), both forbid UI, web-component, MapLibre, and Cesium static inputs, and root/browser ceilings remain unchanged.",
     "Bundle budgets updated for #2851, #2834, and connect() protocol code-splitting: added dedicated ceilings for the remaining browser-targeted stable entrypoints (/exploration: 31003 min / 8847 gzip -> 34104 / 9732; /interactions: 26633 / 8874 -> 29297 / 9762; /filter-registry: 43503 / 12415 -> 47854 / 13657), tightened tree-shake:root-connect (175890 min / 50164 gzip -> 193479 / 55181), tree-shake:root-createHonua (410545 / 108637 -> 451600 / 119501), and /source-schema (512761 / 96028 -> 564038 / 105631) after lazy-splitting protocol discovery adapters in src/connect.ts, kept /contract min at trunk's 458844 ceiling, and reset root . min (849680 -> 934648) while keeping root gzip (207586 measured) under the unchanged 216894 ceiling.",
@@ -197,8 +198,8 @@
       "gzip": 13657
     },
     "/studio-agent": {
-      "min": 83936,
-      "gzip": 26934
+      "min": 96841,
+      "gzip": 30869
     },
     "/runtime": {
       "min": 770607,

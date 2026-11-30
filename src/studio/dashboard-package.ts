@@ -1,3 +1,4 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 /**
  * Authoring helpers for the Studio dashboard package and the read-only path
  * renderers use to consume one.
@@ -36,11 +37,11 @@ export interface HonuaDashboardPackageInput {
 }
 
 /** Thrown when an authoring helper would produce a package the v1 schema rejects. */
-export class HonuaDashboardPackageError extends Error {
+export class HonuaDashboardPackageError extends HonuaSdkError {
   public readonly diagnostics: readonly StudioPackageDiagnostic[];
 
   public constructor(message: string, diagnostics: readonly StudioPackageDiagnostic[]) {
-    super(message);
+    super("app.studio.dashboard-package", message);
     this.name = "HonuaDashboardPackageError";
     this.diagnostics = diagnostics;
   }

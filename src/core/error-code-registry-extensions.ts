@@ -132,6 +132,7 @@ export const HONUA_EXTENSION_ERROR_CODES = Object.freeze({
   ),
   "app.controls.catalog": nonRetryable("app", "validation", "Unknown component catalog identifier"),
   "app.studio.lifecycle": nonRetryable("app", "protocol", "Studio lifecycle API request failed"),
+  "app.studio.dashboard-package": nonRetryable("app", "validation", "Dashboard package was refused by its v1 schema"),
   "app.studio.capability-manifest": nonRetryable(
     "app",
     "protocol",
