@@ -185,12 +185,16 @@ describe("HonuaOgcProcesses fluent methods and immutable chain", () => {
     ]);
 
     const seed = { result: { href: "honua-feature-stream:dis" } };
+    const overlayUri = encodeGeoJsonDataUri(CLIP_FC);
     await gp.intersect(seed, CLIP_FC);
     await gp.union(seed, CLIP_FC);
     await gp.erase(seed, CLIP_FC);
     expect(calls[0]?.url).toContain(`/processes/${OGC_PROCESS_IDS.intersect}/execution`);
+    expect(calls[0]?.body.inputs).toEqual({ input: "honua-feature-stream:dis", overlay: overlayUri });
     expect(calls[1]?.url).toContain(`/processes/${OGC_PROCESS_IDS.union}/execution`);
+    expect(calls[1]?.body.inputs).toEqual({ input: "honua-feature-stream:dis", overlay: overlayUri });
     expect(calls[2]?.url).toContain(`/processes/${OGC_PROCESS_IDS.erase}/execution`);
+    expect(calls[2]?.body.inputs).toEqual({ input: "honua-feature-stream:dis", erase: overlayUri });
 
     const persisted = await gp.persistLayer(seed, {
       layer: "final_zones",
@@ -219,6 +223,7 @@ describe("HonuaOgcProcesses fluent methods and immutable chain", () => {
       { result: { href: "honua-feature-stream:step-1" } },
       { result: { href: "honua-feature-stream:step-2" } },
       { result: { href: "honua-feature-stream:step-3" } },
+      { result: { href: "honua-feature-stream:step-4" } },
       { receipt: { value: sinkPayload } },
     ]);
 
@@ -229,6 +234,7 @@ describe("HonuaOgcProcesses fluent methods and immutable chain", () => {
     const branchA = base.buffer(100);
     const branchB = branchA
       .clip(CLIP_FC)
+      .erase(CLIP_FC)
       .dissolve({ fields: ["zone"], execution: { idempotencyKey: "custom-dissolve-key" } })
       .persist("parcel_buffers");
 
@@ -236,20 +242,26 @@ describe("HonuaOgcProcesses fluent methods and immutable chain", () => {
     await expect(base.run()).rejects.toThrow(/no steps/);
 
     const outcome = await branchB.run();
-    expect(outcome.steps).toHaveLength(4);
+    expect(outcome.steps).toHaveLength(5);
     expect(outcome.sinkReceipt).toMatchObject({ committed: true, layer: "parcel_buffers", featuresWritten: 12 });
     expect(calls.map((call) => call.headers.get("Idempotency-Key"))).toEqual([
       "run-42-1-buffer",
       "run-42-2-clip",
+      "run-42-3-erase",
       "custom-dissolve-key",
-      "run-42-4-persist",
+      "run-42-5-persist",
     ]);
     expect(calls[1]?.body.inputs).toMatchObject({
       input: "honua-feature-stream:step-1",
       sourceCrs: "EPSG:3857",
     });
-    expect(calls[3]?.body.inputs).toMatchObject({
-      input: "honua-feature-stream:step-3",
+    expect(calls[2]?.body.inputs).toMatchObject({
+      input: "honua-feature-stream:step-2",
+      erase: encodeGeoJsonDataUri(CLIP_FC),
+      sourceCrs: "EPSG:3857",
+    });
+    expect(calls[4]?.body.inputs).toMatchObject({
+      input: "honua-feature-stream:step-4",
       layer: "parcel_buffers",
       targetSrid: "3857",
     });

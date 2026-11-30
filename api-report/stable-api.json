@@ -383,7 +383,7 @@
       "subpath": "@honua/sdk-js/honua",
       "types": "dist/src/honua.d.ts",
       "exportCount": 1253,
-      "signatureSha256": "c17f668873289ec5e650589a44e0cd281517c37dc72a76a2883eaa806abaf5cd",
+      "signatureSha256": "4683e2ffb4a256875189d8af1f584b112a61a9e1b25bda2e981069b12389797b",
       "exports": [
         "ALL_CAPABILITIES — const",
         "ANALYTICS_SOURCE_SCHEMA_VERSION — const",

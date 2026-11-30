@@ -231,11 +231,11 @@ export class HonuaOgcProcessChain {
     });
   }
 
-  public erase(overlayLayer: OverlayInput, options?: OgcProcessExecutionOptions): HonuaOgcProcessChain {
+  public erase(eraseLayer: OverlayInput, options?: OgcProcessExecutionOptions): HonuaOgcProcessChain {
     return this.append({
       kind: "erase",
       processId: OGC_PROCESS_IDS.erase,
-      params: { overlay: coerceOverlayInput(overlayLayer) },
+      params: { erase: coerceOverlayInput(eraseLayer) },
       execution: options,
     });
   }
@@ -332,7 +332,7 @@ const OVERLAY_SPECS: Readonly<Record<OgcOverlayKind, { readonly processId: strin
   clip: { processId: OGC_PROCESS_IDS.clip, key: "clip" },
   intersect: { processId: OGC_PROCESS_IDS.intersect, key: "overlay" },
   union: { processId: OGC_PROCESS_IDS.union, key: "overlay" },
-  erase: { processId: OGC_PROCESS_IDS.erase, key: "overlay" },
+  erase: { processId: OGC_PROCESS_IDS.erase, key: "erase" },
 };
 
 export async function runFluentOverlay(
