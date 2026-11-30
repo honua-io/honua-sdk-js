@@ -85,24 +85,34 @@ async function providerRequestJson<T>(url: string, shape: ProviderRequestShape, 
     });
     return await readProviderResponse<T>(response, init.label);
   } catch (err: unknown) {
-    if (controller.signal.aborted) {
-      if (timedOut && !init.signal?.aborted && init.timeoutMs !== undefined) {
-        throw new HonuaTimeoutError(init.timeoutMs);
-      }
-      throw new HonuaAbortError();
-    }
-    if (err instanceof Error && err.name === "AbortError") throw new HonuaAbortError();
-    if (err instanceof HonuaHttpError || err instanceof HonuaNetworkError) throw err;
-    throw new HonuaNetworkError(
-      err instanceof Error
-        ? `${init.label} request failed: ${err.message}`
-        : `${init.label} request failed due to a network error`,
-      err,
-    );
+    throw providerRequestFailure(err, { aborted: controller.signal.aborted, timedOut, init });
   } finally {
     init.signal?.removeEventListener("abort", abortFromCaller);
     if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
+}
+
+interface ProviderRequestState {
+  readonly aborted: boolean;
+  readonly timedOut: boolean;
+  readonly init: ProviderRequestInit;
+}
+
+/** The typed SDK error for a failed provider request: timeout, abort, HTTP or network. */
+function providerRequestFailure(err: unknown, { aborted, timedOut, init }: ProviderRequestState): Error {
+  if (aborted) {
+    return timedOut && !init.signal?.aborted && init.timeoutMs !== undefined
+      ? new HonuaTimeoutError(init.timeoutMs)
+      : new HonuaAbortError();
+  }
+  if (err instanceof Error && err.name === "AbortError") return new HonuaAbortError();
+  if (err instanceof HonuaHttpError || err instanceof HonuaNetworkError) return err;
+  return new HonuaNetworkError(
+    err instanceof Error
+      ? `${init.label} request failed: ${err.message}`
+      : `${init.label} request failed due to a network error`,
+    err,
+  );
 }
 
 async function readProviderResponse<T>(response: Response, label: string): Promise<T> {

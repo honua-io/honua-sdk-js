@@ -20,13 +20,13 @@ import {
   type WidgetSource,
   type WidgetSourceOptions,
   type WidgetSourceRequestBase,
-  baseResponse,
   formatNumber,
   label,
   metricAlias,
   normalizeBucketValue,
   nullableNumeric,
   resolveWidgetQuery,
+  widgetResponseBase,
 } from "../contract/widget-source.js";
 import type { OgcAggregateFigureResult, OgcAggregateFigureSpec } from "../core/ogc-aggregate.js";
 import { type StudioCapabilityManifest, hasCapability } from "../studio/capability-manifest.js";
@@ -224,15 +224,14 @@ function responseBase<K extends "count" | "formula" | "categories" | "histogram"
 ) {
   const keyParts = [...(base.cache?.keyParts ?? []), `figure:${name}`, JSON.stringify(figure)];
   const request = { ...base, cache: { ...base.cache, keyParts } } as WidgetSourceRequestBase<never>;
-  return baseResponse(
-    context.source,
+  return widgetResponseBase({
+    source: context.source,
     kind,
-    "server",
     request,
     resolved,
-    context.options,
-    boundedSpec(figure, context).degraded,
-  );
+    options: context.options,
+    degraded: boundedSpec(figure, context).degraded,
+  });
 }
 
 function categoryBuckets(answer: OgcAggregateFigureResult) {

@@ -993,8 +993,20 @@ export function resolveWidgetQuery<T>(
   return { query: out, ...(where ? { where } : {}) };
 }
 
-/** @internal */
-export function baseResponse<T, K extends WidgetSourceModelKind>(
+/** The response envelope of one server-computed figure, built as every widget response is. @internal */
+export function widgetResponseBase<T, K extends WidgetSourceModelKind>(parts: {
+  readonly source: Source<T>;
+  readonly kind: K;
+  readonly request: WidgetSourceRequestBase<T>;
+  readonly resolved: ResolvedWidgetQuery<T>;
+  readonly options: WidgetSourceOptions;
+  readonly degraded: readonly DegradedReason[];
+}): WidgetSourceResponseBase<K> {
+  const { source, kind, request, resolved, options, degraded } = parts;
+  return baseResponse(source, kind, "server", request, resolved, options, degraded);
+}
+
+function baseResponse<T, K extends WidgetSourceModelKind>(
   source: Source<T>,
   kind: K,
   execution: WidgetSourceExecutionMode,
