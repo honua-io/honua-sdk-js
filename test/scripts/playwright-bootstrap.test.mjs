@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,9 +23,21 @@ if (tool === 'sudo') {
 }
 if (tool === 'npx') {
   if (args.includes('--dry-run')) {
-    const plans = { chromium: 'libnss3 libatk-bridge2.0-0', webkit: 'libwoff1 libgstreamer1.0-0' };
+    const plans = { chromium: ['libnss3', 'libatk-bridge2.0-0'], webkit: ['libwoff1', 'libgstreamer1.0-0'] };
     const packages = plans[args.at(-1)];
-    if (packages) console.log('sh -c "apt-get update && apt-get install -y --no-install-recommends ' + packages + '"');
+    if (process.env.FAKE_PW_DRY_RUN === 'satisfied') {
+      console.log('All system dependencies are installed.');
+      process.exit(0);
+    }
+    if (process.env.FAKE_PW_DRY_RUN === 'missing-list' && packages) {
+      console.log('Missing system dependencies (' + packages.length + '):\n' + packages.map(p => '  ' + p).join('\n'));
+      process.exit(1);
+    }
+    if (process.env.FAKE_PW_DRY_RUN === 'error') {
+      console.error('apt-get install -s exited with code 100');
+      process.exit(1);
+    }
+    if (packages) console.log('sh -c "apt-get update && apt-get install -y --no-install-recommends ' + packages.join(' ') + '"');
   }
   process.exit(0);
 }
@@ -72,7 +84,7 @@ function firstMapWebKitStep() {
 
 const defaultSources = "Types: deb\nURIs: https://archive.ubuntu.com/ubuntu\nSuites: noble\nComponents: main universe\nSigned-By: /ubuntu-keyring\n";
 
-function runStep(step, mode = "ok", sourceText = defaultSources) {
+function runStep(step, mode = "ok", sourceText = defaultSources, pwDryRun = "legacy") {
   const directory = mkdtempSync(path.join(tmpdir(), "sdk-browser-apt-"));
   const bin = path.join(directory, "bin");
   mkdirSync(bin);
@@ -87,10 +99,10 @@ function runStep(step, mode = "ok", sourceText = defaultSources) {
     const result = spawnSync("bash", ["scripts/ci/provision-playwright-deps.sh", step.browser], {
       cwd: root, encoding: "utf8", timeout: 10000,
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HONUA_UBUNTU_APT_SOURCES: sources,
-        RUNNER_TEMP: directory, FAKE_APT_LOG: log, FAKE_APT_MODE: mode },
+        RUNNER_TEMP: directory, FAKE_APT_LOG: log, FAKE_APT_MODE: mode, FAKE_PW_DRY_RUN: pwDryRun },
     });
     assert.equal(result.error, undefined, String(result.error));
-    const readLines = file => readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const readLines = file => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
     return { result, calls: readLines(log), sources: readLines(`${log}.sources`) };
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -160,4 +172,22 @@ test("a sustained Ubuntu outage fails closed after three bounded attempts", () =
 test("apt's sandbox can traverse its state beneath a private runner temporary directory", () => {
   const { result } = runStep(verificationStep("verify-package"), "private-temp");
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("Playwright 1.65+ missing-dependencies dry-run report provisions the reported packages", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "missing-list");
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(calls.some(args => args.includes("install") && args.includes("libwoff1") && args.includes("libgstreamer1.0-0")));
+});
+
+test("Playwright 1.65+ satisfied dry-run report succeeds without invoking apt", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "satisfied");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(calls.length, 0);
+});
+
+test("an unreadable dry-run failure still fails closed without invoking apt", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "error");
+  assert.notEqual(result.status, 0);
+  assert.equal(calls.length, 0);
 });

@@ -158,8 +158,8 @@
       "status": "eligible",
       "package": {
         "name": "@deck.gl/core",
-        "version": "9.4.1",
-        "integrity": "sha512-DyZTcn4DIWbCKqi4W4PMcG57DD+B/CbEkNex9EKLLUvxl27i45UEEwbYu5Br+c3P3bkcH6tNvB8v/rbsxkCWWQ==",
+        "version": "9.4.2",
+        "integrity": "sha512-zA7X/iqxlHqMVTVM36sO9MOGrV+/pS8yHUwm4OEZVlsnqPqQLO1GEGhhiyhl6PbGUOKWGXejdWLQURsuHQLIag==",
         "lockfile": "package-lock.json"
       },
       "licenseEvidence": {
