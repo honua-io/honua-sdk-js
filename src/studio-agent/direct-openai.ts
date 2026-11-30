@@ -102,7 +102,7 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
   }
 
   public map(frame: SseFrame): readonly StudioAiChatEvent[] {
-    if (frame.data.trim() === "[DONE]") return this.#complete();
+    if (frame.data.trim() === "[DONE]") return this.finish();
     let chunk: Record<string, unknown>;
     try {
       chunk = asRecord(JSON.parse(frame.data));
@@ -122,7 +122,7 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
     return events;
   }
 
-  /** At end of stream: a turn that never reported why it stopped was cut off. */
+  /** At `[DONE]` or end of stream: a turn that never reported why it stopped was cut off. */
   public finish(): readonly StudioAiChatEvent[] {
     if (this.#stopped) return [];
     if (this.#stopReason !== undefined) return this.#complete();
@@ -151,8 +151,14 @@ class OpenAiStreamMapper implements DirectProviderStreamMapper {
     const toolCalls = Array.isArray(delta.tool_calls) ? delta.tool_calls : [];
     for (const call of toolCalls) events.push(...this.#toolCallDelta(asRecord(call)));
     const finishReason = optionalString(choice.finish_reason);
-    if (finishReason) this.#stopReason = STOP_REASONS[finishReason] ?? "EndTurn";
+    if (finishReason) this.#stopReason = this.#finishStopReason(finishReason);
     return events;
+  }
+
+  /** Local servers often end a tool-calling turn with `stop`; streamed calls make it a tool-call finish. */
+  #finishStopReason(finishReason: string): StudioAiStopReason {
+    if (finishReason === "stop" && this.#toolCalls.size > 0) return "ToolCall";
+    return STOP_REASONS[finishReason] ?? "EndTurn";
   }
 
   #toolCallDelta(call: Record<string, unknown>): StudioAiChatEvent[] {

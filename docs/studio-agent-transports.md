@@ -51,9 +51,12 @@ of asking the proxy.
 How it guards a turn:
 
 - **Tool calls run only on a confirmed tool-use finish.** A turn the provider
-  stops for length or a content filter, or a stream that closes before the
-  provider's terminal event, never releases its tool calls; a truncated stream
-  ends the turn with an `error` event (`errorCode: "stream_truncated"`).
+  stops for length or a content filter, or a stream that closes (or sends
+  `[DONE]`) before the provider reports why the turn ended, never releases its
+  tool calls; a truncated stream ends the turn with an `error` event
+  (`errorCode: "stream_truncated"`). A chat-completions turn that streamed
+  tool calls and finished with `stop`, as local model servers often do, counts
+  as a tool-call finish.
 - **The turn ends at the provider's terminal event**, even if the connection
   stays open, and the response body is cancelled.
 - **Redirects are refused**, so the key header is never resent to another

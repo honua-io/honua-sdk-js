@@ -67,6 +67,22 @@ describe("direct transports run a tool call only on a confirmed tool-use finish"
   });
 });
 
+describe("chat-completions finish reasons", () => {
+  it("runs tool calls a local server finished with stop", async () => {
+    const finish = frame(undefined, { model: MODEL, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+    const body = `${OPENAI_TOOL_DELTA}${finish}${frame(undefined, "[DONE]")}`;
+    const events = await collect(direct("openai-chat-completions", rawStreamFetch(body)), USER_TURN);
+    expect(types(events)).toContain("toolCallStop");
+    expect(events.at(-1)).toMatchObject({ type: "messageStop", stopReason: "ToolCall" });
+  });
+
+  it("treats [DONE] without a finish reason as a truncated turn", async () => {
+    const body = `${OPENAI_TOOL_DELTA}${frame(undefined, "[DONE]")}`;
+    const events = await collect(direct("openai-chat-completions", rawStreamFetch(body)), USER_TURN);
+    expect(events.at(-1)).toMatchObject({ type: "error", errorCode: "stream_truncated" });
+  });
+});
+
 describe("direct transport connection handling", () => {
   it("ends the turn at the terminal event even when the provider keeps the socket open", async () => {
     const body = [
