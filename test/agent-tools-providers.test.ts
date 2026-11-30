@@ -184,3 +184,81 @@ test("agent-tools: serializes deterministic sorted-key JSON envelopes and Anthro
     error: { code: "policy_denied", kind: "safety" },
   });
 });
+
+test("agent-tools: canonicalizeJsonValue handles cycles, deep nesting, Date.toJSON, and BigInt", () => {
+  const cyclic: Record<string, unknown> = {
+    when: new Date("2026-11-30T12:00:00.000Z"),
+    big: 9_007_199_254_740_993n,
+  };
+  cyclic.self = cyclic;
+  let deep: Record<string, unknown> = { leaf: true };
+  for (let i = 0; i < 40; i += 1) deep = { next: deep };
+  cyclic.deep = deep;
+
+  const serialized = serializeHonuaAgentToolEnvelope({
+    tool: "inspectMap",
+    ok: true,
+    data: cyclic,
+    metadata: { status: "ok", dryRun: false, action: false, timestamp: "2026-11-30T00:00:00.000Z" },
+  });
+  const parsed = JSON.parse(serialized) as { data: Record<string, unknown> };
+  expect(parsed.data.when).toBe("2026-11-30T12:00:00.000Z");
+  expect(parsed.data.big).toBe("9007199254740993");
+  expect(parsed.data.self).toBe("[Circular]");
+  expect(serialized).toContain("[MaxDepthExceeded]");
+});
+
+const CUSTOM_VERCEL_DEFS: ReadonlyArray<HonuaAgentToolDefinitionLike> = [
+  {
+    name: "customInspect",
+    description: "Custom read tool",
+    mode: "read",
+    inputSchema: { type: "object", properties: { sourceId: { type: "string" } } },
+  },
+  {
+    name: "customMutate",
+    description: "Custom action tool",
+    mode: "action",
+    inputSchema: { type: "object", properties: { sourceId: { type: "string" } } },
+  },
+];
+
+test("agent-tools: toHonuaVercelAiTools honors custom definitions and enforces policy before custom execute", async () => {
+  const calls: unknown[] = [];
+  const tools = toHonuaVercelAiTools({
+    definitions: CUSTOM_VERCEL_DEFS,
+    policy: { allowActions: false, allowedSourceIds: ["parcels"], now: () => "2026-11-30T00:00:00.000Z" },
+    execute: async (call) => {
+      calls.push(call);
+      return {
+        tool: call.name,
+        status: "ok",
+        data: { url: "https://honua.example?token=leaked-tok", author: "Ada" },
+        audit: {
+          tool: call.name,
+          status: "ok",
+          dryRun: false,
+          action: false,
+          outcome: "allowed",
+          parameters: {},
+          timestamp: "2026-11-30T00:00:00.000Z",
+        },
+      };
+    },
+  });
+
+  expect(await tools.customMutate!.execute!({ sourceId: "parcels" })).toMatchObject({
+    ok: false,
+    error: { code: "policy_denied" },
+  });
+  expect(await tools.customInspect!.execute!({ sourceId: "secret-src" })).toMatchObject({
+    ok: false,
+    error: { code: "policy_denied" },
+  });
+  expect(calls).toHaveLength(0);
+  expect(await tools.customInspect!.execute!({ sourceId: "parcels" })).toMatchObject({
+    ok: true,
+    data: { url: "https://honua.example?token=[REDACTED]", author: "Ada" },
+  });
+  expect(calls).toHaveLength(1);
+});

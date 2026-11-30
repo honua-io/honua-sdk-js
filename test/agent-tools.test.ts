@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import {
   HONUA_AGENT_TOOL_NAMES,
@@ -474,6 +474,95 @@ describe("@honua/sdk-js/agent-tools", () => {
       expect(runtime.log).toEqual([]);
     });
   });
+});
+
+test("agent-tools: closes allowedSourceIds bypasses on addLayer, setFilter, listSources, listCapabilities and enforces omitted limit", async () => {
+  const multiRuntime: HonuaAgentRuntime = {
+    ...makeRuntime(),
+    snapshot: () => ({
+      appId: "ops",
+      sources: [
+        { id: "incidents", protocol: "geoservices-feature-service" },
+        { id: "restricted", protocol: "geoservices-feature-service" },
+      ],
+      layers: [
+        { id: "l-inc", sourceId: "incidents" },
+        { id: "l-res", sourceId: "restricted" },
+      ],
+      selection: [],
+    }),
+    addLayer: (layer) => layer,
+    setFilter: (id, clause) => ({ id, clause }),
+  };
+  const execute = createHonuaAgentToolExecutor(multiRuntime, {
+    allowActions: true,
+    allowedSourceIds: ["incidents"],
+    maxResults: 10,
+  });
+
+  expect((await execute({ name: "addLayer", args: { layer: { id: "x", source: "restricted" } } })).status).toBe(
+    "denied",
+  );
+  const filterClause = { field: "status", operator: "=" as const, value: "open", appliesTo: ["restricted"] };
+  expect((await execute({ name: "setFilter", args: { id: "f1", clause: filterClause } })).status).toBe("denied");
+  const listed = (await execute({ name: "listSources", args: {} })).data as Array<{ id: string }>;
+  expect(listed.map((s) => s.id)).toEqual(["incidents"]);
+  const caps = (await execute({ name: "listCapabilities", args: {} })).data as Array<{ sourceId: string }>;
+  expect(caps.map((s) => s.sourceId)).toEqual(["incidents"]);
+  const queried = await execute({ name: "runWidgetQuery", args: { sourceId: "incidents", kind: "count" } });
+  expect(queried).toMatchObject({ status: "ok", data: { data: { limit: 10 } } });
+});
+
+test("agent-tools: scrubs value-level credentials across all tools, keeps author/connectionCount, and enforces maxResponseBytes", async () => {
+  const leakyRuntime: HonuaAgentRuntime = {
+    ...makeRuntime(),
+    runWidgetQuery: () => ({
+      sourceId: "incidents",
+      kind: "count",
+      data: {
+        author: "Ada",
+        authority: "EPSG",
+        connectionCount: 4,
+        cookie: "sid=secret",
+        description: "Basic parcels layer",
+        title: "Basic Overview",
+        note: "Bearer eyJabc.def.ghi Basic dXNlcjpwYXNz Authorization: Basic rawpass https://u:p@db.internal/x?token=tok123&api_key=k99",
+      },
+    }),
+  };
+  const execute = createHonuaAgentToolExecutor(leakyRuntime, { maxResponseBytes: 4096 });
+  const res = await execute({ name: "runWidgetQuery", args: { sourceId: "incidents", kind: "count" } });
+  expect(res.status).toBe("ok");
+  const payload = (res.data as { data: Record<string, unknown> }).data;
+  expect(payload.author).toBe("Ada");
+  expect(payload.authority).toBe("EPSG");
+  expect(payload.connectionCount).toBe(4);
+  expect(payload.cookie).toBeUndefined();
+  expect(payload.description).toBe("Basic parcels layer");
+  expect(payload.title).toBe("Basic Overview");
+  expect(String(payload.note)).not.toMatch(/eyJabc|dXNlcjpwYXNz|rawpass|u:p@|tok123|k99/);
+
+  const bounded = createHonuaAgentToolExecutor(leakyRuntime, { maxResponseBytes: 32 });
+  const tooBig = await bounded({ name: "runWidgetQuery", args: { sourceId: "incidents", kind: "count" } });
+  expect(tooBig.status).toBe("error");
+  expect(String((tooBig.data as { message: string }).message)).toContain("maxResponseBytes");
+});
+
+test("agent-tools: rejects malformed tool arguments with structured validation issues", async () => {
+  const execute = createHonuaAgentToolExecutor(makeCompositionRuntime(), { allowActions: true });
+  const badVis = await execute({
+    name: "setVisibility",
+    args: { draftId: "d1", generation: 1, layerId: "l1", visible: "yes" } as unknown as never,
+  });
+  expect(badVis.status).toBe("error");
+  expect((badVis.data as { issues: Array<{ path: string }> }).issues[0]?.path).toBe("visible");
+
+  const badLayer = await execute({
+    name: "addLayer",
+    args: { layer: "not-an-object" } as unknown as never,
+  });
+  expect(badLayer.status).toBe("error");
+  expect((badLayer.data as { issues: Array<{ path: string }> }).issues[0]?.path).toBe("layer");
 });
 
 interface CompositionRuntime extends HonuaAgentRuntime {

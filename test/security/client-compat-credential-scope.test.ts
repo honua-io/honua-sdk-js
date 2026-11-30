@@ -43,9 +43,19 @@ function carriesCredential(request: RecordedRequest | undefined, secret: string)
   return request.url.includes(secret) || headerValues.includes(secret);
 }
 
-async function openAndQuery(portalUrl: string, itemUrl: string): Promise<RecordedRequest | undefined> {
+async function openAndQuery(
+  portalUrl: string,
+  itemUrl: string,
+  extra: { readonly allowArcGisCrossHostTokens?: boolean } = {},
+): Promise<RecordedRequest | undefined> {
   const { fetchFn, requests } = recordingFetch();
-  const portal = new PortalCompat({ portalUrl, token: "portal-tok", apiKey: "portal-key", fetchFn });
+  const portal = new PortalCompat({
+    portalUrl,
+    token: "portal-tok",
+    apiKey: "portal-key",
+    fetchFn,
+    ...extra,
+  });
   const opened = await portal.openFeatureLayer(featureItem(itemUrl));
   if (opened.type !== "feature-service") {
     throw new Error("expected a feature-service result");
@@ -91,13 +101,19 @@ describe("portal item credentials", () => {
 });
 
 describe("portal item credentials for hosted and non-feature items", () => {
-  it("lets an ArcGIS Online portal authenticate its hosted services", async () => {
-    const query = await openAndQuery(
+  it("gates ArcGIS Online cross-host token forwarding behind allowArcGisCrossHostTokens", async () => {
+    const blocked = await openAndQuery(
       "https://org.maps.arcgis.com",
       "https://services1.arcgis.com/abc/arcgis/rest/services/roads/FeatureServer",
     );
+    expect(carriesCredential(blocked, "portal-tok")).toBe(false);
 
-    expect(carriesCredential(query, "portal-tok")).toBe(true);
+    const optedIn = await openAndQuery(
+      "https://org.maps.arcgis.com",
+      "https://services1.arcgis.com/abc/arcgis/rest/services/roads/FeatureServer",
+      { allowArcGisCrossHostTokens: true },
+    );
+    expect(carriesCredential(optedIn, "portal-tok")).toBe(true);
   });
 
   it("returns an unauthenticated client for a Map Service item on another origin", async () => {

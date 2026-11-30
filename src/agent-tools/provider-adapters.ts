@@ -195,21 +195,38 @@ export function toHonuaAgentToolEnvelope<TData = unknown>(
   };
 }
 
-function canonicalizeJsonValue(value: unknown): unknown {
+const MAX_CANONICAL_DEPTH = 32;
+
+function canonicalizeJsonValue(value: unknown, depth = 0, ancestors: ReadonlySet<object> = new Set()): unknown {
+  if (typeof value === "bigint") {
+    return value.toString();
+  }
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (depth > MAX_CANONICAL_DEPTH) {
+    return "[MaxDepthExceeded]";
+  }
+  if (ancestors.has(value)) {
+    return "[Circular]";
+  }
+  const nextAncestors = new Set(ancestors);
+  nextAncestors.add(value);
+  const toJson = (value as { readonly toJSON?: unknown }).toJSON;
+  if (typeof toJson === "function") {
+    return canonicalizeJsonValue(toJson.call(value), depth + 1, nextAncestors);
+  }
   if (Array.isArray(value)) {
-    return value.map(canonicalizeJsonValue);
+    return value.map((item) => canonicalizeJsonValue(item, depth + 1, nextAncestors));
   }
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, entryValue]) => entryValue !== undefined && typeof entryValue !== "function")
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-    const sorted: Record<string, unknown> = {};
-    for (const [key, entryValue] of entries) {
-      sorted[key] = canonicalizeJsonValue(entryValue);
-    }
-    return sorted;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entryValue]) => entryValue !== undefined && typeof entryValue !== "function")
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const sorted: Record<string, unknown> = {};
+  for (const [key, entryValue] of entries) {
+    sorted[key] = canonicalizeJsonValue(entryValue, depth + 1, nextAncestors);
   }
-  return value;
+  return sorted;
 }
 
 export function serializeHonuaAgentToolEnvelope(
@@ -309,6 +326,18 @@ function createBoundVercelExecutor(
       const call = { name: definition.name as HonuaAgentToolName, args: normalizedArgs } as HonuaAgentToolCall;
       return toHonuaAgentToolEnvelope(await run(call));
     } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? (error as { readonly code?: unknown }).code
+          : undefined;
+      if (code === "unknown-tool") {
+        return fail({
+          code: "unknown_tool",
+          kind: "not_found",
+          message: error instanceof Error ? error.message : String(error),
+          guidance: "Inspect the registered tool definitions before invoking a tool.",
+        });
+      }
       return fail({
         code: "tool_execution_error",
         kind: "unknown",
@@ -357,6 +386,11 @@ interface VercelAiToolsFactoryDefaults {
     runtime: HonuaAgentRuntime,
     policy?: HonuaAiMapKitPolicy,
   ) => (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult>;
+  readonly wrapCustomExecutor?: (
+    execute: (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult>,
+    policy: HonuaAiMapKitPolicy,
+    definitions: ReadonlyArray<HonuaAgentToolDefinitionLike>,
+  ) => (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult>;
   readonly normalizePolicy: (policy?: HonuaAiMapKitPolicy) => HonuaAiMapKitPolicy;
 }
 
@@ -373,11 +407,21 @@ export function createVercelAiToolSet(
   const definitions = policy?.allowedTools
     ? rawDefinitions.filter((item) => policy.allowedTools?.includes(item.name as HonuaAgentToolName))
     : rawDefinitions;
-  const execute = options.execute ?? (options.runtime ? defaults.createExecutor(options.runtime, policy) : undefined);
+  const baseExecute = options.execute
+    ? policy && defaults.wrapCustomExecutor
+      ? defaults.wrapCustomExecutor(options.execute, policy, definitions)
+      : options.execute
+    : options.runtime
+      ? defaults.createExecutor(options.runtime, policy)
+      : undefined;
+  const knownToolNames =
+    options.definitions && options.execute
+      ? new Set([...defaults.knownToolNames, ...definitions.map((item) => item.name)])
+      : defaults.knownToolNames;
   return buildVercelAiToolSet({
     definitions,
-    knownToolNames: defaults.knownToolNames,
-    ...(execute ? { execute } : {}),
+    knownToolNames,
+    ...(baseExecute ? { execute: baseExecute } : {}),
     now: options.now ?? policy?.now,
   });
 }

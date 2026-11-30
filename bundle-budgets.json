@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "/agent-tools (measured 57882 min / 17341 gzip -> ceil(actual * 1.1) = 63671 / 19076) and /nl-map-control min (measured 99488 -> 109437) were reset for P1-2 agent-tools security hardening (value-level credential scrubbing, JSON Schema runtime argument validation, maxResponseBytes ceiling, allowedSourceIds policy filters, cycle/depth/Date/BigInt canonicalization, and Vercel AI policy wrapping); /portal dropped to 314.4 KiB min / 86.0 KiB gzip after decoupling from FeatureLayerCompat via PortalHttpClient. Only the 3 exceeded metrics changed; every other ceiling is unchanged.",
     "/raster and /zarr gained their first dedicated guards with forbiddenInputs enforcing zero static geotiff/MapLibre/Cesium/UI retention (and zero /cog or connect.js retention in /zarr): /raster measures 413,590 minified / 111,820 gzip bytes and /zarr measures 89,900 minified / 27,540 gzip bytes (ceilings 453,732 / 122,924 and 97,148 / 29,693); /cog was reset to 96,880 minified / 28,069 gzip (ceil(actual * 1.1) from 88,072 min / 25,900 gzip) for bounded 413/429 HonuaRasterBudgetError parsing reusing core/response-body, transfer-budget error-body accounting, WCS 1.x ServiceException support, and signal-scoped GeoTIFF reader isolation (every other entrypoint ceiling is unchanged).",
     "/studio-agent is reset for DirectProviderTransport (#1348): the subpath now carries the Anthropic Messages and OpenAI-compatible stream adapters, the reasoning-block replay memory, the truncated-turn and terminal-event handling and the browser key-exposure guard beside the proxy transport. The standard report:bundle-sizes command measures 88,037 minified and 28,062 gzip bytes. Only these exceeded ceilings change to ceil(actual * 1.1): 96,841 and 30,869 bytes; every other ceiling is unchanged.",
     "/portal gained its first dedicated guard at 377881 minified / 100678 gzip bytes (measured 336.4 KiB min / 90.7 KiB gzip, under a third of /client-compat) with forbiddenInputs proving zero /client-compat barrel, widget, geometry, MapLibre, Cesium, or turf retention; /agent-tools (measured 50645 min / 15176 gzip -> ceil(actual * 1.1) = 55710 / 16694) was reset for Anthropic and Vercel AI SDK tool adapters plus deterministic JSON envelopes; browser-iife and browser-esm gzip (measured 229291 / 229136 -> ceil(actual * 1.1) = 252221 / 252050) were reset for fluent typed OGC Processes helpers and immutable chains on HonuaOgcProcesses, while root . (209.8 KiB gzip), /source-schema, /admin, /scenes, and all tree-shake ceilings remain unchanged.",
@@ -172,15 +173,15 @@
       "gzip": 22439
     },
     "/agent-tools": {
-      "min": 55710,
-      "gzip": 16694
+      "min": 63671,
+      "gzip": 19076
     },
     "/agent-safety": {
       "min": 74925,
       "gzip": 20971
     },
     "/nl-map-control": {
-      "min": 96450,
+      "min": 109437,
       "gzip": 31631
     },
     "/exploration": {

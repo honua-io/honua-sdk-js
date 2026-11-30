@@ -41,15 +41,42 @@ import {
   validateHonuaInteraction,
 } from "../interactions/declarative-contract.js";
 import {
+  DEFAULT_MAX_RESPONSE_BYTES,
+  applyResponseByteLimit,
+  argumentRejection,
+  asRecord,
+  auditOutcome,
+  enforceMaxResults,
+  filterSelectionSummaryByPolicy,
+  filterSnapshotByPolicy,
+  filterSourcesByPolicy,
+  firstWidgetId,
+  isCapability,
+  isDryRun,
+  layerIdFromParameters,
+  positiveLimit,
+  realtimeStateNote,
+  safeToolExamples,
+  sanitizeAndBoundToolResult,
+  sanitizeLayerSummary,
+  sanitizeMapSnapshot,
+  sanitizeRecord,
+  sanitizeSourceSummary,
+  sourceIdFromParameters,
+  sourceIdsFromParameters,
+  targetIdsFromParameters,
+} from "./execution-helpers.js";
+import {
   type HonuaAnthropicToolDefinition,
   type HonuaVercelAiNamedToolDefinition,
   type HonuaVercelAiToolSet,
   type HonuaVercelAiToolsOptions,
   createVercelAiToolSet,
-  isPlainObject,
   mapAnthropicToolDefinitions,
   mapVercelAiNamedToolDefinitions,
 } from "./provider-adapters.js";
+import { sanitizeAgentRecord, sanitizeAgentValue, scrubSensitiveString } from "./sanitize.js";
+import { SHALLOW_INTERACTION_ARGS_SCHEMA, validateToolArgsAgainstSchema } from "./validate-args.js";
 export type * from "./provider-adapters.js";
 export {
   HONUA_VERCEL_AI_SCHEMA_SYMBOL,
@@ -394,6 +421,7 @@ export interface HonuaAgentToolExecutorOptions {
   readonly allowedSourceIds?: ReadonlyArray<SourceId>;
   readonly allowedLayerIds?: ReadonlyArray<string>;
   readonly maxResults?: number;
+  readonly maxResponseBytes?: number;
   readonly now?: () => string;
   readonly onAudit?: (event: HonuaAgentAuditEvent) => void;
 }
@@ -1033,6 +1061,7 @@ export function normalizeAiMapKitPolicy(policy: HonuaAiMapKitPolicy = {}): Honua
     ...(policy.allowedSourceIds ? { allowedSourceIds: [...policy.allowedSourceIds] } : {}),
     ...(policy.allowedLayerIds ? { allowedLayerIds: [...policy.allowedLayerIds] } : {}),
     ...(policy.maxResults !== undefined ? { maxResults: policy.maxResults } : {}),
+    ...(policy.maxResponseBytes !== undefined ? { maxResponseBytes: policy.maxResponseBytes } : {}),
     ...(policy.now ? { now: policy.now } : {}),
     ...(policy.onAudit ? { onAudit: policy.onAudit } : {}),
   };
@@ -1072,6 +1101,7 @@ export function toHonuaVercelAiTools(
     defaultDefinitions: HONUA_AGENT_TOOL_DEFINITIONS,
     knownToolNames: KNOWN_AGENT_TOOL_NAMES,
     createExecutor: createHonuaAgentToolExecutor,
+    wrapCustomExecutor: wrapCustomAgentToolExecutor,
     normalizePolicy: normalizeAiMapKitPolicy,
   });
 }
@@ -1276,141 +1306,251 @@ export function createHonuaAgentToolExecutor(
   return (call) => executeHonuaAgentTool(runtime, call, options);
 }
 
+function wrapCustomAgentToolExecutor(
+  execute: (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult>,
+  policy: HonuaAiMapKitPolicy,
+  definitions: ReadonlyArray<HonuaAgentToolDefinitionLike>,
+): (call: HonuaAgentToolCall) => Promise<HonuaAgentToolResult> {
+  const byName = new Map(definitions.map((definition) => [definition.name, definition]));
+  return async (call: HonuaAgentToolCall): Promise<HonuaAgentToolResult> => {
+    const rawArgs = ((call as { readonly args?: unknown }).args ?? {}) as Readonly<Record<string, unknown>>;
+    const args = enforceMaxResults(call.name, rawArgs, policy);
+    const customDef = byName.get(call.name);
+    const mode: HonuaAgentToolMode = customDef?.mode === "action" ? "action" : "read";
+    const deniedReason = deniedToolReason({ name: call.name, mode }, args, policy);
+    if (deniedReason) {
+      return result(call.name, "denied", {
+        parameters: args,
+        options: policy,
+        deniedReason,
+        action: mode === "action",
+      });
+    }
+    if (mode === "action" && isDryRun(args, policy)) {
+      return result(call.name, "dry-run", { parameters: args, options: policy, data: args, action: true });
+    }
+    const nextCall = { ...call, args } as HonuaAgentToolCall;
+    const outcome = await execute(nextCall);
+    return sanitizeAndBoundToolResult(outcome, policy);
+  };
+}
+
+interface ToolDispatchContext {
+  readonly call: HonuaAgentToolCall;
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly options: HonuaAgentToolExecutorOptions;
+}
+
+function okOrDryRun(ctx: ToolDispatchContext, data: unknown, dryRunData?: unknown): HonuaAgentToolResult {
+  const dryRun = dryRunData !== undefined && isDryRun(ctx.args, ctx.options);
+  return result(ctx.call.name, dryRun ? "dry-run" : "ok", {
+    parameters: ctx.args,
+    options: ctx.options,
+    data: dryRun ? dryRunData : data,
+  });
+}
+
+async function executeSnapshotReadTool(
+  runtime: HonuaAgentRuntime,
+  ctx: ToolDispatchContext,
+): Promise<HonuaAgentToolResult | undefined> {
+  const { call, args, options } = ctx;
+  switch (call.name) {
+    case "inspectMap": {
+      const snapshot = filterSnapshotByPolicy(await inspectMap(runtime, args as InspectMapArgs), options);
+      return okOrDryRun(ctx, sanitizeMapSnapshot(snapshot));
+    }
+    case "listSources": {
+      const sources = filterSourcesByPolicy(await listSources(runtime, args as ListSourcesArgs), options);
+      return okOrDryRun(ctx, sources.map(sanitizeSourceSummary));
+    }
+    case "listCapabilities":
+      return okOrDryRun(ctx, await listCapabilities(runtime, args as ListCapabilitiesArgs, options));
+    case "summarizeSelection": {
+      const summary = filterSelectionSummaryByPolicy(
+        await summarizeSelection(runtime, args as SummarizeSelectionArgs),
+        options,
+      );
+      return okOrDryRun(ctx, summary);
+    }
+    default:
+      return undefined;
+  }
+}
+
+async function executeQueryReadTool(
+  runtime: HonuaAgentRuntime,
+  ctx: ToolDispatchContext,
+): Promise<HonuaAgentToolResult | undefined> {
+  const { call, args, options } = ctx;
+  if (call.name === "runWidgetQuery") {
+    const request: HonuaAgentWidgetQueryRequest = {
+      ...args,
+      sourceId: args.sourceId as SourceId,
+      kind: args.kind as HonuaAgentWidgetQueryRequest["kind"],
+    };
+    const executeQuery = request.semanticQuery !== undefined ? runtime.runSemanticWidgetQuery : runtime.runWidgetQuery;
+    requireRuntimeMethod(executeQuery, call.name);
+    return okOrDryRun(ctx, await executeQuery.call(runtime, request));
+  }
+  if (call.name === "explainCapabilityGap") {
+    const gapArgs: ExplainCapabilityGapArgs = {
+      capability: args.capability as Capability,
+      ...(typeof args.protocol === "string" ? { protocol: args.protocol as Protocol } : {}),
+      ...(typeof args.sourceId === "string" ? { sourceId: args.sourceId } : {}),
+      ...(Array.isArray(args.declaredCapabilities)
+        ? { declaredCapabilities: args.declaredCapabilities as ReadonlyArray<Capability> }
+        : {}),
+    };
+    return okOrDryRun(ctx, await explainCapabilityGap(runtime, gapArgs, options));
+  }
+  return undefined;
+}
+
+async function executeMapActionTool(
+  runtime: HonuaAgentRuntime,
+  ctx: ToolDispatchContext,
+): Promise<HonuaAgentToolResult | undefined> {
+  const { call, args, options } = ctx;
+  const dryRun = isDryRun(args, options);
+  switch (call.name) {
+    case "setViewport": {
+      const viewport = viewportFromArgs(args as SetViewportArgs);
+      if (dryRun) return okOrDryRun(ctx, undefined, { viewport });
+      requireRuntimeMethod(runtime.setViewport, call.name);
+      return okOrDryRun(ctx, await runtime.setViewport(viewport));
+    }
+    case "addLayer": {
+      const layer = args.layer as Readonly<Record<string, unknown>>;
+      const beforeId = typeof args.beforeId === "string" ? args.beforeId : undefined;
+      if (dryRun) return okOrDryRun(ctx, undefined, { layer });
+      requireRuntimeMethod(runtime.addLayer, call.name);
+      return okOrDryRun(ctx, await runtime.addLayer(layer, beforeId));
+    }
+    case "setFilter": {
+      const id = args.id as string;
+      const clause = args.clause as FilterClause | undefined;
+      if (dryRun) return okOrDryRun(ctx, undefined, { id, clause });
+      requireRuntimeMethod(runtime.setFilter, call.name);
+      return okOrDryRun(ctx, await runtime.setFilter(id, clause));
+    }
+    case "selectFeature": {
+      const target = sourceFeatureSelectionTarget(args.sourceId as SourceId, args.id as FeatureId);
+      if (dryRun) return okOrDryRun(ctx, undefined, { target });
+      requireRuntimeMethod(runtime.selectFeature, call.name);
+      return okOrDryRun(
+        ctx,
+        await runtime.selectFeature(target, { replace: (args.replace as boolean | undefined) ?? true }),
+      );
+    }
+    default:
+      return undefined;
+  }
+}
+
+async function executeLayerCompositionTool(
+  runtime: HonuaAgentRuntime,
+  ctx: ToolDispatchContext,
+): Promise<HonuaAgentToolResult | undefined> {
+  const { call, args, options } = ctx;
+  const dryRun = isDryRun(args, options);
+  if (call.name === "setLayerStyle") {
+    const layerId = args.layerId as string;
+    const style: HonuaAgentLayerStyle = {
+      ...(typeof args.styleRef === "string" ? { styleRef: args.styleRef } : {}),
+      ...(asRecord(args.style) ? { style: asRecord(args.style) } : {}),
+    };
+    if (dryRun) return okOrDryRun(ctx, undefined, { layerId, ...style });
+    requireRuntimeMethod(runtime.setLayerStyle, call.name);
+    return okOrDryRun(ctx, await runtime.setLayerStyle(layerId, style));
+  }
+  if (call.name === "setVisibility") {
+    const visibility: SetVisibilityArgs = {
+      draftId: args.draftId as string,
+      generation: args.generation as number,
+      layerId: args.layerId as string,
+      visible: args.visible as boolean,
+    };
+    if (dryRun) return okOrDryRun(ctx, undefined, { ...visibility });
+    requireRuntimeMethod(runtime.setVisibility, call.name);
+    return okOrDryRun(ctx, await runtime.setVisibility(visibility));
+  }
+  return undefined;
+}
+
+async function executeWidgetOrInteractionTool(
+  runtime: HonuaAgentRuntime,
+  ctx: ToolDispatchContext,
+): Promise<HonuaAgentToolResult> {
+  const { call, args, options } = ctx;
+  const dryRun = isDryRun(args, options);
+  switch (call.name) {
+    case "addWidget": {
+      const widget = args.widget as HonuaAgentWidgetSpec;
+      if (dryRun) return okOrDryRun(ctx, undefined, { widget });
+      requireRuntimeMethod(runtime.addWidget, call.name);
+      return okOrDryRun(ctx, await runtime.addWidget(widget));
+    }
+    case "removeWidget": {
+      const widgetId = args.widgetId as string;
+      if (dryRun) return okOrDryRun(ctx, undefined, { widgetId });
+      requireRuntimeMethod(runtime.removeWidget, call.name);
+      return okOrDryRun(ctx, await runtime.removeWidget(widgetId));
+    }
+    case "bindInteraction": {
+      const interaction = args.interaction as HonuaInteraction;
+      const issues = validateHonuaInteraction(interaction);
+      if (issues.length > 0) {
+        return result(call.name, "error", { parameters: args, options, data: interactionRejection(issues) });
+      }
+      if (dryRun) return okOrDryRun(ctx, undefined, { interaction });
+      requireRuntimeMethod(runtime.bindInteraction, call.name);
+      return okOrDryRun(ctx, await runtime.bindInteraction(interaction));
+    }
+    case "removeInteraction": {
+      const interactionId = args.interactionId as string;
+      if (dryRun) return okOrDryRun(ctx, undefined, { interactionId });
+      requireRuntimeMethod(runtime.removeInteraction, call.name);
+      return okOrDryRun(ctx, await runtime.removeInteraction(interactionId));
+    }
+    default:
+      throw new HonuaAgentToolError("unknown-tool", `Unknown Honua agent tool "${call.name}"`, { tool: call.name });
+  }
+}
+
 export async function executeHonuaAgentTool(
   runtime: HonuaAgentRuntime,
   call: HonuaAgentToolCall,
   options: HonuaAgentToolExecutorOptions = {},
 ): Promise<HonuaAgentToolResult> {
   const definition = getHonuaAgentToolDefinition(call.name);
-  const args = enforceMaxResults(
-    call.name,
-    ((call as { readonly args?: unknown }).args ?? {}) as Readonly<Record<string, unknown>>,
-    options,
-  );
+  const rawArgs = (call as { readonly args?: unknown }).args;
+  const baseArgs = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Readonly<
+    Record<string, unknown>
+  >;
+  const args = enforceMaxResults(call.name, baseArgs, options);
   const deniedReason = deniedToolReason(definition, args, options);
   if (deniedReason) {
-    return result(call.name, "denied", args, options, { deniedReason });
+    return result(call.name, "denied", { parameters: args, options, deniedReason });
   }
-
-  const dryRun = isDryRun(args, options);
+  const validationSchema = call.name === "bindInteraction" ? SHALLOW_INTERACTION_ARGS_SCHEMA : definition.inputSchema;
+  const issues = validateToolArgsAgainstSchema(validationSchema, rawArgs ?? {});
+  if (issues.length > 0) {
+    return result(call.name, "error", { parameters: args, options, data: argumentRejection(call.name, issues) });
+  }
+  const ctx: ToolDispatchContext = { call, args, options };
   try {
-    switch (call.name) {
-      case "inspectMap":
-        return result(call.name, "ok", args, options, {
-          data: sanitizeMapSnapshot(await inspectMap(runtime, call.args)),
-        });
-      case "listSources":
-        return result(call.name, "ok", args, options, {
-          data: (await listSources(runtime, call.args)).map(sanitizeSourceSummary),
-        });
-      case "listCapabilities":
-        return result(call.name, "ok", args, options, { data: await listCapabilities(runtime, call.args) });
-      case "setViewport":
-        if (dryRun)
-          return result(call.name, "dry-run", args, options, {
-            data: { viewport: viewportFromArgs(args as SetViewportArgs) },
-          });
-        requireRuntimeMethod(runtime.setViewport, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await runtime.setViewport(viewportFromArgs(args as SetViewportArgs)),
-        });
-      case "addLayer":
-        if (dryRun)
-          return result(call.name, "dry-run", args, options, {
-            data: { layer: (args as unknown as AddLayerArgs).layer },
-          });
-        requireRuntimeMethod(runtime.addLayer, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await runtime.addLayer(
-            (args as unknown as AddLayerArgs).layer,
-            (args as unknown as AddLayerArgs).beforeId,
-          ),
-        });
-      case "setFilter":
-        if (dryRun)
-          return result(call.name, "dry-run", args, options, {
-            data: { id: (args as unknown as SetFilterArgs).id, clause: (args as unknown as SetFilterArgs).clause },
-          });
-        requireRuntimeMethod(runtime.setFilter, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await runtime.setFilter(
-            (args as unknown as SetFilterArgs).id,
-            (args as unknown as SetFilterArgs).clause,
-          ),
-        });
-      case "selectFeature": {
-        const selectArgs = args as unknown as SelectFeatureArgs;
-        const target = sourceFeatureSelectionTarget(selectArgs.sourceId, selectArgs.id);
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { target } });
-        requireRuntimeMethod(runtime.selectFeature, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await runtime.selectFeature(target, { replace: selectArgs.replace ?? true }),
-        });
-      }
-      case "summarizeSelection":
-        return result(call.name, "ok", args, options, { data: await summarizeSelection(runtime, call.args) });
-      case "runWidgetQuery": {
-        const executeQuery = args.semanticQuery !== undefined ? runtime.runSemanticWidgetQuery : runtime.runWidgetQuery;
-        requireRuntimeMethod(executeQuery, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await executeQuery.call(runtime, args as unknown as RunWidgetQueryArgs),
-        });
-      }
-      case "explainCapabilityGap":
-        return result(call.name, "ok", args, options, { data: await explainCapabilityGap(runtime, call.args) });
-      case "setLayerStyle": {
-        const styleArgs = args as unknown as SetLayerStyleArgs;
-        const style: HonuaAgentLayerStyle = {
-          ...(styleArgs.styleRef !== undefined ? { styleRef: styleArgs.styleRef } : {}),
-          ...(styleArgs.style !== undefined ? { style: styleArgs.style } : {}),
-        };
-        if (dryRun)
-          return result(call.name, "dry-run", args, options, { data: { layerId: styleArgs.layerId, ...style } });
-        requireRuntimeMethod(runtime.setLayerStyle, call.name);
-        return result(call.name, "ok", args, options, {
-          data: await runtime.setLayerStyle(styleArgs.layerId, style),
-        });
-      }
-      case "setVisibility": {
-        const visibility = args as unknown as SetVisibilityArgs;
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { ...visibility } });
-        requireRuntimeMethod(runtime.setVisibility, call.name);
-        return result(call.name, "ok", args, options, { data: await runtime.setVisibility(visibility) });
-      }
-      case "addWidget": {
-        const widget = (args as unknown as AddWidgetArgs).widget;
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { widget } });
-        requireRuntimeMethod(runtime.addWidget, call.name);
-        return result(call.name, "ok", args, options, { data: await runtime.addWidget(widget) });
-      }
-      case "removeWidget": {
-        const widgetId = (args as unknown as RemoveWidgetArgs).widgetId;
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { widgetId } });
-        requireRuntimeMethod(runtime.removeWidget, call.name);
-        return result(call.name, "ok", args, options, { data: await runtime.removeWidget(widgetId) });
-      }
-      case "bindInteraction": {
-        const interaction = (args as unknown as BindInteractionArgs).interaction;
-        // The standard's schema-level rules are checked here, before any
-        // runtime sees the binding: an invalid interaction is a structured
-        // tool error, never a partially applied document.
-        const issues = validateHonuaInteraction(interaction);
-        if (issues.length > 0) {
-          return result(call.name, "error", args, options, { data: interactionRejection(issues) });
-        }
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { interaction } });
-        requireRuntimeMethod(runtime.bindInteraction, call.name);
-        return result(call.name, "ok", args, options, { data: await runtime.bindInteraction(interaction) });
-      }
-      case "removeInteraction": {
-        const interactionId = (args as unknown as RemoveInteractionArgs).interactionId;
-        if (dryRun) return result(call.name, "dry-run", args, options, { data: { interactionId } });
-        requireRuntimeMethod(runtime.removeInteraction, call.name);
-        return result(call.name, "ok", args, options, { data: await runtime.removeInteraction(interactionId) });
-      }
-    }
+    return (
+      (await executeSnapshotReadTool(runtime, ctx)) ??
+      (await executeQueryReadTool(runtime, ctx)) ??
+      (await executeMapActionTool(runtime, ctx)) ??
+      (await executeLayerCompositionTool(runtime, ctx)) ??
+      (await executeWidgetOrInteractionTool(runtime, ctx))
+    );
   } catch (error) {
-    return result(call.name, "error", args, options, {
+    return result(call.name, "error", {
+      parameters: args,
+      options,
       data: { message: error instanceof Error ? error.message : String(error) },
     });
   }
@@ -1483,8 +1623,12 @@ async function listSources(
   return args.sourceId ? sources.filter((source) => source.id === args.sourceId) : sources;
 }
 
-async function listCapabilities(runtime: HonuaAgentRuntime, args: ListCapabilitiesArgs = {}) {
-  const sources = await listSources(runtime, { sourceId: args.sourceId });
+async function listCapabilities(
+  runtime: HonuaAgentRuntime,
+  args: ListCapabilitiesArgs = {},
+  options: HonuaAgentToolExecutorOptions = {},
+) {
+  const sources = filterSourcesByPolicy(await listSources(runtime, { sourceId: args.sourceId }), options);
   return sources.map((source) => ({
     sourceId: source.id,
     ...(source.protocol ? { protocol: source.protocol } : {}),
@@ -1492,9 +1636,17 @@ async function listCapabilities(runtime: HonuaAgentRuntime, args: ListCapabiliti
   }));
 }
 
-async function explainCapabilityGap(runtime: HonuaAgentRuntime, args: ExplainCapabilityGapArgs) {
+async function explainCapabilityGap(
+  runtime: HonuaAgentRuntime,
+  args: ExplainCapabilityGapArgs,
+  options: HonuaAgentToolExecutorOptions = {},
+) {
   if (args.declaredCapabilities || args.protocol) return explainHonuaCapabilityGap(args);
-  const source = args.sourceId ? (await listSources(runtime, { sourceId: args.sourceId }))[0] : undefined;
+  const sources = filterSourcesByPolicy(
+    args.sourceId ? await listSources(runtime, { sourceId: args.sourceId }) : [],
+    options,
+  );
+  const source = sources[0];
   return explainHonuaCapabilityGap({
     ...args,
     ...(source?.protocol ? { protocol: source.protocol } : {}),
@@ -1555,10 +1707,6 @@ function capabilitiesFor(input: {
   return [...PROTOCOL_DEFAULT_CAPABILITIES[input.protocol]].filter(isCapability);
 }
 
-function isCapability(value: unknown): value is Capability {
-  return typeof value === "string" && CAPABILITIES.includes(value as Capability);
-}
-
 function capabilitySupportedMessage(input: ExplainCapabilityGapArgs): string {
   const target = input.sourceId
     ? `source "${input.sourceId}"`
@@ -1569,16 +1717,18 @@ function capabilitySupportedMessage(input: ExplainCapabilityGapArgs): string {
 }
 
 function deniedToolReason(
-  definition: HonuaAgentToolDefinition,
+  definition: { readonly name: HonuaAgentToolName; readonly mode: HonuaAgentToolMode },
   args: Readonly<Record<string, unknown>>,
   options: HonuaAgentToolExecutorOptions,
 ): string | undefined {
   if (options.allowedTools && !options.allowedTools.includes(definition.name)) {
     return `Tool "${definition.name}" is not in the allowed tool list.`;
   }
-  const sourceId = sourceIdFromParameters(args);
-  if (sourceId && options.allowedSourceIds && !options.allowedSourceIds.includes(sourceId)) {
-    return `Source "${sourceId}" is not in the allowed source list.`;
+  if (options.allowedSourceIds) {
+    const disallowed = sourceIdsFromParameters(args).find((id) => !options.allowedSourceIds?.includes(id));
+    if (disallowed) {
+      return `Source "${disallowed}" is not in the allowed source list.`;
+    }
   }
   const layerId = layerIdFromParameters(args, definition.name);
   if (layerId && options.allowedLayerIds && !options.allowedLayerIds.includes(layerId)) {
@@ -1590,10 +1740,6 @@ function deniedToolReason(
   return undefined;
 }
 
-function isDryRun(args: Readonly<Record<string, unknown>>, options: HonuaAgentToolExecutorOptions): boolean {
-  return options.dryRun === true || args.dryRun === true;
-}
-
 function requireRuntimeMethod<T>(method: T | undefined, tool: HonuaAgentToolName): asserts method is T {
   if (typeof method === "function") return;
   throw new HonuaAgentToolError("missing-runtime-method", `Runtime does not implement tool "${tool}"`, { tool });
@@ -1602,22 +1748,36 @@ function requireRuntimeMethod<T>(method: T | undefined, tool: HonuaAgentToolName
 function result<TData>(
   tool: HonuaAgentToolName,
   status: HonuaAgentToolStatus,
-  parameters: Readonly<Record<string, unknown>>,
-  options: HonuaAgentToolExecutorOptions,
-  extra: {
+  ctx: {
+    readonly parameters: Readonly<Record<string, unknown>>;
+    readonly options: HonuaAgentToolExecutorOptions;
     readonly data?: TData;
     readonly deniedReason?: string;
     readonly degraded?: ReadonlyArray<HonuaAgentToolDegradedReason>;
-  } = {},
+    readonly action?: boolean;
+  },
 ): HonuaAgentToolResult<TData> {
-  const audit = auditEvent(tool, status, parameters, options, extra.deniedReason);
+  const { parameters, options } = ctx;
+  const safeParameters = sanitizeAgentRecord(parameters);
+  const sanitizedData = ctx.data !== undefined ? sanitizeAgentValue(ctx.data) : undefined;
+  const maxBytes = positiveLimit(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
+  const bounded = applyResponseByteLimit({ tool, status, sanitizedData, maxBytes });
+  const safeDeniedReason = ctx.deniedReason ? scrubSensitiveString(ctx.deniedReason) : undefined;
+  const audit = auditEvent(tool, bounded.status, {
+    parameters: safeParameters,
+    options,
+    message: safeDeniedReason,
+    actionOverride: ctx.action,
+  });
   options.onAudit?.(audit);
   return {
     tool,
-    status,
-    ...(extra.data !== undefined ? { data: extra.data } : {}),
-    ...(extra.deniedReason ? { deniedReason: extra.deniedReason } : {}),
-    ...(extra.degraded ? { degraded: extra.degraded } : {}),
+    status: bounded.status,
+    ...(bounded.data !== undefined ? { data: bounded.data as TData } : {}),
+    ...(safeDeniedReason ? { deniedReason: safeDeniedReason } : {}),
+    ...(ctx.degraded
+      ? { degraded: sanitizeAgentValue(ctx.degraded) as ReadonlyArray<HonuaAgentToolDegradedReason> }
+      : {}),
     audit,
   };
 }
@@ -1625,11 +1785,15 @@ function result<TData>(
 function auditEvent(
   tool: HonuaAgentToolName,
   status: HonuaAgentToolStatus,
-  parameters: Readonly<Record<string, unknown>>,
-  options: HonuaAgentToolExecutorOptions,
-  message?: string,
+  ctx: {
+    readonly parameters: Readonly<Record<string, unknown>>;
+    readonly options: HonuaAgentToolExecutorOptions;
+    readonly message?: string;
+    readonly actionOverride?: boolean;
+  },
 ): HonuaAgentAuditEvent {
-  const definition = getHonuaAgentToolDefinition(tool);
+  const { parameters, options, message, actionOverride } = ctx;
+  const knownDef = HONUA_AGENT_TOOL_DEFINITIONS.find((entry) => entry.name === tool);
   const sourceId = sourceIdFromParameters(parameters);
   const layerId = layerIdFromParameters(parameters, tool);
   const protocol =
@@ -1643,7 +1807,7 @@ function auditEvent(
     ...(options.actor ? { actor: options.actor } : {}),
     status,
     dryRun,
-    action: definition.mode === "action",
+    action: actionOverride ?? knownDef?.mode === "action",
     ...(sourceId ? { sourceId } : {}),
     ...(layerId ? { layerId } : {}),
     ...(targetIdsFromParameters(parameters).length > 0 ? { targetIds: targetIdsFromParameters(parameters) } : {}),
@@ -1654,185 +1818,4 @@ function auditEvent(
     ...(message ? { message } : {}),
     timestamp: options.now?.() ?? new Date().toISOString(),
   };
-}
-
-function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
-}
-
-function enforceMaxResults(
-  tool: HonuaAgentToolName,
-  parameters: Readonly<Record<string, unknown>>,
-  options: HonuaAgentToolExecutorOptions,
-): Readonly<Record<string, unknown>> {
-  if (tool !== "runWidgetQuery" || options.maxResults === undefined) return parameters;
-  const limit = typeof parameters.limit === "number" ? parameters.limit : undefined;
-  if (limit === undefined || limit <= options.maxResults) return parameters;
-  return { ...parameters, limit: options.maxResults };
-}
-
-function sourceIdFromParameters(parameters: Readonly<Record<string, unknown>>): SourceId | undefined {
-  if (typeof parameters.sourceId === "string") return parameters.sourceId;
-  // `addWidget` carries the source it reads from inside `widget`; the
-  // allowed-source gate must see it there too, or a widget could be pointed
-  // at a source the policy never allowed.
-  const widget = asRecord(parameters.widget);
-  return typeof widget?.sourceId === "string" ? widget.sourceId : undefined;
-}
-
-function layerIdFromParameters(
-  parameters: Readonly<Record<string, unknown>>,
-  tool?: HonuaAgentToolName,
-): string | undefined {
-  if (typeof parameters.layerId === "string") return parameters.layerId;
-  const layer = asRecord(parameters.layer);
-  if (typeof layer?.id === "string") return layer.id;
-  return tool === "setFilter" && typeof parameters.id === "string" ? parameters.id : undefined;
-}
-
-function targetIdsFromParameters(parameters: Readonly<Record<string, unknown>>): ReadonlyArray<string> {
-  const ids: string[] = [];
-  if (parameters.id !== undefined && (typeof parameters.id === "string" || typeof parameters.id === "number")) {
-    ids.push(String(parameters.id));
-  }
-  for (const key of ["widgetId", "interactionId"] as const) {
-    if (typeof parameters[key] === "string") ids.push(parameters[key]);
-  }
-  const widget = asRecord(parameters.widget);
-  if (typeof widget?.id === "string") ids.push(widget.id);
-  const interaction = asRecord(parameters.interaction);
-  if (typeof interaction?.id === "string") ids.push(interaction.id);
-  const layerId = layerIdFromParameters(parameters);
-  if (layerId) ids.push(layerId);
-  const sourceId = sourceIdFromParameters(parameters);
-  if (sourceId) ids.push(sourceId);
-  return [...new Set(ids)];
-}
-
-function auditOutcome(status: HonuaAgentToolStatus): HonuaAgentAuditEvent["outcome"] {
-  if (status === "denied") return "denied";
-  if (status === "dry-run") return "dry-run";
-  if (status === "error") return "error";
-  return "allowed";
-}
-
-function positiveLimit(value: number | undefined, fallback: number): number {
-  return value && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
-}
-
-/**
- * Redact secret-bearing metadata from a full map snapshot before it leaves the
- * tool executor for an LLM. `inspectMap` returns raw runtime metadata
- * (connection strings, tokens) on sources/layers/realtime/metadata; the
- * context/system-prompt path already sanitizes, but the executor result builder
- * did not, so tool results bypassed redaction.
- */
-function sanitizeMapSnapshot(snapshot: HonuaAgentMapSnapshot): HonuaAgentMapSnapshot {
-  return {
-    ...snapshot,
-    sources: snapshot.sources.map(sanitizeSourceSummary),
-    layers: snapshot.layers.map(sanitizeLayerSummary),
-    ...(snapshot.realtime ? { realtime: sanitizeRecord(snapshot.realtime) } : {}),
-    ...(snapshot.metadata ? { metadata: sanitizeRecord(snapshot.metadata) } : {}),
-  };
-}
-
-function sanitizeSourceSummary(source: HonuaAgentSourceSummary): HonuaAgentSourceSummary {
-  return {
-    id: source.id,
-    ...(source.title ? { title: source.title } : {}),
-    ...(source.protocol ? { protocol: source.protocol } : {}),
-    ...(source.capabilities ? { capabilities: [...source.capabilities].filter(isCapability) } : {}),
-    ...(source.metadata ? { metadata: sanitizeRecord(source.metadata) } : {}),
-  };
-}
-
-function sanitizeLayerSummary(layer: HonuaAgentLayerSummary): HonuaAgentLayerSummary {
-  return {
-    id: layer.id,
-    ...(layer.sourceId ? { sourceId: layer.sourceId } : {}),
-    ...(layer.type ? { type: layer.type } : {}),
-    ...(layer.title ? { title: layer.title } : {}),
-    ...(layer.visible !== undefined ? { visible: layer.visible } : {}),
-    ...(layer.metadata ? { metadata: sanitizeRecord(layer.metadata) } : {}),
-  };
-}
-
-/**
- * Keys whose values are redacted from snapshot metadata before it leaves the
- * tool executor for an LLM. Covers tokens, passwords, API keys, bearer/auth
- * material, private keys/passphrases, and connection strings/DSNs — the latter
- * frequently embed `user:password@host` credentials. Matched case-insensitively
- * as a substring so e.g. `dbConnectionString`, `x-api-key`, `privateKey`, and
- * `connectionUri` are all caught.
- */
-const SENSITIVE_KEY_PATTERN =
-  /token|secret|password|passphrase|credential|apikey|api[-_ ]?key|authorization|auth|bearer|private[-_ ]?key|connection|connectionstring|connectionuri|dsn/i;
-
-/**
- * Deeply redact secret-bearing fields from arbitrary metadata. Recurses into
- * plain objects and arrays so nested shapes such as
- * `{ database: { connectionString: "postgres://u:pw@h/db" } }` or
- * `{ auth: { token: "…" } }` are scrubbed rather than copied whole. Class
- * instances / exotic objects are passed through unchanged (they are not the
- * plain `Record<string, unknown>` runtime metadata shapes this guards), and
- * functions/`undefined` are dropped.
- */
-function sanitizeRecord(record: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
-  return sanitizeValue(record) as Readonly<Record<string, unknown>>;
-}
-
-function sanitizeValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sanitizeValue);
-  }
-  if (isPlainObject(value)) {
-    const sanitized: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) {
-      if (SENSITIVE_KEY_PATTERN.test(key)) continue;
-      if (child === undefined || typeof child === "function") continue;
-      sanitized[key] = sanitizeValue(child);
-    }
-    return sanitized;
-  }
-  return value;
-}
-
-function realtimeStateNote(snapshot: HonuaAgentMapSnapshot): string | undefined {
-  if (!snapshot.realtime && !snapshot.snapshotTimestamp && !snapshot.sourceVersion) return undefined;
-  const timestamp = snapshot.snapshotTimestamp ?? "unknown timestamp";
-  const sourceVersion = snapshot.sourceVersion ?? "unknown source version";
-  return `Snapshot timestamp: ${timestamp}; source version: ${sourceVersion}. Treat live state as bounded to this snapshot.`;
-}
-
-function safeToolExamples(
-  sources: ReadonlyArray<HonuaAgentSourceSummary>,
-  layers: ReadonlyArray<HonuaAgentLayerSummary>,
-): HonuaAgentSemanticMapContext["safeExamples"] {
-  const sourceId = sources[0]?.id ?? "source-id";
-  const layerId = layers[0]?.id ?? "layer-id";
-  return [
-    {
-      user: "What sources and capabilities are available?",
-      toolCall: { name: "listCapabilities", args: { sourceId } },
-    },
-    {
-      user: "Preview a map move without changing state.",
-      toolCall: { name: "setViewport", args: { zoom: 12, dryRun: true } },
-    },
-    {
-      user: "Apply a source-scoped equality filter after approval.",
-      toolCall: {
-        name: "setFilter",
-        args: { id: layerId, clause: { field: "status", operator: "=", value: "open", appliesTo: [sourceId] } },
-      },
-    },
-  ];
-}
-
-function firstWidgetId(runtime: HonuaGeneratedAppRuntimeLikeForAgents, kind: string): string | undefined {
-  const widget = runtime.manifest?.layout?.widgets?.find((entry) => entry.kind === kind);
-  return typeof widget?.id === "string" ? widget.id : undefined;
 }

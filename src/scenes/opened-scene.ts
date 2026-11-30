@@ -1,8 +1,10 @@
 import { HonuaHttpError } from "../core/errors.js";
+import { cancelBody } from "../core/http-range.js";
 import {
   HonuaSceneAccessSessionError,
   type SceneAssetResourceRequest,
   type SceneProtectedAssetSession,
+  hasUrlEmbeddedCredentials,
   isPathWithinPrefix,
 } from "../scene-workspace/scene-access-session.js";
 import type { HonuaSceneResolution } from "../scene-workspace/scene-discovery.js";
@@ -93,7 +95,7 @@ class OpenedSceneHandle implements HonuaOpenedScene {
 
   public async fetchJson<T = unknown>(request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<T> {
     const response = await this.fetchAsset(request, signal);
-    assertOkJsonResponse(this.sceneId, response);
+    await assertOkJsonResponse(this.sceneId, response);
     return (await response.json()) as T;
   }
 
@@ -134,6 +136,7 @@ class OpenedSceneHandle implements HonuaOpenedScene {
       signal: requestSignal,
     });
     if (response.type === "opaqueredirect" || REDIRECT_STATUSES.has(response.status)) {
+      await cancelBody(response);
       throw new HonuaSceneAccessSessionError(
         "redirect-denied",
         `Redirect refused while fetching public scene "${this.sceneId}" asset.`,
@@ -177,7 +180,7 @@ function toPublicAssetScope(raw: string | undefined): PublicAssetScope | undefin
   } catch {
     return undefined;
   }
-  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || hasUrlEmbeddedCredentials(raw, parsed)) {
     return undefined;
   }
   const pathPrefix = parsed.pathname.slice(0, parsed.pathname.lastIndexOf("/") + 1) || "/";
@@ -230,7 +233,7 @@ function resolveAssetUrl(rawUrl: string, baseUrl: string | undefined): string {
       `Unsupported scene asset URL protocol "${parsed.protocol}".`,
     );
   }
-  if (parsed.username || parsed.password) {
+  if (hasUrlEmbeddedCredentials(trimmed, parsed)) {
     throw new HonuaSceneAccessSessionError(
       SCOPE_VIOLATION_CODE,
       "Scene asset URL must not include embedded credentials.",
@@ -245,8 +248,9 @@ function mergeSignals(first?: AbortSignal, second?: AbortSignal): AbortSignal | 
   return AbortSignal.any([first, second]);
 }
 
-function assertOkJsonResponse(sceneId: string, response: Response): void {
+async function assertOkJsonResponse(sceneId: string, response: Response): Promise<void> {
   if (response.ok) return;
+  await cancelBody(response);
   if (response.status === HTTP_UNAUTHORIZED) {
     throw new HonuaSceneAccessSessionError("unauthorized", `Scene "${sceneId}" asset request returned HTTP 401.`, {
       statusCode: HTTP_UNAUTHORIZED,

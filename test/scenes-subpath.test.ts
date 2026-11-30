@@ -311,3 +311,94 @@ it("@honua/sdk-js/scenes refuses opaqueredirect responses on public scene asset 
   );
   opened.close();
 });
+
+function createSessionWithEnvelope(
+  envelope: Record<string, unknown>,
+  options: { readonly allowRedirects?: boolean; readonly fetchFn?: typeof fetch } = {},
+) {
+  const client = new HonuaClient({
+    baseUrl: "https://assets.example.test",
+    fetchFn: async () => Response.json(envelope),
+  });
+  return createProtectedSceneAssetSession({
+    client,
+    sceneId: "campus-3d",
+    affordance: {
+      method: "POST",
+      path: "/api/scenes/campus-3d/access-envelope",
+      origin: "https://assets.example.test",
+      pathPrefix: "/scenes/campus-3d/",
+      ...(options.allowRedirects ? { allowRedirects: true } : {}),
+    },
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+    now: () => NOW_MS,
+  });
+}
+
+it("@honua/sdk-js/scenes rejects embedded userinfo/raw @, strips ambient headers/query params, supports valueTemplate", async () => {
+  const session = createSessionWithEnvelope({
+    ...makeEnvelope("tok-$&-42"),
+    transports: [{ kind: "header", name: "Authorization", valueTemplate: "Bearer {token}", preferred: true }],
+  });
+  await expect(
+    session.authorizeRequest({ url: "https://u:p@assets.example.test/scenes/campus-3d/tileset.json" }),
+  ).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+  );
+  await expect(
+    session.authorizeRequest({ url: "https://@assets.example.test/scenes/campus-3d/tileset.json" }),
+  ).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+  );
+  const descriptor = await session.authorizeRequest({
+    url: "https://assets.example.test/scenes/campus-3d/tileset.json?Token=leak&API_KEY=leak2&v=1",
+    headers: {
+      Authorization: "Bearer ambient",
+      Cookie: "sid=1",
+      "Proxy-Authorization": "Basic abc",
+      "x-api-key": "k-1",
+      "X-Custom": "keep",
+    },
+  });
+  expect(descriptor.url).toBe("https://assets.example.test/scenes/campus-3d/tileset.json?v=1");
+  expect(descriptor.headers).toEqual({ "X-Custom": "keep", Authorization: "Bearer tok-$&-42" });
+  session.dispose();
+});
+
+it("@honua/sdk-js/scenes rejects CR/LF valueTemplate in access envelope", async () => {
+  const badSession = createSessionWithEnvelope({
+    ...makeEnvelope("tok-1"),
+    transports: [
+      { kind: "header", name: "Authorization", valueTemplate: "Bearer {token}\r\nX-Evil: 1", preferred: true },
+    ],
+  });
+  await expect(badSession.ensureAccess()).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "refresh-failed",
+  );
+  badSession.dispose();
+});
+
+it("@honua/sdk-js/scenes cancels response bodies on redirect and 403 error paths", async () => {
+  const cancelSpy = vi.fn(async () => undefined);
+  const tracked = (status: number, headers: Record<string, string> = {}) =>
+    new Response(new ReadableStream({ cancel: cancelSpy }), { status, headers });
+  let mode: "redirect" | "forbidden" = "redirect";
+  const goodSession = createSessionWithEnvelope(makeEnvelope("tok-1"), {
+    allowRedirects: true,
+    fetchFn: (async () =>
+      mode === "redirect"
+        ? tracked(302, { location: "https://@assets.example.test/scenes/campus-3d/b.json" })
+        : tracked(403)) as typeof fetch,
+  });
+  await expect(
+    goodSession.fetchAsset({ url: "https://assets.example.test/scenes/campus-3d/a.json" }),
+  ).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+  );
+  mode = "forbidden";
+  await expect(
+    goodSession.fetchAsset({ url: "https://assets.example.test/scenes/campus-3d/a.json" }),
+  ).rejects.toSatisfy((error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "forbidden");
+  expect(cancelSpy).toHaveBeenCalledTimes(2);
+  goodSession.dispose();
+});

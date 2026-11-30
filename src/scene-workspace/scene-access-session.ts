@@ -12,7 +12,21 @@
  */
 
 import { HonuaSdkError } from "../core/error-envelope.js";
+import { cancelBody } from "../core/http-range.js";
+import {
+  appendDescriptorQuery,
+  formatCredentialValue,
+  hasRawAtInAuthority,
+  hasUrlEmbeddedCredentials,
+  isPathWithinPrefix,
+  isUnambiguousAssetPath,
+  isValidValueTemplate,
+  sanitizeCallerHeaders,
+  stripQueryParam,
+} from "./scene-access-security.js";
 import type { SceneDiscoveryRequestExecutor } from "./scene-discovery.js";
+
+export { hasUrlEmbeddedCredentials, isPathWithinPrefix, isUnambiguousAssetPath };
 
 /** Transport used to carry the short-lived scene access token on asset requests. */
 export type SceneAccessCredentialTransport = "header" | "query";
@@ -60,6 +74,7 @@ export interface SceneAccessScope {
   readonly transport: SceneAccessCredentialTransport;
   readonly headerName?: string;
   readonly queryParam?: string;
+  readonly valueTemplate?: string;
   readonly allowRedirects: boolean;
 }
 
@@ -336,19 +351,22 @@ export function createProtectedSceneAssetSession(
     envelope: ActiveEnvelope,
     callerHeaders?: Readonly<Record<string, string>>,
   ): CesiumResourceDescriptor => {
-    const cleanUrl = stripQueryParam(parsedUrl, envelope.scope.queryParam ?? DEFAULT_QUERY_PARAM);
+    const paramName = envelope.scope.queryParam ?? DEFAULT_QUERY_PARAM;
+    const cleanUrl = stripQueryParam(parsedUrl, paramName);
+    const credentialValue = formatCredentialValue(envelope.token, envelope.scope.valueTemplate);
     if (envelope.scope.transport === "query") {
-      const paramName = envelope.scope.queryParam ?? DEFAULT_QUERY_PARAM;
+      const safeHeaders = sanitizeCallerHeaders(callerHeaders);
       return {
         url: cleanUrl,
-        ...(callerHeaders ? { headers: { ...callerHeaders } } : {}),
-        queryParameters: { [paramName]: envelope.token },
+        ...(safeHeaders ? { headers: safeHeaders } : {}),
+        queryParameters: { [paramName]: credentialValue },
       };
     }
     const headerName = envelope.scope.headerName ?? DEFAULT_HEADER_NAME;
+    const safeHeaders = sanitizeCallerHeaders(callerHeaders, headerName);
     return {
       url: cleanUrl,
-      headers: { ...callerHeaders, [headerName]: envelope.token },
+      headers: { ...safeHeaders, [headerName]: credentialValue },
     };
   };
 
@@ -371,6 +389,7 @@ export function createProtectedSceneAssetSession(
         signal,
       });
       if (response.type === "opaqueredirect") {
+        await cancelBody(response);
         throw new HonuaSceneAccessSessionError(
           "redirect-denied",
           "Redirect target is unavailable to the scene session.",
@@ -379,21 +398,15 @@ export function createProtectedSceneAssetSession(
       if (!REDIRECT_STATUSES.has(response.status)) {
         return response;
       }
-      if (!envelope.scope.allowRedirects || hop === MAX_REDIRECT_HOPS) {
-        throw new HonuaSceneAccessSessionError(
-          "redirect-denied",
-          "Redirect refused to prevent scene credential forwarding.",
-          { statusCode: response.status },
-        );
-      }
       const location = response.headers.get("location");
-      if (!location) {
-        throw new HonuaSceneAccessSessionError("redirect-denied", "Redirect response omitted Location header.", {
-          statusCode: response.status,
-        });
-      }
-      const nextUrl = new URL(location, targetUrl);
-      targetUrl = assertRequestInScope(nextUrl.toString(), method, envelope.scope);
+      await cancelBody(response);
+      targetUrl = resolveRedirectTarget(location, targetUrl, {
+        scope: envelope.scope,
+        method,
+        hop,
+        status: response.status,
+        assertInScope: assertRequestInScope,
+      });
     }
     throw new HonuaSceneAccessSessionError("redirect-denied", "Maximum redirect depth exceeded.");
   };
@@ -424,6 +437,7 @@ export function createProtectedSceneAssetSession(
       const envelope = await ensureLiveEnvelope({ signal: request.signal });
       const firstResponse = await executeSingleFetch(request, envelope);
       if (firstResponse.status === 403) {
+        await cancelBody(firstResponse);
         throw new HonuaSceneAccessSessionError("forbidden", `Access forbidden for protected scene "${sceneId}".`, {
           statusCode: 403,
         });
@@ -431,9 +445,11 @@ export function createProtectedSceneAssetSession(
       if (firstResponse.status !== 401) {
         return firstResponse;
       }
+      await cancelBody(firstResponse);
       const rotated = await ensureLiveEnvelope({ forceRefresh: active === envelope, signal: request.signal });
       const retryResponse = await executeSingleFetch(request, rotated);
       if (retryResponse.status === 401) {
+        await cancelBody(retryResponse);
         throw new HonuaSceneAccessSessionError(
           "unauthorized",
           `Protected scene "${sceneId}" rejected credentials after envelope refresh.`,
@@ -441,6 +457,7 @@ export function createProtectedSceneAssetSession(
         );
       }
       if (retryResponse.status === 403) {
+        await cancelBody(retryResponse);
         throw new HonuaSceneAccessSessionError("forbidden", `Access forbidden for protected scene "${sceneId}".`, {
           statusCode: 403,
         });
@@ -539,6 +556,12 @@ function parseEnvelopePayload(
   }
   const record = raw as Record<string, unknown>;
   const token = requireNonEmpty(record.token, "refresh-failed", "Access envelope response is missing a token.");
+  if (/[\r\n\0]/.test(token)) {
+    throw new HonuaSceneAccessSessionError(
+      "refresh-failed",
+      "Access envelope token contains illegal control characters.",
+    );
+  }
   const responseSceneId = record.sceneId;
   if (responseSceneId !== expectedSceneId) {
     throw new HonuaSceneAccessSessionError(
@@ -617,7 +640,7 @@ function narrowScope(
       (expectedTransport === undefined || transport.kind === expectedTransport) &&
       typeof transport.name === "string" &&
       /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(transport.name) &&
-      transport.valueTemplate === "{token}",
+      isValidValueTemplate(transport.valueTemplate),
   );
   const transport = transports.find((item) => item.preferred === true) ?? transports[0];
   if (!transport) {
@@ -628,8 +651,46 @@ function narrowScope(
     pathPrefix,
     allowedMethods,
     transport: transport.kind,
+    valueTemplate: transport.valueTemplate,
     ...(transport.kind === "header" ? { headerName: transport.name } : { queryParam: transport.name }),
   };
+}
+
+function resolveRedirectTarget(
+  location: string | null,
+  currentUrl: URL,
+  context: {
+    readonly scope: SceneAccessScope;
+    readonly method: string;
+    readonly hop: number;
+    readonly status: number;
+    readonly assertInScope: (rawUrl: string, method: string, scope: SceneAccessScope) => URL;
+  },
+): URL {
+  if (!context.scope.allowRedirects || context.hop === MAX_REDIRECT_HOPS) {
+    throw new HonuaSceneAccessSessionError(
+      "redirect-denied",
+      "Redirect refused to prevent scene credential forwarding.",
+      { statusCode: context.status },
+    );
+  }
+  if (!location) {
+    throw new HonuaSceneAccessSessionError("redirect-denied", "Redirect response omitted Location header.", {
+      statusCode: context.status,
+    });
+  }
+  if (hasRawAtInAuthority(location)) {
+    throw new HonuaSceneAccessSessionError("scope-violation", "Scene asset URL must not include embedded credentials.");
+  }
+  let nextUrl: URL;
+  try {
+    nextUrl = new URL(location, currentUrl);
+  } catch {
+    throw new HonuaSceneAccessSessionError("redirect-denied", "Redirect Location header is not a valid URL.", {
+      statusCode: context.status,
+    });
+  }
+  return context.assertInScope(nextUrl.toString(), context.method, context.scope);
 }
 
 function parseHttpUrl(rawUrl: string, code: SceneAccessSessionErrorCode): URL {
@@ -642,6 +703,9 @@ function parseHttpUrl(rawUrl: string, code: SceneAccessSessionErrorCode): URL {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new HonuaSceneAccessSessionError(code, `Unsupported URL protocol "${parsed.protocol}".`);
   }
+  if (hasUrlEmbeddedCredentials(rawUrl, parsed)) {
+    throw new HonuaSceneAccessSessionError(code, "Scene asset URL must not include embedded credentials.");
+  }
   return parsed;
 }
 
@@ -651,32 +715,6 @@ function normalizePathPrefix(prefix: string): string {
     throw new HonuaSceneAccessSessionError("invalid-affordance", `Invalid asset pathPrefix "${prefix}".`);
   }
   return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
-}
-
-export function isUnambiguousAssetPath(pathname: string): boolean {
-  // Avoid percent-encoded traversal and separators that intermediaries may decode.
-  return !pathname.includes("..") && !pathname.includes("\\") && !/%(?:25|2e|2f|5c)/i.test(pathname);
-}
-
-export function isPathWithinPrefix(pathname: string, normalizedPrefix: string): boolean {
-  if (!isUnambiguousAssetPath(pathname)) return false;
-  const barePrefix = normalizedPrefix.endsWith("/") ? normalizedPrefix.slice(0, -1) : normalizedPrefix;
-  return pathname === barePrefix || pathname.startsWith(normalizedPrefix);
-}
-
-function stripQueryParam(url: URL, paramName: string): string {
-  const copy = new URL(url.toString());
-  copy.searchParams.delete(paramName);
-  return copy.toString();
-}
-
-function appendDescriptorQuery(descriptor: CesiumResourceDescriptor): string {
-  if (!descriptor.queryParameters) return descriptor.url;
-  const url = new URL(descriptor.url);
-  for (const [key, value] of Object.entries(descriptor.queryParameters)) {
-    url.searchParams.set(key, value);
-  }
-  return url.toString();
 }
 
 function resolveCurrentStatus(
