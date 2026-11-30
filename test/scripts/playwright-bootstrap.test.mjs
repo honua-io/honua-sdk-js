@@ -84,7 +84,7 @@ function firstMapWebKitStep() {
 
 const defaultSources = "Types: deb\nURIs: https://archive.ubuntu.com/ubuntu\nSuites: noble\nComponents: main universe\nSigned-By: /ubuntu-keyring\n";
 
-function runStep(step, mode = "ok", sourceText = defaultSources, pwDryRun = "legacy") {
+function runStep(step, { mode = "ok", sourceText = defaultSources, pwDryRun = "legacy" } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), "sdk-browser-apt-"));
   const bin = path.join(directory, "bin");
   mkdirSync(bin);
@@ -129,7 +129,7 @@ test("First Map WebKit outlives three bounded dependency attempts before its jou
 });
 
 test("an Ubuntu mirror failure is retried using the same isolated signed sources", () => {
-  const { result, calls } = runStep(verificationStep("verify-package"), "retry");
+  const { result, calls } = runStep(verificationStep("verify-package"), { mode: "retry" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(calls.filter(args => args.includes("update")).length, 2);
   assert.match(result.stdout, /attempt 1 failed with status 100/);
@@ -144,7 +144,7 @@ for (const [form, sourceText] of [
   ["regional host", regionalSources.replace("mirror+file:/etc/apt/apt-mirrors.txt", "http://us-east-2.ec2.archive.ubuntu.com/ubuntu")],
 ]) {
   test(`a slow ${form} is retried against Canonical's primary archive with the same signing keys`, () => {
-    const { result, sources } = runStep(firstMapWebKitStep(), "slow-mirror", sourceText);
+    const { result, sources } = runStep(firstMapWebKitStep(), { mode: "slow-mirror", sourceText });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(sources[0], sourceText);
     const fallback = sources.at(-1);
@@ -163,31 +163,31 @@ test("a cold package index is given longer than the minute that dies on its last
 });
 
 test("a sustained Ubuntu outage fails closed after three bounded attempts", () => {
-  const { result, calls } = runStep(verificationStep("verify-package"), "down");
+  const { result, calls } = runStep(verificationStep("verify-package"), { mode: "down" });
   assert.notEqual(result.status, 0);
   assert.equal(calls.filter(args => args.includes("update")).length, 3);
   assert.equal(calls.some(args => args.includes("install")), false);
 });
 
 test("apt's sandbox can traverse its state beneath a private runner temporary directory", () => {
-  const { result } = runStep(verificationStep("verify-package"), "private-temp");
+  const { result } = runStep(verificationStep("verify-package"), { mode: "private-temp" });
   assert.equal(result.status, 0, result.stderr);
 });
 
 test("Playwright 1.65+ missing-dependencies dry-run report provisions the reported packages", () => {
-  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "missing-list");
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "missing-list" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(calls.some(args => args.includes("install") && args.includes("libwoff1") && args.includes("libgstreamer1.0-0")));
 });
 
 test("Playwright 1.65+ satisfied dry-run report succeeds without invoking apt", () => {
-  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "satisfied");
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "satisfied" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(calls.length, 0);
 });
 
 test("an unreadable dry-run failure still fails closed without invoking apt", () => {
-  const { result, calls } = runStep(firstMapWebKitStep(), "ok", defaultSources, "error");
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "error" });
   assert.notEqual(result.status, 0);
   assert.equal(calls.length, 0);
 });
