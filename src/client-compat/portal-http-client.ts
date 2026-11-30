@@ -1,11 +1,9 @@
-import { clientConfig, isArcGisHostedUrl, isCredentialTargetTrusted } from "../client-compat/client-config.js";
-import { identityManager } from "../client-compat/identity-manager.js";
-import { createClientTokenInterceptor } from "../client-compat/request.js";
-import { parseFeatureLayerUrl } from "../client-compat/url.js";
 import { HonuaClient } from "../core/client.js";
 import { cancelBody } from "../core/http-range.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
 import type { HonuaRequestInterceptor } from "../core/types.js";
+import { clientConfig, isArcGisHostedUrl, isCredentialTargetTrusted } from "./client-config.js";
+import { identityManager } from "./identity-manager.js";
 import {
   type GeoServicesErrorEnvelope,
   type PortalCompatOptions,
@@ -22,6 +20,8 @@ import {
   type PortalSelf,
   type PortalTokenCredential,
 } from "./portal-types.js";
+import { createClientTokenInterceptor } from "./request.js";
+import { parseFeatureLayerUrl } from "./url.js";
 
 export {
   PortalError,
@@ -310,7 +310,7 @@ function buildGenerateTokenBody(options: PortalGenerateTokenOptions, sharingRest
 }
 
 async function tryThrowJsonPortalError(response: Response, fallbackMessage: string): Promise<void> {
-  const contentType = response.headers.get("content-type") ?? "";
+  const contentType = response.headers?.get?.("content-type") ?? "";
   if (!contentType.toLowerCase().includes("json")) {
     await cancelBody(response);
     return;

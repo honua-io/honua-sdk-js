@@ -7,6 +7,13 @@
  * @packageDocumentation
  */
 
+import {
+  type PortalCompatOptions,
+  PortalError,
+  PortalHttpClient,
+  type PortalItem,
+  isPortalFeatureService,
+} from "../client-compat/portal-http-client.js";
 import { geoServicesFeatureSource } from "../contract/source.js";
 import {
   type CapabilityPolicy,
@@ -16,13 +23,6 @@ import {
 } from "../contract/types.js";
 import type { HonuaClient } from "../core/client.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
-import {
-  type PortalCompatOptions,
-  PortalError,
-  PortalHttpClient,
-  type PortalItem,
-  isPortalFeatureService,
-} from "./portal-http-client.js";
 
 export {
   PortalError,
@@ -39,7 +39,7 @@ export {
   type PortalSearchResult,
   type PortalSelf,
   type PortalTokenCredential,
-} from "./portal-http-client.js";
+} from "../client-compat/portal-http-client.js";
 
 export type HonuaPortalClientOptions = PortalCompatOptions;
 

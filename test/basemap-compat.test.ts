@@ -106,6 +106,9 @@ describe("BasemapCompat", () => {
     const fetchFn = vi.fn(async (url: string) => {
       expect(url).toContain("/content/items/hybrid-1/data");
       return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
         json: async () => ({
           baseMap: {
             title: "Imagery Hybrid",

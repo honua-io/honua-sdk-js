@@ -551,7 +551,7 @@ function createReactPackage() {
   // The shared scene.resolve command uses the dependency-free discovery runtime.
   // Its return type references workspace declarations that need no runtime copies.
   copyEmittedModule(packageRoot, "scene-workspace/scene-discovery");
-  for (const name of ["primitives", "scene-access-session", "state-sync", "types"]) {
+  for (const name of ["primitives", "scene-access-security", "scene-access-session", "state-sync", "types"]) {
     const declaration = `scene-workspace/${name}.d.ts`;
     copyFile(path.join(DIST_SRC_ROOT, declaration), path.join(packageRoot, declaration));
   }

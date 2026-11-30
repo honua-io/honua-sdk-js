@@ -1,5 +1,6 @@
 import type { HonuaClient } from "../core/client.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
+import { FeatureLayerCompat } from "./feature-layer.js";
 import {
   type PortalCompatOptions,
   PortalError,
@@ -8,8 +9,7 @@ import {
   type PortalOpenOptions,
   isPortalFeatureService,
   isPortalImageService,
-} from "../portal/portal-http-client.js";
-import { FeatureLayerCompat } from "./feature-layer.js";
+} from "./portal-http-client.js";
 import { parseImageServiceUrl, parseMapServiceUrl } from "./url.js";
 
 export {
@@ -27,7 +27,7 @@ export {
   type PortalSearchResult,
   type PortalSelf,
   type PortalTokenCredential,
-} from "../portal/portal-http-client.js";
+} from "./portal-http-client.js";
 
 interface PortalOpenResultBase {
   /** Resolved portal item. */
