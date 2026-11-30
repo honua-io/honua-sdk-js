@@ -120,6 +120,11 @@ export function formatAreaValue(squareMeters: number, unit: HonuaMeasureAreaUnit
   return `${value.toFixed(digits)} ${AREA_UNIT_SUFFIX[resolved]}`;
 }
 
+/** `value` when it is one of `allowed`, otherwise `fallback`; for attribute values with a closed set. */
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
 /** Distance units `<honua-measurement>` accepts, including `"auto"`. */
 export const HONUA_MEASURE_DISTANCE_UNITS: readonly HonuaMeasureDistanceUnit[] = [
   "auto",

@@ -66,6 +66,7 @@ export const HONUA_ERROR_RUNTIME_CLASSIFICATIONS = Object.freeze({
   "core.zarr.unsupported-codec": runtimeClassification("core", "capability", false),
   "core.zarr.unsupported-dtype": runtimeClassification("core", "capability", false),
   "core.zarr.ambiguous-dimensions": runtimeClassification("core", "validation", false),
+  "core.zarr.registration-not-served": runtimeClassification("core", "validation", false),
   "core.zarr.service-error": runtimeClassification("core", "protocol", false),
   "discovery.ambiguous-protocol": runtimeClassification("discovery", "validation", false),
   "discovery.ambiguous-source": runtimeClassification("discovery", "validation", false),

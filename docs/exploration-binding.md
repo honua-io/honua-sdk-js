@@ -294,3 +294,5 @@ in step with the catalog and the adapters.
 | `web-components.add-data` | yes | none | none | none | `setFilter` | Session layers join the map controller; they have no exploration slice. |
 | `web-components.exploration` | no | none | none | none | none | Hosts the context the other components bind to. |
 | `web-components.sun-study` | no | none | none | none | none | Sets the scene's sun and shadow time, which has no exploration slice. |
+| `web-components.scene-measurement` | no | none | none | none | none | Measures points on a scene viewer, which has no exploration slice. |
+| `web-components.scene-bookmarks` | no | none | none | none | none | Saves and restores scene store views, which have no exploration slice. |

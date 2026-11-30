@@ -232,6 +232,24 @@ describe("scene analysis: measurement widget", () => {
   });
 });
 
+describe("scene analysis: a refused render leaves nothing behind", () => {
+  it("removes what it already drew when the collection refuses part of the render", async () => {
+    const entities = createMockEntities();
+    const add = entities.add.bind(entities);
+    let calls = 0;
+    entities.add = (entity: unknown) => {
+      calls += 1;
+      if (calls === 2) throw new Error("scene destroyed");
+      return add(entity);
+    };
+
+    await expect(renderMeasurement(entities, measureScenePositions([HONOLULU, DIAMOND_HEAD]))).rejects.toThrow(
+      "scene destroyed",
+    );
+    expect(entities.added).toHaveLength(0);
+  });
+});
+
 describe("scene analysis: elevation profile widget", () => {
   it("builds a GET profile path with a WKT line + sampling params", () => {
     const requestPath = buildElevationProfilePath({

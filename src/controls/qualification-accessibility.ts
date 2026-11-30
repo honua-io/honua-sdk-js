@@ -50,6 +50,8 @@ export const ACCESSIBILITY_SCANNED_IDS = [
   "web-components.directions",
   "controls.data-export",
   "controls.basemap-switcher",
+  "web-components.scene-measurement",
+  "web-components.scene-bookmarks",
 ] as const;
 
 /** Why a catalog entry is not yet scanned, and who owns scanning it. */

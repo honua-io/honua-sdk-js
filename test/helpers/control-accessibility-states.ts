@@ -40,6 +40,7 @@ import {
 import { featureEditor, featureInspection } from "./control-accessibility-editing.js";
 import * as kit from "./control-accessibility-kit.js";
 import * as probes from "./control-accessibility-probes.js";
+import { SCENE_SCANNED_CONTROLS } from "./control-accessibility-scene-states.js";
 
 export type ControlState = "default" | "open" | "error" | "empty";
 export type ControlTheme = "light" | "dark";
@@ -312,6 +313,7 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "web-components.directions": chrome.directions,
   "controls.data-export": controls.dataExport,
   "controls.basemap-switcher": controls.basemapSwitcher,
+  ...SCENE_SCANNED_CONTROLS,
 };
 
 /** Apply the theme once, on the container, through the application mount path; every control inherits it. */

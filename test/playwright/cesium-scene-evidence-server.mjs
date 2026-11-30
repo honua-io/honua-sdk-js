@@ -41,6 +41,8 @@ const LANE_MODULES = [
   "/test/playwright/cesium-symbology-lane.mjs",
   "/test/playwright/cesium-protected-scene-lane.mjs",
   "/test/playwright/cesium-scene-edit-lane.mjs",
+  "/test/playwright/cesium-scene-analysis-lane.mjs",
+  "/test/playwright/zarr-facade-lane.mjs",
 ];
 
 const BROWSER_MODULES = new Set([
@@ -51,6 +53,9 @@ const BROWSER_MODULES = new Set([
   "/test/playwright/cesium-symbology-tilesets.mjs",
   "/test/playwright/cesium-scene-edit-sync.mjs",
   "/test/playwright/cesium-scene-edit-proposals.mjs",
+  "/test/playwright/cesium-scene-analysis-constants.mjs",
+  "/test/playwright/cesium-scene-analysis-picks.mjs",
+  "/test/playwright/zarr-facade-constants.mjs",
 ]);
 
 /** The evidence page: peer stylesheets, the Cesium import map, then every lane module. */

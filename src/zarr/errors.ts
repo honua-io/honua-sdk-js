@@ -13,6 +13,7 @@ export type HonuaZarrErrorCode =
   | "unsupported-codec"
   | "unsupported-dtype"
   | "ambiguous-dimensions"
+  | "registration-not-served"
   | "service-error";
 
 /** Typed failure at the experimental Honua Zarr client boundary. */

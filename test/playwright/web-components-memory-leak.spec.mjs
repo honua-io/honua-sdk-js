@@ -33,6 +33,8 @@ const HOSTS = {
   "web-components.nearby": "honua-nearby",
   "web-components.add-data": "honua-add-data",
   "web-components.sun-study": "honua-sun-study",
+  "web-components.scene-measurement": "honua-scene-measurement",
+  "web-components.scene-bookmarks": "honua-scene-bookmarks",
 };
 
 test("detached catalog components are collectible", async ({ page }) => {
