@@ -143,7 +143,7 @@ describe("servers that do not advertise spatial conformance", () => {
     ).toBe(true);
     expect(filterBuilderSupportsSpatial(basic, "within", "esriGeometryPoint")).toBe(false);
     expect(filterBuilderSupportsSpatial([`${CQL2}spatial-functions/`], "within-distance", "esriGeometryPolygon")).toBe(
-      true,
+      false,
     );
     expect(filterBuilderSpatialOperatorsFor([`${CQL2}basic-cql2`])).toEqual([]);
     expect(filterBuilderSpatialOperatorsFor(undefined)).toEqual(["intersects", "within", "within-distance"]);
@@ -209,7 +209,7 @@ describe("spatial references and scope", () => {
     const describe = (row: HonuaFilterBuilderSpatialRow) =>
       describeFilterBuilderSpatialRow(row, references, FILTER_BUILDER_MESSAGES);
     expect(describe({ operator: "within-distance", geometry: "selection", distance: 500, unit: "feet" })).toBe(
-      "Within 500 ft of the selected parcel",
+      "Within 152.4 m (500 ft) of the selected parcel",
     );
     expect(describe({ operator: "intersects", geometry: "sketch" })).toBe("Intersects the sketched area");
     expect(describe({ operator: "within", geometry: "view" })).toBe("Within the current map view");

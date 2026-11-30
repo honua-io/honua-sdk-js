@@ -2,6 +2,7 @@
 
 import { escapeHtml } from "../controls/element-utils.js";
 import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
+import type { TravelTimeAreasUnavailable } from "../routing/isochrone.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import type { HonuaNearbyLayerResult, HonuaNearbyResult } from "./nearby-search.js";
 import { localeNumberFormat } from "./number-format.js";
@@ -24,6 +25,16 @@ export interface HonuaNearbyMessages {
   readonly noRoute?: string;
   /** Shown when travel-time areas were asked for but the routing provider does not offer them. */
   readonly travelTimeAreasUnsupported?: string;
+  /** Shown when the server's license or entitlement does not include travel-time areas. */
+  readonly travelTimeAreasNotEntitled?: string;
+  /** Shown when the server has no road network to compute travel-time areas over. */
+  readonly travelTimeAreasNoNetwork?: string;
+  /** Shown when the routing service is busy; `retryAfterSeconds` is present when the server said when to retry. */
+  readonly travelTimeAreasBusy?: (retryAfterSeconds: number | undefined) => string;
+  /** Shown for limits, in minutes, within which too little of the road network is reachable to draw an area. */
+  readonly travelTimeAreasUnreachable?: (minutes: readonly number[]) => string;
+  /** Shown when the travel-time area request failed; a refused request carries its reason as the message. */
+  readonly travelTimeAreasError?: (error: unknown) => string;
   readonly empty?: string;
   readonly error?: (error: unknown) => string;
   readonly layerError?: (layerTitle: string) => string;
@@ -44,8 +55,14 @@ export interface NearbyView extends NearbyWording {
   readonly error: unknown;
   /** True when a routing provider adds travel times. */
   readonly routed: boolean;
-  /** True when travel-time areas were asked for and the provider does not advertise them. */
-  readonly travelTimeAreasUnsupported: boolean;
+  readonly travelTimeAreas: NearbyTravelTimeAreasView;
+}
+
+/** What happened to the travel-time areas the panel asked for. */
+export interface NearbyTravelTimeAreasView {
+  readonly unavailable?: TravelTimeAreasUnavailable;
+  readonly unreachable?: readonly number[];
+  readonly error?: unknown;
 }
 
 const METERS_PER_KILOMETER = 1000;
@@ -107,10 +124,46 @@ function readyText(view: NearbyView): string {
 }
 
 function travelTimeAreasLine(view: NearbyView): string {
-  if (view.status !== "ready" || !view.travelTimeAreasUnsupported) return "";
-  const text =
-    view.messages.travelTimeAreasUnsupported ?? "Travel-time areas are not available from this routing provider.";
-  return `<p part="travel-time-areas" role="status">${escapeHtml(text)}</p>`;
+  if (view.status !== "ready") return "";
+  const text = travelTimeAreasText(view.travelTimeAreas, view);
+  return text === undefined ? "" : `<p part="travel-time-areas" role="status">${escapeHtml(text)}</p>`;
+}
+
+function travelTimeAreasText(areas: NearbyTravelTimeAreasView, wording: NearbyWording): string | undefined {
+  const { messages } = wording;
+  if (areas.unavailable) return unavailableText(areas.unavailable, messages);
+  if (areas.error !== undefined)
+    return (
+      messages.travelTimeAreasError?.(areas.error) ??
+      (areas.error instanceof RangeError ? areas.error.message : "Travel-time areas could not be computed.")
+    );
+  if (!areas.unreachable) return undefined;
+  return (
+    messages.travelTimeAreasUnreachable?.(areas.unreachable) ??
+    `Too little of the road network is reachable within ${areas.unreachable
+      .map((minutes) => formatMinutes(minutes, wording))
+      .join(", ")} to draw an area.`
+  );
+}
+
+function unavailableText(unavailable: TravelTimeAreasUnavailable, messages: HonuaNearbyMessages): string {
+  switch (unavailable.status) {
+    case "unsupported":
+      return messages.travelTimeAreasUnsupported ?? "Travel-time areas are not available from this routing provider.";
+    case "not-entitled":
+      return messages.travelTimeAreasNotEntitled ?? "This server's license does not include travel-time areas.";
+    case "no-network":
+      return messages.travelTimeAreasNoNetwork ?? "This server has no road network to compute travel-time areas.";
+    case "busy":
+      return (
+        messages.travelTimeAreasBusy?.(unavailable.retryAfterSeconds) ??
+        (unavailable.retryAfterSeconds === undefined
+          ? "The routing service is busy; try again shortly."
+          : `The routing service is busy; try again in ${unavailable.retryAfterSeconds} ${
+              unavailable.retryAfterSeconds === 1 ? "second" : "seconds"
+            }.`)
+      );
+  }
 }
 
 function layerLists(view: NearbyView): string {
@@ -159,8 +212,11 @@ function formatDistance(meters: number, { messages, locale }: NearbyWording): st
       );
 }
 
-function formatTravelTime(seconds: number, { messages, locale }: NearbyWording): string {
-  if (messages.travelTime) return messages.travelTime(seconds);
-  const minutes = Math.max(1, Math.round(seconds / SECONDS_PER_MINUTE));
-  return localeNumberFormat(locale, { style: "unit", unit: "minute", maximumFractionDigits: 0 }).format(minutes);
+function formatTravelTime(seconds: number, wording: NearbyWording): string {
+  if (wording.messages.travelTime) return wording.messages.travelTime(seconds);
+  return formatMinutes(Math.max(1, Math.round(seconds / SECONDS_PER_MINUTE)), wording);
+}
+
+function formatMinutes(minutes: number, { locale }: NearbyWording): string {
+  return localeNumberFormat(locale, { style: "unit", unit: "minute", maximumFractionDigits: 1 }).format(minutes);
 }

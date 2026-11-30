@@ -309,6 +309,13 @@ export type {
   WidgetTopValuesResult,
 } from "./widget-source.js";
 export { WIDGET_SOURCE_SCHEMA_VERSION, createWidgetSource, widgetSource } from "./widget-source.js";
+export type {
+  WidgetFigure,
+  WidgetFigureOutcome,
+  WidgetFigureResult,
+  WidgetFiguresRequest,
+  WidgetFiguresResult,
+} from "./widget-source-figures.js";
 
 export { EditWorkflowSession, createEditSession, normalizeEditWorkflowFailures } from "./edit-session.js";
 export {

@@ -266,6 +266,7 @@ classification is conservatively non-retryable.
 | `core.zarr.unsupported-codec` | `core` | `capability` | no | Zarr codec is unsupported |
 | `core.zarr.unsupported-dtype` | `core` | `capability` | no | Zarr dtype is unsupported |
 | `core.zarr.ambiguous-dimensions` | `core` | `validation` | no | Zarr dimensions are ambiguous |
+| `core.zarr.registration-not-served` | `core` | `validation` | no | Zarr registration is not the store the layer serves |
 | `core.zarr.service-error` | `core` | `protocol` | no | Zarr service rejected the request |
 | `discovery.ambiguous-protocol` | `discovery` | `validation` | no | Multiple protocols match the endpoint |
 | `discovery.ambiguous-source` | `discovery` | `validation` | no | Multiple sources match the selection |

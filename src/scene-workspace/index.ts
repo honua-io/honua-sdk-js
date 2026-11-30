@@ -424,13 +424,8 @@ export type {
   Scene3DVisualVariableStop,
   StyleableCesiumEntityCollection,
 } from "./symbology-3d.js";
-export {
-  captureSceneBookmark,
-  normalizeCesiumPick,
-  parseSceneBookmark,
-  pickNormalizedSceneFeature,
-  serializeSceneBookmark,
-} from "./scene-picking.js";
+export { captureSceneBookmark, parseSceneBookmark, serializeSceneBookmark } from "./scene-bookmark-format.js";
+export { normalizeCesiumPick, pickNormalizedSceneFeature } from "./scene-picking.js";
 export type {
   NormalizeCesiumPickOptions,
   NormalizedScenePickResult,

@@ -86,6 +86,8 @@ import type { HonuaOverlayMap } from "./map-overlay.js";
 import { HonuaMapLibreRenderer } from "./maplibre-renderer.js";
 import { HonuaMeasurementElement } from "./measurement.js";
 import { HonuaNearbyElement } from "./nearby.js";
+import { HonuaSceneBookmarksElement } from "./scene-bookmarks.js";
+import { HonuaSceneMeasurementElement } from "./scene-measurement.js";
 import { HonuaSunStudyElement } from "./sun-study.js";
 import type { HonuaTimeHistogramChangeDetail } from "./time-slider-histogram.js";
 import { HonuaTimeSliderElement } from "./time-slider.js";
@@ -3196,6 +3198,8 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-nearby", HonuaNearbyElement],
     ["honua-add-data", HonuaAddDataElement],
     ["honua-sun-study", HonuaSunStudyElement],
+    ["honua-scene-measurement", HonuaSceneMeasurementElement],
+    ["honua-scene-bookmarks", HonuaSceneBookmarksElement],
     ["honua-exploration", HonuaExplorationElement],
   ],
 );
@@ -3988,6 +3992,8 @@ declare global {
     "honua-nearby": HonuaNearbyElement;
     "honua-add-data": HonuaAddDataElement;
     "honua-sun-study": HonuaSunStudyElement;
+    "honua-scene-measurement": HonuaSceneMeasurementElement;
+    "honua-scene-bookmarks": HonuaSceneBookmarksElement;
     "honua-exploration": HonuaExplorationElement;
   }
 

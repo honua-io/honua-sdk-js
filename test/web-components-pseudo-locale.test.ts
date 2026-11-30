@@ -62,6 +62,8 @@ const factories: Readonly<Record<string, ElementFactory>> = {
   "web-components.nearby": () => document.createElement("honua-nearby"),
   "web-components.add-data": () => document.createElement("honua-add-data"),
   "web-components.sun-study": () => document.createElement("honua-sun-study"),
+  "web-components.scene-measurement": () => document.createElement("honua-scene-measurement"),
+  "web-components.scene-bookmarks": () => document.createElement("honua-scene-bookmarks"),
   "web-components.exploration": () => document.createElement("honua-exploration"),
 };
 

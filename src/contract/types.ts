@@ -985,6 +985,7 @@ export type AdapterKind =
   | "geoservices-geometry-service"
   | "geoservices-gp-service"
   | "ogc-features"
+  | "ogc-features-aggregate"
   | "ogc-tiles"
   | "ogc-maps"
   | "ogc-records"

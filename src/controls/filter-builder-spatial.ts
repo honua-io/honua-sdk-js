@@ -53,6 +53,9 @@ const METERS_PER_UNIT: Readonly<Record<HonuaFilterBuilderDistanceUnit, number>> 
   miles: 1609.344,
 };
 const CQL2_CONFORMANCE_PATH = "/spec/cql2/1.0/conf/";
+/** The vendor class a server lists when it evaluates `S_DWITHIN` with a distance in meters on the ellipsoid. */
+export const FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS =
+  "http://honua.dev/spec/ogcapi-features/1.0/conf/cql2-s-dwithin";
 const WGS84_WKIDS = new Set([4326, 4979]);
 
 /** Distance in meters, rounded to the micrometre so unit conversions round-trip. */
@@ -68,22 +71,32 @@ function roundMicrometres(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
 
+function normalizedConformance(uri: string): string {
+  return uri.toLowerCase().replace(/\/+$/, "");
+}
+
 function advertises(conformsTo: readonly string[], conformanceClass: string): boolean {
   const suffix = `${CQL2_CONFORMANCE_PATH}${conformanceClass}`;
-  return conformsTo.some((uri) => uri.toLowerCase().replace(/\/+$/, "").endsWith(suffix));
+  return conformsTo.some((uri) => normalizedConformance(uri).endsWith(suffix));
+}
+
+function advertisesDistance(conformsTo: readonly string[]): boolean {
+  return conformsTo.some((uri) => normalizedConformance(uri) === FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS);
 }
 
 /**
  * Whether a server's `conformsTo` list admits a spatial clause. `S_INTERSECTS` on a point needs
  * basic-spatial-functions, on other geometry (the text output writes a box as a polygon)
  * basic-spatial-functions-plus; `S_WITHIN` needs spatial-functions.
- * `S_DWITHIN` is outside CQL2 1.0, so it is offered only beside the full spatial-functions class.
+ * `S_DWITHIN` is outside CQL2 1.0: it needs {@link FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS}, which fixes its
+ * distance as meters on the ellipsoid.
  */
 export function filterBuilderSupportsSpatial(
   conformsTo: readonly string[],
   operator: HonuaFilterBuilderSpatialOperator,
   geometryType: string,
 ): boolean {
+  if (operator === "within-distance") return advertisesDistance(conformsTo);
   if (advertises(conformsTo, "spatial-functions")) return true;
   if (operator !== "intersects") return false;
   if (advertises(conformsTo, "basic-spatial-functions-plus")) return true;

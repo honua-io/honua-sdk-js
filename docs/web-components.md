@@ -392,10 +392,14 @@ Selecting a result emits `honua-nearby-select` (`{ origin, result }`), gives the
 route to `directions` and draws it on `map`. `isochrone-minutes` requests
 travel-time areas through `requestTravelTimeAreas()`; they are drawn on `map`
 and reported on `honua-nearby-change`
-(`{ status, origin, layers, isochrones?, isochroneError?, isochroneUnsupported?, error? }`).
-When the provider does not advertise them nothing is requested, the panel says
-"Travel-time areas are not available from this routing provider." in a status
-line (not an alert), and the event carries `isochroneUnsupported`.
+(`{ status, origin, layers, isochrones?, isochroneError?, isochroneUnavailable?, isochroneUnreachable?, error? }`).
+When none are computed the event carries `isochroneUnavailable` and the panel says why
+in a status line (not an alert): the provider does not offer them ("Travel-time areas
+are not available from this routing provider.", nothing is requested), the server's
+license does not include them (402), the server has no road network (501), or the
+routing service is busy (503, with the retry delay when the server gives one). A limit
+within which too little of the network is reachable is listed in `isochroneUnreachable`
+and worded instead of drawn; a request outside the server's bounds says which bound.
 `findNearbyFeatures(origin, layers, { routing, rankBy, signal })` is the same
 search without the element. `messages` (`HonuaNearbyMessages`) replaces every
 visible string and the distance and travel-time formats; `locale` sets number
@@ -487,6 +491,69 @@ below the horizon it reads "Night: the sun is below the horizon, so there are no
 shadows.". `messages` (`HonuaSunStudyMessages`) replaces every visible string and
 `locale` formats the angles. Disconnecting stops play and removes the study
 layers from the map.
+
+## Scene measurement
+
+`honua-scene-measurement` measures 3D distance, area and height difference on a
+scene without a pointer. Points are typed into longitude, latitude and optional
+height fields and added with Enter, or taken from the ground at the centre of the
+view with "Add point at view centre". The `mode` attribute (`distance`, `area` or
+`height`, also a select in the panel) chooses the measurement; `unit` and
+`area-unit` take the same values as `honua-measurement`.
+
+```html
+<honua-scene-measurement mode="distance" unit="meters"></honua-scene-measurement>
+```
+
+```ts doc-test=skip reason="requires a live Cesium viewer"
+const measure = document.querySelector("honua-scene-measurement")!;
+measure.viewer = viewer; // a Cesium Viewer: the line is drawn into viewer.entities
+measure.addEventListener("honua-scene-measurement-change", (event) => console.log(event.detail.measurement));
+```
+
+The result is computed in the browser by `measureScenePositions()`: slant
+distance on a sphere and spherical polygon area. On the 620 m segment of the
+real-Cesium evidence lane it agrees with Cesium's WGS84 chord within 0.1%; being
+spherical, the gap grows with length (about 0.7% for a one-degree north–south
+line at the equator). Every result states its CRS and vertical datum, and when a
+point has no height the result says it is not authoritative instead of quietly
+measuring at 0 m. An area outline that crosses itself or goes round a pole has
+no single area, so the panel says so instead of reporting a number. The view-centre pick refuses while the globe's tiles are still
+loading, because the ground it would return is a coarse approximation, and is
+unavailable on a viewer without a globe. The result and its CRS, datum and
+missing-height note are announced together in one `role=status` region;
+refusals use `role=alert`.
+`addPosition()`, `addViewCentre()`, `removeLastPosition()`, `clear()` and the
+`positions` property drive it from code; `messages`
+(`HonuaSceneMeasurementMessages`) replaces every visible string. Clearing,
+replacing the viewer or disconnecting removes everything it drew.
+
+## Scene bookmarks
+
+`honua-scene-bookmarks` saves, lists, restores and removes named 3D views on a
+scene store. A saved view keeps the camera position, height, heading, pitch and
+roll, the `projection` and `vertical-datum` attributes, and the scene time from
+the store's timeline; restoring it dispatches `apply-bookmark`, so the camera
+and the clock move back together through whatever binds the store to the viewer.
+
+```html
+<honua-scene-bookmarks projection="EPSG:4978" vertical-datum="ellipsoidal-wgs84"></honua-scene-bookmarks>
+```
+
+```ts doc-test=skip reason="requires a scene store bound to a viewer"
+const views = document.querySelector("honua-scene-bookmarks")!;
+views.store = sceneStore; // createSceneStore(); its own bookmarks join the list
+localStorage.setItem("views", views.exportBookmarks());
+views.importBookmarks(localStorage.getItem("views") ?? "[]");
+```
+
+The name field saves on Enter; each view has "Go to" and "Remove" buttons. The
+outcome is announced in a `role=status` line and refusals (no store, no camera
+yet, no name) in `role=alert`. `saveView()`, `applyBookmark()`,
+`removeBookmark()`, `exportBookmarks()` and `importBookmarks()` drive it from
+code, and every imported entry is validated with `parseSceneBookmark()`. Each
+change emits `honua-scene-bookmarks-change` (`{ action, bookmark?, bookmarks }`).
+`messages` (`HonuaSceneBookmarksMessages`) replaces every visible string.
 
 ## Measurement
 
@@ -1161,11 +1228,11 @@ clearing every gate.
 <!-- component-qualification:start -->
 <!-- GENERATED by scripts/component-qualification.mjs from src/controls/qualification.ts. Do not edit by hand; run npm run qualification:components. -->
 
-779 cells across 41 components x 19 gates: **510 passing**, 50 failing, 128 pending, 91 not applicable.
+817 cells across 43 components x 19 gates: **536 passing**, 52 failing, 134 pending, 95 not applicable.
 
-2 of 41 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
+2 of 43 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
 
-Accessibility scan: 38 entries pass, 0 fail and 3 are not yet scanned, each with its reason and owner in the manifest.
+Accessibility scan: 40 entries pass, 0 fail and 3 are not yet scanned, each with its reason and owner in the manifest.
 
 | Component | Tier | keyboard-behavior | screen-reader-semantics | focus-restoration | reduced-motion | high-contrast | responsive-layout | localization | pseudo-locale | rtl | accessibility-scan | visual-regression | strict-csp | zero-console-error | deterministic-disposal | duplicate-listener | memory-leak | ssr-import | secure-export | bundle-budget |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1209,6 +1276,8 @@ Accessibility scan: 38 entries pass, 0 fail and 3 are not yet scanned, each with
 | `honua-nearby` (web-components) | survival | pass | pass | FAIL | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-add-data` (web-components) | survival | pending | pass | FAIL | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-sun-study` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-scene-measurement` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-scene-bookmarks` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-exploration` (web-components) | survival | n/a | n/a | n/a | n/a | n/a | n/a | n/a | pass | n/a | pass | n/a | pass | pass | pass | pending | pass | pass | n/a | pass |
 
 Gate definitions and per-cell evidence and notes live in
@@ -1310,9 +1379,15 @@ meters as the third argument; `S_DWITHIN` is outside CQL2 1.0).
 `readFilterBuilderSpatialCql2Json()` reads a written clause back into a row when
 its geometry is still on offer. Set `conformsTo` to the server's conformance list
 to refuse what it does not advertise: `intersects` needs `basic-spatial-functions`
-(point) or `basic-spatial-functions-plus` (a box is written as a polygon), and `within` and
-`within-distance` need `spatial-functions`. A refused clause shows a message and
-sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
+(point) or `basic-spatial-functions-plus` (a box is written as a polygon), `within` needs
+`spatial-functions`, and `within-distance` needs the distance class
+`FILTER_BUILDER_DISTANCE_CONFORMANCE_CLASS`
+(`http://honua.dev/spec/ogcapi-features/1.0/conf/cql2-s-dwithin`), whose distance is meters
+measured on the ellipsoid. A server that lists the spatial classes but not the distance
+class keeps the other relations, and the panel says distance filtering is not offered.
+The distance is always sent in meters: feet, kilometers and miles are converted, and the
+clause's description states the meters, for example "Within 152.4 m (500 ft) of the
+selection". A refused clause shows a message and sends no request. `applyFilterBuilder` writes a draft the registry's field clauses
 cannot hold (`match: "any"` across several rows, `within-distance`, or more than one
 area) as one `expression` clause holding the same filter the builder queries, so a
 draft the builder can query is never refused. In a `<honua-exploration>` context

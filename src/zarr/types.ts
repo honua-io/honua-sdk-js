@@ -92,6 +92,11 @@ export interface ZarrTileRequest {
   readonly signal?: AbortSignal;
 }
 
+/** A tile for a scanned registration: the layer comes from the registration, the readiness inputs from the caller. */
+export interface ZarrRegisteredTileRequest
+  extends Omit<ZarrTileRequest, "layerId">,
+    Omit<ZarrReadinessOptions, "variable"> {}
+
 export interface ZarrTileResult {
   readonly bytes: Uint8Array;
   /** `null` when the requested tile does not intersect the coverage (`204`). */

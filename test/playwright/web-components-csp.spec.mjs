@@ -60,6 +60,8 @@ test("web-component catalog renders without strict-CSP violations", async ({ pag
       document.body.append(document.createElement("honua-nearby"));
       document.body.append(document.createElement("honua-add-data"));
       document.body.append(document.createElement("honua-sun-study"));
+      document.body.append(document.createElement("honua-scene-measurement"));
+      document.body.append(document.createElement("honua-scene-bookmarks"));
     });
     await page.waitForTimeout(100);
 

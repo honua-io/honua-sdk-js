@@ -1,5 +1,5 @@
 /**
- * Normalized 3D scene picking and bookmark serialization/round-trip helpers.
+ * Normalized 3D scene picking.
  *
  * Maps raw Cesium `scene.pick` outputs (entities, 3D-Tiles features, point-cloud
  * features, glTF models, or empty hits) onto stable renderer-neutral
@@ -15,7 +15,6 @@ import type { FeatureSelectionTarget } from "../exploration/index.js";
 import type { SceneAnalysisPosition } from "./analysis-widgets.js";
 import { type CesiumSceneLike, resolvePickedFeatureAttributes } from "./cesium-adapter.js";
 import { readEntityProperties } from "./entity-properties.js";
-import type { SceneBookmark, SceneCameraState, SceneStoreState, SceneTimelineState } from "./types.js";
 
 /** Normalized target kind produced by {@link normalizeCesiumPick}. */
 export type ScenePickTargetKind = "entity" | "3d-tiles-feature" | "point-cloud" | "model" | "unresolvable";
@@ -115,68 +114,6 @@ export function pickNormalizedSceneFeature(
     return unresolvable("pick-unresolvable-primitive", "Attached Cesium scene does not expose pick().", options);
   }
   return normalizeCesiumPick(scene.pick(windowPosition), options);
-}
-
-/**
- * Capture a {@link SceneBookmark} from workspace state, preserving camera pose,
- * optional projection/vertical-datum metadata, and current timeline state.
- */
-export function captureSceneBookmark(
-  state: Pick<SceneStoreState, "camera" | "timeline">,
-  options: {
-    readonly id: string;
-    readonly label: string;
-    readonly projection?: string;
-    readonly verticalDatum?: string;
-  },
-): SceneBookmark {
-  if (!state.camera) {
-    throw new Error("Cannot capture a scene bookmark before a camera position is set.");
-  }
-  const hasTime = hasTimelineFields(state.timeline);
-  return {
-    id: options.id,
-    label: options.label,
-    camera: { ...state.camera },
-    ...(options.projection !== undefined ? { projection: options.projection } : {}),
-    ...(options.verticalDatum !== undefined ? { verticalDatum: options.verticalDatum } : {}),
-    ...(hasTime ? { time: { ...state.timeline } } : {}),
-  };
-}
-
-/** Serialize a {@link SceneBookmark} (including projection, vertical datum, and time) to JSON. */
-export function serializeSceneBookmark(bookmark: SceneBookmark): string {
-  return JSON.stringify(bookmark);
-}
-
-/** Parse and validate a serialized {@link SceneBookmark} JSON payload for round-trip restoration. */
-export function parseSceneBookmark(raw: string | unknown): SceneBookmark {
-  const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Scene bookmark payload must be a JSON object.");
-  }
-  const record = parsed as Record<string, unknown>;
-  const id = typeof record.id === "string" && record.id.trim() !== "" ? record.id.trim() : undefined;
-  const label = typeof record.label === "string" && record.label.trim() !== "" ? record.label.trim() : undefined;
-  if (!id || !label) {
-    throw new Error("Scene bookmark requires non-empty id and label.");
-  }
-  const camera = parseBookmarkCamera(record.camera);
-  const projection =
-    typeof record.projection === "string" && record.projection.trim() !== "" ? record.projection.trim() : undefined;
-  const verticalDatum =
-    typeof record.verticalDatum === "string" && record.verticalDatum.trim() !== ""
-      ? record.verticalDatum.trim()
-      : undefined;
-  const time = parseBookmarkTime(record.time);
-  return {
-    id,
-    label,
-    camera,
-    ...(projection !== undefined ? { projection } : {}),
-    ...(verticalDatum !== undefined ? { verticalDatum } : {}),
-    ...(time !== undefined ? { time } : {}),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -307,60 +244,4 @@ function unresolvable(
     ...(position ? { position } : {}),
     diagnostic: { code, message, ...(primitiveType ? { primitiveType } : {}) },
   };
-}
-
-function parseBookmarkCamera(raw: unknown): SceneCameraState {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("Scene bookmark requires a camera object.");
-  }
-  const cam = raw as Record<string, unknown>;
-  if (
-    typeof cam.longitude !== "number" ||
-    !Number.isFinite(cam.longitude) ||
-    typeof cam.latitude !== "number" ||
-    !Number.isFinite(cam.latitude) ||
-    typeof cam.height !== "number" ||
-    !Number.isFinite(cam.height)
-  ) {
-    throw new Error("Scene bookmark camera requires finite longitude, latitude, and height.");
-  }
-  const heading = typeof cam.heading === "number" && Number.isFinite(cam.heading) ? cam.heading : undefined;
-  const pitch = typeof cam.pitch === "number" && Number.isFinite(cam.pitch) ? cam.pitch : undefined;
-  const roll = typeof cam.roll === "number" && Number.isFinite(cam.roll) ? cam.roll : undefined;
-  return {
-    longitude: cam.longitude,
-    latitude: cam.latitude,
-    height: cam.height,
-    ...(heading !== undefined ? { heading } : {}),
-    ...(pitch !== undefined ? { pitch } : {}),
-    ...(roll !== undefined ? { roll } : {}),
-  };
-}
-
-function parseBookmarkTime(raw: unknown): SceneTimelineState | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("Scene bookmark time must be an object when present.");
-  }
-  const t = raw as Record<string, unknown>;
-  const time: SceneTimelineState = {
-    ...(typeof t.currentTime === "string" ? { currentTime: t.currentTime } : {}),
-    ...(typeof t.startTime === "string" ? { startTime: t.startTime } : {}),
-    ...(typeof t.endTime === "string" ? { endTime: t.endTime } : {}),
-    ...(typeof t.playing === "boolean" ? { playing: t.playing } : {}),
-    ...(typeof t.progress === "number" && Number.isFinite(t.progress) ? { progress: t.progress } : {}),
-    ...(typeof t.speed === "number" && Number.isFinite(t.speed) ? { speed: t.speed } : {}),
-  };
-  return hasTimelineFields(time) ? time : undefined;
-}
-
-function hasTimelineFields(timeline: SceneTimelineState): boolean {
-  return (
-    timeline.currentTime !== undefined ||
-    timeline.startTime !== undefined ||
-    timeline.endTime !== undefined ||
-    timeline.playing !== undefined ||
-    timeline.progress !== undefined ||
-    timeline.speed !== undefined
-  );
 }

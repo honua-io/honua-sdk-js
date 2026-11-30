@@ -214,6 +214,12 @@ export const HONUA_ERROR_CODE_REGISTRY = Object.freeze({
   "core.zarr.unsupported-codec": classification("core", "capability", false, "Zarr codec is unsupported"),
   "core.zarr.unsupported-dtype": classification("core", "capability", false, "Zarr dtype is unsupported"),
   "core.zarr.ambiguous-dimensions": classification("core", "validation", false, "Zarr dimensions are ambiguous"),
+  "core.zarr.registration-not-served": classification(
+    "core",
+    "validation",
+    false,
+    "Zarr registration is not the store the layer serves",
+  ),
   "core.zarr.service-error": classification("core", "protocol", false, "Zarr service rejected the request"),
   "discovery.ambiguous-protocol": classification(
     "discovery",

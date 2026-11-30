@@ -5,6 +5,7 @@ import {
   type IsochroneRequest,
   type ProviderIsochroneResult,
   assertIsochroneRequest,
+  isWgs84AreaGeometry,
 } from "../isochrone.js";
 import type { RoutingProvenance } from "../provider.js";
 
@@ -21,10 +22,12 @@ export async function valhallaIsochrone(
   request: IsochroneRequest,
 ): Promise<ProviderIsochroneResult> {
   assertIsochroneRequest(request);
+  const minutes = request.minutes;
+  if (minutes === undefined) throw new RangeError("Valhalla travel-time areas take minutes, not meters.");
   const payload = {
     locations: [{ lat: request.origin.latitude, lon: request.origin.longitude }],
     costing: request.travelMode ?? context.costing,
-    contours: [...request.minutes].sort((a, b) => a - b).map((time) => ({ time })),
+    contours: [...minutes].sort((a, b) => a - b).map((time) => ({ time })),
     polygons: true,
   };
   const data = await providerGetJson<unknown>(
@@ -35,10 +38,12 @@ export async function valhallaIsochrone(
       label: "valhalla isochrone",
     },
   );
-  return { contours: normalizeContours(data, request), provenance: context.provenance };
+  return { contours: normalizeContours(data, minutes), provenance: context.provenance };
 }
 
-function normalizeContours(data: unknown, request: IsochroneRequest): IsochroneContour[] {
+type MinuteContour = Extract<IsochroneContour, { readonly minutes: number }>;
+
+function normalizeContours(data: unknown, minutes: readonly number[]): MinuteContour[] {
   if (
     !isRecord(data) ||
     data.type !== "FeatureCollection" ||
@@ -47,54 +52,25 @@ function normalizeContours(data: unknown, request: IsochroneRequest): IsochroneC
   ) {
     throw invalidResponse(data);
   }
-  const contours = data.features.map((feature: unknown): IsochroneContour => {
+  const contours = data.features.map((feature: unknown): MinuteContour => {
     if (
       !isRecord(feature) ||
       feature.type !== "Feature" ||
       !isRecord(feature.properties) ||
       feature.properties.metric !== "time" ||
-      !request.minutes.includes(feature.properties.contour as number) ||
-      !validGeometry(feature.geometry)
+      !minutes.includes(feature.properties.contour as number) ||
+      !isWgs84AreaGeometry(feature.geometry)
     )
       throw invalidResponse(data);
     return { minutes: feature.properties.contour as number, geometry: feature.geometry };
   });
   const returned = new Set(contours.map((contour) => contour.minutes));
-  if (returned.size !== request.minutes.length || contours.length !== returned.size) throw invalidResponse(data);
+  if (returned.size !== minutes.length || contours.length !== returned.size) throw invalidResponse(data);
   return contours.sort((a, b) => a.minutes - b.minutes);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function validGeometry(value: unknown): value is IsochroneContour["geometry"] {
-  if (!isRecord(value) || !Array.isArray(value.coordinates)) return false;
-  const polygons =
-    value.type === "Polygon" ? [value.coordinates] : value.type === "MultiPolygon" ? value.coordinates : [];
-  return (
-    polygons.length > 0 &&
-    polygons.every((polygon: unknown) => Array.isArray(polygon) && polygon.length > 0 && polygon.every(validRing))
-  );
-}
-
-function validRing(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length < 4) return false;
-  if (
-    !value.every(
-      (position: unknown) =>
-        Array.isArray(position) &&
-        position.length === 2 &&
-        Number.isFinite(position[0]) &&
-        Math.abs(position[0]) <= 180 &&
-        Number.isFinite(position[1]) &&
-        Math.abs(position[1]) <= 90,
-    )
-  )
-    return false;
-  const first = value[0];
-  const last = value[value.length - 1];
-  return first[0] === last[0] && first[1] === last[1];
 }
 
 function invalidResponse(data: unknown): HonuaHttpError {

@@ -4,7 +4,7 @@
  * click (`honua-map-click`), or the `origin` property.
  */
 
-import type { IsochroneContour, TravelTimeAreasUnsupported } from "../routing/isochrone.js";
+import type { IsochroneContour, TravelTimeAreasUnavailable } from "../routing/isochrone.js";
 import { requestTravelTimeAreas } from "../routing/isochrone.js";
 import type { RoutingProvider } from "../routing/provider.js";
 import { ORIGIN_EVENT_TYPES, nearbyOriginEvents, originFromEvent } from "./nearby-origin.js";
@@ -42,8 +42,10 @@ export interface HonuaNearbyChangeDetail {
   readonly isochrones?: readonly IsochroneContour[];
   /** Why the travel-time areas failed; the nearby results are still reported. */
   readonly isochroneError?: unknown;
-  /** Travel-time areas were asked for and the routing provider does not offer them; nothing was requested. */
-  readonly isochroneUnsupported?: TravelTimeAreasUnsupported;
+  /** Travel-time areas were asked for and none were computed: not offered, not entitled, no road network or busy. */
+  readonly isochroneUnavailable?: TravelTimeAreasUnavailable;
+  /** Limits, in minutes, within which too little of the road network is reachable to draw an area. */
+  readonly isochroneUnreachable?: readonly number[];
   readonly error?: unknown;
 }
 
@@ -68,8 +70,9 @@ interface SearchOutcome {
 
 interface TravelTimeAreas {
   readonly contours: readonly IsochroneContour[];
+  readonly unreachable?: readonly number[];
   readonly error?: unknown;
-  readonly unsupported?: TravelTimeAreasUnsupported;
+  readonly unavailable?: TravelTimeAreasUnavailable;
 }
 
 const RANK_BY_ATTRIBUTE = "rank-by";
@@ -267,7 +270,8 @@ export class HonuaNearbyElement extends HTMLElementBase {
         minutes,
         signal,
       });
-      return result.status === "ready" ? { contours: result.contours } : { contours: [], unsupported: result };
+      if (result.status !== "ready") return { contours: [], unavailable: result };
+      return { contours: result.contours, ...(result.unreachable ? { unreachable: result.unreachable } : {}) };
     } catch (error) {
       return { contours: [], error };
     }
@@ -287,7 +291,8 @@ export class HonuaNearbyElement extends HTMLElementBase {
       layers,
       ...(areas.contours.length > 0 ? { isochrones: areas.contours } : {}),
       ...(areas.error === undefined ? {} : { isochroneError: areas.error }),
-      ...(areas.unsupported ? { isochroneUnsupported: areas.unsupported } : {}),
+      ...(areas.unavailable ? { isochroneUnavailable: areas.unavailable } : {}),
+      ...(areas.unreachable ? { isochroneUnreachable: areas.unreachable } : {}),
       ...(error === undefined ? {} : { error }),
     });
   }
@@ -362,7 +367,7 @@ export class HonuaNearbyElement extends HTMLElementBase {
         results: this.#results,
         error: this.#error,
         routed: this.#routing?.capabilities.includes("route") === true,
-        travelTimeAreasUnsupported: this.#isochrones.unsupported !== undefined,
+        travelTimeAreas: this.#isochrones,
       },
       (result) => this.select(result),
     );

@@ -91,7 +91,7 @@
       "chromium"
     ],
     "evidenceDigest": "sha256:99f06e2e33679425bad25da041888423c2fec3d4d9ffcd20fa7869928220b15e",
-    "maturityDigest": "sha256:aa4b32255badfa37637dd499a1288eadcc07a14bf63233874e1f9fdef7eb269d"
+    "maturityDigest": "sha256:4ed7ccbe3a04d278ffb4015e28ede0c5d989748a20564425fc67fc482befb0be"
   },
   "inputs": [
     {
@@ -102,7 +102,7 @@
     {
       "path": "config/app-platform-reference-qualification.v1.json",
       "bytes": 6985,
-      "sha256": "sha256:cf06aa1ace96b0866ad9cbd82c422f28a7d882a667306d81fccc350e603e9248"
+      "sha256": "sha256:79637283a0196d56ab8949ec9965cb337414b92a386503b432563d38d57004ac"
     },
     {
       "path": "config/capability-crosswalk.v1.json",
@@ -139,8 +139,8 @@
     },
     {
       "path": "config/sdk-coverage-crosswalk.v1.json",
-      "bytes": 14313,
-      "sha256": "sha256:953c2192c4eb6808e5629071a75c4f9c83c0a41173d9fad00a77289f9f481c48"
+      "bytes": 14692,
+      "sha256": "sha256:a13af66281778c60cfab0d597cada1ab530a3f6d332f9e8fb1a99dc8dac7670e"
     },
     {
       "path": "config/sdk-coverage.v1.json",
@@ -157,8 +157,8 @@
     },
     {
       "path": "config/support-manifest.v1.json",
-      "bytes": 90218,
-      "sha256": "sha256:068b1ace7cc6332d4c68c4f46d028779cb2f7bcb3ff86a0dfef71c5d26814995"
+      "bytes": 96239,
+      "sha256": "sha256:71c91a704628e9f6a2499747a65e30ce8cadb253a38b4be098a3aaea868a4009"
     }
   ],
   "profiles": {
@@ -166,7 +166,9 @@
       "ai.agent-operations": {
         "tier": "beta",
         "contributors": [
-          "supportClaims/agent-tools-facade"
+          "supportClaims/agent-tools-facade",
+          "supportClaims/nl-map-control-client-only",
+          "supportClaims/studio-agent-honua-facade"
         ],
         "documentationSlugs": [
           "agent-planning",
@@ -398,6 +400,7 @@
         "geoparquet-discovery-client-only": "experimental",
         "columnar-workflow-direct-geoparquet-client-only": "experimental",
         "columnar-workflow-honua-query-results": "experimental",
+        "warehouse-governed-source-honua-facade": "experimental",
         "ogc-tiles-standalone": "beta",
         "ogc-maps-standalone": "beta",
         "ogc-coverages-standalone": "experimental",
@@ -411,7 +414,9 @@
         "alerts-draft-evaluation-preview": "experimental",
         "realtime-facade": "facade-required",
         "collaboration-deprecated": "deprecated",
-        "agent-tools-facade": "beta"
+        "agent-tools-facade": "beta",
+        "nl-map-control-client-only": "experimental",
+        "studio-agent-honua-facade": "experimental"
       },
       "protocols": {
         "grpc": {
@@ -535,22 +540,22 @@
     }
   },
   "digests": {
-    "inputs": "sha256:05298577a47ddb8dd62ccda5daf8423eeea8b3b6742317207ddd34130c97f2d9",
-    "capabilityProfile": "sha256:d15915e7453d6f400c08ea196f5070f159c4333bb81d67bbea2be9c3b8b2d3df",
-    "supportProfile": "sha256:0c3850a0cade28442b3f66a8afcd21f6a2b621ad666a53fabcc9ab0ab83595fb",
-    "rows": "sha256:854eee364ff75033b023df567e1703ad4fbf426604add10367bff48423697967"
+    "inputs": "sha256:21d83cc0ebe907c21512a3bed5a2f364cf490f2d29bcce18f7e6f348e164f196",
+    "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
+    "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
+    "rows": "sha256:1f03ed14d71c60d06d16a71b32689b70ee917e2ecfd7d8d7c772e1b5fb60be10"
   },
   "summary": {
-    "rows": 297,
+    "rows": 301,
     "counting": 224,
-    "visibleNonCounting": 73,
+    "visibleNonCounting": 77,
     "renderer": 2,
     "portableMapArtifact": 48,
     "rendererFromPortableMapArtifact": 2,
     "byTier": {
       "supported": 230,
       "beta": 24,
-      "experimental": 30,
+      "experimental": 34,
       "facade-required": 5,
       "deprecated": 1,
       "unmapped": 7
@@ -558,7 +563,7 @@
     "byFamily": {
       "protocol-certification": 67,
       "protocol-operation": 74,
-      "sdk-operation": 90,
+      "sdk-operation": 94,
       "terminal-journey": 66
     }
   },
@@ -4257,13 +4262,13 @@
       "label": "MCP tools and agent operations",
       "operation": "agent-tools",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/35/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/36/status",
       "protocol": null,
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/35"
+        "pointer": "/supportClaims/36"
       },
       "evidence": [
         "agent-tools-fixtures"
@@ -4279,13 +4284,13 @@
       "label": "Alert draft evaluation (Preview)",
       "operation": "alert-draft-validation",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/32/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/33/status",
       "protocol": null,
       "environment": "honua-facade",
       "executionMode": "facade",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/32"
+        "pointer": "/supportClaims/33"
       },
       "evidence": [
         "alerts-evaluation-integration"
@@ -4345,13 +4350,13 @@
       "label": "Collaboration and saved maps (moved to @honua/app-platform)",
       "operation": "collaboration",
       "tier": "deprecated",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/34/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/35/status",
       "protocol": null,
       "environment": "honua-facade",
       "executionMode": "facade",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/34"
+        "pointer": "/supportClaims/35"
       },
       "evidence": [],
       "counts": false,
@@ -4480,13 +4485,13 @@
       "label": "Server compatibility gate",
       "operation": "compatibility",
       "tier": "facade-required",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/30/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/31/status",
       "protocol": null,
       "environment": "honua-facade",
       "executionMode": "facade",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/30"
+        "pointer": "/supportClaims/31"
       },
       "evidence": [
         "server-compatibility-fixtures"
@@ -5165,13 +5170,13 @@
       "label": "Authored map-document runtime",
       "operation": "render",
       "tier": "facade-required",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/31/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/32/status",
       "protocol": null,
       "environment": "honua-facade",
       "executionMode": "facade",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/31"
+        "pointer": "/supportClaims/32"
       },
       "evidence": [
         "map-package-fixtures"
@@ -5200,6 +5205,29 @@
       ],
       "counts": true,
       "environmentSkipAllowed": false
+    },
+    {
+      "cappedBy": null,
+      "id": "sdk-operation:nl-map-control-client-only:agent-tools",
+      "family": "sdk-operation",
+      "subject": "nl-map-control-client-only",
+      "label": "Natural-language map control",
+      "operation": "agent-tools",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/37/status",
+      "protocol": null,
+      "environment": "client-only",
+      "executionMode": "native",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/37"
+      },
+      "evidence": [
+        "nl-map-control-browser",
+        "nl-map-control-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
     },
     {
       "cappedBy": null,
@@ -5324,13 +5352,13 @@
       "label": "OGC API Coverages discovery and bounded retrieval",
       "operation": "discovery",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/24/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/25/status",
       "protocol": "ogc-coverages",
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/24"
+        "pointer": "/supportClaims/25"
       },
       "evidence": [
         "coverages-wcs-browser",
@@ -5348,13 +5376,13 @@
       "label": "OGC API Coverages discovery and bounded retrieval",
       "operation": "render",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/24/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/25/status",
       "protocol": "ogc-coverages",
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/24"
+        "pointer": "/supportClaims/25"
       },
       "evidence": [
         "coverages-wcs-browser",
@@ -5487,13 +5515,13 @@
       "label": "OGC API Maps",
       "operation": "discovery",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/23/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/24/status",
       "protocol": "ogc-maps",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/23"
+        "pointer": "/supportClaims/24"
       },
       "evidence": [
         "live-conformance",
@@ -5510,13 +5538,13 @@
       "label": "OGC API Maps",
       "operation": "render",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/23/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/24/status",
       "protocol": "ogc-maps",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/23"
+        "pointer": "/supportClaims/24"
       },
       "evidence": [
         "live-conformance",
@@ -5533,13 +5561,13 @@
       "label": "OGC API Processes discovery",
       "operation": "discovery",
       "tier": "supported",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/28/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/29/status",
       "protocol": "ogc-processes",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/28"
+        "pointer": "/supportClaims/29"
       },
       "evidence": [
         "live-conformance",
@@ -5556,13 +5584,13 @@
       "label": "OGC API Processes execution",
       "operation": "processes",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/29/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/30/status",
       "protocol": "ogc-processes",
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/29"
+        "pointer": "/supportClaims/30"
       },
       "evidence": [
         "ogc-processes-fixtures",
@@ -5579,13 +5607,13 @@
       "label": "OGC API Records",
       "operation": "discovery",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/27/status",
       "protocol": "ogc-records",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/26"
+        "pointer": "/supportClaims/27"
       },
       "evidence": [
         "live-conformance",
@@ -5602,13 +5630,13 @@
       "label": "OGC API Records",
       "operation": "query",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/27/status",
       "protocol": "ogc-records",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/26"
+        "pointer": "/supportClaims/27"
       },
       "evidence": [
         "live-conformance",
@@ -5625,13 +5653,13 @@
       "label": "OGC API Records",
       "operation": "queryObjectIds",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/27/status",
       "protocol": "ogc-records",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/26"
+        "pointer": "/supportClaims/27"
       },
       "evidence": [
         "live-conformance",
@@ -5648,13 +5676,13 @@
       "label": "OGC API Records",
       "operation": "stream",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/27/status",
       "protocol": "ogc-records",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/26"
+        "pointer": "/supportClaims/27"
       },
       "evidence": [
         "live-conformance",
@@ -5671,13 +5699,13 @@
       "label": "OGC API Tiles",
       "operation": "discovery",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/23/status",
       "protocol": "ogc-tiles",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/22"
+        "pointer": "/supportClaims/23"
       },
       "evidence": [
         "live-conformance",
@@ -5694,13 +5722,13 @@
       "label": "OGC API Tiles",
       "operation": "render",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/23/status",
       "protocol": "ogc-tiles",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/22"
+        "pointer": "/supportClaims/23"
       },
       "evidence": [
         "live-conformance",
@@ -5717,13 +5745,13 @@
       "label": "OGC API Tiles",
       "operation": "tiles",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/23/status",
       "protocol": "ogc-tiles",
       "environment": "standalone",
       "executionMode": "discovery",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/22"
+        "pointer": "/supportClaims/23"
       },
       "evidence": [
         "live-conformance",
@@ -5808,13 +5836,13 @@
       "label": "Realtime subscriptions",
       "operation": "realtime",
       "tier": "facade-required",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/33/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/34/status",
       "protocol": null,
       "environment": "honua-facade",
       "executionMode": "transport",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/33"
+        "pointer": "/supportClaims/34"
       },
       "evidence": [
         "realtime-cross-transport-fixtures",
@@ -5832,13 +5860,13 @@
       "label": "Cesium 3D scene workspace",
       "operation": "render",
       "tier": "beta",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/27/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/28/status",
       "protocol": null,
       "environment": "client-only",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/27"
+        "pointer": "/supportClaims/28"
       },
       "evidence": [
         "cesium-protected-scene-browser",
@@ -5949,6 +5977,30 @@
     },
     {
       "cappedBy": null,
+      "id": "sdk-operation:studio-agent-honua-facade:agent-tools",
+      "family": "sdk-operation",
+      "subject": "studio-agent-honua-facade",
+      "label": "Studio agent session",
+      "operation": "agent-tools",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/38/status",
+      "protocol": null,
+      "environment": "honua-facade",
+      "executionMode": "transport",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/38"
+      },
+      "evidence": [
+        "studio-agent-session-fixtures",
+        "studio-agent-tool-list-fixtures",
+        "studio-agent-transcript-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
+    },
+    {
+      "cappedBy": null,
       "id": "sdk-operation:unified-raster-direct-cog-client-only:discovery",
       "family": "sdk-operation",
       "subject": "unified-raster-direct-cog-client-only",
@@ -6015,19 +6067,63 @@
     },
     {
       "cappedBy": null,
+      "id": "sdk-operation:warehouse-governed-source-honua-facade:query",
+      "family": "sdk-operation",
+      "subject": "warehouse-governed-source-honua-facade",
+      "label": "Governed warehouse sources",
+      "operation": "query",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
+      "protocol": null,
+      "environment": "honua-facade",
+      "executionMode": "facade",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/22"
+      },
+      "evidence": [
+        "warehouse-governed-source-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
+    },
+    {
+      "cappedBy": null,
+      "id": "sdk-operation:warehouse-governed-source-honua-facade:stream",
+      "family": "sdk-operation",
+      "subject": "warehouse-governed-source-honua-facade",
+      "label": "Governed warehouse sources",
+      "operation": "stream",
+      "tier": "experimental",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/22/status",
+      "protocol": null,
+      "environment": "honua-facade",
+      "executionMode": "facade",
+      "source": {
+        "path": "config/support-manifest.v1.json",
+        "pointer": "/supportClaims/22"
+      },
+      "evidence": [
+        "warehouse-governed-source-fixtures"
+      ],
+      "counts": false,
+      "environmentSkipAllowed": true
+    },
+    {
+      "cappedBy": null,
       "id": "sdk-operation:wcs-standalone:discovery",
       "family": "sdk-operation",
       "subject": "wcs-standalone",
       "label": "WCS 2.0.1 discovery and bounded retrieval",
       "operation": "discovery",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/25/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
       "protocol": "wcs",
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/25"
+        "pointer": "/supportClaims/26"
       },
       "evidence": [
         "coverages-wcs-browser",
@@ -6045,13 +6141,13 @@
       "label": "WCS 2.0.1 discovery and bounded retrieval",
       "operation": "render",
       "tier": "experimental",
-      "tierSource": "config/support-manifest.v1.json#/supportClaims/25/status",
+      "tierSource": "config/support-manifest.v1.json#/supportClaims/26/status",
       "protocol": "wcs",
       "environment": "standalone",
       "executionMode": "native",
       "source": {
         "path": "config/support-manifest.v1.json",
-        "pointer": "/supportClaims/25"
+        "pointer": "/supportClaims/26"
       },
       "evidence": [
         "coverages-wcs-browser",

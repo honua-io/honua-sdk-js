@@ -180,4 +180,6 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
   ),
   unbound("web-components.exploration", "Hosts the context the other components bind to."),
   unbound("web-components.sun-study", "Sets the scene's sun and shadow time, which has no exploration slice."),
+  unbound("web-components.scene-measurement", "Measures points on a scene viewer, which has no exploration slice."),
+  unbound("web-components.scene-bookmarks", "Saves and restores scene store views, which have no exploration slice."),
 ];

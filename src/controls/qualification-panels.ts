@@ -9,6 +9,7 @@
  * @module
  */
 
+import { SCENE_PANEL_DECLARATIONS, SCENE_PANEL_IDS } from "./qualification-scene-panels.js";
 import type { HonuaComponentQualificationGateId } from "./qualification.js";
 
 export interface QualificationGroup {
@@ -42,7 +43,7 @@ const EXPLORATION_SUITE = "test/web-components-exploration-binding.test.ts";
 const RENDERS_NOTHING =
   "The exploration context host attaches no shadow root and renders nothing, so there is no text, colour, layout or affordance to qualify.";
 
-export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA, SUN_STUDY, EXPLORATION];
+export const PANEL_IDS: readonly string[] = [INDICATOR, NEARBY, ADD_DATA, SUN_STUDY, EXPLORATION, ...SCENE_PANEL_IDS];
 
 const RENDERS_NOTHING_GROUP: QualificationGroup = { ids: [EXPLORATION], note: RENDERS_NOTHING };
 const NOTHING_RENDERED: GateDeclaration = { notApplicable: [RENDERS_NOTHING_GROUP] };
@@ -244,7 +245,11 @@ export function withPanelDeclarations<D extends Readonly<Record<HonuaComponentQu
   declarations: D,
 ): D {
   const merged: Record<string, GateDeclaration> = { ...declarations };
-  for (const [gate, panels] of [...Object.entries(PANEL_DECLARATIONS), ...Object.entries(EXPLORATION_DECLARATIONS)]) {
+  for (const [gate, panels] of [
+    ...Object.entries(PANEL_DECLARATIONS),
+    ...Object.entries(EXPLORATION_DECLARATIONS),
+    ...Object.entries(SCENE_PANEL_DECLARATIONS),
+  ]) {
     const base = merged[gate] ?? {};
     merged[gate] = {
       ...base,
