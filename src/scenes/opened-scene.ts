@@ -3,6 +3,7 @@ import {
   HonuaSceneAccessSessionError,
   type SceneAssetResourceRequest,
   type SceneProtectedAssetSession,
+  isPathWithinPrefix,
 } from "../scene-workspace/scene-access-session.js";
 import type { HonuaSceneResolution } from "../scene-workspace/scene-discovery.js";
 
@@ -35,40 +36,34 @@ interface OpenedSceneState {
   readonly fetchFn: typeof fetch;
   readonly primaryBaseUrl: string | undefined;
   readonly publicScopes: readonly PublicAssetScope[];
+  readonly lifecycleController: AbortController;
   status: "open" | "closed";
 }
 
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+const HTTP_MOVED_PERMANENTLY = 301;
+const HTTP_FOUND = 302;
+const HTTP_SEE_OTHER = 303;
+const HTTP_TEMPORARY_REDIRECT = 307;
+const HTTP_PERMANENT_REDIRECT = 308;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const SCOPE_VIOLATION_CODE = "scope-violation" as const;
+
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
+  HTTP_MOVED_PERMANENTLY,
+  HTTP_FOUND,
+  HTTP_SEE_OTHER,
+  HTTP_TEMPORARY_REDIRECT,
+  HTTP_PERMANENT_REDIRECT,
+]);
 
 export function buildOpenedScene(
   resolution: HonuaSceneResolution,
   session: SceneProtectedAssetSession | undefined,
   configuredFetch?: typeof fetch,
 ): HonuaOpenedScene {
-  const state: OpenedSceneState = {
-    resolution,
-    session,
-    fetchFn: configuredFetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init)),
-    primaryBaseUrl:
-      resolution.tilesetUrl ?? resolution.copcUrl ?? resolution.terrainUrl ?? resolution.endpoints[0]?.url,
-    publicScopes: collectPublicAssetScopes(resolution),
-    status: "open",
-  };
-  const fetchAsset = (request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<Response> =>
-    fetchOpenedSceneAsset(state, request, signal);
-  const fetchJson = async <T = unknown>(
-    request: string | SceneAssetResourceRequest,
-    signal?: AbortSignal,
-  ): Promise<T> => {
-    const response = await fetchAsset(request, signal);
-    assertOkJsonResponse(resolution.sceneId, response);
-    return (await response.json()) as T;
-  };
-  const close = (): void => {
-    if (state.status === "closed") return;
-    state.status = "closed";
-    session?.dispose();
-  };
+  const state = createOpenedSceneState(resolution, session, configuredFetch);
+  const close = (): void => closeOpenedScene(state);
   return {
     sceneId: resolution.sceneId,
     resolution,
@@ -79,14 +74,48 @@ export function buildOpenedScene(
     get isClosed(): boolean {
       return state.status === "closed";
     },
-    fetchAsset,
-    fetchJson,
+    fetchAsset: (request, signal) => fetchOpenedSceneAsset(state, request, signal),
+    fetchJson: <T = unknown>(request: string | SceneAssetResourceRequest, signal?: AbortSignal) =>
+      fetchOpenedSceneJson<T>(state, request, signal),
     close,
     [Symbol.dispose]: close,
     toJSON: () => serializeOpenedScene(state),
-    toString: () =>
-      `HonuaOpenedScene { sceneId=${resolution.sceneId}, closed=${String(state.status === "closed")}, protected=${String(session !== undefined)} }`,
+    toString: () => formatOpenedScene(state),
   };
+}
+
+function createOpenedSceneState(
+  resolution: HonuaSceneResolution,
+  session: SceneProtectedAssetSession | undefined,
+  configuredFetch?: typeof fetch,
+): OpenedSceneState {
+  return {
+    resolution,
+    session,
+    fetchFn: configuredFetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init)),
+    primaryBaseUrl:
+      resolution.tilesetUrl ?? resolution.copcUrl ?? resolution.terrainUrl ?? resolution.endpoints[0]?.url,
+    publicScopes: collectPublicAssetScopes(resolution),
+    lifecycleController: new AbortController(),
+    status: "open",
+  };
+}
+
+function closeOpenedScene(state: OpenedSceneState): void {
+  if (state.status === "closed") return;
+  state.status = "closed";
+  state.lifecycleController.abort();
+  state.session?.dispose();
+}
+
+async function fetchOpenedSceneJson<T = unknown>(
+  state: OpenedSceneState,
+  request: string | SceneAssetResourceRequest,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetchOpenedSceneAsset(state, request, signal);
+  assertOkJsonResponse(state.resolution.sceneId, response);
+  return (await response.json()) as T;
 }
 
 async function fetchOpenedSceneAsset(
@@ -100,11 +129,12 @@ async function fetchOpenedSceneAsset(
   const normalized = normalizeAssetRequest(request, state.primaryBaseUrl, signal);
   if (state.session) return state.session.fetchAsset(normalized);
   assertPublicAssetInScope(normalized.url, state.publicScopes);
+  const requestSignal = mergeSignals(state.lifecycleController.signal, normalized.signal);
   const response = await state.fetchFn(normalized.url, {
     method: normalized.method ?? "GET",
     headers: normalized.headers,
     redirect: "error",
-    signal: normalized.signal,
+    signal: requestSignal,
   });
   if (response.type === "opaqueredirect" || REDIRECT_STATUSES.has(response.status)) {
     throw new HonuaSceneAccessSessionError(
@@ -150,18 +180,12 @@ function toPublicAssetScope(raw: string | undefined): PublicAssetScope | undefin
 
 function assertPublicAssetInScope(url: string, scopes: readonly PublicAssetScope[]): void {
   const parsed = new URL(url);
-  if (parsed.pathname.includes("..") || parsed.pathname.includes("\\") || /%(?:25|2e|2f|5c)/i.test(parsed.pathname)) {
-    throw new HonuaSceneAccessSessionError("scope-violation", `Scene asset path "${parsed.pathname}" is ambiguous.`);
-  }
-  const matched = scopes.some((scope) => {
-    const barePrefix = scope.pathPrefix.endsWith("/") ? scope.pathPrefix.slice(0, -1) : scope.pathPrefix;
-    return (
-      parsed.origin === scope.origin && (parsed.pathname === barePrefix || parsed.pathname.startsWith(scope.pathPrefix))
-    );
-  });
+  const matched = scopes.some(
+    (scope) => parsed.origin === scope.origin && isPathWithinPrefix(parsed.pathname, scope.pathPrefix),
+  );
   if (!matched) {
     throw new HonuaSceneAccessSessionError(
-      "scope-violation",
+      SCOPE_VIOLATION_CODE,
       `Scene asset URL "${parsed.origin}${parsed.pathname}" is outside the resolved scene endpoints.`,
     );
   }
@@ -178,6 +202,11 @@ function serializeOpenedScene(state: OpenedSceneState): Record<string, unknown> 
     ...(resolution.copcUrl !== undefined ? { copcUrl: resolution.copcUrl } : {}),
     ...(resolution.terrainUrl !== undefined ? { terrainUrl: resolution.terrainUrl } : {}),
   };
+}
+
+function formatOpenedScene(state: OpenedSceneState): string {
+  const { resolution, session, status } = state;
+  return `HonuaOpenedScene { sceneId=${resolution.sceneId}, closed=${String(status === "closed")}, protected=${String(session !== undefined)} }`;
 }
 
 function normalizeAssetRequest(
@@ -199,22 +228,25 @@ function normalizeAssetRequest(
 function resolveAssetUrl(rawUrl: string, baseUrl: string | undefined): string {
   const trimmed = rawUrl.trim();
   if (trimmed === "") {
-    throw new HonuaSceneAccessSessionError("scope-violation", "Scene asset URL must be a non-empty string.");
+    throw new HonuaSceneAccessSessionError(SCOPE_VIOLATION_CODE, "Scene asset URL must be a non-empty string.");
   }
   let parsed: URL;
   try {
     parsed = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
   } catch {
-    throw new HonuaSceneAccessSessionError("scope-violation", `Invalid scene asset URL "${rawUrl}".`);
+    throw new HonuaSceneAccessSessionError(SCOPE_VIOLATION_CODE, `Invalid scene asset URL "${rawUrl}".`);
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new HonuaSceneAccessSessionError(
-      "scope-violation",
+      SCOPE_VIOLATION_CODE,
       `Unsupported scene asset URL protocol "${parsed.protocol}".`,
     );
   }
   if (parsed.username || parsed.password) {
-    throw new HonuaSceneAccessSessionError("scope-violation", "Scene asset URL must not include embedded credentials.");
+    throw new HonuaSceneAccessSessionError(
+      SCOPE_VIOLATION_CODE,
+      "Scene asset URL must not include embedded credentials.",
+    );
   }
   return parsed.toString();
 }
@@ -227,14 +259,14 @@ function mergeSignals(first?: AbortSignal, second?: AbortSignal): AbortSignal | 
 
 function assertOkJsonResponse(sceneId: string, response: Response): void {
   if (response.ok) return;
-  if (response.status === 401) {
+  if (response.status === HTTP_UNAUTHORIZED) {
     throw new HonuaSceneAccessSessionError("unauthorized", `Scene "${sceneId}" asset request returned HTTP 401.`, {
-      statusCode: 401,
+      statusCode: HTTP_UNAUTHORIZED,
     });
   }
-  if (response.status === 403) {
+  if (response.status === HTTP_FORBIDDEN) {
     throw new HonuaSceneAccessSessionError("forbidden", `Scene "${sceneId}" asset request returned HTTP 403.`, {
-      statusCode: 403,
+      statusCode: HTTP_FORBIDDEN,
     });
   }
   throw new HonuaHttpError(response.status, `Scene "${sceneId}" asset request failed.`, undefined);

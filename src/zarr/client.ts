@@ -213,7 +213,8 @@ function collectReadinessFailures(
       message: `Zarr v${String(registration.zarrFormat)} is outside the versioned server contract.`,
     });
   }
-  assessSpatialReference(registration, options, failures);
+  const sridFailure = spatialReferenceFailure(registration, options);
+  if (sridFailure) failures.push(sridFailure);
   if (!isUsableSpatialExtent(options?.storageExtent)) {
     failures.push({
       code: "missing-spatial-extent",
@@ -230,45 +231,39 @@ function collectReadinessFailures(
           : `The completed Zarr metadata scan did not discover variable "${options.variable}" for the tile operation.`,
     });
   } else {
-    assessVariable(variable, registration.zarrFormat, failures);
+    failures.push(...variableReadinessFailures(variable, registration.zarrFormat));
   }
   return failures;
 }
 
-function assessSpatialReference(
+function spatialReferenceFailure(
   registration: ZarrStoreRegistration,
   options: ZarrReadinessOptions,
-  failures: ZarrMaturityFailure[],
-): void {
+): ZarrMaturityFailure | undefined {
   if (registration.srid === null || registration.srid <= 0) {
-    failures.push({
+    return {
       code: "missing-spatial-reference",
       message: "Tile rendering requires a positive storage SRID that can match the requested tile matrix set.",
-    });
-  } else if (!Number.isSafeInteger(options?.tileMatrixSrid) || options.tileMatrixSrid <= 0) {
-    failures.push({
+    };
+  }
+  if (!Number.isSafeInteger(options?.tileMatrixSrid) || options.tileMatrixSrid <= 0) {
+    return {
       code: "missing-spatial-reference",
       message: "Tile readiness requires the positive SRID of the requested tile matrix set.",
-    });
-  } else if (registration.srid !== options.tileMatrixSrid) {
-    failures.push({
+    };
+  }
+  if (registration.srid !== options.tileMatrixSrid) {
+    return {
       code: "spatial-reference-mismatch",
       message: `Coverage EPSG:${registration.srid} cannot be handed to tile matrix EPSG:${options.tileMatrixSrid} without reprojection.`,
-    });
+    };
   }
+  return undefined;
 }
 
-function assessVariable(variable: ZarrVariableMetadata, zarrFormat: number, failures: ZarrMaturityFailure[]): void {
-  const spatialAxes = variable.dimensionNames.map((name) => name.toLowerCase());
-  const xIndex = spatialAxes.findIndex((name) => name === "x" || name === "lon" || name === "longitude");
-  const yIndex = spatialAxes.findIndex((name) => name === "y" || name === "lat" || name === "latitude");
-  if (
-    xIndex < 0 ||
-    yIndex < 0 ||
-    xIndex >= variable.shape.length ||
-    yIndex >= variable.shape.length ||
-    variable.shape.some((extent) => extent === 0)
-  ) {
+function variableReadinessFailures(variable: ZarrVariableMetadata, zarrFormat: number): ZarrMaturityFailure[] {
+  const failures: ZarrMaturityFailure[] = [];
+  if (!hasTileableSpatialAxes(variable)) {
     failures.push({
       code: "no-tileable-variable",
       variable: variable.name,
@@ -290,17 +285,35 @@ function assessVariable(variable: ZarrVariableMetadata, zarrFormat: number, fail
       message: `Variable "${variable.name}" uses unsupported dtype "${variable.dataType}"; use a little-endian numeric or boolean dtype.`,
     });
   }
-  if (
-    variable.shape.length === 0 ||
-    variable.shape.length !== variable.chunks.length ||
-    variable.dimensionNames.length !== variable.shape.length
-  ) {
+  if (!hasConsistentDimensions(variable)) {
     failures.push({
       code: "ambiguous-dimensions",
       variable: variable.name,
       message: `Variable "${variable.name}" does not expose one named dimension and chunk extent per shape axis.`,
     });
   }
+  return failures;
+}
+
+function hasTileableSpatialAxes(variable: ZarrVariableMetadata): boolean {
+  const spatialAxes = variable.dimensionNames.map((name) => name.toLowerCase());
+  const xIndex = spatialAxes.findIndex((name) => name === "x" || name === "lon" || name === "longitude");
+  const yIndex = spatialAxes.findIndex((name) => name === "y" || name === "lat" || name === "latitude");
+  return (
+    xIndex >= 0 &&
+    yIndex >= 0 &&
+    xIndex < variable.shape.length &&
+    yIndex < variable.shape.length &&
+    !variable.shape.some((extent) => extent === 0)
+  );
+}
+
+function hasConsistentDimensions(variable: ZarrVariableMetadata): boolean {
+  return (
+    variable.shape.length > 0 &&
+    variable.shape.length === variable.chunks.length &&
+    variable.dimensionNames.length === variable.shape.length
+  );
 }
 
 function assertKnownTileMatrixSrid(tileMatrixSetId: string, tileMatrixSrid: number): void {
