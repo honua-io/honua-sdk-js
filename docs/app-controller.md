@@ -222,8 +222,11 @@ The draft document (`honua_workbench_document.v1`) carries the controller
 snapshot, elements, comments, the whole map style at save time (every source,
 and every layer in render order, so deletions and reordering come back on
 reopen), the active tool and open panels. `openDraft` checks every nested
-record before it changes anything, then restores sources, layers and their
-order before the controller snapshot. It carries no actor, tenant or authorization fields: the
+record (including that every layer's source is in the draft) before it
+changes anything, then restores sources, layers and their order before the
+controller snapshot. It is not transactional: if the renderer itself rejects
+a step part way through, the error is thrown and the style may be partly
+restored, so reload the map before opening the draft again. It carries no actor, tenant or authorization fields: the
 persistence hook is the server boundary, and the server owns identity,
 permissions, approval and provenance. `saveDraft` sends the version and
 concurrency token the workbench last saved or opened; a hook that answers

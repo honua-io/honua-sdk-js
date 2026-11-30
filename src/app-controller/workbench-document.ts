@@ -89,12 +89,15 @@ function isControllerSnapshot(value: unknown): boolean {
   );
 }
 
+/** Every layer names an id, and any source a layer draws from is one the draft carries. */
 function isDraftStyle(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    isRecord(value.sources) &&
-    Array.isArray(value.layers) &&
-    value.layers.every((layer) => isRecord(layer) && typeof layer.id === "string")
+  if (!isRecord(value) || !isRecord(value.sources) || !Array.isArray(value.layers)) return false;
+  const sources = value.sources;
+  return value.layers.every(
+    (layer) =>
+      isRecord(layer) &&
+      typeof layer.id === "string" &&
+      (layer.source === undefined || Object.hasOwn(sources, String(layer.source))),
   );
 }
 

@@ -39,6 +39,9 @@ function styleOperations(style: HonuaStyleSpecification): Partial<HonuaControlle
     setLayerPaint: (layerId, paint) => updateLayerIn(style, layerId, { paint } as RuntimeLayerUpdate),
     removeLayer: (layerId) => indexOf(layerId) !== -1 && layers.splice(indexOf(layerId), 1).length === 1,
     moveLayer: (layerId) => layers.push(...layers.splice(indexOf(layerId), 1)),
+    addSource: (sourceId, source) => {
+      (style.sources as Record<string, unknown>)[sourceId] = structuredClone(source);
+    },
     removeSource: (sourceId) => {
       delete (style.sources as Record<string, unknown>)[sourceId];
       return [];

@@ -50,9 +50,18 @@ describe("workbench draft style replacement", () => {
     const { controller, workbench } = makeWorkbench();
     controller.updateLayer(PARCEL_FILL.id, { filter: ["==", ["get", "zone"], "R1"] } as never);
     const draft = workbench.toDocument();
-    workbench.openDraft({ ...draft, style: { sources: {}, layers: [PARCEL_FILL] } });
+    controller.addSource("roads", { type: "geojson", data: { type: "FeatureCollection", features: [] } } as never);
+    workbench.openDraft({ ...draft, style: { sources: draft.style.sources, layers: [PARCEL_FILL] } });
     expect(controller.getLayer(PARCEL_FILL.id)).not.toHaveProperty("filter");
-    expect(Object.keys(controller.listSources())).toEqual([]);
+    expect(Object.keys(controller.listSources())).toEqual(["parcels"]);
+  });
+
+  it("refuses a draft with a layer whose source the draft does not carry", () => {
+    const { controller, workbench } = makeWorkbench();
+    const draft = workbench.toDocument();
+    const orphan = { id: "orphan", type: "line", source: "missing" } as RuntimeLayerSpecification;
+    expect(() => workbench.openDraft({ ...draft, style: { ...draft.style, layers: [orphan] } })).toThrow(/well-formed/);
+    expect(controller.listLayers().map((layer) => layer.id)).toEqual([PARCEL_FILL.id]);
   });
 
   it("refuses a draft whose controller snapshot is not a supported version before touching the style", () => {
