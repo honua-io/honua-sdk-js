@@ -62,6 +62,8 @@ test("web-component catalog renders without strict-CSP violations", async ({ pag
       document.body.append(document.createElement("honua-sun-study"));
       document.body.append(document.createElement("honua-scene-measurement"));
       document.body.append(document.createElement("honua-scene-bookmarks"));
+      document.body.append(document.createElement("honua-coordinate-conversion"));
+      document.body.append(document.createElement("honua-feature-table-records"));
     });
     await page.waitForTimeout(100);
 

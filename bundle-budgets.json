@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "Feature inspection, table records and coordinate conversion (#1298, #1300, #1418): RelatedQuery.pagination adds the related-record window translation and its refusal to the root contract, and the web-components kit gains honua-coordinate-conversion with its dependency-free conversion core, honua-feature-table-records over the attachment transfer and compensation contracts, and the inspection exploration binding. report:bundle-sizes measures . at 217093 gzip bytes (199 over) and /web-components at 450672 gzip bytes (8356 over); only these change, to 238803 and 495740, ceil(actual * 1.1), in bundle-budgets.json and config/app-platform-reference-evidence.v1.json. Every minified ceiling and every other entrypoint stays inside its ceiling.",
   "Editing attachment lifecycle and committed undo add the attachment transfer helpers (progress, limits, abort, typed failures) and the compensating-edit planner to /contract, measured at 417130 minified bytes; four attachment error codes join the compact runtime classification table, measuring tree-shake:error-leaf at 17607 minified / 4656 gzip and tree-shake:pmtiles-lifecycle at 36153 minified bytes. Only those exceeded metrics are reset to ceil(actual * 1.1); every other ceiling is unchanged.",
   "/web-components min was reset for honua-scene-measurement and honua-scene-bookmarks: the kit gains keyboard-operable scene measurement (client-side slant, area and height with the lazily loaded Cesium overlay) and scene bookmarks over the scene store. report:bundle-sizes measures 1586821 minified bytes, 10778 over the prior ceiling; only this metric changes, to 1745504, ceil(actual * 1.1). /web-components gzip and /controls stay inside their ceilings.",
   "/controls min and gzip were reset for #2825 and #2828: shared filter state carries canonical expression clauses (any-of groups, within-distance, several areas) through the registry and the exploration context, and honua-chart queries its own figure in a statistics batch shared by the bound panels and draws line and pie shapes; /controls folds the web-components kit in through the registry's dynamic import. report:bundle-sizes measures 1457885 minified and 395834 gzip bytes, 3748 and 437 over the prior ceilings; only these change, to 1603674 and 435418, ceil(actual * 1.1). /web-components stays inside both ceilings.",
@@ -139,7 +140,7 @@
  "entrypoints": {
   ".": {
    "min": 849224,
-   "gzip": 216894
+   "gzip": 238803
   },
   "/honua": {
    "min": 1058207,
@@ -255,7 +256,7 @@
   },
   "/web-components": {
    "min": 1745504,
-   "gzip": 442316
+   "gzip": 495740
   },
   "/kepler": {
    "min": 69154,

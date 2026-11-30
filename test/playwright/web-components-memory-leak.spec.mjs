@@ -35,6 +35,8 @@ const HOSTS = {
   "web-components.sun-study": "honua-sun-study",
   "web-components.scene-measurement": "honua-scene-measurement",
   "web-components.scene-bookmarks": "honua-scene-bookmarks",
+  "web-components.coordinate-conversion": "honua-coordinate-conversion",
+  "web-components.feature-table-records": "honua-feature-table-records",
 };
 
 test("detached catalog components are collectible", async ({ page }) => {

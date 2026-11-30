@@ -27,6 +27,7 @@ import {
 } from "./chart-selection.js";
 import type { HonuaChartStatisticSource } from "./chart-statistic.js";
 import { createHonuaWebComponentController } from "./controller.js";
+import { HonuaCoordinateConversionElement } from "./coordinate-conversion.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import { HonuaExplorationElement } from "./exploration-element.js";
 import { redactHonuaExportText } from "./export-redaction.js";
@@ -63,6 +64,7 @@ import {
   type HonuaFeatureTableSnapshot,
   featureTableWindow,
 } from "./feature-table-engine.js";
+import { HonuaFeatureTableRecordsElement } from "./feature-table-records-element.js";
 import {
   type HonuaFeatureTableMessages,
   featureTableFocusMoveForKey,
@@ -1301,7 +1303,8 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     const scroller = root.querySelector<HTMLElement>("[data-scroller]");
     if (scroller && this.#table) {
       scroller.addEventListener("scroll", () => {
-        if (this.#restoringScroll) return;
+        // A scroll queued before a re-render replaced this scroller reads 0 once detached.
+        if (this.#restoringScroll || !scroller.isConnected) return;
         void this.#table?.setScroll({
           scrollTop: scroller.scrollTop,
           rowHeight: this.rowHeight(),
@@ -3196,6 +3199,8 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-directions", HonuaDirectionsElement],
     ["honua-indicator", HonuaIndicatorElement],
     ["honua-nearby", HonuaNearbyElement],
+    ["honua-coordinate-conversion", HonuaCoordinateConversionElement],
+    ["honua-feature-table-records", HonuaFeatureTableRecordsElement],
     ["honua-add-data", HonuaAddDataElement],
     ["honua-sun-study", HonuaSunStudyElement],
     ["honua-scene-measurement", HonuaSceneMeasurementElement],
@@ -3990,6 +3995,8 @@ declare global {
     "honua-directions": HonuaDirectionsElement;
     "honua-indicator": HonuaIndicatorElement;
     "honua-nearby": HonuaNearbyElement;
+    "honua-coordinate-conversion": HonuaCoordinateConversionElement;
+    "honua-feature-table-records": HonuaFeatureTableRecordsElement;
     "honua-add-data": HonuaAddDataElement;
     "honua-sun-study": HonuaSunStudyElement;
     "honua-scene-measurement": HonuaSceneMeasurementElement;

@@ -626,6 +626,79 @@ declare module "react" {
 }
 ```
 
+## Coordinate conversion
+
+`<honua-coordinate-conversion>` converts a typed, pasted or map-picked
+coordinate between named coordinate systems at an explicit precision.
+
+```html
+<honua-map id="map"></honua-map>
+<honua-coordinate-conversion for="map" follow="click" source-crs="EPSG:4326" target-crs="EPSG:3857"
+  precision="2"></honua-coordinate-conversion>
+```
+
+- Nothing is assumed. `source-crs`, `target-crs` and `precision` must be set;
+  a missing one is refused in words rather than defaulted. A map point is
+  longitude and latitude on WGS 84, so map clicks (`follow="click"`) and the
+  pointer (`follow="pointer"`) are read as `CRS:84` whatever `source-crs` says.
+- Text is read and written in the system's axis order: `EPSG:4326` is
+  latitude, longitude and `CRS:84` is longitude, latitude. Geographic input may
+  also carry hemisphere letters (`21.3N 157.8W`, `21°18'25"N, 157°51'30"W`), in
+  either order; `format="dms"` writes degrees, minutes and seconds.
+- Built in are `CRS:84`, `EPSG:4326` and `EPSG:3857`, converted exactly (EPSG
+  method 1024 for Web Mercator). Other systems and transforms are registered
+  with `createHonuaCoordinateSystems({ systems, transforms })`; a transform
+  states its accuracy in metres and whether it shifts datum.
+- Refusals, each with a sentence saying why: an unknown system, a value outside
+  the system (never wrapped or clamped, so 180.0000001° and the poles in Web
+  Mercator are refused), unreadable text, a missing transform, and a datum
+  change no registered transform covers.
+- Each conversion lists what was done: the axis order, the method, the
+  transform accuracy, any datum shift, and the largest offset rounding to the
+  requested precision introduces.
+
+```ts doc-test=skip reason="needs the optional proj4 peer and a projected system definition"
+import { project } from "@honua/sdk-js/geometry";
+
+const utm4n = "+proj=utm +zone=4 +datum=WGS84 +units=m +no_defs";
+const point = (x: number, y: number) => ({ type: "Point" as const, coordinates: [x, y] });
+const xy = (geometry: { coordinates: unknown }) => {
+  const [x, y] = geometry.coordinates as [number, number];
+  return { x, y };
+};
+document.querySelector("honua-coordinate-conversion")!.systems = createHonuaCoordinateSystems({
+  systems: [
+    {
+      id: "EPSG:32604",
+      label: "WGS 84 / UTM zone 4N",
+      kind: "projected",
+      datum: "WGS84",
+      axisOrder: "east-north",
+      bounds: { minX: 166_000, minY: 0, maxX: 834_000, maxY: 9_330_000 },
+    },
+  ],
+  transforms: [
+    {
+      from: "CRS:84",
+      to: "EPSG:32604",
+      method: "Transverse Mercator (UTM zone 4N)",
+      accuracyMeters: 0.001,
+      forward: ({ x, y }) => xy(project(point(x, y), "EPSG:4326", utm4n)),
+      inverse: ({ x, y }) => xy(project(point(x, y), utm4n, "EPSG:4326")),
+    },
+  ],
+});
+```
+
+With an `exploration` attribute and `follow="center"` it converts the centre of
+the shared extent, read in the system the extent names (or `source-crs` when
+the extent names none). Enter in the field converts; Copy writes the result to
+the clipboard and announces it, or says why it could not. Results arrive in
+place, so the field keeps focus and its text. `honua-coordinate-change` carries
+`{ origin, result }`. `convertCoordinate()` is the same conversion without the
+element, and React apps use `HonuaCoordinateConversion` and
+`useCoordinateConversion` from `@honua/react`.
+
 ## Time slider
 
 `honua-time-slider` is a view over the headless temporal playback controller
@@ -1010,6 +1083,53 @@ Clicking a column header toggles its sort (`Shift`-click adds a secondary sort
 key). The `row-height` attribute sizes the virtualization spacers; keep it in
 step with any custom row CSS.
 
+The key map runs in Chromium against the bounded lane with real key presses
+(`test/playwright/control-accessibility.spec.mjs`): focus stays on the landed
+cell after `PageDown` moves the window and after `Ctrl`+`Home` moves it back.
+
+### Related records and attachments of the selected row
+
+`<honua-feature-table-records>` shows the related records and attachments of
+the feature selected in the table. Bind it and the table to one
+`<honua-exploration>` and it follows the shared selection; nothing calls the
+table.
+
+```html
+<honua-exploration id="parcels-view" sources="parcels"></honua-exploration>
+<honua-feature-table id="parcel-table" exploration="parcels-view"></honua-feature-table>
+<honua-feature-table-records exploration="parcels-view"></honua-feature-table-records>
+```
+
+```ts doc-test=skip reason="requires a connected source with relationships and attachments"
+const panel = document.querySelector("honua-feature-table-records")!;
+panel.records = createHonuaFeatureRecords({
+  source: parcels,
+  relationships: [{ id: 0, label: "Permits", outFields: ["permit_no", "status"] }],
+  pageSize: 10,
+  limits: { maxBytes: 10_000_000, allowedContentTypes: ["image/jpeg", "application/pdf"] },
+  loadAttachmentPage, // optional: a bounded listing of existing attachments
+});
+```
+
+- Related records are paged by the server: each page is one
+  `Source.queryRelated` call with `pagination: { offset, limit }`. Next is
+  enabled while the server reports more (`exceededTransferLimit`), and a
+  server that ignores the window is refused rather than shown.
+- Adding an attachment goes through `uploadAttachment()` with the configured
+  `limits` (checked before anything is sent), a progress bar fed by its
+  `onProgress`, and Cancel wired to its abort signal. Without `limits` the
+  panel says adding is unavailable instead of offering it.
+- An attachment added in this session can be undone exactly: the panel plans
+  the inverse with `planCompensatingEdit()` and sends it with
+  `undoCommittedEdit()`. Deleting goes through `deleteAttachments()` after a
+  confirm step that says the delete cannot be undone.
+- Existing attachments are listed only through a bounded `loadAttachmentPage`
+  (the canonical attachment list has no paging yet); without one the panel
+  says so and still offers adding.
+- Every string comes from `messages` (`HonuaFeatureTableRecordsMessages`).
+  Paging, upload, cancel, undo, delete, confirm and keep are native buttons,
+  and a re-render returns focus to the control that had it.
+
 ## Production-Tier Feature Editing (`honua-feature-editor`)
 
 `honua-feature-editor` is the production-tier editing surface. It
@@ -1228,11 +1348,11 @@ clearing every gate.
 <!-- component-qualification:start -->
 <!-- GENERATED by scripts/component-qualification.mjs from src/controls/qualification.ts. Do not edit by hand; run npm run qualification:components. -->
 
-817 cells across 43 components x 19 gates: **536 passing**, 52 failing, 134 pending, 95 not applicable.
+855 cells across 45 components x 19 gates: **562 passing**, 54 failing, 140 pending, 99 not applicable.
 
-2 of 43 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
+2 of 45 components have cleared every gate. That is a different axis from the catalog's `supportTier`, which records the functional maturity a feature issue delivered: 2 component(s) are `production-tier` and still carry open gates, listed per component as `openGates` in the manifest.
 
-Accessibility scan: 40 entries pass, 0 fail and 3 are not yet scanned, each with its reason and owner in the manifest.
+Accessibility scan: 42 entries pass, 0 fail and 3 are not yet scanned, each with its reason and owner in the manifest.
 
 | Component | Tier | keyboard-behavior | screen-reader-semantics | focus-restoration | reduced-motion | high-contrast | responsive-layout | localization | pseudo-locale | rtl | accessibility-scan | visual-regression | strict-csp | zero-console-error | deterministic-disposal | duplicate-listener | memory-leak | ssr-import | secure-export | bundle-budget |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1279,6 +1399,8 @@ Accessibility scan: 40 entries pass, 0 fail and 3 are not yet scanned, each with
 | `honua-scene-measurement` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-scene-bookmarks` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 | `honua-exploration` (web-components) | survival | n/a | n/a | n/a | n/a | n/a | n/a | n/a | pass | n/a | pass | n/a | pass | pass | pass | pending | pass | pass | n/a | pass |
+| `honua-coordinate-conversion` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
+| `honua-feature-table-records` (web-components) | survival | pass | pass | pass | n/a | pending | FAIL | pass | pass | pending | pass | pending | pass | pass | pass | pass | pass | pass | n/a | pass |
 
 Gate definitions and per-cell evidence and notes live in
 [`config/component-qualification.v1.json`](../config/component-qualification.v1.json).

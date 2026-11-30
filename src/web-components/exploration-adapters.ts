@@ -15,7 +15,13 @@ import {
 } from "../contract/query-filter.js";
 import { geoJsonToGeoServices } from "../core/geoservices-geojson.js";
 import { type SpatialFilter, spatialIntersects } from "../core/spatial-filter.js";
-import type { ExplorationViewController, FilterClause, ViewRole } from "../exploration/types.js";
+import { featureSelectionKey, isSourceQualifiedSelectionTarget } from "../exploration/selection.js";
+import type {
+  ExplorationViewController,
+  FeatureSelectionTarget,
+  FilterClause,
+  ViewRole,
+} from "../exploration/types.js";
 import type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";
 import type { HonuaInteractionEventPayload, HonuaInteractionEventSource } from "../interactions/declarative.js";
 import {
@@ -29,6 +35,7 @@ import {
   bindHonuaChartToStatistic,
 } from "./chart-statistic.js";
 import { bindMapLayerFilters, listenForDetail as listen } from "./exploration-controller-link.js";
+import type { HonuaFeatureInspectionController } from "./feature-inspection.js";
 import {
   type HonuaFeatureTable,
   filterClauseToExplorationClause,
@@ -308,6 +315,46 @@ function bindNearby(element: HTMLElement, view: ExplorationViewController) {
   });
 }
 
+type ExtentFollower = HTMLElement & { followExtent?(extent: ExplorationViewController["state"]["extent"]): void };
+
+function bindCoordinateConversion(element: HTMLElement, view: ExplorationViewController) {
+  const follower = element as ExtentFollower;
+  follower.followExtent?.(view.state.extent);
+  return view.subscribe("extent", (event) => follower.followExtent?.(event.state.extent));
+}
+
+type SelectionFollower = HTMLElement & {
+  followSelection?(selection: readonly FeatureSelectionTarget[]): Promise<void>;
+};
+
+function bindTableRecords(element: HTMLElement, view: ExplorationViewController) {
+  const follower = element as SelectionFollower;
+  void follower.followSelection?.(view.state.selection);
+  return view.subscribe("selection", (event) => void follower.followSelection?.(event.state.selection));
+}
+
+type InspectionHost = HTMLElement & { inspection?: HonuaFeatureInspectionController<Record<string, unknown>> };
+
+/** Open the first selected feature, unless it is already the one shown; an empty selection closes the details. */
+function followInspectionSelection(element: InspectionHost, selection: readonly FeatureSelectionTarget[]): void {
+  const inspection = element.inspection;
+  if (!inspection) return;
+  const target = selection.find(isSourceQualifiedSelectionTarget);
+  const snapshot = inspection.snapshot();
+  const shown = snapshot.candidates[snapshot.activeIndex]?.target;
+  if (!target) {
+    if (shown) inspection.close();
+    return;
+  }
+  if (shown && featureSelectionKey(shown) === featureSelectionKey(target)) return;
+  void inspection.openFromTableRow({ target }).catch(() => undefined);
+}
+
+function bindInspection(element: HTMLElement, view: ExplorationViewController) {
+  followInspectionSelection(element, view.state.selection);
+  return view.subscribe("selection", (event) => followInspectionSelection(element, event.state.selection));
+}
+
 const chartSelection = eventSource(HONUA_CHART_SELECT_EVENT, (detail: HonuaChartSelectDetail) => ({ ...detail }));
 const nearbySelection = eventSource("honua-nearby-select", ({ result }: NearbySelect) => ({
   sourceId: result.layerId,
@@ -343,4 +390,7 @@ export const HONUA_EXPLORATION_CONTROL_ADAPTERS: ReadonlyMap<string, HonuaExplor
   ["honua-add-data", controllerAdapter("custom")],
   ["honua-swipe-control", PRESENTATION_ONLY],
   ["honua-indicator", { role: "custom", bind: bindIndicator }],
+  ["honua-feature-inspection", { role: "detail", bind: bindInspection }],
+  ["honua-coordinate-conversion", { role: "detail", bind: bindCoordinateConversion }],
+  ["honua-feature-table-records", { role: "detail", bind: bindTableRecords }],
 ]);

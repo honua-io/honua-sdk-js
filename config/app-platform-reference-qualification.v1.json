@@ -6,8 +6,8 @@
   "expiresAt": "2027-02-10T19:16:30.625Z",
   "packageMode": "packed",
   "zeroEgress": true,
-  "evidenceDigest": "sha256:99f06e2e33679425bad25da041888423c2fec3d4d9ffcd20fa7869928220b15e",
-  "maturityDigest": "sha256:4ed7ccbe3a04d278ffb4015e28ede0c5d989748a20564425fc67fc482befb0be",
+  "evidenceDigest": "sha256:cc42fb3716a9e4a3f9f0991ee09db1e3fab4339e370855648aa7279912285872",
+  "maturityDigest": "sha256:2f7116bf7725377f9e4a372477274c600c3acec755249781110407009d246f29",
   "workbench": "test/fixtures/packed-app-platform-reference-workbench.mjs",
   "journey": [
     "connect",
@@ -124,7 +124,7 @@
     {
       "id": "bundle-gzip",
       "status": "verified",
-      "limit": 442316,
+      "limit": 495740,
       "unit": "bytes",
       "evidence": [
         "bundle-budgets.json",

@@ -63,6 +63,12 @@ map or table opens the same details contract. Source or authorization
 replacement creates a new inspection scope before cached data can appear for a
 different principal.
 
+With an `exploration` attribute naming a `<honua-exploration>`, the element
+follows that context's shared selection instead: the first source-qualified
+selected feature opens in the assigned `inspection` controller, and an empty
+selection closes the details. Selection the inspection itself opens reaches the
+context only through the `selection` adapter the host configures.
+
 ## Capability and query behavior
 
 The workflow reads `Source.descriptor.schema` and effective
