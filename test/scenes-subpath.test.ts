@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { HonuaHttpError, isHonuaError } from "@honua/sdk-js";
 import { HonuaClient } from "@honua/sdk-js/honua";
 import {
   HonuaSceneAccessSessionError,
@@ -251,5 +252,50 @@ describe("@honua/sdk-js/scenes zero-UI client", () => {
     });
     expect(authorized.headers?.["X-Honua-Token"]).toBe("direct-token");
     session.dispose();
+  });
+
+  it("enforces endpoint scope, rejects embedded credentials and redirects, and throws HonuaHttpError on public scenes", async () => {
+    const observedInits: Array<RequestInit | undefined> = [];
+    const client = new HonuaClient({
+      baseUrl: "https://honua.example.test",
+      fetchFn: async () => Response.json(makePublicResolvePayload()),
+    });
+    const assetFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      observedInits.push(init);
+      const url = String(input);
+      if (url.endsWith("/redirect.json")) {
+        return new Response(null, { status: 302, headers: { Location: "https://evil.example.test/steal" } });
+      }
+      if (url.endsWith("/missing.json")) {
+        return new Response("not found", { status: 404 });
+      }
+      return Response.json({ ok: true });
+    });
+
+    const opened = await openScene(client, "public-harbor", { fetchFn: assetFetch });
+
+    await expect(opened.fetchAsset("https://evil.example.test/scenes/public-harbor/tileset.json")).rejects.toSatisfy(
+      (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    );
+    await expect(opened.fetchAsset("https://cdn.example.test/other-scene/tileset.json")).rejects.toSatisfy(
+      (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    );
+    await expect(
+      opened.fetchAsset("https://user:pass@cdn.example.test/scenes/public-harbor/tileset.json"),
+    ).rejects.toSatisfy(
+      (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    );
+    expect(assetFetch).not.toHaveBeenCalled();
+
+    await expect(opened.fetchAsset("redirect.json")).rejects.toSatisfy(
+      (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "redirect-denied",
+    );
+    expect(observedInits[0]?.redirect).toBe("error");
+
+    await expect(opened.fetchJson("missing.json")).rejects.toSatisfy(
+      (error: unknown) => error instanceof HonuaHttpError && isHonuaError(error) && error.statusCode === 404,
+    );
+
+    opened.close();
   });
 });

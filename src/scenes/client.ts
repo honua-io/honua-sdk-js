@@ -3,7 +3,6 @@ import {
   type CreateProtectedSceneAssetSessionOptions,
   HonuaSceneAccessSessionError,
   type SceneAccessSessionSnapshot,
-  type SceneAssetResourceRequest,
   type SceneProtectedAssetSession,
   createProtectedSceneAssetSession as createProtectedSceneAssetSessionInternal,
 } from "../scene-workspace/scene-access-session.js";
@@ -15,6 +14,9 @@ import {
   listScenes as listScenesInternal,
   resolveScene as resolveSceneInternal,
 } from "../scene-workspace/scene-discovery.js";
+import { type HonuaOpenedScene, buildOpenedScene } from "./opened-scene.js";
+
+export type { HonuaOpenedScene } from "./opened-scene.js";
 
 /** Structural subset of `HonuaClient` used by `@honua/sdk-js/scenes`. */
 export type SceneHonuaClient = Pick<HonuaClient, "pipelineRequestJson">;
@@ -44,24 +46,6 @@ export type CreateSceneAssetSessionOptions = Omit<CreateProtectedSceneAssetSessi
     | { readonly client: SceneHonuaClient; readonly execute?: never }
     | { readonly execute: SceneDiscoveryRequestExecutor; readonly client?: never }
   );
-
-/** An opened Honua 3D scene handle with automatic protected-asset session management. */
-export interface HonuaOpenedScene {
-  readonly sceneId: string;
-  readonly resolution: HonuaSceneResolution;
-  /** Active protected session when the scene requires authentication; `undefined` for public scenes. */
-  readonly session: SceneProtectedAssetSession | undefined;
-  readonly tilesetUrl: string | undefined;
-  readonly copcUrl: string | undefined;
-  readonly terrainUrl: string | undefined;
-  readonly isClosed: boolean;
-  fetchAsset(request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<Response>;
-  fetchJson<T = unknown>(request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<T>;
-  close(): void;
-  [Symbol.dispose](): void;
-  toJSON(): Record<string, unknown>;
-  toString(): string;
-}
 
 /** Adapt a `HonuaClient` (or an existing executor) into a {@link SceneDiscoveryRequestExecutor}. */
 export function toSceneRequestExecutor(clientOrExecutor: SceneClientInput): SceneDiscoveryRequestExecutor {
@@ -206,147 +190,4 @@ async function acquireOptionalSession(
     session.dispose();
     throw error;
   }
-}
-
-interface OpenedSceneState {
-  readonly resolution: HonuaSceneResolution;
-  readonly session: SceneProtectedAssetSession | undefined;
-  readonly fetchFn: typeof fetch;
-  readonly primaryBaseUrl: string | undefined;
-  status: "open" | "closed";
-}
-
-function buildOpenedScene(
-  resolution: HonuaSceneResolution,
-  session: SceneProtectedAssetSession | undefined,
-  configuredFetch?: typeof fetch,
-): HonuaOpenedScene {
-  const state: OpenedSceneState = {
-    resolution,
-    session,
-    fetchFn: configuredFetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init)),
-    primaryBaseUrl:
-      resolution.tilesetUrl ?? resolution.copcUrl ?? resolution.terrainUrl ?? resolution.endpoints[0]?.url,
-    status: "open",
-  };
-  const fetchAsset = (request: string | SceneAssetResourceRequest, signal?: AbortSignal): Promise<Response> =>
-    fetchOpenedSceneAsset(state, request, signal);
-  const fetchJson = async <T = unknown>(
-    request: string | SceneAssetResourceRequest,
-    signal?: AbortSignal,
-  ): Promise<T> => {
-    const response = await fetchAsset(request, signal);
-    assertOkJsonResponse(resolution.sceneId, response);
-    return (await response.json()) as T;
-  };
-  const close = (): void => {
-    if (state.status === "closed") return;
-    state.status = "closed";
-    session?.dispose();
-  };
-  return {
-    sceneId: resolution.sceneId,
-    resolution,
-    session,
-    tilesetUrl: resolution.tilesetUrl,
-    copcUrl: resolution.copcUrl,
-    terrainUrl: resolution.terrainUrl,
-    get isClosed(): boolean {
-      return state.status === "closed";
-    },
-    fetchAsset,
-    fetchJson,
-    close,
-    [Symbol.dispose]: close,
-    toJSON: () => serializeOpenedScene(state),
-    toString: () =>
-      `HonuaOpenedScene { sceneId=${resolution.sceneId}, closed=${String(state.status === "closed")}, protected=${String(session !== undefined)} }`,
-  };
-}
-
-async function fetchOpenedSceneAsset(
-  state: OpenedSceneState,
-  request: string | SceneAssetResourceRequest,
-  signal?: AbortSignal,
-): Promise<Response> {
-  if (state.status === "closed") {
-    throw new HonuaSceneAccessSessionError("disposed", `Opened scene "${state.resolution.sceneId}" has been closed.`);
-  }
-  const normalized = normalizeAssetRequest(request, state.primaryBaseUrl, signal);
-  if (state.session) return state.session.fetchAsset(normalized);
-  return state.fetchFn(normalized.url, {
-    method: normalized.method ?? "GET",
-    headers: normalized.headers,
-    signal: normalized.signal,
-  });
-}
-
-function serializeOpenedScene(state: OpenedSceneState): Record<string, unknown> {
-  const { resolution, session } = state;
-  return {
-    sceneId: resolution.sceneId,
-    closed: state.status === "closed",
-    protected: session !== undefined,
-    ...(session ? { session: session.snapshot() } : {}),
-    ...(resolution.tilesetUrl !== undefined ? { tilesetUrl: resolution.tilesetUrl } : {}),
-    ...(resolution.copcUrl !== undefined ? { copcUrl: resolution.copcUrl } : {}),
-    ...(resolution.terrainUrl !== undefined ? { terrainUrl: resolution.terrainUrl } : {}),
-  };
-}
-
-function normalizeAssetRequest(
-  request: string | SceneAssetResourceRequest,
-  baseUrl: string | undefined,
-  signal?: AbortSignal,
-): SceneAssetResourceRequest {
-  const raw: SceneAssetResourceRequest = typeof request === "string" ? { url: request, signal } : request;
-  const resolvedUrl = resolveAssetUrl(raw.url, baseUrl);
-  const mergedSignal = mergeSignals(raw.signal, signal);
-  return {
-    url: resolvedUrl,
-    ...(raw.method !== undefined ? { method: raw.method } : {}),
-    ...(raw.headers !== undefined ? { headers: raw.headers } : {}),
-    ...(mergedSignal !== undefined ? { signal: mergedSignal } : {}),
-  };
-}
-
-function resolveAssetUrl(rawUrl: string, baseUrl: string | undefined): string {
-  const trimmed = rawUrl.trim();
-  if (trimmed === "") {
-    throw new HonuaSceneAccessSessionError("scope-violation", "Scene asset URL must be a non-empty string.");
-  }
-  let parsed: URL;
-  try {
-    parsed = baseUrl ? new URL(trimmed, baseUrl) : new URL(trimmed);
-  } catch {
-    throw new HonuaSceneAccessSessionError("scope-violation", `Invalid scene asset URL "${rawUrl}".`);
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new HonuaSceneAccessSessionError(
-      "scope-violation",
-      `Unsupported scene asset URL protocol "${parsed.protocol}".`,
-    );
-  }
-  return parsed.toString();
-}
-
-function mergeSignals(first?: AbortSignal, second?: AbortSignal): AbortSignal | undefined {
-  if (!first) return second;
-  if (!second || first === second) return first;
-  return AbortSignal.any([first, second]);
-}
-
-function assertOkJsonResponse(sceneId: string, response: Response): void {
-  if (response.ok) return;
-  if (response.status === 401) {
-    throw new HonuaSceneAccessSessionError("unauthorized", `Scene "${sceneId}" asset request returned HTTP 401.`, {
-      statusCode: 401,
-    });
-  }
-  if (response.status === 403) {
-    throw new HonuaSceneAccessSessionError("forbidden", `Scene "${sceneId}" asset request returned HTTP 403.`, {
-      statusCode: 403,
-    });
-  }
-  throw new Error(`Scene "${sceneId}" asset request failed with HTTP ${response.status}.`);
 }

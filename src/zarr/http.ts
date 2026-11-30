@@ -83,22 +83,30 @@ async function drainBoundedStream(
   limit: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  let received = 0;
   try {
-    while (true) {
-      signal?.throwIfAborted();
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.byteLength;
-      if (received > limit) {
-        await reader.cancel();
-        throw responseTooLarge(limit, received);
-      }
-      chunks.push(value);
-    }
+    return await readAllBoundedChunks(reader, limit, signal);
   } finally {
     reader.releaseLock();
+  }
+}
+
+async function readAllBoundedChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  while (true) {
+    signal?.throwIfAborted();
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    if (received > limit) {
+      await reader.cancel();
+      throw responseTooLarge(limit, received);
+    }
+    chunks.push(value);
   }
   return concatChunks(chunks, received);
 }
