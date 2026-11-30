@@ -240,6 +240,7 @@ export const OFFLINE_REPLAY_SYNC_CONFLICT_FIELD_MAP: readonly OfflineReplaySyncC
   { source: "edit.attributes", targets: [], disposition: "omitted-payload-free" },
   { source: "edit.geometry", targets: [], disposition: "omitted-payload-free" },
   { source: "dependencyIds", targets: [], disposition: "omitted-local-only" },
+  { source: "pins", targets: [], disposition: "omitted-local-only" },
   { source: "state", targets: ["conflict.status"], disposition: "derived" },
   { source: "createdAt", targets: ["conflict.clientState.editedAt"], disposition: "carried" },
   { source: "updatedAt", targets: [], disposition: "omitted-local-only" },
@@ -250,6 +251,7 @@ export const OFFLINE_REPLAY_SYNC_CONFLICT_FIELD_MAP: readonly OfflineReplaySyncC
   { source: "conflict.conflictId", targets: ["conflict.id"], disposition: "carried" },
   { source: "conflict.detectedAt", targets: ["conflict.detectedAt"], disposition: "carried" },
   { source: "conflict.serverGeneration", targets: ["conflict.serverGen"], disposition: "carried" },
+  { source: "conflict.conflictClass", targets: [], disposition: "omitted-local-only" },
   { source: "conflictResolution.conflictId", targets: ["conflict.id"], disposition: "carried" },
   { source: "conflictResolution.detectedAt", targets: ["conflict.detectedAt"], disposition: "carried" },
   { source: "conflictResolution.serverGeneration", targets: ["conflict.serverGen"], disposition: "carried" },
@@ -271,6 +273,8 @@ export const OFFLINE_REPLAY_SYNC_CONFLICT_FIELD_MAP: readonly OfflineReplaySyncC
   { source: "conflictResolution.resolvedAt", targets: ["localResolution.resolvedAt"], disposition: "carried" },
   { source: "conflictResolution.resolvedBy", targets: ["localResolution.resolvedBy"], disposition: "derived" },
   { source: "conflictResolution.note", targets: ["localResolution.note"], disposition: "carried" },
+  { source: "conflictResolution.conflictClass", targets: [], disposition: "omitted-local-only" },
+  { source: "conflictResolution.acceptedRemoteVersion", targets: [], disposition: "omitted-local-only" },
   { source: "cancellation", targets: [], disposition: "omitted-local-only" },
   { source: "audit", targets: [], disposition: "omitted-local-only" },
 ]);
@@ -289,6 +293,7 @@ const QUEUED_EDIT_KEYS = new Set([
   "idempotencyKey",
   "edit",
   "dependencyIds",
+  "pins",
   "state",
   "createdAt",
   "updatedAt",
@@ -302,7 +307,7 @@ const QUEUED_EDIT_KEYS = new Set([
   "audit",
 ]);
 const FEATURE_EDIT_KEYS = new Set(["operation", "featureId", "attributes", "geometry"]);
-const CONFLICT_OUTCOME_KEYS = new Set(["conflictId", "detectedAt", "serverGeneration"]);
+const CONFLICT_OUTCOME_KEYS = new Set(["conflictId", "detectedAt", "serverGeneration", "conflictClass"]);
 const CONFLICT_RESOLUTION_KEYS = new Set([
   ...CONFLICT_OUTCOME_KEYS,
   "choice",
@@ -311,6 +316,7 @@ const CONFLICT_RESOLUTION_KEYS = new Set([
   "resolvedAt",
   "resolvedBy",
   "note",
+  "acceptedRemoteVersion",
 ]);
 const RESOLUTION_CHOICES = new Set<string>(["accept-client", "accept-server", "discard"]);
 const EDIT_STATES = new Set(["pending", "leased", "retryable", "applied", "conflicted", "cancelled"]);

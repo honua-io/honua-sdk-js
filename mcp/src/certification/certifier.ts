@@ -157,7 +157,7 @@ export interface CertifyOptions {
    * platform-free surface), where the contract is skipped with that reason.
    */
   roster?: RosterResolution;
-  /** Whether the certified topology has a durable control plane (Redis). Default true. */
+  /** Whether the certified topology has a durable operation-proposal store. Default true. */
   durableControlPlane?: boolean;
 }
 

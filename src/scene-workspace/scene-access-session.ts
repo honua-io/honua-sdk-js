@@ -653,12 +653,12 @@ function normalizePathPrefix(prefix: string): string {
   return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
 }
 
-function isUnambiguousAssetPath(pathname: string): boolean {
+export function isUnambiguousAssetPath(pathname: string): boolean {
   // Avoid percent-encoded traversal and separators that intermediaries may decode.
   return !pathname.includes("..") && !pathname.includes("\\") && !/%(?:25|2e|2f|5c)/i.test(pathname);
 }
 
-function isPathWithinPrefix(pathname: string, normalizedPrefix: string): boolean {
+export function isPathWithinPrefix(pathname: string, normalizedPrefix: string): boolean {
   if (!isUnambiguousAssetPath(pathname)) return false;
   const barePrefix = normalizedPrefix.endsWith("/") ? normalizedPrefix.slice(0, -1) : normalizedPrefix;
   return pathname === barePrefix || pathname.startsWith(normalizedPrefix);

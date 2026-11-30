@@ -46,6 +46,7 @@ const GLOBAL_NAME = "HonuaSDK";
  */
 const EXTERNAL = [
   "maplibre-gl",
+  "@maplibre/maplibre-gl-style-spec",
   "cesium",
   "pmtiles",
   "@bufbuild/protobuf",
@@ -53,6 +54,8 @@ const EXTERNAL = [
   "@connectrpc/connect-web",
   "@duckdb/duckdb-wasm",
   "apache-arrow",
+  "hyparquet",
+  "fzstd",
   "terra-draw",
   "terra-draw-maplibre-gl-adapter",
 ];

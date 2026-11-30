@@ -241,6 +241,14 @@
     "./zarr": {
       "types": "./dist/src/zarr/index.d.ts",
       "default": "./dist/src/zarr/index.js"
+    },
+    "./admin": {
+      "types": "./dist/src/admin/index.d.ts",
+      "default": "./dist/src/admin/index.js"
+    },
+    "./scenes": {
+      "types": "./dist/src/scenes/index.d.ts",
+      "default": "./dist/src/scenes/index.js"
     }
   },
   "bin": {
@@ -642,12 +650,7 @@
     "lint:review": "node scripts/check-review-baseline.mjs",
     "test:review-baseline": "node --test scripts/check-review-baseline.test.mjs"
   },
-  "dependencies": {
-    "@mapbox/jsonlint-lines-primitives": "2.0.3",
-    "@maplibre/maplibre-gl-style-spec": "^24.7.0",
-    "fzstd": "~0.1.1",
-    "hyparquet": "~1.33.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
     "@biomejs/biome": "1.9.4",
@@ -661,6 +664,7 @@
     "@duckdb/duckdb-wasm": "^1.29.0",
     "@duckdb/node-api": "^2.0.0-r.1",
     "@honua/honua-migrate": "0.3.0-beta.0",
+    "@maplibre/maplibre-gl-style-spec": "^24.7.0",
     "@playwright/test": "^1.58.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
@@ -691,7 +695,9 @@
     "esbuild": "^0.28.1",
     "eslint": "10.15.0",
     "fast-check": "^4.9.0",
+    "fzstd": "~0.1.1",
     "geotiff": "3.0.5",
+    "hyparquet": "~1.33.0",
     "jsdom": "^25.0.1",
     "maplibre-gl": "^6.4.1",
     "marked": "^15.0.12",
@@ -715,6 +721,25 @@
     "dist/src",
     "!dist/src/migration/**",
     "!dist/src/web-components/**",
+    "!dist/src/app/**",
+    "!dist/src/app-controller/**",
+    "!dist/src/app-workspace/**",
+    "!dist/src/collaboration/**",
+    "!dist/src/controls/**",
+    "!dist/src/generated-app/**",
+    "!dist/src/operate/**",
+    "!dist/src/operator/**",
+    "!dist/src/share/**",
+    "!dist/src/replica-sync/**",
+    "dist/src/replica-sync/types.d.ts",
+    "dist/src/replica-sync/types.d.ts.map",
+    "!dist/src/studio/**",
+    "dist/src/studio/capability-manifest.js",
+    "dist/src/studio/capability-manifest.d.ts",
+    "dist/src/studio/capability-manifest.d.ts.map",
+    "dist/src/studio/lifecycle-client.js",
+    "dist/src/studio/lifecycle-errors.js",
+    "dist/src/studio/publication-status.js",
     "dist/browser/*.js",
     "dist/browser/honua-sdk.browser-artifacts.v1.json",
     "dist/config/publication-descriptor.v1.schema.json",
@@ -751,6 +776,7 @@
     "@honua/honua-migrate": "0.3.0-beta.0",
     "@kepler.gl/actions": "^3.0.0",
     "@kepler.gl/processors": "^3.0.0",
+    "@maplibre/maplibre-gl-style-spec": "^24.7.0 || ^25.0.0 || ^26.0.0",
     "@turf/area": "^7.0.0",
     "@turf/bbox": "^7.0.0",
     "@turf/boolean-contains": "^7.0.0",
@@ -768,6 +794,8 @@
     "@turf/union": "^7.0.0",
     "apache-arrow": "^17.0.0",
     "cesium": "^1.139.0",
+    "fzstd": "~0.1.1",
+    "hyparquet": "~1.33.0",
     "maplibre-gl": "^6.4.1",
     "pmtiles": "^4.0.0",
     "proj4": "^2.11.0",
@@ -804,6 +832,9 @@
       "optional": true
     },
     "@kepler.gl/processors": {
+      "optional": true
+    },
+    "@maplibre/maplibre-gl-style-spec": {
       "optional": true
     },
     "@turf/area": {
@@ -855,6 +886,12 @@
       "optional": true
     },
     "cesium": {
+      "optional": true
+    },
+    "fzstd": {
+      "optional": true
+    },
+    "hyparquet": {
       "optional": true
     },
     "maplibre-gl": {

@@ -2,6 +2,7 @@ import { openAsBlob } from "node:fs";
 import path from "node:path";
 import {
   type HonuaCommand,
+  HonuaCommandError,
   type HonuaCommandInvocation,
   type HonuaCommandStatus,
   type HonuaControlPlaneJob,
@@ -268,13 +269,10 @@ async function handleSceneImport(parsed: ParsedArgs, ctx: CommandContext): Promi
   let finalJob: HonuaControlPlaneJob | undefined;
   if (waitForCompletion && receipt.status === "ok" && receipt.output?.jobId) {
     const jobId = receipt.output.jobId;
-    finalJob = await pollSceneJobUntilTerminal({
-      timeoutMs,
-      fetchStatus: async () => {
-        const pollReceipt = await runtime.execute(sceneJobStatusCommand, { jobId }, { transport: "cli" });
-        if (!pollReceipt.output) throw new Error(`Scene job ${jobId} returned empty status.`);
-        return pollReceipt.output;
-      },
+    finalJob = await pollSceneJobWithDeadline(jobId, timeoutMs, async (signal) => {
+      const pollReceipt = await runtime.execute(sceneJobStatusCommand, { jobId }, { transport: "cli", signal });
+      if (!pollReceipt.output) throw new Error(`Scene job ${jobId} returned empty status.`);
+      return pollReceipt.output;
     });
   }
   if (getBoolean(parsed, "json")) {
@@ -324,13 +322,10 @@ async function handleSceneStatus(parsed: ParsedArgs, ctx: CommandContext): Promi
     return;
   }
   const runtime = createCommandRuntime(ctx);
-  const finalJob = await pollSceneJobUntilTerminal({
-    timeoutMs: getNumber(parsed, "timeout-ms"),
-    fetchStatus: async () => {
-      const pollReceipt = await runtime.execute(sceneJobStatusCommand, input, invocation);
-      if (!pollReceipt.output) throw new Error(`Scene job ${input.jobId} returned empty status.`);
-      return pollReceipt.output;
-    },
+  const finalJob = await pollSceneJobWithDeadline(input.jobId, getNumber(parsed, "timeout-ms"), async (signal) => {
+    const pollReceipt = await runtime.execute(sceneJobStatusCommand, input, { ...invocation, signal });
+    if (!pollReceipt.output) throw new Error(`Scene job ${input.jobId} returned empty status.`);
+    return pollReceipt.output;
   });
   if (getBoolean(parsed, "json")) {
     printSceneJson("status", { job: finalJob });
@@ -356,6 +351,37 @@ async function handleSceneRetire(parsed: ParsedArgs, ctx: CommandContext): Promi
       retired: receipt.output?.retired ? "yes" : "no",
     }),
   });
+}
+
+const DEFAULT_SCENE_POLL_TIMEOUT_MS = 60_000;
+
+async function pollSceneJobWithDeadline(
+  jobId: string,
+  timeoutMs: number | undefined,
+  fetchStatus: (signal: AbortSignal) => Promise<HonuaControlPlaneJob>,
+): Promise<HonuaControlPlaneJob> {
+  if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0)) {
+    throw new ArgError("--timeout-ms must be a positive integer.");
+  }
+  const effectiveTimeoutMs = timeoutMs ?? DEFAULT_SCENE_POLL_TIMEOUT_MS;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new Error("scene job wait deadline elapsed")), effectiveTimeoutMs);
+  try {
+    return await pollSceneJobUntilTerminal({
+      timeoutMs: effectiveTimeoutMs,
+      signal: deadline.signal,
+      fetchStatus: (signal) => fetchStatus(signal ?? deadline.signal),
+    });
+  } catch (error) {
+    if (deadline.signal.aborted) {
+      throw new HonuaCommandError("transport", "scene.job.status", `Timed out waiting for scene job ${jobId}.`, {
+        correlationId: "poll-timeout",
+      });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function statusHeading(okTitle: string, base: string): (status: HonuaCommandStatus) => string {

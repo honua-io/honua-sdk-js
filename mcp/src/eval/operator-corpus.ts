@@ -13,10 +13,10 @@ import type { Scenario } from "./types.js";
  * data tools (list layers, query features) and Pro tools (geocode, route).
  *
  * Select it with `HONUA_EVAL_CORPUS=operator` (see `resolveCorpus` in corpus.ts)
- * and run live with `--driver bedrock` + `HONUA_MCP_REMOTE_URL=<demo>/mcp` +
- * `HONUA_API_KEY=<demo key>`. The same grading runs for every driver, so the
- * deterministic control and Bedrock-Claude are measured against identical
- * criteria over the identical live catalog.
+ * and run live with `--driver anthropic` (Opus) or `--driver openai` (Sol) +
+ * `HONUA_MCP_REMOTE_URL=<demo>/mcp` + `HONUA_API_KEY=<demo key>`. The same
+ * grading runs for every driver, so the deterministic control and the live
+ * models are measured against identical criteria over the identical live catalog.
  *
  * SAFETY: these scenarios are READ-MOSTLY and reversible. The end-to-end planning
  * scenarios stop at validate / dry-run and FORBID the mutating lifecycle tools:

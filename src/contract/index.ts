@@ -58,6 +58,7 @@ export type {
   AttachmentDelete,
   AttachmentEditOutcome,
   AttachmentGroup,
+  AttachmentUploadProgress,
   AttachmentInfo,
   AttachmentDownloadUrl,
   AttachmentQuery,
@@ -317,6 +318,32 @@ export type {
 } from "./widget-source-figures.js";
 
 export { EditWorkflowSession, createEditSession, normalizeEditWorkflowFailures } from "./edit-session.js";
+export {
+  HonuaAttachmentTransferError,
+  deleteAttachments,
+  downloadAttachment,
+  isHonuaAttachmentTransferError,
+  uploadAttachment,
+} from "./attachment-transfer.js";
+export type {
+  AttachmentDeleteResult,
+  AttachmentDownloadOptions,
+  AttachmentDownloadResult,
+  AttachmentTransferFailureReason,
+  AttachmentTransferLimits,
+  AttachmentTransferOperation,
+  AttachmentTransferOptions,
+  AttachmentTransferPhase,
+  AttachmentTransferProgress,
+} from "./attachment-transfer.js";
+export { planCompensatingEdit, undoCommittedEdit } from "./edit-compensation.js";
+export type {
+  CommittedEdit,
+  CompensationPlan,
+  CompensationRefusalReason,
+  UndoReceipt,
+  UndoStatus,
+} from "./edit-compensation.js";
 export { createServiceEditSession } from "./service-edit-session.js";
 export type {
   ServiceEditSession,

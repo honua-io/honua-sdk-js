@@ -36,7 +36,7 @@ export interface McpToolRoster {
   static: string[];
   /** `honua_admin_*` tools the default production composition publishes. */
   projectedAdmin: string[];
-  /** Subset of projectedAdmin that registers only with a durable proposal store (Redis). */
+  /** Subset of projectedAdmin that registers only with a durable operation-proposal store. */
   requiresDurableControlPlane: string[];
   views: Record<RosterViewName, string[]>;
   /** Names the server no longer advertises. */
@@ -209,7 +209,7 @@ export async function resolveRoster(options: ResolveRosterOptions = {}): Promise
 
 export interface RosterParityOptions {
   /**
-   * Whether the certified topology has a durable control plane (Redis). When
+   * Whether the certified topology has a durable operation-proposal store. When
    * false, the `requiresDurableControlPlane` names may legitimately be absent.
    */
   durableControlPlane: boolean;
@@ -286,10 +286,12 @@ export function describeRosterParity(result: RosterParityResult, advertisedCount
   return parts.join("; ");
 }
 
-/** Whether the certified topology has a durable control plane (default: yes). */
+/** Whether the certified topology has a durable control plane (default: yes); any other value is refused. */
 export function resolveDurableControlPlane(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = (env.HONUA_MCP_CERT_TOPOLOGY ?? "durable").trim().toLowerCase();
-  return raw !== "redis-off" && raw !== "ephemeral";
+  const raw = (env.HONUA_MCP_CERT_TOPOLOGY ?? "").trim().toLowerCase();
+  if (raw === "" || raw === "durable") return true;
+  if (raw === "ephemeral") return false;
+  throw new Error(`HONUA_MCP_CERT_TOPOLOGY must be "durable" or "ephemeral", not ${JSON.stringify(raw)}`);
 }
 
 function errorMessage(err: unknown): string {

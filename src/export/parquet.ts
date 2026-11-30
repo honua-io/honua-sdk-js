@@ -37,7 +37,11 @@ function parquetModules(): Promise<ParquetModules> {
     }),
     (cause) => {
       modules = undefined;
-      throw cause;
+      throw new HonuaPublicationError(
+        "artifact-unavailable",
+        'GeoParquet publication reads require optional peer dependencies "hyparquet" and "fzstd". Install them with `npm install hyparquet fzstd`.',
+        { cause },
+      );
     },
   );
   return modules;

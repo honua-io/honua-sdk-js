@@ -172,8 +172,23 @@ export {
   MemoryOfflineEditQueue,
 } from "./edit-queue.js";
 export { HONUA_OFFLINE_EDIT_REPLAY_VERSION, replayOfflineEditPass } from "./edit-replay.js";
+export { assessOfflineEditReplayPreflight } from "./replay-preflight.js";
+export type {
+  OfflineEditRemoteFeatureObservation,
+  OfflineEditReplayPreflight,
+  OfflineEditReplayPreflightContext,
+  OfflineEditReplayPreflightObservation,
+  OfflineEditReplayPreflightRequest,
+  OfflineEditReplayPreflightStopReason,
+  OfflineEditReplayPreflightVerdict,
+} from "./replay-preflight.js";
+export { OFFLINE_EDIT_CONFLICT_CLASSES } from "./replay-pins.js";
+export type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
 export {
+  adjudicateOfflineEditConflict,
   classifyOfflineReplayConflictPolicy,
+  HONUA_OFFLINE_EDIT_ADJUDICATION_KIND,
+  HONUA_OFFLINE_EDIT_ADJUDICATION_VERSION,
   HONUA_OFFLINE_CONFLICT_RESOLUTION_KIND,
   HONUA_OFFLINE_CONFLICT_RESOLUTION_VERSION,
   HonuaOfflineConflictAdjudicationError,
@@ -182,6 +197,11 @@ export {
   recordOfflineConflictResolution,
 } from "./conflict-resolution.js";
 export type {
+  AdjudicateOfflineEditConflictOptions,
+  OfflineEditAdjudicationDecision,
+  OfflineEditAdjudicationLinkedEditsV1,
+  OfflineEditAdjudicationProvenanceV1,
+  OfflineEditAdjudicationReceiptV1,
   OfflineConflictAdjudicationCode,
   OfflineConflictResolutionReceiptV1,
   OfflineReplayConflictPolicyAction,

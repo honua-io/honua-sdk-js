@@ -13,9 +13,14 @@ import { HonuaStudioLifecycleClient } from "../studio/lifecycle-client.js";
 import { type ResolveOptions, resolveAdminConnection, resolveConnection } from "./config.js";
 
 /** Build a {@link HonuaClient} from CLI flags / env / saved config. */
-export function createClient(options: ResolveOptions = {}): HonuaClient {
+export function createClient(options: ResolveOptions & { fetchFn?: typeof fetch } = {}): HonuaClient {
   const { baseUrl, apiKey, bearerToken } = resolveConnection(options);
-  return new HonuaClient({ baseUrl, apiKey, bearerToken });
+  return new HonuaClient({
+    baseUrl,
+    apiKey,
+    bearerToken,
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+  });
 }
 
 /**

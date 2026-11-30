@@ -1,0 +1,47 @@
+name: Licensed certification drill
+
+# Proves, with synthetic license material only, that the licensed realtime
+# release lane's license probe (scripts/licensed-certification-proof.mjs) never
+# prints or persists license material and fails closed on an expired, missing
+# or unentitled license. It reads no secrets and no environment, so it is safe
+# on a schedule and on any branch.
+on:
+  schedule:
+    - cron: "40 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22.23.3"
+
+jobs:
+  drill:
+    name: License redaction and expiry drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Test the drill and its negative controls
+        run: node --test test/scripts/licensed-certification-drill.test.mjs
+
+      - name: Run the drill
+        run: node scripts/licensed-certification-drill.mjs --out test-results/licensed-certification-drill.json
+
+      - name: Upload drill receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: licensed-certification-drill
+          path: test-results/licensed-certification-drill.json
+          if-no-files-found: error
+          retention-days: 90

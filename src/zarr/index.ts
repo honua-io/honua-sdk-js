@@ -1,11 +1,15 @@
 /**
- * `@honua/sdk-js/zarr` - experimental Honua Server Zarr registration and tile handoff.
+ * `@honua/sdk-js/zarr` - experimental Honua Server Zarr datacube tile handoff
+ * and direct chunk reader.
  *
- * The client targets only the versioned `/api/v1` server contract. Metadata and
- * PNG responses are byte-bounded and flow through an existing `HonuaClient` so
- * authentication, cancellation, retry, timeout, and request interceptors remain active.
- * `HonuaZarrClient` does not read object stores. `openDirectZarrStore` is a separate
- * bounded reader for reviewed static HTTP and object-store layouts.
+ * Data-plane tile requests target `/api/v1/datacubes` and flow through an
+ * existing `HonuaClient` so authentication, cancellation, retry, timeout, and
+ * request interceptors remain active. Control-plane store registration
+ * (`/api/v1/admin/zarr-stores`) lives on `@honua/sdk-js/admin` via
+ * `createAdminZarrStoresClient`; legacy registration methods on
+ * `HonuaZarrClient` remain as deprecated delegates.
+ * `HonuaZarrClient` does not read object stores. `openDirectZarrStore` is a
+ * separate bounded reader for reviewed static HTTP and object-store layouts.
  *
  * @experimental
  * @module

@@ -709,8 +709,8 @@ npm run eval:ogc              # deterministic control over the OGC API Features 
 
 The **operator corpus** (`src/eval/operator-corpus.ts`, 8 harder scenarios) is
 meant to run against a live honua-server **operator** `/mcp` surface with real
-models. This is a **billable** lane: it makes real Anthropic / OpenAI (or AWS
-Bedrock) calls. It never runs on push/PR — locally via `npm run eval:live`, or in
+models. This is a **billable** lane: it makes real Opus (Anthropic API) and Sol
+(OpenAI API) calls; evaluations run only on those two models. It never runs on push/PR — locally via `npm run eval:live`, or in
 CI via the manual **`MCP Live Cross-Model Eval`** workflow
 (`.github/workflows/mcp-eval-live.yml`, `workflow_dispatch`-only). The live model
 SDKs are not package dependencies; install them first for a live run:
@@ -738,33 +738,26 @@ live runs; ambiguous authentication fails closed.
 
 The commands below read three values you supply from your own accounts: `HONUA_TOKEN`
 (a bearer token your operator deployment issued), and the model provider's
-`ANTHROPIC_API_KEY` or `OPENAI_API_KEY` (the Bedrock driver uses the AWS credential
-chain instead). Export the ones your driver needs before you run it, and run from `mcp/`:
+`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. Export the ones your driver needs before you
+run it, and run from `mcp/`:
 
-<!-- doc-run: skip reason="billable live-model lane: needs the reader's own operator token and Anthropic, OpenAI or AWS model credentials; the offline control above (npm run eval:offline) is the runnable lane" -->
+<!-- doc-run: skip reason="billable live-model lane: needs the reader's own operator token and Anthropic or OpenAI API keys; the offline control above (npm run eval:offline) is the runnable lane" -->
 ```bash
-# Anthropic Claude (default claude-opus-4-8; override with HONUA_EVAL_ANTHROPIC_MODEL):
+# Opus:
 HONUA_MCP_REMOTE_URL="https://demo.honua.io/mcp" \
 HONUA_MCP_AUTH_TOKEN="$HONUA_TOKEN" \
 HONUA_EVAL_REQUIRE_AUTH=1 \
 ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
+HONUA_EVAL_ANTHROPIC_MODEL=claude-opus-5-5 \
 npm run eval:live -- --driver anthropic
 
-# OpenAI GPT (default gpt-5.5; override with OPENAI_MODEL, e.g. gpt-5.6-sol once you have access):
+# Sol:
 HONUA_MCP_REMOTE_URL="https://demo.honua.io/mcp" \
 HONUA_MCP_AUTH_TOKEN="$HONUA_TOKEN" \
 HONUA_EVAL_REQUIRE_AUTH=1 \
 OPENAI_API_KEY="$OPENAI_API_KEY" \
+OPENAI_MODEL=gpt-6.1-sol \
 npm run eval:live -- --driver openai
-
-# Claude via Amazon Bedrock (AWS credential chain; default Sonnet 4.5,
-# override with HONUA_EVAL_BEDROCK_MODEL — most ids need a us.* inference profile):
-HONUA_MCP_REMOTE_URL="https://demo.honua.io/mcp" \
-HONUA_MCP_AUTH_TOKEN="$HONUA_TOKEN" \
-HONUA_EVAL_REQUIRE_AUTH=1 \
-HONUA_EVAL_BEDROCK=1 AWS_REGION=us-west-2 \
-HONUA_EVAL_BEDROCK_MODEL="us.anthropic.claude-sonnet-4-5-20250929-v1:0" \
-npm run eval:live -- --driver bedrock
 ```
 
 Pass multiple drivers to compare them in one artifact:

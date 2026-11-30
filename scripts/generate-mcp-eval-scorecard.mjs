@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { OUTPUT_PATH, generateScorecardMarkdown } from "./lib/mcp-eval-scorecard.mjs";
+import { OUTPUT_PATH, generateScorecardMarkdown, scorecardFreshnessRelaxed } from "./lib/mcp-eval-scorecard.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -43,7 +43,7 @@ function main() {
   // producible from the committed evidence without error; at PR time (relax
   // signal set) we do not additionally require it to be committed-fresh, so a
   // scheduled run landing on trunk cannot wedge every open pull request.
-  if (/^(1|true|yes|on)$/i.test(process.env.HONUA_DERIVED_ARTIFACTS_RELAX ?? "")) {
+  if (scorecardFreshnessRelaxed()) {
     process.stdout.write(`${OUTPUT_PATH} freshness relaxed for PR (regenerated on trunk; #677)\n`);
     return;
   }

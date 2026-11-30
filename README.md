@@ -34,7 +34,7 @@ setup, current edit gap, and PMTiles / GeoParquet / COG file examples.
 
 ## Which import
 
-For compatibility with existing service endpoints, a 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua`. An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`. `@honua/sdk` is `HonuaClient`, not `createHonua`. Open data sources with `createHonua().connect()`; the lower-level `connect()` export is only for code that reads its synchronous `inspection`, such as the static STAC asset candidates a COG read starts from.
+Install `@honua/sdk-js` and import from its subpaths: a 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`; React apps import from `@honua/sdk-js/react`; server attach uses `HonuaClient` or `createHonuaClient` from `@honua/sdk-js` (or `@honua/sdk-js/grpc-web` in browser bundles); an ArcGIS migration app uses `@honua/sdk-js/client-compat` and `@honua/honua-migrate`; widget paint registers `@honua/app-platform/web-components`. Open data sources with `createHonua().connect()` (or `createHonua({ baseUrl }).layer(serviceId, layerId)` / `.collection(collectionId)`); the lower-level `connect()` export is only for code that reads its synchronous `inspection`, such as the static STAC asset candidates a COG read starts from.
 
 **Leaving ArcGIS?** Every classic Esri widget was deprecated at ArcGIS JS SDK 5.0 and
 removal begins with 6.0 — **as early as Q1 2027**. If your app constructs one, that code stops
@@ -55,20 +55,24 @@ import { createHonua } from "@honua/sdk-js";
 import { maplibreRenderer } from "@honua/sdk-js/runtime";
 import * as maplibregl from "maplibre-gl";
 const endpoint = "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/2020_Census_State_Apportionment/FeatureServer/0";
-await using honua = createHonua();
-const data = await honua.connect(endpoint);
-const info = await data.inspect();
-const plan = await data.explain({ returnGeometry: true, outSr: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
-const result = await data.query(plan);
-const map = await data.mount("#map", { renderer: maplibreRenderer(maplibregl), query: plan, sourceId: info.defaultSourceId });
-await map.ready;
+const honua = createHonua();
+try {
+  const data = await honua.connect(endpoint);
+  const info = await data.inspect();
+  const plan = await data.explain({ returnGeometry: true, outSr: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
+  const result = await data.query(plan);
+  const map = await data.mount("#map", { renderer: maplibreRenderer(maplibregl), query: plan, sourceId: info.defaultSourceId });
+  await map.ready;
+} finally {
+  await honua.dispose();
+}
 ```
 
-For those ten lines the kernel owns discovery, the connection, cancellation, and the mounted
+For those lines the kernel owns discovery, the connection, cancellation, and the mounted
 map. The same lines run unchanged against Honua's own public demo: set `endpoint` to
 `https://demo.honua.io/rest/services/maui-parcels/FeatureServer/1` (anonymous reads,
 CORS-open to any origin). `result` contains bounded execution evidence, while `plan` explains the accepted query.
-Leaving the `await using` scope disposes the map and connection; every operation also accepts
+Calling `honua.dispose()` in `finally` (or using `await using` in TypeScript 5.2+) disposes the map and connection; every operation also accepts
 an `AbortSignal` for caller cancellation.
 Run the canonical inspected workflow with `npm run demo:quickstart:mock`
 ([`examples/maplibre-quickstart/`](./examples/maplibre-quickstart/README.md)); the focused lower-level cookbook
@@ -100,7 +104,7 @@ than one source require an explicit `sourceId` in the locator/options or in
 
 <!-- support-manifest:release:start -->
 **Release status: beta** (`0.5.2`). The 22-entrypoint stable tier is guarded <!-- x-release-please-version -->
-by an API-surface gate; 29 experimental subpaths may change before 1.0, and
+by an API-surface gate; 31 experimental subpaths may change before 1.0, and
 0 deprecated compatibility subpaths have explicit removal versions. See
 [`config/support-manifest.v1.json`](./config/support-manifest.v1.json) for the versioned support truth,
 [`config/public-surface.json`](./config/public-surface.json) for its generated package projection,
@@ -271,16 +275,12 @@ published from this repository for consumers who only want a subset:
 
 | Package | What it is |
 |---------|------------|
-| [`@honua/sdk-js`](https://www.npmjs.com/package/@honua/sdk-js) | **The canonical install** — full SDK with all subpath entrypoints + the `honua` CLI |
+| [`@honua/sdk-js`](https://www.npmjs.com/package/@honua/sdk-js) | **The canonical install** — full SDK with all subpath entrypoints (`/runtime`, `/react`, `/geometry`, `/client-compat`, `/grpc-web`, ...) + the `honua` CLI |
 | [`@honua/mcp-server`](https://www.npmjs.com/package/@honua/mcp-server) | Platform-free geospatial MCP server (`honua-mcp`, `honua-mcp-proxy`) — see [`mcp/`](./mcp/README.md) |
-| [`@honua/react`](https://www.npmjs.com/package/@honua/react) | React provider, hooks, and map components (split build; [`docs/react.md`](./docs/react.md)) |
-| [`@honua/geometry`](https://www.npmjs.com/package/@honua/geometry) | Curated turf/proj4 geometry ops + reprojection (split build; [`docs/geometry.md`](./docs/geometry.md)) |
-| [`@honua/sdk`](https://www.npmjs.com/package/@honua/sdk) | `HonuaClient`, not `createHonua` (split build; same entry as `@honua/sdk-js/honua`) |
-| [`@honua/sdk-client-compat`](https://www.npmjs.com/package/@honua/sdk-client-compat) | ArcGIS JS compatibility layer (split build) |
 | [`@honua/honua-migrate`](https://www.npmjs.com/package/@honua/honua-migrate) | Migration codemod + scanner, owned by the [`honua-migrate`](https://github.com/honua-io/honua-migrate) repository |
 | [`@honua/app-platform`](https://www.npmjs.com/package/@honua/app-platform) | Application-platform surfaces extracted from the SDK (split build; own pre-1.0 cadence) |
 
-The SDK split builds exist for packaging workflows and subset consumers;
+Subset split-package builds exist only for specialized packaging workflows;
 details in [`docs/split-packages.md`](./docs/split-packages.md). Existing
 `@honua/sdk-js/migration` imports follow the
 [migration-tool transition policy](./docs/migration-tool-transition.md).
@@ -355,28 +355,32 @@ the hero at the top of this page).
 import { createHonua, explainQuery, envelope, queryFilter, type Query } from "@honua/sdk-js";
 
 // 1. connect — a public FeatureServer; nothing of Honua's is running.
-await using honua = createHonua();
-const data = await honua.connect(
-  "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/2020_Census_State_Apportionment/FeatureServer/0",
-);
-const states = data.source<{ NAME: string; Total_Pop_2020: number }>();
+const honua = createHonua();
+try {
+  const data = await honua.connect(
+    "https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/2020_Census_State_Apportionment/FeatureServer/0",
+  );
+  const states = data.source<{ NAME: string; Total_Pop_2020: number }>();
 
-// 2. query — one typed, protocol-neutral filter expression.
-const query: Query = {
-  filter: queryFilter.and(
-    queryFilter.gt("Total_Pop_2020", 1_000_000),
-    queryFilter.spatial("intersects", envelope(-125, 24, -66, 50, { wkid: 4326 })),
-  ),
-  outFields: ["NAME", "Total_Pop_2020"],
-  pagination: { limit: 100 },
-};
+  // 2. query — one typed, protocol-neutral filter expression.
+  const query: Query = {
+    filter: queryFilter.and(
+      queryFilter.gt("Total_Pop_2020", 1_000_000),
+      queryFilter.spatial("intersects", envelope(-125, 24, -66, 50, { wkid: 4326 })),
+    ),
+    outFields: ["NAME", "Total_Pop_2020"],
+    pagination: { limit: 100 },
+  };
 
-// 3. explain — the serializable plan, inspectable before anything executes.
-const plan = explainQuery({ descriptor: states.descriptor, query });
-console.log(plan.fingerprint, plan.steps.map((step) => `${step.engine}:${step.operation}`));
+  // 3. explain — the serializable plan, inspectable before anything executes.
+  const plan = explainQuery({ descriptor: states.descriptor, query });
+  console.log(plan.fingerprint, plan.steps.map((step) => `${step.engine}:${step.operation}`));
 
-const result = await states.queryAll(query);
-console.log(`Loaded ${result.features.length} states`);
+  const result = await states.queryAll(query);
+  console.log(`Loaded ${result.features.length} states`);
+} finally {
+  await honua.dispose();
+}
 ```
 
 `envelope`, `point`, and `polygon` default to WGS84 (4326). Pass the input
@@ -653,7 +657,7 @@ tables, and backwards-compatibility policy live in:
 - [`docs/sdk-surface-alignment.md`](./docs/sdk-surface-alignment.md) — cross-language naming & semver policy
 - [`docs/maplibre-runtime.md`](./docs/maplibre-runtime.md) — `loadMapDocument()` / `HonuaMapRuntime`
 - [`docs/data-to-map-bridge.md`](./docs/data-to-map-bridge.md) — `connect()` → `mountSource()` standalone bridge cookbook
-- [`docs/react.md`](./docs/react.md) — React bindings (`@honua/react`): provider, hooks, and map components
+- [`docs/react.md`](./docs/react.md) — React bindings (`@honua/sdk-js/react`): provider, hooks, and map components
 - [`docs/geometry.md`](./docs/geometry.md) — `@honua/sdk-js/geometry` curated turf/proj4 ops (buffer/area/measure/simplify/reproject) + the `geometryEngine` compat shim
 - [`docs/geoprocessing.md`](./docs/geoprocessing.md) — one job lifecycle across OGC API Processes, Esri GPServer compatibility, and AI-selected operations
 - [`docs/zero-to-map-release-journey.md`](./docs/zero-to-map-release-journey.md) — contract-first 2026.1 install → admin → buffer → Studio → share URL walkthrough

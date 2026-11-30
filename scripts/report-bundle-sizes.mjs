@@ -33,6 +33,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import * as esbuild from "esbuild";
+import { build as viteBuild } from "vite";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "..");
@@ -73,6 +74,7 @@ const CREATE_HONUA_GUARD_DOC_LABEL = "tree-shake guard (`{ createHonua }` manage
  */
 const EXTERNAL = [
   "maplibre-gl",
+  "@maplibre/maplibre-gl-style-spec",
   "cesium",
   "pmtiles",
   "@bufbuild/protobuf",
@@ -81,6 +83,8 @@ const EXTERNAL = [
   "@duckdb/duckdb-wasm",
   "@deck.gl/layers",
   "apache-arrow",
+  "hyparquet",
+  "fzstd",
   "terra-draw",
   "terra-draw-maplibre-gl-adapter",
 ];
@@ -139,6 +143,7 @@ const TARGETS = [
   {
     key: ".",
     kind: "bundle",
+    codeSplit: true,
     entry: "dist/src/index.js",
     label: "`.` (root)",
     forbiddenInputs: ["dist/src/cog/", "node_modules/geotiff/"],
@@ -154,6 +159,7 @@ const TARGETS = [
   {
     key: "/source-schema",
     kind: "bundle",
+    codeSplit: true,
     entry: "dist/src/source-schema.js",
     label: "`/source-schema` (focused schema + pinned PROJJSON validator)",
   },
@@ -173,12 +179,15 @@ const TARGETS = [
   { key: "/agent-tools", kind: "bundle", entry: "dist/src/agent-tools/index.js", label: "`/agent-tools`" },
   { key: "/agent-safety", kind: "bundle", entry: "dist/src/agent-safety/index.js", label: "`/agent-safety`" },
   { key: "/nl-map-control", kind: "bundle", entry: "dist/src/nl-map-control/index.js", label: "`/nl-map-control`" },
+  { key: "/exploration", kind: "bundle", entry: "dist/src/exploration/index.js", label: "`/exploration`" },
+  { key: "/interactions", kind: "bundle", entry: "dist/src/interactions/index.js", label: "`/interactions`" },
   {
     key: "/interactions/declarative",
     kind: "bundle",
     entry: "dist/src/interactions/declarative.js",
     label: "`/interactions/declarative` (ADR-0030 compiler over the existing binding primitives)",
   },
+  { key: "/filter-registry", kind: "bundle", entry: "dist/src/filter-registry/index.js", label: "`/filter-registry`" },
   {
     key: "/studio-agent",
     kind: "bundle",
@@ -227,6 +236,40 @@ const TARGETS = [
     entry: "dist/src/pmtiles/index.js",
     label: "`/pmtiles` (bounded direct inspection + managed lifecycle; renderer runtime excluded)",
     forbiddenInputs: PMTILES_FORBIDDEN_INPUTS,
+  },
+  {
+    key: "/admin",
+    kind: "bundle",
+    entry: "dist/src/admin/index.js",
+    label: "`/admin` (lean Admin REST client + 456 OpenAPI ops + Zarr store admin; zero UI/renderer peers)",
+    forbiddenInputs: [
+      ...COMPONENT_KIT_FORBIDDEN_INPUTS,
+      "dist/src/web-components/",
+      "dist/src/controls/",
+      "dist/src/scene-workspace/",
+      "dist/src/studio/",
+      "dist/src/control-plane/commands/",
+      "dist/src/control-plane/client.js",
+      "dist/src/control-plane/dataset-import/",
+    ],
+  },
+  {
+    key: "/scenes",
+    kind: "bundle",
+    entry: "dist/src/scenes/index.js",
+    label: "`/scenes` (zero-UI 3D scene discovery + protected asset sessions; zero Cesium/MapLibre/UI)",
+    forbiddenInputs: [
+      ...COMPONENT_KIT_FORBIDDEN_INPUTS,
+      "dist/src/web-components/",
+      "dist/src/controls/",
+      "dist/src/scene-workspace/cesium-adapter.js",
+      "dist/src/scene-workspace/cesium-mount.js",
+      "dist/src/scene-workspace/cesium-scene-owner.js",
+      "dist/src/scene-workspace/cesium-state-sync.js",
+      "dist/src/scene-workspace/scene-view.js",
+      "dist/src/scene-workspace/workspace.js",
+      "dist/src/scene-workspace/analysis-widgets.js",
+    ],
   },
   {
     key: "/deckgl",
@@ -320,6 +363,7 @@ const TARGETS = [
   {
     key: "tree-shake:root-connect",
     kind: "fixture",
+    codeSplit: true,
     entry: "scripts/bundle-size-fixtures/tree-shake-root-connect.mjs",
     label: "tree-shake guard (`{ connect }` from root, source-schema runtime excluded)",
     forbiddenInputs: [
@@ -355,6 +399,7 @@ const TARGETS = [
   {
     key: "tree-shake:root-createHonua",
     kind: "fixture",
+    codeSplit: true,
     entry: "scripts/bundle-size-fixtures/tree-shake-root-create-honua.mjs",
     label: "tree-shake guard (`{ createHonua }` managed discovery + accepted-plan facade)",
     forbiddenInputs: [
@@ -476,6 +521,57 @@ async function measureBundle(entryAbs, extraExternal = [], forbiddenInputs = [])
   return { min: buffer.byteLength, gzip: gzipBytes(buffer) };
 }
 
+function assertNoForbiddenChunkInputs(entryAbs, chunks, forbiddenInputs) {
+  if (forbiddenInputs.length === 0) return;
+  const retainedInputs = chunks.flatMap((chunk) =>
+    Object.keys(chunk.modules).map((input) => input.replaceAll("\\", "/")),
+  );
+  for (const forbiddenInput of forbiddenInputs) {
+    const retained = retainedInputs.find((input) => input.includes(forbiddenInput));
+    if (retained !== undefined) {
+      throw new Error(`Tree-shake fixture ${entryAbs} unexpectedly retained ${retained}`);
+    }
+  }
+}
+
+function sumReachableChunkSizes(chunks) {
+  const entry = chunks.find((chunk) => chunk.isEntry);
+  const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const visited = new Set();
+  const queue = entry ? [entry.fileName] : [];
+  let min = 0;
+  let gzip = 0;
+  while (queue.length > 0) {
+    const name = queue.pop();
+    const chunk = visited.has(name) ? undefined : byName.get(name);
+    if (!chunk) continue;
+    visited.add(name);
+    const buffer = Buffer.from(chunk.code);
+    min += buffer.byteLength;
+    gzip += gzipBytes(buffer);
+    queue.push(...(chunk.imports ?? []).filter((imported) => byName.has(imported)));
+  }
+  return { min, gzip };
+}
+
+async function measureCodeSplitBundle(entryAbs, extraExternal = [], forbiddenInputs = []) {
+  const output = await viteBuild({
+    logLevel: "silent",
+    build: {
+      write: false,
+      minify: "esbuild",
+      target: "es2020",
+      lib: { entry: entryAbs, formats: ["es"] },
+      rollupOptions: { external: [...EXTERNAL, ...extraExternal] },
+    },
+  });
+  const chunks = (Array.isArray(output) ? output.flatMap((item) => item.output) : output.output).filter(
+    (item) => item.type === "chunk",
+  );
+  assertNoForbiddenChunkInputs(entryAbs, chunks, forbiddenInputs);
+  return sumReachableChunkSizes(chunks);
+}
+
 function measurePrebuilt(entryAbs) {
   const buffer = fs.readFileSync(entryAbs);
   return { min: buffer.byteLength, gzip: gzipBytes(buffer) };
@@ -493,7 +589,9 @@ async function measureAll() {
     measurements[target.key] =
       target.kind === "prebuilt"
         ? measurePrebuilt(entryAbs)
-        : await measureBundle(entryAbs, target.external ?? [], target.forbiddenInputs ?? []);
+        : target.codeSplit
+          ? await measureCodeSplitBundle(entryAbs, target.external ?? [], target.forbiddenInputs ?? [])
+          : await measureBundle(entryAbs, target.external ?? [], target.forbiddenInputs ?? []);
   }
   return measurements;
 }

@@ -87,6 +87,7 @@
     "serve.geoservices-mapserver",
     "serve.geoservices-root",
     "serve.geoservices-vectortileserver",
+    "serve.grpc",
     "serve.i3s-scene",
     "serve.odata",
     "serve.ogc-api-coverages",

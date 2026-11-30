@@ -234,6 +234,10 @@ classification is conservatively non-retryable.
 | `core.auth.refresh-failed` | `core` | `authentication` | yes | Credential refresh failed transiently |
 | `core.auth.invalid-grant` | `core` | `authentication` | no | Authorization grant is invalid or expired |
 | `core.capability-not-supported` | `core` | `capability` | no | Requested source capability is unavailable |
+| `core.attachment.limit-exceeded` | `core` | `validation` | no | Attachment exceeds the caller's size or media-type limits |
+| `core.attachment.authorization-lost` | `core` | `authentication` | no | Attachment operation was refused because access was lost |
+| `core.attachment.rejected` | `core` | `protocol` | no | Server rejected the attachment operation |
+| `core.attachment.transport-failed` | `core` | `network` | no | Attachment transfer did not complete |
 | `core.exploration-context` | `core` | `validation` | no | Exploration context operation is invalid |
 | `core.wfs-exception` | `core` | `protocol` | no | WFS exception report |
 | `core.job-failed` | `core` | `protocol` | no | Remote job reached a failed terminal state |

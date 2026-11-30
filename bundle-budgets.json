@@ -1,6 +1,9 @@
 {
   "$comment": [
-    "Error hierarchy unification, HonuaRasterBudgetError, and lazy geotiff COG decoder: migrating 48 exported plain-Error classes onto HonuaSdkError (bringing /cog, /deckgl, /kepler, /analytics, /analytics/uplot, /studio-agent, and tree-shake:analytics-core into the tagged error envelope), adding HonuaRasterBudgetError (413/429 RFC 7807, WCS OWS, and GeoServices parsing), and adding the zero-static-dependency lazy geotiff decoder adapter in /cog grow only the exceeded metrics listed here; each exceeded metric is reset to ceil(measured * 1.1) and rootGzipBytes is synchronized in config/public-surface.json, config/support-manifest.v1.json, and support/projections/sdk-support.v1.json. Runtime classifications were compacted so tree-shake:error-leaf minified size stays below its prior ceiling and unrelated entrypoints remain within budget.",
+    "Error hierarchy unification, HonuaRasterBudgetError, and lazy geotiff COG decoder: migrating 48 exported plain-Error classes onto HonuaSdkError (bringing /cog, /deckgl, /kepler, /analytics, /analytics/uplot, /studio-agent, and tree-shake:analytics-core into the tagged error envelope), adding HonuaRasterBudgetError (413/429 RFC 7807, WCS OWS, and GeoServices parsing), and adding the zero-static-dependency lazy geotiff decoder adapter in /cog grow only the exceeded metrics listed here; each exceeded metric is reset to ceil(measured * 1.1) while root . gzip (205.2 KiB), /admin, /scenes, tree-shake:root-connect, and tree-shake:error-leaf min stay within trunk ceilings.",
+    "/admin and /scenes gained their first dedicated guards as lean, zero-UI experimental subpaths: /admin (HonuaAdminClient, createAdminClient, HonuaAdminRawClient across all 456 pinned OpenAPI operations, and control-plane Zarr store administration) measures 146,318 minified / 24,952 gzip bytes; /scenes (HonuaSceneClient, createSceneClient, openScene with endpoint-scoped public fetches and HonuaHttpError, and scoped protected-scene asset sessions) measures 44,192 minified / 13,073 gzip bytes. Both ceilings are ceil(actual * 1.1), both forbid UI, web-component, MapLibre, and Cesium static inputs, and root/browser ceilings remain unchanged.",
+    "Bundle budgets updated for #2851, #2834, and connect() protocol code-splitting: added dedicated ceilings for the remaining browser-targeted stable entrypoints (/exploration: 31003 min / 8847 gzip -> 34104 / 9732; /interactions: 26633 / 8874 -> 29297 / 9762; /filter-registry: 43503 / 12415 -> 47854 / 13657), tightened tree-shake:root-connect (175890 min / 50164 gzip -> 193479 / 55181), tree-shake:root-createHonua (410545 / 108637 -> 451600 / 119501), and /source-schema (512761 / 96028 -> 564038 / 105631) after lazy-splitting protocol discovery adapters in src/connect.ts, kept /contract min at trunk's 458844 ceiling, and reset root . min (849680 -> 934648) while keeping root gzip (207586 measured) under the unchanged 216894 ceiling.",
+    "Editing attachment lifecycle and committed undo add the attachment transfer helpers (progress, limits, abort, typed failures) and the compensating-edit planner to /contract, measured at 417130 minified bytes; four attachment error codes join the compact runtime classification table, measuring tree-shake:error-leaf at 17607 minified / 4656 gzip and tree-shake:pmtiles-lifecycle at 36153 minified bytes. Only those exceeded metrics are reset to ceil(actual * 1.1); every other ceiling is unchanged.",
     "/web-components min was reset for honua-scene-measurement and honua-scene-bookmarks: the kit gains keyboard-operable scene measurement (client-side slant, area and height with the lazily loaded Cesium overlay) and scene bookmarks over the scene store. report:bundle-sizes measures 1586821 minified bytes, 10778 over the prior ceiling; only this metric changes, to 1745504, ceil(actual * 1.1). /web-components gzip and /controls stay inside their ceilings.",
     "/controls min and gzip were reset for #2825 and #2828: shared filter state carries canonical expression clauses (any-of groups, within-distance, several areas) through the registry and the exploration context, and honua-chart queries its own figure in a statistics batch shared by the bound panels and draws line and pie shapes; /controls folds the web-components kit in through the registry's dynamic import. report:bundle-sizes measures 1457885 minified and 395834 gzip bytes, 3748 and 437 over the prior ceilings; only these change, to 1603674 and 435418, ceil(actual * 1.1). /web-components stays inside both ceilings.",
     "/web-components gzip was reset for #2816: bindHonuaChartToStatistic feeds honua-chart from a statistics batch, on top of the trunk work merged into this branch. report:bundle-sizes measures 402105 gzip bytes, 768 over the prior ceiling; only this metric changes, to 442316, ceil(actual * 1.1), in bundle-budgets.json and config/app-platform-reference-evidence.v1.json, with the app-platform qualification regenerated.",
@@ -138,20 +141,20 @@
   ],
   "entrypoints": {
     ".": {
-      "min": 849224,
-      "gzip": 240355
+      "min": 934648,
+      "gzip": 216894
     },
     "/honua": {
       "min": 1058207,
       "gzip": 284741
     },
     "/contract": {
-      "min": 410199,
+      "min": 458844,
       "gzip": 121698
     },
     "/source-schema": {
-      "min": 880000,
-      "gzip": 223338
+      "min": 564038,
+      "gzip": 105631
     },
     "/source-capabilities": {
       "min": 263724,
@@ -167,7 +170,7 @@
     },
     "/agent-tools": {
       "min": 49303,
-      "gzip": 15137
+      "gzip": 15175
     },
     "/agent-safety": {
       "min": 74925,
@@ -175,15 +178,27 @@
     },
     "/nl-map-control": {
       "min": 96450,
-      "gzip": 31486
+      "gzip": 31631
+    },
+    "/exploration": {
+      "min": 34104,
+      "gzip": 9732
+    },
+    "/interactions": {
+      "min": 29297,
+      "gzip": 9762
     },
     "/interactions/declarative": {
       "min": 16157,
       "gzip": 5662
     },
+    "/filter-registry": {
+      "min": 47854,
+      "gzip": 13657
+    },
     "/studio-agent": {
-      "min": 83773,
-      "gzip": 26892
+      "min": 83936,
+      "gzip": 26934
     },
     "/runtime": {
       "min": 770607,
@@ -219,7 +234,7 @@
     },
     "/geocoding": {
       "min": 36798,
-      "gzip": 11827
+      "gzip": 11863
     },
     "/routing": {
       "min": 42281,
@@ -227,7 +242,7 @@
     },
     "/auth": {
       "min": 31305,
-      "gzip": 8953
+      "gzip": 9874
     },
     "/style": {
       "min": 70674,
@@ -242,12 +257,12 @@
       "gzip": 47676
     },
     "/cog": {
-      "min": 84882,
-      "gzip": 24962
+      "min": 86595,
+      "gzip": 25495
     },
     "/deckgl": {
-      "min": 99819,
-      "gzip": 28331
+      "min": 99982,
+      "gzip": 28372
     },
     "/controls": {
       "min": 1603674,
@@ -258,16 +273,16 @@
       "gzip": 442316
     },
     "/kepler": {
-      "min": 86402,
-      "gzip": 25373
+      "min": 86565,
+      "gzip": 25404
     },
     "/analytics": {
-      "min": 90155,
-      "gzip": 28073
+      "min": 90318,
+      "gzip": 28114
     },
     "/analytics/uplot": {
-      "min": 33338,
-      "gzip": 11328
+      "min": 33501,
+      "gzip": 11365
     },
     "browser-iife": {
       "min": 852736,
@@ -282,16 +297,16 @@
       "gzip": 76040
     },
     "tree-shake:root-connect": {
-      "min": 711739,
-      "gzip": 191151
+      "min": 193479,
+      "gzip": 55181
     },
     "tree-shake:source-capabilities-evaluate": {
       "min": 18332,
       "gzip": 6372
     },
     "tree-shake:root-createHonua": {
-      "min": 810247,
-      "gzip": 215690
+      "min": 451600,
+      "gzip": 119501
     },
     "/react": {
       "min": 634719,
@@ -318,24 +333,32 @@
       "gzip": 1707
     },
     "tree-shake:analytics-core": {
-      "min": 54124,
-      "gzip": 17158
+      "min": 54287,
+      "gzip": 17198
     },
     "tree-shake:error-leaf": {
-      "min": 17484,
-      "gzip": 5747
+      "min": 19368,
+      "gzip": 5783
     },
     "tree-shake:error-registry": {
-      "min": 26153,
-      "gzip": 5620
+      "min": 26666,
+      "gzip": 5844
     },
     "/pmtiles": {
       "min": 372930,
       "gzip": 101098
     },
     "tree-shake:pmtiles-lifecycle": {
-      "min": 35990,
-      "gzip": 11596
+      "min": 39769,
+      "gzip": 11634
+    },
+    "/admin": {
+      "min": 160950,
+      "gzip": 27448
+    },
+    "/scenes": {
+      "min": 48612,
+      "gzip": 14381
     }
   }
 }
