@@ -79,6 +79,13 @@ jobs:
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
     steps:
+      - name: Require a trunk dispatch
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/trunk" ] || {
+            echo "::error::The live eval runs only from trunk; this dispatch ran no evaluation."
+            exit 1
+          }
+
       - id: set
         env:
           MODELS: ${{ inputs.models }}
