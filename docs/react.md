@@ -357,6 +357,33 @@ instance via its `map` prop; it then attaches its runtime and **does not**
 remove the map on unmount — the owner keeps control; Honua only disposes its
 runtime.
 
+## Controller and workbench hooks — experimental
+
+`useHonuaController`, `useHonuaWorkbench`, `useHonuaControllerEvent`,
+`useHonuaWorkbenchEvent` and `useHonuaWorkbenchState` bind a
+`HonuaController` and its `HonuaWorkbench` to a component's lifetime. They
+create each instance in an effect and dispose it in the cleanup, so
+StrictMode's double mount leaves one live instance, and they return
+`undefined` until that effect has run.
+
+```tsx doc-test=skip reason="partial excerpt requires application host context"
+function Workbench({ adapter }: { adapter: HonuaControllerAdapter }) {
+  const controller = useHonuaController(() => createHonuaController({ adapter }));
+  const workbench = useHonuaWorkbench(controller, (live) =>
+    createHonuaWorkbench({ controller: live, tools: [{ id: "point", label: "Draw point", kind: "draw-point" }] }),
+  );
+  const activeTool = useHonuaWorkbenchState(workbench, (current) => current.getActiveTool()?.id);
+  useHonuaWorkbenchEvent(workbench, "draft-conflict", () => showReopenPrompt());
+  return (
+    <button type="button" aria-pressed={activeTool === "point"} onClick={() => workbench?.activateTool("point")}>
+      Draw point
+    </button>
+  );
+}
+```
+
+See [the workbench section of the controller API](app-controller.md#workbench-tools-panels-actions-and-drafts).
+
 ## Web components vs. React
 
 The SDK also ships framework-neutral web components (`@honua/app-platform/web-components`).

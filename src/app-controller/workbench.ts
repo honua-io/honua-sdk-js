@@ -95,6 +95,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
   readonly #persistence: HonuaWorkbenchPersistence;
   readonly #unsubscribeFilters: Unsubscribe;
   readonly #unsubscribeControllerDisposed: Unsubscribe;
+  readonly #unsubscribeSelection: Unsubscribe;
   #controllerDisposed = false;
   #activeToolId: string | undefined;
   #base: HonuaWorkbenchVersion;
@@ -108,6 +109,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     for (const panel of options.panels ?? []) this.registerPanel(panel);
     for (const action of options.actions ?? []) this.registerAction(action);
     this.#unsubscribeFilters = this.controller.context.subscribe("filters", () => this.#emitFilterChange());
+    this.#unsubscribeSelection = this.controller.on("selection-change", () => this.#notifyChange());
     this.#unsubscribeControllerDisposed = this.controller.on("disposed", () => {
       this.#controllerDisposed = true;
       this.dispose();
@@ -377,7 +379,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     };
   }
 
-  /** Called after every workbench change; the hook point for external stores such as React's. */
+  /** Called after every workbench change and every shared-selection change; the hook point for external stores such as React's. */
   public subscribe(listener: () => void): Unsubscribe {
     this.#changeListeners.add(listener);
     return () => {
@@ -394,6 +396,7 @@ export class HonuaWorkbench implements HonuaWorkbenchLike {
     this.#unsubscribeFilters();
     this.#unsubscribeControllerDisposed();
     if (!this.#controllerDisposed) {
+      this.#unsubscribeSelection();
       for (const id of this.#elements.keys()) this.controller.removeOverlay(`${ELEMENT_OVERLAY_PREFIX}${id}`);
       for (const id of this.#comments.keys()) this.controller.removeAnnotation(`${COMMENT_ANNOTATION_PREFIX}${id}`);
     }
