@@ -14,6 +14,7 @@
  */
 
 import { screenPersistedString } from "./credential-screen.js";
+import { readPlainDataRecord } from "./plain-data.js";
 
 export interface OfflineEditPins {
   /** Digest of the source schema the edit was authored against. */
@@ -74,10 +75,9 @@ export function isOfflineEditVersionToken(value: unknown): value is string {
 
 /** Validate pins read back from storage or supplied by a caller, without trusting their shape. */
 export function isStoredOfflineEditPins(value: unknown): value is OfflineEditPins {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  const record = value as Record<string, unknown>;
+  const read = readPlainDataRecord(value);
+  if (!("record" in read)) return false;
+  const { record } = read;
   if (Object.keys(record).some((key) => !PIN_KEYS.has(key))) return false;
   if (!isOfflineEditDigest(record.schemaDigest)) return false;
   if (record.planDigest !== undefined && !isOfflineEditDigest(record.planDigest)) return false;

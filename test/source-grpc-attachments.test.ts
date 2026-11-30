@@ -214,3 +214,14 @@ describe("native Source.attachments identities, deletes and downloads", () => {
     });
   });
 });
+
+describe("native delete authorization outcomes", () => {
+  it("reports gRPC authorization failures with HTTP-style outcome codes", async () => {
+    const { client, api } = fixture();
+    client.attachments.delete
+      .mockRejectedValueOnce(new HonuaGrpcError(16, "unauthenticated"))
+      .mockRejectedValueOnce(new HonuaGrpcError(7, "permission denied"));
+    const outcomes = await api.delete({ parentId: 17, attachmentIds: [1, 2], idempotencyKey: "d" });
+    expect(outcomes.map((outcome) => outcome.error?.code)).toEqual([401, 403]);
+  });
+});

@@ -64,8 +64,8 @@
     },
     {
       "url": "/dist/src/offline/conflict-resolution.js",
-      "byteLength": 21618,
-      "integrity": "sha256:4d2018e28c377f78980dcc3025acdc9c318b317c56f751a373fd5757cd8c681f",
+      "byteLength": 21626,
+      "integrity": "sha256:061f14053b621f00a7fcae27060d066371cea2fec0bcb61a4dbd2ac2fb43986d",
       "mediaType": "application/javascript"
     },
     {
@@ -88,8 +88,8 @@
     },
     {
       "url": "/dist/src/offline/edit-replay.js",
-      "byteLength": 18305,
-      "integrity": "sha256:600e2a1a63c9a6a4a905eaa7dcfde758520f48d872bd13e91e6381e0becbac34",
+      "byteLength": 18313,
+      "integrity": "sha256:6b326c30bb1df1ede83a2f7a46000365b0ec326f27cb84528125a32a70419294",
       "mediaType": "application/javascript"
     },
     {
@@ -160,8 +160,8 @@
     },
     {
       "url": "/dist/src/offline/replay-pins.js",
-      "byteLength": 3077,
-      "integrity": "sha256:759a64855f869164f5926414e8e74df2b01cd186e961fa6d3ae3d7879dc94c66",
+      "byteLength": 2996,
+      "integrity": "sha256:61ecbcc785e66803884176128800bb0a900ebb037e91e0c6b86733062f01301b",
       "mediaType": "application/javascript"
     },
     {

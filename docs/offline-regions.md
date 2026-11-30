@@ -508,7 +508,9 @@ over exactly that version and conflicts again if the remote has moved since.
 instead. Dependents are found with one bounded listing; `linkedEdits.scan` is
 `bounded` when the partition held more records than that listing reads.
 Repeating the same decision after a partial failure finishes the remaining
-cancellations. The queue refuses an `acceptedRemoteVersion` other than the
+cancellations. The walk passes through dependents that were already cancelled, by a
+user or an earlier attempt, because an edit behind a cancelled one can never
+replay either; dependents of unrelated cancelled edits are left alone. The queue refuses an `acceptedRemoteVersion` other than the
 one the open conflict observed. A merge is not a decision here; the refusal
 below applies.
 

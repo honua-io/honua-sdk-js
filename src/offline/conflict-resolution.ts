@@ -45,7 +45,7 @@ import {
   type OfflineQueuedEdit,
 } from "./edit-queue.js";
 import { plainDataFailure, readPlainDataRecord } from "./plain-data.js";
-import type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
+import { type OfflineEditConflictClass, type OfflineEditPins, isOfflineEditDigest } from "./replay-pins.js";
 
 /** Stable discriminator and version for offline conflict-resolution receipts. */
 export const HONUA_OFFLINE_CONFLICT_RESOLUTION_KIND = "honua.offline-conflict-resolution" as const;
@@ -273,7 +273,6 @@ const OPTION_KEYS = new Set(["authorizationScopeDigest", "sourceId", "editId", "
 const ACTOR_KEYS = new Set(["id", "displayName", "kind"]);
 const LOCAL_CHOICES = new Set<string>(["accept-client", "accept-server", "discard"]);
 const CONTRACT_CHOICES = new Set<string>([...LOCAL_CHOICES, "merge"]);
-const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 
 /**
  * Record a reviewer's {@link SyncConflictResolution} against the durable queued
@@ -649,7 +648,7 @@ function argumentString(value: unknown, path: string): string {
 
 function argumentDigest(value: unknown, path: string): `sha256:${string}` {
   const result = argumentString(value, path);
-  if (!DIGEST_PATTERN.test(result)) invalid(`${path} must be a lowercase SHA-256 digest.`, path);
+  if (!isOfflineEditDigest(result)) invalid(`${path} must be a lowercase SHA-256 digest.`, path);
   return result as `sha256:${string}`;
 }
 

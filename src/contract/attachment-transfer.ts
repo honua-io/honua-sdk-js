@@ -222,6 +222,8 @@ async function fetchSigned(
 
 interface Report {
   readonly operation: AttachmentTransferOperation;
+  /** The byte count of the most recent event, carried into a terminal failure. */
+  readonly lastLoadedBytes: number;
   emit(
     phase: AttachmentTransferPhase,
     progress: { loadedBytes: number; totalBytes?: number; determinate?: boolean },
@@ -229,9 +231,14 @@ interface Report {
 }
 
 function reporter(operation: AttachmentTransferOperation, onProgress: AttachmentTransferOptions["onProgress"]): Report {
+  let lastLoadedBytes = 0;
   return {
     operation,
+    get lastLoadedBytes() {
+      return lastLoadedBytes;
+    },
     emit(phase, progress) {
+      lastLoadedBytes = progress.loadedBytes;
       onProgress?.(
         Object.freeze({
           operation,
@@ -277,7 +284,7 @@ interface TransferFailure {
 const ABORTED: TransferFailure = Object.freeze({ reason: "aborted", message: "The transfer was aborted." });
 
 function failure(report: Report, failed: TransferFailure): HonuaAttachmentTransferError {
-  report.emit(failed.reason === "aborted" ? "aborted" : "failed", { loadedBytes: 0 });
+  report.emit(failed.reason === "aborted" ? "aborted" : "failed", { loadedBytes: report.lastLoadedBytes });
   return new HonuaAttachmentTransferError(
     { reason: failed.reason, operation: report.operation },
     failed.message,

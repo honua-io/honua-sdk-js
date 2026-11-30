@@ -1,6 +1,7 @@
 import type { HonuaClient } from "../core/client.js";
 import { HonuaCapabilityNotSupportedError, HonuaGrpcError } from "../core/errors.js";
 import type { AttachmentDescriptor } from "../gen/geospatial/v1/attachment_types_pb.js";
+import { grpcOutcomeCode } from "./authorization-loss.js";
 import type {
   AttachmentAdd,
   AttachmentApi,
@@ -166,7 +167,7 @@ class NativeAttachmentApi implements AttachmentApi {
       return { parentId, attachmentId: result.attachmentId.toString(), success: true };
     } catch (error) {
       if (request.signal?.aborted || !(error instanceof HonuaGrpcError)) throw error;
-      const failure = { code: error.code, description: error.message };
+      const failure = { code: grpcOutcomeCode(error.code), description: error.message };
       return { parentId, attachmentId: attachmentId.toString(), success: false, error: failure };
     }
   }

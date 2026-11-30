@@ -274,3 +274,18 @@ describe("adjudication scope", () => {
     });
   });
 });
+
+describe("cancelled dependencies in the linked walk", () => {
+  it("retires pending edits behind an already-cancelled dependent of the abandoned edit", async () => {
+    const { store, conflicted, dependent } = await conflictedUpdate(remoteAt("v2"));
+    const behind = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "behind-30",
+      edit: { operation: "update", featureId: 30, attributes: { a: 1 } },
+      dependencyIds: [dependent.id],
+    });
+    await store.cancel(dependent.id, PARTITION, { reasonCode: "user-cancelled" });
+    const receipt = await adjudicateOfflineEditConflict(store, decide(conflicted, "keep-remote"));
+    expect(receipt.linkedEdits.cancelled).toEqual([behind.edit.id]);
+  });
+});

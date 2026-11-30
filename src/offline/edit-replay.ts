@@ -18,7 +18,7 @@ import {
   normalizeOfflineReplaySyncConflictBinding,
   projectOfflineReplaySyncConflict,
 } from "./replay-conflict.js";
-import type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
+import { type OfflineEditConflictClass, type OfflineEditPins, isOfflineEditDigest } from "./replay-pins.js";
 import {
   type OfflineEditReplayPreflight,
   type OfflineEditReplayPreflightVerdict,
@@ -27,7 +27,6 @@ import {
 
 export const HONUA_OFFLINE_EDIT_REPLAY_VERSION = "1.0" as const;
 
-const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_STRING_BYTES = 1024;
 const encoder = new TextEncoder();
 const OPTION_KEYS = new Set([
@@ -626,13 +625,13 @@ function optionString(value: unknown, path: string): string {
 
 function optionDigest(value: unknown, path: string): `sha256:${string}` {
   const result = optionString(value, path);
-  if (!DIGEST_PATTERN.test(result)) invalid(`${path} must be a lowercase SHA-256 digest.`, path);
+  if (!isOfflineEditDigest(result)) invalid(`${path} must be a lowercase SHA-256 digest.`, path);
   return result as `sha256:${string}`;
 }
 
 function digest(value: unknown, path: string): `sha256:${string}` {
   const result = normalizedString(value, path);
-  if (!DIGEST_PATTERN.test(result)) acknowledgementInvalid(`${path} must be a lowercase SHA-256 digest.`);
+  if (!isOfflineEditDigest(result)) acknowledgementInvalid(`${path} must be a lowercase SHA-256 digest.`);
   return result as `sha256:${string}`;
 }
 

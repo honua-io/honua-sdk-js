@@ -296,3 +296,19 @@ describe("token loss on transfer", () => {
     ).rejects.toMatchObject({ reason: "authorization-lost" });
   });
 });
+
+describe("terminal progress byte counts", () => {
+  it("carries the bytes already read into a mid-stream failure", async () => {
+    const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7, contentType: "text/plain" } });
+    const { events, onProgress } = recorder();
+    const endless = async () => streamingResponse(["0123456789", "0123456789"]);
+    await expect(
+      downloadAttachment(
+        sourceWith({ downloadUrl }),
+        { parentId: 7, attachmentId: 1 },
+        { limits: LIMITS, onProgress, fetch: endless },
+      ),
+    ).rejects.toMatchObject({ reason: "limit-exceeded" });
+    expect(events.at(-1)).toMatchObject({ phase: "failed", loadedBytes: 10 });
+  });
+});
