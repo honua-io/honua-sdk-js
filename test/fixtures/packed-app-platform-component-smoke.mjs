@@ -244,8 +244,8 @@ for (const type of ["click", "dblclick", "remove"]) {
   assert.equal(measureListeners.get(type)?.length ?? 0, 0, `${type} listener released`);
 }
 
-// <honua-coordinate-conversion> and its React binding from the installed bytes
-// (issue #1418), against the IOGP Guidance Note 7-2 Pseudo-Mercator example.
+// <honua-coordinate-conversion> and its React binding from the installed bytes,
+// against the IOGP Guidance Note 7-2 Pseudo-Mercator example.
 const { HonuaCoordinateConversionElement } = webComponents;
 assert.equal(customElements.get("honua-coordinate-conversion"), HonuaCoordinateConversionElement);
 const conversion = document.createElement("honua-coordinate-conversion");

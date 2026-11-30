@@ -30,9 +30,9 @@ export interface HonuaFeatureTableRecordsMessages {
   readonly noAttachments?: string;
   readonly addAttachment?: string;
   readonly upload?: string;
-  readonly undo?: (name: string) => string;
-  readonly delete?: (name: string) => string;
-  readonly confirmDelete?: (name: string) => string;
+  readonly undoLabel?: (name: string) => string;
+  readonly deleteLabel?: (name: string) => string;
+  readonly confirmDeleteLabel?: (name: string) => string;
   readonly keep?: string;
   readonly cancel?: string;
   readonly transferring?: (name: string) => string;
@@ -112,12 +112,12 @@ function attachmentItem(
   const size = item.info.size === undefined ? "" : ` (${item.info.size} bytes)`;
   const label = `<span>${escapeHtml(name + size)}</span>`;
   if (confirming === String(item.info.id)) {
-    return `<li class="row">${label}<button type="button" data-focus="confirm-${id}" data-confirm-delete="${id}">${escapeHtml(messages.confirmDelete?.(name) ?? `Delete ${name}; this cannot be undone`)}</button><button type="button" data-focus="keep-${id}" data-keep="${id}">${escapeHtml(messages.keep ?? "Keep")}</button></li>`;
+    return `<li class="row">${label}<button type="button" data-focus="confirm-${id}" data-confirm-delete="${id}">${escapeHtml(messages.confirmDeleteLabel?.(name) ?? `Delete ${name}; this cannot be undone`)}</button><button type="button" data-focus="keep-${id}" data-keep="${id}">${escapeHtml(messages.keep ?? "Keep")}</button></li>`;
   }
   const undo = item.addedHere
-    ? `<button type="button" data-focus="undo-${id}" data-undo="${id}">${escapeHtml(messages.undo?.(name) ?? `Undo add of ${name}`)}</button>`
+    ? `<button type="button" data-focus="undo-${id}" data-undo="${id}">${escapeHtml(messages.undoLabel?.(name) ?? `Undo add of ${name}`)}</button>`
     : "";
-  return `<li class="row">${label}${undo}<button type="button" data-focus="delete-${id}" data-delete="${id}">${escapeHtml(messages.delete?.(name) ?? `Delete ${name}`)}</button></li>`;
+  return `<li class="row">${label}${undo}<button type="button" data-focus="delete-${id}" data-delete="${id}">${escapeHtml(messages.deleteLabel?.(name) ?? `Delete ${name}`)}</button></li>`;
 }
 
 function transferRow(transfer: HonuaFeatureRecordsTransfer | undefined, messages: HonuaFeatureTableRecordsMessages) {
@@ -130,11 +130,11 @@ function transferRow(transfer: HonuaFeatureRecordsTransfer | undefined, messages
 
 function uploadRow(
   section: HonuaFeatureRecordsAttachmentSection,
-  busy: boolean,
+  transfer: HonuaFeatureRecordsTransfer | undefined,
   messages: HonuaFeatureTableRecordsMessages,
 ) {
   const blocked = section.uploadUnavailable;
-  const disabled = blocked || busy ? " disabled" : "";
+  const disabled = blocked || transfer ? " disabled" : "";
   const reason = blocked ? `<p id="upload-unavailable">${escapeHtml(blocked)}</p>` : "";
   const described = blocked ? ` aria-describedby="upload-unavailable"` : "";
   return `<div class="row"><label for="attachment-file">${escapeHtml(messages.addAttachment ?? "Add attachment")}</label><input type="file" id="attachment-file" data-file${disabled}${described}><button type="button" data-focus="upload" data-upload${disabled}${described}>${escapeHtml(messages.upload ?? "Upload")}</button></div>${reason}`;
@@ -151,7 +151,7 @@ function attachmentsSection<T>(view: FeatureTableRecordsView<T>): string {
     items === "" && attachments.status === "ready"
       ? `<p>${escapeHtml(messages.noAttachments ?? "No attachments.")}</p>`
       : `<ul>${items}</ul>`;
-  return `<section aria-labelledby="attachments-heading"><h4 id="attachments-heading">${escapeHtml(messages.attachments ?? "Attachments")}</h4>${message}${list}${uploadRow(attachments, transfer !== undefined, messages)}${transferRow(transfer, messages)}</section>`;
+  return `<section aria-labelledby="attachments-heading"><h4 id="attachments-heading">${escapeHtml(messages.attachments ?? "Attachments")}</h4>${message}${list}${uploadRow(attachments, transfer, messages)}${transferRow(transfer, messages)}</section>`;
 }
 
 /** The panel's body markup, without its stylesheet. */

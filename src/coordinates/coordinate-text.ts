@@ -49,6 +49,8 @@ const MARKS: Readonly<Record<string, Mark>> = {
 };
 
 const HEMISPHERES = new Set(["N", "S", "E", "W"]);
+const MINUTES_PER_DEGREE = 60;
+const SECONDS_PER_DEGREE = 3600;
 const SEPARATORS = new Set([",", ";"]);
 
 function isDigit(character: string): boolean {
@@ -128,19 +130,26 @@ function splitPlainPair(groups: Component[]): Component[] {
   return only.numbers.map((number) => ({ numbers: [number] }));
 }
 
+/** Degrees, minutes and seconds that are well formed: a sign only on the degrees, a fraction only on the last part. */
+function checkSexagesimalParts(degrees: NumberToken, minutes?: NumberToken, seconds?: NumberToken): void {
+  if (minutes?.negative || seconds?.negative) throw new HonuaCoordinateTextError("Only the degrees may carry a sign.");
+  const fractionBeforeLast =
+    (minutes !== undefined && !Number.isInteger(degrees.value)) ||
+    (seconds !== undefined && !Number.isInteger(minutes?.value ?? 0));
+  if (fractionBeforeLast) {
+    throw new HonuaCoordinateTextError("Only the last of degrees, minutes and seconds may have a fraction.");
+  }
+  if ((minutes?.value ?? 0) >= MINUTES_PER_DEGREE || (seconds?.value ?? 0) >= MINUTES_PER_DEGREE) {
+    throw new HonuaCoordinateTextError("Minutes and seconds must be below 60.");
+  }
+}
+
 function sexagesimal(component: Component): number {
   const [degrees, minutes, seconds, extra] = component.numbers;
   if (!degrees || extra) throw new HonuaCoordinateTextError("Each coordinate needs one to three numbers.");
-  if (minutes?.negative || seconds?.negative) {
-    throw new HonuaCoordinateTextError("Only the degrees may carry a sign.");
-  }
-  if ((minutes && !Number.isInteger(degrees.value)) || (seconds && !Number.isInteger(minutes?.value ?? 0))) {
-    throw new HonuaCoordinateTextError("Only the last of degrees, minutes and seconds may have a fraction.");
-  }
-  if ((minutes?.value ?? 0) >= 60 || (seconds?.value ?? 0) >= 60) {
-    throw new HonuaCoordinateTextError("Minutes and seconds must be below 60.");
-  }
-  const magnitude = degrees.value + (minutes?.value ?? 0) / 60 + (seconds?.value ?? 0) / 3600;
+  checkSexagesimalParts(degrees, minutes, seconds);
+  const magnitude =
+    degrees.value + (minutes?.value ?? 0) / MINUTES_PER_DEGREE + (seconds?.value ?? 0) / SECONDS_PER_DEGREE;
   const southOrWest = component.hemisphere === "S" || component.hemisphere === "W";
   if (degrees.negative && southOrWest) {
     throw new HonuaCoordinateTextError("A coordinate cannot carry both a minus sign and an S or W hemisphere.");
@@ -183,10 +192,10 @@ export function coordinateAxisNames(system: HonuaCoordinateReferenceSystem): rea
 
 function dms(value: number, precision: number, hemispheres: "NS" | "EW"): string {
   const scale = 10 ** precision;
-  const units = Math.round(Math.abs(value) * 3600 * scale);
-  const degrees = Math.floor(units / (3600 * scale));
-  const minutes = Math.floor((units - degrees * 3600 * scale) / (60 * scale));
-  const seconds = (units - degrees * 3600 * scale - minutes * 60 * scale) / scale;
+  const units = Math.round(Math.abs(value) * SECONDS_PER_DEGREE * scale);
+  const degrees = Math.floor(units / (SECONDS_PER_DEGREE * scale));
+  const minutes = Math.floor((units - degrees * SECONDS_PER_DEGREE * scale) / (MINUTES_PER_DEGREE * scale));
+  const seconds = (units - degrees * SECONDS_PER_DEGREE * scale - minutes * MINUTES_PER_DEGREE * scale) / scale;
   const [positive, negative] = hemispheres === "NS" ? ["N", "S"] : ["E", "W"];
   const secondsText = seconds.toFixed(precision).padStart(precision > 0 ? precision + 3 : 2, "0");
   return `${degrees}°${String(minutes).padStart(2, "0")}'${secondsText}"${value < 0 && units > 0 ? negative : positive}`;

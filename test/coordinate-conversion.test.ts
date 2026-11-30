@@ -219,84 +219,82 @@ function utmTransform() {
   };
 }
 
-describe("configured systems and refusals", () => {
-  it("requires both systems and refuses an unknown one", () => {
-    expect(convert({ targetCrs: "CRS:84", precision: 2, input: "0, 0" })).toMatchObject({ code: "crs-required" });
-    expect(convert({ sourceCrs: "CRS:84", targetCrs: " ", precision: 2, input: "0, 0" })).toMatchObject({
-      code: "crs-required",
-    });
-    expect(convert({ sourceCrs: "EPSG:9999", targetCrs: "CRS:84", precision: 2, input: "0, 0" })).toMatchObject({
-      code: "crs-unknown",
-    });
+it("requires both systems and refuses an unknown one", () => {
+  expect(convert({ targetCrs: "CRS:84", precision: 2, input: "0, 0" })).toMatchObject({ code: "crs-required" });
+  expect(convert({ sourceCrs: "CRS:84", targetCrs: " ", precision: 2, input: "0, 0" })).toMatchObject({
+    code: "crs-required",
   });
-
-  it("resolves identifier aliases without changing the system", () => {
-    expect(textOf(convert({ sourceCrs: "epsg:102100", targetCrs: "OGC:CRS84", precision: 1, input: "0, 0" }))).toBe(
-      "0.0, 0.0",
-    );
+  expect(convert({ sourceCrs: "EPSG:9999", targetCrs: "CRS:84", precision: 2, input: "0, 0" })).toMatchObject({
+    code: "crs-unknown",
   });
+});
 
-  it("refuses a registered system with no transform to it", () => {
-    const systems = createHonuaCoordinateSystems({ systems: [UTM_4N] });
-    const result = convert(
-      { sourceCrs: "CRS:84", targetCrs: "EPSG:32604", precision: 2, input: "-157.8, 21.3" },
-      systems,
-    );
-    expect(result).toMatchObject({ status: "refused", code: "transform-unavailable" });
+it("resolves identifier aliases without changing the system", () => {
+  expect(textOf(convert({ sourceCrs: "epsg:102100", targetCrs: "OGC:CRS84", precision: 1, input: "0, 0" }))).toBe(
+    "0.0, 0.0",
+  );
+});
+
+it("refuses a registered system with no transform to it", () => {
+  const systems = createHonuaCoordinateSystems({ systems: [UTM_4N] });
+  const result = convert(
+    { sourceCrs: "CRS:84", targetCrs: "EPSG:32604", precision: 2, input: "-157.8, 21.3" },
+    systems,
+  );
+  expect(result).toMatchObject({ status: "refused", code: "transform-unavailable" });
+});
+
+it("converts through a host transform and round-trips within its stated accuracy", () => {
+  const systems = createHonuaCoordinateSystems({ systems: [UTM_4N], transforms: [utmTransform()] });
+  const forward = convert(
+    { sourceCrs: "EPSG:4326", targetCrs: "EPSG:32604", precision: 3, input: "21.3069, -157.8583" },
+    systems,
+  );
+  expect(forward).toMatchObject({ status: "converted", accuracyMeters: 0.001 });
+  expect(forward.status === "converted" && forward.steps).toEqual([
+    "axis order swap",
+    "Transverse Mercator (UTM zone 4N)",
+  ]);
+  const back = convert(
+    { sourceCrs: "EPSG:32604", targetCrs: "EPSG:4326", precision: 7, input: textOf(forward) },
+    systems,
+  );
+  expect(textOf(back)).toBe("21.3069000, -157.8583000");
+});
+
+it("refuses a datum change no registered transform covers, and applies one that is registered", () => {
+  const without = createHonuaCoordinateSystems({
+    systems: [NAD83],
+    transforms: [{ from: "EPSG:4269", to: "CRS:84", method: "assumed equal", accuracyMeters: 0, forward: (p) => p }],
   });
+  const refused = convert(
+    { sourceCrs: "EPSG:4269", targetCrs: "CRS:84", precision: 6, input: "21.3, -157.8" },
+    without,
+  );
+  expect(refused).toMatchObject({ status: "refused", code: "datum-shift-unavailable" });
+  expect(refused.status === "refused" && refused.message).toContain("from NAD83 to WGS84");
 
-  it("converts through a host transform and round-trips within its stated accuracy", () => {
-    const systems = createHonuaCoordinateSystems({ systems: [UTM_4N], transforms: [utmTransform()] });
-    const forward = convert(
-      { sourceCrs: "EPSG:4326", targetCrs: "EPSG:32604", precision: 3, input: "21.3069, -157.8583" },
-      systems,
-    );
-    expect(forward).toMatchObject({ status: "converted", accuracyMeters: 0.001 });
-    expect(forward.status === "converted" && forward.steps).toEqual([
-      "axis order swap",
-      "Transverse Mercator (UTM zone 4N)",
-    ]);
-    const back = convert(
-      { sourceCrs: "EPSG:32604", targetCrs: "EPSG:4326", precision: 7, input: textOf(forward) },
-      systems,
-    );
-    expect(textOf(back)).toBe("21.3069000, -157.8583000");
+  const withShift = createHonuaCoordinateSystems({
+    systems: [NAD83],
+    transforms: [
+      {
+        from: "EPSG:4269",
+        to: "CRS:84",
+        method: "NAD83 to WGS 84 (1)",
+        accuracyMeters: 4,
+        datumShift: true,
+        forward: (p) => p,
+      },
+    ],
   });
-
-  it("refuses a datum change no registered transform covers, and applies one that is registered", () => {
-    const without = createHonuaCoordinateSystems({
-      systems: [NAD83],
-      transforms: [{ from: "EPSG:4269", to: "CRS:84", method: "assumed equal", accuracyMeters: 0, forward: (p) => p }],
-    });
-    const refused = convert(
-      { sourceCrs: "EPSG:4269", targetCrs: "CRS:84", precision: 6, input: "21.3, -157.8" },
-      without,
-    );
-    expect(refused).toMatchObject({ status: "refused", code: "datum-shift-unavailable" });
-    expect(refused.status === "refused" && refused.message).toContain("from NAD83 to WGS84");
-
-    const withShift = createHonuaCoordinateSystems({
-      systems: [NAD83],
-      transforms: [
-        {
-          from: "EPSG:4269",
-          to: "CRS:84",
-          method: "NAD83 to WGS 84 (1)",
-          accuracyMeters: 4,
-          datumShift: true,
-          forward: (p) => p,
-        },
-      ],
-    });
-    const shifted = convert(
-      { sourceCrs: "EPSG:4269", targetCrs: "CRS:84", precision: 6, input: "21.3, -157.8" },
-      withShift,
-    );
-    expect(shifted).toMatchObject({
-      status: "converted",
-      accuracyMeters: 4,
-      datumShift: { from: "NAD83", to: "WGS84" },
-    });
-    expect(shifted.status === "converted" && shifted.notes).toContain("The transform is accurate to about 4 m.");
+  const shifted = convert(
+    { sourceCrs: "EPSG:4269", targetCrs: "CRS:84", precision: 6, input: "21.3, -157.8" },
+    withShift,
+  );
+  expect(shifted).toMatchObject({
+    status: "converted",
+    accuracyMeters: 4,
+    datumShift: { from: "NAD83", to: "WGS84" },
   });
+  expect(shifted.status === "converted" && shifted.notes).toContain("The transform is accurate to about 4 m.");
 });

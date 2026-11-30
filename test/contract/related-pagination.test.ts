@@ -45,63 +45,61 @@ function restSource(protocol: Protocol, respond: Responder) {
   }).source("parcels")!;
 }
 
-describe("related-record pagination over GeoServices REST", () => {
-  for (const protocol of ["geoservices-feature-service", "geoservices-map-service"] as const) {
-    it(`${protocol} sends the window and reports records past it`, async () => {
-      const seen: URLSearchParams[] = [];
-      const source = restSource(protocol, (url) => {
-        seen.push(url.searchParams);
-        return jsonResponse({ ...geoservicesRelatedRecordsResponse(), exceededTransferLimit: true });
-      });
-
-      const related = await source.queryRelated({
-        relationshipId: 0,
-        sourceIds: [1],
-        pagination: { offset: 4, limit: 2 },
-      });
-
-      expect(seen[0]?.get("resultOffset")).toBe("4");
-      expect(seen[0]?.get("resultRecordCount")).toBe("2");
-      expect(related.exceededTransferLimit).toBe(true);
-      expect(related.groups[0]?.features).toHaveLength(2);
-    });
-  }
-
-  it("sends no window when the caller asks for none", async () => {
+for (const protocol of ["geoservices-feature-service", "geoservices-map-service"] as const) {
+  it(`${protocol} sends the window and reports records past it`, async () => {
     const seen: URLSearchParams[] = [];
-    const source = restSource("geoservices-feature-service", (url) => {
+    const source = restSource(protocol, (url) => {
       seen.push(url.searchParams);
-      return jsonResponse(geoservicesRelatedRecordsResponse());
+      return jsonResponse({ ...geoservicesRelatedRecordsResponse(), exceededTransferLimit: true });
     });
 
-    const related = await source.queryRelated({ relationshipId: 0, sourceIds: [1] });
+    const related = await source.queryRelated({
+      relationshipId: 0,
+      sourceIds: [1],
+      pagination: { offset: 4, limit: 2 },
+    });
 
-    expect(seen[0]?.has("resultOffset")).toBe(false);
-    expect(seen[0]?.has("resultRecordCount")).toBe(false);
-    expect(related.exceededTransferLimit).toBeUndefined();
+    expect(seen[0]?.get("resultOffset")).toBe("4");
+    expect(seen[0]?.get("resultRecordCount")).toBe("2");
+    expect(related.exceededTransferLimit).toBe(true);
+    expect(related.groups[0]?.features).toHaveLength(2);
+  });
+}
+
+it("sends no window when the caller asks for none", async () => {
+  const seen: URLSearchParams[] = [];
+  const source = restSource("geoservices-feature-service", (url) => {
+    seen.push(url.searchParams);
+    return jsonResponse(geoservicesRelatedRecordsResponse());
   });
 
-  it("refuses a response larger than the window instead of returning it", async () => {
-    const source = restSource("geoservices-feature-service", () => jsonResponse(geoservicesRelatedRecordsResponse()));
+  const related = await source.queryRelated({ relationshipId: 0, sourceIds: [1] });
 
-    const failure = source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { limit: 1 } });
+  expect(seen[0]?.has("resultOffset")).toBe(false);
+  expect(seen[0]?.has("resultRecordCount")).toBe(false);
+  expect(related.exceededTransferLimit).toBeUndefined();
+});
 
-    await expect(failure).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
-    await expect(failure).rejects.toMatchObject({ capability: "queryRelated.pagination" });
-  });
+it("refuses a response larger than the window instead of returning it", async () => {
+  const source = restSource("geoservices-feature-service", () => jsonResponse(geoservicesRelatedRecordsResponse()));
 
-  it("rejects a negative offset and a zero limit before any request", async () => {
-    const respond = vi.fn(() => jsonResponse(geoservicesRelatedRecordsResponse()));
-    const source = restSource("geoservices-feature-service", respond);
+  const failure = source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { limit: 1 } });
 
-    await expect(
-      source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { offset: -1 } }),
-    ).rejects.toThrow(RangeError);
-    await expect(source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { limit: 0 } })).rejects.toThrow(
-      RangeError,
-    );
-    expect(respond).not.toHaveBeenCalled();
-  });
+  await expect(failure).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(failure).rejects.toMatchObject({ capability: "queryRelated.pagination" });
+});
+
+it("rejects a negative offset and a zero limit before any request", async () => {
+  const respond = vi.fn(() => jsonResponse(geoservicesRelatedRecordsResponse()));
+  const source = restSource("geoservices-feature-service", respond);
+
+  await expect(source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { offset: -1 } })).rejects.toThrow(
+    RangeError,
+  );
+  await expect(source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { limit: 0 } })).rejects.toThrow(
+    RangeError,
+  );
+  expect(respond).not.toHaveBeenCalled();
 });
 
 const METADATA = {

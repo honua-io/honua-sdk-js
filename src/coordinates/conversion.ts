@@ -85,6 +85,7 @@ const MAX_DECIMAL_PRECISION = 12;
 const MAX_DMS_PRECISION = 6;
 /** Upper bound of one degree of latitude on the ground (at the poles), in metres. */
 const METERS_PER_DEGREE_BOUND = 111_700;
+const SECONDS_PER_DEGREE = 3600;
 
 interface Edge {
   readonly to: string;
@@ -119,7 +120,11 @@ function edgesFrom(transforms: readonly HonuaCoordinateTransform[]): Map<string,
 }
 
 /** Shortest chain of steps from `from` to `to`, using only edges `usable` admits. */
-function findPath(graph: Map<string, Edge[]>, from: string, to: string, usable: (edge: Edge, at: string) => boolean) {
+function findPath(
+  graph: Map<string, Edge[]>,
+  { from, to }: { readonly from: string; readonly to: string },
+  usable: (edge: Edge, at: string) => boolean,
+) {
   const previous = new Map<string, { at: string; edge: Edge }>();
   const queue = [from];
   const seen = new Set([from]);
@@ -180,10 +185,14 @@ function readInput(
   return position;
 }
 
-function roundingMeters(target: HonuaCoordinateReferenceSystem, precision: number, useDms: boolean): number {
+function roundingMeters(
+  target: HonuaCoordinateReferenceSystem,
+  precision: number,
+  format: HonuaCoordinateTextFormat,
+): number {
   const halfUnit = 0.5 * 10 ** -precision;
   if (target.kind === "projected") return halfUnit;
-  return halfUnit * (useDms ? METERS_PER_DEGREE_BOUND / 3600 : METERS_PER_DEGREE_BOUND);
+  return halfUnit * (format === "dms" ? METERS_PER_DEGREE_BOUND / SECONDS_PER_DEGREE : METERS_PER_DEGREE_BOUND);
 }
 
 function describeMeters(meters: number): string {
@@ -242,9 +251,9 @@ function route(
   const to = normalizeCoordinateSystemId(target.id);
   const datumOf = (id: string) => catalog.resolve(id)?.datum;
   const keepsDatum = (edge: Edge, at: string) => edge.datumShift || datumOf(at) === datumOf(edge.to);
-  const path = findPath(catalog.graph, from, to, keepsDatum);
+  const path = findPath(catalog.graph, { from, to }, keepsDatum);
   if (path) return path;
-  if (findPath(catalog.graph, from, to, () => true)) {
+  if (findPath(catalog.graph, { from, to }, () => true)) {
     return refuse(
       "datum-shift-unavailable",
       `No datum transformation from ${source.datum} to ${target.datum} is registered, so ${source.id} cannot be converted to ${target.id} without silently ignoring the datum shift.`,
@@ -281,7 +290,7 @@ function convertWith(
   if (isRefusal(path)) return path;
   const end = runPath(path, start);
   if (isRefusal(end)) return end;
-  return converted({ source, target, path }, start, end, request);
+  return converted({ source, target, path }, { start, end }, request);
 }
 
 /** Build the set of systems and transforms a conversion may use. */
@@ -306,13 +315,12 @@ export function createHonuaCoordinateSystems(
 
 function converted(
   route: Converted,
-  start: HonuaCoordinatePosition,
-  end: HonuaCoordinatePosition,
+  { start, end }: { readonly start: HonuaCoordinatePosition; readonly end: HonuaCoordinatePosition },
   request: HonuaCoordinateConversionRequest,
 ): HonuaCoordinateConversion {
   const precision = request.precision ?? 0;
   const format = request.format ?? "decimal";
-  const rounding = roundingMeters(route.target, precision, format === "dms");
+  const rounding = roundingMeters(route.target, precision, format);
   const shifted = route.path.some((edge) => edge.datumShift);
   return {
     status: "converted",
