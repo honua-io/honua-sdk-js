@@ -1,11 +1,12 @@
 /**
  * The packed SDK's workbench in a browser: create a point, select it, style
  * it, comment on it, save the draft, reload the page and reopen it, then lose
- * a save to a concurrent writer. The page reaches the SDK only through the
- * extracted `npm pack` tarball, and its workbench controls pass the
+ * a save to a concurrent writer. The page reaches the controller only through
+ * the extracted `@honua/app-platform` `npm pack` tarball, and its workbench controls pass the
  * accessibility scan.
  *
- * Run alone: `npm run build && npx playwright test test/playwright/app-workbench-journey.spec.mjs`.
+ * Run alone: `npm run build && npx playwright test test/playwright/app-workbench-journey.spec.mjs`
+ * (the split packages are written from `dist/` when they are missing).
  */
 
 import AxeBuilder from "@axe-core/playwright";
@@ -75,8 +76,8 @@ test("the packed workbench creates, selects, styles, comments, saves and reopens
     const scan = await new AxeBuilder({ page }).include("#workbench").analyze();
     expect(scan.violations.map((violation) => violation.id)).toEqual([]);
 
-    const sdkModules = server.requests.filter(({ pathname }) => pathname.startsWith("/sdk/dist/src/app-controller/"));
-    expect(sdkModules.length, "the page loads the controller from the packed tarball").toBeGreaterThan(0);
+    const packedModules = server.requests.filter(({ pathname }) => pathname.startsWith("/app-platform/app-controller/"));
+    expect(packedModules.length, "the page loads the controller from the packed tarball").toBeGreaterThan(0);
     expect(server.requests.some(({ pathname }) => pathname.startsWith("/dist/"))).toBe(false);
     expect(pageErrors).toEqual([]);
   } finally {

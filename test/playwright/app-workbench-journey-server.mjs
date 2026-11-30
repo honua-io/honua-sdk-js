@@ -1,7 +1,7 @@
 /**
  * Loopback server for the packed-SDK workbench journey: the reference
- * workbench page (inline), its page module, the SDK served only out of the
- * extracted `npm pack` tarball, and a draft store that enforces optimistic
+ * workbench page (inline), its page module, `@honua/app-platform` served only
+ * out of its extracted `npm pack` tarball, and a draft store that enforces optimistic
  * concurrency with `If-Match`, as a Honua draft endpoint does.
  *
  * @module
@@ -12,7 +12,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolvePackedSdkPath } from "./packed-sdk-tarball.mjs";
+import { resolvePackedAppPlatformPath } from "./packed-app-platform-tarball.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PAGE_MODULE = "/test/playwright/app-workbench-journey-page.mjs";
@@ -76,7 +76,7 @@ function createDraftStore() {
 
 function serveStatic(response, pathname) {
   if (pathname === "/") return send(response, { status: 200, body: WORKBENCH_PAGE, contentType: "text/html; charset=utf-8" });
-  const filePath = pathname === PAGE_MODULE ? path.join(projectRoot, PAGE_MODULE.slice(1)) : resolvePackedSdkPath(pathname);
+  const filePath = pathname === PAGE_MODULE ? path.join(projectRoot, PAGE_MODULE.slice(1)) : resolvePackedAppPlatformPath(pathname);
   if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return send(response, { status: 404, body: "Not found", contentType: TEXT });
   }

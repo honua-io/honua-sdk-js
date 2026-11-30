@@ -717,6 +717,7 @@
     "!dist/src/web-components/**",
     "!dist/src/app/**",
     "!dist/src/app-controller/**",
+    "dist/src/app-controller/**/*.d.ts",
     "!dist/src/app-workspace/**",
     "!dist/src/collaboration/**",
     "!dist/src/controls/**",

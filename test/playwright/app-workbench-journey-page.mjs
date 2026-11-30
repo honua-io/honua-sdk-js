@@ -10,7 +10,7 @@
  */
 
 const { createHonuaController, createHonuaWorkbench, HONUA_WORKBENCH_ELEMENT_SOURCE_ID } = await import(
-  "/sdk/dist/src/app-controller/index.js"
+  "/app-platform/app-controller/index.js"
 );
 
 const DRAFT_ID = "permit-review";
