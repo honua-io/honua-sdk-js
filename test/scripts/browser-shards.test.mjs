@@ -117,9 +117,10 @@ describe("the committed browser shard partition", () => {
     assert.equal(shardMap.claimedBy.size, discoveredSpecs.length);
   });
 
-  it("splits the browser failure domains with balanced example shards", () => {
+  it("splits the browser failure domains with balanced example and accessibility shards", () => {
     const ids = shardMap.shards.map((entry) => entry.id).sort();
-    assert.deepEqual(ids, ["examples-1", "examples-2", "map", "offline", "realtime"]);
+    assert.deepEqual(ids, ["accessibility", "examples-1", "examples-2", "map", "offline", "realtime"]);
+    assert.equal(shardMap.claimedBy.get("control-accessibility.spec.mjs"), "accessibility");
     assert.equal(shardMap.claimedBy.get("migration-browser-maplibre.spec.mjs"), "examples-2");
     assert.equal(shardMap.claimedBy.get("react-quickstart.spec.mjs"), "examples-1");
     assert.ok(shardMap.byId.get("examples-1").specs.length <= 20);
@@ -151,10 +152,10 @@ describe("the committed browser shard partition", () => {
 
 describe("DuckDB parquet extension shard gate", () => {
   it("skips DuckDB parquet extension preparation on shards without DuckDB specs", () => {
-    for (const shardId of ["examples-1", "examples-2", "offline", "realtime"]) {
+    for (const shardId of ["accessibility", "examples-1", "examples-2", "offline", "realtime"]) {
       const output = execFileSync(
         process.execPath,
-        [path.join(root, "examples/overture-geoparquet/prepare-duckdb-extension.mjs")],
+        [path.join(root, "scripts/prepare-duckdb-for-playwright.mjs")],
         {
           cwd: root,
           encoding: "utf8",

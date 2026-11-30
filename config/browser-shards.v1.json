@@ -51,9 +51,18 @@
       ]
     },
     {
+      "id": "accessibility",
+      "name": "Browser: control accessibility and localization",
+      "owns": "WCAG 2.1 AA axe-core scans, keyboard reachability, focus contrast, and pseudo-locale overflow checks across the control catalog. Isolated so the exhaustive axe sweep never crowds quickstart or migration browser shards.",
+      "specs": [
+        "control-accessibility.spec.mjs",
+        "pseudo-locale.spec.mjs"
+      ]
+    },
+    {
       "id": "examples-1",
       "name": "Browser: examples, quickstarts, and controls",
-      "owns": "Quickstarts, scaffolded and generated apps, interactive controls, accessibility, and general-purpose smoke that proves examples still boot. A failure here is usually a quickstart, control, or public-surface regression.",
+      "owns": "Quickstarts, scaffolded and generated apps, interactive data workflows, and general-purpose smoke that proves examples still boot. A failure here is usually a quickstart, control, or public-surface regression.",
       "specs": [
         "ai-spatial-app-builder.spec.mjs",
         "analytics-uplot.spec.mjs",
@@ -61,11 +70,9 @@
         "automatic-source-workflow.spec.mjs",
         "catalog-picker.spec.mjs",
         "columnar-query-quickstart.spec.mjs",
-        "control-accessibility.spec.mjs",
         "data-export.spec.mjs",
         "deckgl-hexbin.spec.mjs",
         "geocoding-quickstart.spec.mjs",
-        "pseudo-locale.spec.mjs",
         "query-planner-resource.spec.mjs",
         "quickstart-map.spec.mjs",
         "react-quickstart.spec.mjs",
