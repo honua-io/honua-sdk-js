@@ -1,4 +1,5 @@
 import { HonuaHttpError } from "../core/errors.js";
+import { HonuaRasterBudgetError, parseRasterBudgetErrorFromHttpError } from "../raster/budget-error.js";
 import { HonuaCoverageError, HonuaCoverageServiceError, HonuaWcsExceptionError } from "./errors.js";
 import type {
   CoverageAxis,
@@ -397,8 +398,10 @@ function tooLarge(limit: number, received: number): HonuaCoverageError {
 }
 
 function translateServiceError(error: unknown, protocol: "ogc-coverages" | "wcs"): unknown {
-  if (error instanceof HonuaCoverageError) return error;
+  if (error instanceof HonuaCoverageError || error instanceof HonuaRasterBudgetError) return error;
   if (!(error instanceof HonuaHttpError)) return error;
+  const budgetError = parseRasterBudgetErrorFromHttpError(error, protocol);
+  if (budgetError) return budgetError;
   const rawBody =
     typeof error.body === "string"
       ? error.body

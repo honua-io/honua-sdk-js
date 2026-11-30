@@ -11,6 +11,8 @@
  * @module
  */
 
+import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+
 /** Bridge contract version. Bumped when the projection shapes change. */
 export const KEPLER_BRIDGE_CONTRACT_VERSION = "1.0" as const;
 
@@ -451,14 +453,17 @@ export type HonuaKeplerBridgeErrorCode =
   | "duplicate-dataset"
   | "disposed";
 
-export class HonuaKeplerBridgeError extends Error {
+export class HonuaKeplerBridgeError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaKeplerBridgeErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("map.kepler-bridge", message, {
+      ...options,
+      context: mergeHonuaErrorContext({ reason: code }, detail),
+    });
     this.name = "HonuaKeplerBridgeError";
   }
 }

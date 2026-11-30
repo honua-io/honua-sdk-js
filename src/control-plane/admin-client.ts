@@ -1,3 +1,4 @@
+import { HonuaSdkError } from "../core/error-envelope.js";
 import { HonuaAbortError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
 import { encodePathSegment, trimTrailingSlashes } from "../core/path-utils.js";
 import {
@@ -135,14 +136,20 @@ export interface AdminOperationResult<Id extends AdminOperationId> {
   readonly response: Response;
 }
 
-export class HonuaAdminApiError extends Error {
-  public readonly operationId: AdminOperationId;
+const TRANSIENT_ADMIN_STATUSES = new Set([408, 429, 502, 503, 504]);
+
+export class HonuaAdminApiError extends HonuaSdkError {
+  public override readonly operationId: AdminOperationId;
   public readonly statusCode: number;
   public readonly body: unknown;
 
   public constructor(operationId: AdminOperationId, response: Response, body: unknown) {
     const detail = structuredErrorDetail(body);
-    super(`Admin operation ${operationId} failed with HTTP ${response.status}.${detail ? ` ${detail}` : ""}`);
+    const sdkCode = TRANSIENT_ADMIN_STATUSES.has(response.status) ? "core.admin.transient" : "core.admin.rejected";
+    super(sdkCode, `Admin operation ${operationId} failed with HTTP ${response.status}.${detail ? ` ${detail}` : ""}`, {
+      operationId,
+      context: { statusCode: response.status },
+    });
     this.name = "HonuaAdminApiError";
     this.operationId = operationId;
     this.statusCode = response.status;

@@ -39,6 +39,7 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import { defineHonuaBasemapSwitcher } from "./basemap-switcher.js";
 import { defineHonuaCatalogPicker } from "./catalog-picker-element.js";
 import { HONUA_COMPONENT_CATALOG, type HonuaComponentCatalogEntry, getComponentCatalogEntry } from "./catalog.js";
@@ -66,9 +67,9 @@ export interface HonuaComponentRegistrationOptions {
 }
 
 /** Thrown by `registerComponent(s)` for an id that is not in `HONUA_COMPONENT_CATALOG`. */
-export class HonuaComponentCatalogError extends Error {
+export class HonuaComponentCatalogError extends HonuaSdkError {
   public constructor(id: string) {
-    super(`Unknown Honua component catalog id "${id}".`);
+    super("app.controls.catalog", `Unknown Honua component catalog id "${id}".`, { context: { id } });
     this.name = "HonuaComponentCatalogError";
   }
 }

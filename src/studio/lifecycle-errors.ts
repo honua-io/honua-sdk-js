@@ -27,6 +27,8 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
+
 /**
  * Discriminant classifying a {@link HonuaStudioError}. Derived from the HTTP
  * status code of the failed response:
@@ -86,7 +88,7 @@ export const HONUA_STUDIO_PROBLEM_TYPE = "https://honua.io/problems/studio" as c
  *
  * @experimental
  */
-export class HonuaStudioError extends Error {
+export class HonuaStudioError extends HonuaSdkError {
   public readonly code: HonuaStudioProblemKind;
   public readonly statusCode: number;
   public readonly problem: HonuaStudioProblemDetails | undefined;
@@ -98,7 +100,10 @@ export class HonuaStudioError extends Error {
     problem?: HonuaStudioProblemDetails,
     options: { readonly cause?: unknown } = {},
   ) {
-    super(message, "cause" in options ? { cause: options.cause } : undefined);
+    super("app.studio.lifecycle", message, {
+      ...("cause" in options ? { cause: options.cause } : {}),
+      context: { reason: code, statusCode },
+    });
     this.name = "HonuaStudioError";
     this.code = code;
     this.statusCode = statusCode;

@@ -174,7 +174,7 @@ export class HonuaCogMapLibreError extends HonuaCogError {
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(code, message, options);
+    super(code, message, detail ? { ...options, context: detail } : options);
     this.name = "HonuaCogMapLibreError";
   }
 }

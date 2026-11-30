@@ -237,6 +237,24 @@ classification is conservatively non-retryable.
 | `core.exploration-context` | `core` | `validation` | no | Exploration context operation is invalid |
 | `core.wfs-exception` | `core` | `protocol` | no | WFS exception report |
 | `core.job-failed` | `core` | `protocol` | no | Remote job reached a failed terminal state |
+| `core.job-poll-timeout` | `core` | `timeout` | yes | Remote job polling exceeded its deadline or attempt budget |
+| `core.job-poll-aborted` | `core` | `cancellation` | no | Remote job polling was aborted by caller |
+| `core.grpc.optional-peer` | `core` | `capability` | no | Optional gRPC-Web peer package is unavailable |
+| `core.pbf-decode` | `core` | `protocol` | no | FeaturePBuffer payload could not be decoded |
+| `core.portal.error` | `core` | `protocol` | no | Portal facade returned an error envelope |
+| `core.admin.transient` | `core` | `protocol` | yes | Retryable admin API response failure |
+| `core.admin.rejected` | `core` | `protocol` | no | Non-retryable admin API response failure |
+| `core.geoparquet.where-clause` | `core` | `validation` | no | GeoParquet WHERE filter expression is invalid |
+| `core.geoparquet.decode` | `core` | `protocol` | no | GeoParquet lossless result value could not be decoded |
+| `core.geoparquet.native-geometry` | `core` | `validation` | no | GeoParquet native geometry column could not be decoded |
+| `core.raster.budget-exceeded` | `core` | `validation` | no | Raster request exceeded a synchronous budget limit |
+| `core.raster.concurrency-exceeded` | `core` | `protocol` | yes | Raster concurrency limit was reached |
+| `core.cog.cancelled` | `core` | `cancellation` | no | Direct COG operation was aborted or disposed |
+| `core.cog.validation` | `core` | `validation` | no | Direct COG input, metadata, or state is invalid |
+| `core.cog.capability` | `core` | `capability` | no | Direct COG asset or environment lacks a required capability |
+| `core.cog.limit` | `core` | `validation` | no | Direct COG request exceeded a transfer or render limit |
+| `core.cog.protocol` | `core` | `protocol` | no | Direct COG HTTP range response failed |
+| `core.cog.internal` | `core` | `internal` | no | Direct COG decoder or renderer operation failed |
 | `core.wms-capabilities-parse` | `core` | `protocol` | no | WMS capabilities document is invalid |
 | `core.wmts-capabilities-parse` | `core` | `protocol` | no | WMTS capabilities document is invalid |
 | `core.coverage.invalid-request` | `core` | `validation` | no | Coverage request is invalid |
@@ -290,6 +308,14 @@ classification is conservatively non-retryable.
 | `query.execution.resource-expired` | `query` | `authentication` | no | Query resource authorization has expired |
 | `query.execution.resource-resolution-failed` | `query` | `internal` | no | Query resource resolution failed |
 | `query.execution.resource-execution-failed` | `query` | `internal` | no | Resolved query resource execution failed |
+| `query.columnar.geoarrow` | `query` | `validation` | no | GeoArrow batch layout, bounds, or peer operation failed |
+| `query.columnar.patch` | `query` | `validation` | no | Columnar batch patch validation or state parsing failed |
+| `query.columnar.transfer` | `query` | `validation` | no | Columnar batch ownership or transfer failed |
+| `query.columnar.transfer-cancelled` | `query` | `cancellation` | no | Columnar batch transfer was aborted |
+| `query.columnar.worker` | `query` | `internal` | no | Columnar worker execution or transport failed |
+| `query.columnar.wkb` | `query` | `validation` | no | Arrow WKB geometry column decoding failed |
+| `query.columnar.workflow` | `query` | `validation` | no | Columnar workflow request or execution failed |
+| `query.columnar.warehouse` | `query` | `validation` | no | Governed warehouse configuration or security validation failed |
 | `map.source-adapter.disposed` | `map` | `validation` | no | Map source adapter is disposed |
 | `map.source-adapter.source-conflict` | `map` | `validation` | no | Map source identifier already exists |
 | `map.source-adapter.layer-conflict` | `map` | `validation` | no | Map layer identifier already exists |
@@ -320,6 +346,8 @@ classification is conservatively non-retryable.
 | `map.automatic-integration.disposed` | `map` | `validation` | no | Automatic map integration is disposed |
 | `map.automatic-integration.invalid-target` | `map` | `validation` | no | Automatic map integration target is invalid |
 | `map.temporal-playback.invalid-option` | `map` | `validation` | no | Temporal playback option is invalid |
+| `map.deckgl-adapter` | `map` | `validation` | no | deck.gl adapter input, peer, or lifecycle operation failed |
+| `map.kepler-bridge` | `map` | `validation` | no | Kepler.gl bridge input, peer, or lifecycle operation failed |
 | `runtime.map-package.fetch` | `runtime` | `network` | yes | Map package fetch failed |
 | `runtime.map-package.load` | `runtime` | `internal` | no | Map package load failed |
 | `runtime.map-package.validate` | `runtime` | `validation` | no | Map package validation failed |
@@ -334,6 +362,14 @@ classification is conservatively non-retryable.
 | `runtime.diagnostic` | `runtime` | `validation` | no | Runtime validation diagnostic |
 | `runtime.query-tiles.transient` | `runtime` | `protocol` | yes | Retryable query-tile response failure |
 | `runtime.query-tiles.rejected` | `runtime` | `protocol` | no | Non-retryable query-tile response failure |
+| `runtime.analytics` | `runtime` | `validation` | no | Analytics query, binding, or visualization operation failed |
+| `runtime.diagnostic-safety` | `runtime` | `validation` | no | Diagnostic payload failed credential or safety sanitization |
+| `runtime.scene.access-session` | `runtime` | `authentication` | no | Protected scene asset access session failed |
+| `runtime.scene.quantized-mesh` | `runtime` | `protocol` | no | Quantized-mesh manifest or tile decoding failed |
+| `runtime.scene.cesium-mount` | `runtime` | `internal` | no | Cesium scene primitive mount failed |
+| `runtime.scene.cesium-owner` | `runtime` | `validation` | no | Cesium scene owner lifecycle or ceiling check failed |
+| `runtime.scene.cesium-entity` | `runtime` | `validation` | no | Cesium entity projection or adapter failed |
+| `runtime.scene.state-sync` | `runtime` | `validation` | no | Scene state synchronizer port or lifecycle operation failed |
 | `realtime.cancelled` | `realtime` | `cancellation` | no | Realtime operation was cancelled |
 | `realtime.transport.reconnectable` | `realtime` | `network` | yes | Realtime transport can reconnect or resnapshot |
 | `realtime.checkpoint.invalid` | `realtime` | `validation` | no | Realtime checkpoint or resume context is invalid |
@@ -353,6 +389,7 @@ classification is conservatively non-retryable.
 | `offline.replica-sync.capability` | `offline` | `capability` | no | Replica synchronization capability is unavailable |
 | `offline.replica-sync.validation` | `offline` | `validation` | no | Replica synchronization request or state is invalid |
 | `offline.replica-sync.permission-denied` | `offline` | `authentication` | no | Replica synchronization permission was denied |
+| `offline.feature-editor` | `offline` | `validation` | no | Feature editor draft could not be queued losslessly offline |
 | `plugin.registry.validation` | `plugin` | `validation` | no | Plugin registry input or lifecycle state is invalid |
 | `plugin.compatibility` | `plugin` | `capability` | no | Plugin declaration is incompatible with the host or its dependencies |
 | `plugin.execution.policy-denied` | `plugin` | `capability` | no | Plugin execution was denied by host policy |
@@ -377,6 +414,18 @@ classification is conservatively non-retryable.
 | `agent.safety.execution-failed` | `agent` | `internal` | no | Agent plan step execution failed |
 | `agent.safety.audit-failed` | `agent` | `internal` | no | Agent execution audit record could not be appended |
 | `agent.safety.receipt-failed` | `agent` | `internal` | no | Agent execution receipt could not be issued or verified |
+| `agent.nl-map-control` | `agent` | `validation` | no | Natural-language map control planning or execution failed |
+| `agent.nl-map-control.clarification` | `agent` | `validation` | no | Natural-language map request requires user clarification |
+| `agent.chat.transport` | `agent` | `network` | yes | Studio chat transport failed |
+| `agent.mcp.transport` | `agent` | `network` | yes | MCP transport request failed |
+| `agent.mcp.protocol` | `agent` | `protocol` | no | MCP JSON-RPC protocol error returned |
+| `agent.mcp.tool` | `agent` | `protocol` | no | MCP tool call reported an error |
+| `agent.operator.intent` | `agent` | `validation` | no | Operator intent validation failed |
+| `agent.operator.plan` | `agent` | `validation` | no | Operator plan construction or validation failed |
+| `agent.operator.execution` | `agent` | `internal` | no | Operator execution failed |
+| `agent.operator.approval` | `agent` | `authentication` | no | Operator approval verification failed |
+| `agent.operator.map` | `agent` | `internal` | no | Operator map binding failed |
+| `agent.operator.app` | `agent` | `internal` | no | Operator application binding failed |
 | `app.unsupported-profile` | `app` | `capability` | no | Generated app profile is not supported |
 | `app.unsupported-widget` | `app` | `capability` | no | Generated app widget kind is not supported |
 | `app.missing-manifest` | `app` | `validation` | no | Generated app manifest or app package is missing |
@@ -391,6 +440,13 @@ classification is conservatively non-retryable.
 | `app.disposed` | `app` | `validation` | no | Generated app runtime is disposed |
 | `app.export-unsafe` | `app` | `validation` | no | Component export refused because the artifact could not be proven credential-free |
 | `app.export-failed` | `app` | `internal` | no | Component export adapter failed to produce an artifact |
+| `app.controller` | `app` | `validation` | no | Application controller operation failed |
+| `app.collaboration` | `app` | `protocol` | no | Map collaboration session or sync operation failed |
+| `app.controls.legend-derive` | `app` | `validation` | no | Legend entries could not be derived from layer style |
+| `app.controls.catalog` | `app` | `validation` | no | Unknown component catalog identifier |
+| `app.studio.lifecycle` | `app` | `protocol` | no | Studio lifecycle API request failed |
+| `app.studio.capability-manifest` | `app` | `protocol` | no | Studio capability manifest failed contract validation |
+| `app.session-data` | `app` | `validation` | no | Session data ingestion or map binding failed |
 <!-- error-code-registry:end -->
 
 ## Narrowing in `catch`

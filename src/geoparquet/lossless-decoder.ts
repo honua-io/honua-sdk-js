@@ -7,6 +7,7 @@
  */
 
 import type { AggregationSpec } from "../contract/types.js";
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { SourceProfileField } from "./metadata.js";
 
 export type DuckDbLosslessJsonValue =
@@ -39,7 +40,7 @@ const MAX_ERROR_TYPE_LENGTH = 160;
 const MAX_ERROR_FIELD_LENGTH = 64;
 
 /** A redacted, fixed-code failure from the lossless result boundary. */
-export class DuckDbLosslessDecodeError extends Error {
+export class DuckDbLosslessDecodeError extends HonuaSdkError {
   public readonly code: DuckDbLosslessErrorCode;
   public readonly path: string;
   public readonly declaredType: string;
@@ -47,7 +48,9 @@ export class DuckDbLosslessDecodeError extends Error {
   public constructor(code: DuckDbLosslessErrorCode, path: string, declaredType: string) {
     const safePath = boundedDisplay(path, MAX_ERROR_PATH_LENGTH);
     const safeType = boundedDisplay(declaredType, MAX_ERROR_TYPE_LENGTH);
-    super(`geoparquet: ${code} at ${safePath} for declared type ${safeType}`);
+    super("core.geoparquet.decode", `geoparquet: ${code} at ${safePath} for declared type ${safeType}`, {
+      context: { reason: code, declaredType: safeType },
+    });
     this.name = "DuckDbLosslessDecodeError";
     this.code = code;
     this.path = safePath;

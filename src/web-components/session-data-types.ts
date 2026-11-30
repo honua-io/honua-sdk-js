@@ -1,5 +1,7 @@
 /** Shapes and errors shared by the session-data readers. */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
+
 export const BYTES_PER_KIB = 1024;
 export const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
 const DEFAULT_MAX_MEBIBYTES = 50;
@@ -29,13 +31,13 @@ export type HonuaSessionDataErrorCode =
   | "reader-missing"
   | "map-unavailable";
 
-export class HonuaSessionDataError extends Error {
+export class HonuaSessionDataError extends HonuaSdkError {
   public constructor(
     public readonly code: HonuaSessionDataErrorCode,
     message: string,
     options?: ErrorOptions,
   ) {
-    super(message, options);
+    super("app.session-data", message, { ...options, context: { reason: code } });
     this.name = "HonuaSessionDataError";
   }
 }

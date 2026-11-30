@@ -25,25 +25,26 @@
  * @module
  */
 
+import { HonuaSdkError } from "../core/error-envelope.js";
 import type { McpToolErrorCode } from "./mcp-protocol.js";
 
-export class McpTransportError extends Error {
-  public readonly cause?: unknown;
+export class McpTransportError extends HonuaSdkError {
+  public override readonly cause?: unknown;
 
   public constructor(message: string, cause?: unknown) {
-    super(message);
+    super("agent.mcp.transport", message, cause === undefined ? {} : { cause });
     this.name = "McpTransportError";
     this.cause = cause;
   }
 }
 
 /** A JSON-RPC-level error (`response.error`) — the request was rejected before any tool logic ran. */
-export class McpProtocolError extends Error {
+export class McpProtocolError extends HonuaSdkError {
   public readonly code: number;
   public readonly data: unknown;
 
   public constructor(message: string, code: number, data?: unknown) {
-    super(message);
+    super("agent.mcp.protocol", message, { context: { rpcCode: code } });
     this.name = "McpProtocolError";
     this.code = code;
     this.data = data;
@@ -56,13 +57,13 @@ export class McpProtocolError extends Error {
  * supplies one; `"unknown"` when the result carried no recognizable
  * structured error (see `./mcp-client.ts`'s `parseToolError`).
  */
-export class McpToolError extends Error {
+export class McpToolError extends HonuaSdkError {
   public readonly code: McpToolErrorCode;
   public readonly toolName: string;
   public readonly data: unknown;
 
   public constructor(message: string, code: McpToolErrorCode, toolName: string, data?: unknown) {
-    super(message);
+    super("agent.mcp.tool", message, { context: { reason: code, toolName } });
     this.name = "McpToolError";
     this.code = code;
     this.toolName = toolName;
