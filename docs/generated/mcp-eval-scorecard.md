@@ -16,10 +16,10 @@ produced it. Nothing here is hand-typed, and the generator recomputes every rate
 per-scenario rows before publishing it, so a summary that disagreed with its own graded
 evidence would fail the build instead of reaching this page.
 
-**Observation window:** 2026-07-05 → 2026-11-23
-(15 distinct observation dates,
+**Observation window:** 2026-07-05 → 2026-11-30
+(16 distinct observation dates,
 3 cross-model eval artifacts,
-27 certification artifacts).
+29 certification artifacts).
 
 > This is a small, honest corpus, not a benchmark leaderboard. Read
 > [What this does and does not measure](#what-this-does-and-does-not-measure) before citing a
@@ -141,10 +141,12 @@ schedule and it fails loudly.
 | 2026-11-21 | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | `standalone` | 11 | 3/3 | 1/1 | 0 | 9 | 54 | ✅ pass | `7325752d2d49` |
 | 2026-11-23 | live honua /mcp (http://localhost:8080/mcp) | `remote` | 12 | 9/9 | 13/13 | 0 | 6 | 44 | ❌ fail | `d0597dbe59a7` |
 | 2026-11-23 | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | `standalone` | 11 | 3/3 | 1/1 | 0 | 9 | 54 | ✅ pass | `d0597dbe59a7` |
+| 2026-11-30 | live honua /mcp (http://localhost:8080/mcp) | `remote` | 12 | 9/9 | 13/13 | 0 | 6 | 44 | ❌ fail | `c43bcdd0d1c1` |
+| 2026-11-30 | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | `standalone` | 11 | 3/3 | 1/1 | 0 | 9 | 54 | ✅ pass | `c43bcdd0d1c1` |
 
-### Certification failures and skips — 2026-11-23
+### Certification failures and skips — 2026-11-30
 
-From [`mcp/evals/runs/2026-11-23/cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-23/cert-standalone.json). Failures are real conformance defects in the
+From [`mcp/evals/runs/2026-11-30/cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-30/cert-standalone.json). Failures are real conformance defects in the
 certified surface, published unedited; skips name the reason they could not be checked.
 
 | Contract | Target | Status | Detail |
@@ -161,7 +163,7 @@ certified surface, published unedited; skips name the reason they could not be c
 
 The same run recorded **54 known standard gaps** — tool families in the
 geospatial-MCP standard the certified surface does not yet advertise (Analysis and geoprocessing (reference shape), Analysis verbs, App composition, Composition controls, Composition exploration, Composition interactions, Composition review (reference shape), Control-plane proposal (reference shape), Discovery and grounding (Honua extension), Discovery and query (reference shape), Execution, Execution (reference shape), Feature editing, Intent and planning, Map composition, Platform operations (reference shape), Publishing, unclassified).
-They are enumerated in [`mcp/evals/runs/2026-11-23/cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-23/cert-standalone.json) under `knownGaps`.
+They are enumerated in [`mcp/evals/runs/2026-11-30/cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-30/cert-standalone.json) under `knownGaps`.
 
 ## What this does and does not measure
 
@@ -227,6 +229,8 @@ Every artifact behind this page, with the surface it targeted and the suite that
 | [`cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-21/cert-standalone.json) | 2026-11-21 | certification | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | — | not recorded | 11 | `anonymous` | `7325752d2d49` |
 | [`cert-candidate.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-23/cert-candidate.json) | 2026-11-23 | certification | live honua /mcp (http://localhost:8080/mcp) | — | `2025-06-18` | 12 | `api-key` | `d0597dbe59a7` |
 | [`cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-23/cert-standalone.json) | 2026-11-23 | certification | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | — | not recorded | 11 | `anonymous` | `d0597dbe59a7` |
+| [`cert-candidate.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-30/cert-candidate.json) | 2026-11-30 | certification | live honua /mcp (http://localhost:8080/mcp) | — | `2025-06-18` | 12 | `api-key` | `c43bcdd0d1c1` |
+| [`cert-standalone.json`](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/evals/runs/2026-11-30/cert-standalone.json) | 2026-11-30 | certification | honua-mcp standalone → https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis (live public FeatureServer, no Honua surfaces) | — | not recorded | 11 | `anonymous` | `c43bcdd0d1c1` |
 
 3 of the artifacts above predate the self-proving provenance
 block and therefore carry no suite SHA or negotiated protocol version. They are published
@@ -261,9 +265,8 @@ Re-run a live cross-model row (billable; needs credentials and a reachable `/mcp
 HONUA_MCP_REMOTE_URL="https://demo.honua.io/mcp" \
 HONUA_API_KEY="$HONUA_DEMO_API_KEY" \
 HONUA_EVAL_REQUIRE_AUTH=1 \
-HONUA_EVAL_BEDROCK=1 AWS_REGION=us-west-2 \
-HONUA_EVAL_BEDROCK_MODEL="us.anthropic.claude-sonnet-4-5-20250929-v1:0" \
-  npm run --prefix mcp eval:live -- --driver bedrock
+ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" HONUA_EVAL_ANTHROPIC_MODEL=claude-opus-5-5 \
+  npm run --prefix mcp eval:live -- --driver anthropic
 ```
 
 Then commit the artifact under `mcp/evals/runs/<YYYY-MM-DD>/` and regenerate:
