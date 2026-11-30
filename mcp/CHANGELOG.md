@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.4](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.6.3...mcp-server-v0.6.4) (2026-11-30)
+
+
+### Features
+
+* **cli:** scene MCP tools and JSON schema, native honua gp process workflow ([1c4f67a](https://github.com/honua-io/honua-sdk-js/commit/1c4f67a94557d325013b69755fa64bd21bc01319))
+* **scene:** MCP scene tools, versioned JSON output and negative matrix ([#1432](https://github.com/honua-io/honua-sdk-js/issues/1432)) ([e0b8435](https://github.com/honua-io/honua-sdk-js/commit/e0b843503478129b16ae19a4eb1ef48fdbd791ac))
+
+
+### Bug Fixes
+
+* **certification:** strict license timestamps and receipt-checked drill; eval keys behind a trunk-only environment and redacted provider errors ([#1382](https://github.com/honua-io/honua-sdk-js/issues/1382), [#1458](https://github.com/honua-io/honua-sdk-js/issues/1458)) ([2c12eb2](https://github.com/honua-io/honua-sdk-js/commit/2c12eb2b789e82ab0bc63b8db0e0765a2789dbd7))
+* **eval:** fail a non-trunk live-eval dispatch instead of passing with no evaluation ([#1458](https://github.com/honua-io/honua-sdk-js/issues/1458), [#2710](https://github.com/honua-io/honua-sdk-js/issues/2710)) ([1e3b650](https://github.com/honua-io/honua-sdk-js/commit/1e3b6506e92bbe15ba2148f550709bef3059a784))
+* **eval:** install live model SDKs with npm ci from an exact lockfile ([#1458](https://github.com/honua-io/honua-sdk-js/issues/1458)) ([bd62acc](https://github.com/honua-io/honua-sdk-js/commit/bd62accaa04550c811ab5f7f8ce1ff828654edbd))
+* **mcp:** an empty certification topology means durable ([#2710](https://github.com/honua-io/honua-sdk-js/issues/2710)) ([e0d7ce3](https://github.com/honua-io/honua-sdk-js/commit/e0d7ce34311b1ff550acd9437c88414b8358963e))
+* **mcp:** refuse an unknown certification topology instead of treating it as durable ([#2710](https://github.com/honua-io/honua-sdk-js/issues/2710)) ([e813bb6](https://github.com/honua-io/honua-sdk-js/commit/e813bb686d7334ede6a341820b0e0fd870b2c000))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated or retained
+  * devDependencies
+    * @honua/sdk-js retained at file:..
+  * peerDependencies
+    * @honua/sdk-js retained at ^0.4.0 || ^0.5.0
+
 ## [0.6.3](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.6.2...mcp-server-v0.6.3) (2026-11-28)
 
 
