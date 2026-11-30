@@ -143,8 +143,9 @@ function planUpdateCompensation<T>(
   // replace a feature on update would otherwise erase what the undo omitted.
   const update = {
     id,
-    attributes: { ...before } as T,
-    ...(edit.before.geometry === undefined ? {} : { geometry: edit.before.geometry }),
+    // A snapshot, so later edits to the caller's feature cannot change what undo restores.
+    attributes: structuredClone(before) as T,
+    ...(edit.before.geometry === undefined ? {} : { geometry: structuredClone(edit.before.geometry) }),
   } as CanonicalFeature<T>;
   return reversible(edit, { target: "features", envelope: { updates: [update] } });
 }

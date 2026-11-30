@@ -235,23 +235,43 @@ describe("limit refusal progress and ordering", () => {
 });
 
 describe("body-less download bound", () => {
-  it("bounds a body-less response read as a whole", async () => {
+  it("never reads a response that has no body stream", async () => {
     const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7, contentType: "text/plain" } });
+    const arrayBuffer = vi.fn(async () => new TextEncoder().encode("x".repeat(40)).buffer);
     const bodiless = async () =>
       ({
         ok: true,
         status: 200,
         body: null,
         headers: new Headers({ "content-type": "text/plain" }),
-        arrayBuffer: async () => new TextEncoder().encode("x".repeat(40)).buffer,
+        arrayBuffer,
       }) as unknown as Response;
+    const result = await downloadAttachment(
+      sourceWith({ downloadUrl }),
+      { parentId: 7, attachmentId: 1 },
+      { limits: LIMITS, fetch: bodiless },
+    );
+    expect(result.content.size).toBe(0);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it("reports a mid-stream read failure as a transport failure and releases the reader", async () => {
+    const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7, contentType: "text/plain" } });
+    const cancelled = vi.fn();
+    const failing = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new Error("connection reset"));
+      },
+      cancel: cancelled,
+    });
+    const reset = async () => new Response(failing, { status: 200, headers: { "content-type": "text/plain" } });
     await expect(
       downloadAttachment(
         sourceWith({ downloadUrl }),
         { parentId: 7, attachmentId: 1 },
-        { limits: LIMITS, fetch: bodiless },
+        { limits: LIMITS, fetch: reset },
       ),
-    ).rejects.toMatchObject({ reason: "limit-exceeded" });
+    ).rejects.toMatchObject({ reason: "transport-failed" });
   });
 });
 

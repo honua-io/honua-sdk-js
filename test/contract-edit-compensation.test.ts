@@ -129,3 +129,21 @@ describe("token loss on undo", () => {
     expect(expired.status).toBe("authorization-lost");
   });
 });
+
+describe("compensation snapshots", () => {
+  it("is not changed by later edits to the retained feature", () => {
+    const before = { id: 5, attributes: { meta: { value: 1 } }, geometry: { type: "Point", coordinates: [0, 0] } };
+    const plan = planCompensatingEdit({
+      operation: "update",
+      before,
+      after: { id: 5, attributes: { meta: { value: 2 } } },
+    });
+    before.attributes.meta.value = 9;
+    before.geometry.coordinates[0] = 9;
+    expect(plan).toMatchObject({
+      compensation: {
+        envelope: { updates: [{ attributes: { meta: { value: 1 } }, geometry: { coordinates: [0, 0] } }] },
+      },
+    });
+  });
+});

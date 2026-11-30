@@ -402,6 +402,7 @@ const ADJUDICATION_KEYS = new Set([
 ]);
 const LINKED_SCAN_LIMIT = 100;
 const LINKED_CANCELLATION_REASON = "dependency-abandoned";
+const LINKED_STATES = new Set<string>(["pending", "retryable", "cancelled"]);
 
 /**
  * Close one conflicted queued edit with a reviewer's decision and update the
@@ -518,35 +519,29 @@ async function cancelDependents(
     queue.countByState(partition),
   ]);
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  // Already-cancelled edits reachable from the abandoned one join the walk, so
-  // a retry reaches past an intermediate edit a failed attempt cancelled.
-  const abandoned = reachableCancelled(listed, abandonedId);
+  // One walk over the dependency graph: an already-cancelled dependent (a
+  // user's, or a failed attempt's) is passed through, a pending one is cancelled,
+  // and either extends the walk to whatever depends on it.
+  const abandoned = new Set<string>([abandonedId]);
   const cancelled: `sha256:${string}`[] = [];
-  for (let next = nextRetirable(listed, abandoned); next; next = nextRetirable(listed, abandoned)) {
-    await queue.cancel(next.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
+  for (let next = nextLinked(listed, abandoned); next; next = nextLinked(listed, abandoned)) {
+    if (next.state !== "cancelled") {
+      await queue.cancel(next.id, partition, { reasonCode: LINKED_CANCELLATION_REASON });
+      cancelled.push(next.id);
+    }
     abandoned.add(next.id);
-    cancelled.push(next.id);
   }
   return Object.freeze({ cancelled: Object.freeze(cancelled), scan: total > listed.length ? "bounded" : "complete" });
 }
 
-/** The abandoned edit plus every listed cancelled edit that transitively depends on it. */
-function reachableCancelled(listed: readonly OfflineQueuedEdit[], abandonedId: string): Set<string> {
-  const reached = new Set<string>([abandonedId]);
-  const dependsOnReached = (record: OfflineQueuedEdit) =>
-    record.state === "cancelled" && !reached.has(record.id) && record.dependencyIds.some((id) => reached.has(id));
-  for (let next = listed.find(dependsOnReached); next; next = listed.find(dependsOnReached)) reached.add(next.id);
-  return reached;
-}
-
-/** The first listed pending edit that depends on something already abandoned. */
-function nextRetirable(listed: readonly OfflineQueuedEdit[], abandoned: ReadonlySet<string>) {
-  return listed.find((record) => !abandoned.has(record.id) && isRetirable(record, abandoned));
-}
-
-function isRetirable(record: OfflineQueuedEdit, abandoned: ReadonlySet<string>): boolean {
-  if (record.state !== "pending" && record.state !== "retryable") return false;
-  return record.dependencyIds.some((id) => abandoned.has(id));
+/** The first listed pending, retryable, or cancelled edit that depends on something already abandoned. */
+function nextLinked(listed: readonly OfflineQueuedEdit[], abandoned: ReadonlySet<string>) {
+  return listed.find(
+    (record) =>
+      !abandoned.has(record.id) &&
+      LINKED_STATES.has(record.state) &&
+      record.dependencyIds.some((id) => abandoned.has(id)),
+  );
 }
 
 function adjudicationReceipt(parts: {

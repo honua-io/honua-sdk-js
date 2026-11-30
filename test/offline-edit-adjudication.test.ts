@@ -308,3 +308,24 @@ describe("queue-level keep-local guard", () => {
     }
   });
 });
+
+describe("mixed-state dependency chains", () => {
+  it("walks through a cancelled middle edit to the pending edit behind it", async () => {
+    const { store, conflicted, dependent } = await conflictedUpdate(remoteAt("v2"));
+    const middle = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "middle-40",
+      edit: { operation: "update", featureId: 40, attributes: { a: 1 } },
+      dependencyIds: [dependent.id],
+    });
+    const tail = await store.enqueue({
+      ...PARTITION,
+      idempotencyKey: "tail-41",
+      edit: { operation: "update", featureId: 41, attributes: { a: 2 } },
+      dependencyIds: [middle.edit.id],
+    });
+    await store.cancel(middle.edit.id, PARTITION, { reasonCode: "user-cancelled" });
+    const receipt = await adjudicateOfflineEditConflict(store, decide(conflicted, "keep-remote"));
+    expect(receipt.linkedEdits.cancelled).toEqual([dependent.id, tail.edit.id]);
+  });
+});

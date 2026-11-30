@@ -64,8 +64,8 @@
     },
     {
       "url": "/dist/src/offline/conflict-resolution.js",
-      "byteLength": 21626,
-      "integrity": "sha256:061f14053b621f00a7fcae27060d066371cea2fec0bcb61a4dbd2ac2fb43986d",
+      "byteLength": 21208,
+      "integrity": "sha256:2d22a935b9c9b54420e93fa793a3bc0c5533707cd62f7639983540a8637fb9e9",
       "mediaType": "application/javascript"
     },
     {

@@ -319,20 +319,26 @@ async function readBounded(
   response: Response,
   bounds: { maxBytes: number; report: Report; declared?: number },
 ): Promise<Uint8Array<ArrayBuffer>[]> {
+  // A response without a body stream has no content under Fetch, so there is nothing to read or bound.
   const reader = response.body?.getReader();
-  if (!reader) {
-    const whole = new Uint8Array(await response.arrayBuffer());
-    if (whole.byteLength > bounds.maxBytes) {
-      throw failure(bounds.report, { reason: "limit-exceeded", message: "The download exceeded maxBytes." });
-    }
-    return [whole];
+  if (!reader) return [];
+  try {
+    return await readChunks(reader, bounds);
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
   }
+}
+
+async function readChunks(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  bounds: { maxBytes: number; report: Report; declared?: number },
+): Promise<Uint8Array<ArrayBuffer>[]> {
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let loadedBytes = 0;
   for (let next = await reader.read(); !next.done; next = await reader.read()) {
     loadedBytes += next.value.byteLength;
     if (loadedBytes > bounds.maxBytes) {
-      await reader.cancel();
       throw failure(bounds.report, { reason: "limit-exceeded", message: "The download exceeded maxBytes." });
     }
     chunks.push(new Uint8Array(next.value));
