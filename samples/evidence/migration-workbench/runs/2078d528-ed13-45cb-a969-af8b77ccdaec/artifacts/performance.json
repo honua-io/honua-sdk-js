@@ -1,0 +1,43 @@
+{
+  "format": "honua.sdk.sample-performance-gate.v1",
+  "sampleId": "migration-workbench",
+  "sourceRevision": "b8efc342e8210534beb1deddfe80bbb739920428",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:migration-workbench",
+    "--",
+    "--reporter=json"
+  ],
+  "measurement": {
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "source": "browser-performance-api",
+    "metric": "sample-ready-duration",
+    "unit": "ms",
+    "budget": {
+      "operator": "<=",
+      "value": 5000
+    },
+    "value": 182,
+    "observations": {
+      "navigation": {
+        "entryType": "navigation",
+        "sampleReadyMs": 182,
+        "responseStartMs": 8.900000000023283,
+        "domContentLoadedMs": 27.199999999953434,
+        "loadEventMs": 55.199999999953434
+      },
+      "resources": {
+        "count": 14,
+        "transferBytes": 1050544,
+        "decodedBodyBytes": 1046344,
+        "completedByMs": 172
+      },
+      "interaction": {
+        "name": "evidence-drawer-keyboard-workflow",
+        "durationMs": 14.599999999976717
+      }
+    }
+  }
+}

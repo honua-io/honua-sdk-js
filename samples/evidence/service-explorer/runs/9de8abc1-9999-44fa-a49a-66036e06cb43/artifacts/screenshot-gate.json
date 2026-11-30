@@ -1,0 +1,71 @@
+{
+  "reproducibilityPolicy": {
+    "captureCount": 2,
+    "comparison": "byte-identical",
+    "scope": "same-page-session",
+    "animations": "disabled",
+    "stabilization": [
+      "map-idle",
+      "css-animation-freeze",
+      "fonts-ready",
+      "scroll-origin",
+      "double-animation-frame"
+    ],
+    "runtimeBinding": [
+      "playwright-version",
+      "project-name",
+      "browser-name",
+      "browser-version",
+      "platform",
+      "architecture"
+    ]
+  },
+  "runtime": {
+    "playwrightVersion": "1.58.2",
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "browserVersion": "145.0.7632.6",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "screenshots": [
+    {
+      "variant": "desktop",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "path": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43/artifacts/screenshot-desktop.png",
+      "bytes": 87452,
+      "sha256": "fec9497e6a848b785e647db23f7d3e71a3753069fcd19660346c9bb09f7c9da2",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43/artifacts/screenshot-desktop-repeat.png",
+        "repeatBytes": 87452,
+        "repeatSha256": "fec9497e6a848b785e647db23f7d3e71a3753069fcd19660346c9bb09f7c9da2"
+      }
+    },
+    {
+      "variant": "mobile",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "path": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43/artifacts/screenshot-mobile.png",
+      "bytes": 60404,
+      "sha256": "459342f16a596aefa740925fb6d545801683e63cf20f40b8e50da8e07ed04bda",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43/artifacts/screenshot-mobile-repeat.png",
+        "repeatBytes": 60404,
+        "repeatSha256": "459342f16a596aefa740925fb6d545801683e63cf20f40b8e50da8e07ed04bda"
+      }
+    }
+  ]
+}

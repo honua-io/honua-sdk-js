@@ -6,9 +6,9 @@
   "gate": "accessibility",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "9c2234a14347e3ca00540ce73e6e45561dc0227d",
-  "sourceDigest": "9c6be73ebd26e37621c60b0d200a844e684928c4de238661e5430c73374dada8",
-  "runRoot": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd",
+  "sourceRevision": "b8efc342e8210534beb1deddfe80bbb739920428",
+  "sourceDigest": "50e5c32f4584cc725fb43034ca9eb275c2f188cdb289e96dfc455711bae64829",
+  "runRoot": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43",
   "command": {
     "argv": [
       "npm",
@@ -24,15 +24,15 @@
     "path": "scripts/sample-runner.mjs",
     "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
   },
-  "observedAt": "2026-11-29T09:06:14.315Z",
-  "expiresAt": "2026-12-06T09:06:14.315Z",
-  "durationMs": 7942.514309,
+  "observedAt": "2026-11-30T11:36:01.219Z",
+  "expiresAt": "2026-12-07T11:36:01.219Z",
+  "durationMs": 6454.663775999999,
   "artifacts": [
     {
       "kind": "playwright-gate-report",
-      "path": "samples/evidence/service-explorer/runs/53ab6bb4-9993-481c-9f57-cefb32134afd/artifacts/accessibility.json",
-      "bytes": 9158,
-      "sha256": "7dd8b2fc571ff6df335bc1c67fa3bc73abe5d1097ee188614f651d4ba40e23c4"
+      "path": "samples/evidence/service-explorer/runs/9de8abc1-9999-44fa-a49a-66036e06cb43/artifacts/accessibility.json",
+      "bytes": 14569,
+      "sha256": "444235e3cbe2b7dcab46b299ccd6fdc1cb02ec806415ca06bbce379b9ed598e7"
     }
   ]
 }

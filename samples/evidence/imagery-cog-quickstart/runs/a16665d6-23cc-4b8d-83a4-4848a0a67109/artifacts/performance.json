@@ -1,0 +1,43 @@
+{
+  "format": "honua.sdk.sample-performance-gate.v1",
+  "sampleId": "imagery-cog-quickstart",
+  "sourceRevision": "b8efc342e8210534beb1deddfe80bbb739920428",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:imagery-cog",
+    "--",
+    "--reporter=json"
+  ],
+  "measurement": {
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "source": "browser-performance-api",
+    "metric": "sample-ready-duration",
+    "unit": "ms",
+    "budget": {
+      "operator": "<=",
+      "value": 5000
+    },
+    "value": 1130.3000000000466,
+    "observations": {
+      "navigation": {
+        "entryType": "navigation",
+        "sampleReadyMs": 1130.3000000000466,
+        "responseStartMs": 8.099999999976717,
+        "domContentLoadedMs": 104.80000000004657,
+        "loadEventMs": 117.40000000002328
+      },
+      "resources": {
+        "count": 24,
+        "transferBytes": 2491969,
+        "decodedBodyBytes": 2484769,
+        "completedByMs": 901.0999999999767
+      },
+      "interaction": {
+        "name": "evidence-drawer-keyboard-workflow",
+        "durationMs": 9.099999999976717
+      }
+    }
+  }
+}
