@@ -33,6 +33,7 @@
 * [Zero-install playgrounds](playgrounds.md)
 * [3D scenes from the terminal](scene-cli.md)
 * [Source schema v2 migration](source-schema-v2-migration.md)
+* [Choosing a Studio agent chat transport](studio-agent-transports.md)
 * [Unified agent workflows](unified-agent-workflows.md)
 
 ## Concepts
@@ -103,7 +104,6 @@
 * [Advanced: split-package build target](split-packages.md)
 * [Backend-Agnostic vs Honua-Server-Enhanced Capability Matrix](standalone-capability-matrix.md)
 * [Studio AI proxy event casing](studio-ai-wire.md)
-* [Choosing a Studio agent chat transport](studio-agent-transports.md)
 * [Studio Package Contracts (`@honua/app-platform/studio`)](studio-package-contracts.md)
 * [Studio package parity: MCP, QGIS, and Console](studio-package-parity.md)
 * [terra-draw sketch binding (`@honua/sdk-js/runtime`)](terra-draw-sketch.md)

@@ -114,7 +114,7 @@ export async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGen
     while (!finished) {
       const { value, done } = await reader.read();
       finished = done;
-      if (!done) yield* parser.push(decoder.decode(value, { stream: true }));
+      yield* parser.push(done ? "" : decoder.decode(value, { stream: true }));
     }
   } finally {
     if (!finished) await reader.cancel().catch(() => undefined);

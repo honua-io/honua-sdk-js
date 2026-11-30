@@ -169,18 +169,23 @@ export class DirectProviderTransport implements ChatTransport {
   }
 }
 
+async function* providerEvents(
+  body: ReadableStream<Uint8Array>,
+  mapper: DirectProviderStreamMapper,
+): AsyncGenerator<StudioAiChatEvent> {
+  for await (const frame of readSseFrames(body)) yield* mapper.map(frame);
+  yield* mapper.finish();
+}
+
 async function* mappedEvents(
   response: Response & { readonly body: ReadableStream<Uint8Array> },
   mapper: DirectProviderStreamMapper,
 ): AsyncGenerator<StudioAiChatEvent> {
-  for await (const frame of readSseFrames(response.body)) {
-    for (const event of mapper.map(frame)) {
-      yield event;
-      // The turn's outcome is known; a provider that keeps the socket open must not hold the turn.
-      if (event.type === "messageStop" || event.type === "error") return;
-    }
+  for await (const event of providerEvents(response.body, mapper)) {
+    yield event;
+    // The turn's outcome is known; a provider that keeps the socket open must not hold the turn.
+    if (event.type === "messageStop" || event.type === "error") return;
   }
-  yield* mapper.finish();
 }
 
 function withoutTrailingSlashes(url: string): string {

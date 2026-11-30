@@ -50,6 +50,13 @@ function parseChatEventFrame(data: string, sseEventName: string): StudioAiChatEv
   }
 }
 
+async function* chatEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<StudioAiChatEvent> {
+  for await (const frame of readSseFrames(body)) {
+    const event = parseChatEventFrame(frame.data, frame.event);
+    if (event) yield event;
+  }
+}
+
 /** Streams one chat turn against a real honua-server AI proxy over SSE. */
 export class SseChatTransport implements ChatTransport {
   readonly #options: SseChatTransportOptions;
@@ -91,10 +98,7 @@ export class SseChatTransport implements ChatTransport {
     }
 
     try {
-      for await (const frame of readSseFrames(response.body)) {
-        const event = parseChatEventFrame(frame.data, frame.event);
-        if (event) yield event;
-      }
+      yield* chatEvents(response.body);
     } catch (error) {
       if (signal.aborted) return;
       throw new ChatTransportError("Studio AI proxy stream failed.", error);
