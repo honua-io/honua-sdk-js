@@ -124,6 +124,8 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
   readonly #listeners = new Set<(snapshot: HonuaFeatureRecordsSnapshot<T>) => void>();
   #snapshot: HonuaFeatureRecordsSnapshot<T>;
   #selection: AbortController | undefined;
+  /** The page request in flight per relationship; a newer page aborts the older one. */
+  readonly #relatedRequests = new Map<number, AbortController>();
   #transfer: AbortController | undefined;
 
   public constructor(options: CreateHonuaFeatureRecordsOptions<T>) {
@@ -185,7 +187,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
         { parentId: target.id, attachment: file, name, ...(file.type ? { contentType: file.type } : {}) },
         { limits, signal: transfer.signal, onProgress: (progress) => this.#progress(name, progress) },
       );
-      this.#added(outcome.attachmentId, { name, size: file.size });
+      this.#added(outcome.attachmentId, { parentId: target.id, name, size: file.size });
     } catch (error) {
       this.#failTransfer(error, `${name} was not added`);
     }
@@ -266,9 +268,17 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     };
   }
 
-  async #loadRelated(definition: HonuaFeatureRecordsRelationship, page: number, signal: AbortSignal): Promise<void> {
+  async #loadRelated(
+    definition: HonuaFeatureRecordsRelationship,
+    page: number,
+    selectionSignal: AbortSignal,
+  ): Promise<void> {
     const target = this.#snapshot.target;
     if (!target) return;
+    this.#relatedRequests.get(definition.id)?.abort();
+    const request = new AbortController();
+    this.#relatedRequests.set(definition.id, request);
+    const signal = AbortSignal.any([selectionSignal, request.signal]);
     this.#replaceRelated(this.#relatedSection(definition, { status: "loading", page }));
     try {
       const window = await loadRelatedRecordWindow({
@@ -329,17 +339,22 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
   }
 
   /** List an accepted upload; one the server gave no id for is reported, since it cannot be undone. */
-  #added(attachmentId: FeatureId | undefined, file: { readonly name: string; readonly size: number }): void {
+  #added(
+    attachmentId: FeatureId | undefined,
+    file: { readonly parentId: FeatureId; readonly name: string; readonly size: number },
+  ): void {
     const { transfer: _finished, ...rest } = this.#snapshot;
-    const parentId = rest.target?.id;
-    if (attachmentId === undefined || parentId === undefined) {
-      this.#publish({
-        ...rest,
-        notice: { kind: "status", text: `Added ${file.name}; the server returned no id to undo it by.` },
-      });
+    const unlisted =
+      attachmentId === undefined
+        ? `Added ${file.name}; the server returned no id to undo it by.`
+        : String(rest.target?.id) !== String(file.parentId)
+          ? `Added ${file.name} to feature ${String(file.parentId)}, which is no longer selected.`
+          : undefined;
+    if (attachmentId === undefined || unlisted) {
+      this.#publish({ ...rest, notice: { kind: "status", text: unlisted ?? "" } });
       return;
     }
-    const info = { id: attachmentId, parentId, ...file };
+    const info = { id: attachmentId, ...file };
     const items = [{ info, addedHere: true }, ...rest.attachments.items];
     this.#publish({
       ...rest,

@@ -51,12 +51,26 @@ export async function queryRelatedRecordsOverGrpc(
   };
   const count = request.resultRecordCount;
   const offset = request.resultOffset ?? 0;
-  const windowFilled = (rows: number) => count !== undefined && rows >= offset + count;
+  requireReachableWindow(offset, count);
+  const { pages, next } = await walkRelatedPages(page, count === undefined ? undefined : offset + count);
+  const merged = adapter.fromProtoRelatedPages(pages);
+  return count === undefined
+    ? merged
+    : adapter.windowRelatedResponse(merged, { offset, count, morePages: next !== "" });
+}
+
+type RelatedPage = Awaited<ReturnType<FeatureClient["queryRelatedRecords"]>>;
+
+/** Follow continuation tokens until the last page, or until `rowsWanted` rows have arrived. */
+async function walkRelatedPages(
+  page: (pageToken: string) => Promise<RelatedPage>,
+  rowsWanted: number | undefined,
+): Promise<{ pages: RelatedPage[]; next: string }> {
   const pages = [await page("")];
   const seen = new Set<string>();
-  let rows = pages[0]?.groups.reduce((sum, group) => sum + group.features.length, 0) ?? 0;
+  let rows = rowCount(pages[0]);
   let next = pages[0]?.nextPageToken ?? "";
-  while (next && !windowFilled(rows)) {
+  while (next && (rowsWanted === undefined || rows < rowsWanted)) {
     if (pages.length >= MAX_RELATED_RECORD_PAGES || seen.has(next)) {
       // A repeated or endless continuation token is a server protocol violation (INTERNAL).
       throw new HonuaGrpcError(
@@ -67,12 +81,22 @@ export async function queryRelatedRecordsOverGrpc(
     seen.add(next);
     const response = await page(next);
     pages.push(response);
-    rows += response.groups.reduce((sum, group) => sum + group.features.length, 0);
+    rows += rowCount(response);
     next = response.nextPageToken;
   }
-  const merged = adapter.fromProtoRelatedPages(pages);
-  if (count === undefined) return merged;
-  return adapter.windowRelatedResponse(merged, { offset, count, morePages: next !== "" });
+  return { pages, next };
+}
+
+function rowCount(page: { readonly groups: readonly { readonly features: readonly unknown[] }[] } | undefined): number {
+  return page?.groups.reduce((sum, group) => sum + group.features.length, 0) ?? 0;
+}
+
+/** A window the page budget cannot reach is refused before any request, not reported as a server fault. */
+function requireReachableWindow(offset: number, count: number | undefined): void {
+  if (count === undefined || Math.ceil((offset + count) / count) <= MAX_RELATED_RECORD_PAGES) return;
+  throw new RangeError(
+    `A related-record window at offset ${offset} needs more than ${MAX_RELATED_RECORD_PAGES} pages of ${count}; raise the limit or narrow the origins.`,
+  );
 }
 
 /** ApplyServiceEdits over gRPC-Web; no REST fallback and never replayed automatically. */

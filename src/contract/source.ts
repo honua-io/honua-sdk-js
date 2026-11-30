@@ -5060,16 +5060,17 @@ function toRelatedRecordsRequest(request: RelatedQuery): RelatedRecordsLayerRequ
   return out;
 }
 
-function relatedWindow(pagination: PaginationSpec): { resultOffset: number; resultRecordCount?: number } {
+/** A related-record window is always bounded: an offset without a limit would read every row after it. */
+function relatedWindow(pagination: PaginationSpec): { resultOffset: number; resultRecordCount: number } {
   const offset = pagination.offset ?? 0;
   if (!Number.isSafeInteger(offset) || offset < 0) {
     throw new RangeError(`Related-record pagination.offset must be a non-negative integer, not ${offset}.`);
   }
   const limit = pagination.limit;
-  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+  if (limit === undefined || !Number.isSafeInteger(limit) || limit < 1) {
     throw new RangeError(`Related-record pagination.limit must be a positive integer, not ${limit}.`);
   }
-  return { resultOffset: offset, ...(limit === undefined ? {} : { resultRecordCount: limit }) };
+  return { resultOffset: offset, resultRecordCount: limit };
 }
 
 function canonicalRelatedResult<R>(

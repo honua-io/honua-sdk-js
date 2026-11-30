@@ -32,8 +32,8 @@ export interface HonuaRelatedRecordWindowRequest<T = Record<string, unknown>> {
 
 /**
  * Read `limit` related records of one feature starting at `offset`. The source
- * sends the window to the server and refuses a server that ignores it, so the
- * response is bounded before it is read.
+ * sends the window to the server (REST `resultOffset`/`resultRecordCount`,
+ * gRPC `page_size`) and refuses a response with more than `limit` rows.
  */
 export async function loadRelatedRecordWindow<T>(
   request: HonuaRelatedRecordWindowRequest<T>,

@@ -313,3 +313,58 @@ it("renders every string through its messages", async () => {
     expect(text(element)).toContain(expected);
   }
 });
+
+it("shows the page asked for last when two pages are in flight", async () => {
+  const resolvers: Array<() => void> = [];
+  const { source, queryRelated } = fakeSource();
+  const base = queryRelated.getMockImplementation();
+  queryRelated.mockImplementation(
+    (request: RelatedQuery) => new Promise((resolve) => resolvers.push(() => resolve(base?.(request) as never))),
+  );
+  const controller = records(source);
+  const opened = controller.open(TARGET);
+  resolvers.shift()?.();
+  await opened;
+  const first = controller.showRelatedPage(3, 1);
+  const second = controller.showRelatedPage(3, 2);
+  resolvers.pop()?.();
+  await second;
+  resolvers.pop()?.();
+  await first;
+  expect(controller.snapshot.related[0]).toMatchObject({ page: 2, status: "ready" });
+  expect(controller.snapshot.related[0]?.items.map((item) => item.attributes)).toEqual([{ PERMIT: "P-4" }]);
+});
+
+it("does not list an upload under a feature selected while it was sending", async () => {
+  const { source, add } = fakeSource();
+  let finish: () => void = () => undefined;
+  add.mockImplementationOnce(
+    (request: AttachmentAdd) =>
+      new Promise((resolve) => {
+        finish = () => resolve({ success: true, attachmentId: 42, parentId: request.parentId } as never);
+      }),
+  );
+  const controller = records(source);
+  await controller.open(TARGET);
+  const upload = controller.addAttachment(new File(["a"], "a.txt", { type: "text/plain" }));
+  const reopened = controller.open(sourceFeatureSelectionTarget("parcels", 2));
+  finish();
+  await Promise.all([upload, reopened]);
+  expect(controller.snapshot.attachments.items.map((item) => item.info.id)).not.toContain(42);
+});
+
+it("keeps the chosen file across re-renders and uploads it", async () => {
+  const { source, add } = fakeSource();
+  const controller = records(source);
+  const element = mount(controller);
+  await controller.open(TARGET);
+  const input = element.shadowRoot?.querySelector<HTMLInputElement>("[data-file]");
+  const file = new File(["note"], "note.txt", { type: "text/plain" });
+  Object.defineProperty(input, "files", { value: [file] });
+  input?.dispatchEvent(new Event("change", { bubbles: true }));
+  element.setAttribute("label", "Re-rendered");
+  expect(text(element)).toContain("Ready to upload: note.txt");
+  button(element, "[data-upload]").click();
+  await flush();
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: "note.txt" }));
+});

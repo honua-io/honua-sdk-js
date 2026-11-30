@@ -1113,8 +1113,10 @@ panel.records = createHonuaFeatureRecords({
 
 - Related records are paged by the server: each page is one
   `Source.queryRelated` call with `pagination: { offset, limit }`. Next is
-  enabled while the server reports more (`exceededTransferLimit`), and a
-  server that ignores the window is refused rather than shown.
+  enabled while the server reports more (`exceededTransferLimit`). A
+  response larger than the page is refused rather than shown; a REST server
+  must also honor `resultOffset`, which Honua servers do. A newer page
+  request cancels an older one for the same relationship.
 - Adding an attachment goes through `uploadAttachment()` with the configured
   `limits` (checked before anything is sent), a progress bar fed by its
   `onProgress`, and Cancel wired to its abort signal. Without `limits` the

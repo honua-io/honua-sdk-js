@@ -254,8 +254,8 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
   ) => Promise<HonuaFeatureInspectionBoundedPage<AttachmentInfo>>;
   /**
    * Executes a bounded related-record request. Defaults to the canonical
-   * `Source.queryRelated` with `pagination`, which refuses a server that
-   * ignores the window; supply this only for a protocol-specific loader.
+   * `Source.queryRelated` with `pagination`, which refuses a response larger
+   * than the limit; supply this only for a protocol-specific loader.
    */
   readonly loadRelationshipPage?: (
     request: HonuaFeatureInspectionRelationshipPageRequest<T>,
@@ -1303,7 +1303,7 @@ function diagnosticForError(
       capability: "queryRelated",
       sourceId,
       message:
-        "Related records were withheld because the server ignored the requested page window. Upgrade the server or configure loadRelationshipPage with a loader that bounds the response.",
+        "Related records were withheld because the server returned more rows than the requested page window. Upgrade the server or configure loadRelationshipPage with a loader that bounds the response.",
     };
   }
   if (error instanceof HonuaCapabilityNotSupportedError) {

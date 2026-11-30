@@ -151,10 +151,19 @@ function sexagesimal(component: Component): number {
   const magnitude =
     degrees.value + (minutes?.value ?? 0) / MINUTES_PER_DEGREE + (seconds?.value ?? 0) / SECONDS_PER_DEGREE;
   const southOrWest = component.hemisphere === "S" || component.hemisphere === "W";
-  if (degrees.negative && southOrWest) {
-    throw new HonuaCoordinateTextError("A coordinate cannot carry both a minus sign and an S or W hemisphere.");
+  if (degrees.negative && component.hemisphere) {
+    throw new HonuaCoordinateTextError("A coordinate cannot carry both a minus sign and a hemisphere letter.");
   }
   return degrees.negative || southOrWest ? -magnitude : magnitude;
+}
+
+/** A projected coordinate is one plain number: degree, minute and second marks make no sense on it. */
+function plainNumber(component: Component): number {
+  const [only, extra] = component.numbers;
+  if (!only || extra || only.mark) {
+    throw new HonuaCoordinateTextError("Projected coordinates take one plain number per axis, without degree marks.");
+  }
+  return only.negative ? -only.value : only.value;
 }
 
 function geographicFromHemispheres(groups: readonly Component[]): HonuaCoordinatePosition {
@@ -176,7 +185,8 @@ export function parseCoordinateText(text: string, system: HonuaCoordinateReferen
   }
   if (hemispheres === 2) return geographicFromHemispheres(groups);
   if (hemispheres === 1) throw new HonuaCoordinateTextError("Give a hemisphere letter on both coordinates or neither.");
-  const [first, second] = groups.map(sexagesimal) as [number, number];
+  const read = system.kind === "geographic" ? sexagesimal : plainNumber;
+  const [first, second] = groups.map(read) as [number, number];
   return firstAxisIsX(system) ? { x: first, y: second } : { x: second, y: first };
 }
 

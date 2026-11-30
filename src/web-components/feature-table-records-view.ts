@@ -36,12 +36,15 @@ export interface HonuaFeatureTableRecordsMessages {
   readonly keep?: string;
   readonly cancel?: string;
   readonly transferring?: (name: string) => string;
+  readonly chosen?: (name: string) => string;
 }
 
 export interface FeatureTableRecordsView<T> {
   readonly label: string;
   readonly snapshot: HonuaFeatureRecordsSnapshot<T>;
   readonly confirming?: string;
+  /** Name of the file waiting for Upload. */
+  readonly chosenFile?: string;
   readonly messages: HonuaFeatureTableRecordsMessages;
 }
 
@@ -140,6 +143,11 @@ function uploadRow(
   return `<div class="row"><label for="attachment-file">${escapeHtml(messages.addAttachment ?? "Add attachment")}</label><input type="file" id="attachment-file" data-file${disabled}${described}><button type="button" data-focus="upload" data-upload${disabled}${described}>${escapeHtml(messages.upload ?? "Upload")}</button></div>${reason}`;
 }
 
+function chosenLine<T>(view: FeatureTableRecordsView<T>): string {
+  const name = view.chosenFile;
+  return name ? `<p data-chosen>${escapeHtml(view.messages.chosen?.(name) ?? `Ready to upload: ${name}`)}</p>` : "";
+}
+
 function attachmentsSection<T>(view: FeatureTableRecordsView<T>): string {
   const { attachments, transfer } = view.snapshot;
   const { messages } = view;
@@ -151,7 +159,7 @@ function attachmentsSection<T>(view: FeatureTableRecordsView<T>): string {
     items === "" && attachments.status === "ready"
       ? `<p>${escapeHtml(messages.noAttachments ?? "No attachments.")}</p>`
       : `<ul>${items}</ul>`;
-  return `<section aria-labelledby="attachments-heading"><h4 id="attachments-heading">${escapeHtml(messages.attachments ?? "Attachments")}</h4>${message}${list}${uploadRow(attachments, transfer, messages)}${transferRow(transfer, messages)}</section>`;
+  return `<section aria-labelledby="attachments-heading"><h4 id="attachments-heading">${escapeHtml(messages.attachments ?? "Attachments")}</h4>${message}${list}${uploadRow(attachments, transfer, messages)}${chosenLine(view)}${transferRow(transfer, messages)}</section>`;
 }
 
 /** The panel's body markup, without its stylesheet. */

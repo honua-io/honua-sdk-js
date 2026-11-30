@@ -1088,7 +1088,7 @@ export class HonuaFeatureTableElement<T = Record<string, unknown>> extends Honua
     this.#bindGrid();
     this.#placeWindow(previousScrollTop, previousScrollLeft);
     if (columnsOpen) this.#reopenColumnControls(activeColumn);
-    else if (restoreFocus) this.#restoreFocusedCell();
+    if (restoreFocus && activeColumn === undefined) this.#restoreFocusedCell();
   }
 
   /** Keep the column controls open across a re-render, with focus back on the toggled column. */

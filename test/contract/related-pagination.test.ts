@@ -89,7 +89,7 @@ it("refuses a response larger than the window instead of returning it", async ()
   await expect(failure).rejects.toMatchObject({ capability: "queryRelated.pagination" });
 });
 
-it("rejects a negative offset and a zero limit before any request", async () => {
+it("rejects a negative offset, a zero limit and a missing limit before any request", async () => {
   const respond = vi.fn(() => jsonResponse(geoservicesRelatedRecordsResponse()));
   const source = restSource("geoservices-feature-service", respond);
 
@@ -97,6 +97,9 @@ it("rejects a negative offset and a zero limit before any request", async () => 
     RangeError,
   );
   await expect(source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { limit: 0 } })).rejects.toThrow(
+    RangeError,
+  );
+  await expect(source.queryRelated({ relationshipId: 0, sourceIds: [1], pagination: { offset: 4 } })).rejects.toThrow(
     RangeError,
   );
   expect(respond).not.toHaveBeenCalled();
@@ -197,4 +200,11 @@ describe("related-record pagination over gRPC", () => {
     expect(last.exceededTransferLimit).toBe(false);
     expect(requests.map((request) => request.pageToken)).toEqual(["", "p2", "", "p2", "p3"]);
   });
+});
+
+it("refuses a gRPC window too deep to reach within the page budget", async () => {
+  const { source, requests } = threePageServer();
+  const deep = source.queryRelated({ relationshipId: 2, sourceIds: [1], pagination: { offset: 5000, limit: 2 } });
+  await expect(deep).rejects.toThrow(RangeError);
+  expect(requests).toEqual([]);
 });

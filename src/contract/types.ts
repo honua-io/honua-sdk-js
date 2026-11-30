@@ -834,7 +834,8 @@ export interface RelatedQuery {
   returnGeometry?: boolean;
   /**
    * One window over the related records of every `sourceIds` entry together,
-   * in origin order. A source that cannot honor it refuses the request.
+   * in origin order; `limit` is required. A response larger than `limit` is
+   * refused. GeoServices REST relies on the server honoring `resultOffset`.
    */
   pagination?: PaginationSpec;
   signal?: AbortSignal;

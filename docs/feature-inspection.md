@@ -100,10 +100,13 @@ completion.
 `AttachmentApi.list` returns every attachment, so inspection never calls it.
 On a source without `listPage` (GeoServices REST has no attachment paging) it
 emits `attachments-unbounded` and withholds attachments until a protocol-aware
-bounded loader is configured. A server that ignores the related-record window
+bounded loader is configured. A server that ignores the related-record limit
 returns more rows than asked for; the source refuses that response with a
 `queryRelated.pagination` capability error and inspection reports
-`relationships-unbounded` instead of showing it. Results that exceed the
+`relationships-unbounded` instead of showing it. The SDK cannot detect a REST
+server that honors the limit but ignores `resultOffset` (it would return the
+first window again), so later windows rely on the server; Honua servers honor
+both. Results that exceed the
 requested limit from a host loader are truncated defensively and diagnosed.
 
 These TTL caches are controller-local. `HonuaApplicationContext` owns

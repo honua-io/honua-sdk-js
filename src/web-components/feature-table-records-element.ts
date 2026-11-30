@@ -40,6 +40,8 @@ export class HonuaFeatureTableRecordsElement extends HTMLElementBase {
   #messages: HonuaFeatureTableRecordsMessages = {};
   #confirming: string | undefined;
   #pendingFocus: string | undefined;
+  /** Held here because a re-render (progress, a page loading) replaces the file input and clears it. */
+  #chosenFile: File | undefined;
 
   public get records(): AnyRecords | undefined {
     return this.#records;
@@ -103,6 +105,7 @@ export class HonuaFeatureTableRecordsElement extends HTMLElementBase {
       attachments: { status: "idle", items: [], truncated: false },
     };
     const html = featureTableRecordsHtml({
+      ...(this.#chosenFile ? { chosenFile: this.#chosenFile.name } : {}),
       label: this.#messages.label ?? this.getAttribute("label") ?? "Related records and attachments",
       snapshot,
       messages: this.#messages,
@@ -114,7 +117,12 @@ export class HonuaFeatureTableRecordsElement extends HTMLElementBase {
 
   #attachRoot(): ShadowRoot {
     const root = this.attachShadow({ mode: "open" });
-    root.addEventListener("click", (event) => this.#onClick(event, root));
+    root.addEventListener("click", (event) => this.#onClick(event));
+    root.addEventListener("change", (event) => {
+      const input = event.target as HTMLInputElement | null;
+      if (input?.dataset?.file !== undefined) this.#chosenFile = input.files?.[0];
+      this.render();
+    });
     return root;
   }
 
@@ -132,7 +140,7 @@ export class HonuaFeatureTableRecordsElement extends HTMLElementBase {
     return active === globalDom.document?.body || active === this ? this.#pendingFocus : undefined;
   }
 
-  #onClick(event: Event, root: ShadowRoot): void {
+  #onClick(event: Event): void {
     const button = (event.target as Element | null)?.closest?.("button");
     const records = this.#records;
     if (!button || !records) return;
@@ -141,7 +149,8 @@ export class HonuaFeatureTableRecordsElement extends HTMLElementBase {
       const [id, page] = data.relatedPage.split(":").map(Number);
       void records.showRelatedPage(id ?? -1, page ?? -1);
     } else if (data.upload !== undefined) {
-      const file = root.querySelector<HTMLInputElement>("[data-file]")?.files?.[0];
+      const file = this.#chosenFile;
+      this.#chosenFile = undefined;
       if (file) void records.addAttachment(file);
     } else if (data.cancel !== undefined) records.cancelTransfer();
     else if (data.undo) void records.undoAttachment(this.#attachmentId(data.undo));

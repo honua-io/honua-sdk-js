@@ -136,6 +136,7 @@ describe("invalid coordinates", () => {
     ["a fraction before the last part", `21.5°30'N, 157°W`],
     ["two latitudes", "21N, 22S"],
     ["a non-number", "1..2, 3"],
+    ["a minus sign with N", "-21.3N, 157.8W"],
   ])("refuses %s", (_label, input) => {
     expect(convert({ ...request, input })).toMatchObject({ status: "refused", code: "invalid-coordinate" });
   });
@@ -297,4 +298,14 @@ it("refuses a datum change no registered transform covers, and applies one that 
     datumShift: { from: "NAD83", to: "WGS84" },
   });
   expect(shifted.status === "converted" && shifted.notes).toContain("The transform is accurate to about 4 m.");
+});
+
+it("refuses degree marks and several numbers per axis on a projected system", () => {
+  for (const input of ["100 30, 200", "100° 30', 200", `100", 200`]) {
+    const result = convert({ sourceCrs: "EPSG:3857", targetCrs: "CRS:84", precision: 4, input });
+    expect(result, input).toMatchObject({ status: "refused", code: "invalid-coordinate" });
+  }
+  expect(convert({ sourceCrs: "EPSG:3857", targetCrs: "EPSG:3857", precision: 1, input: "-100, 200" })).toMatchObject({
+    text: "-100.0, 200.0",
+  });
 });
