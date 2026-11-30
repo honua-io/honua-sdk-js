@@ -1,5 +1,6 @@
 {
  "$comment": [
+  "/admin and /scenes gained their first dedicated guards as lean, zero-UI experimental subpaths: /admin (HonuaAdminClient, createAdminClient, HonuaAdminRawClient across all 456 pinned OpenAPI operations, and control-plane Zarr store administration) measures 146,318 minified / 24,952 gzip bytes; /scenes (HonuaSceneClient, createSceneClient, openScene with endpoint-scoped public fetches and HonuaHttpError, and scoped protected-scene asset sessions) measures 44,192 minified / 13,073 gzip bytes. Both ceilings are ceil(actual * 1.1), both forbid UI, web-component, MapLibre, and Cesium static inputs, and root/browser ceilings remain unchanged.",
   "Bundle budgets updated for #2851, #2834, and connect() protocol code-splitting: added dedicated ceilings for the remaining browser-targeted stable entrypoints (/exploration: 31003 min / 8847 gzip -> 34104 / 9732; /interactions: 26633 / 8874 -> 29297 / 9762; /filter-registry: 43503 / 12415 -> 47854 / 13657), tightened tree-shake:root-connect (175890 min / 50164 gzip -> 193479 / 55181), tree-shake:root-createHonua (410545 / 108637 -> 451600 / 119501), and /source-schema (512761 / 96028 -> 564038 / 105631) after lazy-splitting protocol discovery adapters in src/connect.ts, kept /contract min at trunk's 458844 ceiling, and reset root . min (849680 -> 934648) while keeping root gzip (207586 measured) under the unchanged 216894 ceiling.",
   "Editing attachment lifecycle and committed undo add the attachment transfer helpers (progress, limits, abort, typed failures) and the compensating-edit planner to /contract, measured at 417130 minified bytes; four attachment error codes join the compact runtime classification table, measuring tree-shake:error-leaf at 17607 minified / 4656 gzip and tree-shake:pmtiles-lifecycle at 36153 minified bytes. Only those exceeded metrics are reset to ceil(actual * 1.1); every other ceiling is unchanged.",
   "/web-components min was reset for honua-scene-measurement and honua-scene-bookmarks: the kit gains keyboard-operable scene measurement (client-side slant, area and height with the lazily loaded Cesium overlay) and scene bookmarks over the scene store. report:bundle-sizes measures 1586821 minified bytes, 10778 over the prior ceiling; only this metric changes, to 1745504, ceil(actual * 1.1). /web-components gzip and /controls stay inside their ceilings.",
@@ -350,6 +351,14 @@
   "tree-shake:pmtiles-lifecycle": {
    "min": 39769,
    "gzip": 10223
+  },
+  "/admin": {
+   "min": 160950,
+   "gzip": 27448
+  },
+  "/scenes": {
+   "min": 48612,
+   "gzip": 14381
   }
  }
 }

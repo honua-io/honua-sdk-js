@@ -45,6 +45,7 @@
 ## Reference
 
 * [honua admin command reference](admin-cli-reference.md)
+* [Admin client](admin.md)
 * [Safe agent plan boundary](agent-safety.md)
 * [Honua AI Map Kit](ai-map-kit.md)
 * [HonuaController Application API](app-controller.md)
@@ -98,6 +99,7 @@
 * [Sample basemap policy and inventory](sample-basemaps.md)
 * [Map Collaboration](saved-map-collaboration.md)
 * [Scene Workspace Interop](scene-workspace.md)
+* [Scenes client](scenes.md)
 * [Share, Embed, and Open-Data Browser Contracts](share-embed-open-data-contracts.md)
 * [Shared Client Contract](shared-client-contract.md)
 * [Source capability profiles](source-capabilities.md)

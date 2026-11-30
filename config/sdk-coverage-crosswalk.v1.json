@@ -5,6 +5,7 @@
   "source": "Maps config/support-manifest.v1.json protocol and supportClaim ids to canonical capability keys consumed from honua-io/honua-server capability-keys.v1.json (KEY_LIST_URL override; config/capability-keys.fixture.json pinned fallback). Also carries a small set of hand-specified `extras` entries for SDK feature areas support-manifest.v1.json does not model as protocols/supportClaims (geocoding, routing, offline, plugin, cog, style, client-compat portal, auth, diagnostics, agent-safety). scripts/sdk-coverage.mjs is the only consumer.",
   "trackingIssue": "https://github.com/honua-io/honua-sdk-js/issues/618",
   "introductionVersions": {
+    "admin.control-plane": "0.5.3",
     "alerts.evaluation": "0.1.9-beta.0",
     "ai.agent-operations": "0.1.0-beta.0",
     "ai.approval-workflows": "0.1.0-beta.0",
@@ -22,11 +23,15 @@
     "plugin.sdk": "0.1.0-beta.0",
     "process.geoprocessing": "0.1.0-beta.0",
     "raster.cloud-cog-serving": "0.1.0-beta.0",
+    "raster.multidim-coverage": "0.5.3",
     "routing.solve": "0.1.0-beta.0",
+    "scene.catalog": "0.5.3",
+    "serve.3d-tiles-scene": "0.5.3",
     "serve.geoservices-featureserver": "0.1.0-beta.0",
     "serve.geoservices-geometry-service": "0.1.0-beta.0",
     "serve.geoservices-imageserver": "0.1.0-beta.0",
     "serve.geoservices-mapserver": "0.1.0-beta.0",
+    "serve.grpc": "0.5.3",
     "serve.odata": "0.1.0-beta.0",
     "serve.ogc-api-features": "0.1.0-beta.0",
     "serve.ogc-api-maps": "0.1.0-beta.0",
@@ -194,6 +199,72 @@
       "entrypoints": ["HONUA_AGENT_TOOL_NAMES", "HonuaAgentToolDefinition (src/agent-tools/index.ts)"],
       "sourceFiles": ["src/agent-tools/index.ts"],
       "evidence": ["test/agent-tools.test.ts"]
+    },
+    "admin.control-plane": {
+      "status": "partial",
+      "note": "SDK publishes the lean @honua/sdk-js/admin REST client (HonuaAdminClient, createAdminClient, createAdminRawClient, createAdminZarrStoresClient) covering all 456 pinned OpenAPI operations against a Honua Server facade; control-plane execution remains server-attached and experimental.",
+      "entrypoints": [
+        "HonuaAdminClient (@honua/sdk-js/admin)",
+        "createAdminClient (@honua/sdk-js/admin)",
+        "createAdminRawClient (@honua/sdk-js/admin)",
+        "createAdminZarrStoresClient (@honua/sdk-js/admin)"
+      ],
+      "sourceFiles": ["src/admin/index.ts", "src/admin/raw.ts", "src/admin/zarr-stores.ts"],
+      "evidence": ["test/admin-client.test.ts", "test/admin-subpath.test.ts", "test/admin-zarr-stores.test.ts"]
+    },
+    "serve.grpc": {
+      "status": "partial",
+      "note": "SDK implements FeatureService queries, streaming, extents, OIDs, related queries, attachments, and edits over gRPC/gRPC-Web via @honua/sdk-js/grpc-web and connect(); SceneService, TileService, and ElevationService gRPC bindings remain outside this surface.",
+      "entrypoints": [
+        "@honua/sdk-js/grpc-web",
+        "HonuaClient (gRPC-Web transport)",
+        "connect() (protocol: \"grpc\")"
+      ],
+      "sourceFiles": ["src/grpc-web.ts", "src/core/grpc-adapter.ts", "src/connect-grpc.ts"],
+      "evidence": [
+        "test/connect-grpc.test.ts",
+        "test/grpc-adapter.test.ts",
+        "test/client-grpc-edits.test.ts",
+        "test/client-grpc-attachments.test.ts"
+      ]
+    },
+    "raster.multidim-coverage": {
+      "status": "partial",
+      "note": "Experimental Zarr v2/v3 coverage registration (@honua/sdk-js/admin createAdminZarrStoresClient), bounded datacube PNG tile handoff (@honua/sdk-js/zarr createZarrClient), and bounded direct Zarr chunk reads (openDirectZarrStore) are implemented; NetCDF4, HDF5, and GRIB client paths remain unavailable pending server ingestion and live fixture gates.",
+      "entrypoints": [
+        "HonuaZarrClient (@honua/sdk-js/zarr)",
+        "openDirectZarrStore (@honua/sdk-js/zarr)",
+        "createAdminZarrStoresClient (@honua/sdk-js/admin)"
+      ],
+      "sourceFiles": ["src/zarr/index.ts", "src/zarr/client.ts", "src/zarr/direct-session.ts", "src/admin/zarr-stores.ts"],
+      "evidence": [
+        "test/zarr-client.test.ts",
+        "test/zarr-direct-reader.test.ts",
+        "test/zarr-server-facade.test.ts",
+        "test/admin-zarr-stores.test.ts"
+      ]
+    },
+    "scene.catalog": {
+      "status": "partial",
+      "note": "SDK publishes zero-UI 3D scene catalog discovery (listScenes, getScene, resolveScene) on @honua/sdk-js/scenes against a Honua Server /api/scenes facade; catalog serving and ingest remain server-side.",
+      "entrypoints": [
+        "HonuaSceneClient (@honua/sdk-js/scenes)",
+        "createSceneClient (@honua/sdk-js/scenes)",
+        "listScenes / getScene / resolveScene (@honua/sdk-js/scenes)"
+      ],
+      "sourceFiles": ["src/scenes/index.ts", "src/scenes/client.ts", "src/scene-workspace/scene-discovery.ts"],
+      "evidence": ["test/scenes-subpath.test.ts", "test/scene-discovery.test.ts"]
+    },
+    "serve.3d-tiles-scene": {
+      "status": "partial",
+      "note": "SDK resolves 3D Tiles scene endpoints, opens protected scene asset sessions with scoped token refresh, and fetches scene assets via @honua/sdk-js/scenes (openScene, createProtectedSceneAssetSession); tile serving remains honua-server's responsibility and Cesium rendering stays optional in @honua/app-platform/scene-workspace.",
+      "entrypoints": [
+        "HonuaSceneClient.openScene (@honua/sdk-js/scenes)",
+        "openScene (@honua/sdk-js/scenes)",
+        "createProtectedSceneAssetSession (@honua/sdk-js/scenes)"
+      ],
+      "sourceFiles": ["src/scenes/index.ts", "src/scenes/client.ts", "src/scene-workspace/scene-access-session.ts"],
+      "evidence": ["test/scenes-subpath.test.ts", "test/scene-protected-session-and-copc.test.ts"]
     }
   }
 }
