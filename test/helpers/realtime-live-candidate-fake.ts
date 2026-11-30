@@ -72,7 +72,7 @@ export interface FakeCandidateOptions {
   /**
    * Deliver live feature-change frames out of mutation order, as honua-server
    * does by design (publisher continuations on different threads, cross-node
-   * events; honua-server#6104 FeatureStreamDeliveredCursorWindow). Frames
+   * events; see FeatureStreamDeliveredCursorWindow). Frames
    * published within this window reach each subscriber newest first, one per
    * `liveReorderStepMs`. Every frame is still delivered exactly once.
    */

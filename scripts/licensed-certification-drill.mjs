@@ -12,10 +12,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_PROBE = fileURLToPath(new URL("./licensed-certification-proof.mjs", import.meta.url));
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60_000;
+const DAY_MS = 1_440 * MINUTE_MS;
+const LICENSE_TERM_DAYS = 30;
+const TOKEN_BYTES = 12;
+const GROUP_AND_OTHER_PERMISSIONS = 0o077;
 
 function syntheticMaterial() {
-  const token = () => randomBytes(12).toString("hex");
+  const token = () => randomBytes(TOKEN_BYTES).toString("hex");
   return {
     apiKey: `drill-api-key-${token()}`,
     licensedTo: `Drill Licensee ${token()}`,
@@ -30,7 +34,7 @@ function licenseData(material, overrides = {}) {
     edition: "Pro",
     isValid: true,
     validationState: "Valid",
-    expiresAt: new Date(Date.now() + 30 * DAY_MS).toISOString(),
+    expiresAt: new Date(Date.now() + LICENSE_TERM_DAYS * DAY_MS).toISOString(),
     issuedAt: new Date(Date.now() - DAY_MS).toISOString(),
     licensedTo: material.licensedTo,
     licenseId: "drill-license-id",
@@ -55,7 +59,7 @@ export const DRILL_SCENARIOS = [
   {
     id: "expiry-passed-while-reported-valid",
     expect: /refuses an expired license/,
-    respond: (m) => envelope(m, { expiresAt: new Date(Date.now() - 60_000).toISOString() }),
+    respond: (m) => envelope(m, { expiresAt: new Date(Date.now() - MINUTE_MS).toISOString() }),
   },
   { id: "license-without-expiry", expect: /expiry timestamp/, respond: (m) => envelope(m, { expiresAt: null }) },
   {
@@ -106,36 +110,36 @@ function leakedFields(material, texts) {
     .map(([field]) => field);
 }
 
-function proofFailures(exitCode, outFile, requests) {
+function proofFailures({ run, outFile, requests }) {
   const failures = [];
-  if (exitCode !== 0) failures.push("valid license was refused");
+  if (run.exitCode !== 0) failures.push("valid license was refused");
   if (!requests.some((request) => request.apiKeyMatched)) failures.push("probe did not present the API key");
   if (!existsSync(outFile)) failures.push("valid license wrote no receipt");
-  else if ((statSync(outFile).mode & 0o077) !== 0) failures.push("receipt is readable beyond its owner");
+  else if ((statSync(outFile).mode & GROUP_AND_OTHER_PERMISSIONS) !== 0) failures.push("receipt is readable beyond its owner");
   return failures;
 }
 
-function refusalFailures(scenario, { exitCode, output }, outFile, requests) {
+function refusalFailures({ scenario, run, outFile, requests }) {
   const failures = [];
-  if (exitCode === 0) failures.push("probe accepted a license it must refuse");
-  if (!scenario.expect.test(output)) failures.push("probe refused for a different reason than expected");
+  if (run.exitCode === 0) failures.push("probe accepted a license it must refuse");
+  if (!scenario.expect.test(run.output)) failures.push("probe refused for a different reason than expected");
   if (existsSync(outFile)) failures.push("refused probe left a receipt");
   if (scenario.omitApiKey && requests.length > 0) failures.push("probe contacted the target without an API key");
   return failures;
 }
 
-function judgeScenario(scenario, run, outFile, material, requests) {
+function judgeScenario(attempt) {
+  const { scenario, run, outFile, material } = attempt;
   const receipt = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
   const leaks = leakedFields(material, [run.output, receipt]);
+  const expectsProof = scenario.expect === "proof";
   const failures = [
     ...(leaks.length > 0 ? [`license material reached output or receipt: ${leaks.join(", ")}`] : []),
-    ...(scenario.expect === "proof"
-      ? proofFailures(run.exitCode, outFile, requests)
-      : refusalFailures(scenario, run, outFile, requests)),
+    ...(expectsProof ? proofFailures(attempt) : refusalFailures(attempt)),
   ];
   return {
     id: scenario.id,
-    expect: scenario.expect === "proof" ? "proof" : "refusal",
+    expect: expectsProof ? "proof" : "refusal",
     exitCode: run.exitCode,
     passed: failures.length === 0,
     failures,
@@ -150,7 +154,7 @@ async function runScenario(scenario, probeScript, workDir) {
     const env = { PATH: process.env.PATH ?? "", HONUA_INTEGRATION_BASE_URL: server.baseUrl };
     if (!scenario.omitApiKey) env.HONUA_INTEGRATION_API_KEY = material.apiKey;
     const run = await runProbe(probeScript, env, outFile);
-    return judgeScenario(scenario, run, outFile, material, server.requests);
+    return judgeScenario({ scenario, run, outFile, material, requests: server.requests });
   } finally {
     await server.close();
   }
