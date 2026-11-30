@@ -17,8 +17,17 @@ chmod 755 "$apt_state" "$apt_state/sources" "$apt_state/lists"
 install -m 644 "$ubuntu_sources" "$apt_state/sources/ubuntu.sources"
 
 version="$(node -p 'require("./package-lock.json").packages["node_modules/playwright"].version')"
-plan="$(npx --yes "playwright@${version}" install-deps --dry-run "$browser")"
-packages="$(sed -n 's/.*apt-get install -y --no-install-recommends \([^"]*\)".*/\1/p' <<<"$plan")"
+plan_status=0
+plan="$(npx --yes "playwright@${version}" install-deps --dry-run "$browser")" || plan_status=$?
+if (( plan_status == 0 )) && grep -qx "All system dependencies are installed." <<<"$plan"; then
+  exit 0
+fi
+packages=""
+if (( plan_status == 0 )); then
+  packages="$(sed -n 's/.*apt-get install -y --no-install-recommends \([^"]*\)".*/\1/p' <<<"$plan")"
+elif (( plan_status == 1 )) && grep -q '^Missing system dependencies ([0-9][0-9]*):$' <<<"$plan"; then
+  packages="$(sed -n '/^Missing system dependencies ([0-9][0-9]*):$/,$ { /^  \([^[:space:]]\+\)$/s/^  //p }' <<<"$plan" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+fi
 if [[ -z "$packages" ]]; then
   echo "::error::Could not read Playwright's OS dependency list"
   echo "$plan"

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,9 +23,21 @@ if (tool === 'sudo') {
 }
 if (tool === 'npx') {
   if (args.includes('--dry-run')) {
-    const plans = { chromium: 'libnss3 libatk-bridge2.0-0', webkit: 'libwoff1 libgstreamer1.0-0' };
+    const plans = { chromium: ['libnss3', 'libatk-bridge2.0-0'], webkit: ['libwoff1', 'libgstreamer1.0-0'] };
     const packages = plans[args.at(-1)];
-    if (packages) console.log('sh -c "apt-get update && apt-get install -y --no-install-recommends ' + packages + '"');
+    if (process.env.FAKE_PW_DRY_RUN === 'satisfied') {
+      console.log('All system dependencies are installed.');
+      process.exit(0);
+    }
+    if (process.env.FAKE_PW_DRY_RUN === 'missing-list' && packages) {
+      console.log('Missing system dependencies (' + packages.length + '):\n' + packages.map(p => '  ' + p).join('\n'));
+      process.exit(1);
+    }
+    if (process.env.FAKE_PW_DRY_RUN === 'error') {
+      console.error('apt-get install -s exited with code 100');
+      process.exit(1);
+    }
+    if (packages) console.log('sh -c "apt-get update && apt-get install -y --no-install-recommends ' + packages.join(' ') + '"');
   }
   process.exit(0);
 }
@@ -72,7 +84,7 @@ function firstMapWebKitStep() {
 
 const defaultSources = "Types: deb\nURIs: https://archive.ubuntu.com/ubuntu\nSuites: noble\nComponents: main universe\nSigned-By: /ubuntu-keyring\n";
 
-function runStep(step, mode = "ok", sourceText = defaultSources) {
+function runStep(step, { mode = "ok", sourceText = defaultSources, pwDryRun = "legacy" } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), "sdk-browser-apt-"));
   const bin = path.join(directory, "bin");
   mkdirSync(bin);
@@ -87,10 +99,10 @@ function runStep(step, mode = "ok", sourceText = defaultSources) {
     const result = spawnSync("bash", ["scripts/ci/provision-playwright-deps.sh", step.browser], {
       cwd: root, encoding: "utf8", timeout: 10000,
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HONUA_UBUNTU_APT_SOURCES: sources,
-        RUNNER_TEMP: directory, FAKE_APT_LOG: log, FAKE_APT_MODE: mode },
+        RUNNER_TEMP: directory, FAKE_APT_LOG: log, FAKE_APT_MODE: mode, FAKE_PW_DRY_RUN: pwDryRun },
     });
     assert.equal(result.error, undefined, String(result.error));
-    const readLines = file => readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const readLines = file => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
     return { result, calls: readLines(log), sources: readLines(`${log}.sources`) };
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -117,7 +129,7 @@ test("First Map WebKit outlives three bounded dependency attempts before its jou
 });
 
 test("an Ubuntu mirror failure is retried using the same isolated signed sources", () => {
-  const { result, calls } = runStep(verificationStep("verify-package"), "retry");
+  const { result, calls } = runStep(verificationStep("verify-package"), { mode: "retry" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(calls.filter(args => args.includes("update")).length, 2);
   assert.match(result.stdout, /attempt 1 failed with status 100/);
@@ -132,7 +144,7 @@ for (const [form, sourceText] of [
   ["regional host", regionalSources.replace("mirror+file:/etc/apt/apt-mirrors.txt", "http://us-east-2.ec2.archive.ubuntu.com/ubuntu")],
 ]) {
   test(`a slow ${form} is retried against Canonical's primary archive with the same signing keys`, () => {
-    const { result, sources } = runStep(firstMapWebKitStep(), "slow-mirror", sourceText);
+    const { result, sources } = runStep(firstMapWebKitStep(), { mode: "slow-mirror", sourceText });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(sources[0], sourceText);
     const fallback = sources.at(-1);
@@ -151,13 +163,31 @@ test("a cold package index is given longer than the minute that dies on its last
 });
 
 test("a sustained Ubuntu outage fails closed after three bounded attempts", () => {
-  const { result, calls } = runStep(verificationStep("verify-package"), "down");
+  const { result, calls } = runStep(verificationStep("verify-package"), { mode: "down" });
   assert.notEqual(result.status, 0);
   assert.equal(calls.filter(args => args.includes("update")).length, 3);
   assert.equal(calls.some(args => args.includes("install")), false);
 });
 
 test("apt's sandbox can traverse its state beneath a private runner temporary directory", () => {
-  const { result } = runStep(verificationStep("verify-package"), "private-temp");
+  const { result } = runStep(verificationStep("verify-package"), { mode: "private-temp" });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("Playwright 1.65+ missing-dependencies dry-run report provisions the reported packages", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "missing-list" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(calls.some(args => args.includes("install") && args.includes("libwoff1") && args.includes("libgstreamer1.0-0")));
+});
+
+test("Playwright 1.65+ satisfied dry-run report succeeds without invoking apt", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "satisfied" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(calls.length, 0);
+});
+
+test("an unreadable dry-run failure still fails closed without invoking apt", () => {
+  const { result, calls } = runStep(firstMapWebKitStep(), { pwDryRun: "error" });
+  assert.notEqual(result.status, 0);
+  assert.equal(calls.length, 0);
 });
