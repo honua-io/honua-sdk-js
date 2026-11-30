@@ -19,7 +19,7 @@
 
 import { validateMapDocument } from "../runtime/map-package-validation.js";
 import { HONUA_MAP_DOCUMENT_FORMAT_V1 } from "../runtime/map-package.js";
-import { appendDashboardDiagnostics } from "./dashboard-package-validation.js";
+import { dashboardSchemaDiagnostics } from "./dashboard-package-validation.js";
 import { HONUA_PACKAGE_PROVENANCE_FORMAT_V1, type HonuaPackageProvenance, getPackageProvenance } from "./provenance.js";
 import { HONUA_DASHBOARD_PACKAGE_FORMAT_V1, STUDIO_PACKAGE_FAMILIES, isStudioPackageFamily } from "./types.js";
 import { fromMapDocumentValidation } from "./validation.js";
@@ -123,7 +123,7 @@ export function validateStudioPackage<T = unknown>(
     });
   }
 
-  if (family === "dashboard") appendDashboardDiagnostics(diagnostics, value);
+  if (family === "dashboard") diagnostics.push(...dashboardSchemaDiagnostics(value));
 
   appendLifecycleDiagnostics(diagnostics, value, options);
   appendProvenanceDiagnostics(diagnostics, value, options);

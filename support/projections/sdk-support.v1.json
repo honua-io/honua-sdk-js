@@ -1022,6 +1022,12 @@
       "freshnessPolicy": "release-gated"
     },
     {
+      "id": "studio-agent-direct-transport-request-fixtures",
+      "kind": "fixture",
+      "path": "test/studio-agent-direct-transport-requests.test.ts",
+      "freshnessPolicy": "release-gated"
+    },
+    {
       "id": "warehouse-governed-source-fixtures",
       "kind": "fixture",
       "path": "test/warehouse-analytics-conformance.test.ts",
@@ -2720,7 +2726,8 @@
         "studio-agent-session-fixtures",
         "studio-agent-tool-list-fixtures",
         "studio-agent-transcript-fixtures",
-        "studio-agent-direct-transport-fixtures"
+        "studio-agent-direct-transport-fixtures",
+        "studio-agent-direct-transport-request-fixtures"
       ]
     }
   ],

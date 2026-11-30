@@ -41,7 +41,7 @@ export interface WorkbenchDocumentParts {
   readonly controller: HonuaController;
   readonly elements: ReadonlyArray<HonuaWorkbenchElement>;
   readonly comments: ReadonlyArray<HonuaWorkbenchComment>;
-  readonly activeToolId: string | undefined;
+  readonly activeToolId?: string;
   readonly openPanelIds: ReadonlyArray<string>;
 }
 

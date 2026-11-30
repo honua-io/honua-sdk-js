@@ -79,7 +79,7 @@ function author(workbench: HonuaWorkbench) {
   return element;
 }
 
-describe("workbench tools, panels and actions", () => {
+describe("workbench tools", () => {
   it("activates one tool at a time with typed tool-change payloads", () => {
     const { workbench } = makeWorkbench();
     const seen: unknown[] = [];
@@ -101,7 +101,9 @@ describe("workbench tools, panels and actions", () => {
     workbench.activateTool("polygon");
     expect(() => workbench.completeDrawing({ geometry: PERMIT_POINT })).toThrow(/expected a Polygon/);
   });
+});
 
+describe("workbench panels", () => {
   it("opens, closes and toggles panels", () => {
     const { workbench } = makeWorkbench();
     const seen: unknown[] = [];
@@ -120,7 +122,9 @@ describe("workbench tools, panels and actions", () => {
       ["comments", true],
     ]);
   });
+});
 
+describe("workbench actions", () => {
   it("runs actions with their declared class and reports failure and refusal as outcomes", async () => {
     const { workbench } = makeWorkbench();
     workbench.registerAction({
@@ -185,7 +189,9 @@ describe("workbench elements, comments and the one shared state", () => {
     workbench.removeElement(element.id);
     expect(controller.context.state.selection).toEqual([]);
   });
+});
 
+describe("workbench filters and comment text", () => {
   it("carries field and expression filter clauses and says which are expressions", async () => {
     const { controller, workbench } = makeWorkbench();
     const changes: Array<readonly string[]> = [];
@@ -228,7 +234,7 @@ function memoryStore() {
   return { saved, persistence };
 }
 
-describe("workbench draft save, reopen and conflicts", () => {
+describe("workbench draft save and reopen", () => {
   it("reopens a saved draft in a fresh controller with the same state", async () => {
     const store = memoryStore();
     const first = makeWorkbench(store.persistence);
@@ -252,7 +258,9 @@ describe("workbench draft save, reopen and conflicts", () => {
     expect(second.adapter.overlays.size).toBe(1);
     expect(second.adapter.annotations.size).toBe(1);
   });
+});
 
+describe("workbench draft conflicts", () => {
   it("keeps local changes and the base version when another writer saved first", async () => {
     const store = memoryStore();
     const alice = makeWorkbench(store.persistence);
@@ -274,7 +282,9 @@ describe("workbench draft save, reopen and conflicts", () => {
     bob.workbench.addComment({ targetId: "parcel-9", text: "Rebased on the saved draft." });
     expect(await bob.workbench.saveDraft()).toMatchObject({ saved: true, version: "2" });
   });
+});
 
+describe("workbench persistence hooks", () => {
   it("reports a failing hook as a persistence error and refuses an unknown document", async () => {
     const { workbench } = makeWorkbench({
       saveDraft: () => {

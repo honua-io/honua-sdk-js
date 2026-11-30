@@ -35,13 +35,15 @@ const WORKBENCH_PAGE = `<!doctype html>
 </html>
 `;
 
-function send(response, status, body, contentType, headers = {}) {
+const TEXT = "text/plain; charset=utf-8";
+
+function send(response, { status, body, contentType, headers = {} }) {
   response.writeHead(status, { "content-type": contentType, "cache-control": "no-store", ...headers });
   response.end(body);
 }
 
-function sendJson(response, status, body, headers = {}) {
-  send(response, status, JSON.stringify(body), "application/json; charset=utf-8", headers);
+function sendJson(response, { status, body, headers = {} }) {
+  send(response, { status, body: JSON.stringify(body), contentType: "application/json; charset=utf-8", headers });
 }
 
 async function readBody(request) {
@@ -56,26 +58,27 @@ function createDraftStore() {
   return async function handleDraft(request, response, draftId) {
     const current = drafts.get(draftId);
     if (request.method === "GET") {
-      if (!current) return sendJson(response, 404, { error: "no draft" });
-      return sendJson(response, 200, current.document, { etag: current.etag, "x-draft-version": String(current.version) });
+      if (!current) return sendJson(response, { status: 404, body: { error: "no draft" } });
+      const headers = { etag: current.etag, "x-draft-version": String(current.version) };
+      return sendJson(response, { status: 200, body: current.document, headers });
     }
     const ifMatch = request.headers["if-match"];
     const matches = current ? ifMatch === current.etag : ifMatch === "*";
-    if (!matches) return sendJson(response, 412, { error: "stale", current: current?.etag ?? null });
+    if (!matches) return sendJson(response, { status: 412, body: { error: "stale", current: current?.etag ?? null } });
     const version = (current?.version ?? 0) + 1;
     const etag = `"draft-${draftId}-${version}"`;
     drafts.set(draftId, { document: JSON.parse(await readBody(request)), version, etag });
-    return sendJson(response, 200, { version: String(version) }, { etag });
+    return sendJson(response, { status: 200, body: { version: String(version) }, headers: { etag } });
   };
 }
 
 function serveStatic(response, pathname) {
-  if (pathname === "/") return send(response, 200, WORKBENCH_PAGE, "text/html; charset=utf-8");
+  if (pathname === "/") return send(response, { status: 200, body: WORKBENCH_PAGE, contentType: "text/html; charset=utf-8" });
   const filePath = pathname === PAGE_MODULE ? path.join(projectRoot, PAGE_MODULE.slice(1)) : resolvePackedSdkPath(pathname);
   if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    return send(response, 404, "Not found", "text/plain; charset=utf-8");
+    return send(response, { status: 404, body: "Not found", contentType: TEXT });
   }
-  return send(response, 200, fs.readFileSync(filePath), "text/javascript; charset=utf-8");
+  return send(response, { status: 200, body: fs.readFileSync(filePath), contentType: "text/javascript; charset=utf-8" });
 }
 
 export function startWorkbenchJourneyServer() {
@@ -86,7 +89,7 @@ export function startWorkbenchJourneyServer() {
     requests.push({ method: request.method, pathname: url.pathname });
     const draft = /^\/api\/drafts\/([a-z0-9-]+)$/.exec(url.pathname);
     const handled = draft ? handleDraft(request, response, draft[1]) : serveStatic(response, url.pathname);
-    Promise.resolve(handled).catch((error) => send(response, 500, String(error), "text/plain; charset=utf-8"));
+    Promise.resolve(handled).catch((error) => send(response, { status: 500, body: String(error), contentType: TEXT }));
   });
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => {

@@ -141,17 +141,16 @@ function schemaErrorToDiagnostic(error: SchemaValidationError): StudioPackageDia
   );
 }
 
-/** Appends one diagnostic per distinct code and path the schema rejects. */
-export function appendDashboardDiagnostics(diagnostics: StudioPackageDiagnostic[], value: unknown): void {
+/** One diagnostic per distinct code and path the schema rejects; empty when the package satisfies it. */
+export function dashboardSchemaDiagnostics(value: unknown): StudioPackageDiagnostic[] {
   const validator = validateAgainstSchema as SchemaValidator;
-  if (validator(value)) return;
-  const seen = new Set<string>();
+  if (validator(value)) return [];
+  const byKey = new Map<string, StudioPackageDiagnostic>();
   for (const error of validator.errors ?? []) {
     const diagnostic = schemaErrorToDiagnostic(error);
     if (!diagnostic) continue;
     const key = `${diagnostic.code}\u0000${diagnostic.path ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    diagnostics.push(diagnostic);
+    if (!byKey.has(key)) byKey.set(key, diagnostic);
   }
+  return [...byKey.values()];
 }

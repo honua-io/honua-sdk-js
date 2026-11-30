@@ -117,6 +117,9 @@ describe("controller and workbench hooks under StrictMode", () => {
     expect(lifecycle.selections).toEqual([1]);
   });
 
+});
+
+describe("controller and workbench hooks: teardown", () => {
   it("dispose everything on unmount", () => {
     const lifecycle = freshLifecycle();
     const view = render(

@@ -135,7 +135,7 @@ function renderComments(workbench, region) {
   region.append(list, label, input, add);
 }
 
-function render(root, workbench, renderer, state) {
+function render({ root, workbench, renderer, state }) {
   root.replaceChildren(element("h1", {}, "Reference workbench"));
   root.append(renderToolbar(workbench), renderMap(workbench, renderer), ...renderPanels(workbench));
   const comments = root.querySelector("#panel-comments");
@@ -179,7 +179,7 @@ async function openRequestedDraft(workbench, state) {
 async function start() {
   const root = document.getElementById("workbench");
   const renderer = createReferenceRenderer();
-  const rerender = () => queueMicrotask(() => render(root, workbench, renderer, state));
+  const rerender = () => queueMicrotask(() => render({ root, workbench, renderer, state }));
   const state = {
     message: "",
     status: (message) => {
@@ -200,7 +200,7 @@ async function start() {
   });
   workbench.subscribe(rerender);
   await openRequestedDraft(workbench, state);
-  render(root, workbench, renderer, state);
+  render({ root, workbench, renderer, state });
   globalThis.__workbenchJourney = { workbench, controller, renderer };
   globalThis.__workbenchJourneyReady = true;
 }

@@ -82,7 +82,9 @@ describe("honua-dashboard-package.v1 schema ↔ TypeScript drift", () => {
     expect(generated).not.toMatch(/require\(/);
     expect(generated).not.toMatch(/from\s*["']ajv/);
   });
+});
 
+describe("honua-dashboard-package.v1 schema ↔ TypeScript declarations", () => {
   test.each(PAIRS)("%#: interface %s matches its schema node", (source, name, node) => {
     const declared = interfaceProperties(source, name);
     const schemaProperties = Object.keys((node.properties as Record<string, unknown>) ?? {}).filter(
