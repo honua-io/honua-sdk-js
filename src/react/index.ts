@@ -88,3 +88,6 @@ export type {
   UseHoverResult,
   UseSelectionResult,
 } from "./selection.js";
+
+export { HonuaCoordinateConversion, useCoordinateConversion } from "./coordinate-conversion.js";
+export type { HonuaCoordinateConversionProps } from "./coordinate-conversion.js";

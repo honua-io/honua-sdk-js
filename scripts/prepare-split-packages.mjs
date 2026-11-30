@@ -534,6 +534,8 @@ function createReactPackage() {
     // package, whose entries are what load that shim.
     "geocoding",
     "geometry",
+    // react/coordinate-conversion.js converts with the dependency-free core.
+    "coordinates",
   ];
   for (const directory of reactClosureDirectories) {
     copyDirectory(path.join(DIST_SRC_ROOT, directory), path.join(packageRoot, directory));
@@ -636,6 +638,8 @@ function createAppPlatformPackage() {
     // offline/edit-queue.js, and the columnar batch cache imports the offline
     // digest modules in that same directory.
     "columnar",
+    // `web-components/coordinate-conversion.js` converts with the dependency-free core.
+    "coordinates",
     "offline",
     "realtime",
     // `web-components/nearby.js` solves routes and travel-time areas through
