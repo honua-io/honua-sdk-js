@@ -101,9 +101,9 @@ describe("honua-dashboard-package.v1 schema ↔ TypeScript drift", () => {
 
   test("no server-owned lifecycle field is an authored property", () => {
     const authored = [...interfaceProperties(studioTypes, "HonuaDashboardPackage").keys()];
-    expect(authored.filter((field) => HONUA_DASHBOARD_PACKAGE_SCHEMA_SERVER_OWNED_FIELDS.includes(field as never))).toEqual(
-      [],
-    );
+    expect(
+      authored.filter((field) => HONUA_DASHBOARD_PACKAGE_SCHEMA_SERVER_OWNED_FIELDS.includes(field as never)),
+    ).toEqual([]);
   });
 
   test("the compiled validator agrees with the published schema", () => {
