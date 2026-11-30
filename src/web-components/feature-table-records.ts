@@ -101,9 +101,7 @@ export interface HonuaFeatureRecordsController<T = Record<string, unknown>> {
 
 const DEFAULT_PAGE_SIZE = 10;
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function isAbort(error: unknown): boolean {
   return (
@@ -204,16 +202,14 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const entry = this.#findAttachment(attachmentId);
     if (!target || !entry?.addedHere) return this.#notice("error", "Only an attachment added here can be undone.");
     const generation = this.#selectionGeneration;
+    const label = entry.info.name ?? String(attachmentId);
     const plan = planCompensatingEdit({ operation: "attachment-add", parentId: target.id, attachmentId });
     const receipt = await undoCommittedEdit(this.#options.source, plan);
     if (generation !== this.#selectionGeneration) return;
     if (receipt.status !== "undone") {
-      return this.#notice(
-        "error",
-        `Undo of ${entry.info.name ?? attachmentId} ${receipt.status}; the attachment remains.`,
-      );
+      return this.#notice("error", `Undo of ${label} ${receipt.status}; the attachment remains.`);
     }
-    this.#withoutAttachment(attachmentId, `Removed ${entry.info.name ?? attachmentId}; the add is undone.`);
+    this.#withoutAttachment(attachmentId, `Removed ${label}; the add is undone.`);
   }
 
   public async deleteAttachment(attachmentId: FeatureId): Promise<void> {
@@ -223,14 +219,11 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const generation = this.#selectionGeneration;
     const name = entry.info.name ?? String(attachmentId);
     const transfer = this.#beginTransfer();
-    const onProgress = (progress: AttachmentTransferProgress) => {
-      if (generation === this.#selectionGeneration) this.#progress(name, progress);
-    };
     try {
       const result = await deleteAttachments(
         this.#options.source,
         { parentId: target.id, attachmentIds: [attachmentId] },
-        { signal: transfer.signal, onProgress },
+        { signal: transfer.signal, onProgress: (progress) => this.#progress(name, progress, generation) },
       );
       if (generation !== this.#selectionGeneration) return;
       if (result.status !== "deleted") throw new Error("the server did not confirm the delete");
@@ -269,14 +262,8 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     definition: HonuaFeatureRecordsRelationship,
     state: Partial<HonuaFeatureRecordsRelatedSection<T>> & { status: HonuaFeatureRecordsSectionStatus; page: number },
   ): HonuaFeatureRecordsRelatedSection<T> {
-    return {
-      id: definition.id,
-      label: definition.label ?? `Related records ${definition.id}`,
-      items: [],
-      fields: [],
-      hasMore: false,
-      ...state,
-    };
+    const label = definition.label ?? `Related records ${definition.id}`;
+    return { id: definition.id, label, items: [], fields: [], hasMore: false, ...state };
   }
 
   async #loadRelated(
@@ -301,15 +288,8 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
         signal,
       });
       if (signal.aborted) return;
-      this.#replaceRelated(
-        this.#relatedSection(definition, {
-          status: "ready",
-          page,
-          items: window.items,
-          fields: window.fields ?? [],
-          hasMore: window.truncated,
-        }),
-      );
+      const { items, fields = [], truncated: hasMore } = window;
+      this.#replaceRelated(this.#relatedSection(definition, { status: "ready", page, items, fields, hasMore }));
     } catch (error) {
       if (signal.aborted || isAbort(error)) return;
       this.#replaceRelated(this.#relatedSection(definition, { status: "error", page, message: messageOf(error) }));
@@ -327,10 +307,8 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
       this.#publish({ ...this.#snapshot, attachments: { ...this.#emptyAttachments("ready"), items, truncated } });
     } catch (error) {
       if (signal.aborted || isAbort(error)) return;
-      this.#publish({
-        ...this.#snapshot,
-        attachments: { ...this.#emptyAttachments("error"), message: messageOf(error) },
-      });
+      const attachments = { ...this.#emptyAttachments("error"), message: messageOf(error) };
+      this.#publish({ ...this.#snapshot, attachments });
     }
   }
 
@@ -381,7 +359,8 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     return transfer;
   }
 
-  #progress(name: string, progress: AttachmentTransferProgress): void {
+  #progress(name: string, progress: AttachmentTransferProgress, generation = this.#selectionGeneration): void {
+    if (generation !== this.#selectionGeneration) return;
     this.#publish({ ...this.#snapshot, transfer: { ...progress, name } });
   }
 
