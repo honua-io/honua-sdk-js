@@ -11,6 +11,7 @@ import {
   type OfflineFeatureEdit,
   type OfflineQueuedEdit,
 } from "./edit-queue.js";
+import { plainDataFailure, readPlainDataRecord } from "./plain-data.js";
 import {
   type OfflineReplaySyncConflictBinding,
   type OfflineReplaySyncConflictProjectionV1,
@@ -577,43 +578,18 @@ function unacknowledged(
 }
 
 function dataRecord(value: unknown, path: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    acknowledgementInvalid(`${path} must be a plain data object.`);
-  }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    acknowledgementInvalid(`${path} must use a safe prototype.`);
-  }
-  if (Object.getOwnPropertySymbols(value).length > 0) {
-    acknowledgementInvalid(`${path} cannot contain symbol keys.`);
-  }
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  const record: Record<string, unknown> = Object.create(null);
-  for (const [key, descriptor] of Object.entries(descriptors)) {
-    if (!("value" in descriptor)) acknowledgementInvalid(`${path}.${key} must be a data property.`);
-    record[key] = descriptor.value;
-  }
-  return record;
+  const read = readPlainDataRecord(value);
+  if ("problem" in read) acknowledgementInvalid(plainDataFailure(read, path).message);
+  return read.record;
 }
 
 function optionRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    invalid("options must be a plain data object.", "options");
+  const read = readPlainDataRecord(value);
+  if ("problem" in read) {
+    const failed = plainDataFailure(read, "options");
+    invalid(failed.message, failed.path);
   }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    invalid("options must use a safe prototype.", "options");
-  }
-  if (Object.getOwnPropertySymbols(value).length > 0) {
-    invalid("options cannot contain symbol keys.", "options");
-  }
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  const record: Record<string, unknown> = Object.create(null);
-  for (const [key, descriptor] of Object.entries(descriptors)) {
-    if (!("value" in descriptor)) invalid(`options.${key} must be a data property.`, `options.${key}`);
-    record[key] = descriptor.value;
-  }
-  return record;
+  return read.record;
 }
 
 function allowedKeys(record: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {

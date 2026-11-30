@@ -376,6 +376,10 @@ whether one exists, without I/O:
 `undone` only when the server accepted every compensating row; otherwise
 `partial-failure` (with the rejected rows), `authorization-lost`, or `failed`.
 The compensating edit is a new mutation: give it its own mutation receipt.
+It carries no version precondition, so it overwrites any change another
+writer made after the committed edit; undo is last-writer-wins for the feature
+it restores. Pass `before` as the editable members you read, without
+server-managed fields the protocol rejects on update.
 
 `Source.queryAll()` and `Source.stream()` drain every page the server
 returns — the built-in adapters override the core helpers' 100-page

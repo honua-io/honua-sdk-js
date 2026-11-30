@@ -254,3 +254,30 @@ describe("body-less download bound", () => {
     ).rejects.toMatchObject({ reason: "limit-exceeded" });
   });
 });
+
+describe("download refusal cleanup and progress chaining", () => {
+  it("cancels the response body when the download is refused by status", async () => {
+    const downloadUrl = async () => ({ ...SIGNED, attachment: { id: 1, parentId: 7 } });
+    const cancelled = vi.fn();
+    const denied = async () => new Response(new ReadableStream<Uint8Array>({ cancel: cancelled }), { status: 403 });
+    await expect(
+      downloadAttachment(
+        sourceWith({ downloadUrl }),
+        { parentId: 7, attachmentId: 1 },
+        { limits: LIMITS, fetch: denied },
+      ),
+    ).rejects.toMatchObject({ reason: "authorization-lost" });
+    expect(cancelled).toHaveBeenCalled();
+  });
+
+  it("still calls an onProgress the caller put on the request", async () => {
+    const add = vi.fn<AttachmentApi["add"]>(async (request) => {
+      request.onProgress?.({ loadedBytes: 2, totalBytes: 2 });
+      return { success: true, attachmentId: 70 };
+    });
+    const own = vi.fn();
+    const blob = new Blob(["ab"], { type: "image/png" });
+    await uploadAttachment(sourceWith({ add }), { parentId: 7, attachment: blob, onProgress: own }, { limits: LIMITS });
+    expect(own).toHaveBeenCalledWith({ loadedBytes: 2, totalBytes: 2 });
+  });
+});

@@ -483,7 +483,9 @@ The replay request carries the pins too, with `baseVersion` replaced by the
 remote version a `keep-local` decision accepted, so a transport that can send a
 conditional write on `baseVersion` should, closing the window between the
 preflight and the write. An unpinned edit gets the authorization check and, if
-the preflight reports one, the remote-deleted check.
+the preflight reports one, the remote-deleted check. An update or delete queued
+without `pins.baseVersion` therefore still overwrites a remote change by last
+writer wins: pin the base version for every edit that must not.
 
 ## Adjudicating a conflict
 

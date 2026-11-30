@@ -44,6 +44,7 @@ import {
   type OfflineEditQueuePartition,
   type OfflineQueuedEdit,
 } from "./edit-queue.js";
+import { plainDataFailure, readPlainDataRecord } from "./plain-data.js";
 import type { OfflineEditConflictClass, OfflineEditPins } from "./replay-pins.js";
 
 /** Stable discriminator and version for offline conflict-resolution receipts. */
@@ -625,19 +626,12 @@ function captureActorId(value: unknown, path: string): string {
 }
 
 function argumentRecord(value: unknown, path: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    invalid(`${path} must be a plain data object.`, path);
+  const read = readPlainDataRecord(value);
+  if ("problem" in read) {
+    const failed = plainDataFailure(read, path);
+    invalid(failed.message, failed.path);
   }
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) invalid(`${path} must use a safe prototype.`, path);
-  if (Object.getOwnPropertySymbols(value).length > 0) invalid(`${path} cannot contain symbol keys.`, path);
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  const record: Record<string, unknown> = Object.create(null);
-  for (const [key, descriptor] of Object.entries(descriptors)) {
-    if (!("value" in descriptor)) invalid(`${path}.${key} must be a data property.`, `${path}.${key}`);
-    record[key] = descriptor.value;
-  }
-  return record;
+  return read.record;
 }
 
 function allowedArgumentKeys(record: Record<string, unknown>, allowed: ReadonlySet<string>, path: string): void {

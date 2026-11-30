@@ -13,13 +13,16 @@
  *   scope the edit was not queued under, whether it is narrower or broader;
  * - schema drift, plan drift, a deleted remote feature, or a remote version
  *   past the pinned base becomes a durable conflict for review, so an
- *   overlapping remote edit is never overwritten by default.
+ *   overlapping remote edit is never overwritten for an edit that pinned its
+ *   base version. An update or delete queued without `pins.baseVersion` gets
+ *   only the authorization and remote-deleted checks and still overwrites.
  *
  * @experimental
  * @module
  */
 
 import type { OfflineEditOperation, OfflineQueuedEdit } from "./edit-queue.js";
+import { readPlainDataRecord } from "./plain-data.js";
 import {
   type OfflineEditConflictClass,
   type OfflineEditPins,
@@ -197,16 +200,7 @@ function captureRemote(value: unknown): OfflineEditRemoteFeatureObservation | un
   return { state: "present", version: record.version };
 }
 
-/** Own data properties only; an accessor is never invoked. */
 function dataRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return undefined;
-  if (Object.getOwnPropertySymbols(value).length > 0) return undefined;
-  const record: Record<string, unknown> = Object.create(null);
-  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
-    if (!("value" in descriptor)) return undefined;
-    record[key] = descriptor.value;
-  }
-  return record;
+  const read = readPlainDataRecord(value);
+  return "record" in read ? read.record : undefined;
 }

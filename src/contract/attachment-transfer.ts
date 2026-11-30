@@ -124,8 +124,10 @@ export async function uploadAttachment<T>(
   const forwarded = {
     ...request,
     ...(signal === undefined ? {} : { signal }),
-    onProgress: (bytes: { loadedBytes: number; totalBytes: number }) =>
-      report.emit("transferring", { ...bytes, determinate: true }),
+    onProgress: (bytes: { loadedBytes: number; totalBytes: number }) => {
+      request.onProgress?.(bytes);
+      report.emit("transferring", { ...bytes, determinate: true });
+    },
   };
   const outcome = await settle(report, signal, () =>
     "attachmentId" in forwarded ? source.attachments.update(forwarded) : source.attachments.add(forwarded),
@@ -210,6 +212,7 @@ async function fetchSigned(
     fetchImpl(request.url, { credentials: "omit", ...(signal === undefined ? {} : { signal }) }),
   );
   if (response.ok) return response;
+  await response.body?.cancel().catch(() => undefined);
   throw failure(report, { reason: responseFailure(response.status), message: `Download answered ${response.status}.` });
 }
 

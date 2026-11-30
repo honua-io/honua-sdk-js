@@ -64,8 +64,8 @@
     },
     {
       "url": "/dist/src/offline/conflict-resolution.js",
-      "byteLength": 22140,
-      "integrity": "sha256:c512f2c49cc83a799e9cd985faaf7f0d75d8dd46d666737f0274da9c3a7b45e5",
+      "byteLength": 21618,
+      "integrity": "sha256:4d2018e28c377f78980dcc3025acdc9c318b317c56f751a373fd5757cd8c681f",
       "mediaType": "application/javascript"
     },
     {
@@ -88,8 +88,8 @@
     },
     {
       "url": "/dist/src/offline/edit-replay.js",
-      "byteLength": 19525,
-      "integrity": "sha256:0f6b28ed9eeba63a1390fddb930f6a35b219823973dba2ec2db0489c7dec4d7e",
+      "byteLength": 18305,
+      "integrity": "sha256:600e2a1a63c9a6a4a905eaa7dcfde758520f48d872bd13e91e6381e0becbac34",
       "mediaType": "application/javascript"
     },
     {
@@ -114,6 +114,12 @@
       "url": "/dist/src/offline/memory-store.js",
       "byteLength": 8351,
       "integrity": "sha256:e073d2ba5821d06b08cc6016b85798af3558ea05cc8f5192684f6f41eb1fb04a",
+      "mediaType": "application/javascript"
+    },
+    {
+      "url": "/dist/src/offline/plain-data.js",
+      "byteLength": 1036,
+      "integrity": "sha256:ec326ada8017247ec33465d6638f2dbd27560bf3162e3bec014258e981233760",
       "mediaType": "application/javascript"
     },
     {
@@ -160,8 +166,8 @@
     },
     {
       "url": "/dist/src/offline/replay-preflight.js",
-      "byteLength": 6279,
-      "integrity": "sha256:c819a36cdc8bdd39f205939501e7ddc6416f55716a599f103f1edc2f4b19d1ba",
+      "byteLength": 5948,
+      "integrity": "sha256:3ed8483570cb03c0a4e99e79849077812817d655e36cfc936259bba9fe778294",
       "mediaType": "application/javascript"
     },
     {

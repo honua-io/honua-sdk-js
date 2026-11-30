@@ -8,6 +8,12 @@
  * front and refuses by name when it is not, and {@link undoCommittedEdit}
  * reports `undone` only after the server accepted every compensating row.
  *
+ * The compensating write carries no version precondition, so it overwrites
+ * any change another writer made after the committed edit: undo is
+ * last-writer-wins for the feature it restores. Pass `before` as the editable
+ * members the caller read (no server-managed fields a protocol rejects on
+ * update).
+ *
  * | Committed edit | Compensation | When refused |
  * | --- | --- | --- |
  * | create | delete the created feature | no committed feature id |
