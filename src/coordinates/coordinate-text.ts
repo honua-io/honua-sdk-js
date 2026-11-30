@@ -108,20 +108,23 @@ function components(tokens: readonly Token[]): Component[] {
     if (current.numbers.length > 0 || current.hemisphere) groups.push(current);
     current = { numbers: [] };
   };
+  const addHemisphere = (letter: "N" | "S" | "E" | "W"): void => {
+    if (current.numbers.length > 0 && !current.hemisphere) {
+      current.hemisphere = letter;
+      close();
+      return;
+    }
+    close();
+    current.hemisphere = letter;
+  };
+  const addNumber = (token: NumberToken): void => {
+    if (token.mark === "degrees" && current.numbers.length > 0) close();
+    current.numbers.push(token);
+  };
   for (const token of tokens) {
     if (token.kind === "separator") close();
-    else if (token.kind === "hemisphere") {
-      if (current.numbers.length > 0 && !current.hemisphere) {
-        current.hemisphere = token.letter;
-        close();
-      } else {
-        close();
-        current.hemisphere = token.letter;
-      }
-    } else {
-      if (token.mark === "degrees" && current.numbers.length > 0) close();
-      current.numbers.push(token);
-    }
+    else if (token.kind === "hemisphere") addHemisphere(token.letter);
+    else addNumber(token);
   }
   close();
   return groups;

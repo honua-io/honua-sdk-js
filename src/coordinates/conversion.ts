@@ -128,15 +128,18 @@ function findPath(
   const previous = new Map<string, { at: string; edge: Edge }>();
   const queue = [from];
   const seen = new Set([from]);
-  for (let index = 0; index < queue.length; index += 1) {
-    const at = queue[index] ?? "";
-    if (at === to) break;
+  const visitFrom = (at: string): void => {
     for (const edge of graph.get(at) ?? []) {
       if (seen.has(edge.to) || !usable(edge, at)) continue;
       seen.add(edge.to);
       previous.set(edge.to, { at, edge });
       queue.push(edge.to);
     }
+  };
+  for (let index = 0; index < queue.length; index += 1) {
+    const at = queue[index] ?? "";
+    if (at === to) break;
+    visitFrom(at);
   }
   if (!seen.has(to)) return undefined;
   const path: Edge[] = [];
