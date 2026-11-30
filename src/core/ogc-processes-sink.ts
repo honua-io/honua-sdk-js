@@ -38,13 +38,17 @@ function formatObjectIds(value: ReadonlyArray<number> | string): string {
   return value.join(",");
 }
 
+const BBOX_2D_COORDINATE_COUNT = 4;
+const BBOX_3D_COORDINATE_COUNT = 6;
+
 function formatBbox(value: ReadonlyArray<number> | string): string {
   if (typeof value === "string") {
     const trimmed = value.trim();
     if (trimmed.length === 0) throw new RangeError("bbox must not be empty.");
     return trimmed;
   }
-  if ((value.length !== 4 && value.length !== 6) || value.some((coord) => !Number.isFinite(coord))) {
+  const validLength = value.length === BBOX_2D_COORDINATE_COUNT || value.length === BBOX_3D_COORDINATE_COUNT;
+  if (!validLength || value.some((coord) => !Number.isFinite(coord))) {
     throw new RangeError("bbox must contain 4 or 6 finite numbers.");
   }
   return value.join(",");
@@ -261,9 +265,21 @@ export function buildDissolveParams(options: OgcDissolveOptions = {}): OgcJsonOb
   return params;
 }
 
+export function buildOverlayPrimaryInputs(layer: LayerReference): OgcJsonObject {
+  if (layer.kind === "inlineGeoJson" && layer.inlineGeoJson) {
+    const inputs: OgcJsonObject = { input: encodeGeoJsonDataUri(layer.inlineGeoJson) };
+    if (layer.selection) Object.assign(inputs, layer.selection.toInputs());
+    if (layer.where) inputs.where = layer.where;
+    if (layer.crs) inputs.sourceCrs = layer.crs.code;
+    if (layer.outputCrs) inputs.outSrid = layer.outputCrs.toSridString();
+    return inputs;
+  }
+  return layer.toInputs();
+}
+
 export function buildOverlayInputs(layer: LayerInput, overlayKey: string, overlay: OverlayInput): OgcJsonObject {
   return {
-    ...coerceLayerInput(layer).toInputs(),
+    ...buildOverlayPrimaryInputs(coerceLayerInput(layer)),
     [overlayKey]: coerceOverlayInput(overlay),
   };
 }

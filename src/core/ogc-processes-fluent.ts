@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { IJobRun, JobResult } from "../contract/jobs.js";
+import type { IJobRun, JobResult, JobResultsOptions } from "../contract/jobs.js";
 import {
   type CrsReference,
   LayerReference,
@@ -26,6 +26,7 @@ import {
   buildBufferParams,
   buildDissolveParams,
   buildOverlayInputs,
+  buildOverlayPrimaryInputs,
   buildSinkInputs,
   coerceLayerInput,
   coerceOverlayInput,
@@ -109,6 +110,13 @@ function buildExecuteRequest(
   };
 }
 
+function resolvePollOptions(execution?: OgcProcessExecutionOptions): JobResultsOptions | undefined {
+  if (!execution?.pollOptions && !execution?.signal) return undefined;
+  const poll = execution.pollOptions;
+  const signal = poll?.signal ?? execution.signal;
+  return { ...poll, ...(signal ? { signal } : {}) };
+}
+
 async function runProcessToOutputs(
   runner: OgcProcessExecutorLike,
   spec: {
@@ -118,7 +126,7 @@ async function runProcessToOutputs(
   },
 ): Promise<{ readonly job: IJobRun<unknown>; readonly results: OgcJsonObject }> {
   const job = await runner.execute(buildExecuteRequest(spec.processId, spec.inputs, spec.execution));
-  const resolved: JobResult<unknown> = await job.results(spec.execution?.pollOptions);
+  const resolved: JobResult<unknown> = await job.results(resolvePollOptions(spec.execution));
   return { job, results: resolved.outputs };
 }
 
@@ -145,8 +153,11 @@ function resolveStepExecution(
   return { ...base, idempotencyKey: `${prefix}-${stepIndex}-${step.kind}` };
 }
 
+const OVERLAY_STEP_KINDS: ReadonlySet<PlannedStepKind> = new Set(["clip", "intersect", "union", "erase"]);
+
 function buildStepInputs(layer: LayerReference, step: PlannedStep): OgcJsonObject {
-  return { ...layer.toInputs(), ...step.params };
+  const base = OVERLAY_STEP_KINDS.has(step.kind) ? buildOverlayPrimaryInputs(layer) : layer.toInputs();
+  return { ...base, ...step.params };
 }
 
 function createInitialChainState(input: LayerInput, options: OgcProcessChainOptions = {}): ChainState {
@@ -285,7 +296,7 @@ export class HonuaOgcProcessChain {
       completed.push({ processId: step.processId, job: outcome.job, results: outcome.results });
       if (step.kind === "persist") {
         sinkReceipt = parseCommittedSinkReceipt(outcome.results) ?? sinkReceipt;
-      } else {
+      } else if (index < this.state.steps.length - 1) {
         layer = LayerReference.fromResult(outcome.results, { crs: this.state.crs });
       }
     }

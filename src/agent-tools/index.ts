@@ -46,11 +46,13 @@ import {
   type HonuaVercelAiToolSet,
   type HonuaVercelAiToolsOptions,
   createVercelAiToolSet,
+  isPlainObject,
   mapAnthropicToolDefinitions,
   mapVercelAiNamedToolDefinitions,
 } from "./provider-adapters.js";
 export type * from "./provider-adapters.js";
 export {
+  HONUA_VERCEL_AI_SCHEMA_SYMBOL,
   serializeHonuaAgentToolEnvelope,
   toHonuaAgentToolEnvelope,
   toHonuaAnthropicToolResult,
@@ -1796,12 +1798,6 @@ function sanitizeValue(value: unknown): unknown {
     return sanitized;
   }
   return value;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function realtimeStateNote(snapshot: HonuaAgentMapSnapshot): string | undefined {

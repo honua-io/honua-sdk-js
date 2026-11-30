@@ -61,10 +61,20 @@ export interface HonuaAgentToolEnvelope<TData = unknown> {
   readonly metadata: HonuaAgentToolEnvelopeMetadata;
 }
 
+export const HONUA_VERCEL_AI_SCHEMA_SYMBOL: unique symbol = Symbol.for(
+  "vercel.ai.schema",
+) as unknown as typeof HONUA_VERCEL_AI_SCHEMA_SYMBOL;
+
+export interface HonuaVercelAiJsonSchema {
+  readonly [HONUA_VERCEL_AI_SCHEMA_SYMBOL]: true;
+  readonly _type?: Readonly<Record<string, unknown>>;
+  readonly jsonSchema: HonuaAgentJsonSchema;
+}
+
 export interface HonuaVercelAiToolDefinition {
   readonly description: string;
-  readonly parameters: HonuaAgentJsonSchema;
-  readonly inputSchema: HonuaAgentJsonSchema;
+  readonly parameters: HonuaVercelAiJsonSchema;
+  readonly inputSchema: HonuaVercelAiJsonSchema;
   readonly execute?: (args: Readonly<Record<string, unknown>>) => Promise<HonuaAgentToolEnvelope>;
 }
 
@@ -94,14 +104,21 @@ function normalizeObjectSchema(schema: HonuaAgentJsonSchema): HonuaAgentJsonSche
   return { type: "object", ...schema };
 }
 
-function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+function toVercelAiJsonSchema(schema: HonuaAgentJsonSchema): HonuaVercelAiJsonSchema {
+  return {
+    [HONUA_VERCEL_AI_SCHEMA_SYMBOL]: true,
+    jsonSchema: normalizeObjectSchema(schema),
+  };
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
 function extractErrorMessage(data: unknown, fallback: string): string {
-  if (isPlainRecord(data) && typeof data.message === "string" && data.message.length > 0) {
+  if (isPlainObject(data) && typeof data.message === "string" && data.message.length > 0) {
     return data.message;
   }
   return fallback;
@@ -119,7 +136,7 @@ function classifyErrorDetail(result: HonuaAgentToolResult): HonuaAgentToolErrorD
     };
   }
   const message = extractErrorMessage(result.data, `Tool "${result.tool}" failed.`);
-  if (isPlainRecord(result.data) && Array.isArray(result.data.issues)) {
+  if (isPlainObject(result.data) && Array.isArray(result.data.issues)) {
     return {
       code: "invalid_arguments",
       kind: "validation",
@@ -250,6 +267,30 @@ function nonRetryableError(error: Omit<HonuaAgentToolErrorDetail, "retryable">):
   return { ...error, retryable: false };
 }
 
+function validateVercelInvocation(
+  toolName: string,
+  normalizedArgs: unknown,
+  knownToolNames: ReadonlySet<string>,
+): Omit<HonuaAgentToolErrorDetail, "retryable"> | undefined {
+  if (!isPlainObject(normalizedArgs)) {
+    return {
+      code: "invalid_arguments",
+      kind: "validation",
+      message: `Tool "${toolName}" arguments must be a JSON object.`,
+      guidance: "Pass a JSON object matching the tool inputSchema.",
+    };
+  }
+  if (!knownToolNames.has(toolName)) {
+    return {
+      code: "unknown_tool",
+      kind: "not_found",
+      message: `Unknown Honua agent tool "${toolName}".`,
+      guidance: "Inspect the registered tool definitions before invoking a tool.",
+    };
+  }
+  return undefined;
+}
+
 function createBoundVercelExecutor(
   definition: HonuaAgentToolDefinitionLike,
   context: VercelAiToolBuildContext,
@@ -262,22 +303,8 @@ function createBoundVercelExecutor(
 
   return async (rawArgs: Readonly<Record<string, unknown>>): Promise<HonuaAgentToolEnvelope> => {
     const normalizedArgs = rawArgs === undefined ? {} : rawArgs;
-    if (!isPlainRecord(normalizedArgs)) {
-      return fail({
-        code: "invalid_arguments",
-        kind: "validation",
-        message: `Tool "${definition.name}" arguments must be a JSON object.`,
-        guidance: "Pass a JSON object matching the tool inputSchema.",
-      });
-    }
-    if (!context.knownToolNames.has(definition.name)) {
-      return fail({
-        code: "unknown_tool",
-        kind: "not_found",
-        message: `Unknown Honua agent tool "${definition.name}".`,
-        guidance: "Inspect the registered tool definitions before invoking a tool.",
-      });
-    }
+    const validationError = validateVercelInvocation(definition.name, normalizedArgs, context.knownToolNames);
+    if (validationError) return fail(validationError);
     try {
       const call = { name: definition.name as HonuaAgentToolName, args: normalizedArgs } as HonuaAgentToolCall;
       return toHonuaAgentToolEnvelope(await run(call));
@@ -296,7 +323,7 @@ export function mapVercelAiNamedToolDefinitions(
   context: VercelAiToolBuildContext,
 ): ReadonlyArray<HonuaVercelAiNamedToolDefinition> {
   return context.definitions.map((definition) => {
-    const schema = normalizeObjectSchema(definition.inputSchema);
+    const schema = toVercelAiJsonSchema(definition.inputSchema);
     const execute = createBoundVercelExecutor(definition, context);
     return {
       name: definition.name,
@@ -311,7 +338,7 @@ export function mapVercelAiNamedToolDefinitions(
 export function buildVercelAiToolSet(context: VercelAiToolBuildContext): HonuaVercelAiToolSet {
   const entries: Record<string, HonuaVercelAiToolDefinition> = {};
   for (const definition of context.definitions) {
-    const schema = normalizeObjectSchema(definition.inputSchema);
+    const schema = toVercelAiJsonSchema(definition.inputSchema);
     const execute = createBoundVercelExecutor(definition, context);
     entries[definition.name] = {
       description: definition.description,
