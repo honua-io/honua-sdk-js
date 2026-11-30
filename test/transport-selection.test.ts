@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HonuaClient } from "../src/core/client.js";
 import { HonuaOptionalGrpcPeerError } from "../src/core/optional-grpc-peer.js";
-import { createHonuaClient, selectHonuaTransport } from "../src/core/transport-selection.js";
+import {
+  createHonuaClient,
+  resetGrpcRuntimeFallbackWarning,
+  selectHonuaTransport,
+} from "../src/core/transport-selection.js";
 import { DescribeServiceRequestSchema } from "../src/gen/geospatial/v1/feature_service_pb.js";
 import {
   HonuaClient as GrpcWebHonuaClient,
@@ -82,13 +86,17 @@ describe("createHonuaClient transport selection", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("selects REST when the optional gRPC peers are not installed", async () => {
+  it("selects REST and emits a clear diagnostic warning when the optional gRPC peers are not installed", async () => {
+    resetGrpcRuntimeFallbackWarning();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const missing = new HonuaOptionalGrpcPeerError("@connectrpc/connect-web", new Error("Cannot find package"));
     vi.spyOn(HonuaClient.prototype, "describeService").mockRejectedValue(missing);
     const fetchFn = vi.fn<typeof fetch>();
     const client = await createHonuaClient({ baseUrl, fetchFn });
     expect(client.isGrpcWeb).toBe(false);
     expect(fetchFn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("@honua/sdk-js/grpc-web");
   });
 
   it("honours an explicit transport without probing", async () => {

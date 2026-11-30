@@ -161,7 +161,83 @@ describe("honua gp deadline versus caller cancellation", () => {
     expect(result.document).toMatchObject({ outcome: "interrupted", status: "running" });
     expect(process.listenerCount("SIGINT")).toBe(0);
   });
+
+  it("aborts a hanging in-flight GP status request at the deadline without dismissing the job", async () => {
+    await assertGpDeadlineAbortsFetch("status");
+  });
+
+  it("aborts a hanging in-flight GP results request at the deadline without dismissing the job", async () => {
+    await assertGpDeadlineAbortsFetch("results");
+  });
 });
+
+function createGpHangingFetch(hangOn: "status" | "results", methods: string[], onAbort: () => void): typeof fetch {
+  return (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    methods.push((init?.method ?? "GET").toUpperCase());
+    const shouldHang =
+      (hangOn === "status" && url.pathname.endsWith("/jobs/job-1")) ||
+      (hangOn === "results" && url.pathname.endsWith("/jobs/job-1/results"));
+    if (!shouldHang && url.pathname.endsWith("/jobs/job-1")) {
+      return Promise.resolve(
+        new Response(JSON.stringify(jobStatusBody("successful")), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+    if (init?.signal?.aborted) {
+      onAbort();
+      return Promise.reject(init.signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener(
+        "abort",
+        () => {
+          onAbort();
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+  };
+}
+
+async function assertGpDeadlineAbortsFetch(hangOn: "status" | "results"): Promise<void> {
+  const methods: string[] = [];
+  let aborted = false;
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    createGpHangingFetch(hangOn, methods, () => {
+      aborted = true;
+    }),
+  );
+  const output = captureOutput();
+  try {
+    const runPromise = run([
+      "gp",
+      "job",
+      "results",
+      "job-1",
+      "--timeout-ms",
+      "150",
+      "--json",
+      "--base-url",
+      "https://gp.test",
+    ]);
+    await vi.advanceTimersByTimeAsync(150);
+    const code = await runPromise;
+
+    expect(code, hangOn).toBe(GP_EXIT_CODES.timeout);
+    expect(aborted, hangOn).toBe(true);
+    expect(methods, hangOn).not.toContain("DELETE");
+    expect(JSON.parse(output.stdout()), hangOn).toMatchObject({ verb: "results", outcome: "timeout" });
+  } finally {
+    output.restore();
+    vi.useRealTimers();
+  }
+}
 
 describe("honua gp job", () => {
   it("reports status and progress", async () => {
@@ -174,6 +250,9 @@ describe("honua gp job", () => {
     const refused = await gp(["job", "cancel", "job-1"], { jobStatus: "running" });
     expect(refused.code).toBe(2);
     expect(refused.requests).toHaveLength(0);
+    const explicitFalse = await gp(["job", "cancel", "job-1", "--yes=off"], { jobStatus: "running" });
+    expect(explicitFalse.code).toBe(2);
+    expect(explicitFalse.requests).toHaveLength(0);
     const cancelled = await gp(["job", "cancel", "job-1", "--yes"], { jobStatus: "running" });
     expect(cancelled.code).toBe(0);
     expect(cancelled.document).toMatchObject({ verb: "cancel", status: "dismissed", outcome: "dismissed" });

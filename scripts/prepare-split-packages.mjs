@@ -347,15 +347,12 @@ function createSdkPackage() {
         default: "./webmap/index.js",
       },
     },
-    dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
-    },
     peerDependencies: {
       ...optionalGrpcRuntimePeerDependencies(),
       "@deck.gl/layers": rootPackageJson.peerDependencies["@deck.gl/layers"],
       "@kepler.gl/actions": rootPackageJson.peerDependencies["@kepler.gl/actions"],
       "@kepler.gl/processors": rootPackageJson.peerDependencies["@kepler.gl/processors"],
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "apache-arrow": rootPackageJson.peerDependencies["apache-arrow"],
     },
     peerDependenciesMeta: {
@@ -363,6 +360,7 @@ function createSdkPackage() {
       "@deck.gl/layers": { optional: true },
       "@kepler.gl/actions": { optional: true },
       "@kepler.gl/processors": { optional: true },
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       "apache-arrow": { optional: true },
     },
   });
@@ -566,19 +564,17 @@ function createReactPackage() {
         default: "./react/index.js",
       },
     },
-    dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
-    },
     peerDependencies: {
       "@honua/sdk": version,
       ...optionalGrpcRuntimePeerDependencies(),
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       react: rootPackageJson.peerDependencies.react,
       "react-dom": rootPackageJson.peerDependencies["react-dom"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
     },
     peerDependenciesMeta: {
       ...optionalGrpcRuntimePeerDependenciesMeta(),
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       react: { optional: true },
       "react-dom": { optional: true },
       "maplibre-gl": { optional: true },
@@ -692,8 +688,6 @@ function createAppPlatformPackage() {
       "./custom-elements.json": "./custom-elements.json",
     },
     dependencies: {
-      "@mapbox/jsonlint-lines-primitives": rootPackageJson.dependencies["@mapbox/jsonlint-lines-primitives"],
-      "@maplibre/maplibre-gl-style-spec": rootPackageJson.dependencies["@maplibre/maplibre-gl-style-spec"],
       ...geometryRuntimeDependencies(),
       // Static web-component imports must resolve in a clean consumer install.
       "terra-draw": rootPackageJson.devDependencies["terra-draw"],
@@ -703,11 +697,13 @@ function createAppPlatformPackage() {
     peerDependencies: {
       "@honua/sdk": version,
       ...optionalGrpcRuntimePeerDependencies(),
+      "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
       cesium: rootPackageJson.peerDependencies.cesium,
     },
     peerDependenciesMeta: {
       ...optionalGrpcRuntimePeerDependenciesMeta(),
+      "@maplibre/maplibre-gl-style-spec": { optional: true },
       "maplibre-gl": { optional: true },
       cesium: { optional: true },
     },

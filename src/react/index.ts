@@ -1,5 +1,5 @@
 /**
- * `@honua/react` — idiomatic React bindings for the Honua SDK: a provider,
+ * `@honua/sdk-js/react` — idiomatic React bindings for the Honua SDK: a provider,
  * data hooks, and declarative map components over the framework-neutral
  * `@honua/sdk-js` core.
  *
@@ -9,8 +9,8 @@
  *
  * @example
  * ```tsx
- * import { HonuaClient } from "@honua/sdk";
- * import { HonuaProvider, useDataset, useQuery } from "@honua/react";
+ * import { HonuaClient } from "@honua/sdk-js";
+ * import { HonuaProvider, useDataset, useQuery } from "@honua/sdk-js/react";
  *
  * const client = new HonuaClient({ baseUrl: "https://honua.example.com" });
  *

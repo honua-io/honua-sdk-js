@@ -152,3 +152,59 @@ describe("honua scene refusals, cancellation and deadlines", () => {
     expect(JSON.parse(result.stderr)).toMatchObject({ commandId: "scene.job.status", errorKind: "transport" });
   });
 });
+
+it("aborts a hanging in-flight scene status request at the deadline without dismissing the job", async () => {
+  const methods: string[] = [];
+  let aborted = false;
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    "fetch",
+    createHangingSceneFetch(methods, () => {
+      aborted = true;
+    }),
+  );
+  const output = captureOutput();
+  try {
+    const runPromise = run([
+      "scene",
+      "status",
+      "job-hanging",
+      "--wait",
+      "--timeout-ms",
+      "100",
+      "--json",
+      "--base-url",
+      "https://scenes.test",
+    ]);
+    await vi.advanceTimersByTimeAsync(100);
+    const code = await runPromise;
+
+    expect(code).toBe(1);
+    expect(aborted).toBe(true);
+    expect(methods).not.toContain("DELETE");
+    expect(JSON.parse(output.stderr())).toMatchObject({ commandId: "scene.job.status", errorKind: "transport" });
+  } finally {
+    output.restore();
+    vi.useRealTimers();
+  }
+});
+
+function createHangingSceneFetch(methods: string[], onAbort: () => void): typeof fetch {
+  return (_input, init) => {
+    methods.push((init?.method ?? "GET").toUpperCase());
+    if (init?.signal?.aborted) {
+      onAbort();
+      return Promise.reject(init.signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener(
+        "abort",
+        () => {
+          onAbort();
+          reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+  };
+}
