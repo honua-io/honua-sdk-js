@@ -29,6 +29,23 @@ function updateLayerIn(style: HonuaStyleSpecification, layerId: string, update: 
   layers[index] = { ...layers[index], ...rest } as RuntimeLayerSpecification;
 }
 
+/** The layer and source edits the controller makes, applied to an in-memory style. */
+function styleOperations(style: HonuaStyleSpecification): Partial<HonuaControllerAdapter> {
+  const layers = style.layers as RuntimeLayerSpecification[];
+  const indexOf = (layerId: string) => layers.findIndex((layer) => layer.id === layerId);
+  return {
+    addLayer: (layer) => layers.push(structuredClone(layer)),
+    updateLayer: (layerId, update) => updateLayerIn(style, layerId, update),
+    setLayerPaint: (layerId, paint) => updateLayerIn(style, layerId, { paint } as RuntimeLayerUpdate),
+    removeLayer: (layerId) => indexOf(layerId) !== -1 && layers.splice(indexOf(layerId), 1).length === 1,
+    moveLayer: (layerId) => layers.push(...layers.splice(indexOf(layerId), 1)),
+    removeSource: (sourceId) => {
+      delete (style.sources as Record<string, unknown>)[sourceId];
+      return [];
+    },
+  };
+}
+
 export function createRecordingAdapter(): RecordingAdapter {
   const style = {
     version: 8,
@@ -47,24 +64,7 @@ export function createRecordingAdapter(): RecordingAdapter {
     setViewport: (next) => {
       viewport = { ...viewport, ...next };
     },
-    addLayer: (layer) => (style.layers as RuntimeLayerSpecification[]).push(structuredClone(layer)),
-    updateLayer: (layerId, update) => updateLayerIn(style, layerId, update),
-    setLayerPaint: (layerId, paint) => updateLayerIn(style, layerId, { paint } as RuntimeLayerUpdate),
-    removeLayer: (layerId) => {
-      const layers = style.layers as RuntimeLayerSpecification[];
-      const index = layers.findIndex((layer) => layer.id === layerId);
-      if (index !== -1) layers.splice(index, 1);
-      return index !== -1;
-    },
-    moveLayer: (layerId) => {
-      const layers = style.layers as RuntimeLayerSpecification[];
-      const index = layers.findIndex((layer) => layer.id === layerId);
-      layers.push(...layers.splice(index, 1));
-    },
-    removeSource: (sourceId) => {
-      delete (style.sources as Record<string, unknown>)[sourceId];
-      return [];
-    },
+    ...styleOperations(style),
     addOverlay: (overlay) => overlays.set(overlay.id, overlay),
     removeOverlay: (id) => overlays.delete(id),
     addAnnotation: (annotation) => annotations.set(annotation.id, annotation),
