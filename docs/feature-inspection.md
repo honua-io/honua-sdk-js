@@ -71,10 +71,14 @@ The workflow reads `Source.descriptor.schema` and effective
 - details request only the primary key, title, configured display fields, and
   configured link fields;
 - server search requests only configured searchable fields and a bounded page;
-- attachments and related records run only when `attachments` and
-  `queryRelated` are advertised and the host supplies `loadAttachmentPage` or
-  `loadRelationshipPage`, respectively. Those adapters receive an explicit
-  `offset`, `limit`, and `AbortSignal` and must enforce the window upstream;
+- related records run when `queryRelated` is advertised. By default they are
+  read through `Source.queryRelated` with `pagination: { offset, limit }`, which
+  sends the window to the server (`resultOffset`/`resultRecordCount` over
+  GeoServices REST, `page_size` plus a bounded token walk over gRPC). A host may
+  replace that with `loadRelationshipPage` for a protocol-specific loader;
+- attachments run only when `attachments` is advertised and the host supplies
+  `loadAttachmentPage`. That adapter receives an explicit `offset`, `limit`, and
+  `AbortSignal` and must enforce the window upstream;
 - unavailable operations produce typed, actionable inspection diagnostics;
 - overlapping results, stored attachment results, relationship results, fields,
   search sources, and cache entries all have explicit budgets.
@@ -85,12 +89,14 @@ credential-free authorization scope, and source/application version. A
 superseding open or search aborts the previous request and ignores any late
 completion.
 
-The canonical `AttachmentApi.list` and `RelatedQuery` contracts do not yet
-carry pagination parameters. Inspection therefore never calls those unbounded
-methods as a fallback. It emits `attachments-unbounded` or
-`relationships-unbounded` and withholds the subfeature until a protocol-aware
-bounded loader is configured. Results that exceed the requested limit are
-truncated defensively and diagnosed.
+The canonical `AttachmentApi.list` contract does not yet carry pagination
+parameters. Inspection therefore never calls it as a fallback: it emits
+`attachments-unbounded` and withholds attachments until a protocol-aware
+bounded loader is configured. A server that ignores the related-record window
+returns more rows than asked for; the source refuses that response with a
+`queryRelated.pagination` capability error and inspection reports
+`relationships-unbounded` instead of showing it. Results that exceed the
+requested limit from a host loader are truncated defensively and diagnosed.
 
 These TTL caches are controller-local. `HonuaApplicationContext` owns
 in-flight request cancellation/deduplication but deliberately does not retain

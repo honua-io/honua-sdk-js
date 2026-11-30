@@ -18,6 +18,7 @@ import { featureSelectionKey, sourceFeatureSelectionTarget } from "../exploratio
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 import type { HonuaApplicationContext, HonuaApplicationContextChangeEvent } from "./application-context.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
+import { loadRelatedRecordWindow } from "./feature-inspection-related.js";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_MAX_PAGES = 5;
@@ -252,8 +253,9 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
     request: HonuaFeatureInspectionAttachmentPageRequest<T>,
   ) => Promise<HonuaFeatureInspectionBoundedPage<AttachmentInfo>>;
   /**
-   * Executes a provably bounded related-record request. RelatedQuery currently
-   * has no pagination parameters, so the host must supply this adapter.
+   * Executes a bounded related-record request. Defaults to the canonical
+   * `Source.queryRelated` with `pagination`, which refuses a server that
+   * ignores the window; supply this only for a protocol-specific loader.
    */
   readonly loadRelationshipPage?: (
     request: HonuaFeatureInspectionRelationshipPageRequest<T>,
@@ -961,21 +963,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
         diagnostics: [capabilityDiagnostic("queryRelated", target.sourceId, source.descriptor.protocol)],
       };
     }
-    if (!this.options.loadRelationshipPage) {
-      return {
-        items: [],
-        diagnostics: [
-          {
-            code: "relationships-unbounded",
-            capability: "queryRelated",
-            sourceId: target.sourceId,
-            message:
-              "Related records were not requested because the canonical source API cannot bound the response. Configure loadRelationshipPage with a protocol-aware offset/limit implementation.",
-          },
-        ],
-      };
-    }
-    const loadRelationshipPage = this.options.loadRelationshipPage;
+    const loadRelationshipPage = this.options.loadRelationshipPage ?? loadRelatedRecordWindow;
     const diagnostics: HonuaFeatureInspectionDiagnostic[] = [];
     const items = await Promise.all(
       definitions.map(async (definition): Promise<CachedRelationship<T> | undefined> => {
@@ -1306,6 +1294,15 @@ function diagnosticForError(
       code: "feature-not-found",
       sourceId,
       message: `Feature "${String(error.featureId)}" is no longer available in source "${sourceId}". Clear the selection or refresh its origin.`,
+    };
+  }
+  if (error instanceof HonuaCapabilityNotSupportedError && error.capability === "queryRelated.pagination") {
+    return {
+      code: "relationships-unbounded",
+      capability: "queryRelated",
+      sourceId,
+      message:
+        "Related records were withheld because the server ignored the requested page window. Upgrade the server or configure loadRelationshipPage with a loader that bounds the response.",
     };
   }
   if (error instanceof HonuaCapabilityNotSupportedError) {

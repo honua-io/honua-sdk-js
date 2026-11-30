@@ -832,6 +832,11 @@ export interface RelatedQuery {
   where?: string;
   outFields?: readonly string[];
   returnGeometry?: boolean;
+  /**
+   * One window over the related records of every `sourceIds` entry together,
+   * in origin order. A source that cannot honor it refuses the request.
+   */
+  pagination?: PaginationSpec;
   signal?: AbortSignal;
 }
 
@@ -844,6 +849,8 @@ export interface RelatedGroup<T = Record<string, unknown>> {
 /** Canonical related-records response. */
 export interface RelatedResult<T = Record<string, unknown>> {
   groups: ReadonlyArray<RelatedGroup<T>>;
+  /** True if the server signalled related records past the requested window. */
+  exceededTransferLimit?: boolean;
   fields?: readonly HonuaFieldInfo[];
   degraded?: readonly DegradedReason[];
 }

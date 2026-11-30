@@ -6,7 +6,7 @@ export {
   toProtoApplyEditsRequest,
   toProtoApplyServiceEditsRequest,
 } from "./grpc-edits.js";
-export { fromProtoRelatedPages, toProtoRelatedRequest } from "./grpc-related.js";
+export { fromProtoRelatedPages, toProtoRelatedRequest, windowRelatedResponse } from "./grpc-related.js";
 import { create } from "@bufbuild/protobuf";
 import {
   DistanceUnit,

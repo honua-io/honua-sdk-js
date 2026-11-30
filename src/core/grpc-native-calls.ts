@@ -29,7 +29,11 @@ export const REPLAY_SAFE_GRPC_METHODS: ReadonlySet<string> = new Set([
 /** Upper bound on QueryRelatedRecords continuation pages for one call. */
 export const MAX_RELATED_RECORD_PAGES = 1000;
 
-/** QueryRelatedRecords over gRPC-Web, following page tokens; no REST fallback. */
+/**
+ * QueryRelatedRecords over gRPC-Web, following page tokens; no REST fallback.
+ * A request with `resultRecordCount` stops once its window is filled and
+ * reports the rest through `exceededTransferLimit`.
+ */
 export async function queryRelatedRecordsOverGrpc(
   adapter: GrpcAdapterModule,
   client: FeatureClient,
@@ -45,10 +49,14 @@ export async function queryRelatedRecordsOverGrpc(
       throw asCapabilityGap(adapter.wrapConnectError(error), "queryRelated", request);
     }
   };
+  const count = request.resultRecordCount;
+  const offset = request.resultOffset ?? 0;
+  const windowFilled = (rows: number) => count !== undefined && rows >= offset + count;
   const pages = [await page("")];
   const seen = new Set<string>();
+  let rows = pages[0]?.groups.reduce((sum, group) => sum + group.features.length, 0) ?? 0;
   let next = pages[0]?.nextPageToken ?? "";
-  while (next) {
+  while (next && !windowFilled(rows)) {
     if (pages.length >= MAX_RELATED_RECORD_PAGES || seen.has(next)) {
       // A repeated or endless continuation token is a server protocol violation (INTERNAL).
       throw new HonuaGrpcError(
@@ -59,9 +67,12 @@ export async function queryRelatedRecordsOverGrpc(
     seen.add(next);
     const response = await page(next);
     pages.push(response);
+    rows += response.groups.reduce((sum, group) => sum + group.features.length, 0);
     next = response.nextPageToken;
   }
-  return adapter.fromProtoRelatedPages(pages);
+  const merged = adapter.fromProtoRelatedPages(pages);
+  if (count === undefined) return merged;
+  return adapter.windowRelatedResponse(merged, { offset, count, morePages: next !== "" });
 }
 
 /** ApplyServiceEdits over gRPC-Web; no REST fallback and never replayed automatically. */

@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Query, Source } from "../src/contract/index.js";
+import { HonuaCapabilityNotSupportedError } from "../src/core/errors.js";
 import type { HonuaTypedFeature } from "../src/core/types.js";
 import { sourceFeatureSelectionTarget } from "../src/exploration/index.js";
 import {
@@ -259,8 +260,38 @@ describe("feature inspection workflow", () => {
     expect(incidents.queryRelated).not.toHaveBeenCalled();
   });
 
-  it("fails attachment and relationship subfeatures closed when no bounded upstream loader exists", async () => {
-    const incidents = source({ capabilities: ["query", "attachments", "queryRelated"] });
+  it("fails attachments closed without a bounded loader and pages related records through the canonical source", async () => {
+    const incidents = source({ capabilities: ["query", "attachments", "queryRelated"], relatedCount: 2 });
+    const inspection = createHonuaFeatureInspection<Incident>({
+      resolveSource: () => incidents,
+      relationships: [{ id: 3, label: "Units", outFields: ["NAME"] }],
+      budgets: { pageSize: 2, maxPages: 3 },
+    });
+
+    const snapshot = await inspection.openFromTableRow({ target: sourceFeatureSelectionTarget("incidents", 1) });
+
+    expect(snapshot.status).toBe("ready");
+    expect(snapshot.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(["attachments-unbounded"]);
+    expect(incidents.attachments.list).not.toHaveBeenCalled();
+    expect(incidents.queryRelated).toHaveBeenCalledWith({
+      relationshipId: 3,
+      sourceIds: [1],
+      outFields: ["NAME"],
+      returnGeometry: false,
+      pagination: { offset: 0, limit: 6 },
+      signal: expect.any(AbortSignal),
+    });
+    expect(snapshot.relationships[0]?.page.items.map((item) => item.attributes.NAME)).toEqual([
+      "Related 3-0",
+      "Related 3-1",
+    ]);
+  });
+
+  it("reports a server that ignores the related-record window as a relationship failure", async () => {
+    const incidents = source({ capabilities: ["query", "queryRelated"] });
+    vi.mocked(incidents.queryRelated).mockRejectedValueOnce(
+      new HonuaCapabilityNotSupportedError("queryRelated.pagination", "geoservices-feature-service", "incidents"),
+    );
     const inspection = createHonuaFeatureInspection<Incident>({
       resolveSource: () => incidents,
       relationships: [{ id: 3, label: "Units" }],
@@ -268,12 +299,10 @@ describe("feature inspection workflow", () => {
 
     const snapshot = await inspection.openFromTableRow({ target: sourceFeatureSelectionTarget("incidents", 1) });
 
-    expect(snapshot.status).toBe("ready");
-    expect(snapshot.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(
-      expect.arrayContaining(["attachments-unbounded", "relationships-unbounded"]),
-    );
-    expect(incidents.attachments.list).not.toHaveBeenCalled();
-    expect(incidents.queryRelated).not.toHaveBeenCalled();
+    expect(snapshot.relationships).toEqual([]);
+    expect(snapshot.diagnostics.filter((diagnostic) => diagnostic.relationshipId === 3)).toEqual([
+      expect.objectContaining({ code: "relationships-unbounded", capability: "queryRelated" }),
+    ]);
   });
 
   it("propagates cancellation into bounded collection loaders", async () => {

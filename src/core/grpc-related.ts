@@ -42,6 +42,7 @@ export function toProtoRelatedRequest(request: QueryRelatedRecordsRequest, pageT
     where: request.where ?? "",
     returnGeometry: request.returnGeometry ?? true,
     ...(outSpatialReference ? { outSr: outSpatialReference } : {}),
+    pageSize: request.resultRecordCount ?? 0,
     pageToken,
   });
 }
@@ -76,4 +77,26 @@ export function fromProtoRelatedPages(pages: readonly QueryRelatedRecordsRespons
     geometryType: GEOMETRY_TYPE_MAP[first.geometryType] ?? "esriGeometryPoint",
     ...(first.spatialReference ? { spatialReference: convertSpatialReference(first.spatialReference) } : {}),
   };
+}
+
+/**
+ * Keep the `[offset, offset + count)` slice of the merged rows, in origin order,
+ * as one window across every origin the way the REST endpoint pages.
+ */
+export function windowRelatedResponse(
+  response: HonuaRelatedRecordsResponse,
+  window: { readonly offset: number; readonly count: number; readonly morePages: boolean },
+): HonuaRelatedRecordsResponse {
+  const end = window.offset + window.count;
+  let position = 0;
+  let total = 0;
+  const relatedRecordGroups: HonuaRelatedRecordGroup[] = [];
+  for (const group of response.relatedRecordGroups ?? []) {
+    const records = group.relatedRecords ?? [];
+    total += records.length;
+    const kept = records.slice(Math.max(0, window.offset - position), Math.max(0, end - position));
+    position += records.length;
+    if (kept.length > 0) relatedRecordGroups.push({ ...group, relatedRecords: kept });
+  }
+  return { ...response, relatedRecordGroups, exceededTransferLimit: window.morePages || total > end };
 }
