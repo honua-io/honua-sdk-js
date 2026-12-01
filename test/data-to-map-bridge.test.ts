@@ -455,7 +455,7 @@ describe("mountSource — geojson strategy", () => {
     const source = fakeSource(descriptor());
     await mountSource(map, source, { maxGeoJsonFeatures: 77, query: { where: "STATUS = 'OPEN'" } });
     expect(source.queryAllMock).toHaveBeenCalledWith(
-      expect.objectContaining({ where: "STATUS = 'OPEN'", pagination: { limit: 77 }, returnGeometry: true }),
+      expect.objectContaining({ where: "STATUS = 'OPEN'", pagination: { limit: 77 }, includeGeometry: true }),
     );
   });
 

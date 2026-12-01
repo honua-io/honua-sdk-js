@@ -21,7 +21,7 @@ async function outcome(action) {
     const result = await action();
     return { resolved: true, status: result.status, byteLength: result.bytes.byteLength, contentType: result.contentType };
   } catch (error) {
-    return { resolved: false, name: error?.name, code: error?.code, statusCode: error?.statusCode, detail: error?.detail };
+    return { resolved: false, name: error?.name, code: error?.reason ?? error?.code, statusCode: error?.statusCode, detail: error?.detail };
   }
 }
 

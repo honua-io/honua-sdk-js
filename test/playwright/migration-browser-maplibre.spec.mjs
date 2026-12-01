@@ -262,7 +262,7 @@ for (const mapLibreTarget of [
     expect(migratedSource).not.toContain("@arcgis/core");
     expect(migratedSource).not.toContain("@honua/sdk-client-compat");
     expect(migratedSource).toContain('import * as maplibregl from "maplibre-gl";');
-    expect(migratedSource).toContain('from "@honua/sdk-js/map"');
+    expect(migratedSource).toContain('from "@honua/sdk-js/client-compat"');
     expect(migratedSource).toContain("createHonuaFeatureServiceLayer");
     expect(migratedSource).toContain("createHonuaMapServiceLayer");
     expect(migratedSource).toContain("createHonuaTileServiceLayer");

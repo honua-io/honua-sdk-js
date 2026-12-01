@@ -557,12 +557,18 @@
     "manualTodoReasons": [
       {
         "count": 3,
-        "kinds": ["feature-table-widget", "layer-list", "popup-widget"],
+        "kinds": [
+          "feature-table-widget",
+          "layer-list",
+          "popup-widget"
+        ],
         "reason": "No deterministic Honua MapLibre mapping for this constructor; requires manual migration."
       },
       {
         "count": 1,
-        "kinds": ["feature-layer"],
+        "kinds": [
+          "feature-layer"
+        ],
         "reason": "FeatureLayer options include unsupported properties: popupTemplate; requires manual migration."
       }
     ],
@@ -694,55 +700,73 @@
           "file": "<repo>/examples/geoservices-source-app/src/main.ts",
           "importClause": "FeatureLayer",
           "modulePath": "@arcgis/core/layers/FeatureLayer",
-          "symbols": ["FeatureLayer"]
+          "symbols": [
+            "FeatureLayer"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/main.ts",
           "importClause": "Map",
           "modulePath": "@arcgis/core/Map",
-          "symbols": ["Map"]
+          "symbols": [
+            "Map"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/main.ts",
           "importClause": "MapView",
           "modulePath": "@arcgis/core/views/MapView",
-          "symbols": ["MapView"]
+          "symbols": [
+            "MapView"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "FeatureLayer",
           "modulePath": "@arcgis/core/layers/FeatureLayer",
-          "symbols": ["FeatureLayer"]
+          "symbols": [
+            "FeatureLayer"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "Map",
           "modulePath": "@arcgis/core/Map",
-          "symbols": ["Map"]
+          "symbols": [
+            "Map"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "MapView",
           "modulePath": "@arcgis/core/views/MapView",
-          "symbols": ["MapView"]
+          "symbols": [
+            "MapView"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "FeatureTable",
           "modulePath": "@arcgis/core/widgets/FeatureTable",
-          "symbols": ["FeatureTable"]
+          "symbols": [
+            "FeatureTable"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "LayerList",
           "modulePath": "@arcgis/core/widgets/LayerList",
-          "symbols": ["LayerList"]
+          "symbols": [
+            "LayerList"
+          ]
         },
         {
           "file": "<repo>/examples/geoservices-source-app/src/workbench-scenario.js",
           "importClause": "Popup",
           "modulePath": "@arcgis/core/widgets/Popup",
-          "symbols": ["Popup"]
+          "symbols": [
+            "Popup"
+          ]
         }
       ],
       "rootDir": "<repo>/examples/geoservices-source-app",

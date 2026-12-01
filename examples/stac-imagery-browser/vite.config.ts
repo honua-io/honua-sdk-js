@@ -11,8 +11,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@honua/sdk-js/honua", replacement: path.resolve(repoRoot, "src/honua.ts") },
-      { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/pmtiles/index.ts") },
-      { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/stac/index.ts") },
+      { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/cloud-native/index.ts") },
     ],
   },
   server: {

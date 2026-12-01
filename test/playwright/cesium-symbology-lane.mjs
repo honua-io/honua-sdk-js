@@ -37,7 +37,7 @@ import {
 import { describeTilesetStyles } from "./cesium-symbology-tilesets.mjs";
 
 const CAMERA = { ...SCENE_ANCHOR, height: 1_500 };
-const QUERY = { pagination: { limit: 50 }, returnGeometry: true, outSr: 4326 };
+const QUERY = { pagination: { limit: 50 }, includeGeometry: true, crs: 4326 };
 
 async function mountSymbologyScene() {
   const loaded = await loadPackedSdk();

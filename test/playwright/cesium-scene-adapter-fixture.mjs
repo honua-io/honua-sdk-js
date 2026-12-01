@@ -516,7 +516,7 @@ function boundarySummary(reports) {
  * count, so the ceiling is only ever crossed deliberately, by the coexistence
  * cycle lowering `maxEntities` to {@link ENTITY_CEILING}.
  */
-const ENTITY_QUERY = { pagination: { limit: 50 }, returnGeometry: true, outSr: 4326 };
+const ENTITY_QUERY = { pagination: { limit: 50 }, includeGeometry: true, crs: 4326 };
 
 /**
  * The scene the entities are mounted over.
@@ -1672,7 +1672,7 @@ async function runEntityCoexistenceCycle(options) {
   } catch (error) {
     ceilingError = {
       name: error?.name ?? null,
-      code: error?.code ?? null,
+      code: error?.reason ?? error?.code ?? null,
       isAdapterError: error instanceof adapter.HonuaCesiumEntityAdapterError,
       detail: error?.detail ? { ...error.detail } : null,
     };

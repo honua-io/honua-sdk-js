@@ -20,10 +20,10 @@
     "transformationEngine": {
       "path": "dist/src/migration/cli.js",
       "preparedArtifactFormat": "honua.prepared-sdk-artifact.v1",
-      "buildInputsSha256": "c124c8fbb42b9b5a630ff3f0de39a70caf332f3b1fe58b844027ed5adc5c3879",
-      "buildInputFileCount": 3099,
-      "distSrcSha256": "4cbd7973a8fd1fb56ebd13a1feb3f59e164ae7ef118481e42e3cfa31982f54f6",
-      "distSrcFileCount": 2784,
+      "buildInputsSha256": "176ff00a3d59b0e773c17b055267d669d1555c532be72b027aa29e21dcdd56cd",
+      "buildInputFileCount": 3185,
+      "distSrcSha256": "5b8c92da550c43ac7c40360a8bc8146a85306606caf9bb38b0895201bc8c4993",
+      "distSrcFileCount": 3018,
       "digestScope": "Complete prepared SDK build inputs plus verified canonical dist/src transformation entries; adopted outputs outside dist/src are excluded."
     },
     "generatedTargetExecution": {
@@ -688,55 +688,73 @@
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "FeatureLayer",
             "modulePath": "@arcgis/core/layers/FeatureLayer",
-            "symbols": ["FeatureLayer"]
+            "symbols": [
+              "FeatureLayer"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "Map",
             "modulePath": "@arcgis/core/Map",
-            "symbols": ["Map"]
+            "symbols": [
+              "Map"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "MapView",
             "modulePath": "@arcgis/core/views/MapView",
-            "symbols": ["MapView"]
+            "symbols": [
+              "MapView"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "FeatureLayer",
             "modulePath": "@arcgis/core/layers/FeatureLayer",
-            "symbols": ["FeatureLayer"]
+            "symbols": [
+              "FeatureLayer"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "Map",
             "modulePath": "@arcgis/core/Map",
-            "symbols": ["Map"]
+            "symbols": [
+              "Map"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "MapView",
             "modulePath": "@arcgis/core/views/MapView",
-            "symbols": ["MapView"]
+            "symbols": [
+              "MapView"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "FeatureTable",
             "modulePath": "@arcgis/core/widgets/FeatureTable",
-            "symbols": ["FeatureTable"]
+            "symbols": [
+              "FeatureTable"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "LayerList",
             "modulePath": "@arcgis/core/widgets/LayerList",
-            "symbols": ["LayerList"]
+            "symbols": [
+              "LayerList"
+            ]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "Popup",
             "modulePath": "@arcgis/core/widgets/Popup",
-            "symbols": ["Popup"]
+            "symbols": [
+              "Popup"
+            ]
           }
         ],
         "rootDir": "<workspace>/demo-output/geoservices-source-app",
@@ -776,7 +794,10 @@
           "triggered": true
         },
         "map": {
-          "center": [-157.81, 21.304],
+          "center": [
+            -157.81,
+            21.304
+          ],
           "layerCount": 1,
           "zoom": 13
         },
@@ -785,7 +806,9 @@
           "recordCount": 2
         },
         "selection": {
-          "objectIds": [41],
+          "objectIds": [
+            41
+          ],
           "popupFeatureId": "parcel-41",
           "popupVisible": true,
           "selectedRowCount": 1,
@@ -815,7 +838,10 @@
         "triggered": true
       },
       "map": {
-        "center": [-157.81, 21.304],
+        "center": [
+          -157.81,
+          21.304
+        ],
         "layerCount": 1,
         "zoom": 13
       },
@@ -824,7 +850,9 @@
         "recordCount": 2
       },
       "selection": {
-        "objectIds": [41],
+        "objectIds": [
+          41
+        ],
         "popupFeatureId": "parcel-41",
         "popupVisible": true,
         "selectedRowCount": 1,

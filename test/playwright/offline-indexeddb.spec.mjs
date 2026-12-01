@@ -1351,7 +1351,7 @@ test("IndexedDB edit queue survives reload and atomically leases dependency-read
           ...prunedIdentity,
         });
       } catch (error) {
-        prunedReuseCode = error.code;
+        prunedReuseCode = error.reason ?? error.code;
       }
       let prunedDivergentCode;
       try {
@@ -1361,7 +1361,7 @@ test("IndexedDB edit queue survives reload and atomically leases dependency-read
           edit: { ...prunedIdentity.edit, attributes: { status: "divergent" } },
         });
       } catch (error) {
-        prunedDivergentCode = error.code;
+        prunedDivergentCode = error.reason ?? error.code;
       }
       const postPrune = await queueA.enqueue({
         ...partition,
@@ -1407,7 +1407,7 @@ test("IndexedDB edit queue survives reload and atomically leases dependency-read
           dependencyIds: [conflictRoot.edit.id],
         });
       } catch (error) {
-        liveFailedDependencyCode = error.code;
+        liveFailedDependencyCode = error.reason ?? error.code;
       }
       const blockedClaims = await queueA.claimReady({
         ...partition,
@@ -1750,7 +1750,7 @@ test("IndexedDB edit queue discards corrupt and foreign-version records at open 
           repairedRecords: report.repairedRecords,
           discardedByReason: report.discardedByReason,
           repairedByReason: report.repairedByReason,
-          errorCode: report.error.code,
+          errorCode: report.error.reason ?? report.error.code,
           message: report.error.message,
         },
       };
@@ -1880,7 +1880,7 @@ test("IndexedDB region store refuses an unsupported schema version instead of de
       try {
         await store.inventory();
       } catch (error) {
-        failure = { name: error.name, code: error.code, sdkCode: error.code, message: error.message };
+        failure = { name: error.name, code: error.reason ?? error.code, sdkCode: error.code, message: error.message };
       }
       const counts = await new Promise((resolve, reject) => {
         const open = indexedDB.open(name);
@@ -2132,7 +2132,7 @@ test("real IndexedDB quota pressure is typed as a quota failure with its admissi
           outcome: "rejected",
           estimate,
           name: error?.name,
-          code: error?.code,
+          code: error?.reason ?? error?.code,
           sdkCode: error?.code,
           category: error?.category,
           retryable: error?.retryable,
@@ -2467,7 +2467,7 @@ test("offline region read answers a query from IndexedDB with browser networking
       const offline = await import("/dist/src/offline/index.js");
       window.__honuaOffline = offline;
       const payload = await fetch("/offline-data.json").then((response) => response.json());
-      const query = { outFields: ["id", "status"], returnGeometry: false };
+      const query = { fields: ["id", "status"], includeGeometry: false };
       const batch = offline.createOfflineRegionFeatureBatch(
         {
           features: payload.features.map((feature) => ({ attributes: feature })),
@@ -2531,7 +2531,7 @@ test("offline region read answers a query from IndexedDB with browser networking
           await body();
           return "resolved";
         } catch (error) {
-          return error.code ?? error.name;
+          return error.reason ?? error.code ?? error.name;
         }
       };
       const answer = await offline.readOfflineRegionQuery(manifest, {
@@ -2716,7 +2716,7 @@ test("offline region serves tiles and metadata from IndexedDB with browser netwo
           await body();
           return "resolved";
         } catch (error) {
-          return error.code ?? error.name;
+          return error.reason ?? error.code ?? error.name;
         }
       };
       const tile = await offline.readOfflineRegionTile(manifest, {
@@ -2918,7 +2918,7 @@ test("runtime protocol registration renders region tiles with browser networking
       try {
         await handler({ url: "offline-region://default/2/0/0" });
       } catch (error) {
-        missReason = error.code ?? error.name;
+        missReason = error.reason ?? error.code ?? error.name;
       }
       return {
         usesRegion,

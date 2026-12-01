@@ -16,7 +16,7 @@ import { createFilterRegistry } from "/dist/src/filter-registry/index.js";
 import {
   attachAutomaticMapLibreInteractions,
   explainAutomaticSourceToMapLibre,
-  mountAutomaticSourceToMapLibre,
+  mountSource,
 } from "/dist/src/map/index.js";
 import { explainQuery } from "/dist/src/query-planner/index.js";
 import * as maplibregl from "/node_modules/maplibre-gl/dist/maplibre-gl.mjs";
@@ -85,7 +85,7 @@ async function run() {
       mountSelected: plan.selected?.strategy ?? null,
       mountDiagnostics: plan.candidates.map((entry) => `${entry.strategy}:${entry.eligible}:${entry.reason}`),
     };
-    const mounted = await mountAutomaticSourceToMapLibre(map, source, plan, options);
+    const mounted = await mountSource(map, source, plan, options);
     const mountedSourcePresent = mounted.layerIds.every((layerId) => map.getLayer(layerId) !== undefined);
     const sourcePresent = map.getSource(mounted.sourceId) !== undefined;
     if (name === "wms-raster") await waitForLocalWmsRequest();
@@ -153,12 +153,12 @@ async function drainGeojsonWorkflow(map) {
 
   const queryPlan = explainQuery({
     descriptor,
-    query: { pagination: { limit: 500 }, returnGeometry: true },
+    query: { pagination: { limit: 500 }, includeGeometry: true },
   });
   const plan = explainAutomaticSourceToMapLibre(source, { queryPlan });
   if (plan.selected?.strategy !== "geojson-query")
     throw new Error(`expected geojson-query, got ${plan.selected?.strategy}`);
-  const mounted = await mountAutomaticSourceToMapLibre(map, source, plan, { queryPlan });
+  const mounted = await mountSource(map, source, plan, { queryPlan });
 
   const selectionEvents = [];
   const integration = attachAutomaticMapLibreInteractions(map, mounted, {
