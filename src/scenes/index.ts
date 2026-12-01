@@ -35,7 +35,7 @@ export {
   normalizeSceneResolution,
   normalizeSceneSummary,
   resolveSceneTilesetUrl,
-} from "../scene-workspace/scene-discovery.js";
+} from "./discovery.js";
 export type {
   HonuaScene,
   HonuaSceneAuth,
@@ -47,8 +47,8 @@ export type {
   SceneSemanticContentKind,
   SceneServingFormat,
   SceneViewpoint,
-} from "../scene-workspace/scene-discovery.js";
-export { HonuaSceneAccessSessionError } from "../scene-workspace/scene-access-session.js";
+} from "./discovery.js";
+export { HonuaSceneAccessSessionError } from "./access-session.js";
 export type {
   CesiumResourceDescriptor,
   CreateProtectedSceneAssetSessionOptions,
@@ -61,5 +61,5 @@ export type {
   SceneAccessSessionStatus,
   SceneAssetResourceRequest,
   SceneProtectedAssetSession,
-} from "../scene-workspace/scene-access-session.js";
-export type { SceneCameraState } from "../scene-workspace/types.js";
+} from "./access-session.js";
+export type { SceneCameraState } from "./camera-types.js";

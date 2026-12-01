@@ -481,6 +481,7 @@ export function createHonuaController(
 }
 
 export class HonuaController {
+  public declare readonly __honuaEvents?: HonuaControllerEvent;
   public readonly context: ExplorationContext;
 
   readonly #runtime: HonuaControllerRuntimeLike | undefined;

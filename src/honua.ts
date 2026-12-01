@@ -1392,6 +1392,8 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export * from "./core/protocol-modules.js";
+
 // Experimental app-controller / app-workspace / agent-tools / control-plane
 // surfaces are subpath-only — import them from their named subpaths:
 //   import { HonuaController } from "@honua/app-platform/app-controller";

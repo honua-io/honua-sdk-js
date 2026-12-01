@@ -5,7 +5,7 @@ import {
   type SceneAccessSessionSnapshot,
   type SceneProtectedAssetSession,
   createProtectedSceneAssetSession as createProtectedSceneAssetSessionInternal,
-} from "../scene-workspace/scene-access-session.js";
+} from "./access-session.js";
 import {
   type HonuaScene,
   type HonuaSceneResolution,
@@ -13,7 +13,7 @@ import {
   getScene as getSceneInternal,
   listScenes as listScenesInternal,
   resolveScene as resolveSceneInternal,
-} from "../scene-workspace/scene-discovery.js";
+} from "./discovery.js";
 import { type HonuaOpenedScene, buildOpenedScene } from "./opened-scene.js";
 
 export type { HonuaOpenedScene } from "./opened-scene.js";

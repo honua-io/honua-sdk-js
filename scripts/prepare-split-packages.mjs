@@ -110,6 +110,7 @@ function createSdkPackage() {
   copyDirectory(path.join(DIST_SRC_ROOT, "agent-safety"), path.join(packageRoot, "agent-safety"));
   copyDirectory(path.join(DIST_SRC_ROOT, "nl-map-control"), path.join(packageRoot, "nl-map-control"));
   copyDirectory(path.join(DIST_SRC_ROOT, "client-compat"), path.join(packageRoot, "client-compat"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "portal"), path.join(packageRoot, "portal"));
   // geometry-engine.js imports ../geometry/index.js, and feature-layer.js imports
   // ../widget-capabilities.js. The SDK entry does not load either module, so
   // turf stays a dependency of the packages whose entry does.
@@ -165,6 +166,7 @@ function createSdkPackage() {
     "connect-cache-data",
     "connect-constants",
     "connect-grpc-schema",
+    "connect-loaders",
     "connect-ogc-vector-template",
     "connect-endpoint",
     "connect-pmtiles-cache-validation",
@@ -389,6 +391,7 @@ function createCompatPackage() {
   copyDirectory(path.join(DIST_SRC_ROOT, "core"), path.join(packageRoot, "core"));
   forwardCoreClientToSdkPeer(packageRoot);
   copyDirectory(path.join(DIST_SRC_ROOT, "client-compat"), path.join(packageRoot, "client-compat"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "portal"), path.join(packageRoot, "portal"));
   copyDirectory(path.join(DIST_SRC_ROOT, "gen"), path.join(packageRoot, "gen"));
   // The geometryEngine compat shim (client-compat/geometry-engine.js) imports the
   // geometry package, so the compat tarball ships it and pulls turf/proj4.
@@ -598,11 +601,13 @@ function createAppPlatformPackage() {
     // `web-components/coordinate-conversion.js` converts with the dependency-free core.
     "coordinates",
     "offline",
+    "portal",
     "realtime",
     // `web-components/nearby.js` solves routes and travel-time areas through
     // the routing provider contract.
     "routing",
     "runtime",
+    "scenes",
     "style",
     "webmap",
   ];
@@ -756,6 +761,7 @@ function copySourceCapabilityContractSupport(packageRoot) {
   writePeerForwardingModule(packageRoot, "contract/source", forwardingModule);
   fs.rmSync(path.join(packageRoot, "contract", "source-capability-support.js"), { force: true });
   fs.rmSync(path.join(packageRoot, "contract", "source-capability-support.d.ts"), { force: true });
+  fs.rmSync(path.join(packageRoot, "contract", "sources"), { recursive: true, force: true });
 }
 
 function forwardCoreClientToSdkPeer(packageRoot) {

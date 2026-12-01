@@ -174,7 +174,9 @@ export {
   defineHonuaWebComponent,
   defineHonuaWebComponents,
   honuaExportKindFromFormat,
+  registerHonuaWebComponents,
 } from "./elements.js";
+export type { RegisterHonuaWebComponentsOptions } from "./elements.js";
 export {
   HonuaAttributionElement,
   HonuaCompassElement,

@@ -26,23 +26,9 @@ import {
   parseCompatibilityEnvelope,
 } from "./compatibility.js";
 import { HonuaAbortError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
-import {
-  applyEdits,
-  applyServiceEdits,
-  exportMap,
-  findMap,
-  getFeatureServiceMetadata,
-  getLayerMetadata,
-  getMapLayerMetadata,
-  getMapLegend,
-  getMapServiceMetadata,
-  identifyMap,
-  listServices,
-  queryFeaturesRest,
-  queryMapLayer,
-  queryMapRelatedRecords,
-  queryRelatedRecords,
-} from "./geoservices.js";
+const loadGeoServices = () => import("./geoservices.js");
+const loadOgcFeatures = () => import("./ogc-features.js");
+const loadPbfDecoder = () => import("./pbf-decoder.js");
 import {
   REPLAY_SAFE_GRPC_METHODS,
   applyServiceEditsOverGrpc,
@@ -53,19 +39,6 @@ import { createNativeAttachments } from "./native-attachments.js";
 import { HonuaOdataEntitySet } from "./odata.js";
 import { type HonuaOgcAggregateResponse, type OgcAggregateRequest, aggregateOgcItems } from "./ogc-aggregate.js";
 import { type OgcApiLayoutMode, honuaFacadeFeaturesLayout, resolveOgcEndpointLayout } from "./ogc-endpoint-layout.js";
-import {
-  createOgcItem,
-  deleteOgcItem,
-  getOgcCollection,
-  getOgcFeaturesConformance,
-  getOgcFeaturesLanding,
-  getOgcItem,
-  getOgcQueryables,
-  listOgcCollections,
-  listOgcItems,
-  patchOgcItem,
-  replaceOgcItem,
-} from "./ogc-features.js";
 import { HonuaOgcMaps, getOgcMapImage, getOgcMapsConformance, getOgcMapsLanding } from "./ogc-maps.js";
 import type { HonuaOgcProcessesOptions } from "./ogc-processes.js";
 import {
@@ -102,7 +75,6 @@ import {
 } from "./ogc-tiles.js";
 import { explainOptionalGrpcLoadFailure } from "./optional-grpc-peer.js";
 import { stripQuery, trimTrailingSlashes } from "./path-utils.js";
-import { decodePbfQueryResponse, isPbfResponse } from "./pbf-decoder.js";
 import {
   type HonuaProcessRunner,
   createGeoServicesGpAdapter,
@@ -1060,7 +1032,7 @@ export class HonuaClient {
   ): Promise<HonuaServicesResponse> {
     const format = typeof formatOrOptions === "string" ? formatOrOptions : "json";
     const metadataOptions = typeof formatOrOptions === "string" ? options : formatOrOptions;
-    return listServices(this.protocolTransport, format, metadataOptions);
+    return (await loadGeoServices()).listServices(this.protocolTransport, format, metadataOptions);
   }
 
   /**
@@ -1534,14 +1506,14 @@ export class HonuaClient {
     layerId: number,
     options: HonuaMetadataRequestOptions = {},
   ): Promise<HonuaLayerMetadata> {
-    return getLayerMetadata(this.protocolTransport, serviceId, layerId, options);
+    return (await loadGeoServices()).getLayerMetadata(this.protocolTransport, serviceId, layerId, options);
   }
 
   public async getFeatureServiceMetadata(
     serviceId: string,
     options: HonuaMetadataRequestOptions = {},
   ): Promise<HonuaServiceMetadata> {
-    return getFeatureServiceMetadata(this.protocolTransport, serviceId, options);
+    return (await loadGeoServices()).getFeatureServiceMetadata(this.protocolTransport, serviceId, options);
   }
 
   /**
@@ -1568,27 +1540,27 @@ export class HonuaClient {
   }
 
   public async getOgcFeaturesLanding(request: OgcMetadataRequest = {}): Promise<HonuaOgcLandingResponse> {
-    return getOgcFeaturesLanding(this.protocolTransport, request);
+    return (await loadOgcFeatures()).getOgcFeaturesLanding(this.protocolTransport, request);
   }
 
   public async getOgcFeaturesConformance(request: OgcMetadataRequest = {}): Promise<HonuaOgcConformanceResponse> {
-    return getOgcFeaturesConformance(this.protocolTransport, request);
+    return (await loadOgcFeatures()).getOgcFeaturesConformance(this.protocolTransport, request);
   }
 
   public async listOgcCollections(request: OgcMetadataRequest = {}): Promise<HonuaOgcCollectionsResponse> {
-    return listOgcCollections(this.protocolTransport, request);
+    return (await loadOgcFeatures()).listOgcCollections(this.protocolTransport, request);
   }
 
   public async getOgcCollection(request: OgcCollectionRequest): Promise<HonuaOgcCollectionMetadata> {
-    return getOgcCollection(this.protocolTransport, request);
+    return (await loadOgcFeatures()).getOgcCollection(this.protocolTransport, request);
   }
 
   public async getOgcQueryables(request: OgcCollectionRequest): Promise<HonuaOgcQueryablesResponse> {
-    return getOgcQueryables(this.protocolTransport, request);
+    return (await loadOgcFeatures()).getOgcQueryables(this.protocolTransport, request);
   }
 
   public async listOgcItems(request: OgcItemsRequest): Promise<HonuaOgcFeatureCollectionResponse> {
-    return listOgcItems(this.protocolTransport, request);
+    return (await loadOgcFeatures()).listOgcItems(this.protocolTransport, request);
   }
 
   /** Named figures over the features an items query matches, in one request (Honua aggregate extension). */
@@ -1597,23 +1569,23 @@ export class HonuaClient {
   }
 
   public async getOgcItem(request: OgcItemRequest): Promise<HonuaOgcFeatureResponse> {
-    return getOgcItem(this.protocolTransport, request);
+    return (await loadOgcFeatures()).getOgcItem(this.protocolTransport, request);
   }
 
   public async createOgcItem(request: OgcCreateItemRequest): Promise<HonuaOgcFeatureResponse> {
-    return createOgcItem(this.protocolTransport, request);
+    return (await loadOgcFeatures()).createOgcItem(this.protocolTransport, request);
   }
 
   public async replaceOgcItem(request: OgcReplaceItemRequest): Promise<HonuaOgcFeatureResponse> {
-    return replaceOgcItem(this.protocolTransport, request);
+    return (await loadOgcFeatures()).replaceOgcItem(this.protocolTransport, request);
   }
 
   public async patchOgcItem(request: OgcPatchItemRequest): Promise<HonuaOgcFeatureResponse> {
-    return patchOgcItem(this.protocolTransport, request);
+    return (await loadOgcFeatures()).patchOgcItem(this.protocolTransport, request);
   }
 
   public async deleteOgcItem(request: OgcDeleteItemRequest): Promise<void> {
-    await deleteOgcItem(this.protocolTransport, request);
+    await (await loadOgcFeatures()).deleteOgcItem(this.protocolTransport, request);
   }
 
   // ── OGC API Tiles ───────────────────────────────────────────
@@ -1856,7 +1828,7 @@ export class HonuaClient {
     serviceId: string,
     options: HonuaMetadataRequestOptions = {},
   ): Promise<HonuaServiceMetadata> {
-    return getMapServiceMetadata(this.protocolTransport, serviceId, options);
+    return (await loadGeoServices()).getMapServiceMetadata(this.protocolTransport, serviceId, options);
   }
 
   public async getMapLayerMetadata(
@@ -1864,7 +1836,7 @@ export class HonuaClient {
     layerId: number,
     options: HonuaMetadataRequestOptions = {},
   ): Promise<HonuaLayerMetadata> {
-    return getMapLayerMetadata(this.protocolTransport, serviceId, layerId, options);
+    return (await loadGeoServices()).getMapLayerMetadata(this.protocolTransport, serviceId, layerId, options);
   }
 
   private async callAttachment<T>(
@@ -1960,11 +1932,11 @@ export class HonuaClient {
       }
     }
 
-    return queryFeaturesRest(this.protocolTransport, request, this.preferBinary);
+    return (await loadGeoServices()).queryFeaturesRest(this.protocolTransport, request, this.preferBinary);
   }
 
   public async queryMapLayer(request: MapLayerQueryRequest): Promise<HonuaQueryResponse> {
-    return queryMapLayer(this.protocolTransport, request);
+    return (await loadGeoServices()).queryMapLayer(this.protocolTransport, request);
   }
 
   public async applyEdits(request: ApplyEditsRequest): Promise<HonuaApplyEditsResponse> {
@@ -1979,7 +1951,7 @@ export class HonuaClient {
         throw grpcAdapter.wrapConnectError(error);
       }
     }
-    return applyEdits(this.protocolTransport, request);
+    return (await loadGeoServices()).applyEdits(this.protocolTransport, request);
   }
 
   /**
@@ -1989,7 +1961,7 @@ export class HonuaClient {
   public async applyServiceEdits(request: ApplyServiceEditsRequest): Promise<HonuaApplyServiceEditsResponse> {
     assertDistinctServiceLayers(request);
     if (this.transport !== "grpc-web") {
-      return applyServiceEdits(this.protocolTransport, request);
+      return (await loadGeoServices()).applyServiceEdits(this.protocolTransport, request);
     }
     return applyServiceEditsOverGrpc(await this.loadGrpcAdapter(), await this.ensureConnectClient(), request);
   }
@@ -1998,27 +1970,27 @@ export class HonuaClient {
     if (this.transport === "grpc-web") {
       return queryRelatedRecordsOverGrpc(await this.loadGrpcAdapter(), await this.ensureConnectClient(), request);
     }
-    return queryRelatedRecords(this.protocolTransport, request);
+    return (await loadGeoServices()).queryRelatedRecords(this.protocolTransport, request);
   }
 
   public async queryMapRelatedRecords(request: MapRelatedRecordsRequest): Promise<HonuaRelatedRecordsResponse> {
-    return queryMapRelatedRecords(this.protocolTransport, request);
+    return (await loadGeoServices()).queryMapRelatedRecords(this.protocolTransport, request);
   }
 
   public async exportMap(request: ExportMapRequest): Promise<HonuaExportMapResponse> {
-    return exportMap(this.protocolTransport, request);
+    return (await loadGeoServices()).exportMap(this.protocolTransport, request);
   }
 
   public async getMapLegend(request: MapLegendRequest): Promise<HonuaLegendResponse> {
-    return getMapLegend(this.protocolTransport, request);
+    return (await loadGeoServices()).getMapLegend(this.protocolTransport, request);
   }
 
   public async identifyMap(request: MapIdentifyRequest): Promise<HonuaIdentifyResponse> {
-    return identifyMap(this.protocolTransport, request);
+    return (await loadGeoServices()).identifyMap(this.protocolTransport, request);
   }
 
   public async findMap(request: MapFindRequest): Promise<HonuaFindResponse> {
-    return findMap(this.protocolTransport, request);
+    return (await loadGeoServices()).findMap(this.protocolTransport, request);
   }
 
   private async requestJson(
@@ -2073,7 +2045,7 @@ export class HonuaClient {
   }): Promise<unknown> {
     try {
       const buffer = await readBoundedResponseBytes(spec.response, Number.MAX_SAFE_INTEGER, spec.deadlineSignal);
-      return decodePbfQueryResponse(buffer);
+      return (await loadPbfDecoder()).decodePbfQueryResponse(buffer);
     } catch (error) {
       if (spec.deadlineSignal?.aborted) throw error;
       spec.params.set("f", "json");
@@ -2974,4 +2946,9 @@ function responseWithDeadline(
   // Cancel the original reader directly: cancelling one cloned Response branch
   // alone waits forever when an interceptor leaves the other tee branch unread.
   return { response: prepared, cancel: abort };
+}
+
+function isPbfResponse(response: Response): boolean {
+  const ct = response.headers.get("content-type") ?? "";
+  return ct.includes("application/x-protobuf") || ct.includes("application/protobuf");
 }

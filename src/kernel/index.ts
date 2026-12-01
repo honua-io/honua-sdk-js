@@ -1,9 +1,9 @@
-import {
-  type ConnectCacheStatus,
-  type ConnectProtocolHint,
-  type ConnectResolvedProtocol,
-  type HonuaConnection as DiscoveredHonuaConnection,
-  validateConnectEndpoint,
+import { validateConnectEndpoint } from "../connect-endpoint.js";
+import type {
+  ConnectCacheStatus,
+  ConnectProtocolHint,
+  ConnectResolvedProtocol,
+  HonuaConnection as DiscoveredHonuaConnection,
 } from "../connect.js";
 import {
   type DiscoveryCapabilityDecision,
@@ -25,8 +25,6 @@ import type {
 } from "../contract/types.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "../core/errors.js";
 import { canonicalStringify, sha256, toJsonValue } from "../query-planner/canonical.js";
-import { executeQueryPlan } from "../query-planner/executor.js";
-import { explainQuery, parseQueryPlan, serializeQueryPlan } from "../query-planner/planner.js";
 import {
   HonuaQueryPlanExecutionError,
   HonuaQueryPlanningError,
@@ -37,6 +35,9 @@ import {
   type QueryPlanDiscoveryContext,
   type QueryPlanningEstimates,
 } from "../query-planner/types.js";
+
+const loadQueryPlanner = () => import("../query-planner/planner.js");
+const loadQueryExecutor = () => import("../query-planner/executor.js");
 import {
   extractKernelInit,
   findCollectionSourceId,
@@ -485,6 +486,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     throwIfAborted(signal);
     try {
       const context = this.#queryContext(optionSnapshot.sourceId, this.#current);
+      const { explainQuery } = await loadQueryPlanner();
       return explainQuery({
         descriptor: context.descriptor,
         query: querySnapshot,
@@ -522,12 +524,13 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     try {
       if (planInput) {
         assertAcceptedPlanExecutionOptions(optionSnapshot);
-        plan = acceptedFeaturePlan(queryOrPlan);
+        plan = await acceptedFeaturePlan(queryOrPlan);
         const sourceId = optionSnapshot.sourceId ?? plan.ir.source.id;
         context = this.#queryContext(sourceId, state, true);
         assertConnectionPlanBinding(plan, context.sourceVersion);
       } else {
         context = this.#queryContext(optionSnapshot.sourceId, state);
+        const { explainQuery } = await loadQueryPlanner();
         plan = explainQuery({
           descriptor: context.descriptor,
           query: querySnapshot,
@@ -550,6 +553,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     const startedAt = new Date(startedAtMs).toISOString();
     const monotonicStart = monotonicNow();
     try {
+      const { executeQueryPlan } = await loadQueryExecutor();
       const execution = await executeQueryPlan(plan, context.source, {
         signal,
         schemaVersion: context.schemaVersion,
@@ -598,7 +602,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     const state = this.#current;
     const suppliedPlan =
       mountOptions.query !== undefined && looksLikeQueryPlan(mountOptions.query)
-        ? acceptedFeaturePlan(mountOptions.query)
+        ? await acceptedFeaturePlan(mountOptions.query)
         : undefined;
     const query =
       suppliedPlan === undefined ? boundedMountQuery(mountOptions.query as Readonly<Query<T>> | undefined) : undefined;
@@ -618,24 +622,23 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
       }
       if (planned !== undefined) return planned;
       planned = Promise.resolve()
-        .then(() => {
+        .then(async () => {
           this.#assertActive("plan a renderer query");
           throwIfAborted(signal);
-          return (
-            suppliedPlan ??
-            explainQuery({
-              descriptor: context.descriptor,
-              query,
-              capabilityPolicy: mountOptions.capabilityPolicy,
-              fallback: mountOptions.fallback,
-              estimates: mountOptions.estimates,
-              cache: mountOptions.cache ?? defaultPlanCache(),
-              schemaVersion: context.schemaVersion,
-              sourceVersion: context.sourceVersion,
-              authorizationScope: context.authorizationScope,
-              discovery: context.discovery,
-            })
-          );
+          if (suppliedPlan !== undefined) return suppliedPlan;
+          const { explainQuery } = await loadQueryPlanner();
+          return explainQuery({
+            descriptor: context.descriptor,
+            query,
+            capabilityPolicy: mountOptions.capabilityPolicy,
+            fallback: mountOptions.fallback,
+            estimates: mountOptions.estimates,
+            cache: mountOptions.cache ?? defaultPlanCache(),
+            schemaVersion: context.schemaVersion,
+            sourceVersion: context.sourceVersion,
+            authorizationScope: context.authorizationScope,
+            discovery: context.discovery,
+          });
         })
         .catch((error: unknown) => {
           throw credentialSafeError(error, this.#secrets);
@@ -1343,7 +1346,8 @@ function looksLikeQueryPlan(value: unknown): boolean {
   }
 }
 
-function acceptedFeaturePlan(value: unknown): QueryExecutionPlanV1 {
+async function acceptedFeaturePlan(value: unknown): Promise<QueryExecutionPlanV1> {
+  const { parseQueryPlan, serializeQueryPlan } = await loadQueryPlanner();
   const accepted = parseQueryPlan(serializeQueryPlan(value as QueryExecutionPlan));
   if (accepted.version !== "1.0" || accepted.ir.version !== "1.0") {
     throw new HonuaQueryPlanExecutionError(
