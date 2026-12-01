@@ -256,6 +256,38 @@ const COPYABLE_SHARED_SOURCES = new Map([
       rewrite: "./maplibre-vite-worker.js",
     },
   ],
+  [
+    "../../shared/offline-basemap.js",
+    {
+      source: "examples/shared/offline-basemap.ts",
+      target: "src/offline-basemap.ts",
+      rewrite: "./offline-basemap.js",
+    },
+  ],
+  [
+    "../../shared/viewport-query.js",
+    {
+      source: "examples/shared/viewport-query.ts",
+      target: "src/viewport-query.ts",
+      rewrite: "./viewport-query.js",
+    },
+  ],
+  [
+    "../../shared/map-error-status.js",
+    {
+      source: "examples/shared/map-error-status.ts",
+      target: "src/map-error-status.ts",
+      rewrite: "./map-error-status.js",
+    },
+  ],
+  [
+    "../../shared/honua-controls.js",
+    {
+      source: "examples/shared/honua-controls.ts",
+      target: "src/honua-controls.ts",
+      rewrite: "./honua-controls.js",
+    },
+  ],
 ]);
 
 /** Directory a generated playground keeps its committed fixture documents in. */

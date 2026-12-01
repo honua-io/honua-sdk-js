@@ -1,10 +1,14 @@
+import { mountHonuaMapControls } from "./honua-controls.js";
+import { attachMapErrorStatus } from "./map-error-status.js";
 import { mountSampleOnlineBasemap } from "./online-basemap.js";
+import { bindViewportQuery } from "./viewport-query.js";
 import "./maplibre-vite-worker.js";
 
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { HonuaClient } from "@honua/sdk-js";
+import { type SpatialFilter, envelope } from "@honua/sdk-js/honua";
 import {
   HonuaMapProvider,
   HonuaProvider,
@@ -27,6 +31,8 @@ declare global {
       featureCount?: number;
       serverVersion?: string;
       selectedCount?: number;
+      viewportQueryCount?: number;
+      getCamera?: () => { lng: number; lat: number; zoom: number };
       error?: string | null;
     };
   }
@@ -55,11 +61,38 @@ export function App() {
   );
 }
 
+function attachQuickstartControls(created: maplibregl.Map, container: HTMLElement): () => void {
+  const disposeBasemap = config.baseUrl
+    ? mountSampleOnlineBasemap(created, {
+        styleUrl: import.meta.env.VITE_HONUA_BASEMAP_STYLE?.trim() || undefined,
+      })
+    : () => {};
+  const controls = mountHonuaMapControls(created, {
+    container,
+    attribution: "Honua React",
+    initialCenter: INITIAL_VIEW.center,
+    initialZoom: INITIAL_VIEW.zoom,
+    onMapError: (targetMap) =>
+      attachMapErrorStatus(targetMap, { onError: (message) => patchStatus({ error: message }) }),
+  });
+  created.on("load", () => {
+    patchStatus({
+      mapReady: true,
+      getCamera: () => {
+        const center = created.getCenter();
+        return { lng: center.lng, lat: center.lat, zoom: created.getZoom() };
+      },
+    });
+  });
+  return () => {
+    controls.dispose();
+    disposeBasemap();
+  };
+}
+
 /**
  * Create and own a plain `maplibre-gl` map — the external-map interop lane.
- * The app controls the map's lifecycle (exactly like `@vis.gl/react-maplibre`
- * would); Honua only mounts data onto it through `HonuaMapProvider` +
- * `HonuaSourceLayer`. StrictMode-safe: each effect run owns one map.
+ * StrictMode-safe: each effect run owns one map.
  */
 function useExternalMap() {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -75,16 +108,11 @@ function useExternalMap() {
       zoom: INITIAL_VIEW.zoom,
       attributionControl: { compact: true },
     });
-    const disposeBasemap = config.baseUrl
-      ? mountSampleOnlineBasemap(created, {
-          styleUrl: import.meta.env.VITE_HONUA_BASEMAP_STYLE?.trim() || undefined,
-        })
-      : () => {};
-    created.on("load", () => patchStatus({ mapReady: true }));
+    const disposeControls = attachQuickstartControls(created, container);
     setMap(created);
     return () => {
       setMap(null);
-      disposeBasemap();
+      disposeControls();
       created.remove();
     };
   }, []);
@@ -94,11 +122,33 @@ function useExternalMap() {
 
 function Quickstart() {
   const { containerRef, map } = useExternalMap();
+  const [viewportFilter, setViewportFilter] = useState<SpatialFilter | undefined>(undefined);
+
+  useEffect(() => {
+    if (!map) return;
+    const binding = bindViewportQuery(map, {
+      debounceMs: 180,
+      onViewport: ({ bbox }) => {
+        setViewportFilter(envelope(bbox[0], bbox[1], bbox[2], bbox[3], { wkid: 4326 }));
+        patchStatus({ viewportQueryCount: binding.queryCount() });
+      },
+    });
+    return () => binding.dispose();
+  }, [map]);
 
   const descriptors = useMemo(() => buildDescriptors(config), []);
   const dataset = useDataset({ id: "react-quickstart", sources: descriptors, skipCompatibilityCheck: true });
   const source = useMemo(() => dataset.source(config.serviceId), [dataset]);
-  const query = useMemo(() => ({ where: config.where, outFields: ["*"], returnGeometry: true }), []);
+  const query = useMemo(
+    () => ({
+      where: config.where,
+      fields: ["*"],
+      includeGeometry: true,
+      crs: 4326,
+      ...(viewportFilter ? { spatialFilter: viewportFilter } : {}),
+    }),
+    [viewportFilter],
+  );
 
   const { data, isLoading, error } = useQuery(source, query);
   const caps = useCapabilities();

@@ -12,12 +12,78 @@ import { fitMapToData } from "./fit-to-data.js";
 import { FIXTURE_LAYER_PATH } from "./fixture-endpoint.js";
 import "./styles.css";
 
-/** Offline basemap: the starter never fetches third-party tiles on its default lane. */
-const BASEMAP_STYLE = {
-  version: 8,
-  sources: {},
-  layers: [{ id: "background", type: "background", paint: { "background-color": "#0e1a17" } }],
-};
+function graticuleLine(coordinates: [number, number][]) {
+  return { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates } };
+}
+
+/** Offline basemap: graticule lines keep spatial orientation with zero third-party tiles. */
+function buildStarterBasemapStyle(): maplibregl.StyleSpecification {
+  const features = [];
+  for (let lon = -160; lon <= -154; lon += 0.25)
+    features.push(
+      graticuleLine([
+        [lon, 18.5],
+        [lon, 22.5],
+      ]),
+    );
+  for (let lat = 18.5; lat <= 22.5; lat += 0.25)
+    features.push(
+      graticuleLine([
+        [-160, lat],
+        [-154, lat],
+      ]),
+    );
+  return {
+    version: 8,
+    sources: { "starter-grid": { type: "geojson", data: { type: "FeatureCollection", features } } },
+    layers: [
+      { id: "background", type: "background", paint: { "background-color": "#0e1a17" } },
+      {
+        id: "starter-grid-line",
+        type: "line",
+        source: "starter-grid",
+        paint: { "line-color": "#26423a", "line-width": 1 },
+      },
+    ],
+  };
+}
+
+const BASEMAP_STYLE = buildStarterBasemapStyle();
+
+function attachStarterMapBehavior(
+  map: maplibregl.Map,
+  refresh: (signal: AbortSignal) => Promise<void>,
+  onError: (message: string) => void,
+): () => void {
+  const nav = new maplibregl.NavigationControl({ showCompass: false });
+  const scale = new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" });
+  map.addControl(nav, "top-right");
+  map.addControl(scale, "bottom-left");
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let active: AbortController | undefined;
+  const onMoveEnd = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      active?.abort();
+      active = new AbortController();
+      void refresh(active.signal).catch(() => undefined);
+    }, 200);
+  };
+  const onMapError = (event: { readonly error?: unknown }) => {
+    onError(event.error instanceof Error ? event.error.message : "Map rendering error");
+  };
+  map.on("moveend", onMoveEnd);
+  map.on("error", onMapError);
+  return () => {
+    map.off("moveend", onMoveEnd);
+    map.off("error", onMapError);
+    if (timer !== undefined) clearTimeout(timer);
+    active?.abort();
+    if (map.hasControl(nav)) map.removeControl(nav);
+    if (map.hasControl(scale)) map.removeControl(scale);
+  };
+}
 
 const MAP_OPTIONS = { center: [-157.873, 21.2985], zoom: 11.4, attributionControl: { compact: true } };
 
@@ -107,6 +173,13 @@ async function run(): Promise<void> {
     // The fixture lane keeps its fixed view; a live endpoint can be anywhere.
     if (configuredEndpoint) fitMapToData(rawMap as maplibregl.Map, result.features);
     const stopObserving = observeRenderedFeatures(rawMap as maplibregl.Map);
+    const detachMapBehavior = attachStarterMapBehavior(
+      rawMap as maplibregl.Map,
+      (signal) => mounted.refresh({ signal }),
+      (message) => {
+        element("status").textContent = `Map degraded: ${message}`;
+      },
+    );
     const disposeBasemap =
       configuredEndpoint && rawMap
         ? mountSampleOnlineBasemap(rawMap as maplibregl.Map, {
@@ -116,6 +189,7 @@ async function run(): Promise<void> {
     window.addEventListener(
       "pagehide",
       () => {
+        detachMapBehavior();
         stopObserving();
         disposeBasemap();
         void honua.dispose();

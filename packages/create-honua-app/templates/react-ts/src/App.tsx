@@ -16,11 +16,37 @@ import { FIXTURE_LAYER_PATH } from "./fixture-endpoint.js";
 import { mountSampleOnlineBasemap } from "./online-basemap.js";
 import { STARTER_SOURCE_ID, observeRenderedFeatures } from "./rendered-features.js";
 
-/** Offline basemap: the starter never fetches third-party tiles on its default lane. */
-const BASEMAP_STYLE = {
-  version: 8 as const,
-  sources: {},
-  layers: [{ id: "background", type: "background" as const, paint: { "background-color": "#0e1a17" } }],
+/** Offline basemap: graticule lines keep spatial orientation with zero third-party tiles. */
+const BASEMAP_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    "starter-graticule": {
+      type: "geojson",
+      data: {
+        type: "FeatureCollection",
+        features: [-159.5, -159, -158.5, -158, -157.5, -157, -156.5, -156].map((lon) => ({
+          type: "Feature" as const,
+          properties: {},
+          geometry: {
+            type: "LineString" as const,
+            coordinates: [
+              [lon, 19.5],
+              [lon, 22.0],
+            ],
+          },
+        })),
+      },
+    },
+  },
+  layers: [
+    { id: "background", type: "background", paint: { "background-color": "#0e1a17" } },
+    {
+      id: "starter-graticule-line",
+      type: "line",
+      source: "starter-graticule",
+      paint: { "line-color": "#26423a", "line-width": 1 },
+    },
+  ],
 };
 
 const INITIAL_VIEW = { center: [-157.873, 21.2985] as [number, number], zoom: 11.4 };
@@ -63,6 +89,8 @@ function useExternalMap(): { containerRef: RefObject<HTMLDivElement | null>; map
       zoom: INITIAL_VIEW.zoom,
       attributionControl: { compact: true },
     });
+    created.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    created.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }), "bottom-left");
     const disposeBasemap = configuredEndpoint
       ? mountSampleOnlineBasemap(created, {
           styleUrl: import.meta.env.VITE_HONUA_BASEMAP_STYLE?.trim() || undefined,
@@ -102,6 +130,34 @@ async function mountStarterLayer(input: {
   });
 }
 
+function bindStarterViewport(
+  map: maplibregl.Map,
+  mounted: MountedMap<"maplibre", unknown>,
+  onError: (message: string) => void,
+): () => void {
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let refreshAbort: AbortController | undefined;
+  const onMoveEnd = () => {
+    if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      refreshAbort?.abort();
+      refreshAbort = new AbortController();
+      void mounted.refresh({ signal: refreshAbort.signal }).catch(() => undefined);
+    }, 200);
+  };
+  const onMapError = (event: { readonly error?: unknown }) => {
+    onError(event.error instanceof Error ? event.error.message : "Map error");
+  };
+  map.on("moveend", onMoveEnd);
+  map.on("error", onMapError);
+  return () => {
+    map.off("moveend", onMoveEnd);
+    map.off("error", onMapError);
+    if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+    refreshAbort?.abort();
+  };
+}
+
 function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelConnection | null): MountState {
   const honua = useHonuaKernel();
   const [state, setState] = useState<MountState>({ mounted: false });
@@ -118,7 +174,14 @@ function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelCo
           return;
         }
         activeMount = mounted;
-        stopObserving = observeRenderedFeatures(map);
+        const stopFeatures = observeRenderedFeatures(map);
+        const stopViewport = bindStarterViewport(map, mounted, (message) =>
+          setState((prev) => ({ ...prev, error: message })),
+        );
+        stopObserving = () => {
+          stopViewport();
+          stopFeatures();
+        };
         setState({ diagnostics: mounted.diagnostics, mounted: true });
       })
       .catch((error: unknown) => {

@@ -4,6 +4,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { startIncidentDashboardFixtureServer } from "../../examples/realtime-incident-dashboard/mock-server.mjs";
+import { assertPanZoomReliability } from "./pan-zoom-reliability.mjs";
 
 const expectedSdkMode = process.env.HONUA_SAMPLE_SDK_MODE ?? "source";
 const expectedEntrypoints = [
@@ -441,6 +442,31 @@ test("background incident updates preserve keyboard focus and explain paused edi
     await expect(page.locator("#last-scenario-step")).toHaveText("Create brush response");
     await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
     await expect(assigned).toBeFocused();
+  } finally {
+    await fixtureServer.close();
+  }
+});
+
+test("realtime incident dashboard mounts Honua controls and handles pan/zoom cleanly", async ({ page }) => {
+  const fixtureServer = await startIncidentDashboardFixtureServer({ build: false });
+  try {
+    await page.goto(fixtureServer.url);
+    await expect
+      .poll(async () => page.evaluate(() => window.__HONUA_INCIDENT_RUNTIME__?.ready === true))
+      .toBe(true);
+
+    for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status", "honua-indicator", "honua-chart"]) {
+      await expect(page.locator(tag)).toBeVisible();
+    }
+
+    await assertPanZoomReliability(page, {
+      getCamera: (currentPage) => currentPage.evaluate(() => window.__HONUA_INCIDENT_RUNTIME__?.getCamera?.()),
+      assertPostPan: async (currentPage) => {
+        await expect
+          .poll(async () => currentPage.evaluate(() => window.__HONUA_INCIDENT_RUNTIME__?.viewportQueryCount ?? 0))
+          .toBeGreaterThan(0);
+      },
+    });
   } finally {
     await fixtureServer.close();
   }
