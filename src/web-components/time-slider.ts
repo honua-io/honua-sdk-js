@@ -93,6 +93,11 @@ import {
   windowPresetTemplate,
 } from "./time-slider-presets.js";
 import { timeSliderStyles } from "./time-slider-styles.js";
+import {
+  type TemporalHistorySliderBinding,
+  type TemporalHistorySliderBindingOptions,
+  bindTemporalHistoryToTimeSlider,
+} from "./time-slider-temporal.js";
 import type {
   HonuaComponentStatus,
   HonuaTimeChangeDetail,
@@ -129,6 +134,7 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
   }
 
   #playback: HonuaTimeSliderPlayback | undefined;
+  #temporalBinding: TemporalHistorySliderBinding | undefined;
   #subscriptions: { remove(): void }[] = [];
   #messages: HonuaTimeSliderMessages = {};
   #connected = false;
@@ -357,12 +363,22 @@ export class HonuaTimeSliderElement extends HTMLElementBase {
     this.#considerAutoplay();
   }
 
+  /** Optionally bind `honua-time-change` events to `HonuaTemporalClient.queryAsOf`. */
+  public bindTemporalHistory(options: TemporalHistorySliderBindingOptions): TemporalHistorySliderBinding {
+    this.#temporalBinding?.dispose();
+    const binding = bindTemporalHistoryToTimeSlider(this, options);
+    this.#temporalBinding = binding;
+    return binding;
+  }
+
   public disconnectedCallback(): void {
     this.#connected = false;
     this.#disposeDrag?.();
     this.#disposeDrag = undefined;
     this.#dragging = false;
     this.#histogram.cancel();
+    this.#temporalBinding?.dispose();
+    this.#temporalBinding = undefined;
     this.#unsubscribe();
   }
 

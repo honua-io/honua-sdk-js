@@ -35,6 +35,16 @@
 import { HonuaAbortError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
 import { encodeServiceIdPath, trimTrailingSlashes } from "../core/path-utils.js";
 import { assertSecureCredentialedBaseUrl } from "../core/transport-security.js";
+import {
+  type BatchGeocodeInput,
+  type BatchGeocodeLocation,
+  type BatchGeocodeOptions,
+  type BatchGeocodeServerResponse,
+  buildBatchGeocodeBody,
+  normalizeBatchLocations,
+} from "./batch.js";
+
+export type { BatchGeocodeInput, BatchGeocodeLocation, BatchGeocodeOptions, BatchGeocodeRecord } from "./batch.js";
 
 // ---------------------------------------------------------------------------
 // Provider-pluggable geocoding (experimental)
@@ -336,6 +346,29 @@ export class HonuaGeocodingClient {
     }));
   }
 
+  /**
+   * Batch-geocode an ordered list of address strings or structured records via
+   * `POST /rest/services/{locatorName}/GeocodeServer/geocodeAddresses`.
+   */
+  public async batchGeocode(
+    addresses: readonly BatchGeocodeInput[],
+    options?: BatchGeocodeOptions,
+  ): Promise<BatchGeocodeLocation[]> {
+    if (addresses.length === 0) return [];
+    const body = buildBatchGeocodeBody(addresses, options);
+    const url = `${this.serviceBasePath()}/geocodeAddresses`;
+    const { data, responseHeaders } = await this.request<BatchGeocodeServerResponse>(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body,
+      signal: options?.signal,
+    });
+    if (data.error) {
+      throw this.geoServicesError(data.error, "Batch geocode", responseHeaders);
+    }
+    return normalizeBatchLocations(data.locations, stringifyAttributes);
+  }
+
   // -------------------------------------------------------------------------
   // Internals
   // -------------------------------------------------------------------------
@@ -407,55 +440,75 @@ export class HonuaGeocodingClient {
     );
   }
 
-  private async request<T>(url: string): Promise<{ data: T; responseHeaders: Headers }> {
+  private async request<T>(
+    url: string,
+    options?: {
+      readonly method?: "GET" | "POST";
+      readonly headers?: Record<string, string>;
+      readonly body?: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<{ data: T; responseHeaders: Headers }> {
+    return this.withRequestAbort(options?.signal, async (signal) => {
+      const response = await this.fetchWithSafeRedirects(url, {
+        method: options?.method ?? "GET",
+        headers: options?.headers ? { ...this.defaultHeaders, ...options.headers } : this.defaultHeaders,
+        ...(options?.body !== undefined ? { body: options.body } : {}),
+        signal,
+      });
+      if (!response.ok) {
+        const body = await readGeocodingErrorBody(response);
+        throw new HonuaHttpError(response.status, `Geocoding request failed with status ${response.status}`, body, {
+          responseHeaders: response.headers,
+        });
+      }
+      return { data: (await response.json()) as T, responseHeaders: response.headers };
+    });
+  }
+
+  private async withRequestAbort<R>(
+    callerSignal: AbortSignal | undefined,
+    run: (signal: AbortSignal) => Promise<R>,
+  ): Promise<R> {
     const controller = new AbortController();
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    if (this.timeoutMs !== undefined) {
-      timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    const onCallerAbort = () => controller.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) throw new HonuaAbortError();
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
     }
-
-    let response: Response;
+    const timeoutId = this.timeoutMs !== undefined ? setTimeout(() => controller.abort(), this.timeoutMs) : undefined;
     try {
-      response = await this.fetchWithSafeRedirects(url, {
-        method: "GET",
-        headers: this.defaultHeaders,
-        signal: controller.signal,
-      });
+      return await run(controller.signal);
     } catch (err: unknown) {
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId);
+      if (err instanceof HonuaHttpError || err instanceof HonuaAbortError || err instanceof HonuaTimeoutError) {
+        throw err;
       }
-      if (err instanceof DOMException && err.name === "AbortError") {
-        if (this.timeoutMs !== undefined) {
-          throw new HonuaTimeoutError(this.timeoutMs);
-        }
-        throw new HonuaAbortError();
-      }
-      throw new HonuaNetworkError(
-        err instanceof Error
-          ? `Geocoding request failed: ${err.message}`
-          : "Geocoding request failed due to a network error",
-        err,
-      );
+      throw this.normalizeRequestError(err, callerSignal);
     } finally {
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId);
-      }
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
     }
+  }
 
-    if (!response.ok) {
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        body = await response.text().catch(() => null);
-      }
-      throw new HonuaHttpError(response.status, `Geocoding request failed with status ${response.status}`, body, {
-        responseHeaders: response.headers,
-      });
+  private normalizeRequestError(err: unknown, callerSignal?: AbortSignal): Error {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      if (callerSignal?.aborted) return new HonuaAbortError();
+      if (this.timeoutMs !== undefined) return new HonuaTimeoutError(this.timeoutMs);
+      return new HonuaAbortError();
     }
+    return new HonuaNetworkError(
+      err instanceof Error
+        ? `Geocoding request failed: ${err.message}`
+        : "Geocoding request failed due to a network error",
+      err,
+    );
+  }
+}
 
-    return { data: (await response.json()) as T, responseHeaders: response.headers };
+async function readGeocodingErrorBody(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return await response.text().catch(() => null);
   }
 }

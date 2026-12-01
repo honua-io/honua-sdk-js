@@ -637,6 +637,28 @@ export class HonuaOgcProcesses {
     }
     return conformance;
   }
+
+  public declare spatialJoin: gp.HonuaOgcProcessesAnalyticsMethods["spatialJoin"];
+  public declare summarize: gp.HonuaOgcProcessesAnalyticsMethods["summarize"];
+  public declare near: gp.HonuaOgcProcessesAnalyticsMethods["near"];
+  public declare cluster: gp.HonuaOgcProcessesAnalyticsMethods["cluster"];
+  public declare density: gp.HonuaOgcProcessesAnalyticsMethods["density"];
+  public declare hotspot: gp.HonuaOgcProcessesAnalyticsMethods["hotspot"];
+  public declare zonalStatistics: gp.HonuaOgcProcessesAnalyticsMethods["zonalStatistics"];
+  public declare mapAlgebra: gp.HonuaOgcProcessesAnalyticsMethods["mapAlgebra"];
+  public declare spectralIndex: gp.HonuaOgcProcessesAnalyticsMethods["spectralIndex"];
+  public declare viewshed: gp.HonuaOgcProcessesAnalyticsMethods["viewshed"];
+  public declare slope: gp.HonuaOgcProcessesAnalyticsMethods["slope"];
+  public declare contour: gp.HonuaOgcProcessesAnalyticsMethods["contour"];
+
+  static {
+    const proto = HonuaOgcProcesses.prototype as unknown as Record<string, unknown>;
+    for (const op of gp.ALL_ANALYTICS_OPS) {
+      proto[op] = function (this: HonuaOgcProcesses, ...args: unknown[]) {
+        return gp.runFluentAnalytics(this, op, args);
+      };
+    }
+  }
 }
 
 /**

@@ -191,6 +191,7 @@ import type {
   OgcCreateItemRequest,
   OgcDeleteItemRequest,
   OgcEndpointLayout,
+  OgcH3Request,
   OgcItemRequest,
   OgcItemsRequest,
   OgcMapImageRequest,
@@ -1566,6 +1567,11 @@ export class HonuaClient {
   /** Named figures over the features an items query matches, in one request (Honua aggregate extension). */
   public async aggregateOgcItems(request: OgcAggregateRequest): Promise<HonuaOgcAggregateResponse> {
     return aggregateOgcItems(this.protocolTransport, request);
+  }
+
+  /** H3 hexagonal grid aggregation over an OGC API Features collection (`GET .../collections/{id}/h3`). */
+  public async queryOgcH3(request: OgcH3Request): Promise<HonuaOgcFeatureCollectionResponse> {
+    return (await loadOgcFeatures()).queryOgcH3(this.protocolTransport, request);
   }
 
   public async getOgcItem(request: OgcItemRequest): Promise<HonuaOgcFeatureResponse> {

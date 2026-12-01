@@ -47,6 +47,41 @@ export type {
   components as AdminApiComponents,
   operations as AdminApiOperations,
 } from "../control-plane/generated/admin-api.js";
+export {
+  cancelExportOperation,
+  cancelImportJob,
+  exportLayer,
+  getExportOperationStatus,
+  getImportFormats,
+  getImportJobStatus,
+  importDataset,
+  pollExportOperation,
+  pollImportJob,
+} from "./import-export.js";
+export type {
+  AdminExportFormat,
+  AdminImportExportCaller,
+  AdminImportExportOperationId,
+  AdminJobPollOptions,
+  CancelImportJobResult,
+  ExportLayerAcceptedPayload,
+  ExportLayerRequest,
+  ExportLayerResult,
+  ExportOperationProgress,
+  ExportOperationStatusName,
+  ImportDatasetAcceptedPayload,
+  ImportDatasetRequest,
+  ImportDatasetResult,
+  ImportDatasetSource,
+  ImportDatasetSyncPayload,
+  ImportFileSource,
+  ImportFormatsResponse,
+  ImportJobProgress,
+  ImportJobStatusName,
+  ImportTypedColumn,
+  ImportUrlSource,
+  ImportValidationIssue,
+} from "./import-export-types.js";
 export { createAdminRawClient, HonuaAdminRawClient } from "./raw.js";
 export { createAdminZarrStoresClient, HonuaAdminZarrStoresClient } from "./zarr-stores.js";
 export type {
