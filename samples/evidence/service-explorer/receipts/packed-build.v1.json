@@ -6,9 +6,9 @@
   "gate": "packed-build",
   "status": "passed",
   "sdkMode": "packed",
-  "sourceRevision": "a1a499cc60132a1af1cad06d392deb09c065cfd6",
-  "sourceDigest": "f5d71654fc77d60aefd81378fc27ce023c42bb5dbdf6d6500cfe1dacedf4a78b",
-  "runRoot": "samples/evidence/service-explorer/runs/3d7c608f-1397-4a9c-a748-0166c7f09c14",
+  "sourceRevision": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1",
+  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
+  "runRoot": "samples/evidence/service-explorer/runs/0df2c002-7458-40b9-8b2f-88176bc841cd",
   "command": {
     "argv": [
       "npm",
@@ -22,15 +22,15 @@
     "path": "scripts/sample-runner.mjs",
     "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
   },
-  "observedAt": "2026-12-01T00:31:21.004Z",
-  "expiresAt": "2026-12-08T00:31:21.004Z",
-  "durationMs": 708.9412040000025,
+  "observedAt": "2026-12-01T02:23:13.807Z",
+  "expiresAt": "2026-12-08T02:23:13.807Z",
+  "durationMs": 957.9380479999963,
   "artifacts": [
     {
       "kind": "packed-build-report",
-      "path": "samples/evidence/service-explorer/runs/3d7c608f-1397-4a9c-a748-0166c7f09c14/artifacts/packed-build.json",
+      "path": "samples/evidence/service-explorer/runs/0df2c002-7458-40b9-8b2f-88176bc841cd/artifacts/packed-build.json",
       "bytes": 12065,
-      "sha256": "4d573e0db0d567b61bd9cd7ddcd9c9dbfdba5f281a633ed6b0a1c84a2f548c9c"
+      "sha256": "d05ce8f09be25f9e208400deae5a51618aec9b91b0113066d9e79abb4cf91f76"
     }
   ]
 }
