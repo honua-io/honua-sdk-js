@@ -10,6 +10,7 @@ import { createGrpcWebTransport } from "@connectrpc/connect-web";
 
 import { HonuaClient as BaseHonuaClient } from "./core/client.js";
 import * as grpcAdapter from "./core/grpc-adapter.js";
+import { type GrpcWebRuntimePlugin, registerGrpcWebRuntime } from "./core/grpc-runtime-registry.js";
 import {
   type CreateHonuaClientOptions,
   type SelectHonuaTransportOptions,
@@ -18,6 +19,24 @@ import {
 } from "./core/transport-selection.js";
 import type { HonuaClientOptions, HonuaTransport } from "./core/types.js";
 import { FeatureService } from "./gen/geospatial/v1/feature_service_pb.js";
+
+/**
+ * Statically bound gRPC-Web runtime plugin for browser and Node bundlers.
+ * Passing this as `grpcWebRuntime` (or importing `@honua/sdk-js/grpc-web`)
+ * ensures `createHonuaClient()`, `createHonua()`, and `connect()` use gRPC-Web
+ * without silently downgrading to REST.
+ */
+export const grpcWebRuntimePlugin: GrpcWebRuntimePlugin = Object.freeze({
+  createClient,
+  createGrpcWebTransport,
+  FeatureService,
+  adapter: grpcAdapter,
+});
+
+export type { GrpcWebRuntimePlugin };
+export { registerGrpcWebRuntime };
+
+registerGrpcWebRuntime(grpcWebRuntimePlugin);
 
 export type GrpcWebClientOptions = Omit<HonuaClientOptions, "transport"> & { transport?: "grpc-web" };
 

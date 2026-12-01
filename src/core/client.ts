@@ -48,6 +48,7 @@ import {
   applyServiceEditsOverGrpc,
   queryRelatedRecordsOverGrpc,
 } from "./grpc-native-calls.js";
+import { type GrpcWebRuntimePlugin, getRegisteredGrpcWebRuntime } from "./grpc-runtime-registry.js";
 import { GeoServicesEnvelopeFailure, recoverHttpFailure } from "./http-failure-recovery.js";
 import { createNativeAttachments } from "./native-attachments.js";
 import { HonuaOdataEntitySet } from "./odata.js";
@@ -457,6 +458,7 @@ export class HonuaClient {
   private readonly retryOptions: NormalizedRetryOptions | undefined;
   private readonly preferBinary: boolean;
   private readonly transport: HonuaTransport;
+  private readonly grpcWebRuntime: GrpcWebRuntimePlugin | undefined;
   /**
    * Low-level transport handed to the per-protocol wire modules. Binds the
    * client's private request primitives so each protocol family builds its own
@@ -533,6 +535,7 @@ export class HonuaClient {
     this.retryOptions = normalizeRetryOptions(options.retry);
     this.preferBinary = options.preferBinary === true;
     this.transport = options.transport ?? "rest";
+    this.grpcWebRuntime = options.grpcWebRuntime;
     this.protocolTransport = {
       baseUrl: this.baseUrl,
       requestJson: <T = unknown>(
@@ -763,12 +766,26 @@ export class HonuaClient {
     }
   }
 
+  private resolveGrpcWebPlugin(): GrpcWebRuntimePlugin | undefined {
+    return this.grpcWebRuntime ?? getRegisteredGrpcWebRuntime();
+  }
+
   /** Override in the explicit browser entrypoint to bind the optional runtime. */
   protected loadGrpcWebRuntime(): ReturnType<typeof loadGrpcWebRuntime> {
+    const plugin = this.resolveGrpcWebPlugin();
+    if (plugin) {
+      return Promise.resolve({
+        createClient: plugin.createClient,
+        createGrpcWebTransport: plugin.createGrpcWebTransport,
+        FeatureService: plugin.FeatureService,
+      });
+    }
     return loadGrpcWebRuntime();
   }
 
   protected async loadGrpcAdapter(): Promise<GrpcAdapterModule> {
+    const plugin = this.resolveGrpcWebPlugin();
+    if (plugin) return plugin.adapter;
     let loaded: unknown;
     try {
       loaded = await importOptionalGrpcSpecifier(GRPC_ADAPTER_SPECIFIER);

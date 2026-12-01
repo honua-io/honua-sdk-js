@@ -1,4 +1,7 @@
 import type { HonuaCacheState, HonuaMetadataRequestOptions } from "./cache-state.js";
+import type { GrpcWebRuntimePlugin } from "./grpc-runtime-registry.js";
+
+export type { GrpcWebRuntimePlugin };
 
 export type QueryMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -667,6 +670,13 @@ export interface HonuaClientOptions {
    * the server offers it and REST otherwise.
    */
   transport?: HonuaTransport;
+  /**
+   * Optional statically bound gRPC-Web runtime plugin (exported as
+   * `grpcWebRuntimePlugin` from `@honua/sdk-js/grpc-web`). Supplying this or
+   * importing `@honua/sdk-js/grpc-web` prevents browser bundlers from silently
+   * downgrading `createHonuaClient()` / `connect()` to REST.
+   */
+  grpcWebRuntime?: GrpcWebRuntimePlugin;
 }
 
 export interface HonuaRetryOptions {

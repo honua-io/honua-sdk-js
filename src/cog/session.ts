@@ -33,7 +33,7 @@ interface ActiveWindow {
  * Lazy direct-COG session created from an evidence-classified static STAC
  * asset. The injected decoder never receives an unbounded fetch function.
  */
-export class StacCogAssetSession {
+export class StacCogAssetSession implements AsyncDisposable {
   readonly assetUrl: string;
   readonly limits: ReturnType<typeof normalizeCogTransferLimits>;
   private readonly candidate: ReturnType<typeof validateCogCandidate>;
@@ -179,6 +179,10 @@ export class StacCogAssetSession {
       if (pending) void pending.then((decoder) => this.disposeDecoder(decoder)).catch(() => undefined);
     })();
     await this.disposePromise;
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.dispose();
   }
 
   private startInspection(signal: AbortSignal | undefined): Promise<ReturnType<typeof normalizeCogMetadata>> {

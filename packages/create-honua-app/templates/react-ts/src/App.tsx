@@ -1,14 +1,14 @@
 import { createHonua } from "@honua/sdk-js";
-import type { ConnectProtocolHint, RendererDiagnostic } from "@honua/sdk-js";
+import type { ConnectProtocolHint, HonuaKernel, HonuaKernelConnection, RendererDiagnostic } from "@honua/sdk-js";
+import { HonuaProvider, useHonuaConnection, useHonuaKernel } from "@honua/sdk-js/react";
 import { maplibreRenderer } from "@honua/sdk-js/runtime";
 import * as maplibregl from "maplibre-gl";
 import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
-import { mountSampleOnlineBasemap } from "./online-basemap.js";
-import { STARTER_SOURCE_ID, observeRenderedFeatures } from "./rendered-features.js";
-
 import { fitMapToData } from "./fit-to-data.js";
 import { FIXTURE_LAYER_PATH } from "./fixture-endpoint.js";
+import { mountSampleOnlineBasemap } from "./online-basemap.js";
+import { STARTER_SOURCE_ID, observeRenderedFeatures } from "./rendered-features.js";
 
 /** Offline basemap: the starter never fetches third-party tiles on its default lane. */
 const BASEMAP_STYLE = {
@@ -22,8 +22,6 @@ const INITIAL_VIEW = { center: [-157.873, 21.2985] as [number, number], zoom: 11
 /** Bounded row budget. The bridge reports truncation instead of hiding it. */
 const MAX_FEATURES = 250;
 
-const QUERY = { returnGeometry: true, pagination: { limit: MAX_FEATURES } };
-
 const configuredEndpoint = import.meta.env.VITE_HONUA_ENDPOINT?.trim();
 const configuredProtocol = import.meta.env.VITE_HONUA_PROTOCOL?.trim();
 
@@ -35,10 +33,10 @@ const PROTOCOL = (
   configuredProtocol && configuredProtocol.length > 0 ? configuredProtocol : "geoservices-feature-service"
 ) as ConnectProtocolHint;
 const DATA_LANE = configuredEndpoint && configuredEndpoint.length > 0 ? "Live endpoint" : "Committed fixture";
+const STARTER_LOCATOR = { url: ENDPOINT, protocol: PROTOCOL } as const;
+const STARTER_CONNECT_OPTIONS = { authorizationScopeFingerprint: "anonymous-public" } as const;
 
-interface ConnectionState {
-  readonly sourceId?: string;
-  readonly protocol?: string;
+interface MountState {
   readonly diagnostics?: readonly RendererDiagnostic[];
   readonly mounted: boolean;
   readonly error?: string;
@@ -75,69 +73,67 @@ function useExternalMap(): { containerRef: RefObject<HTMLDivElement | null>; map
   return { containerRef, map };
 }
 
-/** Run the canonical kernel-owned lifecycle against the app-owned map. */
-function useHonuaMap(map: maplibregl.Map | null): ConnectionState {
-  const [state, setState] = useState<ConnectionState>({ mounted: false });
+async function mountStarterLayer(input: {
+  readonly honua: HonuaKernel;
+  readonly map: maplibregl.Map;
+  readonly connection: HonuaKernelConnection;
+  readonly signal: AbortSignal;
+}): Promise<readonly RendererDiagnostic[]> {
+  const { honua, map, connection, signal } = input;
+  if (configuredEndpoint) {
+    const preview = await connection.query(
+      { returnGeometry: true, outSr: 4326, pagination: { limit: MAX_FEATURES } },
+      { signal },
+    );
+    fitMapToData(map, preview.features);
+  }
+  const mounted = await honua.mount(map, {
+    source: connection,
+    renderer: maplibreRenderer(maplibregl),
+    rendererOptions: { sourceId: STARTER_SOURCE_ID },
+    limit: MAX_FEATURES,
+    signal,
+  });
+  return mounted.diagnostics;
+}
+
+function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelConnection | null): MountState {
+  const honua = useHonuaKernel();
+  const [state, setState] = useState<MountState>({ mounted: false });
 
   useEffect(() => {
-    if (!map) return;
-    const honua = createHonua();
+    if (!map || !connection) return;
     const cancellation = new AbortController();
     let stopObserving = () => {};
-    void (async () => {
-      try {
-        const connection = await honua.connect(
-          { url: ENDPOINT, protocol: PROTOCOL },
-          { authorizationScopeFingerprint: "anonymous-public", signal: cancellation.signal },
-        );
-        const inspection = await connection.inspect({ signal: cancellation.signal });
-        const sourceId = inspection.defaultSourceId ?? inspection.sources[0]?.descriptor.id;
-        if (!sourceId) throw new Error("The endpoint advertised no queryable source.");
-        // MapLibre GeoJSON is WGS84; GeoServices layers are often stored in Web Mercator.
-        const query = inspection.protocol === "geoservices-feature-service" ? { ...QUERY, outSr: 4326 } : QUERY;
-        const plan = await connection.explain(query, { sourceId, signal: cancellation.signal });
-        // The fixture lane keeps its fixed view; frame a live endpoint's bounded result before mounting.
-        const preview = configuredEndpoint ? await connection.query(plan, { signal: cancellation.signal }) : undefined;
-        if (preview) fitMapToData(map, preview.features);
-        const mounted = await connection.mount(map, {
-          renderer: maplibreRenderer(maplibregl),
-          rendererOptions: { sourceId: STARTER_SOURCE_ID },
-          query: plan,
-          sourceId,
-          signal: cancellation.signal,
-        });
-        await mounted.ready;
+    void mountStarterLayer({ honua, map, connection, signal: cancellation.signal })
+      .then((diagnostics) => {
         if (cancellation.signal.aborted) return;
         stopObserving = observeRenderedFeatures(map);
-        setState({
-          sourceId,
-          protocol: inspection.protocol,
-          diagnostics: mounted.diagnostics,
-          mounted: true,
-        });
-      } catch (error) {
+        setState({ diagnostics, mounted: true });
+      })
+      .catch((error: unknown) => {
         if (!cancellation.signal.aborted) {
           setState({ mounted: false, error: error instanceof Error ? error.message : String(error) });
         }
-      }
-    })();
+      });
     return () => {
       stopObserving();
       cancellation.abort();
-      void honua.dispose();
     };
-  }, [map]);
+  }, [honua, map, connection]);
 
   return state;
 }
 
-export function App() {
+function StarterWorkspace() {
   const { containerRef, map } = useExternalMap();
-  const connection = useHonuaMap(map);
-
-  const status = connection.error
-    ? `The workflow stopped: ${connection.error}`
-    : connection.mounted
+  const conn = useHonuaConnection(STARTER_LOCATOR, STARTER_CONNECT_OPTIONS);
+  const mount = useMountedStarter(map, conn.connection);
+  const error = conn.error ? (conn.error instanceof Error ? conn.error.message : String(conn.error)) : mount.error;
+  const sourceId = conn.inspection?.defaultSourceId ?? conn.inspection?.sources[0]?.descriptor.id;
+  const status = error
+    ? `The workflow stopped: ${error}`
+    : mount.mounted
       ? "The accepted plan is mounted through the kernel lifecycle."
       : "Connecting, discovering, and mounting…";
 
@@ -160,15 +156,15 @@ export function App() {
           </div>
           <div>
             <dt>Protocol</dt>
-            <dd>{connection.protocol ?? "—"}</dd>
+            <dd>{conn.inspection?.protocol ?? "—"}</dd>
           </div>
           <div>
             <dt>Source</dt>
-            <dd>{connection.sourceId ?? "—"}</dd>
+            <dd>{sourceId ?? "—"}</dd>
           </div>
           <div>
             <dt>Strategy</dt>
-            <dd>{connection.diagnostics?.find((item) => item.strategy)?.strategy ?? "—"}</dd>
+            <dd>{mount.diagnostics?.find((item) => item.strategy)?.strategy ?? "—"}</dd>
           </div>
         </dl>
         <p className="hint">
@@ -178,5 +174,24 @@ export function App() {
       </section>
       <div className="map" ref={containerRef} role="application" aria-label="Mounted map" />
     </main>
+  );
+}
+
+export function App() {
+  const honuaRef = useRef<HonuaKernel | null>(null);
+  if (honuaRef.current === null) honuaRef.current = createHonua();
+  const honua = honuaRef.current;
+
+  useEffect(
+    () => () => {
+      void honua.dispose();
+    },
+    [honua],
+  );
+
+  return (
+    <HonuaProvider honua={honua}>
+      <StarterWorkspace />
+    </HonuaProvider>
   );
 }

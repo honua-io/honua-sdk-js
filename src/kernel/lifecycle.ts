@@ -478,6 +478,8 @@ export function snapshotKernelConnectOptions(options: KernelConnectOptions = {})
   const geoparquet = snapshotGeoParquetOptions(snapshot.geoparquet);
   return Object.freeze({
     ...(snapshot.protocol !== undefined ? { protocol: snapshot.protocol as ConnectProtocolHint } : {}),
+    ...(snapshot.serviceId !== undefined ? { serviceId: snapshot.serviceId as string } : {}),
+    ...(snapshot.layerId !== undefined ? { layerId: snapshot.layerId as number } : {}),
     ...(snapshot.collectionId !== undefined ? { collectionId: snapshot.collectionId as string } : {}),
     ...(snapshot.typeName !== undefined ? { typeName: snapshot.typeName as string } : {}),
     ...(snapshot.styleId !== undefined ? { styleId: snapshot.styleId as string } : {}),
