@@ -48,81 +48,79 @@ export function bindTemporalHistoryToTimeSlider(
   slider: TemporalHistorySliderHost,
   options: TemporalHistorySliderBindingOptions,
 ): TemporalHistorySliderBinding {
-  const state: BindingState = { active: undefined, disposed: false, generation: 0 };
-  const onTimeChange: EventListener = (event) => {
-    const detail = (event as CustomEvent<HonuaTimeChangeDetail>).detail;
-    if (!detail?.window) return;
-    const instant = options.cursorEdge === "start" ? detail.window.start : detail.window.end;
-    void runAsOfQuery(state, options, { epochMs: instant, detail });
-  };
-  slider.addEventListener("honua-time-change", onTimeChange);
-  return {
-    refresh: () => refreshTemporalBinding(slider, state, options),
-    dispose: () => {
-      if (state.disposed) return;
-      state.disposed = true;
-      state.generation += 1;
-      state.active?.abort();
-      state.active = undefined;
-      slider.removeEventListener("honua-time-change", onTimeChange);
-    },
-  };
+  return new TemporalSliderController(slider, options);
 }
 
-interface BindingState {
-  active: AbortController | undefined;
-  disposed: boolean;
-  generation: number;
-}
+class TemporalSliderController implements TemporalHistorySliderBinding {
+  private active: AbortController | undefined;
+  private disposed = false;
+  private generation = 0;
+  private readonly onTimeChange: EventListener;
 
-async function runAsOfQuery(
-  state: BindingState,
-  options: TemporalHistorySliderBindingOptions,
-  target: { readonly epochMs: number; readonly detail?: HonuaTimeChangeDetail },
-): Promise<void> {
-  if (state.disposed || !Number.isFinite(target.epochMs)) return;
-  state.active?.abort();
-  const controller = new AbortController();
-  state.active = controller;
-  const seq = ++state.generation;
-  try {
-    const snapshot = await options.client.queryAsOf(options.layer, {
-      timestamp: new Date(target.epochMs).toISOString(),
-      limit: options.limit,
-      signal: controller.signal,
-    });
-    if (!state.disposed && seq === state.generation) {
-      state.active = undefined;
-      options.onSnapshot(snapshot, target.detail);
-    }
-  } catch (error) {
-    if (!state.disposed && seq === state.generation && !controller.signal.aborted) {
-      state.active = undefined;
-      options.onError?.(error);
-    }
+  public constructor(
+    private readonly slider: TemporalHistorySliderHost,
+    private readonly options: TemporalHistorySliderBindingOptions,
+  ) {
+    this.onTimeChange = (event) => {
+      const detail = (event as CustomEvent<HonuaTimeChangeDetail>).detail;
+      if (!detail?.window) return;
+      const epochMs = this.options.cursorEdge === "start" ? detail.window.start : detail.window.end;
+      void this.runAsOfQuery({ epochMs, detail });
+    };
+    this.slider.addEventListener("honua-time-change", this.onTimeChange);
   }
-}
 
-async function refreshTemporalBinding(
-  slider: TemporalHistorySliderHost,
-  state: BindingState,
-  options: TemporalHistorySliderBindingOptions,
-): Promise<TemporalCapability> {
-  const controller = new AbortController();
-  state.active?.abort();
-  state.active = controller;
-  const cap = await options.client.capabilities(options.layer, controller.signal);
-  if (state.disposed) return cap;
-  if (!cap.supportsHistory || !cap.supportsAsOf) {
-    slider.setAttribute("unavailable-reason", "Layer does not support temporal as-of history.");
+  public async refresh(): Promise<TemporalCapability> {
+    const controller = new AbortController();
+    this.active?.abort();
+    this.active = controller;
+    const cap = await this.options.client.capabilities(this.options.layer, controller.signal);
+    if (this.disposed) return cap;
+    if (!cap.supportsHistory || !cap.supportsAsOf) {
+      this.slider.setAttribute("unavailable-reason", "Layer does not support temporal as-of history.");
+      return cap;
+    }
+    this.slider.removeAttribute("unavailable-reason");
+    const current = this.slider.playback?.window;
+    if (current) {
+      await this.runAsOfQuery({ epochMs: this.options.cursorEdge === "start" ? current.start : current.end });
+    }
     return cap;
   }
-  slider.removeAttribute("unavailable-reason");
-  const current = slider.playback?.window;
-  if (current) {
-    await runAsOfQuery(state, options, {
-      epochMs: options.cursorEdge === "start" ? current.start : current.end,
-    });
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.generation += 1;
+    this.active?.abort();
+    this.active = undefined;
+    this.slider.removeEventListener("honua-time-change", this.onTimeChange);
   }
-  return cap;
+
+  private async runAsOfQuery(target: {
+    readonly epochMs: number;
+    readonly detail?: HonuaTimeChangeDetail;
+  }): Promise<void> {
+    if (this.disposed || !Number.isFinite(target.epochMs)) return;
+    this.active?.abort();
+    const controller = new AbortController();
+    this.active = controller;
+    const seq = ++this.generation;
+    try {
+      const snapshot = await this.options.client.queryAsOf(this.options.layer, {
+        timestamp: new Date(target.epochMs).toISOString(),
+        limit: this.options.limit,
+        signal: controller.signal,
+      });
+      if (!this.disposed && seq === this.generation) {
+        this.active = undefined;
+        this.options.onSnapshot(snapshot, target.detail);
+      }
+    } catch (error) {
+      if (!this.disposed && seq === this.generation && !controller.signal.aborted) {
+        this.active = undefined;
+        this.options.onError?.(error);
+      }
+    }
+  }
 }

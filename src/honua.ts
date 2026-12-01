@@ -1392,35 +1392,7 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
-export { createHonuaTemporalClient, HonuaTemporalClient } from "./core/temporal.js";
-export type {
-  TemporalAsOfOptions,
-  TemporalAsOfResponse,
-  TemporalAttribution,
-  TemporalCapability,
-  TemporalCheckpointInput,
-  TemporalCheckpointKind,
-  TemporalCheckpointSpec,
-  TemporalClientOptions,
-  TemporalClientTarget,
-  TemporalDeferredCapabilities,
-  TemporalDiffOptions,
-  TemporalDiffResponse,
-  TemporalFeatureState,
-  TemporalFetchTarget,
-  TemporalFieldChange,
-  TemporalHistoryCheckpoint,
-  TemporalHistoryDiffSummary,
-  TemporalHistoryFeatureDiff,
-  TemporalHistoryRevision,
-  TemporalHistoryRollbackExecuteRequest,
-  TemporalHistoryRollbackPlan,
-  TemporalLayerTarget,
-  TemporalRollbackFinding,
-  TemporalRollbackJob,
-  TemporalTimelineOptions,
-  TemporalTimelineResponse,
-} from "./core/temporal.js";
+export * from "./core/temporal.js";
 export { OGC_ANALYTICS_PROCESS_IDS } from "./core/ogc-processes-analytics.js";
 export type {
   OgcClusterAlgorithm,

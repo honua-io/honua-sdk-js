@@ -108,6 +108,34 @@ export interface OgcContourOptions {
   readonly execution?: OgcProcessExecutionOptions;
 }
 
+/** Typed top-12 fluent spatial/raster analytics methods merged onto {@link HonuaOgcProcesses}. */
+export interface HonuaOgcProcessesAnalyticsMethods {
+  spatialJoin(input: LayerInput, join: OverlayInput, options?: OgcSpatialJoinOptions): Promise<OgcJsonObject>;
+  summarize(input: LayerInput, options?: OgcSummarizeOptions): Promise<OgcJsonObject>;
+  near(input: LayerInput, near: OverlayInput, options?: OgcNearOptions): Promise<OgcJsonObject>;
+  cluster(input: LayerInput, options?: OgcClusterOptions): Promise<OgcJsonObject>;
+  density(input: LayerInput, options: OgcDensityOptions): Promise<OgcJsonObject>;
+  hotspot(input: LayerInput, options: OgcHotspotOptions): Promise<OgcJsonObject>;
+  zonalStatistics(
+    source: RasterSourceInput,
+    zones: GeoJsonFeatureCollectionLike | string,
+    options?: OgcZonalStatisticsOptions,
+  ): Promise<OgcJsonObject>;
+  mapAlgebra(sources: readonly string[], expression: string, options?: OgcMapAlgebraOptions): Promise<OgcJsonObject>;
+  spectralIndex(
+    index: OgcSpectralIndexName,
+    bands: OgcSpectralIndexBands,
+    options?: OgcSpectralIndexOptions,
+  ): Promise<OgcJsonObject>;
+  viewshed(
+    source: RasterSourceInput,
+    observer: OgcViewshedObserver,
+    options?: OgcProcessExecutionOptions,
+  ): Promise<OgcJsonObject>;
+  slope(source: RasterSourceInput, options?: OgcSlopeOptions): Promise<OgcJsonObject>;
+  contour(source: RasterSourceInput, interval: number, options?: OgcContourOptions): Promise<OgcJsonObject>;
+}
+
 export const OGC_ANALYTICS_PROCESS_IDS = {
   spatialJoin: "analytics.spatial-join-managed",
   summarize: "statistics.summarize",
@@ -137,10 +165,11 @@ export type OgcAnalyticsHelperTuple = readonly [
 ];
 
 function cpStr(out: OgcJsonObject, src: unknown, keys: readonly string[]): OgcJsonObject {
-  if (!src || typeof src !== "object") return out;
+  const next: OgcJsonObject = { ...out };
+  if (!src || typeof src !== "object") return next;
   const rec = src as Record<string, unknown>;
-  for (const k of keys) if (typeof rec[k] === "string" && rec[k]) out[k] = rec[k];
-  return out;
+  for (const k of keys) if (typeof rec[k] === "string" && rec[k]) next[k] = rec[k];
+  return next;
 }
 
 function cpNum(
@@ -148,10 +177,11 @@ function cpNum(
   src: unknown,
   spec: readonly [readonly string[], OgcAnalyticsHelperTuple[3]],
 ): OgcJsonObject {
-  if (!src || typeof src !== "object") return out;
+  const next: OgcJsonObject = { ...out };
+  if (!src || typeof src !== "object") return next;
   const rec = src as Record<string, unknown>;
-  for (const k of spec[0]) if (typeof rec[k] === "number") out[k] = spec[1](rec[k], k);
-  return out;
+  for (const k of spec[0]) if (typeof rec[k] === "number") next[k] = spec[1](rec[k], k);
+  return next;
 }
 
 function pos(v: number, name: string, fmt: OgcAnalyticsHelperTuple[3]): string {

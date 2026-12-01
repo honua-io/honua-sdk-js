@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HonuaClient, OGC_ANALYTICS_PROCESS_IDS } from "../src/honua.js";
+import { CrsReference, HonuaClient, LayerReference, OGC_ANALYTICS_PROCESS_IDS } from "../src/honua.js";
 
 const SAMPLE_FC = {
   type: "FeatureCollection" as const,
@@ -137,5 +137,27 @@ describe("HonuaOgcProcessChain analytics", () => {
       "analytics.cluster-managed",
       "statistics.summarize",
     ]);
+  });
+});
+
+describe("HonuaOgcProcesses managed analytics metadata stripping", () => {
+  it("omits undeclared sourceCrs, outSrid, and where on managed analytics calls", async () => {
+    const { processes, calls } = makeProcessesHarness();
+    const layer = new LayerReference({
+      kind: "inlineGeoJson",
+      inlineGeoJson: SAMPLE_FC,
+      crs: CrsReference.fromEpsg(3857),
+      outputCrs: CrsReference.fromEpsg(4326),
+      where: "pop > 5",
+    });
+    await processes.cluster(layer, { algorithm: "dbscan", eps: 50 });
+    await processes.spatialJoin(layer, SAMPLE_FC, { predicate: "intersects" });
+    for (const call of calls) {
+      const inputs = call.body.inputs as Record<string, unknown>;
+      expect(inputs.input).toBeDefined();
+      expect(inputs.sourceCrs).toBeUndefined();
+      expect(inputs.outSrid).toBeUndefined();
+      expect(inputs.where).toBeUndefined();
+    }
   });
 });

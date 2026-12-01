@@ -40,6 +40,7 @@ import {
   type OverlayInput,
   type SinkSourceInput,
   buildBufferParams,
+  buildManagedPrimaryInputs,
   buildOverlayInputs,
   buildOverlayPrimaryInputs,
   buildSinkInputs,
@@ -57,7 +58,7 @@ export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
 
 const ANALYTICS_HELPERS: OgcAnalyticsHelperTuple = [
-  (input) => buildOverlayPrimaryInputs(coerceLayerInput(input)),
+  (input) => ({ input: buildManagedPrimaryInputs(coerceLayerInput(input), "Analytics processes").input }),
   coerceOverlayInput,
   formatFieldList,
   formatWireNumber,
@@ -66,6 +67,25 @@ const ANALYTICS_HELPERS: OgcAnalyticsHelperTuple = [
 ];
 
 const loadAnalytics = () => import("./ogc-processes-analytics.js");
+
+export const CHAIN_ANALYTICS_OPS: readonly AnalyticsChainOp[] = [
+  "spatialJoin",
+  "summarize",
+  "near",
+  "cluster",
+  "density",
+  "hotspot",
+];
+
+export const ALL_ANALYTICS_OPS: readonly AnalyticsOp[] = [
+  ...CHAIN_ANALYTICS_OPS,
+  "zonalStatistics",
+  "mapAlgebra",
+  "spectralIndex",
+  "viewshed",
+  "slope",
+  "contour",
+];
 
 export interface OgcProcessExecutorLike {
   execute<T = unknown>(request: OgcProcessExecuteRequest): Promise<IJobRun<T>>;
@@ -379,6 +399,15 @@ export class HonuaOgcProcessChain {
     return this.append({ kind: "step", processId: op, params: {}, analyticsArgs, execution: last?.execution });
   }
 
+  static {
+    const proto = HonuaOgcProcessChain.prototype as unknown as Record<string, unknown>;
+    for (const op of CHAIN_ANALYTICS_OPS) {
+      proto[op] = function (this: HonuaOgcProcessChain, ...args: unknown[]) {
+        return this.gpStep(op, args);
+      };
+    }
+  }
+
   public step(
     processId: string,
     inputs: Readonly<Record<string, unknown>> = {},
@@ -488,30 +517,6 @@ export async function runFluentAnalytics(
   const job = (await loadAnalytics()).buildAnalyticsJob(op, ANALYTICS_HELPERS, args);
   return (await runProcessToOutputs(runner, job)).results;
 }
-
-export function installAnalyticsOps<T extends object, K extends string>(
-  proto: T,
-  ops: readonly K[],
-  invoke: (self: T, op: K, args: unknown[]) => unknown,
-): void {
-  const target = proto as Record<string, unknown>;
-  for (const op of ops) {
-    target[op] = function (this: T, ...args: unknown[]) {
-      return invoke(this, op, args);
-    };
-  }
-}
-
-export const CHAIN_ANALYTICS_OPS: readonly AnalyticsChainOp[] = [
-  "spatialJoin",
-  "summarize",
-  "near",
-  "cluster",
-  "density",
-  "hotspot",
-];
-
-installAnalyticsOps(HonuaOgcProcessChain.prototype, CHAIN_ANALYTICS_OPS, (self, op, args) => self.gpStep(op, args));
 
 export async function runFluentPersistLayer(
   runner: OgcProcessExecutorLike,
