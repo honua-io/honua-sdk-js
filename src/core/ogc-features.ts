@@ -119,7 +119,7 @@ export async function queryOgcH3(
 ): Promise<HonuaOgcFeatureCollectionResponse> {
   const r = request.resolution;
   if (!Number.isInteger(r) || r < 0 || r > 15) {
-    throw new RangeError(`H3 resolution must be an integer between 0 and 15; got ${r}.`);
+    throw new RangeError(`H3 resolution must be between 0 and 15; got ${r}.`);
   }
   const params = createOgcMetadataParams(request);
   params.delete("f");

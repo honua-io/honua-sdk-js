@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "/honua gzip was reset to 315985 (ceil(287259 * 1.1)) after Wave 2A (StaticMapClient, PrintingClient) and Wave 2B (HonuaTemporalClient, OGC_ANALYTICS_PROCESS_IDS, lazy top-12 GP analytics) both landed on /honua; root . (216894 gzip), /geocoding, /web-components, and all other 56 entrypoint ceilings remain unchanged.",
     "/agent-tools (measured 57882 min / 17341 gzip -> ceil(actual * 1.1) = 63671 / 19076) and /nl-map-control min (measured 99488 -> 109437) were reset for P1-2 agent-tools security hardening (value-level credential scrubbing, JSON Schema runtime argument validation, maxResponseBytes ceiling, allowedSourceIds policy filters, cycle/depth/Date/BigInt canonicalization, and Vercel AI policy wrapping); /portal dropped to 314.4 KiB min / 86.0 KiB gzip after decoupling from FeatureLayerCompat via PortalHttpClient. Only the 3 exceeded metrics changed; every other ceiling is unchanged.",
     "/raster and /zarr gained their first dedicated guards with forbiddenInputs enforcing zero static geotiff/MapLibre/Cesium/UI retention (and zero /cog or connect.js retention in /zarr): /raster measures 413,590 minified / 111,820 gzip bytes and /zarr measures 89,900 minified / 27,540 gzip bytes (ceilings 453,732 / 122,924 and 97,148 / 29,693); /cog was reset to 96,880 minified / 28,069 gzip (ceil(actual * 1.1) from 88,072 min / 25,900 gzip) for bounded 413/429 HonuaRasterBudgetError parsing reusing core/response-body, transfer-budget error-body accounting, WCS 1.x ServiceException support, and signal-scoped GeoTIFF reader isolation (every other entrypoint ceiling is unchanged).",
     "/studio-agent is reset for DirectProviderTransport (#1348): the subpath now carries the Anthropic Messages and OpenAI-compatible stream adapters, the reasoning-block replay memory, the truncated-turn and terminal-event handling and the browser key-exposure guard beside the proxy transport. The standard report:bundle-sizes command measures 88,037 minified and 28,062 gzip bytes. Only these exceeded ceilings change to ceil(actual * 1.1): 96,841 and 30,869 bytes; every other ceiling is unchanged.",
@@ -150,7 +151,7 @@
     },
     "/honua": {
       "min": 1058207,
-      "gzip": 284741
+      "gzip": 315985
     },
     "/contract": {
       "min": 458844,

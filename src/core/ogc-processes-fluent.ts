@@ -58,7 +58,7 @@ export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
 
 const ANALYTICS_HELPERS: OgcAnalyticsHelperTuple = [
-  (input) => ({ input: buildManagedPrimaryInputs(coerceLayerInput(input), "Analytics processes").input }),
+  (i) => ({ input: buildManagedPrimaryInputs(coerceLayerInput(i), "Analytics").input }),
   coerceOverlayInput,
   formatFieldList,
   formatWireNumber,
@@ -251,20 +251,19 @@ async function resolveStepRequest(
       ...step.analyticsArgs,
     ]);
   }
-  const params = step.params;
   if (step.kind === "persist" && step.destination) {
     return { processId: step.processId, inputs: buildSinkInputs(layer, step.destination) };
   }
   if (step.kind === "buffer") {
-    return resolveBufferRequest(layer, params);
+    return resolveBufferRequest(layer, step.params);
   }
   if (step.kind === "dissolve") {
     return resolveDissolveRequest(layer, step.dissolveOptions);
   }
   if (OVERLAY_STEP_KINDS.has(step.kind)) {
-    return { processId: step.processId, inputs: { ...buildOverlayPrimaryInputs(layer), ...params } };
+    return { processId: step.processId, inputs: { ...buildOverlayPrimaryInputs(layer), ...step.params } };
   }
-  return { processId: step.processId, inputs: { ...layer.toInputs(), ...params } };
+  return { processId: step.processId, inputs: { ...layer.toInputs(), ...step.params } };
 }
 
 async function executeChainStep(
@@ -394,16 +393,12 @@ export class HonuaOgcProcessChain {
   public declare density: (options: OgcDensityOptions) => HonuaOgcProcessChain;
   public declare hotspot: (options: OgcHotspotOptions) => HonuaOgcProcessChain;
 
-  public gpStep(op: AnalyticsChainOp, analyticsArgs: unknown[]): HonuaOgcProcessChain {
-    const last = analyticsArgs[analyticsArgs.length - 1] as { execution?: OgcProcessExecutionOptions } | undefined;
-    return this.append({ kind: "step", processId: op, params: {}, analyticsArgs, execution: last?.execution });
-  }
-
   static {
     const proto = HonuaOgcProcessChain.prototype as unknown as Record<string, unknown>;
     for (const op of CHAIN_ANALYTICS_OPS) {
-      proto[op] = function (this: HonuaOgcProcessChain, ...args: unknown[]) {
-        return this.gpStep(op, args);
+      proto[op] = function (this: HonuaOgcProcessChain, ...analyticsArgs: unknown[]) {
+        const last = analyticsArgs[analyticsArgs.length - 1] as { execution?: OgcProcessExecutionOptions } | undefined;
+        return this.append({ kind: "step", processId: op, params: {}, analyticsArgs, execution: last?.execution });
       };
     }
   }
