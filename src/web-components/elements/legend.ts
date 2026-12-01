@@ -16,7 +16,7 @@ function renderLegendItemHtml(item: HonuaLegendItem, index: number): string {
 }
 
 /**
- * `<honua-legend>` — the survival-tier legend (issue #493). Renders
+ * `<honua-legend>` — the survival-tier legend. Renders
  * swatch+label rows from the controller's runtime legend model
  * (`HonuaLegendItem[]` derived from the map package / renderer metadata) and
  * reacts to layer visibility changes: entries carrying a `layerId` are hidden

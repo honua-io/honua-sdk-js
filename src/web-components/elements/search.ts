@@ -14,7 +14,7 @@ import { searchStyles } from "./styles-elements.js";
 import { baseStyles } from "./styles.js";
 
 /**
- * `<honua-search>` — the survival-tier search box (issue #493).
+ * `<honua-search>` — the survival-tier search box.
  *
  * Two lanes:
  *

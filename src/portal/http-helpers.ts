@@ -1,14 +1,12 @@
 import type { HonuaClient } from "../core/client.js";
 import { cancelBody } from "../core/http-range.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
+import { type ParsedFeatureLayerUrl, parseFeatureLayerUrl } from "../core/service-url.js";
 import type { HonuaRequestInterceptor } from "../core/types.js";
 import { type GeoServicesErrorEnvelope, PortalError, type PortalGenerateTokenOptions } from "./types.js";
 
 const ABSOLUTE_URL_RE = /^[A-Za-z][A-Za-z\d+.-]*:\/\//;
-const PROTOCOL_RELATIVE_URL_RE = /^\/\//;
 const RELATIVE_URL_BASE = "https://honua.invalid";
-const FEATURE_LAYER_PATH_RE =
-  /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+(?:\/[^/]+)*)\/FeatureServer\/(?<layerId>\d+)\/?$/;
 
 export function createQueryTokenInterceptor(
   baseUrl: string,
@@ -29,33 +27,8 @@ export function createQueryTokenInterceptor(
   };
 }
 
-export function parsePortalFeatureLayerUrl(url: string): {
-  baseUrl: string;
-  serviceId: string;
-  layerId: number;
-} {
-  const trimmed = url.trim();
-  const absolute = ABSOLUTE_URL_RE.test(trimmed);
-  if (!absolute && PROTOCOL_RELATIVE_URL_RE.test(trimmed)) {
-    throw new Error("Invalid FeatureLayer URL. Protocol-relative URLs are not supported.");
-  }
-  const parsed = absolute
-    ? new URL(trimmed)
-    : new URL(trimmed.startsWith("/") ? trimmed : `/${trimmed}`, RELATIVE_URL_BASE);
-  const match = parsed.pathname.match(FEATURE_LAYER_PATH_RE);
-  if (!match?.groups) {
-    throw new Error("Invalid FeatureLayer URL. Expected .../rest/services/{serviceId}/FeatureServer/{layerId}");
-  }
-  const serviceId = decodeURIComponent(match.groups.serviceId);
-  const layerId = Number.parseInt(match.groups.layerId, 10);
-  if (Number.isNaN(layerId)) {
-    throw new Error("FeatureLayer URL contains an invalid numeric layerId.");
-  }
-  const prefix = match.groups.prefix || "";
-  const baseUrl = absolute
-    ? `${parsed.protocol}//${parsed.host}${prefix}`.replace(/\/+$/, "")
-    : prefix.replace(/\/+$/, "");
-  return { baseUrl, serviceId, layerId };
+export function parsePortalFeatureLayerUrl(url: string): ParsedFeatureLayerUrl {
+  return parseFeatureLayerUrl(url.trim());
 }
 
 export function buildPortalQuery(params: Record<string, string | number | undefined>): URLSearchParams {

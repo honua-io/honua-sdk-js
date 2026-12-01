@@ -27,7 +27,7 @@ import { baseStyles } from "./styles.js";
 export type { HonuaFeatureTableConflictDetail } from "./feature-table-helpers.js";
 
 /**
- * `<honua-feature-table>` — the production feature grid (issue #681).
+ * `<honua-feature-table>` — the production feature grid.
  *
  * Two lanes, both rendering the same accessible WAI-ARIA `grid`:
  *

@@ -24,7 +24,7 @@ function formatLayerOpacityValue(format: HonuaLayerListMessages["opacityValue"],
 }
 
 /**
- * `<honua-layer-list>` — the survival-tier layer list (issue #493). Renders a
+ * `<honua-layer-list>` — the survival-tier layer list. Renders a
  * row per runtime layer (in style order: the last row draws on top) with:
  *
  * - a visibility checkbox bound to `controller.setLayerVisibility`;

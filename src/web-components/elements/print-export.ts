@@ -50,7 +50,7 @@ export function honuaExportKindFromFormat(format: HonuaExportDetail["format"]): 
  * adapter-required message is keyed on snapshot/state specifically, not on
  * "nothing is available": browser print is available with no adapter, and
  * reporting "ready to export" while two of the three buttons are inert would be
- * exactly the kind of quiet degradation issue #683 exists to remove.
+ * exactly the kind of quiet degradation fail-closed export removes.
  */
 function exportStatusText(
   result: HonuaExportResult | undefined,
@@ -95,7 +95,7 @@ function exportDetailFromResult(result: HonuaExportResult, title: string | undef
  * `<honua-print-export>` — print, snapshot, and sanitized state export.
  *
  * Assign {@link HonuaPrintExportElement.exportAdapter} to enable snapshot and
- * state export. Without an adapter both **fail closed** (issue #683): the
+ * state export. Without an adapter both **fail closed**: the
  * buttons render disabled with an explanation, and a programmatic
  * `requestExport()` resolves to an `unsupported` result carrying a
  * `HonuaCapabilityNotSupportedError` — never a blank image or a

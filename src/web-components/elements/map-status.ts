@@ -6,7 +6,7 @@ import { baseStyles } from "./styles.js";
 
 /**
  * `<honua-map-status>`'s scale readout. Shares the single scale implementation
- * with the export pipeline's provenance block (issue #683) so a printed or
+ * with the export pipeline's provenance block so a printed or
  * snapshotted map can never disagree with the scale the user saw on screen.
  */
 function approximateScale(viewport: HonuaViewportState | undefined): string {

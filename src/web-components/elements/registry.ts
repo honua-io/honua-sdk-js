@@ -101,7 +101,7 @@ export interface RegisterHonuaWebComponentsOptions {
 /**
  * Registers every custom element this kit owns. Skips tags already defined.
  * Called automatically on import of `../index.js` (`@honua/app-platform/web-components`)
- * — NOT on import of this module, which stays side-effect-free (issue #679).
+ * — NOT on import of this module, which stays side-effect-free.
  */
 export function defineHonuaWebComponents(registry = globalDom.customElements): void {
   if (!registry) return;
