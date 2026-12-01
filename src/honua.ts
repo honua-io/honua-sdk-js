@@ -1392,6 +1392,47 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export { buildStaticMapUrl, createStaticMapClient, StaticMapClient } from "./core/static-map.js";
+export type {
+  StaticMapBboxRequest,
+  StaticMapCenterZoomRequest,
+  StaticMapClientOptions,
+  StaticMapCommonOptions,
+  StaticMapFetchRequest,
+  StaticMapFetchTarget,
+  StaticMapFormat,
+  StaticMapImageResult,
+  StaticMapMarker,
+  StaticMapPath,
+  StaticMapRequest,
+} from "./core/static-map.js";
+export { createPrintingClient, PrintingClient } from "./core/printing.js";
+export type {
+  PrintJobMessage,
+  PrintJobStatus,
+  PrintJobSubmission,
+  PrintLayoutElementInfo,
+  PrintLayoutOptionsInfo,
+  PrintLayoutTemplateInfo,
+  PrintMapBbox,
+  PrintMapDefinition,
+  PrintMapExportOptions,
+  PrintMapExtent,
+  PrintMapLayoutOptions,
+  PrintMapOperationalLayer,
+  PrintMapRequest,
+  PrintMapResult,
+  PrintMapSpatialReference,
+  PrintOutputFileResult,
+  PrintOutputFormat,
+  PrintPollOptions,
+  PrintServiceInfo,
+  PrintServiceParameterInfo,
+  PrintingClientOptions,
+  PrintingClientTarget,
+  PrintingFetchTarget,
+} from "./core/printing.js";
+
 // Experimental app-controller / app-workspace / agent-tools / control-plane
 // surfaces are subpath-only — import them from their named subpaths:
 //   import { HonuaController } from "@honua/app-platform/app-controller";
