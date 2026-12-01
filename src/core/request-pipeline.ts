@@ -41,24 +41,22 @@ export function normalizeTimeoutMs(timeoutMs: number | undefined): number | unde
   return Math.max(1, Math.trunc(timeoutMs));
 }
 
+function resolveMaxRetries(options: HonuaRetryOptions | undefined): number {
+  if (options === undefined) return DEFAULT_MAX_RETRIES;
+  if (typeof options.maxRetries === "number" && Number.isFinite(options.maxRetries)) {
+    return Math.max(0, Math.trunc(options.maxRetries));
+  }
+  return 0;
+}
+
 export function normalizeRetryOptions(
   options: HonuaRetryOptions | false | undefined,
 ): NormalizedRetryOptions | undefined {
-  if (options === false) {
-    return undefined;
-  }
+  if (options === false) return undefined;
+  const maxRetries = resolveMaxRetries(options);
+  if (maxRetries < 1) return undefined;
 
-  const resolved: HonuaRetryOptions = options ?? { maxRetries: DEFAULT_MAX_RETRIES };
-  const maxRetries =
-    typeof resolved.maxRetries === "number" && Number.isFinite(resolved.maxRetries)
-      ? Math.max(0, Math.trunc(resolved.maxRetries))
-      : options === undefined
-        ? DEFAULT_MAX_RETRIES
-        : 0;
-  if (maxRetries < 1) {
-    return undefined;
-  }
-
+  const resolved: HonuaRetryOptions = options ?? { maxRetries };
   const baseDelayMs =
     typeof resolved.baseDelayMs === "number" && Number.isFinite(resolved.baseDelayMs)
       ? Math.max(1, Math.trunc(resolved.baseDelayMs))
@@ -73,17 +71,9 @@ export function normalizeRetryOptions(
       .filter((status) => Number.isFinite(status) && status >= 100 && status <= 599),
   );
   if (retryStatuses.size === 0) {
-    for (const status of DEFAULT_RETRY_STATUSES) {
-      retryStatuses.add(status);
-    }
+    for (const status of DEFAULT_RETRY_STATUSES) retryStatuses.add(status);
   }
-
-  return {
-    maxRetries,
-    baseDelayMs,
-    maxDelayMs,
-    retryStatuses,
-  };
+  return { maxRetries, baseDelayMs, maxDelayMs, retryStatuses };
 }
 
 /**
