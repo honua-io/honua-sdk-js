@@ -104,7 +104,7 @@ import {
 } from "./ogc-tiles.js";
 import { explainOptionalGrpcLoadFailure } from "./optional-grpc-peer.js";
 import { stripQuery, trimTrailingSlashes } from "./path-utils.js";
-import { isPbfResponse } from "./pbf-content-type.js";
+import { getCachedPbfDecoder, isPbfResponse, loadPbfDecoder } from "./pbf-content-type.js";
 import {
   type HonuaProcessRunner,
   createGeoServicesGpAdapter,
@@ -536,6 +536,7 @@ export class HonuaClient {
     this.timeoutMs = normalizeTimeoutMs(options.timeoutMs);
     this.retryOptions = normalizeRetryOptions(options.retry);
     this.preferBinary = options.preferBinary === true;
+    if (this.preferBinary) void loadPbfDecoder().catch(() => undefined);
     this.transport = options.transport ?? "rest";
     this.grpcWebRuntime = options.grpcWebRuntime;
     this.protocolTransport = {
@@ -2097,8 +2098,8 @@ export class HonuaClient {
   }): Promise<unknown> {
     try {
       const buffer = await readBoundedResponseBytes(spec.response, Number.MAX_SAFE_INTEGER, spec.deadlineSignal);
-      const { decodePbfQueryResponse } = await import("./pbf-decoder.js");
-      return decodePbfQueryResponse(buffer);
+      const decode = getCachedPbfDecoder() ?? (await loadPbfDecoder());
+      return decode(buffer);
     } catch (error) {
       if (spec.deadlineSignal?.aborted) throw error;
       spec.params.set("f", "json");
