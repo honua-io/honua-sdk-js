@@ -227,4 +227,26 @@ describe("PrintingClient", () => {
       expect(file.bytes).toEqual(new Uint8Array([1, 2, 3]));
     }
   });
+
+  it("throws HonuaHttpError on HTTP 200 GeoServices error envelopes across sync url, sync bytes, and submitJob", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      makeJsonResponse({ error: { code: 400, message: "Invalid map extent", details: ["xmin >= xmax"] } }),
+    );
+    const printing = createPrintingClient({ baseUrl: "https://maps.honua.example", fetchFn });
+    await expect(printing.exportWebMap({ map: SAMPLE_MAP, format: "PDF" })).rejects.toMatchObject({
+      name: "HonuaHttpError",
+      statusCode: 400,
+      message: expect.stringContaining("Invalid map extent"),
+    });
+    await expect(
+      printing.exportWebMap({ map: SAMPLE_MAP, format: "PDF", responseMode: "bytes" }),
+    ).rejects.toMatchObject({
+      name: "HonuaHttpError",
+      statusCode: 400,
+    });
+    await expect(printing.submitPrintJob({ map: SAMPLE_MAP, format: "PDF" })).rejects.toMatchObject({
+      name: "HonuaHttpError",
+      statusCode: 400,
+    });
+  });
 });

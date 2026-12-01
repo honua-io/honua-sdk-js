@@ -18,7 +18,7 @@ import type {
   PrintingClientTarget,
   PrintingFetchTarget,
 } from "./printing-types.js";
-import { sleep } from "./request-pipeline.js";
+import { sleep, toGeoServicesError } from "./request-pipeline.js";
 import { readBoundedResponseBytes } from "./response-body.js";
 
 export type {
@@ -182,6 +182,7 @@ export class PrintingClient {
     );
     const bytes = await readBoundedResponseBytes(response, maxBytes, request.signal);
     const contentType = response.headers.get("content-type") ?? "application/octet-stream";
+    throwIfGeoServicesJsonError(bytes, contentType, response);
     const filename = parseFilename(response.headers.get("content-disposition"));
     return { mode: "sync-bytes", format, layoutTemplate, bytes, contentType, filename, messages: [] };
   }
@@ -233,8 +234,23 @@ export class PrintingClient {
       signal,
       { okStatuses: [200, 202], redirect: "safe-follow" },
     );
-    return (await response.json()) as T;
+    const payload: unknown = await response.json();
+    const geoError = toGeoServicesError(response.status, payload, response.headers);
+    if (geoError) throw geoError;
+    return payload as T;
   }
+}
+
+function throwIfGeoServicesJsonError(bytes: Uint8Array, contentType: string, response: Response): void {
+  if (!contentType.toLowerCase().includes("json")) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return;
+  }
+  const geoError = toGeoServicesError(response.status, parsed, response.headers);
+  if (geoError) throw geoError;
 }
 
 /** Create a {@link PrintingClient} for Honua Server `Utilities/PrintingTools/GPServer`. */

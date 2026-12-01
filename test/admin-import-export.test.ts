@@ -222,4 +222,28 @@ describe("admin exportLayer sync stream and 202 async polling", () => {
       exportLayer(admin, { serviceName: "svc", layerIndex: 0, format: "gpkg", bbox: [10, 10, 5, 20] }),
     ).rejects.toThrow(/bbox/);
   });
+
+  it("preserves parsed application/geo+json payloads on sync plugin exports", async () => {
+    const featureCollection = {
+      type: "FeatureCollection",
+      features: [{ type: "Feature", id: 1, geometry: null, properties: { name: "Parcel A" } }],
+    };
+    const fetchFn = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify(featureCollection), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/geo+json; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="parcels.geojson"',
+          },
+        }),
+    );
+    const result = await exportLayer(makeAdmin(fetchFn), { serviceName: "parcels", layerIndex: 0, format: "geojson" });
+    expect(result.kind).toBe("stream");
+    if (result.kind === "stream") {
+      expect(result.filename).toBe("parcels.geojson");
+      expect(result.bytes.byteLength).toBeGreaterThan(0);
+      expect(JSON.parse(result.toText())).toEqual(featureCollection);
+    }
+  });
 });

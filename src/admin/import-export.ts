@@ -289,7 +289,9 @@ function resolveUploadFileName(source: ImportFileSource): string {
 function toUint8Array(data: unknown): Uint8Array {
   if (data instanceof Uint8Array) return data;
   if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  return typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array();
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (typeof data === "string") return new TextEncoder().encode(data);
+  return data === null || data === undefined ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(data));
 }
 
 function parseFilename(header: string | null): string | undefined {
