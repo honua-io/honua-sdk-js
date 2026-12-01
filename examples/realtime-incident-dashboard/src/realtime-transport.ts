@@ -223,6 +223,40 @@ export function readIncidentTransportConfig(location: Location = window.location
   };
 }
 
+interface IncidentCapabilityProbeBody {
+  readonly enabled?: boolean;
+  readonly minimumEdition?: string;
+  readonly type?: string;
+  readonly capability?: string;
+  readonly data?: { readonly enabled?: boolean; readonly minimumEdition?: string };
+}
+
+const EXPERIMENTAL_DISABLED_PROBLEM_TYPE = "honua:capability-experimental-disabled";
+
+function formatIncidentCapabilityUnavailableReason(
+  status: number,
+  body: IncidentCapabilityProbeBody | undefined,
+): string {
+  if (body?.type === EXPERIMENTAL_DISABLED_PROBLEM_TYPE) {
+    const capabilityName =
+      typeof body.capability === "string" && body.capability.trim().length > 0
+        ? body.capability.trim()
+        : "realtime.feature-streams";
+    return `Realtime capability '${capabilityName}' is preview-disabled on default server configuration (HTTP ${status}; ${EXPERIMENTAL_DISABLED_PROBLEM_TYPE}).`;
+  }
+  const capability = body?.data ?? body;
+  const edition = capability?.minimumEdition ? `; requires ${capability.minimumEdition}` : "";
+  return `Deployed realtime capability unavailable (HTTP ${status}${edition}).`;
+}
+
+function buildReplayFallback(
+  config: IncidentTransportConfig,
+  capabilityObservedAt: string,
+  fallbackReason: string,
+): ResolvedIncidentTransportConfig {
+  return { ...config, mode: "replay", capabilityObservedAt, fallbackReason };
+}
+
 export async function resolveIncidentTransportConfig(
   config: IncidentTransportConfig,
   options: ResolveIncidentTransportOptions = {},
@@ -242,31 +276,20 @@ export async function resolveIncidentTransportConfig(
       headers: { accept: "application/json" },
       signal: controller.signal,
     });
-    const body = (await response.json().catch(() => undefined)) as
-      | { readonly enabled?: boolean; readonly data?: { readonly enabled?: boolean; readonly minimumEdition?: string } }
-      | undefined;
-    const capability = (body?.data ?? body) as
-      | { readonly enabled?: boolean; readonly minimumEdition?: string }
-      | undefined;
+    const body = (await response.json().catch(() => undefined)) as IncidentCapabilityProbeBody | undefined;
+    const capability = body?.data ?? body;
     if (response.ok && capability?.enabled === true) {
       return { ...config, mode: "live", capabilityObservedAt };
     }
-    const edition = capability?.minimumEdition ? `; requires ${capability.minimumEdition}` : "";
-    return {
-      ...config,
-      mode: "replay",
+    return buildReplayFallback(
+      config,
       capabilityObservedAt,
-      fallbackReason: `Deployed realtime capability unavailable (HTTP ${response.status}${edition}).`,
-    };
+      formatIncidentCapabilityUnavailableReason(response.status, body),
+    );
   } catch (error) {
     const reason =
       error instanceof Error && error.name === "AbortError" ? "capability probe timed out" : "demo unreachable";
-    return {
-      ...config,
-      mode: "replay",
-      capabilityObservedAt,
-      fallbackReason: `Deployed realtime capability unavailable (${reason}).`,
-    };
+    return buildReplayFallback(config, capabilityObservedAt, `Deployed realtime capability unavailable (${reason}).`);
   } finally {
     clearTimeout(timeout);
   }

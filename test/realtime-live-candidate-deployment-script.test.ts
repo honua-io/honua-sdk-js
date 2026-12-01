@@ -40,3 +40,22 @@ describe("realtime-live-candidate-deployment.sh key-ring certificate", () => {
     expect(script).toMatch(/rm -f "\$work\/keyring\.key" "\$work\/keyring\.crt"/);
   });
 });
+
+describe("realtime-live-candidate-deployment.sh tenant schema isolation", () => {
+  it("enables tenant schema routing with explicit schemas for both protected tenants", () => {
+    expect(script).toMatch(/^Database__Schema=honua_core$/m);
+    expect(script).toMatch(/^MultiTenancy__Enabled=true$/m);
+    expect(script).toMatch(/^MultiTenancy__SchemaRouting__Enabled=true$/m);
+    expect(script).toMatch(/^MultiTenancy__SchemaRouting__SchemaMap__tenant-a=tenant_a$/m);
+    expect(script).toMatch(/^MultiTenancy__SchemaRouting__SchemaMap__tenant-b=tenant_b$/m);
+  });
+
+  it("provisions SensorThings tables and observation realtime capture triggers in each tenant schema", () => {
+    expect(script).toContain("059_CreateSensorThings.sql");
+    expect(script).toContain("116_AddSensorThingsIdSequences.sql");
+    expect(script).toContain("127_CompleteSensorThingsSensing.sql");
+    expect(script).toContain("for tenant_schema in tenant_a tenant_b; do");
+    expect(script).toContain("honua_core.capture_observation_realtime_events()");
+    expect(script).toContain("honua_core.require_observation_realtime_capture()");
+  });
+});

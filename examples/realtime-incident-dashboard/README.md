@@ -57,9 +57,18 @@ SSE adapter when realtime is available. Force a configured live endpoint with:
 
 Current deployment status: the canonical incident realtime endpoint returns
 HTTP 404, so it is unavailable and `auto` enters the visibly labeled,
-read-only replay lane. The opt-in evidence probe records that failure rather
-than treating the separate successful AWS Earth Search STAC probe as incident
-realtime evidence.
+read-only replay lane. On an unmodified default PostGIS `honua-server` image,
+`/api/v1/streaming/features/capabilities` and `/api/v1/streaming/features`
+return HTTP 404 with RFC 9457 problem type
+`honua:capability-experimental-disabled` for `realtime.feature-streams`. Live
+feature streaming is a Preview capability and is not admitted on default
+PostGIS images without explicit server opt-in
+(`Capabilities:Experimental:Enabled=true` or
+`Capabilities:Experimental:realtime.feature-streams:Enabled=true` plus a Pro
+edition grant); `auto` mode recognizes that problem response and falls back to
+the labeled read-only replay lane rather than claiming default-image support.
+The opt-in evidence probe records that failure rather than treating the
+separate successful AWS Earth Search STAC probe as incident realtime evidence.
 
 ```sh
 VITE_HONUA_INCIDENT_TRANSPORT=live \
