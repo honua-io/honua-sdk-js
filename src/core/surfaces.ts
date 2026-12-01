@@ -72,6 +72,7 @@ import type {
   OgcCreateItemRequest,
   OgcDeleteItemRequest,
   OgcEndpointLayout,
+  OgcH3Request,
   OgcItemRequest,
   OgcItemsRequest,
   OgcMetadataRequest,
@@ -207,6 +208,8 @@ export type HonuaMapLayerRequest = Omit<HonuaRawRequest, "path"> & {
 };
 export type HonuaOgcMetadataRequest = OgcMetadataRequest;
 export type HonuaOgcCollectionRequest = OgcCollectionRequest;
+export type HonuaOgcH3Request = OgcH3Request;
+export type HonuaOgcCollectionH3Request = Omit<OgcH3Request, "collectionId">;
 export type HonuaOgcItemsRequest = OgcItemsRequest;
 export type HonuaOgcItemRequest = OgcItemRequest;
 export type HonuaOgcCreateItemRequest = OgcCreateItemRequest;
@@ -1190,6 +1193,11 @@ export class HonuaOgcFeatures {
     return this.client.listOgcItems({ ...request, ...(layout ? { layout } : {}) });
   }
 
+  /** H3 hexagonal grid aggregation for a collection (`GET /ogc/features/collections/{collectionId}/h3`). */
+  public async queryH3(request: HonuaOgcH3Request): Promise<HonuaOgcFeatureCollectionResponse> {
+    return this.client.queryOgcH3({ ...request, layout: await this.layout() });
+  }
+
   public async itemsAll(request: HonuaOgcItemsAllRequest): Promise<HonuaOgcFeatureResponse[]> {
     const totalLimit = normalizeTotalLimit(request.limit);
     const features: HonuaOgcFeatureResponse[] = [];
@@ -1287,6 +1295,11 @@ export class HonuaOgcFeatureCollection {
       collectionId: this.collectionId,
       ...(layout ? { layout } : {}),
     });
+  }
+
+  /** H3 hexagonal grid aggregation for this collection (`GET /ogc/features/collections/{collectionId}/h3`). */
+  public async queryH3(request: HonuaOgcCollectionH3Request): Promise<HonuaOgcFeatureCollectionResponse> {
+    return this.client.queryOgcH3({ ...request, collectionId: this.collectionId, layout: await this.layout() });
   }
 
   public async itemsAll(request: HonuaOgcCollectionItemsAllRequest = {}): Promise<HonuaOgcFeatureResponse[]> {

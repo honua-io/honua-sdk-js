@@ -1392,6 +1392,73 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export { buildStaticMapUrl, createStaticMapClient, StaticMapClient } from "./core/static-map.js";
+export type {
+  StaticMapBboxRequest,
+  StaticMapCenterZoomRequest,
+  StaticMapClientOptions,
+  StaticMapCommonOptions,
+  StaticMapFetchRequest,
+  StaticMapFetchTarget,
+  StaticMapFormat,
+  StaticMapImageResult,
+  StaticMapMarker,
+  StaticMapPath,
+  StaticMapRequest,
+} from "./core/static-map.js";
+export { createPrintingClient, PrintingClient } from "./core/printing.js";
+export type {
+  PrintJobMessage,
+  PrintJobStatus,
+  PrintJobSubmission,
+  PrintLayoutElementInfo,
+  PrintLayoutOptionsInfo,
+  PrintLayoutTemplateInfo,
+  PrintMapBbox,
+  PrintMapDefinition,
+  PrintMapExportOptions,
+  PrintMapExtent,
+  PrintMapLayoutOptions,
+  PrintMapOperationalLayer,
+  PrintMapRequest,
+  PrintMapResult,
+  PrintMapSpatialReference,
+  PrintOutputFileResult,
+  PrintOutputFormat,
+  PrintPollOptions,
+  PrintServiceInfo,
+  PrintServiceParameterInfo,
+  PrintingClientOptions,
+  PrintingClientTarget,
+  PrintingFetchTarget,
+} from "./core/printing.js";
+export * from "./core/temporal.js";
+export { OGC_ANALYTICS_PROCESS_IDS } from "./core/ogc-processes-analytics.js";
+export type {
+  OgcClusterAlgorithm,
+  OgcClusterOptions,
+  OgcContourOptions,
+  OgcDensityMode,
+  OgcDensityOptions,
+  OgcHotspotOptions,
+  OgcMapAlgebraOptions,
+  OgcNearOptions,
+  OgcRasterDataType,
+  OgcSlopeOptions,
+  OgcSlopeUnits,
+  OgcSpatialJoinOptions,
+  OgcSpatialJoinPredicate,
+  OgcSpectralIndexBands,
+  OgcSpectralIndexName,
+  OgcSpectralIndexOptions,
+  OgcSummarizeOptions,
+  OgcViewshedObserver,
+  OgcZonalStatisticsOptions,
+  RasterSourceInput,
+} from "./core/ogc-processes-analytics.js";
+export type { OgcH3Request } from "./core/types.js";
+export type { HonuaOgcCollectionH3Request, HonuaOgcH3Request } from "./core/surfaces.js";
+
 // Experimental app-controller / app-workspace / agent-tools / control-plane
 // surfaces are subpath-only — import them from their named subpaths:
 //   import { HonuaController } from "@honua/app-platform/app-controller";
