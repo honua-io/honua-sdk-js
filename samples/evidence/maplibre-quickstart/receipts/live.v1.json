@@ -6,9 +6,9 @@
   "gate": "live",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1",
-  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
-  "runRoot": "samples/evidence/maplibre-quickstart/runs/08f5cfc5-16c5-4dd2-91c9-2ed25de173c8",
+  "sourceRevision": "80f802f899571f6d1f0be22b036a9f2d6ea2e2d0",
+  "sourceDigest": "dcd48ba5b3d216b32f5382b22ff2981aefb26bf375568921a4139c9968238a31",
+  "runRoot": "samples/evidence/maplibre-quickstart/runs/33117815-274a-4611-a804-8a33d5d681b4",
   "command": {
     "argv": [
       "npm",
@@ -22,15 +22,15 @@
     "path": "scripts/sample-runner.mjs",
     "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
   },
-  "observedAt": "2026-12-01T02:19:13.578Z",
-  "expiresAt": "2026-12-08T02:19:13.578Z",
-  "durationMs": 3390.9527450000005,
+  "observedAt": "2026-12-01T06:25:47.290Z",
+  "expiresAt": "2026-12-08T06:25:47.290Z",
+  "durationMs": 2415.195066,
   "artifacts": [
     {
       "kind": "live-evidence-report",
-      "path": "samples/evidence/maplibre-quickstart/runs/08f5cfc5-16c5-4dd2-91c9-2ed25de173c8/artifacts/live.json",
+      "path": "samples/evidence/maplibre-quickstart/runs/33117815-274a-4611-a804-8a33d5d681b4/artifacts/live.json",
       "bytes": 2502,
-      "sha256": "11e6b41fc0d848c02384b68a6f27bb6d50933d60197e369741007f87f8495b8b"
+      "sha256": "ed7dd79cc2af27dcd3ad8c2cf2a8824ecdfa1ee2f015cd8c71abcd91cfb7c963"
     }
   ]
 }

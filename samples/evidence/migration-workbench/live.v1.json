@@ -5,12 +5,12 @@
   "lane": "live",
   "status": "executed",
   "reason": null,
-  "observedAt": "2026-12-01T02:21:45.892Z",
+  "observedAt": "2026-12-01T06:27:18.297Z",
   "authMode": "none",
   "sdk": {
     "package": "@honua/sdk-js",
     "version": "0.6.0",
-    "gitCommit": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1"
+    "gitCommit": "80f802f899571f6d1f0be22b036a9f2d6ea2e2d0"
   },
   "source": {
     "provider": "honua-migrate-cli",
@@ -21,7 +21,7 @@
   },
   "provenance": {
     "sourceId": "geoservices-source-app:v1",
-    "observedAt": "2026-12-01T02:21:45.892Z",
+    "observedAt": "2026-12-01T06:27:18.297Z",
     "validAt": null,
     "state": "live",
     "attribution": "Honua-authored geoservices-source-app repository fixture; no third-party sample source is reproduced."
@@ -46,8 +46,8 @@
     ]
   },
   "timing": {
-    "totalMs": 3657,
-    "firstSuccessfulInteractionMs": 3657
+    "totalMs": 2328,
+    "firstSuccessfulInteractionMs": 2328
   },
   "degradation": {
     "state": "none",

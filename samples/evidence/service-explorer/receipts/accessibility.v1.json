@@ -6,9 +6,9 @@
   "gate": "accessibility",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1",
-  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
-  "runRoot": "samples/evidence/service-explorer/runs/c61e451d-5030-4a04-97e9-1adfda130d4e",
+  "sourceRevision": "80f802f899571f6d1f0be22b036a9f2d6ea2e2d0",
+  "sourceDigest": "dcd48ba5b3d216b32f5382b22ff2981aefb26bf375568921a4139c9968238a31",
+  "runRoot": "samples/evidence/service-explorer/runs/3ec9df58-a6ba-40d6-875e-fda13d96c29f",
   "command": {
     "argv": [
       "npm",
@@ -24,15 +24,15 @@
     "path": "scripts/sample-runner.mjs",
     "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
   },
-  "observedAt": "2026-12-01T02:22:06.981Z",
-  "expiresAt": "2026-12-08T02:22:06.981Z",
-  "durationMs": 8429.548200000001,
+  "observedAt": "2026-12-01T06:27:32.677Z",
+  "expiresAt": "2026-12-08T06:27:32.677Z",
+  "durationMs": 6162.768864,
   "artifacts": [
     {
       "kind": "playwright-gate-report",
-      "path": "samples/evidence/service-explorer/runs/c61e451d-5030-4a04-97e9-1adfda130d4e/artifacts/accessibility.json",
-      "bytes": 13075,
-      "sha256": "b667f6bcb4b6a88de0530fd0f709ee8c02daeee8393fcdff62dc88f5dad9d2fa"
+      "path": "samples/evidence/service-explorer/runs/3ec9df58-a6ba-40d6-875e-fda13d96c29f/artifacts/accessibility.json",
+      "bytes": 13086,
+      "sha256": "7082dd17f2a0867d307846e84b178d3539851fa0fbb4711ed6d642c354609128"
     }
   ]
 }

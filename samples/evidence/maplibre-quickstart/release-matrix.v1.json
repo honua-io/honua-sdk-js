@@ -6,8 +6,8 @@
   "lane": "release-matrix-browser",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "df8c6bbb3c1fb4ea228721f3e7446a975187c73d",
-  "sourceDigest": "46e958fb23aaaba97103a76026b9bb31cddc8cd1007ac79cb622179ee6d3c68a",
+  "sourceRevision": "a70251250b3251ff657ee5eed782146d7588b36b",
+  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
   "matrix": {
     "envName": "HONUA_FIRST_MAP_RELEASE_MATRIX",
     "envValue": "true",
@@ -21,7 +21,7 @@
         "status": "passed",
         "tests": 1,
         "failed": 0,
-        "durationMs": 4742
+        "durationMs": 6282
       },
       {
         "name": "firefox",
@@ -30,7 +30,7 @@
         "status": "passed",
         "tests": 1,
         "failed": 0,
-        "durationMs": 5810
+        "durationMs": 9005
       },
       {
         "name": "webkit",
@@ -39,7 +39,7 @@
         "status": "passed",
         "tests": 1,
         "failed": 0,
-        "durationMs": 8651
+        "durationMs": 12102
       }
     ]
   },
@@ -53,16 +53,16 @@
   "run": {
     "repository": "honua-io/honua-sdk-js",
     "workflow": "First Map Release Smoke",
-    "runId": "46137906407",
+    "runId": "46575605690",
     "runAttempt": 1,
     "event": "workflow_dispatch",
-    "ref": "refs/tags/js-sdk-v0.5.2",
-    "commit": "df8c6bbb3c1fb4ea228721f3e7446a975187c73d"
+    "ref": "refs/tags/js-sdk-v0.6.0",
+    "commit": "a70251250b3251ff657ee5eed782146d7588b36b"
   },
   "report": {
     "kind": "playwright-release-matrix-report",
-    "bytes": 34752,
-    "sha256": "5e54f2cbdead69f60d83ab84806ca86e39018d1f78ba46d50f45fdfd2405f64b",
+    "bytes": 47161,
+    "sha256": "6855b890b18e4ac3126066f42953c535bf7a96e5210da1e648cf9b36a1e3820c",
     "workflowArtifactName": "honua-sdk-first-map-release-matrix"
   },
   "producer": {
@@ -71,6 +71,6 @@
     "path": "scripts/seal-release-matrix-receipt.mjs",
     "sha256": "23d667cf2e39223d5e52913370498ad928a57d170a1793176a86e7784006e07a"
   },
-  "observedAt": "2026-11-28T11:03:52.284Z",
-  "expiresAt": "2026-12-05T11:03:52.284Z"
+  "observedAt": "2026-12-01T04:27:41.594Z",
+  "expiresAt": "2026-12-08T04:27:41.594Z"
 }
