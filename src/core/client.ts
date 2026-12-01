@@ -104,7 +104,6 @@ import {
 } from "./ogc-tiles.js";
 import { explainOptionalGrpcLoadFailure } from "./optional-grpc-peer.js";
 import { stripQuery, trimTrailingSlashes } from "./path-utils.js";
-import { decodePbfQueryResponse, isPbfResponse } from "./pbf-decoder.js";
 import {
   type HonuaProcessRunner,
   createGeoServicesGpAdapter,
@@ -2097,6 +2096,7 @@ export class HonuaClient {
   }): Promise<unknown> {
     try {
       const buffer = await readBoundedResponseBytes(spec.response, Number.MAX_SAFE_INTEGER, spec.deadlineSignal);
+      const { decodePbfQueryResponse } = await import("./pbf-decoder.js");
       return decodePbfQueryResponse(buffer);
     } catch (error) {
       if (spec.deadlineSignal?.aborted) throw error;
@@ -2998,4 +2998,8 @@ function responseWithDeadline(
   // Cancel the original reader directly: cancelling one cloned Response branch
   // alone waits forever when an interceptor leaves the other tee branch unread.
   return { response: prepared, cancel: abort };
+}
+
+function isPbfResponse(response: Response): boolean {
+  return /application\/(?:x-)?protobuf/.test(response.headers.get("content-type") ?? "");
 }

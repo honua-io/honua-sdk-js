@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "Wave 1 native-first DX (1-call honua.mount(), pmtiles/geoparquet/cog helpers, gRPC-Web runtime registry, TC39 Symbol.dispose/asyncDispose, and lazy pbf-decoder.js in HonuaClient): root . drops to 210.1 KiB gzip (under unchanged 216894 ceiling); only the two newly exceeded metrics after Wave 2B + Wave 1 are reset to ceil(measured * 1.1) — browser-esm min (850411 -> 935453) and /pmtiles gzip (101111 -> 111223); all other 56 entrypoints remain unchanged.",
     "/honua gzip was reset to 315985 (ceil(287259 * 1.1)) after Wave 2A (StaticMapClient, PrintingClient) and Wave 2B (HonuaTemporalClient, OGC_ANALYTICS_PROCESS_IDS, lazy top-12 GP analytics) both landed on /honua; root . (216894 gzip), /geocoding, /web-components, and all other 56 entrypoint ceilings remain unchanged.",
     "/agent-tools (measured 57882 min / 17341 gzip -> ceil(actual * 1.1) = 63671 / 19076) and /nl-map-control min (measured 99488 -> 109437) were reset for P1-2 agent-tools security hardening (value-level credential scrubbing, JSON Schema runtime argument validation, maxResponseBytes ceiling, allowedSourceIds policy filters, cycle/depth/Date/BigInt canonicalization, and Vercel AI policy wrapping); /portal dropped to 314.4 KiB min / 86.0 KiB gzip after decoupling from FeatureLayerCompat via PortalHttpClient. Only the 3 exceeded metrics changed; every other ceiling is unchanged.",
     "/raster and /zarr gained their first dedicated guards with forbiddenInputs enforcing zero static geotiff/MapLibre/Cesium/UI retention (and zero /cog or connect.js retention in /zarr): /raster measures 413,590 minified / 111,820 gzip bytes and /zarr measures 89,900 minified / 27,540 gzip bytes (ceilings 453,732 / 122,924 and 97,148 / 29,693); /cog was reset to 96,880 minified / 28,069 gzip (ceil(actual * 1.1) from 88,072 min / 25,900 gzip) for bounded 413/429 HonuaRasterBudgetError parsing reusing core/response-body, transfer-budget error-body accounting, WCS 1.x ServiceException support, and signal-scoped GeoTIFF reader isolation (every other entrypoint ceiling is unchanged).",
@@ -306,7 +307,7 @@
       "gzip": 252221
     },
     "browser-esm": {
-      "min": 848415,
+      "min": 935453,
       "gzip": 252050
     },
     "tree-shake:HonuaClient": {
@@ -363,7 +364,7 @@
     },
     "/pmtiles": {
       "min": 372930,
-      "gzip": 101098
+      "gzip": 111223
     },
     "tree-shake:pmtiles-lifecycle": {
       "min": 39769,
