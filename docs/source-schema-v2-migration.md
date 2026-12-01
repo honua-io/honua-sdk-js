@@ -8,7 +8,7 @@ description: "Opt in to the experimental vendor-neutral source schema v2 discove
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
 Source schema v2 is an experimental, vendor-neutral discovery projection. It
-is available from the focused `@honua/sdk-js/source-schema` subpath and can
+is available from the focused `@honua/sdk-js/contract` subpath and can
 enrich GeoServices, OData 4.0, GeoParquet, WMS 1.3.0, and WMTS 1.0.0 discovery.
 The legacy schema and the default lightweight `connect()` path remain unchanged
 during this rollout.
@@ -16,7 +16,7 @@ during this rollout.
 Opt in without issuing a second metadata request:
 
 ```ts doc-test=skip reason="requires a live endpoint and auth scope"
-import { connectWithSourceSchemaV2 } from "@honua/sdk-js/source-schema";
+import { connectWithSourceSchemaV2 } from "@honua/sdk-js/contract";
 
 const connection = await connectWithSourceSchemaV2({
   endpoint,
@@ -170,8 +170,8 @@ Until descriptor-native plan identity lands, use the focused validating bridge
 to feed the verified fingerprint through the existing planner context:
 
 ```ts doc-test=skip reason="requires a live focused connection and executable source"
-import { executeQueryPlan, explainQuery } from "@honua/sdk-js/query-planner";
-import { sourceSchemaV2QueryContext } from "@honua/sdk-js/source-schema";
+import { executeQueryPlan, explainQuery } from "@honua/sdk-js/contract";
+import { sourceSchemaV2QueryContext } from "@honua/sdk-js/contract";
 
 const source = connection.source();
 const schemaContext = sourceSchemaV2QueryContext(source.descriptor);

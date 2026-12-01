@@ -8,7 +8,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-Public entrypoint: `@honua/sdk-js/exploration` (also re-exported from the
+Public entrypoint: `@honua/sdk-js/runtime` (also re-exported from the
 top-level barrel and `@honua/sdk-js/honua`).
 
 `ExplorationContext` is the protocol-neutral container for exploration
@@ -169,7 +169,7 @@ filter, and detail components. Component adapters publish semantic intents
 slices or selectors they can render. They do not need to imperatively keep
 peer widgets in sync or remember which `viewId` to pass with each intent.
 
-`@honua/sdk-js/interactions` includes thin bindings for common map/table/detail
+`@honua/sdk-js/runtime` includes thin bindings for common map/table/detail
 selection flows:
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
@@ -178,7 +178,7 @@ import {
   bindMapSelectionToExploration,
   bindTableSelectionToExploration,
   syncFeatureStateSelection,
-} from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
 
 bindMapSelectionToExploration(maplibreMap, mapView, {
   source: "incidents",
@@ -200,7 +200,7 @@ serializable query-facing model that tables, charts, map layer filter
 translators, MCP handoff, and saved workspaces can share:
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
-import { bindQueryProjectionToExploration } from "@honua/sdk-js/interactions";
+import { bindQueryProjectionToExploration } from "@honua/sdk-js/runtime";
 
 bindQueryProjectionToExploration(gridView, async (projection) => {
   const result = await dataset.source("incidents")!.query({
@@ -269,7 +269,7 @@ Multi-source apps should use source-qualified targets so overlapping object
 ids do not collide across map, table, detail, realtime, and MCP handoff:
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
-import { sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
+import { sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 
 map.select(
   [
@@ -313,7 +313,7 @@ sets, and rejects subsequent `dispatch` / `bind` / `subscribe` /
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
 import { createDataset } from "@honua/sdk-js/contract";
-import { createExplorationContext } from "@honua/sdk-js/exploration";
+import { createExplorationContext } from "@honua/sdk-js/runtime";
 
 const dataset = createDataset({ id: "parcels", client, sources: [parcelSource] });
 const ctx = createExplorationContext({

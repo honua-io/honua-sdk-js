@@ -8,7 +8,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-`@honua/sdk-js/agent-safety` is a deterministic trust boundary
+`@honua/sdk-js/agent-tools` is a deterministic trust boundary
 between untrusted plan proposals and host-owned effect execution. It is part of
 the SDK's stable tier (semver-protected; see
 [`docs/decisions/agent-surface-stabilization.md`](./decisions/agent-surface-stabilization.md)),
@@ -26,7 +26,7 @@ tool, source, renderer, subscription, or job. `executeAgentPlanStep` is the
 explicit effect boundary; it invokes only a matching host executor after
 authorization, single-use consumption, and a durable start audit.
 `@honua/sdk-js/agent-tools` remains the runtime action adapter, and
-`@honua/sdk-js/query-planner` remains the source of query-plan fingerprints.
+`@honua/sdk-js/contract` remains the source of query-plan fingerprints.
 
 ## Plan and policy
 
@@ -45,7 +45,7 @@ import {
   dryRunAgentPlan,
   issueAgentApproval,
   executeAgentPlanStep,
-} from "@honua/sdk-js/agent-safety";
+} from "@honua/sdk-js/agent-tools";
 
 const policy = {
   allowedTools: ["query"],

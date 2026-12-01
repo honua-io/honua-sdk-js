@@ -109,7 +109,7 @@ importing `maplibre-gl`:
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
 import { mountSourceToMapLibre } from "@honua/sdk-js/map";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 
 const plan = explainQuery({ descriptor: parcels.descriptor, query: { pagination: { limit: 5_000 }, outSr: 4326 } });
 const mounted = await mountSourceToMapLibre(map, parcels, plan);
@@ -158,7 +158,7 @@ import {
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
 } from "@honua/sdk-js/map";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 
 const queryPlan = explainQuery({
   descriptor: parcels.descriptor,
@@ -309,7 +309,7 @@ runtime.dispose();
 | `buildWmsRasterSourceSpec`, `buildWmtsRasterSourceSpec` | functions | Pre-bake a MapLibre `raster` source spec from a WMS / WMTS `SourceDescriptor`. Used by callers that compose a map outside `loadMapDocument`. See the source-binding projection table for the URL templates emitted on each protocol. |
 | `buildMapLibreQueryTileSourceSpec`, `buildQueryTileJson`, `buildQueryTileUrlTemplate`, `buildQueryTileUrl` | functions | Build TileJSON and MapLibre `vector` source specs from `QueryTileSourceDescriptor`. See [`dynamic-query-tiles.md`](./dynamic-query-tiles.md). |
 | `QueryTileRequestController`, `queryTilesForViewport`, `diagnoseQueryTileSourceSupport` | class / functions | Opt-in viewport tile lifecycle helper with abortable requests, bounded cache, diagnostics, and unsupported-protocol/fallback reporting. |
-| `hitTestMap`, `normalizePointerEvent`, `normalizeHitTestFeatures`, `createQueryTileDetailLoader` | functions | Framework-neutral interaction helpers exported from `@honua/sdk-js/interactions`; useful for apps that do not load a full `HonuaMapRuntime`. |
+| `hitTestMap`, `normalizePointerEvent`, `normalizeHitTestFeatures`, `createQueryTileDetailLoader` | functions | Framework-neutral interaction helpers exported from `@honua/sdk-js/runtime`; useful for apps that do not load a full `HonuaMapRuntime`. |
 | `diffMapDocuments`, `MapDocumentDiff` | function / type | Stable-id diff used by `updateMapDocument`. |
 | `buildLegend`, `LegendEntry` | function / type | Shared with operator components. |
 | `bindPopup`, `defaultPopupRenderer`, `PopupFactory`, `PopupRenderer` | function / types | The default DOM renderer is intentionally unstyled — rich popups belong in operator components. |
@@ -541,7 +541,7 @@ Apps that do not use `HonuaMapRuntime` can use the neutral helpers
 directly:
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
-import { hitTestMap } from "@honua/sdk-js/interactions";
+import { hitTestMap } from "@honua/sdk-js/runtime";
 
 map.on("click", async (event) => {
   const hit = await hitTestMap(map, event, {

@@ -1,17 +1,17 @@
 ---
 type: reference
-title: "Natural-language map control (`@honua/sdk-js/nl-map-control`)"
+title: "Natural-language map control (`@honua/sdk-js/agent-tools`)"
 description: "Turn a natural-language instruction into a typed, inspectable plan over the agent tools and execute only reviewed plans: safety model, API, self-correction, the MCP path and errors."
 resource: "honua://capability/ai.agent-operations"
 ---
-# Natural-language map control (`@honua/sdk-js/nl-map-control`)
+# Natural-language map control (`@honua/sdk-js/agent-tools`)
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
 > **Experimental.** Symbols on this subpath are `@experimental` and may change
 > in any minor release before `1.0.0`.
 
-`@honua/sdk-js/nl-map-control` turns a natural-language instruction into a
+`@honua/sdk-js/agent-tools` turns a natural-language instruction into a
 typed, serializable, inspectable plan over the existing
 [`agent-tools`](../src/agent-tools/index.ts) surface, and executes only
 reviewed plans. It composes three things the SDK already ships:
@@ -65,7 +65,7 @@ import {
   approveNlMapPlan,
   createNlMapControl,
   nlMapRuntimeBinding,
-} from "@honua/sdk-js/nl-map-control";
+} from "@honua/sdk-js/agent-tools";
 
 const nl = createNlMapControl({
   // Any HonuaAgentRuntime adapter: a HonuaController, a map document runtime,
@@ -140,7 +140,7 @@ over the Model Context Protocol:
 import {
   toNlMapControlMcpToolDefinitions,
   toNlMapControlOpenAiToolDefinitions,
-} from "@honua/sdk-js/nl-map-control";
+} from "@honua/sdk-js/agent-tools";
 
 // proposeMapPlan + executeMapPlan + the ten agent tools
 const mcpTools = toNlMapControlMcpToolDefinitions();

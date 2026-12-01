@@ -216,3 +216,7 @@ answers with an error and a nonzero exit, never a reported success.
 - Job polling follows same-origin `Location` and results links when advertised,
   then falls back to the Core route templates.
 - Cross-origin job links and non-JSON document responses fail closed.
+
+## Related guides
+
+- [Fluent Spatial Analytics and Raster Geoprocessing](geoprocessing-analytics.md) — typed top-12 spatial analytics and raster/surface helpers plus multi-step `chain()` pipelines.

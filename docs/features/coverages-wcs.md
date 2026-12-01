@@ -1,7 +1,7 @@
 ---
 type: reference
 title: "Read multidimensional coverages with OGC API Coverages and WCS"
-description: "Use `@honua/sdk-js/coverages` when the output is a raster value grid rather than vector features or a pre-rendered map. The client keeps protocol details explicit and uses the same `HonuaClient` request pipeline as the rest of the SDK."
+description: "Use `@honua/sdk-js/cloud-native` when the output is a raster value grid rather than vector features or a pre-rendered map. The client keeps protocol details explicit and uses the same `HonuaClient` request pipeline as the rest of the SDK."
 ---
 # Read multidimensional coverages with OGC API Coverages and WCS
 
@@ -9,7 +9,7 @@ description: "Use `@honua/sdk-js/coverages` when the output is a raster value gr
 
 > **Maturity: experimental.** The standalone fixture is release-gated in a real browser, but there is no reviewed anonymous live OGC API Coverages or WCS canary. The canonical raster source registry therefore keeps both adapters experimental.
 
-Use `@honua/sdk-js/coverages` when the output is a raster value grid rather than vector features or a pre-rendered map. The client keeps protocol details explicit and uses the same `HonuaClient` request pipeline as the rest of the SDK.
+Use `@honua/sdk-js/cloud-native` when the output is a raster value grid rather than vector features or a pre-rendered map. The client keeps protocol details explicit and uses the same `HonuaClient` request pipeline as the rest of the SDK.
 
 ## Runnable example
 

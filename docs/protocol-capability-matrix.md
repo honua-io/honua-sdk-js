@@ -140,7 +140,7 @@ The standalone machine projection is
 
 MapLibre-native and PMTiles sources are included in the generated table even
 though they do not flow through the `Source.query` path. GeoParquet is the
-experimental DuckDB-WASM-backed `Source` from `@honua/sdk-js/geoparquet`;
+experimental DuckDB-WASM-backed `Source` from `@honua/sdk-js/cloud-native`;
 envelope filters push down to `ST_Intersects`, while non-envelope filters reduce
 to their bounding box and are reported through `Result.degraded`.
 

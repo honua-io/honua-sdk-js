@@ -319,7 +319,7 @@ unsupported state so apps do not appear to lose configured controls.
 ## Indicator
 
 `honua-indicator` shows one figure from an aggregate statistic watched with
-`watchAnalyticsStatistic()` (`@honua/sdk-js/analytics`), so it reads the same
+`watchAnalyticsStatistic()` (`@honua/sdk-js/runtime`), so it reads the same
 linked state as the charts. Set `statistic` to the watch and, optionally,
 `comparison` to a second watch (for example the whole-layer figure beside an
 in-view one) to show the share.
@@ -419,7 +419,7 @@ kept after the page closes.
 ```
 
 ```ts doc-test=skip reason="requires a mounted map"
-import { createGeoparquetSessionReader } from "@honua/sdk-js/geoparquet";
+import { createGeoparquetSessionReader } from "@honua/sdk-js/cloud-native";
 
 const addData = document.querySelector("honua-add-data")!;
 addData.geoparquet = createGeoparquetSessionReader(); // only needed for GeoParquet
@@ -874,7 +874,7 @@ import {
   createHonuaFeatureTable,
   linkFeatureTableToExploration,
 } from "@honua/app-platform/web-components";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 
 const source = dataset.source<Incident>("incidents")!;
 
@@ -1437,7 +1437,7 @@ import {
   defineHonuaFilterBuilder,
   HonuaFilterBuilderElement,
 } from "@honua/app-platform/controls";
-import { createFilterRegistry } from "@honua/sdk-js/filter-registry";
+import { createFilterRegistry } from "@honua/sdk-js/runtime";
 
 defineHonuaFilterBuilder();
 const builder = new HonuaFilterBuilderElement();

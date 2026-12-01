@@ -7,7 +7,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 # Choosing a Studio agent chat transport
 
 A `StudioAgentSession` streams each model turn through a `ChatTransport`.
-Two ship in `@honua/sdk-js/studio-agent`, and the session's tool loop is the
+Two ship in `@honua/sdk-js/agent-tools`, and the session's tool loop is the
 same on both: the model asks for a `honua_studio_*` or runtime tool, the
 session runs it, feeds the result back, and the model continues.
 

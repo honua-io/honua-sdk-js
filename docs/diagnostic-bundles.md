@@ -98,4 +98,4 @@ captured headers or query values, omits credentials, disables redirects and cach
 segments, non-HTTPS remote origins, unsafe headers, credential-bearing artifacts, hash drift, malformed schemas,
 over-budget responses, timeout, and abort. The result is a new sanitized bundle; replay never modifies its input.
 
-Programmatic APIs are available from `@honua/sdk-js/diagnostics`.
+Programmatic APIs are available from `@honua/sdk-js/contract`.

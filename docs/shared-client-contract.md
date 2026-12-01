@@ -39,7 +39,7 @@ visual builders, and the server `SourceBinding`/`HonuaMapDocument` exporters
   migrate. `Query.filter` (typed, protocol-neutral) and `Query.temporalFilter`
   are the stable filtering members; `Query.where` remains only as a deprecated,
   source-native compatibility string. The experimental schema-verified semantic
-  AST in `@honua/sdk-js/query-planner` follows separate compiler/execution
+  AST in `@honua/sdk-js/contract` follows separate compiler/execution
   workflows over the same filter shape.
 
 ## Entrypoint
@@ -166,7 +166,7 @@ const result = await parcels.query({ pagination: { limit: 100 } });
 `Source.query()` accepts the stable protocol-neutral `Query` envelope. Its
 deprecated `where` string is retained only for source-native migration
 compatibility. The experimental typed semantic AST follows separate
-compiler/execution workflows in `@honua/sdk-js/query-planner`; it is not
+compiler/execution workflows in `@honua/sdk-js/contract`; it is not
 accepted by `Source.query()`.
 
 The built-in resolver handles `grpc`, `geoservices-feature-service`,

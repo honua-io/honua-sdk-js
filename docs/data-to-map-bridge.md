@@ -242,4 +242,5 @@ basemap style, and other sources/layers stay caller-owned.
 - Dynamic query-tile descriptors, TileJSON, and the tile request controller:
   `@honua/sdk-js/runtime` (`buildMapLibreQueryTileSourceSpec`,
   `QueryTileRequestController`).
-- Feature-state and selection primitives: `@honua/sdk-js/interactions`.
+- Feature-state and selection primitives: `@honua/sdk-js/runtime`.
+- One-call `honua.mount()`, debounced `moveend` viewport re-querying, and map error surfacing: [`docs/viewport-mount-guide.md`](./viewport-mount-guide.md).

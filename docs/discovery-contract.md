@@ -421,14 +421,14 @@ and validator/content provenance. PMTiles, GeoParquet, and compatible tile
 templates project onto existing executable locators; COG remains typed but
 non-executable as a protocol-neutral `Source`. Evidence-classified COG
 candidates can instead enter the bounded, caller-decoder-injected
-[`@honua/sdk-js/cog`](./cog.md) inspection/read boundary. Ambiguous or
+[`@honua/sdk-js/cloud-native`](./cog.md) inspection/read boundary. Ambiguous or
 unsupported assets remain explicit candidates rather than disappearing.
 
 Direct COG input stays outside `connect()` even when a URL ends in `.tif` or
 `.tiff`: a suffix is guidance, not format evidence. The resulting structured
 `unsupported-protocol` error names the `stac-classified` disposition and directs
 the caller to explicit static-STAC classification followed by
-`@honua/sdk-js/cog`; no COG bytes or competing protocol endpoint are probed.
+`@honua/sdk-js/cloud-native`; no COG bytes or competing protocol endpoint are probed.
 
 The normalized traversal policy is stored on `SourceLocator.stacStatic` and is
 reapplied by the runtime static-catalog reader. Consequently, a discovered
@@ -485,7 +485,7 @@ live evidence exists; this is URL resolution, not a support claim.
 GeoParquet / static-file discovery has no HTTP metadata document: it reads the
 Parquet footer and the GeoParquet `geo` metadata through an injected
 `geoparquet.profiler` seam (`GeoParquetSourceProfiler`, satisfied structurally
-by `GeoparquetRuntime` from `@honua/sdk-js/geoparquet`). The DuckDB engine must
+by `GeoparquetRuntime` from `@honua/sdk-js/cloud-native`). The DuckDB engine must
 never enter the connect static graph, so the reader is injected rather than
 imported. A successful footer read is positive metadata evidence for the
 canonical `query`, `queryAggregate`, and bounded `stream` operations the

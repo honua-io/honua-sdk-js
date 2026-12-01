@@ -155,7 +155,7 @@ team hand-rolls. That integration layer is what `@honua/sdk-js` owns:
   follows the generated capability matrix; Cesium integration lives on the `beta`
   `@honua/app-platform/scene-workspace` path — see the
   [surface tiers table](./docs/standalone-capability-matrix.md#surface-tiers) for the
-  exports it covers and the ones still experimental — and `@honua/sdk-js/kepler` is
+  exports it covers and the ones still experimental — and `@honua/sdk-js/runtime` is
   experimental.
 - **TypeScript first.** `strict` + `verbatimModuleSyntax`, exported types for every public
   symbol, declaration maps, and JSDoc on the public client surface.
@@ -282,9 +282,9 @@ published from this repository for consumers who only want a subset:
 | [`@honua/app-platform`](https://www.npmjs.com/package/@honua/app-platform) | Application-platform surfaces extracted from the SDK (split build; own pre-1.0 cadence) |
 
 Subset split-package builds exist only for specialized packaging workflows;
-details in [`docs/split-packages.md`](./docs/split-packages.md). Existing
-`@honua/sdk-js/migration` imports follow the
-[migration-tool transition policy](./docs/migration-tool-transition.md).
+details in [`docs/split-packages.md`](./docs/split-packages.md). Migration CLI
+re-exports live on `@honua/sdk-js/cli` (and directly in `@honua/honua-migrate`);
+see the [migration-tool transition policy](./docs/migration-tool-transition.md).
 
 ### Build-less / CDN usage
 
@@ -403,7 +403,7 @@ protocol, locator, and capabilities, no discovery — is covered in
 The deprecated `Query.where` member remains operational only as source-native
 v1 migration compatibility; its grammar changes with the adapter, so new code
 should use `Query.filter`. The experimental
-[`@honua/sdk-js/query-planner`](./docs/query-planner.md) adds a schema-verified
+[`@honua/sdk-js/contract`](./docs/query-planner.md) adds a schema-verified
 builder and explain plans over the same filter shape.
 
 The same query envelope works against any GeoServices, OGC API
@@ -657,9 +657,13 @@ tables, and backwards-compatibility policy live in:
 - [`docs/sdk-surface-alignment.md`](./docs/sdk-surface-alignment.md) — cross-language naming & semver policy
 - [`docs/maplibre-runtime.md`](./docs/maplibre-runtime.md) — `loadMapDocument()` / `HonuaMapRuntime`
 - [`docs/data-to-map-bridge.md`](./docs/data-to-map-bridge.md) — `connect()` → `mountSource()` standalone bridge cookbook
+- [`docs/viewport-mount-guide.md`](./docs/viewport-mount-guide.md) — one-call `honua.mount()`, debounced `moveend` viewport re-querying, and map error handling
+- [`docs/printing-and-static-maps.md`](./docs/printing-and-static-maps.md) — `PrintingClient.exportMap()`, `<honua-print>`, and `StaticMapClient` snapshots
+- [`docs/h3-spatial-aggregation.md`](./docs/h3-spatial-aggregation.md) — OGC API Features `/h3` and FeatureServer H3 hexagonal spatial aggregation
 - [`docs/react.md`](./docs/react.md) — React bindings (`@honua/sdk-js/react`): provider, hooks, and map components
 - [`docs/geometry.md`](./docs/geometry.md) — `@honua/sdk-js/geometry` curated turf/proj4 ops (buffer/area/measure/simplify/reproject) + the `geometryEngine` compat shim
 - [`docs/geoprocessing.md`](./docs/geoprocessing.md) — one job lifecycle across OGC API Processes, Esri GPServer compatibility, and AI-selected operations
+- [`docs/geoprocessing-analytics.md`](./docs/geoprocessing-analytics.md) — top-12 fluent spatial analytics, raster/surface geoprocessing, and multi-step chains
 - [`docs/zero-to-map-release-journey.md`](./docs/zero-to-map-release-journey.md) — contract-first 2026.1 install → admin → buffer → Studio → share URL walkthrough
 - [`docs/geocoding-routing-providers.md`](./docs/geocoding-routing-providers.md) — provider-pluggable geocoding & routing adapters
 - [`docs/studio-package-contracts.md`](./docs/studio-package-contracts.md) — Studio package-family projections, validation envelope, capability manifest (`@honua/app-platform/studio`)
@@ -711,7 +715,7 @@ correctly use this SDK:
   [`mcp/evals/runs/`](./mcp/evals) — with the zero-LLM deterministic control row,
   every non-passing run, and the protocol-certification failures included, because
   a wins-only scoreboard is marketing.
-- **NL map control** — [`@honua/sdk-js/nl-map-control`](./docs/nl-map-control.md)
+- **NL map control** — [`@honua/sdk-js/agent-tools`](./docs/nl-map-control.md)
   compiles natural-language instructions into serializable, inspectable plans
   (query-planner IR plus agent-tool invocations) through a **caller-provided LLM
   callback** — no model-vendor SDK. Execution accepts plans only: read-only

@@ -143,7 +143,7 @@ These container-bearing shims do not construct a host. They stay state-model-onl
 ## How it differs from the other targets
 
 `src/migration/codemod.ts` is the in-repo suite, not the npm program.
-`@honua/sdk-js/migration` forwards to `@honua/honua-migrate`, and the CLI is
+`@honua/sdk-js/cli` forwards to `@honua/honua-migrate`, and the CLI is
 `npx honua-js-migrate`. The suite exposes three targets selected with
 `--target` on the CLI:
 

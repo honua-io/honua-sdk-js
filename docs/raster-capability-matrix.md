@@ -8,7 +8,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-The `@honua/sdk-js/raster` facade records client, server, and end-to-end status
+The `@honua/sdk-js/cloud-native` facade records client, server, and end-to-end status
 separately. `supported` is not inferred from a filename, endpoint family, or
 injected adapter.
 
@@ -24,4 +24,4 @@ injected adapter.
 
 `UNIFIED_RASTER_CAPABILITY_MATRIX` and `RASTER_FORMAT_MATURITY` use the canonical
 `CloudNativeMaturity` vocabulary. Coverage/WCS operations reuse the bounded
-clients from `@honua/sdk-js/coverages`; unsupported facade fields fail closed.
+clients from `@honua/sdk-js/cloud-native`; unsupported facade fields fail closed.

@@ -23,7 +23,9 @@
 * [Filtered-row data export](controls-data-export.md)
 * [Scaffold a new app](create-honua-app.md)
 * [Binding controls to one exploration context](exploration-binding.md)
+* [Fluent Spatial Analytics and Raster Geoprocessing](geoprocessing-analytics.md)
 * [Native gRPC metadata and discovery](grpc-discovery.md)
+* [H3 Spatial Aggregation](h3-spatial-aggregation.md)
 * [MCP compatibility across the Node 22 transition](mcp-minor-line-bridge.md)
 * [@honua/mcp-server: the standalone MCP server](mcp-server.md)
 * [`honua-maplibre` migration target](migration-honua-maplibre.md)
@@ -31,10 +33,12 @@
 * [Convert an application to the native data path](native-app-conversion.md)
 * [Start with gRPC and cloud-native files](native-data-paths.md)
 * [Zero-install playgrounds](playgrounds.md)
+* [Printing and Static Maps](printing-and-static-maps.md)
 * [3D scenes from the terminal](scene-cli.md)
 * [Source schema v2 migration](source-schema-v2-migration.md)
 * [Choosing a Studio agent chat transport](studio-agent-transports.md)
 * [Unified agent workflows](unified-agent-workflows.md)
+* [One-Call Mount and Viewport Re-Querying](viewport-mount-guide.md)
 
 ## Concepts
 
@@ -80,7 +84,7 @@
 * [Local native workspace preview](local-agent-workspace-preview.md)
 * [Map Document Realtime Watch](map-package-realtime-watch.md)
 * [MapLibre GL JS Runtime (`@honua/sdk-js/runtime`)](maplibre-runtime.md)
-* [Natural-language map control (`@honua/sdk-js/nl-map-control`)](nl-map-control.md)
+* [Natural-language map control (`@honua/sdk-js/agent-tools`)](nl-map-control.md)
 * [Downloadable offline regions (experimental)](offline-regions.md)
 * [OGC API Client](ogc-api.md)
 * [Operator Components](operator-components.md)

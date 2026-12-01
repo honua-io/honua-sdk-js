@@ -155,7 +155,7 @@ control its data and touches no other control.
 <honua-filter-builder id="parcel-filters" exploration="parcels-view" label="Filter parcels"></honua-filter-builder>
 <honua-time-slider id="permit-time" exploration="parcels-view" time-field="permit_date" label="Permit date"></honua-time-slider>
 <script type="module">
-  import "@honua/sdk-js/web-components";
+  import "@honua/app-platform/web-components";
   import { createTemporalPlayback } from "@honua/sdk-js/map";
 
   const chart = document.querySelector("#zone-chart");
@@ -191,7 +191,7 @@ script.
 
 ## Finding imperative cross-control updates
 
-`findImperativeCrossControlUpdates(source, { file })` from `@honua/sdk-js/interactions`
+`findImperativeCrossControlUpdates(source, { file })` from `@honua/sdk-js/runtime`
 scans app source text for `addEventListener("honua-…")` handlers on one
 control that assign a property of, or call a method on, another control. Each
 finding names the file, the line, the event, the variable written to, the
@@ -201,7 +201,7 @@ suite:
 
 ```ts doc-test=skip reason="reads an application source file from disk"
 import { readFileSync } from "node:fs";
-import { findImperativeCrossControlUpdates } from "@honua/sdk-js/interactions";
+import { findImperativeCrossControlUpdates } from "@honua/sdk-js/runtime";
 
 const file = "src/dashboard.ts";
 const findings = findImperativeCrossControlUpdates(readFileSync(file, "utf8"), { file });

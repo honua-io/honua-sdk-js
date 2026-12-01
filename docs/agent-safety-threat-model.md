@@ -7,7 +7,7 @@ description: "The threats the agent-safety and agent-tools surfaces are designed
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-`@honua/sdk-js/agent-safety` is the deterministic trust boundary between
+`@honua/sdk-js/agent-tools` is the deterministic trust boundary between
 untrusted agent plan proposals and host-owned effect execution, and
 `@honua/sdk-js/agent-tools` is the bounded runtime-action surface those plans
 ultimately drive. Both entrypoints are in the SDK's **stable tier** (see
@@ -112,7 +112,7 @@ different fields, a different source, or drifted parameters — including a
 over altered content.
 
 **Mitigation.** Every plan step carries `queryPlan.fingerprint` (from
-`@honua/sdk-js/query-planner`), a canonical `parametersDigest`, and an
+`@honua/sdk-js/contract`), a canonical `parametersDigest`, and an
 `inputDigest` recomputed from the visible tool/effect/source/query-plan/fields
 identity — the claims cannot disagree at parse time. At authorization,
 `digestAgentOperationInput` recomputes the digest from the *proposed* operation

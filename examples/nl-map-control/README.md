@@ -39,7 +39,7 @@ unsupported queries and failures preserve existing map/table results. Execution
 consumes a review once and ignores older asynchronous results.
 
 The reusable `createAskMapSession` and `mountAskMapControl` exports live under
-`@honua/sdk-js/nl-map-control`. They reuse `createNlMapControl` plans, bounded
+`@honua/sdk-js/agent-tools`. They reuse `createNlMapControl` plans, bounded
 self-correction, signed approvals for effectful tools, and execution receipts.
 This sample admits only one read-only `runWidgetQuery` step. It never signs a
 production approval with a browser-held secret. Hosts adding effectful tools must

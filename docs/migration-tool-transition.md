@@ -18,8 +18,9 @@ npx honua-js-migrate scan ./src
 npx honua-js-migrate codemod ./src --write --report migration-report.json
 ```
 
-Existing imports from `@honua/sdk-js/migration` remain valid and forward to
-`@honua/honua-migrate`. The SDK's `scan:arcgis`, `scan:arcgis:widgets`, and
+CLI forwarding is provided via `@honua/sdk-js/cli` (delegating to
+`@honua/honua-migrate`); the former standalone migration subpath was removed in
+1.0. The SDK's `scan:arcgis`, `scan:arcgis:widgets`, and
 `migrate:arcgis` npm scripts also delegate to the new executable. Both
 compatibility paths write a deprecation notice to stderr without changing
 stdout, exit status, or migration artifacts.

@@ -14,7 +14,7 @@ adapter. It complements the design notes in
 capability matrix in [`protocol-capability-matrix.md`](./protocol-capability-matrix.md).
 
 Canonical OGC API Features queries can be explained before execution through
-`@honua/sdk-js/query-planner`. The deterministic
+`@honua/sdk-js/contract`. The deterministic
 `ogc-api-features-query-v1` output exposes the collection, CQL2 text filter,
 extension-shaped properties/sort/offset fields, bbox, CRS, and paging request
 without fetching metadata or rows. That v1 surface is source-native

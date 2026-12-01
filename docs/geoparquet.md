@@ -8,7 +8,7 @@ resource: "honua://capability/format.geoarrow"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-`@honua/sdk-js/geoparquet` adds a `Source` that runs the **same
+`@honua/sdk-js/cloud-native` adds a `Source` that runs the **same
 protocol-neutral `Query`** you use against a FeatureServer or an OGC API
 Features collection — against GeoParquet files with native DuckDB in Node or
 [DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview) in the browser, using the
@@ -357,7 +357,7 @@ const summary = await places.queryAggregate({
 
 ## Read cost of publication lookups
 
-A paired publication from `@honua/sdk-js/export` answers identity lookups and
+A paired publication from `@honua/sdk-js/admin` answers identity lookups and
 bbox queries with a small range-reading Parquet reader rather than DuckDB. Each
 answer carries `reads`: the artifact's `fileBytes`, the `rangeCount` and
 `bytesRead` it fetched, every fetched range (`start`, exclusive `end`,

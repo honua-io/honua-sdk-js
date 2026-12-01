@@ -76,7 +76,7 @@ const revived = rendererFromJSON(descriptor); // identical compile output
 
 ## One implementation everywhere
 
-WebMap JSON conversion (`@honua/sdk-js/webmap`'s `convertRenderer`) and the
+WebMap JSON conversion (`@honua/sdk-js/style`'s `convertRenderer`) and the
 client-compat renderer shims emit these objects and compile through the same
 `/expr` path — there is exactly one class-breaks/unique-value compiler in the
 SDK, and the WebMap converter's style output is unchanged byte for byte.

@@ -4,7 +4,7 @@ import {
   createHonuaPmtilesLifecycle,
   pmtilesCleanupDisposition,
   requirePmtilesJobSuccess,
-} from "@honua/sdk-js/pmtiles";
+} from "@honua/sdk-js/cloud-native";
 
 const config = readConfig(process.env);
 const client = new HonuaClient({

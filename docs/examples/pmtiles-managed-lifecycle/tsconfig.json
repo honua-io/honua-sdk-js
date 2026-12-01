@@ -15,8 +15,8 @@
       "@honua/sdk-js/honua": [
         "../../../src/honua.ts"
       ],
-      "@honua/sdk-js/pmtiles": [
-        "../../../src/pmtiles/index.ts"
+      "@honua/sdk-js/cloud-native": [
+        "../../../src/cloud-native/index.ts"
       ]
     }
   },
