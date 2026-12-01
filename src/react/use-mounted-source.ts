@@ -35,7 +35,7 @@ import type {
   MountedSourceDiagnostics,
 } from "../map/data-to-map-bridge.js";
 import { mountSource } from "../map/data-to-map-bridge.js";
-import { type MapLibreGeometryKind, defaultPaint, defaultPolygonOutlinePaint } from "../map/geojson-projection.js";
+import { type MapLibreGeometryKind, defaultPaint, defaultPolygonOutlinePaint } from "../map/default-paint.js";
 import type { Renderer } from "../style/renderers.js";
 import { useHonuaMap } from "./external-map.js";
 import { stableQueryHash } from "./query-cache.js";

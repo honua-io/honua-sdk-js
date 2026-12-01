@@ -12,7 +12,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolvePackedAppPlatformPath } from "./packed-app-platform-tarball.mjs";
+import { resolvePackedAppPlatformPath, resolvePackedSplitSdkPath } from "./packed-app-platform-tarball.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PAGE_MODULE = "/test/playwright/app-workbench-journey-page.mjs";
@@ -22,6 +22,14 @@ const WORKBENCH_PAGE = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <title>Reference workbench</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "@honua/sdk": "/honua-sdk/index.js",
+          "@honua/sdk/contract": "/honua-sdk/contract/index.js"
+        }
+      }
+    </script>
     <style>
       body { font: 16px/1.5 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #ffffff; }
       [role="toolbar"] button[aria-pressed="true"] { outline: 3px solid #1b4f8a; }
@@ -76,7 +84,10 @@ function createDraftStore() {
 
 function serveStatic(response, pathname) {
   if (pathname === "/") return send(response, { status: 200, body: WORKBENCH_PAGE, contentType: "text/html; charset=utf-8" });
-  const filePath = pathname === PAGE_MODULE ? path.join(projectRoot, PAGE_MODULE.slice(1)) : resolvePackedAppPlatformPath(pathname);
+  const filePath =
+    pathname === PAGE_MODULE
+      ? path.join(projectRoot, PAGE_MODULE.slice(1))
+      : resolvePackedAppPlatformPath(pathname) ?? resolvePackedSplitSdkPath(pathname);
   if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return send(response, { status: 404, body: "Not found", contentType: TEXT });
   }

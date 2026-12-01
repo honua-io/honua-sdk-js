@@ -221,15 +221,16 @@ function createSdkPackage() {
     copyFile(path.join(DIST_SRC_ROOT, `${moduleName}.js`), path.join(packageRoot, `${moduleName}.js`));
     copyFile(path.join(DIST_SRC_ROOT, `${moduleName}.d.ts`), path.join(packageRoot, `${moduleName}.d.ts`));
   }
-  writeCanonicalCapabilityProfileVerifier(packageRoot);
-  copyFile(path.join(DIST_SRC_ROOT, "honua.js"), path.join(packageRoot, "index.js"));
-  copyFile(path.join(DIST_SRC_ROOT, "honua.d.ts"), path.join(packageRoot, "index.d.ts"));
+  copyFile(path.join(DIST_SRC_ROOT, "index.js"), path.join(packageRoot, "index.js"));
+  copyFile(path.join(DIST_SRC_ROOT, "index.d.ts"), path.join(packageRoot, "index.d.ts"));
+  copyFile(path.join(DIST_SRC_ROOT, "honua.js"), path.join(packageRoot, "honua.js"));
+  copyFile(path.join(DIST_SRC_ROOT, "honua.d.ts"), path.join(packageRoot, "honua.d.ts"));
 
   writePackageJson(packageRoot, {
     name: "@honua/sdk",
     description:
-      "Core Honua GIS client — typed queries for GeoServices REST, OGC API, WFS, WMS, STAC, and OData, with a MapLibre map bridge",
-    keywords: packageKeywords(["geoservices", "ogc-api", "wfs", "wms", "stac", "odata", "geocoding", "routing"]),
+      "Core Honua GIS client for MapLibre — gRPC-Web, PMTiles, GeoParquet, and COG, plus typed queries for OGC API, GeoServices REST, STAC, WFS, WMS, and OData",
+    keywords: packageKeywords(["grpc-web", "pmtiles", "geoparquet", "cog", "ogc-api", "geoservices", "stac", "wfs", "wms", "geocoding", "routing"]),
     main: "./index.js",
     types: "./index.d.ts",
     sideEffects: false,
@@ -237,6 +238,10 @@ function createSdkPackage() {
       ".": {
         types: "./index.d.ts",
         default: "./index.js",
+      },
+      "./honua": {
+        types: "./honua.d.ts",
+        default: "./honua.js",
       },
       "./grpc-web": {
         types: "./grpc-web.d.ts",
@@ -265,10 +270,6 @@ function createSdkPackage() {
       "./source-capability-discovery": {
         types: "./source-capability-discovery.d.ts",
         default: "./source-capability-discovery.js",
-      },
-      "./internal/source-capability-profile-verifier": {
-        types: "./source-capability-profile-verifier.d.ts",
-        default: "./source-capability-profile-verifier.js",
       },
       "./deckgl": {
         types: "./deckgl/index.d.ts",
@@ -504,57 +505,14 @@ function createReactPackage() {
   const packageRoot = path.join(OUTPUT_ROOT, "honua-react");
   fs.mkdirSync(packageRoot, { recursive: true });
 
-  // Precise import closure of `src/react` (react → contract + core + runtime,
-  // transitively pulling the map/style/studio stack). Copied so the package is
-  // self-contained, mirroring the client-compat / migration split targets.
-  const reactClosureDirectories = [
-    "app-controller",
-    "contract",
-    "control-plane",
-    "core",
-    "client-compat",
-    "exploration",
-    "expr",
-    "filter-registry",
-    "gen",
-    "generated-app",
-    "interactions",
-    "map",
-    "query-planner",
-    "react",
-    // map/realtime-reconciliation-adapter.js (issue #559) imports the
-    // renderer-neutral reconciliation core, so the map stack's closure now
-    // includes realtime.
-    "realtime",
-    "runtime",
-    "studio",
-    "style",
-    "webmap",
-    // LocatorCompat imports geocoding/provider.js. geometry-engine.js imports
-    // geometry/index.js. Turf stays declared on @honua/geometry and the compat
-    // package, whose entries are what load that shim.
-    "geocoding",
-    "geometry",
-    // react/coordinate-conversion.js converts with the dependency-free core.
-    "coordinates",
-  ];
-  for (const directory of reactClosureDirectories) {
+  // Ship only React-owned modules plus the tiny dependency-free paint helper.
+  // Core SDK surfaces resolve through the required `@honua/sdk` peer instead
+  // of duplicating 22 `dist/src/*` directories inside `@honua/react`.
+  for (const directory of ["react", "app-controller", "coordinates"]) {
     copyDirectory(path.join(DIST_SRC_ROOT, directory), path.join(packageRoot, directory));
   }
-  forwardCoreClientToSdkPeer(packageRoot);
-  copyColumnarRuntimeClosure(packageRoot);
-  copyEmittedModule(packageRoot, "widget-capabilities");
-  // runtime/maplibre-renderer.d.ts type-imports this module. The rest of kernel
-  // imports connect.js, which this package does not ship.
-  copyEmittedModule(packageRoot, "kernel/renderer");
-  copySourceCapabilityContractSupport(packageRoot);
-  // The shared scene.resolve command uses the dependency-free discovery runtime.
-  // Its return type references workspace declarations that need no runtime copies.
-  copyEmittedModule(packageRoot, "scene-workspace/scene-discovery");
-  for (const name of ["primitives", "scene-access-security", "scene-access-session", "state-sync", "types"]) {
-    const declaration = `scene-workspace/${name}.d.ts`;
-    copyFile(path.join(DIST_SRC_ROOT, declaration), path.join(packageRoot, declaration));
-  }
+  copyEmittedModule(packageRoot, "map/default-paint");
+  forwardReactImportsToSdkPeer(packageRoot);
 
   writePackageJson(packageRoot, {
     name: "@honua/react",
@@ -753,40 +711,95 @@ function optionalGrpcRuntimePeerDependenciesMeta() {
   return Object.fromEntries(OPTIONAL_GRPC_RUNTIME_PEERS.map((name) => [name, { optional: true }]));
 }
 
+function writePeerForwardingModule(packageRoot, relativeBase, contents) {
+  for (const extension of [".js", ".d.ts"]) {
+    const targetPath = path.join(packageRoot, `${relativeBase}${extension}`);
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, contents, "utf8");
+  }
+}
+
+function forwardReactImportsToSdkPeer(packageRoot) {
+  const mappings = [
+    ["core/client", 'export { HonuaClient, HONUA_MINIMUM_SUPPORTED_SERVER_VERSION } from "@honua/sdk";\n'],
+    ["core/error-envelope", 'export { HonuaSdkError } from "@honua/sdk";\n'],
+    ["core/types", 'export * from "@honua/sdk/honua";\n'],
+    ["contract/index", 'export * from "@honua/sdk/contract";\n'],
+    ["contract/types", 'export * from "@honua/sdk/contract";\n'],
+    ["runtime/index", 'export * from "@honua/sdk/runtime";\n'],
+    ["map/data-to-map-bridge", 'export * from "@honua/sdk/map";\n'],
+    ["exploration/index", 'export * from "@honua/sdk/exploration";\n'],
+    ["exploration/selection", 'export * from "@honua/sdk/exploration";\n'],
+    ["exploration/types", 'export * from "@honua/sdk/exploration";\n'],
+    ["interactions/feature-state", 'export * from "@honua/sdk/interactions";\n'],
+    ["style/index", 'export * from "@honua/sdk/style";\n'],
+    ["style/renderers", 'export * from "@honua/sdk/style";\n'],
+  ];
+  for (const [relativeBase, contents] of mappings) {
+    writePeerForwardingModule(packageRoot, relativeBase, contents);
+  }
+}
+
 function copySourceCapabilityContractSupport(packageRoot) {
-  // `contract/source.js` decorates sources with `supports()` and its public
-  // declarations reference the profile vocabulary. Copy the data-only types,
-  // but forward recognition and endpoint binding to the required @honua/sdk
-  // peer: copying the module-local WeakMaps would create distinct brands and
-  // discard the private source matcher in every split package.
+  // Companion packages declare the exact `@honua/sdk` peer. Keep only the
+  // data-only types locally and forward `contract/index` + `contract/source`
+  // to `@honua/sdk/contract` so capability-profile WeakMap identity stays
+  // single-instance inside `@honua/sdk` without exposing an `./internal/*`
+  // subpath export.
   copyFile(path.join(DIST_SRC_ROOT, "source-capability-types.js"), path.join(packageRoot, "source-capability-types.js"));
   copyFile(
     path.join(DIST_SRC_ROOT, "source-capability-types.d.ts"),
     path.join(packageRoot, "source-capability-types.d.ts"),
   );
-  const verifier = "@honua/sdk/internal/source-capability-profile-verifier";
-  const forwardingModule =
-    `export { isRegisteredCapabilityProfile, matchesRegisteredCapabilityProfileSource } from "${verifier}";\n`;
-  fs.writeFileSync(path.join(packageRoot, "source-capability-registry.js"), forwardingModule, "utf8");
-  fs.writeFileSync(path.join(packageRoot, "source-capability-registry.d.ts"), forwardingModule, "utf8");
+  const forwardingModule = 'export * from "@honua/sdk/contract";\n';
+  writePeerForwardingModule(packageRoot, "contract/index", forwardingModule);
+  writePeerForwardingModule(packageRoot, "contract/source", forwardingModule);
+  fs.rmSync(path.join(packageRoot, "contract", "source-capability-support.js"), { force: true });
+  fs.rmSync(path.join(packageRoot, "contract", "source-capability-support.d.ts"), { force: true });
 }
 
 function forwardCoreClientToSdkPeer(packageRoot) {
   // Companion packages declare the exact `@honua/sdk` peer. Re-exporting
-  // `HonuaClient` from that peer keeps one nominal class declaration and
-  // runtime constructor across `@honua/sdk`, `@honua/app-platform`,
-  // `@honua/react`, `@honua/sdk-client-compat`, and `@honua/geometry`.
+  // `HonuaClient` and public error classes from that peer keeps one nominal
+  // class declaration and `instanceof` identity across `@honua/sdk`,
+  // `@honua/app-platform`, `@honua/react`, `@honua/sdk-client-compat`, and
+  // `@honua/geometry`.
   const forwardingModule =
     'export { HonuaClient, HONUA_MINIMUM_SUPPORTED_SERVER_VERSION } from "@honua/sdk";\n';
-  fs.writeFileSync(path.join(packageRoot, "core", "client.js"), forwardingModule, "utf8");
-  fs.writeFileSync(path.join(packageRoot, "core", "client.d.ts"), forwardingModule, "utf8");
+  writePeerForwardingModule(packageRoot, "core/client", forwardingModule);
+  forwardCoreErrorsToSdkPeer(packageRoot);
 }
 
-function writeCanonicalCapabilityProfileVerifier(packageRoot) {
-  const forwardingModule =
-    'export { isRegisteredCapabilityProfile, matchesRegisteredCapabilityProfileSource } from "./source-capability-registry.js";\n';
-  fs.writeFileSync(path.join(packageRoot, "source-capability-profile-verifier.js"), forwardingModule, "utf8");
-  fs.writeFileSync(path.join(packageRoot, "source-capability-profile-verifier.d.ts"), forwardingModule, "utf8");
+function forwardCoreErrorsToSdkPeer(packageRoot) {
+  const coreDir = path.join(packageRoot, "core");
+  for (const [base, localBase, peerExports] of [
+    [
+      "error-envelope",
+      "error-envelope-local",
+      [
+        'export { HONUA_ERROR_KIND, HonuaSdkError, isHonuaErrorCode, sanitizeHonuaErrorContext, serializeHonuaError } from "@honua/sdk";',
+        'export { isHonuaSdkError, mergeHonuaErrorContext, isRetryableNetworkOrTimeoutHonuaError } from "./error-envelope-local.js";',
+      ].join("\n") + "\n",
+    ],
+    [
+      "errors",
+      "errors-local",
+      [
+        'export { HonuaAbortError, HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError, HonuaGeometryError, HonuaGrpcError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError, isHonuaError } from "@honua/sdk";',
+        'export { HonuaExplorationContextError, HonuaWfsExceptionError, parseExplicitHttpRetryable } from "./errors-local.js";',
+      ].join("\n") + "\n",
+    ],
+  ]) {
+    const jsPath = path.join(coreDir, `${base}.js`);
+    if (!fs.existsSync(jsPath)) continue;
+    fs.renameSync(jsPath, path.join(coreDir, `${localBase}.js`));
+    fs.writeFileSync(jsPath, peerExports, "utf8");
+    const dtsPath = path.join(coreDir, `${base}.d.ts`);
+    if (fs.existsSync(dtsPath)) {
+      fs.renameSync(dtsPath, path.join(coreDir, `${localBase}.d.ts`));
+      fs.writeFileSync(dtsPath, `export * from "./${localBase}.js";\n`, "utf8");
+    }
+  }
 }
 
 function writePackageJson(packageRoot, overrides) {

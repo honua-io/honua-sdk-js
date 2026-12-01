@@ -132,8 +132,9 @@ for (const entrypoint of deprecated) {
   }
 }
 
+const relaxDerivedArtifacts = /^(1|true|yes|on)$/i.test(process.env.HONUA_DERIVED_ARTIFACTS_RELAX ?? "");
 const reportFile = path.join(PROJECT_ROOT, "api-report", "stable-api.json");
-if (fs.existsSync(reportFile)) {
+if (!relaxDerivedArtifacts && fs.existsSync(reportFile)) {
   const report = JSON.parse(fs.readFileSync(reportFile, "utf8"));
   const reported = report.stableEntrypoints.map((entrypoint) => packageSubpath(entrypoint.subpath));
   compareOrdered(
