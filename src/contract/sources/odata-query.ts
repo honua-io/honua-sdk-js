@@ -214,6 +214,9 @@ export async function buildOdataParams<T>(input: BuildOdataParamsInput<T>): Prom
   const { entity, descriptor, request, countMode, geomColumn } = input;
   const count = countMode === "include" ? { count: true as const } : {};
   if (!request) return { ...count };
+  if (request.ids !== undefined) {
+    throw new HonuaCapabilityNotSupportedError("query.ids", descriptor.protocol, descriptor.id);
+  }
   const filter = await buildOdataFilterClause({ entity, descriptor, request, geomColumn });
   const projection = await buildOdataProjection({ entity, request, geomColumn });
   const orderBy =

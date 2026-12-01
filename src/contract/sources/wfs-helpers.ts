@@ -227,6 +227,9 @@ export class WfsSourceRuntime {
     request: Query<T> | undefined,
     operation: "query" | "queryAll",
   ): Promise<WfsProtocolCompiledQueryV1> {
+    if (request?.ids !== undefined) {
+      throw new HonuaCapabilityNotSupportedError("query.ids", this.descriptor.protocol, this.descriptor.id);
+    }
     const normalizedRequest = normalizeWfsModuleQuery(request);
     const buildIr = (source: SourceDescriptor) =>
       normalizedRequest === undefined

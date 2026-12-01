@@ -47,7 +47,7 @@ it("retries transient 503 responses by default and stops on retry: false", async
     fetchFn: async () => {
       defaultAttempts += 1;
       if (defaultAttempts < 3) return new Response("unavailable", { status: 503 });
-      return new Response(JSON.stringify({ features: [] }), {
+      return new Response(JSON.stringify({ layers: [{ id: 0 }], features: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -219,4 +219,134 @@ it("removes QueryBuilder, feature-service-adapter, and duplicate mountSourceToMa
   const { PrintingClient } = await import("../src/core/printing.js");
   expect(typeof PrintingClient.prototype.exportMap).toBe("function");
   expect("exportWebMap" in PrintingClient.prototype).toBe(false);
+});
+
+const ID_TEST_SOURCES = [
+  {
+    id: "stac",
+    protocol: "stac" as const,
+    locator: { url: "https://example.test/stac", collectionId: "items" },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES.stac,
+  },
+  {
+    id: "rec",
+    protocol: "ogc-records" as const,
+    locator: { url: "https://example.test/rec", collectionId: "c1" },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-records"],
+  },
+  {
+    id: "od",
+    protocol: "odata" as const,
+    locator: { url: "https://example.test/odata", entitySet: "Parcels" },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES.odata,
+  },
+  {
+    id: "wfs",
+    protocol: "wfs" as const,
+    locator: { url: "https://example.test/wfs", typeName: "ns:p" },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES.wfs,
+  },
+];
+
+it("honors Query.ids on STAC and fails closed with HonuaCapabilityNotSupportedError on unsupported adapters", async () => {
+  const { createDataset } = await import("../src/contract/index.js");
+  const { compileQuery } = await import("../src/core/geoparquet-sql.js");
+  const { HonuaCapabilityNotSupportedError } = await import("../src/core/errors.js");
+
+  const stacUrls: string[] = [];
+  const fetchFn: typeof fetch = async (input) => {
+    stacUrls.push(String(input));
+    return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const client = new HonuaClient({ baseUrl: "https://example.test", retry: false, fetchFn });
+  const ds = createDataset({ id: "ids-test", client, sources: ID_TEST_SOURCES });
+  await ds.source("stac")!.query({ ids: ["item-1", "item-2"] });
+  expect(stacUrls.some((url) => url.includes("ids=item-1%2Citem-2"))).toBe(true);
+  await expect(ds.source("rec")!.query({ ids: ["r-1"] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(ds.source("od")!.query({ ids: ["o-1"] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  await expect(ds.source("wfs")!.query({ ids: ["w-1"] })).rejects.toBeInstanceOf(HonuaCapabilityNotSupportedError);
+  expect(() => compileQuery({ ids: [1] }, { sources: ["https://example.test/a.parquet"] })).toThrow(
+    HonuaCapabilityNotSupportedError,
+  );
+});
+
+it("triggers IdentityManager signIn on 1.0 HonuaAuthError interaction_required", async () => {
+  const { identityManager } = await import("../src/client-compat/identity-manager.js");
+  identityManager.reset();
+  let signedIn = false;
+  identityManager.registerOAuth2Engine("https://portal.example.test", {
+    getCredentials: async () => {
+      if (!signedIn) throw new HonuaAuthError("interaction_required", "sign in required");
+      return { bearerToken: "fresh-token" };
+    },
+    signIn: async () => {
+      signedIn = true;
+    },
+  });
+  const cred = await identityManager.getCredential("https://portal.example.test/sharing/rest");
+  expect(signedIn).toBe(true);
+  expect(cred.token).toBe("fresh-token");
+  identityManager.reset();
+});
+
+it("pins PortalHttpClient service clients to REST even when gRPC-Web runtime is globally registered", async () => {
+  const { PortalCompat } = await import("../src/client-compat/portal.js");
+  registerGrpcWebRuntime(grpcWebRuntimePlugin);
+  const requestedUrls: string[] = [];
+  const portal = new PortalCompat({
+    portalUrl: "https://portal.example.test",
+    fetchFn: async (input) => {
+      requestedUrls.push(String(input));
+      if (String(input).includes("/sharing/rest/content/items/item-1")) {
+        return new Response(
+          JSON.stringify({
+            id: "item-1",
+            title: "Parcels",
+            type: "Feature Service",
+            url: "https://svc.example.test/rest/services/parcels/FeatureServer",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ layers: [{ id: 0 }], features: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const opened = await portal.openFeatureLayer("item-1");
+  await opened.client.queryFeatures({ serviceId: "parcels", layerId: 0 });
+  expect(opened.client.isGrpcWeb).toBe(false);
+  expect(requestedUrls.some((url) => url.includes("/FeatureServer/0/query"))).toBe(true);
+});
+
+it("maps canonical HonuaFieldType names in Kepler field mapping and preserves offline v1 query fingerprints", async () => {
+  const { keplerTypeForGeoServicesFieldType } = await import("../src/kepler/fields.js");
+  const { canonicalizeOfflineRegionQuery, offlineRegionQueryFingerprint } = await import("../src/offline/selection.js");
+  const { identityDigest } = await import("../src/offline/digest.js");
+
+  expect(keplerTypeForGeoServicesFieldType("string")).toBe("string");
+  expect(keplerTypeForGeoServicesFieldType("integer")).toBe("integer");
+  expect(keplerTypeForGeoServicesFieldType("double")).toBe("real");
+  expect(keplerTypeForGeoServicesFieldType("date")).toBe("timestamp");
+  expect(keplerTypeForGeoServicesFieldType("date-only")).toBe("date");
+  expect(keplerTypeForGeoServicesFieldType("boolean")).toBe("boolean");
+  expect(keplerTypeForGeoServicesFieldType("geometry")).toBe("geojson");
+
+  const scope = canonicalizeOfflineRegionQuery({ fields: ["a"], includeGeometry: true, crs: 4326 });
+  const actual = await offlineRegionQueryFingerprint(scope.canonical);
+  const legacy = await identityDigest("honua-offline-query", {
+    filter: null,
+    temporalFilter: null,
+    where: null,
+    spatialFilter: null,
+    outFields: ["a"],
+    orderBy: null,
+    returnGeometry: true,
+    outSr: 4326,
+  });
+  expect(actual).toBe(legacy);
 });

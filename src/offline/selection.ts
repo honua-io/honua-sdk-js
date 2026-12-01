@@ -132,9 +132,28 @@ export function canonicalizeOfflineRegionQuery(query?: Query, sourceId?: string)
   return { canonical, pagination: normalizePagination(record.pagination) };
 }
 
+/**
+ * Project canonical v1 query fields onto the persisted v1 digest key layout
+ * (`outFields`, `returnGeometry`, `outSr`) so offline regions stored before the
+ * 1.0 API rename keep bit-identical resource IDs and never miss cache on upgrade.
+ */
+function persistedQueryIdentityV1(canonical: OfflineRegionCanonicalQueryV1): Record<string, unknown> {
+  return {
+    filter: canonical.filter,
+    temporalFilter: canonical.temporalFilter,
+    where: canonical.where,
+    spatialFilter: canonical.spatialFilter,
+    ...(canonical.ids !== undefined ? { ids: canonical.ids } : {}),
+    outFields: canonical.fields,
+    orderBy: canonical.orderBy,
+    returnGeometry: canonical.includeGeometry,
+    outSr: canonical.crs,
+  };
+}
+
 /** Domain-separated fingerprint of a canonical query. */
 export function offlineRegionQueryFingerprint(canonical: OfflineRegionCanonicalQueryV1): Promise<`sha256:${string}`> {
-  return identityDigest("honua-offline-query", canonical);
+  return identityDigest("honua-offline-query", persistedQueryIdentityV1(canonical));
 }
 
 /**

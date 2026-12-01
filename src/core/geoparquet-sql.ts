@@ -641,6 +641,9 @@ const DEFAULT_GEOMETRY_ALIAS = "geometry";
  * {@link GeoParquetWhereClauseError} here instead of reaching DuckDB.
  */
 function whereClause(query: Query, spatial: string | undefined, typed?: string): string {
+  if (query.ids !== undefined) {
+    throw new HonuaCapabilityNotSupportedError("query.ids", "geoparquet");
+  }
   const clauses: string[] = [];
   if (typeof query.where === "string" && query.where.trim().length > 0) {
     clauses.push(`(${validateWhereExpression(query.where)})`);
