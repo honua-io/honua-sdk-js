@@ -937,6 +937,8 @@
     }
   },
   "sideEffects": [
+    "./dist/src/grpc-web.js",
+    "./src/grpc-web.ts",
     "./dist/src/migration-entry.js",
     "./src/migration-entry.ts",
     "./dist/src/client-compat-entry.js",

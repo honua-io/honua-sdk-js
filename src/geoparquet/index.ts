@@ -142,7 +142,7 @@ export interface GeoparquetRuntimeOptions {
  * GeoParquet source. Profiles (footer schema + geometry plan + row estimate)
  * are memoized per source-URL set.
  */
-export class GeoparquetRuntime {
+export class GeoparquetRuntime implements AsyncDisposable {
   private readonly driverFactory: DuckDbDriverFactory;
   private driverPromise: Promise<DuckDbDriver> | undefined;
   private driverInstance: DuckDbDriver | undefined;
@@ -273,6 +273,10 @@ export class GeoparquetRuntime {
       if (pending) void pending.then((driver) => driver.close()).catch(() => undefined);
     })();
     await this.disposePromise;
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.dispose();
   }
 }
 
@@ -1420,7 +1424,7 @@ export function geoparquetSource<T = Record<string, unknown>>(
  * A {@link SourceResolver} that also exposes `dispose()` to tear down the
  * shared runtime.
  */
-export interface GeoparquetResolver {
+export interface GeoparquetResolver extends AsyncDisposable {
   (descriptor: SourceDescriptor, ctx: ResolveSourceContext): Source | undefined;
   /** The shared runtime backing every geoparquet source this resolver builds. */
   readonly runtime: GeoparquetRuntime;
@@ -1477,7 +1481,11 @@ export function geoparquetResolver(options: GeoparquetResolverOptions = {}): Geo
       ...(options.resultEncoding !== undefined ? { resultEncoding: options.resultEncoding } : {}),
     });
   };
-  return Object.assign(fn, { runtime, dispose: () => runtime.dispose() });
+  return Object.assign(fn, {
+    runtime,
+    dispose: () => runtime.dispose(),
+    [Symbol.asyncDispose]: () => runtime.dispose(),
+  });
 }
 
 // Re-assert the public type so `SourceResolver` consumers see the narrow shape.

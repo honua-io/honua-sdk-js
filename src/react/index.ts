@@ -29,6 +29,14 @@
 export { HonuaProvider } from "./provider.js";
 export type { HonuaProviderProps } from "./provider.js";
 
+export { useHonuaKernel, useHonuaConnection, useHonuaSource } from "./kernel-hooks.js";
+export type {
+  UseHonuaConnectionOptions,
+  UseHonuaConnectionResult,
+  UseHonuaSourceOptions,
+  UseHonuaSourceResult,
+} from "./kernel-hooks.js";
+
 export {
   useHonuaClient,
   useHonuaQueryCache,

@@ -233,7 +233,7 @@ function createSdkPackage() {
     keywords: packageKeywords(["grpc-web", "pmtiles", "geoparquet", "cog", "ogc-api", "geoservices", "stac", "wfs", "wms", "geocoding", "routing"]),
     main: "./index.js",
     types: "./index.d.ts",
-    sideEffects: false,
+    sideEffects: ["./grpc-web.js"],
     exports: {
       ".": {
         types: "./index.d.ts",
@@ -726,6 +726,7 @@ function forwardReactImportsToSdkPeer(packageRoot) {
     ["core/types", 'export * from "@honua/sdk/honua";\n'],
     ["contract/index", 'export * from "@honua/sdk/contract";\n'],
     ["contract/types", 'export * from "@honua/sdk/contract";\n'],
+    ["kernel/index", 'export * from "@honua/sdk";\n'],
     ["runtime/index", 'export * from "@honua/sdk/runtime";\n'],
     ["map/data-to-map-bridge", 'export * from "@honua/sdk/map";\n'],
     ["exploration/index", 'export * from "@honua/sdk/exploration";\n'],

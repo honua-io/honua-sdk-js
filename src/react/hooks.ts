@@ -44,7 +44,13 @@ function useHonuaContext(hookName: string): HonuaContextValue {
  * @throws if called outside a `HonuaProvider`.
  */
 export function useHonuaClient(): HonuaClient {
-  return useHonuaContext("useHonuaClient").client;
+  const { client } = useHonuaContext("useHonuaClient");
+  if (!client) {
+    throw new Error(
+      "useHonuaClient requires <HonuaProvider client={...}>. Use useHonuaKernel, useHonuaConnection, or useHonuaSource with <HonuaProvider honua={...}>.",
+    );
+  }
+  return client;
 }
 
 /**
@@ -263,7 +269,8 @@ export interface UseCapabilitiesResult extends QuerySnapshot<HonuaServerCompatib
  * data state. Cached per-request inside the provider.
  */
 export function useCapabilities(options: UseCapabilitiesOptions = {}): UseCapabilitiesResult {
-  const { client, cache } = useHonuaContext("useCapabilities");
+  const client = useHonuaClient();
+  const { cache } = useHonuaContext("useCapabilities");
   const enabled = options.enabled ?? true;
   const requestHash = stableQueryHash(options.request ?? {});
 

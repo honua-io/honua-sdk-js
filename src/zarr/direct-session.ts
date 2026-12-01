@@ -96,7 +96,7 @@ export function openDirectZarrStore(options: OpenDirectZarrStoreOptions): Direct
   return new DirectZarrSession(options);
 }
 
-export class DirectZarrSession {
+export class DirectZarrSession implements Disposable {
   private readonly transport: ZarrObjectTransport;
   private readonly codecs: ReadonlyMap<string, ZarrChunkCodec>;
   private readonly variableName: string | undefined;
@@ -286,6 +286,10 @@ export class DirectZarrSession {
     if (this.disposed) return;
     this.disposed = true;
     this.lifecycle.abort(new HonuaAbortError("Direct Zarr session was disposed."));
+  }
+
+  [Symbol.dispose](): void {
+    this.dispose();
   }
 
   private async loadInspection(signal: AbortSignal): Promise<ZarrDirectInspection> {

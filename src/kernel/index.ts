@@ -52,6 +52,7 @@ import {
   disposeKernelConnectionResult,
   snapshotKernelConnectOptions,
 } from "./lifecycle.js";
+import type { HonuaKernelNativeMethods, KernelMountOptions } from "./native-helpers.js";
 import type {
   MountOptions,
   MountedMap,
@@ -79,12 +80,18 @@ export type {
   RendererTarget,
 } from "./renderer.js";
 
+export type { HonuaMountSource, KernelMountOptions } from "./native-helpers.js";
+
 /** A source URL plus the discovery and source-selection hints that belong to it. */
 export interface ConnectLocator {
   readonly url: string | URL;
   readonly protocol?: ConnectProtocolHint;
   /** Select the connection's default source without silently choosing the first advertised source. */
   readonly sourceId?: SourceId;
+  /** Identify a native gRPC FeatureService service name. */
+  readonly serviceId?: string;
+  /** Identify a native gRPC FeatureService layer index. */
+  readonly layerId?: number;
   /** Restrict OGC API Features or STAC discovery to one collection. */
   readonly collectionId?: string;
   /** Restrict WFS discovery to one feature type or WMS/WMTS discovery to one named layer. */
@@ -222,7 +229,7 @@ export interface HonuaKernelConnection<T = Record<string, unknown>> extends Asyn
 }
 
 /** Instance-scoped owner for discovery cache, policy, cancellation, and connections. */
-export interface HonuaKernel extends AsyncDisposable {
+export interface HonuaKernel extends AsyncDisposable, HonuaKernelNativeMethods {
   connect<T = Record<string, unknown>>(
     locator: string | URL | ConnectLocator,
     options?: HonuaKernelConnectOptions,
@@ -256,11 +263,28 @@ class HonuaKernelFacade implements HonuaKernel {
     private readonly baseUrl?: string,
   ) {}
 
+  private loadNativeHelpers() {
+    return import("./native-helpers.js");
+  }
+
+  private async connectNative<T>(
+    url: string | URL,
+    protocol: ConnectProtocolHint,
+    options: HonuaKernelConnectOptions,
+  ): Promise<HonuaKernelConnection<T>> {
+    const { resolveCloudNativeLocator } = await this.loadNativeHelpers();
+    return this.connect<T>(resolveCloudNativeLocator(this.baseUrl, url, protocol), options);
+  }
+
   public async layer<T = Record<string, unknown>>(
     serviceId: string,
     layerId: number,
     options: HonuaKernelConnectOptions = {},
   ): Promise<HonuaKernelConnection<T>> {
+    if (options.protocol === "grpc" || options.client?.isGrpcWeb === true) {
+      const { buildGrpcLayerLocator } = await this.loadNativeHelpers();
+      return this.connect<T>(buildGrpcLayerLocator(this.baseUrl, serviceId, layerId), options);
+    }
     return this.connect<T>(resolveKernelLayerUrl(this.baseUrl, serviceId, layerId), options);
   }
 
@@ -269,6 +293,41 @@ class HonuaKernelFacade implements HonuaKernel {
     options: HonuaKernelConnectOptions = {},
   ): Promise<HonuaKernelConnection<T>> {
     return this.connect<T>(resolveKernelCollectionLocator(this.baseUrl, collectionId), options);
+  }
+
+  public pmtiles<T = Record<string, unknown>>(
+    url: string | URL,
+    options: HonuaKernelConnectOptions = {},
+  ): Promise<HonuaKernelConnection<T>> {
+    return this.connectNative<T>(url, "pmtiles", options);
+  }
+
+  public geoparquet<T = Record<string, unknown>>(
+    url: string | URL,
+    options: HonuaKernelConnectOptions = {},
+  ): Promise<HonuaKernelConnection<T>> {
+    return this.connectNative<T>(url, "geoparquet", options);
+  }
+
+  public cog<T = Record<string, unknown>>(
+    url: string | URL,
+    options: HonuaKernelConnectOptions = {},
+  ): Promise<HonuaKernelConnection<T>> {
+    return this.connectNative<T>(url, options.protocol ?? "stac", options);
+  }
+
+  public async mount<
+    T = Record<string, unknown>,
+    TKind extends RendererKind = RendererKind,
+    TRaw = unknown,
+    TRendererOptions = unknown,
+  >(
+    target: RendererTarget,
+    options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
+  ): Promise<MountedMap<TKind, TRaw>> {
+    this.lifecycle.assertActive("mount");
+    const { mountSourceOnKernel } = await this.loadNativeHelpers();
+    return mountSourceOnKernel(this, target, options);
   }
 
   public async connect<T = Record<string, unknown>>(
@@ -974,36 +1033,12 @@ function normalizeConnectRequest(
     optionSnapshot.protocol as ConnectProtocolHint | undefined,
   );
   const endpoint = validateConnectEndpoint(locatorSnapshot.endpoint, protocol ?? "auto");
-  const collectionId = mergeLocatorOption(
-    "collectionId",
-    locatorSnapshot.fields?.collectionId as string | undefined,
-    optionSnapshot.collectionId as string | undefined,
-  );
-  const typeName = mergeLocatorOption(
-    "typeName",
-    locatorSnapshot.fields?.typeName as string | undefined,
-    optionSnapshot.typeName as string | undefined,
-  );
-  const styleId = mergeLocatorOption(
-    "styleId",
-    locatorSnapshot.fields?.styleId as string | undefined,
-    optionSnapshot.styleId as string | undefined,
-  );
-  const tileMatrixSetId = mergeLocatorOption(
-    "tileMatrixSetId",
-    locatorSnapshot.fields?.tileMatrixSetId as string | undefined,
-    optionSnapshot.tileMatrixSetId as string | undefined,
-  );
-  const initialOptions = snapshotKernelConnectOptions(
-    Object.freeze({
-      ...optionSnapshot,
-      ...(protocol !== undefined ? { protocol } : {}),
-      ...(collectionId !== undefined ? { collectionId } : {}),
-      ...(typeName !== undefined ? { typeName } : {}),
-      ...(styleId !== undefined ? { styleId } : {}),
-      ...(tileMatrixSetId !== undefined ? { tileMatrixSetId } : {}),
-    }) as KernelConnectOptions,
-  );
+  const mergedFields: Record<string, unknown> = { ...optionSnapshot, ...(protocol !== undefined ? { protocol } : {}) };
+  for (const key of ["serviceId", "layerId", "collectionId", "typeName", "styleId", "tileMatrixSetId"] as const) {
+    const merged = mergeLocatorOption(key, locatorSnapshot.fields?.[key], optionSnapshot[key]);
+    if (merged !== undefined) mergedFields[key] = merged;
+  }
+  const initialOptions = snapshotKernelConnectOptions(Object.freeze(mergedFields) as KernelConnectOptions);
   const { refresh: _refresh, signal: _signal, ...persistentOptions } = initialOptions;
   void _refresh;
   void _signal;

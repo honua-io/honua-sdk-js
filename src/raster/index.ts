@@ -511,7 +511,7 @@ export function planRasterOperation(
   };
 }
 
-export class UnifiedRasterSession {
+export class UnifiedRasterSession implements AsyncDisposable {
   readonly source: RasterSourceDescriptor;
   private readonly options: OpenRasterSessionOptions;
   private readonly client: HonuaClient;
@@ -1015,6 +1015,10 @@ export class UnifiedRasterSession {
     this.coverageImages.clear();
     this.zarr?.dispose();
     await this.cog?.dispose();
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.dispose();
   }
 
   private requireCog(): StacCogAssetSession {

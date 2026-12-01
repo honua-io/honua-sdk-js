@@ -133,7 +133,7 @@ export interface MapLibreSourceProjection {
 
 export interface MountSourceToMapLibreOptions extends ProjectSourceToMapLibreOptions, ExecuteQueryPlanOptions {}
 
-export interface MountedMapLibreSource {
+export interface MountedMapLibreSource extends Disposable {
   readonly strategy: MapLibreSourceStrategy;
   readonly sourceId: string;
   readonly layerIds: readonly string[];
@@ -524,7 +524,7 @@ export async function mountSourceToMapLibre<T>(
     );
     return result;
   };
-  return {
+  const handle: MountedMapLibreSource = {
     strategy: "geojson-query",
     sourceId: projection.sourceId,
     layerIds,
@@ -542,19 +542,7 @@ export async function mountSourceToMapLibre<T>(
     dispose() {
       if (state === "disposed") return;
       lifecycleController.abort(new DOMException("MapLibre source mount disposed", "AbortError"));
-      const failures: unknown[] = [];
-      for (const layerId of [...layerIds].reverse()) {
-        try {
-          if (map.getLayer(layerId)) map.removeLayer(layerId);
-        } catch (error) {
-          failures.push(error);
-        }
-      }
-      try {
-        if (map.getSource(projection.sourceId)) map.removeSource(projection.sourceId);
-      } catch (error) {
-        failures.push(error);
-      }
+      const failures = removeMapLibreArtifacts(map, projection.sourceId, layerIds);
       state = "disposed";
       if (failures.length > 0) {
         throw new HonuaMapLibreSourceAdapterError(
@@ -565,7 +553,34 @@ export async function mountSourceToMapLibre<T>(
         );
       }
     },
+    [Symbol.dispose]() {
+      handle.dispose();
+    },
   };
+  return handle;
+}
+
+function tryRemoveLayer(map: SourceToMapLibreMap, layerId: string): unknown {
+  try {
+    if (map.getLayer(layerId)) map.removeLayer(layerId);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+function removeMapLibreArtifacts(map: SourceToMapLibreMap, sourceId: string, layerIds: readonly string[]): unknown[] {
+  const failures: unknown[] = [];
+  for (const layerId of [...layerIds].reverse()) {
+    const failure = tryRemoveLayer(map, layerId);
+    if (failure !== undefined) failures.push(failure);
+  }
+  try {
+    if (map.getSource(sourceId)) map.removeSource(sourceId);
+  } catch (error) {
+    failures.push(error);
+  }
+  return failures;
 }
 
 function assertQueryable<T>(source: Source<T>): void {
