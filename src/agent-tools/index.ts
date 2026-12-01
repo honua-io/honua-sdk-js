@@ -1823,3 +1823,4 @@ function auditEvent(
 export * from "../agent-safety/index.js";
 export * from "../nl-map-control/index.js";
 export * from "../studio-agent/index.js";
+export * from "./data-plane.js";
