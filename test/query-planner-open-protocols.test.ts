@@ -50,7 +50,7 @@ describe("WFS query planning", () => {
         geometry: { xmin: -158, ymin: 20, xmax: -157, ymax: 21 },
         geometryType: "esriGeometryEnvelope",
       },
-      outFields: ["parcel_id", "status"],
+      fields: ["parcel_id", "status"],
       orderBy: [{ field: "parcel_id", direction: "desc" }],
       pagination: { offset: 5, limit: 25 },
     };
@@ -105,7 +105,7 @@ describe("WFS query planning", () => {
           },
           geometryType: "esriGeometryEnvelope",
         },
-        outSr: "EPSG:3857",
+        crs: "EPSG:3857",
       },
     });
     expect(spatialResponseCrs.steps[0]).toMatchObject({
@@ -120,7 +120,7 @@ describe("WFS query planning", () => {
 
     const responseCrs = explainQuery({
       descriptor: wfsDescriptor(),
-      query: { outSr: "EPSG:3857" },
+      query: { crs: "EPSG:3857" },
     });
     expect(responseCrs.steps[0]).toMatchObject({ compiled: { srsName: "EPSG:3857" } });
 
@@ -139,7 +139,7 @@ describe("WFS query planning", () => {
     expect(() =>
       explainQuery({
         descriptor: wfsDescriptor(),
-        query: { outFields: ["parcel_id", "shape"], returnGeometry: false },
+        query: { fields: ["parcel_id", "shape"], includeGeometry: false },
       }),
     ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
   });
@@ -155,7 +155,7 @@ describe("OData query planning", () => {
           geometry: { x: -157.8, y: 21.3, spatialReference: { wkid: 4326 } },
           geometryType: "esriGeometryPoint",
         },
-        outFields: ["Id", "Status", "Reporter.Name"],
+        fields: ["Id", "Status", "Reporter.Name"],
         orderBy: [{ field: "ReportedAt", direction: "desc" }],
         pagination: { offset: 10, limit: 20 },
       },
@@ -230,7 +230,7 @@ describe("OData query planning", () => {
   });
 
   it("requires an explicit projection to prove geometry suppression", () => {
-    expect(() => explainQuery({ descriptor: odataDescriptor(), query: { returnGeometry: false } })).toThrowError(
+    expect(() => explainQuery({ descriptor: odataDescriptor(), query: { includeGeometry: false } })).toThrowError(
       expect.objectContaining({ code: "unsupported-query" }),
     );
     const withoutGeometrySchema = { ...odataDescriptor(), schema: { primaryKey: "Id" } };
@@ -242,7 +242,7 @@ describe("OData query planning", () => {
         },
       }),
     ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
-    expect(() => explainQuery({ descriptor: odataDescriptor(), query: { outSr: 4326 } })).toThrowError(
+    expect(() => explainQuery({ descriptor: odataDescriptor(), query: { crs: 4326 } })).toThrowError(
       expect.objectContaining({ code: "unsupported-query" }),
     );
   });
@@ -251,7 +251,7 @@ describe("OData query planning", () => {
     for (const returnGeometry of [undefined, true]) {
       const plan = explainQuery({
         descriptor: odataDescriptor(),
-        query: { outFields: ["Id", "Location"], ...(returnGeometry === undefined ? {} : { returnGeometry }) },
+        query: { fields: ["Id", "Location"], ...(returnGeometry === undefined ? {} : { returnGeometry }) },
       });
       expect(plan.steps[0]).toMatchObject({
         compiled: { select: ["Id", "Location"] },
@@ -260,7 +260,7 @@ describe("OData query planning", () => {
 
     const withoutGeometry = explainQuery({
       descriptor: odataDescriptor(),
-      query: { outFields: ["Id", "Location"], returnGeometry: false },
+      query: { fields: ["Id", "Location"], includeGeometry: false },
     });
     expect(withoutGeometry.steps[0]).toMatchObject({ compiled: { select: ["Id"] } });
   });

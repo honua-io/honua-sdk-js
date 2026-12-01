@@ -17,7 +17,7 @@ export interface SearchOptions<T = Record<string, unknown>> {
   readonly limit?: number;
   readonly query?: Pick<
     Query<T>,
-    "filter" | "temporalFilter" | "outFields" | "outSr" | "returnGeometry" | "orderBy" | "signal"
+    "filter" | "temporalFilter" | "fields" | "ids" | "crs" | "includeGeometry" | "orderBy" | "signal"
   >;
 }
 

@@ -32,7 +32,7 @@ it("identifies using an input-CRS envelope and preserves each bounded result", a
     tolerance: 5,
     spatialReference: { wkid: 3857 },
     limit: 20,
-    query: { filter, signal: controller.signal, outFields: ["status"] },
+    query: { filter, signal: controller.signal, fields: ["status"] },
   });
   expect(found.map((item) => item.sourceId)).toEqual(["parcels", "roads"]);
   expect(found[0].result).toBe(result);

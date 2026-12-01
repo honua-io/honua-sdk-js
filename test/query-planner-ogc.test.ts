@@ -26,7 +26,7 @@ function descriptor(capabilityNames: readonly ("query" | "queryAggregate")[] = [
 
 const query: Query = {
   where: "status = 'active'",
-  outFields: ["parcel_id", "owner"],
+  fields: ["parcel_id", "owner"],
   orderBy: [
     { field: "updated_at", direction: "desc" },
     { field: "parcel_id", direction: "asc" },
@@ -36,7 +36,7 @@ const query: Query = {
     spatialRel: "esriSpatialRelEnvelopeIntersects",
     geometry: { xmin: -158.4, ymin: 20.5, xmax: -157.6, ymax: 21.8 },
   },
-  outSr: "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+  crs: "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
   pagination: { offset: 20, limit: 10 },
 };
 
@@ -225,7 +225,7 @@ describe("OGC API Features query planner", () => {
       expect.objectContaining({ code: "invalid-query" }),
     );
 
-    expect(() => explainQuery({ descriptor: descriptor(), query: { returnGeometry: false } })).toThrowError(
+    expect(() => explainQuery({ descriptor: descriptor(), query: { includeGeometry: false } })).toThrowError(
       /geometry-suppression/,
     );
     expect(() =>

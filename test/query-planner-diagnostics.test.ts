@@ -58,7 +58,7 @@ describe("structured query-plan decisions", () => {
   it("emits versioned bounds, cache, fidelity, provenance, warnings, and validity without raw evidence", () => {
     const plan = explainQuery({
       descriptor: descriptor(),
-      query: { pagination: { limit: 25 }, outSr: 4326 },
+      query: { pagination: { limit: 25 }, crs: 4326 },
       authorizationScope: ["tenant:alpha/read"],
       estimates: { rows: 20, bytes: 4_096, requests: 1 },
       cache: {
@@ -311,9 +311,9 @@ describe("structured query-plan decisions", () => {
       descriptor: sameOriginDescriptor,
       query: {
         where: "1=1",
-        outFields: ["*"],
-        returnGeometry: true,
-        outSr: 4326,
+        fields: ["*"],
+        includeGeometry: true,
+        crs: 4326,
         pagination: { limit: 25 },
       },
       sourceVersion: "honolulu-operations-v1",
@@ -373,7 +373,7 @@ describe("structured query-plan decisions", () => {
             geometryType: "esriGeometryPoint",
             geometry: { x: -157.8, y: 21.3, spatialReference: { wkid } },
           },
-          outSr: 3857,
+          crs: 3857,
         },
       });
     const first = planFor(4326, "EPSG:4326");
@@ -528,7 +528,7 @@ describe("query-plan validity and redaction", () => {
   it("rejects re-signed nested locator, header, and query credentials without over-redacting benign fields", () => {
     const base = explainQuery({
       descriptor: descriptor(),
-      query: { where: "token_count > 0", outFields: ["token_count", "secret_category"] },
+      query: { where: "token_count > 0", fields: ["token_count", "secret_category"] },
     });
     expect(() => serializeQueryPlan(base)).not.toThrow();
 

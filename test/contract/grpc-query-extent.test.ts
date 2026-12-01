@@ -56,7 +56,7 @@ describe("gRPC queryExtent", () => {
   it("returns a null extent and zero count for an empty layer", async () => {
     // The server sets response metadata but no extent when nothing matches.
     const { source, rpc } = grpcSource({ objectIdFieldName: "OBJECTID", geometryType: GeometryType.POINT }, 0n);
-    const result = await source.queryExtent({ outSr: 3857 });
+    const result = await source.queryExtent({ crs: 3857 });
     expect(result).toEqual({ extent: null, count: 0 });
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(rpc.mock.calls[0][0]).toMatchObject({ outSr: { wkid: 3857 } });

@@ -612,19 +612,19 @@ describe("wms / Source adapter", () => {
       source.query({ spatialFilter: filter, aggregation: { metrics: [{ fn: "count", field: "*" }] } }),
     ).rejects.toThrow(HonuaCapabilityNotSupportedError);
     await expect(source.query({ spatialFilter: filter, where: "STATE = 'CA'" })).rejects.toThrow(/Query\.where/);
-    await expect(source.query({ spatialFilter: filter, outFields: ["NAME"] })).rejects.toThrow(/Query\.outFields/);
+    await expect(source.query({ spatialFilter: filter, fields: ["NAME"] })).rejects.toThrow(/Query\.outFields/);
     await expect(
       source.query({ spatialFilter: filter, orderBy: [{ field: "OBJECTID", direction: "asc" }] }),
     ).rejects.toThrow(/Query\.orderBy/);
     await expect(source.query({ spatialFilter: filter, pagination: { offset: 50 } })).rejects.toThrow(
       /pagination\.offset/,
     );
-    await expect(source.query({ spatialFilter: filter, returnGeometry: false })).rejects.toThrow(/returnGeometry/);
+    await expect(source.query({ spatialFilter: filter, includeGeometry: false })).rejects.toThrow(/returnGeometry/);
     // Query.outSr must fail fast — honua-server's WMS GetFeatureInfo
     // projects the response in the request CRS itself and has no
     // separate output-SR knob. Silently dropping outSr would let a
     // mixed-source caller think they got reprojected results.
-    await expect(source.query({ spatialFilter: filter, outSr: 3857 })).rejects.toThrow(/Query\.outSr/);
+    await expect(source.query({ spatialFilter: filter, crs: 3857 })).rejects.toThrow(/Query\.outSr/);
   });
 });
 

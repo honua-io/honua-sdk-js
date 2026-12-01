@@ -26,6 +26,7 @@ import {
   parseCompatibilityEnvelope,
 } from "./compatibility.js";
 import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
+import { normalizeGeoServicesGrpcRequest } from "./geoservices-grpc-bridge.js";
 const loadGeoServices = () => import("./geoservices.js");
 const loadOgcFeatures = () => import("./ogc-features.js");
 import {
@@ -863,7 +864,7 @@ export class HonuaClient {
   public async *queryFeaturesStream(request: QueryFeaturesRequest): AsyncGenerator<HonuaFeature[], void, undefined> {
     const client = await this.ensureConnectClient();
     const grpcAdapter = await this.loadGrpcAdapter();
-    const protoRequest = grpcAdapter.toProtoQueryRequest(request);
+    const protoRequest = grpcAdapter.toProtoQueryRequest(normalizeGeoServicesGrpcRequest(request));
     yield* grpcAdapter.streamProtoPages(
       client.queryFeaturesStream(protoRequest, request.signal ? { signal: request.signal } : undefined),
       protoRequest,
@@ -1944,7 +1945,7 @@ export class HonuaClient {
     if (this.transport === "grpc-web") {
       const client = await this.ensureConnectClient();
       const grpcAdapter = await this.loadGrpcAdapter();
-      const protoRequest = grpcAdapter.toProtoQueryRequest(request);
+      const protoRequest = grpcAdapter.toProtoQueryRequest(normalizeGeoServicesGrpcRequest(request));
       try {
         const response = await client.queryFeatures(
           protoRequest,

@@ -117,7 +117,7 @@ describe("contract / analytics source primitives", () => {
       id: "incident-h3-tiles",
       source: analyticsSource,
       endpoint: { baseUrl: "https://tiles.example.test/query-tiles" },
-      query: { where: "severity >= 3", outFields: ["severity", "exposure"] },
+      query: { where: "severity >= 3", fields: ["severity", "exposure"] },
       projection: { fields: ["severity", "exposure"] },
       cache: { key: { styleFilters: { severity: "high" }, extra: { indexResolution: 8 } } },
       featureIdentity: { idProperty: "h3_cell" },

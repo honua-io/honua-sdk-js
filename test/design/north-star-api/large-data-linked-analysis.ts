@@ -15,13 +15,13 @@ export async function largeDataLinkedAnalysis(context: ExplorationContext, awsGe
   const honua = createHonua({ environment: "browser", plugins: [geoparquetPlugin(duckdb)] });
   const places = await honua.connect<Place>({ url: awsGeoparquetUrl, protocol: "geoparquet" });
   const display = await places.explain(
-    { returnGeometry: true, outFields: ["id", "category", "confidence"] },
+    { includeGeometry: true, fields: ["id", "category", "confidence"] },
     { format: "columnar", context: context.snapshot() },
   );
   const summary = await places.query(
     {
       aggregation: { groupBy: ["category"], metrics: [{ field: "confidence", fn: "avg", alias: "mean" }] },
-      returnGeometry: false,
+      includeGeometry: false,
     },
     { context: context.snapshot() },
   );

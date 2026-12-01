@@ -43,7 +43,7 @@ function createFluentDiscoveryFetch(): typeof fetch {
   };
 }
 
-async function captureWireParams(metadata: Record<string, unknown>, query?: { returnGeometry?: boolean }) {
+async function captureWireParams(metadata: Record<string, unknown>, query?: { includeGeometry?: boolean }) {
   const queries: URLSearchParams[] = [];
   const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -134,7 +134,7 @@ it("fails closed when layer() or collection() lacks baseUrl or serviceId travers
 
 it("GeoServices Source.query sends returnZ=true for xyz layers and omits returnM", async () => {
   const { params, diagnostics } = await captureWireParams(geoServicesLayerMetadata({ hasZ: true, hasM: false }), {
-    returnGeometry: true,
+    includeGeometry: true,
   });
   expect(params.get("returnZ")).toBe("true");
   expect(params.get("returnM")).toBeNull();
@@ -158,7 +158,7 @@ it("GeoServices Source.query omits returnZ and returnM for planar xy layers and 
   expect(planar.params.get("returnM")).toBeNull();
 
   const noGeom = await captureWireParams(geoServicesLayerMetadata({ hasZ: true, hasM: true }), {
-    returnGeometry: false,
+    includeGeometry: false,
   });
   expect(noGeom.params.get("returnZ")).toBeNull();
   expect(noGeom.params.get("returnM")).toBeNull();

@@ -71,7 +71,7 @@ function toStacRequest<T>(
   const spatialParams = request?.spatialFilter ? buildStacSpatialParams(request.spatialFilter) : {};
   return {
     ...filterParams,
-    ...(request?.outFields && request.outFields.length > 0 ? { fields: { include: [...request.outFields] } } : {}),
+    ...(request?.fields && request.fields.length > 0 ? { fields: { include: [...request.fields] } } : {}),
     ...(request?.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
     ...(request?.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
     ...(sortby !== undefined ? { sortby } : {}),

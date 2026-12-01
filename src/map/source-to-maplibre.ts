@@ -596,7 +596,7 @@ function assertFeaturePlan<T>(plan: QueryExecutionPlanV1, result?: Result<T>): v
   const first = plan.steps[0];
   const featureShape =
     plan.ir.query.aggregation === undefined &&
-    plan.ir.query.returnGeometry !== false &&
+    plan.ir.query.includeGeometry !== false &&
     plan.steps.length === 1 &&
     first?.engine === "remote" &&
     (first.operation === "query" || first.operation === "queryAll");

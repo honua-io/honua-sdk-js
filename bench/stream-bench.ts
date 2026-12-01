@@ -99,7 +99,7 @@ export async function runStreamBenchOnce(
 
   const query: Query = {
     where: "1=1",
-    returnGeometry,
+    includeGeometry: returnGeometry,
     pagination: { limit: pageSize },
   };
 

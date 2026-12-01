@@ -50,7 +50,7 @@ describe("query tile contract", () => {
       id: "parcels-query-tiles",
       source: sourceDescriptor,
       endpoint: { baseUrl: "https://tiles.example.test/query" },
-      query: { where: "STATUS = 'open'", outFields: ["OBJECTID", "STATUS"], returnGeometry: true },
+      query: { where: "STATUS = 'open'", fields: ["OBJECTID", "STATUS"], includeGeometry: true },
       projection: { fields: ["OBJECTID", "STATUS"] },
       cache: {
         maxEntries: 128,
@@ -93,7 +93,7 @@ describe("query tile contract", () => {
       },
       endpoint: { baseUrl: "https://honua.example.test/query-tiles" },
       tileMatrixSet: "WebMercatorQuad",
-      query: { where: "severity >= 3", outFields: ["id", "severity", "status"], returnGeometry: true, outSr: 3857 },
+      query: { where: "severity >= 3", fields: ["id", "severity", "status"], includeGeometry: true, crs: 3857 },
       projection: { fields: ["id", "severity", "status"], returnGeometry: true, simplifyTolerance: 1.5 },
       featureIdentity: { idProperty: "id", promoteId: "id" },
     });
@@ -244,7 +244,7 @@ describe("query tile contract", () => {
       source,
       target,
       descriptor,
-      baseQuery: { where: "STATUS = 'open'", outFields: ["OBJECTID"] },
+      baseQuery: { where: "STATUS = 'open'", fields: ["OBJECTID"] },
       outFields: ["OBJECTID", "STATUS"],
     });
 

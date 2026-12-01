@@ -31,7 +31,7 @@ const context = {
   schemaVersion: "schema-3",
   authorizationScope: ["units:read"],
 } as const;
-const query: Query = { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 };
+const query: Query = { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 };
 const plan = explainQuery({
   descriptor,
   query,
@@ -187,7 +187,7 @@ describe("projectSourceToCesium", () => {
 
   it("rejects unbounded, oversized, non-WGS84, and identity-free plans", () => {
     const source = fakeSource([firstResult]);
-    const unbounded = explainQuery({ descriptor, query: { returnGeometry: true, outSr: 4326 }, ...context });
+    const unbounded = explainQuery({ descriptor, query: { includeGeometry: true, crs: 4326 }, ...context });
     expect(() => projectSourceToCesium(source, unbounded, firstResult)).toThrowError(
       expect.objectContaining({ code: "unsupported-plan" }),
     );
@@ -196,7 +196,7 @@ describe("projectSourceToCesium", () => {
     );
     const webMercator = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true, outSr: 3857 },
+      query: { pagination: { limit: 10 }, includeGeometry: true, crs: 3857 },
       ...context,
     });
     expect(() => projectSourceToCesium(source, webMercator, firstResult)).toThrowError(
@@ -205,7 +205,7 @@ describe("projectSourceToCesium", () => {
     const noIdentityDescriptor = { ...descriptor, schema: undefined };
     const noIdentityPlan = explainQuery({
       descriptor: noIdentityDescriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true, outSr: 4326 },
+      query: { pagination: { limit: 10 }, includeGeometry: true, crs: 4326 },
       ...context,
     });
     expect(() =>
@@ -215,13 +215,13 @@ describe("projectSourceToCesium", () => {
 
   it("binds the executable remote step to the accepted canonical query", () => {
     const source = fakeSource([firstResult]);
-    const mismatched = planWithStepQuery({ returnGeometry: false, outSr: 3857 });
+    const mismatched = planWithStepQuery({ includeGeometry: false, crs: 3857 });
     expect(() => projectSourceToCesium(source, mismatched, firstResult)).toThrowError(
       expect.objectContaining({ code: "invalid-plan" }),
     );
     const implicitGeometry = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, outSr: 4326 },
+      query: { pagination: { limit: 10 }, crs: 4326 },
       ...context,
     });
     expect(() => projectSourceToCesium(source, implicitGeometry, firstResult)).toThrowError(
@@ -607,7 +607,7 @@ describe("projectSourceToCesium", () => {
     const source = fakeSource([firstResult]);
     const largePlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10_000 }, returnGeometry: true, outSr: 4326 },
+      query: { pagination: { limit: 10_000 }, includeGeometry: true, crs: 4326 },
       ...context,
     });
     const result = {
@@ -849,7 +849,7 @@ describe("mountSourceToCesium", () => {
 describe("mountSourceToCesium refresh diff", () => {
   const diffPlan = explainQuery({
     descriptor,
-    query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+    query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
     ...context,
   });
 

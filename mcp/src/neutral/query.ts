@@ -205,7 +205,7 @@ export function toQuery(input: NeutralQueryInput, options: ToQueryOptions): Quer
       : isGeoServicesProtocol(options.protocol)
         ? ["*"]
         : undefined;
-  if (outFields) query.outFields = outFields;
+  if (outFields) query.fields = outFields;
 
   const orderBy = parseOrderBy(input.orderBy);
   if (orderBy) query.orderBy = orderBy;
@@ -221,7 +221,7 @@ export function toQuery(input: NeutralQueryInput, options: ToQueryOptions): Quer
     query.pagination = pagination;
   }
 
-  if (input.returnGeometry !== undefined) query.returnGeometry = input.returnGeometry;
-  if (input.outSr !== undefined) query.outSr = input.outSr;
+  if (input.returnGeometry !== undefined) query.includeGeometry = input.returnGeometry;
+  if (input.outSr !== undefined) query.crs = input.outSr;
   return query;
 }

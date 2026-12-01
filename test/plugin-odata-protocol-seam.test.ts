@@ -104,7 +104,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
       descriptor,
       query: {
         where: "STATE = 'CA'",
-        outFields: ["OBJECTID", "STATE"],
+        fields: ["OBJECTID", "STATE"],
         pagination: { limit: 2 },
       },
     });
@@ -175,7 +175,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
     if (discovered instanceof Promise) throw new Error("OData discovery must remain synchronous");
     const plan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID", "STATE"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID", "STATE"], pagination: { limit: 2 } },
     });
     const compiled = module.compile({
       source: plan.ir.source,
@@ -217,11 +217,11 @@ describe("OData query-capable protocol-module seam (#655)", () => {
     if (discovered instanceof Promise) throw new Error("OData discovery must remain synchronous");
     const queryPlan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const queryAllPlan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 1 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 1 } },
     });
     const queryArtifact = module.compile({
       source: queryPlan.ir.source,
@@ -265,7 +265,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
     if (discovered instanceof Promise) throw new Error("OData discovery must remain synchronous");
     const plan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const compiled = module.compile({
       source: plan.ir.source,
@@ -302,7 +302,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
     if (discovered instanceof Promise) throw new Error("OData discovery must remain synchronous");
     const plan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 0 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 0 } },
     });
     const compiled = module.compile({
       source: plan.ir.source,
@@ -340,7 +340,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
     if (discovered instanceof Promise) throw new Error("OData discovery must remain synchronous");
     const plan = explainQuery<ParcelAttrs>({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 1 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 1 } },
     });
     const compiled = module.compile({
       source: plan.ir.source,
@@ -381,7 +381,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
   it("round-trips normal query and queryAll plans with operation-bound artifacts", () => {
     const queryPlan = explainQuery({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const queryRoundTrip = parseQueryPlan(serializeQueryPlan(queryPlan));
     expect(queryRoundTrip).toEqual(queryPlan);
@@ -416,7 +416,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
   it("validates and migrates previous-release persisted OData plans before parse or execution", async () => {
     const currentQueryPlan = explainQuery({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const legacyQueryPlan = previousReleaseOdataPlan(currentQueryPlan);
     const legacyQuery = legacyQueryPlan.steps[0];
@@ -497,7 +497,7 @@ describe("OData query-capable protocol-module seam (#655)", () => {
 
     const result = await source.query({
       where: "STATE = 'CA'",
-      outFields: ["OBJECTID", "STATE"],
+      fields: ["OBJECTID", "STATE"],
       pagination: { limit: 2 },
     });
     expect(result.features).toHaveLength(2);

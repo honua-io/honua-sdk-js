@@ -174,7 +174,7 @@ describe("automatic Source to MapLibre strategy", () => {
     const source = fakeSource(input);
     const queryPlan = explainQuery({
       descriptor: input,
-      query: { pagination: { limit: 500 }, returnGeometry: true },
+      query: { pagination: { limit: 500 }, includeGeometry: true },
       sourceVersion: "snapshot-4",
       schemaVersion: "schema-2",
       authorizationScope: ["parcels:read"],
@@ -193,7 +193,7 @@ describe("automatic Source to MapLibre strategy", () => {
     const other = { ...input, id: "other source" };
     const foreignPlan = explainQuery({
       descriptor: other,
-      query: { pagination: { limit: 500 }, returnGeometry: true },
+      query: { pagination: { limit: 500 }, includeGeometry: true },
     });
     expect(explainAutomaticSourceToMapLibre(source, { queryPlan: foreignPlan }).candidates).toContainEqual(
       expect.objectContaining({ strategy: "geojson-query", reason: "plan-context-mismatch" }),
@@ -207,7 +207,7 @@ describe("automatic Source to MapLibre strategy", () => {
       layerId: 0,
     });
     queryDescriptor.capabilities = capabilities(["query"]);
-    const unbounded = explainQuery({ descriptor: queryDescriptor, query: { returnGeometry: true } });
+    const unbounded = explainQuery({ descriptor: queryDescriptor, query: { includeGeometry: true } });
     expect(
       explainAutomaticSourceToMapLibre(fakeSource(queryDescriptor), { queryPlan: unbounded }).selected,
     ).toBeUndefined();

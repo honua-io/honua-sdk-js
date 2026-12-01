@@ -447,7 +447,7 @@ function crsIdentity(ir: QueryIrV1 | QueryIrV2): object {
   return {
     sourceSrsName: "srsName" in ir.source ? (ir.source.srsName ?? null) : null,
     filter: filterBinding,
-    output: ir.query.outSr ?? null,
+    output: ir.query.crs ?? null,
     transformPolicy: "no-implicit-transform-v1",
   };
 }

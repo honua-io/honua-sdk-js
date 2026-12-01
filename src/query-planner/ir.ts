@@ -87,7 +87,8 @@ export function canonicalizeQuery<T>(query?: Readonly<Query<T>>): CanonicalQuery
           },
         }
       : {}),
-    ...(query.outFields ? { outFields: [...query.outFields] } : {}),
+    ...(query.fields ? { fields: [...query.fields] } : {}),
+    ...(query.ids ? { ids: [...query.ids] } : {}),
     ...(query.orderBy
       ? {
           orderBy: query.orderBy.map((sort) => ({ field: sort.field, direction: sort.direction ?? "asc" })),
@@ -106,8 +107,8 @@ export function canonicalizeQuery<T>(query?: Readonly<Query<T>>): CanonicalQuery
         }
       : {}),
     ...(query.aggregation ? { aggregation: canonicalizeAggregation(query.aggregation) } : {}),
-    ...(query.returnGeometry !== undefined ? { returnGeometry: query.returnGeometry } : {}),
-    ...(query.outSr !== undefined ? { outSr: query.outSr } : {}),
+    ...(query.includeGeometry !== undefined ? { includeGeometry: query.includeGeometry } : {}),
+    ...(query.crs !== undefined ? { crs: query.crs } : {}),
   };
   return deepFreeze(canonical);
 }
@@ -126,12 +127,13 @@ export function queryFromCanonical<T>(query: CanonicalQuery, signal?: AbortSigna
           },
         }
       : {}),
-    ...(query.outFields ? { outFields: query.outFields } : {}),
+    ...(query.fields ? { fields: query.fields } : {}),
+    ...(query.ids ? { ids: query.ids } : {}),
     ...(query.orderBy ? { orderBy: query.orderBy } : {}),
     ...(query.pagination ? { pagination: query.pagination } : {}),
     ...(query.aggregation ? { aggregation: query.aggregation } : {}),
-    ...(query.returnGeometry !== undefined ? { returnGeometry: query.returnGeometry } : {}),
-    ...(query.outSr !== undefined ? { outSr: query.outSr } : {}),
+    ...(query.includeGeometry !== undefined ? { includeGeometry: query.includeGeometry } : {}),
+    ...(query.crs !== undefined ? { crs: query.crs } : {}),
     ...(signal ? { signal } : {}),
   };
 }
@@ -152,7 +154,8 @@ export function queryIrSourceIdentity(
   // from DescribeFeatureType, and outranks descriptor schema evidence.
   const geometryProperty =
     (descriptor.protocol === "wfs" ? descriptor.locator.geometryName : undefined) ??
-    descriptor.schema?.fields?.find((field) => field.type === "esriFieldTypeGeometry")?.name;
+    descriptor.schema?.fields?.find((field) => field.type === "geometry" || field.type === "esriFieldTypeGeometry")
+      ?.name;
   const geoparquet =
     descriptor.protocol === "geoparquet" ? geoparquetIdentity(descriptor, geometryProperty) : undefined;
   const schemaVersion = optionalPlanMetadata(context.schemaVersion, "schema version");

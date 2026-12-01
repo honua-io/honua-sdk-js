@@ -154,7 +154,7 @@ it("Wave 1 native-first DX auto-selects WGS84/4326 and limit on MapLibre quick m
     outSr: 4326,
     pagination: { limit: 100 },
   });
-  expect(buildQuickMountQuery({ query: { outSr: 3857 }, limit: 50 }, "maplibre", "grpc")).toEqual({
+  expect(buildQuickMountQuery({ query: { crs: 3857 }, limit: 50 }, "maplibre", "grpc")).toEqual({
     outSr: 3857,
     returnGeometry: true,
     pagination: { limit: 50 },

@@ -112,8 +112,8 @@ async function searchLayer(
       searchEnvelopes(origin, radius).map((spatialFilter) =>
         layer.source.query({
           spatialFilter,
-          returnGeometry: true,
-          outSr: 4326,
+          includeGeometry: true,
+          crs: 4326,
           pagination: { limit: layer.maxCandidates ?? DEFAULT_MAX_CANDIDATES },
           ...(options.signal ? { signal: options.signal } : {}),
         }),

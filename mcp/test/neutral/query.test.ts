@@ -20,9 +20,9 @@ describe("neutral query lowering", () => {
   });
 
   it("requests all fields for GeoServices but never for other protocols", () => {
-    expect(toQuery({}, GEOSERVICES).outFields).toEqual(["*"]);
-    expect(toQuery({}, OGC).outFields).toBeUndefined();
-    expect(toQuery({ outFields: ["A"] }, OGC).outFields).toEqual(["A"]);
+    expect(toQuery({}, GEOSERVICES).fields).toEqual(["*"]);
+    expect(toQuery({}, OGC).fields).toBeUndefined();
+    expect(toQuery({ outFields: ["A"] }, OGC).fields).toEqual(["A"]);
   });
 
   it("applies the default page size and clamps an oversized one", () => {

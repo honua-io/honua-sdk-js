@@ -92,7 +92,9 @@ export async function resolveOdataGeometryColumn(
   entity: HonuaOdataEntitySet,
   descriptor: SourceDescriptor,
 ): Promise<string | undefined> {
-  const schemaCol = descriptor.schema?.fields?.find((f) => f.type === "esriFieldTypeGeometry")?.name;
+  const schemaCol = descriptor.schema?.fields?.find(
+    (f) => f.type === "geometry" || f.type === "esriFieldTypeGeometry",
+  )?.name;
   if (schemaCol) return schemaCol;
   try {
     const meta = await entity.metadata();
@@ -187,10 +189,10 @@ async function buildOdataProjection<T>(input: {
   readonly geomColumn: string | undefined;
 }): Promise<Pick<HonuaOdataQueryParams, "select" | "expand">> {
   const { entity, request, geomColumn } = input;
-  if (request.outFields && request.outFields.length > 0) {
-    const split = splitOdataOutFields(request.outFields);
+  if (request.fields && request.fields.length > 0) {
+    const split = splitOdataOutFields(request.fields);
     let rootSelect = split.select;
-    if (request.returnGeometry === false) {
+    if (request.includeGeometry === false) {
       rootSelect = rootSelect.filter((f) => !isOdataGeometryFieldName(f, geomColumn));
     } else if (geomColumn && !rootSelect.includes(geomColumn)) {
       rootSelect = [...rootSelect, geomColumn];
@@ -200,7 +202,7 @@ async function buildOdataProjection<T>(input: {
       ...(split.expand.length > 0 ? { expand: split.expand } : {}),
     };
   }
-  if (request.returnGeometry !== false) return {};
+  if (request.includeGeometry !== false) return {};
   const allFields = await resolveOdataSpatialFields(entity);
   const nonSpatial = allFields
     .filter((f) => !f.isSpatial && (geomColumn === undefined || f.name !== geomColumn))

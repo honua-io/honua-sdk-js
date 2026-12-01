@@ -66,7 +66,7 @@ function toOgcRecordsRequest<T>(
   const bbox = request.spatialFilter ? toOgcRecordsBbox(request.spatialFilter) : undefined;
   return {
     ...buildCql2FilterParams(request, descriptor),
-    ...(request.outFields && request.outFields.length > 0 ? { properties: [...request.outFields] } : {}),
+    ...(request.fields && request.fields.length > 0 ? { properties: [...request.fields] } : {}),
     ...(request.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
     ...(request.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
     ...(sortby !== undefined ? { sortby } : {}),

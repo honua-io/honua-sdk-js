@@ -986,8 +986,8 @@ export function resolveWidgetQuery<T>(
     ...(filter ? { filter } : {}),
     ...(spatialFilter ? { spatialFilter } : {}),
     ...((query.orderBy ?? projection?.orderBy) ? { orderBy: query.orderBy ?? projection?.orderBy } : {}),
-    ...((query.outFields ?? projection?.outFields) ? { outFields: query.outFields ?? projection?.outFields } : {}),
-    returnGeometry: false,
+    ...((query.fields ?? projection?.outFields) ? { outFields: query.fields ?? projection?.outFields } : {}),
+    includeGeometry: false,
     ...((request.signal ?? query.signal) ? { signal: request.signal ?? query.signal } : {}),
   };
   return { query: out, ...(where ? { where } : {}) };
@@ -1045,9 +1045,9 @@ async function materialize<T>(
   const maxRows = maxClientRows(options, request);
   const result = await source.queryAll({
     ...resolved.query,
-    outFields: mergeOutFields(resolved.query.outFields, fields),
+    fields: mergeOutFields(resolved.query.fields, fields),
     pagination: { limit: maxRows + 1 },
-    returnGeometry: false,
+    includeGeometry: false,
     signal: request.signal ?? resolved.query.signal,
   });
   throwIfAborted(request.signal);

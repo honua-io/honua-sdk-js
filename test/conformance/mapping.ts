@@ -113,10 +113,10 @@ function parseOrderBy(orderBy: string | undefined): Query["orderBy"] {
 export function canonRequestToQuery(req: CanonQueryRequest): Query {
   const query: Query = {
     where: req.where ?? "1=1",
-    returnGeometry: req.returnGeometry ?? true,
+    includeGeometry: req.returnGeometry ?? true,
   };
   if (req.outFields && req.outFields.length > 0) {
-    query.outFields = [...req.outFields];
+    query.fields = [...req.outFields];
   }
   const orderBy = parseOrderBy(req.orderBy);
   if (orderBy) query.orderBy = orderBy;
@@ -129,7 +129,7 @@ export function canonRequestToQuery(req: CanonQueryRequest): Query {
     };
   }
   const wkid = req.outSr?.latestWkid ?? req.outSr?.wkid;
-  if (typeof wkid === "number") query.outSr = wkid;
+  if (typeof wkid === "number") query.crs = wkid;
   return query;
 }
 

@@ -923,7 +923,7 @@ export function createHonuaFeatureTable<T = Record<string, unknown>>(
       ...(outFields ? { outFields } : {}),
       ...(tableQueryOrder(sort, identityField).length > 0 ? { orderBy: tableQueryOrder(sort, identityField) } : {}),
       pagination: { ...(page.offset === undefined ? {} : { offset: page.offset }), limit: page.limit },
-      returnGeometry,
+      includeGeometry: returnGeometry,
     };
     const extentKey = extentFilter ? JSON.stringify(extentFilter.geometry) : "independent";
     // The disjoint case is part of the cache identity: panning back into the
@@ -1584,7 +1584,7 @@ export function createHonuaFeatureTable<T = Record<string, unknown>>(
     const query: Query<T> = {
       ...composed.query,
       aggregation,
-      returnGeometry: false,
+      includeGeometry: false,
       pagination: { limit: budgets.pageSize },
       ...(aggregateOptions.signal ? { signal: aggregateOptions.signal } : {}),
     };

@@ -29,7 +29,7 @@ const FEATURES = [
   { attributes: { id: "incident-3", status: "open" }, geometry: { type: "Point", coordinates: [-157.8, 21.7] } },
 ];
 
-const QUERY: Query = { outFields: ["id", "status"], returnGeometry: true };
+const QUERY: Query = { fields: ["id", "status"], includeGeometry: true };
 
 function selection(overrides: Partial<OfflineRegionSnapshotSelectionV1> = {}): OfflineRegionSnapshotSelectionV1 {
   const batch = createOfflineRegionFeatureBatch(
@@ -122,7 +122,7 @@ describe("offline region snapshot planning", () => {
 
   it("separates identity by query, versions, and extent", async () => {
     const base = await planOfflineRegionSnapshot(selection());
-    const byQuery = await planOfflineRegionSnapshot(selection({ query: { outFields: ["id"] } }));
+    const byQuery = await planOfflineRegionSnapshot(selection({ query: { fields: ["id"] } }));
     const byVersion = await planOfflineRegionSnapshot(selection({ schemaVersion: "schema-v8" }));
     const byBounds = await planOfflineRegionSnapshot(selection({ bounds: { ...BOUNDS, maxX: -157.5 } }));
     const ids = new Set([

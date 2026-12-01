@@ -54,7 +54,7 @@ export async function execute(client: HonuaClient, input: Input, signal?: AbortS
 
     const result = await resolved.source.queryAggregate({
       ...base,
-      returnGeometry: false,
+      includeGeometry: false,
       aggregation: {
         ...(groupBy ? { groupBy } : {}),
         metrics: [{ fn: input.statisticType as AggregationFn, field: input.onField, alias }],

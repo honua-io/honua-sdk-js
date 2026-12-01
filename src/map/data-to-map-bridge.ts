@@ -527,7 +527,7 @@ export async function mountSource<T = Record<string, unknown>>(
       ...(query ?? {}),
       returnGeometry: true,
       // MapLibre GeoJSON sources are always WGS84; respect an explicit caller override.
-      outSr: query?.outSr ?? 4326,
+      outSr: query?.crs ?? 4326,
       pagination: { ...(query?.pagination ?? {}), limit: Math.min(callerLimit ?? limit, limit) },
       signal,
     } as Query<T>);

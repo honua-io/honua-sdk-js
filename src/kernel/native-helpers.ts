@@ -152,14 +152,14 @@ export function buildQuickMountQuery<T>(
   }
   const baseQuery: Readonly<Query<T>> = input.query ?? {};
   const needsAuto4326 =
-    rendererKind === "maplibre" && CRS_AUTO_4326_PROTOCOLS.has(protocol) && baseQuery.outSr === undefined;
+    rendererKind === "maplibre" && CRS_AUTO_4326_PROTOCOLS.has(protocol) && baseQuery.crs === undefined;
   const pagination =
     limit !== undefined && baseQuery.pagination?.limit === undefined
       ? { ...baseQuery.pagination, limit }
       : baseQuery.pagination;
   return {
     ...baseQuery,
-    ...(baseQuery.returnGeometry === undefined ? { returnGeometry: true } : {}),
+    ...(baseQuery.includeGeometry === undefined ? { returnGeometry: true } : {}),
     ...(needsAuto4326 ? { outSr: 4326 } : {}),
     ...(pagination !== undefined ? { pagination } : {}),
   };

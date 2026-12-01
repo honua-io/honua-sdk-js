@@ -637,8 +637,8 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
           const outFields = uniqueStrings([pk, ...fields]).slice(0, this.#maxFields);
           const result = await source.query({
             filter: queryFilter.or(...fields.map((field) => queryFilter.like(field, `%${normalized}%`))),
-            outFields,
-            returnGeometry: false,
+            fields: outFields,
+            includeGeometry: false,
             pagination: { limit: this.#maxStoredItems },
             signal: controller.signal,
           });
@@ -825,8 +825,8 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
         : (
             await source.query({
               filter: queryFilter.eq(pk, scalarFeatureId(candidate.target.id)),
-              outFields: fields,
-              returnGeometry: false,
+              fields: fields,
+              includeGeometry: false,
               pagination: { limit: 1 },
               signal,
             })

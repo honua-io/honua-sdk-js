@@ -131,7 +131,7 @@ describe("opaque GeoParquet v2 query plans", () => {
     const plan = explainQuery({
       descriptor: nativeDescriptor(SIGNED_SOURCE),
       geoparquetResource: handle,
-      query: { outFields: ["id"], returnGeometry: false },
+      query: { fields: ["id"], includeGeometry: false },
       ...PLAN_CONTEXT,
     });
 
@@ -798,7 +798,7 @@ function opaquePlan(handle: GeoParquetResourceHandleV1, locator = SIGNED_SOURCE)
   return explainQuery({
     descriptor: descriptor(locator),
     geoparquetResource: handle,
-    query: { where: "population > 10", outFields: ["id", "name"], pagination: { limit: 2 } },
+    query: { where: "population > 10", fields: ["id", "name"], pagination: { limit: 2 } },
     ...PLAN_CONTEXT,
   });
 }
@@ -807,7 +807,7 @@ function schemaPlan(handle: GeoParquetResourceHandleV1, effectiveSchema: unknown
   return explainQuery({
     descriptor: descriptor(SIGNED_SOURCE),
     geoparquetResource: handle,
-    query: { where: "population > 10", outFields: ["id", "name"], pagination: { limit: 2 } },
+    query: { where: "population > 10", fields: ["id", "name"], pagination: { limit: 2 } },
     effectiveSchema: effectiveSchema as never,
     ...PLAN_CONTEXT,
   });

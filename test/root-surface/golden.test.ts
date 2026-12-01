@@ -53,7 +53,7 @@ describe("final root golden workflow", () => {
     const query: Query<Incident> = {
       where: "status = 'open'",
       pagination: { limit: 100 },
-      returnGeometry: true,
+      includeGeometry: true,
     };
     const plan = explainQuery({ descriptor, query });
     const map = inMemoryMap();

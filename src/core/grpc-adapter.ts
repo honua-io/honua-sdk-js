@@ -38,33 +38,27 @@ import type {
   QueryFeaturesRequest,
 } from "./types.js";
 
-const GEOSERVICES_TO_PROTO_SPATIAL_REL_MAP: Record<string, SpatialRelationship> = {
-  esriSpatialRelIntersects: SpatialRelationship.INTERSECTS,
-  esriSpatialRelContains: SpatialRelationship.CONTAINS,
-  esriSpatialRelWithin: SpatialRelationship.WITHIN,
-  esriSpatialRelEnvelopeIntersects: SpatialRelationship.ENVELOPE_INTERSECTS,
-  esriSpatialRelIndexIntersects: SpatialRelationship.ENVELOPE_INTERSECTS,
-  esriSpatialRelCrosses: SpatialRelationship.CROSSES,
-  esriSpatialRelTouches: SpatialRelationship.TOUCHES,
-  esriSpatialRelOverlaps: SpatialRelationship.OVERLAPS,
-  esriSpatialRelDisjoint: SpatialRelationship.DISJOINT,
+const SPATIAL_REL_TO_PROTO_MAP: Record<string, SpatialRelationship> = {
+  intersects: SpatialRelationship.INTERSECTS,
+  contains: SpatialRelationship.CONTAINS,
+  within: SpatialRelationship.WITHIN,
+  "envelope-intersects": SpatialRelationship.ENVELOPE_INTERSECTS,
+  crosses: SpatialRelationship.CROSSES,
+  touches: SpatialRelationship.TOUCHES,
+  overlaps: SpatialRelationship.OVERLAPS,
+  disjoint: SpatialRelationship.DISJOINT,
 };
 
-const GEOSERVICES_TO_PROTO_DISTANCE_UNIT_MAP: Record<string, DistanceUnit> = {
-  esrisrunit_meter: DistanceUnit.METERS,
+const DISTANCE_UNIT_TO_PROTO_MAP: Record<string, DistanceUnit> = {
   meter: DistanceUnit.METERS,
   meters: DistanceUnit.METERS,
   m: DistanceUnit.METERS,
-  esrisrunit_foot: DistanceUnit.FEET,
-  esrisrunit_usfoot: DistanceUnit.FEET,
   foot: DistanceUnit.FEET,
   feet: DistanceUnit.FEET,
   ft: DistanceUnit.FEET,
-  esrisrunit_kilometer: DistanceUnit.KILOMETERS,
   kilometer: DistanceUnit.KILOMETERS,
   kilometers: DistanceUnit.KILOMETERS,
   km: DistanceUnit.KILOMETERS,
-  esrisrunit_statutemile: DistanceUnit.MILES,
   mile: DistanceUnit.MILES,
   miles: DistanceUnit.MILES,
   mi: DistanceUnit.MILES,
@@ -147,7 +141,7 @@ export function toProtoQueryRequest(request: QueryFeaturesRequest) {
     filter.geometry = geometry;
 
     if (request.spatialRel) {
-      const mapped = GEOSERVICES_TO_PROTO_SPATIAL_REL_MAP[request.spatialRel];
+      const mapped = SPATIAL_REL_TO_PROTO_MAP[request.spatialRel];
       if (!mapped) {
         throw new Error(`Unsupported spatial relationship for gRPC transport: ${request.spatialRel}`);
       }
@@ -181,7 +175,7 @@ export function toProtoQueryRequest(request: QueryFeaturesRequest) {
 
     const unit = request.units ?? parseExtraString(request.extraParams ?? {}, "units");
     if (unit !== undefined) {
-      const mappedUnit = GEOSERVICES_TO_PROTO_DISTANCE_UNIT_MAP[unit.trim().toLowerCase()];
+      const mappedUnit = DISTANCE_UNIT_TO_PROTO_MAP[unit.trim().toLowerCase()];
       if (!mappedUnit) {
         throw new Error(`Unsupported distance unit for gRPC transport: ${unit}`);
       }
@@ -278,7 +272,7 @@ export function fromProtoQueryResponse(
   return {
     objectIdFieldName: response.objectIdFieldName,
     ...(response.globalIdFieldName ? { globalIdFieldName: response.globalIdFieldName } : {}),
-    geometryType: GEOMETRY_TYPE_MAP[response.geometryType] ?? "esriGeometryPoint",
+    geometryType: GEOMETRY_TYPE_MAP[response.geometryType] ?? "Point",
     spatialReference: response.spatialReference ? convertSpatialReference(response.spatialReference) : undefined,
     fields: response.fields.map(convertField),
     features: response.features.map((feature) => convertFeature(feature, identity)),

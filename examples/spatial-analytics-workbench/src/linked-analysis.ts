@@ -231,8 +231,8 @@ function analysisQuery(aoi: AnalyticsAoi, projection: LinkedViewQueryProjection)
     },
     orderBy: [{ field: "feature_count", direction: "desc" }],
     pagination: { offset: 0, limit: 10 },
-    returnGeometry: false,
-    outSr: 4326,
+    includeGeometry: false,
+    crs: 4326,
   };
 }
 

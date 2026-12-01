@@ -18,7 +18,7 @@ const descriptor: SourceDescriptor = {
 
 const plan = explainQuery({
   descriptor,
-  query: { where: "status = 'active'", pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { where: "status = 'active'", pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   sourceVersion: "snapshot-7",
   schemaVersion: "schema-3",
   authorizationScope: ["parcels:read"],
@@ -223,7 +223,7 @@ describe("projectSourceToMapLibre", () => {
 
     const attributeOnlyPlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: false },
+      query: { pagination: { limit: 10 }, includeGeometry: false },
       ...context,
     });
     await expect(mountSourceToMapLibre(fakeMap(), source, attributeOnlyPlan, context)).rejects.toThrowError(
@@ -297,7 +297,7 @@ describe("mountSourceToMapLibre", () => {
   it("inherits omitted discovery and execution bindings from the accepted plan", async () => {
     const inheritedPlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true },
+      query: { pagination: { limit: 10 }, includeGeometry: true },
       ...context,
       discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r7" } },
       executionMode: "delta",

@@ -33,7 +33,7 @@ describe("native Node GeoParquet driver", () => {
       },
       { runtime },
     );
-    const result = await source.query({ returnGeometry: false, outFields: ["id", "name"], pagination: { limit: 3 } });
+    const result = await source.query({ includeGeometry: false, fields: ["id", "name"], pagination: { limit: 3 } });
     expect(result.features).toHaveLength(3);
     expect(result.features[0]?.attributes).toHaveProperty("name");
     expect(result.exceededTransferLimit).toBe(true);

@@ -52,12 +52,13 @@ export interface CanonicalQuery {
   /** Canonical temporal constraint (instant or interval, optionally field bound). */
   readonly temporalFilter?: QueryTemporalFilter;
   readonly spatialFilter?: CanonicalSpatialFilter;
-  readonly outFields?: readonly string[];
+  readonly fields?: readonly string[];
+  readonly ids?: readonly (number | string)[];
   readonly orderBy?: readonly { readonly field: string; readonly direction: "asc" | "desc" }[];
   readonly pagination?: { readonly offset?: number; readonly limit?: number };
   readonly aggregation?: AggregationSpec;
-  readonly returnGeometry?: boolean;
-  readonly outSr?: string | number;
+  readonly includeGeometry?: boolean;
+  readonly crs?: string | number;
 }
 
 export interface QueryIrSourceIdentity {

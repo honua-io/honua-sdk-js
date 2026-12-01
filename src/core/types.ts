@@ -96,8 +96,8 @@ export interface QueryFeaturesRequest {
   /** gRPC only: select features by global ID (UUID); mutually exclusive with `objectIds`. */
   globalIds?: readonly string[];
   geometry?: string | Record<string, unknown>;
-  geometryType?: GeoServicesGeometryType;
-  spatialRel?: GeoServicesSpatialRel;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
+  spatialRel?: HonuaSpatialRel | GeoServicesSpatialRel;
   distance?: number;
   units?: string;
   nearestCount?: number;
@@ -126,8 +126,8 @@ export interface MapLayerQueryRequest {
   orderByFields?: string;
   objectIds?: number[] | string;
   geometry?: string | Record<string, unknown>;
-  geometryType?: GeoServicesGeometryType;
-  spatialRel?: GeoServicesSpatialRel;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
+  spatialRel?: HonuaSpatialRel | GeoServicesSpatialRel;
   distance?: number;
   units?: string;
   nearestCount?: number;
@@ -922,7 +922,48 @@ export interface OgcPatchItemRequest extends OgcItemRequest {
 
 export interface OgcDeleteItemRequest extends OgcItemRequest {}
 
-// ── Esri Geometry Types ───────────────────────────────────────
+// ── Canonical Honua Geometry, Spatial & Field Types ───────────
+
+/** Canonical Honua / GeoJSON geometry type identifiers used by native protocols (including gRPC-Web). */
+export type HonuaGeometryType =
+  | "Point"
+  | "MultiPoint"
+  | "LineString"
+  | "MultiLineString"
+  | "Polygon"
+  | "MultiPolygon"
+  | "None";
+
+/** Canonical Honua spatial relationship identifiers used by native protocols (including gRPC-Web). */
+export type HonuaSpatialRel =
+  | "intersects"
+  | "contains"
+  | "within"
+  | "envelope-intersects"
+  | "crosses"
+  | "touches"
+  | "overlaps"
+  | "disjoint";
+
+/** Canonical Honua attribute field type identifiers used by native protocols (including gRPC-Web). */
+export type HonuaFieldType =
+  | "string"
+  | "integer"
+  | "big-integer"
+  | "double"
+  | "float"
+  | "boolean"
+  | "date-time"
+  | "date"
+  | "time"
+  | "timestamp-offset"
+  | "decimal"
+  | "geometry"
+  | "json"
+  | "binary"
+  | "uuid";
+
+// ── Esri Geometry Types (GeoServices REST / compat wire format) ─
 
 /** Well-known Esri geometry type identifiers with open-ended fallback. */
 export type GeoServicesGeometryType =
@@ -1046,8 +1087,8 @@ export interface HonuaExtent {
 /** Metadata for a single attribute field in a layer. */
 export interface HonuaFieldInfo {
   name: string;
-  /** Esri field type string, e.g. `"esriFieldTypeString"`. */
-  type: GeoServicesFieldType;
+  /** Canonical Honua field type (e.g. `"string"`, `"integer"`) or GeoServices wire type. */
+  type: HonuaFieldType | GeoServicesFieldType;
   alias?: string;
   length?: number;
   nullable?: boolean;
@@ -1100,7 +1141,7 @@ export interface HonuaFeature {
 export interface HonuaQueryResponse {
   objectIdFieldName?: string;
   globalIdFieldName?: string;
-  geometryType?: GeoServicesGeometryType;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
   spatialReference?: HonuaSpatialReference;
   fields?: HonuaFieldInfo[];
   features?: HonuaFeature[];
@@ -1161,7 +1202,7 @@ export interface HonuaRelatedRecordsResponse {
   /** True when related records exist past the requested window. */
   exceededTransferLimit?: boolean;
   fields?: HonuaFieldInfo[];
-  geometryType?: GeoServicesGeometryType;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
   spatialReference?: HonuaSpatialReference;
 }
 
@@ -1301,7 +1342,7 @@ export interface HonuaLayerMetadata {
   id: number;
   name: string;
   type?: string;
-  geometryType?: GeoServicesGeometryType;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
   /** Whether GeoServices coordinates include a z ordinate. */
   hasZ?: boolean;
   /** Whether GeoServices coordinates include a measure ordinate. */
@@ -1971,7 +2012,7 @@ export interface HonuaTypedFeature<T = Record<string, unknown>> {
  */
 export interface HonuaTypedQueryResponse<T = Record<string, unknown>> {
   objectIdFieldName?: string;
-  geometryType?: GeoServicesGeometryType;
+  geometryType?: HonuaGeometryType | GeoServicesGeometryType;
   spatialReference?: HonuaSpatialReference;
   fields?: HonuaFieldInfo[];
   features?: HonuaTypedFeature<T>[];

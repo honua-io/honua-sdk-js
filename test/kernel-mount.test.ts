@@ -110,7 +110,7 @@ function fabricatedFeaturePlanBoundToNativeFixture(descriptor: SourceDescriptor)
       locator: { url: "https://planner.example.test/ogc", collectionId: descriptor.id },
       capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
     },
-    query: { where: "status = 'open'", pagination: { limit: 25 }, returnGeometry: true },
+    query: { where: "status = 'open'", pagination: { limit: 25 }, includeGeometry: true },
     sourceVersion: "template-source-version",
     authorizationScope,
   });
@@ -366,7 +366,7 @@ describe("connection MapLibre mount", () => {
     };
     const query = vi.fn(async (request?: Query<Incident>) => {
       expect(request?.pagination?.limit).toBe(10_000);
-      expect(request?.returnGeometry).toBe(true);
+      expect(request?.includeGeometry).toBe(true);
       return {
         features: [
           {

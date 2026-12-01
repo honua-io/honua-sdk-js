@@ -1361,7 +1361,7 @@ function boundedMountQuery<T>(input: Readonly<Query<T>> | undefined): Readonly<Q
   return Object.freeze({
     ...query,
     pagination,
-    ...(query.returnGeometry === undefined ? { returnGeometry: true } : {}),
+    ...(query.includeGeometry === undefined ? { returnGeometry: true } : {}),
   });
 }
 

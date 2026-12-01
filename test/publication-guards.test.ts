@@ -38,7 +38,7 @@ describe("non-public fields", () => {
     const leaked = await rewrittenParquet("*, 123456 AS landvalue, 'Y' AS homeowner", stamp);
     track(leaked.cleanup);
     const source = await pairedSource(await served(leaked.overrides));
-    const everything = await source.queryAll({ outFields: undefined });
+    const everything = await source.queryAll({ fields: undefined });
     const lookup = await source.lookup(MERGED_MULTIPART_PARCEL);
     const csv = await source.exportFeatures("csv");
     const geojson = await source.exportFeatures("geojson");

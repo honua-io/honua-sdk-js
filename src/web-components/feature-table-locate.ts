@@ -126,9 +126,9 @@ function probeQuery<T>(request: {
   return {
     ...(request.base ?? {}),
     where: request.base?.where ? `(${request.base.where}) AND (${request.predicate})` : request.predicate,
-    outFields: request.fields,
+    fields: request.fields,
     pagination: { limit: 1 },
-    returnGeometry: false,
+    includeGeometry: false,
     ...(request.signal ? { signal: request.signal } : {}),
   };
 }

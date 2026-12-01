@@ -97,9 +97,9 @@ export function compileGeoServicesQuery(
     layerId: source.layerId,
     ...(where !== undefined ? { where } : {}),
     ...(parts.protocolTime ? { time: compileTemporalFilterToGeoServicesTime(parts.protocolTime, ctx) } : {}),
-    ...(query.outFields && query.outFields.length > 0 ? { outFields: query.outFields } : {}),
-    ...(query.returnGeometry !== undefined ? { returnGeometry: query.returnGeometry } : {}),
-    ...(query.outSr !== undefined ? { outSr: query.outSr } : {}),
+    ...(query.fields && query.fields.length > 0 ? { outFields: query.fields } : {}),
+    ...(query.includeGeometry !== undefined ? { returnGeometry: query.includeGeometry } : {}),
+    ...(query.crs !== undefined ? { outSr: query.crs } : {}),
     ...(query.orderBy && query.orderBy.length > 0
       ? {
           orderByFields: query.orderBy

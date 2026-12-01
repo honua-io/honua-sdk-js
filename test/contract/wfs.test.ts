@@ -700,7 +700,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    const out = await source.queryExtent({ where: "STATE = 'CA'", outFields: ["OBJECTID"] });
+    const out = await source.queryExtent({ where: "STATE = 'CA'", fields: ["OBJECTID"] });
     expect(observedPropertyName).toBeNull();
     expect(out.extent).toEqual({ xmin: -121, ymin: 37, xmax: -120, ymax: 38 });
   });
@@ -831,7 +831,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    const result = await source.query({ outFields: ["OBJECTID", "STATE"] });
+    const result = await source.query({ fields: ["OBJECTID", "STATE"] });
     expect(observedPropertyName).toBe("OBJECTID,STATE,the_geom");
     expect(result.features[0].geometry).not.toBeNull();
   });
@@ -857,7 +857,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    const result = await source.query({ outFields: ["OBJECTID", "STATE"], returnGeometry: false });
+    const result = await source.query({ fields: ["OBJECTID", "STATE"], includeGeometry: false });
     expect(observedPropertyName).toBe("OBJECTID,STATE");
     expect(result.features[0].geometry).toBeNull();
   });
@@ -877,7 +877,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    await expect(source.query({ where: "1=1", returnGeometry: false })).rejects.toThrow(
+    await expect(source.query({ where: "1=1", includeGeometry: false })).rejects.toThrow(
       HonuaCapabilityNotSupportedError,
     );
   });
@@ -902,7 +902,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    await source.query({ outFields: ["OBJECTID", "the_geom", "STATE"] });
+    await source.query({ fields: ["OBJECTID", "the_geom", "STATE"] });
     expect(observedPropertyName).toBe("OBJECTID,the_geom,STATE");
   });
 
@@ -926,7 +926,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    const ids = await source.queryObjectIds({ where: "STATE = 'CA'", returnGeometry: false, outFields: ["OBJECTID"] });
+    const ids = await source.queryObjectIds({ where: "STATE = 'CA'", includeGeometry: false, fields: ["OBJECTID"] });
     expect(observedPropertyName).toBeNull();
     expect(ids.length).toBeGreaterThan(0);
   });
@@ -951,7 +951,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    const out = await source.queryExtent({ where: "STATE = 'CA'", returnGeometry: false });
+    const out = await source.queryExtent({ where: "STATE = 'CA'", includeGeometry: false });
     expect(observedPropertyName).toBeNull();
     expect(out.extent).toBeTruthy();
   });
@@ -976,7 +976,7 @@ describe("wfs / canonical Source", () => {
       ],
     ]);
     const source = dataset.source<ParcelAttrs>("parcels-wfs")!;
-    await source.query({ where: "STATE = 'CA'", outSr: 3857 });
+    await source.query({ where: "STATE = 'CA'", crs: 3857 });
     expect(getFeatureUrl?.searchParams.get("srsName")).toBe("urn:ogc:def:crs:EPSG::3857");
   });
 
@@ -1011,9 +1011,9 @@ describe("wfs / canonical Source", () => {
     const longList = Array.from({ length: 600 }, (_, i) => `'value-${i}'`).join(", ");
     await source.query({
       where: `STATE IN (${longList})`,
-      outFields: ["OBJECTID", "STATE"],
+      fields: ["OBJECTID", "STATE"],
       orderBy: [{ field: "ACRES", direction: "desc" }],
-      outSr: 3857,
+      crs: 3857,
     });
     expect(observedBody).toContain("<wfs:GetFeature");
     expect(observedBody).toContain('srsName="urn:ogc:def:crs:EPSG::3857"');

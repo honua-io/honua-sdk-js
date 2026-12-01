@@ -714,7 +714,7 @@ function limitOffsetClause(query: Query): string {
 function projection(query: Query, options: CompileOptions): string {
   const geom = options.geometry;
   const geomAlias = quoteIdentifier(options.geometryAlias ?? DEFAULT_GEOMETRY_ALIAS);
-  const wantGeometry = query.returnGeometry !== false && geom !== undefined;
+  const wantGeometry = query.includeGeometry !== false && geom !== undefined;
   // `geoarrow-*` columns are raw nested struct/list values, not a DuckDB
   // `GEOMETRY` — project them as-is and let the caller's native decoder
   // (built on src/columnar/geoarrow.ts) turn the materialized rows into
@@ -725,7 +725,7 @@ function projection(query: Query, options: CompileOptions): string {
       : `ST_AsGeoJSON(${geometryExpr(geom)}) AS ${geomAlias}`
     : undefined;
 
-  const outFields = query.outFields;
+  const outFields = query.fields;
   if (outFields && outFields.length > 0) {
     const cols = outFields.filter((f) => !geom || f !== geom.column).map((f) => quoteIdentifier(f));
     if (geomSelect) cols.push(geomSelect);

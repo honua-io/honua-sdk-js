@@ -90,12 +90,12 @@ const otherDescriptor: SourceDescriptor = { ...descriptor, id: "Hydrants" };
 const context = { sourceVersion: "snapshot-7", schemaVersion: "schema-3", authorizationScope: ["units:read"] } as const;
 const queryPlan = explainQuery({
   descriptor,
-  query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   ...context,
 });
 const otherPlan = explainQuery({
   descriptor: otherDescriptor,
-  query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   ...context,
 });
 

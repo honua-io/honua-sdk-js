@@ -196,11 +196,11 @@ export const fixtureProposal: AgentProposalV1 = deepFreeze({
   requestedEffect: "read",
   query: {
     where: "builtYear < 1970",
-    outFields: ["OBJECTID", "title", "floodZone", "builtYear", "assessedValue"],
+    fields: ["OBJECTID", "title", "floodZone", "builtYear", "assessedValue"],
     orderBy: [{ field: "OBJECTID", direction: "asc" }],
     pagination: { offset: 0, limit: 5 },
-    returnGeometry: true,
-    outSr: 4326,
+    includeGeometry: true,
+    crs: 4326,
   },
   toolCalls: [{ name: "runWidgetQuery", effect: "read", reason: "Read only the approved, bounded parcel rows." }],
 } satisfies AgentProposalV1);
@@ -311,7 +311,7 @@ export function createSafeAgentSession(
         refusals.push(error instanceof Error ? error.message : "Query planning failed.");
         queryPlan = explainQuery({
           descriptor: source.descriptor,
-          query: { where: "1=0", pagination: { limit: 1 }, outSr: 4326 },
+          query: { where: "1=0", pagination: { limit: 1 }, crs: 4326 },
           schemaVersion: sourceBinding.schemaVersion,
           sourceVersion: sourceBinding.sourceVersion,
           authorizationScope: sourceBinding.authorizationScope,
@@ -667,7 +667,7 @@ function operationFor(queryPlan: QueryExecutionPlanV1, allowedFields: readonly s
 }
 
 function fieldsForQuery(query: QueryExecutionPlanV1["ir"]["query"], allowedFields: readonly string[]): string[] {
-  const fields = new Set(query.outFields ?? []);
+  const fields = new Set(query.fields ?? []);
   for (const order of query.orderBy ?? []) fields.add(order.field);
   if (query.where) {
     for (const match of query.where.expression.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
@@ -829,7 +829,7 @@ function validateProposalPolicy(proposal: AgentProposalV1, policy: ExecutionPoli
   const limit = proposal.query.pagination?.limit;
   if (limit === undefined || limit > policy.maxRows)
     refusals.push(`Requested row limit exceeds host maximum ${policy.maxRows}.`);
-  if (proposal.query.outSr !== 4326 && proposal.query.outSr !== "EPSG:4326")
+  if (proposal.query.crs !== 4326 && proposal.query.crs !== "EPSG:4326")
     refusals.push("Requested CRS does not match policy-bound EPSG:4326.");
   refusals.push(...validateQueryFields(proposal.query, policy.allowedFields.map(String), proposal.origin));
   for (const tool of proposal.toolCalls) {
@@ -880,7 +880,7 @@ function validateQueryFields(
   origin: AgentProposalV1["origin"],
 ): string[] {
   const refusals: string[] = [];
-  if (!query.outFields || query.outFields.some((field) => !allowedFields.includes(String(field))))
+  if (!query.fields || query.fields.some((field) => !allowedFields.includes(String(field))))
     refusals.push("Requested outFields exceed the policy-bound parcel field allowlist.");
   if (query.orderBy?.some((sort) => !allowedFields.includes(String(sort.field))))
     refusals.push("Requested orderBy fields exceed the policy-bound parcel field allowlist.");
@@ -894,7 +894,7 @@ function validateCanonicalQueryFields(
   origin: AgentProposalV1["origin"],
 ): string[] {
   const refusals: string[] = [];
-  if (!query.outFields || query.outFields.some((field) => !allowedFields.includes(field)))
+  if (!query.fields || query.fields.some((field) => !allowedFields.includes(field)))
     refusals.push("Planned outFields exceed the approved field boundary.");
   if (query.orderBy?.some((sort) => !allowedFields.includes(sort.field)))
     refusals.push("Planned orderBy fields exceed the approved field boundary.");

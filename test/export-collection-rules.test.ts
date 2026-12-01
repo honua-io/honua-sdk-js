@@ -89,7 +89,7 @@ describe("Honua Export paired view prerequisites", () => {
     const host = await serveExport(MAUI);
     hosts.push(host);
     const source = publicationSource((await openExport(host.url)).publication!, { driverFactory: nodeDriver });
-    await expect(source.query({ outFields: ["internal_note"] })).rejects.toMatchObject({ code: "non-public-field" });
+    await expect(source.query({ fields: ["internal_note"] })).rejects.toMatchObject({ code: "non-public-field" });
   });
 });
 

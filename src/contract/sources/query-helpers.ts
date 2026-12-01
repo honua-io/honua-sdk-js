@@ -59,6 +59,7 @@ export function hasExtentFilter<T>(request?: Query<T>): boolean {
   if (!request) return false;
   return Boolean(
     (request.where !== undefined && request.where !== "") ||
+      (request.ids !== undefined && request.ids.length > 0) ||
       request.spatialFilter ||
       request.filter !== undefined ||
       request.temporalFilter !== undefined,

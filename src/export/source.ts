@@ -87,7 +87,7 @@ async function exportPublicFeatures<T>(
   const result = guard.result(
     await source.queryAll(guard.query({ ...(query ?? {}), returnGeometry: format === "geojson" })),
   );
-  const columns = (query?.outFields?.length ? query.outFields : guard.names).filter((name) => guard.has(name));
+  const columns = (query?.fields?.length ? query.fields : guard.names).filter((name) => guard.has(name));
   return format === "geojson"
     ? JSON.stringify(featureCollection(result, columns, request.identityColumn))
     : csvDocument(result, columns);

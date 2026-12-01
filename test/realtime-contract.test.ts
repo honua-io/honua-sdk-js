@@ -25,7 +25,7 @@ function incidentsPlan() {
       locator: { url: "https://planner.example.test/ogc", collectionId: "incidents" },
       capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
     },
-    query: { where: "status <> 'resolved'", pagination: { limit: 100 }, returnGeometry: true },
+    query: { where: "status <> 'resolved'", pagination: { limit: 100 }, includeGeometry: true },
   });
 }
 
@@ -90,7 +90,7 @@ describe("realtimePlanFingerprint / assertRealtimePlanIdentity", () => {
         locator: { url: "https://planner.example.test/ogc", collectionId: "incidents" },
         capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
       },
-      query: { where: "status = 'open'", pagination: { limit: 100 }, returnGeometry: true },
+      query: { where: "status = 'open'", pagination: { limit: 100 }, includeGeometry: true },
     });
     expect(realtimePlanFingerprint(planA)).not.toBe(realtimePlanFingerprint(planB));
     const context = baseContext(realtimePlanFingerprint(planA));

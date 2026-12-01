@@ -74,7 +74,7 @@ export function fromProtoRelatedPages(pages: readonly QueryRelatedRecordsRespons
   return {
     relatedRecordGroups: [...groups.values()],
     fields: first.fields.map(convertField),
-    geometryType: GEOMETRY_TYPE_MAP[first.geometryType] ?? "esriGeometryPoint",
+    geometryType: GEOMETRY_TYPE_MAP[first.geometryType] ?? "Point",
     ...(first.spatialReference ? { spatialReference: convertSpatialReference(first.spatialReference) } : {}),
   };
 }

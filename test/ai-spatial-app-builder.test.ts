@@ -27,7 +27,7 @@ describe("AI Spatial App Builder safe-agent kernel", () => {
       authorizationScope: ["parcels:read"],
       capabilities: ["query"],
     });
-    expect(plan.queryPlan.ir.query.outSr).toBe(4326);
+    expect(plan.queryPlan.ir.query.crs).toBe(4326);
     expect(session.executionCount).toBe(0);
 
     const grant = await session.decide("approve");
@@ -198,7 +198,7 @@ describe("AI Spatial App Builder safe-agent kernel", () => {
     expect(spoofedTool.executionCount).toBe(0);
 
     const sensitiveField = createSafeAgentSession(
-      createProposal({ query: { ...fixtureProposal.query, outFields: ["OBJECTID", "privateOwnerToken"] } }),
+      createProposal({ query: { ...fixtureProposal.query, fields: ["OBJECTID", "privateOwnerToken"] } }),
     );
     expect(sensitiveField.validate()).toMatchObject({
       valid: false,

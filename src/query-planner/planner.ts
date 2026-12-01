@@ -751,7 +751,7 @@ function persistedV1FallbackPrimaryKey(plan: QueryExecutionPlanV1): string | und
   if (requiresProjectedField) return undefined;
   const remote = plan.steps[0];
   if (remote?.engine !== "remote" || remote.operation !== "queryAll") return undefined;
-  const outFields = remote.query.outFields;
+  const outFields = remote.query.fields;
   if (outFields === undefined) return undefined;
   if (outFields.length !== 1) throw invalidPersistedPlan();
   return parseOptionalPlanMetadata(outFields[0]);
@@ -1113,7 +1113,7 @@ function localAggregateInputQuery(
     aggregation: _aggregation,
     orderBy: _orderBy,
     pagination: _pagination,
-    outFields: _outFields,
+    fields: _outFields,
     ...base
   } = query;
   return deepFreeze({

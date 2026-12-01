@@ -75,7 +75,7 @@ export function requireWfsLocator(descriptor: SourceDescriptor): WfsLocatorParts
 }
 
 export function stripWfsDrainFields<T>(request: Query<T> | undefined): Query<T> {
-  const { outFields: _outFields, pagination: _pagination, returnGeometry: _returnGeometry, ...drained } = request ?? {};
+  const { fields: _outFields, pagination: _pagination, includeGeometry: _returnGeometry, ...drained } = request ?? {};
   void _outFields;
   void _pagination;
   void _returnGeometry;

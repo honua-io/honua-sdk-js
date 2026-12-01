@@ -395,7 +395,7 @@ function evaluateCandidate<T>(
     if (
       plan.steps.length !== 1 ||
       plan.ir.query.aggregation !== undefined ||
-      plan.ir.query.returnGeometry === false ||
+      plan.ir.query.includeGeometry === false ||
       step?.engine !== "remote" ||
       step.operation !== "query"
     ) {

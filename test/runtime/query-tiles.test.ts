@@ -46,7 +46,7 @@ function descriptor() {
     id: "incidents-query-tiles",
     source: sourceDescriptor,
     endpoint: { baseUrl: "https://tiles.example.test/query" },
-    query: { where: "severity >= 3", outFields: ["id", "severity"], returnGeometry: true },
+    query: { where: "severity >= 3", fields: ["id", "severity"], includeGeometry: true },
     projection: { fields: ["id", "severity"] },
     cache: {
       maxEntries: 2,
@@ -257,9 +257,9 @@ describe("query tile runtime helpers", () => {
         tileMatrixSet: "WebMercatorQuad",
         query: {
           where: "severity >= 3",
-          outFields: ["id", "severity", "status"],
-          returnGeometry: true,
-          outSr: 3857,
+          fields: ["id", "severity", "status"],
+          includeGeometry: true,
+          crs: 3857,
         },
         projection: {
           fields: ["id", "severity", "status"],

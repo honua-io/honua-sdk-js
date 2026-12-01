@@ -164,12 +164,12 @@ describe("toProtoQueryRequest", () => {
     );
   });
 
-  it("maps spatial filter from Esri geometry + spatialRel", () => {
+  it("maps spatial filter from canonical geometry + spatialRel", () => {
     const result = toProtoQueryRequest({
       serviceId: "test",
       layerId: 0,
       geometry: { xmin: -120, ymin: 30, xmax: -110, ymax: 40, spatialReference: { wkid: 4326 } },
-      spatialRel: "esriSpatialRelIntersects",
+      spatialRel: "intersects",
     });
 
     expect(result.spatialFilter).toBeDefined();
@@ -264,12 +264,12 @@ describe("fromProtoQueryResponse", () => {
     const result = fromProtoQueryResponse(response) as any;
 
     expect(result.objectIdFieldName).toBe("objectid");
-    expect(result.geometryType).toBe("esriGeometryPoint");
+    expect(result.geometryType).toBe("Point");
     expect(result.spatialReference).toEqual({ wkid: 4326 });
     expect(result.fields).toHaveLength(1);
     expect(result.fields[0].name).toBe("name");
     expect(result.fields[0].alias).toBe("Display name");
-    expect(result.fields[0].type).toBe("esriFieldTypeString");
+    expect(result.fields[0].type).toBe("string");
     expect(result.features).toHaveLength(1);
     expect(result.features[0].attributes.name).toBe("TestName");
     expect(result.features[0].geometry).toEqual({ x: -157.8, y: 21.3 });
@@ -583,17 +583,15 @@ describe("fromProtoQueryResponse", () => {
     response.objectIdFieldName = "objectid";
 
     const fieldTypes: Array<[FieldType, string]> = [
-      [FieldType.STRING, "esriFieldTypeString"],
-      [FieldType.INTEGER, "esriFieldTypeInteger"],
-      // 64-bit columns must report esriFieldTypeBigInteger, matching the PBF
-      // fast path; mapping to esriFieldTypeInteger diverged across transports.
-      [FieldType.BIG_INTEGER, "esriFieldTypeBigInteger"],
-      [FieldType.DOUBLE, "esriFieldTypeDouble"],
-      [FieldType.FLOAT, "esriFieldTypeSingle"],
-      [FieldType.BOOLEAN, "esriFieldTypeSmallInteger"],
-      [FieldType.DATE_TIME, "esriFieldTypeDate"],
-      [FieldType.BINARY, "esriFieldTypeBlob"],
-      [FieldType.UUID, "esriFieldTypeGUID"],
+      [FieldType.STRING, "string"],
+      [FieldType.INTEGER, "integer"],
+      [FieldType.BIG_INTEGER, "big-integer"],
+      [FieldType.DOUBLE, "double"],
+      [FieldType.FLOAT, "float"],
+      [FieldType.BOOLEAN, "boolean"],
+      [FieldType.DATE_TIME, "date-time"],
+      [FieldType.BINARY, "binary"],
+      [FieldType.UUID, "uuid"],
     ];
 
     response.fields = fieldTypes.map(([ft], i) => {

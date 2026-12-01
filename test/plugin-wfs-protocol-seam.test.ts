@@ -138,7 +138,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
       descriptor,
       query: {
         where: "STATE = 'CA'",
-        outFields: ["OBJECTID", "STATE"],
+        fields: ["OBJECTID", "STATE"],
         orderBy: [{ field: "ACRES", direction: "desc" }],
         pagination: { limit: 2 },
       },
@@ -724,7 +724,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
       {
         name: "requested CRS",
         xml: wfsCapabilitiesXml(),
-        query: { outSr: 32604 },
+        query: { crs: 32604 },
         error: HonuaCapabilityNotSupportedError,
       },
       {
@@ -777,12 +777,12 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
   it("validates and migrates previous-release persisted WFS plans before parse or execution", async () => {
     const currentQueryPlan = explainQuery({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const legacyQueryPlan = previousReleaseWfsPlan(
       explainQuery({
         descriptor,
-        query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+        query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
         sourceAuthorityFingerprint: null,
       }),
     );

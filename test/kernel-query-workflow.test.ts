@@ -239,7 +239,7 @@ describe.each(PROTOCOL_CASES)("connection query facade: $protocol", ({ protocol,
     );
     const request: Query<Incident> = {
       where: "status = 'open'",
-      outFields: ["id", "status"],
+      fields: ["id", "status"],
       pagination: { limit: 25 },
     };
 

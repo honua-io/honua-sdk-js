@@ -364,7 +364,7 @@ describe("odata / canonical Source surface translation", () => {
     ]);
     const result = await source.query({
       where: "STATE = 'CA'",
-      outFields: ["STATE", "ACRES"],
+      fields: ["STATE", "ACRES"],
       orderBy: [{ field: "ACRES", direction: "desc" }],
       pagination: { offset: 0, limit: 2 },
     });
@@ -563,7 +563,7 @@ describe("odata / canonical Source surface translation", () => {
     ]);
     await source.query({
       spatialFilter: envelope(-123, 37, -120, 45),
-      outSr: 4326,
+      crs: 4326,
     });
     expect(observedFilter).toMatch(/^geo\.intersects\(Geometry,geography'SRID=4326;POLYGON/);
   });
@@ -1176,7 +1176,7 @@ describe("odata / canonical contract honor (review fixes)", () => {
 
   it("query() with returnGeometry: false drops the geometry column from the canonical Result", async () => {
     const source = buildSource([["/odata/Parcels", () => jsonResponse(odataParcelsResponse())]]);
-    const result = await source.query({ returnGeometry: false });
+    const result = await source.query({ includeGeometry: false });
     for (const f of result.features) expect(f.geometry).toBeNull();
   });
 
@@ -1191,7 +1191,7 @@ describe("odata / canonical contract honor (review fixes)", () => {
         },
       ],
     ]);
-    await source.query({ returnGeometry: false });
+    await source.query({ includeGeometry: false });
     // Metadata declares LayerId, ObjectId, STATE, ACRES, Geometry. The
     // $select should include the four non-spatial fields and exclude
     // Geometry so the server never sends it on the wire.
@@ -1216,7 +1216,7 @@ describe("odata / canonical contract honor (review fixes)", () => {
     // output SR (3857). Otherwise the server would interpret 4326
     // longitudes as Web Mercator metres.
     const env4326 = envelope(-123, 37, -120, 45, { wkid: 4326 });
-    await source.query({ spatialFilter: env4326, outSr: 3857 });
+    await source.query({ spatialFilter: env4326, crs: 3857 });
     expect(observedFilter).toMatch(/SRID=4326;POLYGON/);
     expect(observedFilter).not.toMatch(/SRID=3857/);
   });
@@ -1657,7 +1657,7 @@ describe("odata / outFields → $select + $expand (review fix)", () => {
         },
       ],
     ]);
-    await source.query({ outFields: ["Owner.name"] });
+    await source.query({ fields: ["Owner.name"] });
     expect(observedSelect).toBe("Geometry");
     expect(observedExpand).toBe("Owner($select=name)");
   });
@@ -1675,7 +1675,7 @@ describe("odata / outFields → $select + $expand (review fix)", () => {
         },
       ],
     ]);
-    await source.query({ outFields: ["STATE", "Owner.name", "Owner.email"] });
+    await source.query({ fields: ["STATE", "Owner.name", "Owner.email"] });
     expect(observedSelect).toBe("STATE,Geometry");
     expect(observedExpand).toBe("Owner($select=name,email)");
   });
@@ -1691,7 +1691,7 @@ describe("odata / outFields → $select + $expand (review fix)", () => {
         },
       ],
     ]);
-    await source.query({ outFields: ["Owner.address.street"] });
+    await source.query({ fields: ["Owner.address.street"] });
     expect(observedExpand).toBe("Owner($expand=address($select=street))");
   });
 
@@ -1709,8 +1709,8 @@ describe("odata / outFields → $select + $expand (review fix)", () => {
       ],
     ]);
     await source.query({
-      outFields: ["STATE", "Geometry", "Owner.name"],
-      returnGeometry: false,
+      fields: ["STATE", "Geometry", "Owner.name"],
+      includeGeometry: false,
     });
     // Geometry is dropped from the root select; the navigation expand is preserved.
     expect(observedSelect).toBe("STATE");
@@ -1728,8 +1728,8 @@ describe("odata / outFields → $select + $expand (review fix)", () => {
         },
       ],
     ]);
-    await source.query({ outFields: ["STATE"] });
-    await source.query({ outFields: ["STATE", "Geometry"], returnGeometry: true });
+    await source.query({ fields: ["STATE"] });
+    await source.query({ fields: ["STATE", "Geometry"], includeGeometry: true });
     expect(observed).toEqual(["STATE,Geometry", "STATE,Geometry"]);
   });
 });
@@ -1826,7 +1826,7 @@ describe("odata / geometry-field resolution honors descriptor.schema (review fix
         },
       ],
     ]);
-    await source.query({ returnGeometry: false });
+    await source.query({ includeGeometry: false });
     expect(observedSelect).toBeTruthy();
     expect(observedSelect!.split(",")).toEqual(expect.arrayContaining(["OBJECTID", "STATE"]));
     expect(observedSelect).not.toContain("Location");

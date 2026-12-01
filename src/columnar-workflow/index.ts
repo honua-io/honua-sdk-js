@@ -616,7 +616,7 @@ const defaultDirectOpener = async (
             spatialFilter: query.bbox ? envelope(...query.bbox) : undefined,
             pagination: { limit: query.limit, offset: query.offset },
             orderBy: query.orderBy,
-            returnGeometry: query.returnGeometry,
+            includeGeometry: query.returnGeometry,
             signal: query.signal,
           },
           identity: {
