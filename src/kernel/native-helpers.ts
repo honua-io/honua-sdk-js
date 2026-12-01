@@ -10,7 +10,13 @@ import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
-import type { ConnectLocator, HonuaKernel, HonuaKernelConnectOptions, HonuaKernelConnection } from "./index.js";
+import type {
+  ConnectLocator,
+  ConnectionInspection,
+  HonuaKernel,
+  HonuaKernelConnectOptions,
+  HonuaKernelConnection,
+} from "./index.js";
 import type { MountOptions, MountedMap, MountedMapRefreshOptions, RendererKind, RendererTarget } from "./renderer.js";
 
 const INVALID_ENDPOINT = "invalid-endpoint" as const;
@@ -207,6 +213,20 @@ function wrapOwnedMountConnection<TKind extends RendererKind, TRaw, T>(
   });
 }
 
+function resolveMountSourceId<T>(
+  connection: HonuaKernelConnection<T>,
+  inspection: ConnectionInspection,
+  requestedSourceId: SourceId | undefined,
+): SourceId | undefined {
+  if (requestedSourceId !== undefined) return requestedSourceId;
+  try {
+    connection.source();
+    return undefined;
+  } catch {
+    return inspection.sources[0]?.descriptor.id;
+  }
+}
+
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
 export async function mountSourceOnKernel<
   T = Record<string, unknown>,
@@ -227,8 +247,7 @@ export async function mountSourceOnKernel<
   let mounted: MountedMap<TKind, TRaw> | undefined;
   try {
     const inspection = await connection.inspect(mountOptions.signal ? { signal: mountOptions.signal } : undefined);
-    const sourceId: SourceId | undefined =
-      mountOptions.sourceId ?? inspection.defaultSourceId ?? inspection.sources[0]?.descriptor.id;
+    const sourceId = resolveMountSourceId(connection, inspection, mountOptions.sourceId);
     const query = buildQuickMountQuery(
       { query: mountOptions.query, limit },
       mountOptions.renderer.kind,

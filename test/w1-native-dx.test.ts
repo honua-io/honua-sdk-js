@@ -269,3 +269,65 @@ it("Wave 1 TC39 Symbol.dispose works on HonuaMapRuntime, DirectZarrSession, and 
   expect(mounted.state).toBe("disposed");
   await createHonua()[Symbol.asyncDispose]();
 });
+
+function makeTwoSourceConnection() {
+  const mk = (id: string) => ({
+    id,
+    protocol: "ogc-features" as const,
+    locator: { url: "https://gis.example/ogc/features", collectionId: id },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+  });
+  const a = mk("A");
+  const b = mk("B");
+  const dataset = createDataset({
+    id: "ds",
+    client: new HonuaClient({ baseUrl: "https://gis.example" }),
+    skipCompatibilityCheck: true,
+    sources: [a, b],
+  });
+  return {
+    dataset,
+    inspection: {
+      endpoint: "https://gis.example/ogc/features",
+      protocol: "ogc-features" as const,
+      defaultSourceId: "A",
+      sources: [a, b].map((descriptor) => ({
+        descriptor,
+        capabilities: descriptor.capabilities,
+        discovery: "declared" as const,
+        provenance: [{ source: "declared" as const }],
+        capabilityDecisions: [],
+      })),
+      diagnostics: [],
+      cacheStatus: "miss" as const,
+      cacheIdentity: {
+        endpoint: "https://gis.example/ogc/features",
+        protocol: "ogc-features" as const,
+        authorizationScopeFingerprint: "public",
+      },
+    },
+    source: (id?: string) => dataset.source(id ?? "A")!,
+    dispose: vi.fn(async () => {}),
+  };
+}
+
+it("honua.mount preserves an explicitly selected sourceId on an existing connection", async () => {
+  const honua = createHonuaKernel({ connectDelegate: async () => makeTwoSourceConnection() as never });
+  const conn = await honua.connect({ url: "https://gis.example/ogc/features", sourceId: "B" });
+  let mountedSourceId: string | undefined;
+  const { renderer } = makeFakeMapLibreRenderer();
+  const wrapped = {
+    ...renderer,
+    mount: async (
+      target: unknown,
+      req: { source: { descriptor: { id: string } }; planQuery: () => Promise<{ ir: { query: unknown } }> },
+    ) => {
+      mountedSourceId = req.source.descriptor.id;
+      return renderer.mount(target, req);
+    },
+  };
+  const mounted = await honua.mount({} as never, { source: conn, renderer: wrapped as never });
+  expect(mountedSourceId).toBe("B");
+  await mounted.dispose();
+  await honua.dispose();
+});

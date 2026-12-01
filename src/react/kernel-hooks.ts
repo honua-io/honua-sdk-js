@@ -105,6 +105,8 @@ export function useHonuaConnection<T = Record<string, unknown>>(
   const enabled = options?.enabled !== false && locator != null;
   const locKey = locatorSignature(locator);
   const optKey = optionsSignature(options);
+  const clientOption = options?.client;
+  const resolveSourceOption = options?.resolveSource;
   const latestLocator = useRef(locator);
   const latestOptions = useRef(options);
   latestLocator.current = locator;
@@ -117,7 +119,7 @@ export function useHonuaConnection<T = Record<string, unknown>>(
     error: null,
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: locKey and optKey trigger reconnect when locator/options values change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: locKey, optKey, and reference-valued options trigger reconnect when inputs change.
   useEffect(() => {
     const activeLocator = latestLocator.current;
     if (!enabled || activeLocator == null) {
@@ -125,7 +127,7 @@ export function useHonuaConnection<T = Record<string, unknown>>(
       return;
     }
     return startConnectionEffect({ honua, locator: activeLocator, options: latestOptions.current, setState });
-  }, [honua, enabled, locKey, optKey]);
+  }, [honua, enabled, locKey, optKey, clientOption, resolveSourceOption]);
 
   useDebugValue(state.inspection?.id ?? locKey);
   return state;
@@ -160,6 +162,26 @@ export interface UseHonuaSourceResult<T = Record<string, unknown>> extends UseHo
   readonly sourceId: SourceId | undefined;
 }
 
+function resolveHookSource<T>(
+  connection: HonuaKernelConnection<T>,
+  inspection: ConnectionInspection,
+  requestedSourceId: SourceId | undefined,
+): { readonly source: Source<T>; readonly sourceId: SourceId } {
+  if (requestedSourceId !== undefined) {
+    return { source: connection.source<T>(requestedSourceId), sourceId: requestedSourceId };
+  }
+  try {
+    const source = connection.source<T>();
+    return { source, sourceId: source.descriptor.id };
+  } catch {
+    const fallbackId = inspection.sources[0]?.descriptor.id;
+    if (!fallbackId) {
+      throw new Error("The endpoint advertised no queryable source.");
+    }
+    return { source: connection.source<T>(fallbackId), sourceId: fallbackId };
+  }
+}
+
 /**
  * Connect through `<HonuaProvider honua={...}>` and resolve a typed {@link Source}
  * ready for queries, `<HonuaSourceLayer>`, or `useMountedSource`.
@@ -179,14 +201,11 @@ export function useHonuaSource<T = Record<string, unknown>>(
     if (!conn.connection || !conn.inspection) {
       return { source: null, sourceId: requestedSourceId, error: conn.error };
     }
-    const id = requestedSourceId ?? conn.inspection.defaultSourceId ?? conn.inspection.sources[0]?.descriptor.id;
-    if (!id) {
-      return { source: null, sourceId: undefined, error: new Error("The endpoint advertised no queryable source.") };
-    }
     try {
-      return { source: conn.connection.source<T>(id), sourceId: id, error: null };
+      const { source, sourceId } = resolveHookSource(conn.connection, conn.inspection, requestedSourceId);
+      return { source, sourceId, error: null };
     } catch (error) {
-      return { source: null, sourceId: id, error };
+      return { source: null, sourceId: requestedSourceId, error };
     }
   }, [conn.connection, conn.inspection, conn.error, requestedSourceId]);
 

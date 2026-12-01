@@ -126,3 +126,90 @@ it("<HonuaProvider honua={...}> throws a clear guidance error when useHonuaClien
     ),
   ).toThrow(/useHonuaClient requires <HonuaProvider client=/);
 });
+
+function makeTwoSourceKernelFixture() {
+  const disposeSpy = vi.fn(async () => {});
+  const mk = (id: string) => ({
+    id,
+    protocol: "ogc-features" as const,
+    locator: { url: "https://gis.example/ogc/features", collectionId: id },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+  });
+  const a = mk("parcels");
+  const b = mk("zoning");
+  const dataset = createDataset({
+    id: "ds",
+    client: new HonuaClient({ baseUrl: "https://gis.example" }),
+    skipCompatibilityCheck: true,
+    sources: [a, b],
+  });
+  const connectDelegate = vi.fn(async () => ({
+    dataset,
+    inspection: {
+      endpoint: "https://gis.example/ogc/features",
+      protocol: "ogc-features",
+      defaultSourceId: "parcels",
+      sources: [a, b].map((descriptor) => ({
+        descriptor,
+        capabilities: descriptor.capabilities,
+        discovery: "declared",
+        provenance: [],
+        capabilityDecisions: [],
+      })),
+      diagnostics: [],
+      cacheStatus: "miss",
+      cacheIdentity: { endpoint: "https://gis.example/ogc/features", protocol: "ogc-features", authorizationScopeFingerprint: "public" },
+    },
+    source: (id?: string) => dataset.source(id ?? "parcels")!,
+    dispose: disposeSpy,
+  }));
+  return { kernel: createHonuaKernel({ connectDelegate: connectDelegate as never }), connectDelegate };
+}
+
+it("useHonuaSource preserves locator-selected sourceId over discovery default", async () => {
+  const { kernel } = makeTwoSourceKernelFixture();
+  function Probe() {
+    const src = useHonuaSource({ url: "https://gis.example/ogc/features", sourceId: "zoning" });
+    return <div data-testid="selected-source">{src.loading ? "loading" : (src.sourceId ?? "none")}</div>;
+  }
+  const view = render(
+    <HonuaProvider honua={kernel}>
+      <Probe />
+    </HonuaProvider>,
+  );
+  await waitFor(() => expect(view.getByTestId("selected-source").textContent).toBe("zoning"));
+  await act(async () => view.unmount());
+  await kernel.dispose();
+});
+
+it("useHonuaConnection reconnects when options.client or options.resolveSource changes", async () => {
+  const { kernel, connectDelegate } = makeTwoSourceKernelFixture();
+  const clientA = new HonuaClient({ baseUrl: "https://gis.example", apiKey: "key-a" });
+  const clientB = new HonuaClient({ baseUrl: "https://gis.example", apiKey: "key-b" });
+  function Probe({ client }: { readonly client: HonuaClient }) {
+    const conn = useHonuaConnection("https://gis.example/ogc/features", {
+      client,
+      authorizationScopeFingerprint: "tenant-1",
+    });
+    return (
+      <div data-testid="reconnect">
+        {conn.loading ? "loading" : conn.error ? String(conn.error) : (conn.inspection?.protocol ?? "none")}
+      </div>
+    );
+  }
+  const view = render(
+    <HonuaProvider honua={kernel}>
+      <Probe client={clientA} />
+    </HonuaProvider>,
+  );
+  await waitFor(() => expect(view.getByTestId("reconnect").textContent).toBe("ogc-features"));
+  expect(connectDelegate).toHaveBeenCalledTimes(1);
+  view.rerender(
+    <HonuaProvider honua={kernel}>
+      <Probe client={clientB} />
+    </HonuaProvider>,
+  );
+  await waitFor(() => expect(connectDelegate).toHaveBeenCalledTimes(2));
+  await act(async () => view.unmount());
+  await kernel.dispose();
+});

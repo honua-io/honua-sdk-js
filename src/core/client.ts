@@ -104,6 +104,7 @@ import {
 } from "./ogc-tiles.js";
 import { explainOptionalGrpcLoadFailure } from "./optional-grpc-peer.js";
 import { stripQuery, trimTrailingSlashes } from "./path-utils.js";
+import { isPbfResponse } from "./pbf-content-type.js";
 import {
   type HonuaProcessRunner,
   createGeoServicesGpAdapter,
@@ -2998,8 +2999,4 @@ function responseWithDeadline(
   // Cancel the original reader directly: cancelling one cloned Response branch
   // alone waits forever when an interceptor leaves the other tee branch unread.
   return { response: prepared, cancel: abort };
-}
-
-function isPbfResponse(response: Response): boolean {
-  return /application\/(?:x-)?protobuf/.test(response.headers.get("content-type") ?? "");
 }

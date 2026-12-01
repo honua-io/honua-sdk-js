@@ -732,10 +732,4 @@ export function decodePbfQueryResponse(buffer: ArrayBuffer | Uint8Array): Record
   return queryResult;
 }
 
-/**
- * Check whether a Response has a protobuf content type.
- */
-export function isPbfResponse(response: Response): boolean {
-  const ct = response.headers.get("content-type") ?? "";
-  return ct.includes("application/x-protobuf") || ct.includes("application/protobuf");
-}
+export { isPbfResponse } from "./pbf-content-type.js";
