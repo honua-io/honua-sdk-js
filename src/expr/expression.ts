@@ -6,7 +6,7 @@
  *
  * @example
  * ```ts
- * import { expr } from "@honua/sdk";
+ * import { expr } from "@honua/sdk/expr";
  *
  * const fill = expr.step(
  *   expr.get("population"),
@@ -775,7 +775,7 @@ export function intersects(geometry: GeoJsonGeometry | Expr<ExprValue>): Expr<bo
  *
  * @example
  * ```ts
- * import { expr } from "@honua/sdk";
+ * import { expr } from "@honua/sdk/expr";
  *
  * const fillColor = expr.step(
  *   expr.get("assessed_value"),

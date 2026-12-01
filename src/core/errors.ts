@@ -593,4 +593,11 @@ const FAILURE_KINDS = new Set<HonuaFailureKind>([
   "unavailable",
   "unknown",
 ]);
-const SENSITIVE_METADATA_KEYS = new Set(["authorization", "cookie", "set-cookie", "x-api-key"]);
+const SENSITIVE_METADATA_KEYS = new Set([
+  "authorization",
+  "cookie",
+  "proxy-authorization",
+  "set-cookie",
+  "x-api-key",
+  "x-honua-token",
+]);

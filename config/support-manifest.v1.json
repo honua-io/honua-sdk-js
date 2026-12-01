@@ -286,7 +286,7 @@
   },
   "packageLifecycle": {
     "ceilings": {
-      "stableEntrypoints": 22,
+      "stableEntrypoints": 23,
       "rootRuntimeExports": 47,
       "rootTypeExports": 181,
       "rootGzipBytes": 216894
@@ -744,7 +744,7 @@
       { "subpath": "./cli", "status": "supported" },
       { "subpath": "./agent-tools", "status": "supported" },
       { "subpath": "./agent-safety", "status": "supported" },
-      { "subpath": "./grpc-web", "status": "experimental" },
+      { "subpath": "./grpc-web", "status": "supported" },
       { "subpath": "./cog", "status": "experimental" },
       { "subpath": "./pmtiles", "status": "experimental" },
       { "subpath": "./export", "status": "experimental" },
