@@ -144,8 +144,8 @@
     },
     {
       "path": "config/sdk-coverage.v1.json",
-      "bytes": 25431,
-      "sha256": "sha256:8e5acd5cb3346c484bdea686cb4762d7cda9f4a850f0bcebf9a673e4c6ca9b06",
+      "bytes": 25468,
+      "sha256": "sha256:be06c5ac2e2e56f26ec7e691cae5cdbc69c67d6480b00c7474bae1141b967977",
       "releaseManagedFields": [
         "sdk.version"
       ]
@@ -540,7 +540,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:2951aa3bb5a421a006104dae52b9a33ce499c5d8e9bde8c96c5929fc1de43842",
+    "inputs": "sha256:8237d82ff7c5b3c5f565d9533d4990f82b3c5aa3c6b6d1f0c317884376629fd9",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
     "rows": "sha256:1a870ac24b877fa1271218c9d90c808c552989ee661fae6ca9bf6d1082be968a"
