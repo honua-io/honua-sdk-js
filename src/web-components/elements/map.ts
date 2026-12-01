@@ -123,6 +123,8 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
     super.disconnectedCallback();
   }
 
+  protected override resolveControllerFromContext(): void {}
+
   protected controllerChanged(controller: HonuaWebComponentController<T> | undefined): void {
     if (controller) {
       this.dispatchTypedEvent<HonuaControllerReadyDetail<T>>("honua-controller-ready", { controller });

@@ -606,9 +606,10 @@ test("honua-map package-url failures render persistent status text", async ({ pa
 
     const statusText = await page.evaluate(async () => {
       const element = document.createElement("honua-map");
+      const errorPromise = new Promise((resolve) => element.addEventListener("honua-map-error", resolve, { once: true }));
       element.setAttribute("src", "/__missing-map-package__.json");
       document.body.append(element);
-      await new Promise((resolve) => element.addEventListener("honua-map-error", resolve, { once: true }));
+      await errorPromise;
       return element.shadowRoot?.querySelector(".map__status")?.textContent ?? "";
     });
 
