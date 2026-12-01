@@ -188,11 +188,11 @@ describe("capability-to-sample matrix contract", () => {
       supportStatus: "experimental",
       coverage: { qualifyingSampleIds: [] },
     });
-    // 54 = the 22 stable and 32 experimental entrypoints in config/public-surface.json.
+    // 54 = the 23 stable and 31 experimental entrypoints in config/public-surface.json.
     expect(matrix.packageEntrypoints).toHaveLength(54);
     expect(matrix.packageEntrypoints.find((entrypoint) => entrypoint.subpath === "./grpc-web")).toMatchObject({
       subpath: "./grpc-web",
-      supportStatus: "experimental",
+      supportStatus: "supported",
     });
     expect(matrix.packageEntrypoints.find((entrypoint) => entrypoint.subpath === "./client-compat")).toMatchObject({
       subpath: "./client-compat",
