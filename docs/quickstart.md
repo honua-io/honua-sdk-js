@@ -51,7 +51,7 @@ try {
       queryFilter.gt("Total_Pop_2020", 1_000_000),
       queryFilter.spatial("intersects", envelope(-125, 24, -66, 50)),
     ),
-    outFields: ["NAME", "Total_Pop_2020"],
+    fields: ["NAME", "Total_Pop_2020"],
     pagination: { limit: 100 },
   };
 
@@ -90,7 +90,7 @@ const connection = await honua.connect(
 );
 const inspection = await connection.inspect();
 const sourceId = inspection.defaultSourceId ?? inspection.sources[0]?.descriptor.id;
-const plan = await connection.explain({ returnGeometry: true, outSr: 4326, pagination: { limit: 250 } }, { sourceId });
+const plan = await connection.explain({ includeGeometry: true, crs: 4326, pagination: { limit: 250 } }, { sourceId });
 const mounted = await connection.mount("#map", { renderer: maplibreRenderer(maplibregl), query: plan, sourceId });
 await mounted.ready; // first usable frame, not merely source mutation
 
@@ -99,7 +99,7 @@ await honua.dispose();
 ```
 
 `inspect()` reports the sources and capabilities the endpoint advertises.
-`outSr: 4326` asks the service for WGS84 longitude/latitude, which a MapLibre
+`crs: 4326` asks the service for WGS84 longitude/latitude, which a MapLibre
 GeoJSON source needs; most public FeatureServer layers are stored in Web Mercator,
 and a plan that returns projected coordinates is refused rather than drawn blank.
 `explain()` returns the accepted plan, and `mount()` executes exactly that plan

@@ -48,7 +48,7 @@ planner and result decoder as the browser driver, without workers or WASM:
 
 ```ts doc-test=compile
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { GeoparquetRuntime, geoparquetSource } from "@honua/sdk-js/geoparquet";
+import { GeoparquetRuntime, geoparquetSource } from "@honua/sdk-js/cloud-native";
 import { createNodeDuckDbDriver } from "@honua/sdk-js/geoparquet/node";
 
 const runtime = new GeoparquetRuntime({ driverFactory: createNodeDuckDbDriver });
@@ -59,7 +59,7 @@ try {
     locator: { url: "/absolute/path/to/places.parquet" }, // Or a range-readable HTTP URL.
     capabilities: PROTOCOL_DEFAULT_CAPABILITIES.geoparquet,
   }, { runtime });
-  const result = await places.query({ outFields: ["id", "name"], pagination: { limit: 10 } });
+  const result = await places.query({ fields: ["id", "name"], pagination: { limit: 10 } });
   console.log(result.features);
 } finally {
   await runtime.dispose();
@@ -95,7 +95,7 @@ DuckDB Web Worker — backs every geoparquet source in the dataset.
 
 ```ts doc-test=compile
 import { createDataset, PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { geoparquetResolver } from "@honua/sdk-js/geoparquet";
+import { geoparquetResolver } from "@honua/sdk-js/cloud-native";
 import { envelope } from "@honua/sdk-js";
 import { HonuaClient } from "@honua/sdk-js/honua";
 
@@ -123,9 +123,9 @@ const places = dataset.source("places")!;
 // The same stable Query envelope runs against a FeatureServer source:
 const result = await places.query({
   spatialFilter: envelope(-158.5, 21.2, -157.6, 21.7),
-  outFields: ["id", "names", "basic_category"],
+  fields: ["id", "names", "basic_category"],
   pagination: { limit: 500 },
-  returnGeometry: true,
+  includeGeometry: true,
 });
 
 for (const feature of result.features) {

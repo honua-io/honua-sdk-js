@@ -46,7 +46,7 @@ identity](./query-planner.md#plan-derived-batch-identity) and
 [Producing a batch from a GeoParquet source](#producing-a-batch-from-a-geoparquet-source).
 
 ```ts doc-test=compile
-import { createGeoArrowBatch, decodeGeoArrowBatch } from "@honua/sdk-js/query-planner";
+import { createGeoArrowBatch, decodeGeoArrowBatch } from "@honua/sdk-js/contract";
 
 const schemaId = "incidents@7";
 const { batch, metrics } = createGeoArrowBatch({
@@ -99,7 +99,7 @@ an Arrow IPC file; applications needing Arrow IPC can use the optional adapter
 after restoring the validated batch.
 
 ```ts doc-test=compile
-import { createGeoArrowBatch, deserializeGeoArrowBatch, serializeGeoArrowBatch } from "@honua/sdk-js/query-planner";
+import { createGeoArrowBatch, deserializeGeoArrowBatch, serializeGeoArrowBatch } from "@honua/sdk-js/contract";
 
 const { batch } = createGeoArrowBatch({
   id: "incidents:0",
@@ -151,7 +151,7 @@ import {
   deserializeGeoArrowBatch,
   planGeoArrowEnvelopeMigration,
   readableGeoArrowEnvelopeVersions,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 // Which persisted layouts this build can still read.
 console.log(readableGeoArrowEnvelopeVersions()); // ["1.0", "1.1"]
@@ -201,8 +201,8 @@ in-process one with identical semantics, and
 import {
   createColumnarBatchCache,
   createIndexedDbColumnarBatchCacheStorage,
-} from "@honua/sdk-js/query-planner";
-import type { ColumnarBatchIdentityV1, ColumnarBatchV1 } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
+import type { ColumnarBatchIdentityV1, ColumnarBatchV1 } from "@honua/sdk-js/contract";
 
 const cache = createColumnarBatchCache(createIndexedDbColumnarBatchCacheStorage(), {
   quotaBytes: 32 * 1024 * 1024,
@@ -236,11 +236,11 @@ npm install apache-arrow
 ```
 
 ```ts doc-test=compile
-import type { ColumnarBatchV1 } from "@honua/sdk-js/query-planner";
+import type { ColumnarBatchV1 } from "@honua/sdk-js/contract";
 import {
   fromApacheArrowRecordBatch,
   toApacheArrowRecordBatch,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 declare const batch: ColumnarBatchV1;
 
@@ -270,7 +270,7 @@ unavailable.
 ## Create a batch without copying payload bytes
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
-import { createColumnarBatch, leaseColumnarBatch } from "@honua/sdk-js/query-planner";
+import { createColumnarBatch, leaseColumnarBatch } from "@honua/sdk-js/contract";
 
 const coordinates = new Float64Array([21.31, -157.86, 21.44, -157.77]);
 const batch = createColumnarBatch({
@@ -327,8 +327,8 @@ materialized on the way out, and the lossless-JSON row transport is bypassed
 because nothing on this path becomes a JSON row value.
 
 ```ts doc-test=skip reason="partial excerpt requires a live GeoParquet runtime"
-import { geoparquetSource } from "@honua/sdk-js/geoparquet";
-import { columnarBatchIdentityFromPlan, explainQuery } from "@honua/sdk-js/query-planner";
+import { geoparquetSource } from "@honua/sdk-js/cloud-native";
+import { columnarBatchIdentityFromPlan, explainQuery } from "@honua/sdk-js/contract";
 
 const plan = explainQuery({ descriptor, estimates: { rows: 250_000 }, authorizationScope: ["data:read"] });
 if (plan.representation.selected !== "columnar") throw new Error(plan.representation.reason);
@@ -531,7 +531,7 @@ or construct a browser or Node worker. The application injects a small
 type, and bundler remain explicit.
 
 ```ts doc-test=skip reason="browser Worker URL and worker module are application-owned"
-import { createColumnarWorkerSession } from "@honua/sdk-js/query-planner";
+import { createColumnarWorkerSession } from "@honua/sdk-js/contract";
 
 const session = createColumnarWorkerSession({
   maxPendingRequests: 8,
@@ -560,7 +560,7 @@ session.dispose();
 The worker module registers application-owned operations against its transport:
 
 ```ts doc-test=skip reason="worker global transport wrapper is application-owned"
-import { startColumnarWorkerHost } from "@honua/sdk-js/query-planner";
+import { startColumnarWorkerHost } from "@honua/sdk-js/contract";
 
 startColumnarWorkerHost({
   transport: wrapDedicatedWorkerGlobal(self),
@@ -929,14 +929,14 @@ import {
   createColumnarBatchCache,
   createColumnarWorkerSession,
   createMemoryColumnarBatchCacheStorage,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 import type {
   ColumnarBatchIdentityV1,
   ColumnarBatchV1,
   ColumnarPatchV1,
   ColumnarTelemetry,
   ColumnarWorkerFactory,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 const telemetry: ColumnarTelemetry = {
   after: (span) => {

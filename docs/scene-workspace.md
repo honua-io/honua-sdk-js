@@ -57,7 +57,7 @@ import {
   selectScenePrimitivesByKind,
   selectSceneVisibleLayers,
 } from "@honua/app-platform/scene-workspace";
-import { sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
+import { sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 
 const workspace = createSceneStore({
   sceneId: "incident-command",
@@ -1054,7 +1054,7 @@ plus an optional `caption` and `dwellMs`. `createFlyoverPlayer()` drives a MapLi
 map through it.
 
 ```ts doc-test=compile
-import { createExplorationContext } from "@honua/sdk-js/exploration";
+import { createExplorationContext } from "@honua/sdk-js/runtime";
 import {
   type FlyoverCameraTarget,
   createFlyoverLiveRegion,

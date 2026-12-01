@@ -22,7 +22,7 @@ clauses.
 ## Core Pattern
 
 ```ts doc-test=compile
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
+import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import {
   bindChartToExploration,
   bindDetailToSelection,
@@ -31,7 +31,7 @@ import {
   bindQueryProjectionToExploration,
   bindTableSelectionToExploration,
   syncMapLayerFilterToExploration,
-} from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
 import { reconcileRealtimeSelection } from "@honua/sdk-js/realtime";
 
 const ctx = createExplorationContext({

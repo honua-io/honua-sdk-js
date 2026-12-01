@@ -59,7 +59,7 @@ records the serialized byte count. `KEPLER_BRIDGE_CAPABILITIES` publishes the
 same table at runtime.
 
 ```ts doc-test=compile
-import { projectResultToKeplerDataset } from "@honua/sdk-js/kepler";
+import { projectResultToKeplerDataset } from "@honua/sdk-js/runtime";
 
 const projection = projectResultToKeplerDataset({
   datasetId: "incidents",
@@ -173,7 +173,7 @@ dataset. Two adapters close that gap explicitly:
 
 ```ts doc-test=compile
 import type { RealtimeDeltaEvent } from "@honua/sdk-js/realtime";
-import { keplerDeltaFromRealtimeEvent } from "@honua/sdk-js/kepler";
+import { keplerDeltaFromRealtimeEvent } from "@honua/sdk-js/runtime";
 
 interface Incident {
   readonly attributes: { readonly objectid: number; readonly status: string };
@@ -212,7 +212,7 @@ Two enforcement points, both on by default:
    stays traceable.
 
 ```ts doc-test=compile
-import { redactKeplerExportState } from "@honua/sdk-js/kepler";
+import { redactKeplerExportState } from "@honua/sdk-js/runtime";
 
 const saved = {
   config: { mapStyle: { mapStyles: { custom: { url: "https://tiles.example.com/style.json" } } } },
@@ -225,7 +225,7 @@ console.log(redacted, redactions.length, state);
 ## Bridge lifecycle
 
 ```ts doc-test=skip reason="requires the optional @kepler.gl/actions peer and a live Redux store"
-import { createKeplerAppBridge, loadKeplerPeers } from "@honua/sdk-js/kepler";
+import { createKeplerAppBridge, loadKeplerPeers } from "@honua/sdk-js/runtime";
 
 const bridge = createKeplerAppBridge({
   peers: await loadKeplerPeers({ version: "3.2.6" }),

@@ -15,7 +15,7 @@ directly and pulls zero Cesium, MapLibre, web-component, or UI dependencies.
 
 ```ts doc-test=compile
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { createSceneClient } from "@honua/sdk-js/scenes";
+import { createSceneClient } from "@honua/sdk-js/runtime";
 
 const client = new HonuaClient({
   baseUrl: "https://your-honua-server.example",

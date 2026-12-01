@@ -36,7 +36,7 @@ rewrite an event before verification. A consumer may compare known aliases
 without mutating the received payload:
 
 ```ts doc-test=compile
-import type { StudioAiChatEvent } from "@honua/sdk-js/studio-agent";
+import type { StudioAiChatEvent } from "@honua/sdk-js/agent-tools";
 
 function endedNormally(event: StudioAiChatEvent): boolean {
   return event.stopReason === "EndTurn" || event.stopReason === "endTurn";

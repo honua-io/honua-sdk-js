@@ -307,7 +307,7 @@ async function run(): Promise<RunOutcome> {
     stateChip.textContent = "Budget passed";
     return { status: "ready", rows: rows.length };
   } catch (error) {
-    const cancelled = controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.code === "ABORTED");
+    const cancelled = controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
     if (cancelled) {
       if (currentGeneration === generation) {
         runtime.status = "cancelled";

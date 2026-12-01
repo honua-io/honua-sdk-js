@@ -21,7 +21,7 @@ in a source picker, server-rendered configuration, diagnostics, and tests.
 import {
   assertCloudNativeOperation,
   discoverCloudNativeSources,
-} from "@honua/sdk-js/cloud-native-discovery";
+} from "@honua/sdk-js/cloud-native";
 
 const discovery = await discoverCloudNativeSources("https://demo.honua.io", {
   signal: AbortSignal.timeout(5_000),
@@ -60,7 +60,7 @@ does not probe a guessed `/search`, `/collections`, tile, or asset route.
 import {
   assertCloudNativeOperation,
   discoverCloudNativeSources,
-} from "@honua/sdk-js/cloud-native-discovery";
+} from "@honua/sdk-js/cloud-native";
 
 const direct = await discoverCloudNativeSources(
   "https://objects.example.com/basemaps/world.pmtiles",
@@ -78,7 +78,7 @@ archive. For a URL with an ambiguous suffix, declare the candidate explicitly:
 import {
   assertCloudNativeOperation,
   discoverCloudNativeSources,
-} from "@honua/sdk-js/cloud-native-discovery";
+} from "@honua/sdk-js/cloud-native";
 
 const parquet = await discoverCloudNativeSources({
   type: "direct-asset",

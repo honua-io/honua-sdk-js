@@ -13,7 +13,7 @@ for projecting a canonical `Source` query into a Cesium `EntityCollection`:
 
 ```ts doc-test=compile
 import type { Source } from "@honua/sdk-js/contract";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 import { type CesiumEntityCollectionTarget, mountSourceToCesium } from "@honua/app-platform/scene-workspace";
 
 declare const source: Source<Record<string, unknown>>;
@@ -22,7 +22,7 @@ declare const entities: CesiumEntityCollectionTarget;
 
 const plan = explainQuery({
   descriptor: source.descriptor,
-  query: { pagination: { limit: 5_000 }, returnGeometry: true, outSr: 4326 },
+  query: { pagination: { limit: 5_000 }, includeGeometry: true, crs: 4326 },
 });
 
 const mounted = await mountSourceToCesium(entities, source, plan, {
@@ -146,7 +146,7 @@ own refresh diff and rollback — and adds ordering, admission, and a single
 
 ```ts doc-test=compile
 import type { Source } from "@honua/sdk-js/contract";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 import { type CesiumSceneOwnerTarget, mountCesiumScene } from "@honua/app-platform/scene-workspace";
 
 declare const source: Source<Record<string, unknown>>;
@@ -161,7 +161,7 @@ const units = await scene.mountSource(
   source,
   explainQuery({
     descriptor: source.descriptor,
-    query: { pagination: { limit: 5_000 }, returnGeometry: true, outSr: 4326 },
+    query: { pagination: { limit: 5_000 }, includeGeometry: true, crs: 4326 },
   }),
   { featureIdField: "unit_id" },
 );

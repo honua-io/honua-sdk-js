@@ -167,7 +167,7 @@ it("executes synchronous URL and binary exports", async () => {
     });
   });
   const printing = new PrintingClient({ baseUrl: "https://maps.honua.example", fetchFn });
-  const urlResult = await printing.exportWebMap({
+  const urlResult = await printing.exportMap({
     map: SAMPLE_MAP,
     format: "PDF",
     layoutTemplate: "Letter ANSI A Landscape",
@@ -177,7 +177,7 @@ it("executes synchronous URL and binary exports", async () => {
     expect(urlResult.url).toBe("/tmp/out.pdf");
     expect(urlResult.messages).toHaveLength(1);
   }
-  const bytesResult = await printing.exportWebMap({ map: SAMPLE_MAP, format: "PDF", responseMode: "bytes" });
+  const bytesResult = await printing.exportMap({ map: SAMPLE_MAP, format: "PDF", responseMode: "bytes" });
   expect(bytesResult.mode).toBe("sync-bytes");
   if (bytesResult.mode === "sync-bytes") {
     expect(bytesResult.filename).toBe("zone map.pdf");
@@ -207,7 +207,7 @@ it("runs async submitJob, polls status, fetches Output_File, and downloads bound
     return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "application/pdf" } });
   });
   const printing = createPrintingClient({ baseUrl: "https://maps.honua.example", fetchFn });
-  const res = await printing.exportWebMap({
+  const res = await printing.exportMap({
     map: SAMPLE_MAP,
     format: "PDF",
     mode: "async",
@@ -227,12 +227,12 @@ it("throws HonuaHttpError on HTTP 200 GeoServices error envelopes across sync ur
     makeJsonResponse({ error: { code: 400, message: "Invalid map extent", details: ["xmin >= xmax"] } }),
   );
   const printing = createPrintingClient({ baseUrl: "https://maps.honua.example", fetchFn });
-  await expect(printing.exportWebMap({ map: SAMPLE_MAP, format: "PDF" })).rejects.toMatchObject({
+  await expect(printing.exportMap({ map: SAMPLE_MAP, format: "PDF" })).rejects.toMatchObject({
     name: "HonuaHttpError",
     statusCode: 400,
     message: expect.stringContaining("Invalid map extent"),
   });
-  await expect(printing.exportWebMap({ map: SAMPLE_MAP, format: "PDF", responseMode: "bytes" })).rejects.toMatchObject({
+  await expect(printing.exportMap({ map: SAMPLE_MAP, format: "PDF", responseMode: "bytes" })).rejects.toMatchObject({
     name: "HonuaHttpError",
     statusCode: 400,
   });

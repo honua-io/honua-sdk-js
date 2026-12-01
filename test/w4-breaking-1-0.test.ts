@@ -219,13 +219,16 @@ describe("Wave 4 — 1.0 breaking contract guarantees", () => {
       }
     });
 
-    it("removes QueryBuilder, feature-service-adapter, and duplicate mountSourceToMapLibre wrappers", () => {
+    it("removes QueryBuilder, feature-service-adapter, and duplicate mountSourceToMapLibre wrappers", async () => {
       expect("QueryBuilder" in rootExports).toBe(false);
       expect("mountSourceToMapLibre" in rootExports).toBe(false);
       expect("mountSourceToMapLibre" in mapExports).toBe(false);
       expect("mountAutomaticSourceToMapLibre" in mapExports).toBe(false);
       expect("createHonuaFeatureServiceLayer" in mapExports).toBe(false);
       expect(typeof mapExports.mountSource).toBe("function");
+      const { PrintingClient } = await import("../src/core/printing.js");
+      expect(typeof PrintingClient.prototype.exportMap).toBe("function");
+      expect("exportWebMap" in PrintingClient.prototype).toBe(false);
     });
   });
 });

@@ -211,7 +211,7 @@ export class HonuaPrintElement extends HTMLElementBase {
       : baseMap;
     const format = overrides.format ?? this.#selectedFormat();
     const layoutTemplate = overrides.layoutTemplate ?? this.#selectedTemplate();
-    return this.#client!.exportWebMap({
+    return this.#client!.exportMap({
       map,
       format,
       layoutTemplate,
@@ -338,7 +338,7 @@ export function createPrintingExportAdapter(options: CreatePrintingExportAdapter
     describeCapabilities: () => ({ adapterId, kinds: ["print"], cancellable: true }),
     async print(context: HonuaExportContext): Promise<HonuaExportPayload> {
       const map = await options.mapDefinition(context);
-      const outcome = await options.client.exportWebMap({
+      const outcome = await options.client.exportMap({
         map,
         format,
         layoutTemplate,

@@ -34,7 +34,7 @@ asset candidates are on its synchronous `inspection`, which the kernel connectio
 
 ```ts doc-test=compile
 import { connect } from "@honua/sdk-js";
-import { openStacCogAsset, type CogDecoderFactory } from "@honua/sdk-js/cog";
+import { openStacCogAsset, type CogDecoderFactory } from "@honua/sdk-js/cloud-native";
 
 declare const decoderFactory: CogDecoderFactory; // adapt the optional decoder chosen by the app
 
@@ -112,7 +112,7 @@ import {
   openStacCogAsset,
   type CogDecoderFactory,
   type StacCogAssetToMapLibreMap,
-} from "@honua/sdk-js/cog";
+} from "@honua/sdk-js/cloud-native";
 
 declare const candidate: Parameters<typeof openStacCogAsset>[0];
 declare const decoderFactory: CogDecoderFactory;

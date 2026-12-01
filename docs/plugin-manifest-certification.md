@@ -31,7 +31,7 @@ import {
   HONUA_PLUGIN_MANIFEST_VERSION,
   certifyHonuaPluginManifest,
   type HonuaPluginManifest,
-} from "@honua/sdk-js/plugin";
+} from "@honua/sdk-js/runtime";
 
 const manifest = {
   manifestVersion: HONUA_PLUGIN_MANIFEST_VERSION,
@@ -156,7 +156,7 @@ import {
   HonuaPluginRegistry,
   type HonuaPluginFactory,
   type HonuaPluginManifest,
-} from "@honua/sdk-js/plugin";
+} from "@honua/sdk-js/runtime";
 
 declare const manifest: HonuaPluginManifest<"style">;
 declare const host: unknown;

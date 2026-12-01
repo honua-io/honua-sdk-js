@@ -19,7 +19,7 @@ remain as deprecated delegates).
 ```ts doc-test=compile
 import { createAdminClient, createAdminZarrStoresClient } from "@honua/sdk-js/admin";
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { createZarrClient } from "@honua/sdk-js/zarr";
+import { createZarrClient } from "@honua/sdk-js/cloud-native";
 
 const admin = createAdminClient({
   baseUrl: "https://your-honua-server.example",
@@ -121,7 +121,7 @@ after metadata discovery and before chunk transfer. The API remains
 experimental until cross-deployment evidence is stable.
 
 ```ts doc-test=compile
-import { openDirectZarrStore } from "@honua/sdk-js/zarr";
+import { openDirectZarrStore } from "@honua/sdk-js/cloud-native";
 
 const store = openDirectZarrStore({
   url: "https://data.example/temperature.zarr",

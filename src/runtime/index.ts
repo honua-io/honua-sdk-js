@@ -382,5 +382,6 @@ export * from "../analytics/adapters/uplot.js";
 export * from "../deckgl/index.js";
 export * from "../kepler/index.js";
 export * from "../scenes/index.js";
+export * from "../plugin/index.js";
 export type { FilterClause } from "../exploration/index.js";
 export type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";

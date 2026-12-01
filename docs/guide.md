@@ -203,7 +203,7 @@ protocol-neutral contract and exploration state module that wrap (not replace) t
 
 ```ts doc-test=compile
 import { createDataset } from "@honua/sdk-js/contract";
-import { createExplorationContext } from "@honua/sdk-js/exploration";
+import { createExplorationContext } from "@honua/sdk-js/runtime";
 import { HonuaClient } from "@honua/sdk-js/honua";
 
 const client = new HonuaClient({ baseUrl: "https://your-honua-server.example" });

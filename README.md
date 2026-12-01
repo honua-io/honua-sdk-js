@@ -23,7 +23,8 @@ surface is beta on `@honua/app-platform`, and Kepler.gl integration is experimen
 
 Create the client with `await createHonuaClient({ baseUrl })` for live feature queries: it uses the
 native gRPC-Web transport where the server offers it and GeoServices REST otherwise
-(`transport: "grpc-web"` or `"rest"` skips the probe; `new HonuaClient` still defaults to REST).
+(`transport: "grpc-web"` or `"rest"` skips the probe; `new HonuaClient` defaults to `"grpc-web"`
+when a gRPC-Web runtime is registered via `@honua/sdk-js/grpc-web` and `"rest"` otherwise).
 In a browser bundle import it from `@honua/sdk-js/grpc-web`; the root export cannot load the
 gRPC peers there and selects REST.
 Outside a browser, `connect()` on a GeoServices FeatureServer URL makes the same choice for its
@@ -59,7 +60,7 @@ const honua = createHonua();
 try {
   const data = await honua.connect(endpoint);
   const info = await data.inspect();
-  const plan = await data.explain({ returnGeometry: true, outSr: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
+  const plan = await data.explain({ includeGeometry: true, crs: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
   const result = await data.query(plan);
   const map = await data.mount("#map", { renderer: maplibreRenderer(maplibregl), query: plan, sourceId: info.defaultSourceId });
   await map.ready;
@@ -367,7 +368,7 @@ try {
       queryFilter.gt("Total_Pop_2020", 1_000_000),
       queryFilter.spatial("intersects", envelope(-125, 24, -66, 50, { wkid: 4326 })),
     ),
-    outFields: ["NAME", "Total_Pop_2020"],
+    fields: ["NAME", "Total_Pop_2020"],
     pagination: { limit: 100 },
   };
 

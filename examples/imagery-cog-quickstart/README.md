@@ -146,7 +146,7 @@ import {
   openStacCogAsset,
   type CogDecoderFactory,
   type StacCogAssetToMapLibreMap,
-} from "@honua/sdk-js/cog";
+} from "@honua/sdk-js/cloud-native";
 
 declare const candidate: Parameters<typeof openStacCogAsset>[0];
 declare const decoderFactory: CogDecoderFactory;

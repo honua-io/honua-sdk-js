@@ -71,7 +71,7 @@ For a published ImageServer rendition, keep the same task vocabulary but use a
 bounded map extent:
 
 ```ts doc-test=compile
-import { openRasterSession } from "@honua/sdk-js/raster";
+import { openRasterSession } from "@honua/sdk-js/cloud-native";
 
 const published = await openRasterSession({
   kind: "image-server",

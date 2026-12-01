@@ -224,10 +224,10 @@ async function renderRows(rows: readonly OverturePlaceRow[], aoi: Bbox, generati
 function createQuery(plan: OvertureQueryPlan, signal: AbortSignal): Query<Record<string, unknown>> {
   const query: Query<Record<string, unknown>> = {
     spatialFilter: envelope(plan.aoi),
-    outFields: [...plan.projection],
+    fields: [...plan.projection],
     orderBy: [{ field: "confidence", direction: "desc" }],
     pagination: { limit: plan.limit },
-    returnGeometry: false,
+    includeGeometry: false,
     signal,
   };
   if (plan.category !== "all") {

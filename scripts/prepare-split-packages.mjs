@@ -572,6 +572,7 @@ function createAppPlatformPackage() {
     "interactions",
     "kepler",
     "map",
+    "plugin",
     "query-planner",
     // The planner barrel imports columnar. Web-component declarations import
     // offline/edit-queue.js, and the columnar batch cache imports the offline
