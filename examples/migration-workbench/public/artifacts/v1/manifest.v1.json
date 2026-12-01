@@ -20,10 +20,10 @@
     "transformationEngine": {
       "path": "dist/src/migration/cli.js",
       "preparedArtifactFormat": "honua.prepared-sdk-artifact.v1",
-      "buildInputsSha256": "4c684ded498e8d336d4ffa63a2faec458ab84a620b4f49e0329cc22c7484c71f",
-      "buildInputFileCount": 2864,
-      "distSrcSha256": "5c1162f21d0f00c8d8de0ed7dda2033f6bdba1e1ca3b9572751f739256b58936",
-      "distSrcFileCount": 2460,
+      "buildInputsSha256": "1750f01eedff4cb9009c7c94eb20eef4b23d154110b35193e6962fd9195775fa",
+      "buildInputFileCount": 3099,
+      "distSrcSha256": "6ce0c3b9e5d155974fad79035c628f75278578c3090762bf04d71acbb6a14579",
+      "distSrcFileCount": 2784,
       "digestScope": "Complete prepared SDK build inputs plus verified canonical dist/src transformation entries; adopted outputs outside dist/src are excluded."
     },
     "generatedTargetExecution": {
@@ -123,7 +123,7 @@
       "repositoryPath": "examples/migration-workbench/public/artifacts/v1/migration-report.v1.json",
       "mediaType": "application/json",
       "bytes": 63200,
-      "sha256": "2697edde4ef3aa070d2f2fbb6f09d0c8e533d271d17000cf3dc6bd6f06f49226"
+      "sha256": "d28228ff44f1075d54b0913ec5826f29e59a23fd4d0b3d498aa13b270cf0ef1f"
     },
     {
       "repositoryPath": "examples/migration-workbench/public/artifacts/v1/migration.v1.patch",
