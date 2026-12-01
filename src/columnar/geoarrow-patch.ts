@@ -1344,13 +1344,7 @@ function planPatch(
           { featureId: operation.featureId, column: inspection.dictionary.field },
         );
       }
-      let geometry: PlannedGeometry;
-      try {
-        geometry = planGeometry(operation.geometry, layout.kind, layout.names, `append(${operation.featureId})`);
-      } catch (cause) {
-        if (cause instanceof HonuaColumnarPatchError) return reject(cause.reason, cause.message, batch, cause.detail);
-        throw cause;
-      }
+      const geometry = planGeometry(operation.geometry, layout.kind, layout.names, `append(${operation.featureId})`);
       if (geometry.isNull && inspection.geometry.validity === undefined) {
         block("appending a null geometry needs a validity buffer the batch does not declare");
       }
@@ -1411,18 +1405,12 @@ function planPatch(
           field: inspection.geometry.field,
         });
       }
-      let geometry: PlannedGeometry;
-      try {
-        geometry = planGeometry(
-          operation.geometry as ColumnarPatchGeometry,
-          layout.kind,
-          layout.names,
-          `update(${operation.featureId})`,
-        );
-      } catch (cause) {
-        if (cause instanceof HonuaColumnarPatchError) return reject(cause.reason, cause.message, batch, cause.detail);
-        throw cause;
-      }
+      const geometry = planGeometry(
+        operation.geometry as ColumnarPatchGeometry,
+        layout.kind,
+        layout.names,
+        `update(${operation.featureId})`,
+      );
       const span = rowVertexSpan(inspection, row);
       if (geometry.vertices !== span.vertices || geometry.rings !== span.rings) {
         block("an update that changes a row's vertex or ring count moves every later row");
@@ -1490,6 +1478,22 @@ function planPatch(
     ...(layoutBlockedReason === undefined ? {} : { layoutBlockedReason }),
     newDictionaryValues,
   };
+}
+
+function planPatchOrReject(input: {
+  readonly batch: ColumnarBatchV1;
+  readonly patch: ColumnarPatchV1;
+  readonly layout: Layout;
+  readonly state: ColumnarPatchStateV1;
+}): PatchPlan | ColumnarPatchRejectedV1 {
+  try {
+    return planPatch(input.batch, input.patch, input.layout, input.state);
+  } catch (cause) {
+    if (cause instanceof HonuaColumnarPatchError) {
+      return reject(cause.reason, cause.message, input.batch, cause.detail);
+    }
+    throw cause;
+  }
 }
 
 function assertNotAborted(signal: AbortSignal | undefined): void {
@@ -2322,7 +2326,7 @@ function applyPatch(
   }
 
   progress?.(0.2, "plan");
-  const plan = planPatch(batch, patch, layout, state);
+  const plan = planPatchOrReject({ batch, patch, layout, state });
   if ("outcome" in plan) return plan;
   assertNotAborted(options.signal);
 

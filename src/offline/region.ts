@@ -585,12 +585,16 @@ export async function downloadOfflineRegion(
         throw storeFailure("Offline region rollback failed.", new AggregateError([cause, rollbackCause]), plan);
       }
     }
-    if (cause instanceof HonuaOfflineRegionError) {
+    if (
+      cause instanceof HonuaOfflineRegionError &&
+      cause.reason === "store-failed" &&
+      isStorageQuotaPressureError(cause)
+    ) {
       // A store adapter that wrapped a full device in its own untyped failure
       // must not defeat the quota class the caller recovers from.
-      if (cause.reason !== "store-failed" || !isStorageQuotaPressureError(cause)) throw cause;
       throw quotaPressure(cause, plan, cause.resourceId);
     }
+    if (cause instanceof HonuaOfflineRegionError) throw cause;
     throw storeFailure("Offline region transaction failed.", cause, plan);
   }
 }

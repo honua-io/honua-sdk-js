@@ -1035,8 +1035,8 @@ function parseExtensionMetadata(
       edges: edges as GeoArrowEdges,
     });
   } catch (cause) {
+    if (cause instanceof HonuaGeoArrowError && cause.reason !== "invalid-input") throw cause;
     if (cause instanceof HonuaGeoArrowError) {
-      if (cause.reason !== "invalid-input") throw cause;
       fail("invalid-batch", "GeoArrow extension metadata exceeds the bounded JSON contract.", cause.detail, cause);
     }
     fail("invalid-batch", "GeoArrow extension metadata is not valid JSON.", undefined, cause);

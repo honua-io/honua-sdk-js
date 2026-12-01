@@ -52,8 +52,8 @@
     },
     {
       "url": "/dist/src/core/error-envelope.js",
-      "byteLength": 14729,
-      "integrity": "sha256:4e55ba75edf9969b91f74894a5d8ccd2f8f2dc0f7ba17a0d83343545cd9990a9",
+      "byteLength": 14722,
+      "integrity": "sha256:4c2d0d536e52df6e031afbd5fd1c0d5c1fdebcd9c42f7123a29ba0240078a8d1",
       "mediaType": "application/javascript"
     },
     {
@@ -148,8 +148,8 @@
     },
     {
       "url": "/dist/src/offline/region.js",
-      "byteLength": 47314,
-      "integrity": "sha256:8967a92a6a26effb5bc4aad433a88d50b3938b112d18cff05a83c5972e315869",
+      "byteLength": 47373,
+      "integrity": "sha256:ab95dd9dbbff8ac729cc994255a47c40a592d1f36779591b769a2e117d1a350b",
       "mediaType": "application/javascript"
     },
     {

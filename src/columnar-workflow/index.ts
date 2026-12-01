@@ -814,16 +814,7 @@ export const openColumnarSession = (
         throwIfAborted(query.signal);
         if (source.kind === "direct-geoparquet") {
           const { handle, openedByCaller } = await getDirectHandle(query.signal);
-          if (query.bbox) {
-            const description = normalizeDescription(source, await handle.describe(query.signal));
-            if (!supportsWgs84Bbox(description.crs)) {
-              throw new ColumnarWorkflowError(
-                "INVALID_QUERY",
-                "Direct GeoParquet bbox queries require an explicitly declared WGS84 longitude/latitude CRS.",
-                { crs: description.crs },
-              );
-            }
-          }
+          if (query.bbox) await assertDirectGeoparquetBbox(source, handle, query.signal);
           const admittedBytes = openedByCaller ? (handle.transferBytes ?? 0) : 0;
           if (!Number.isSafeInteger(admittedBytes) || admittedBytes < 0) {
             throw new ColumnarWorkflowError(
@@ -832,23 +823,7 @@ export const openColumnarSession = (
             );
           }
           transferBytes = admittedBytes;
-          try {
-            yield await handle.queryColumnar(query);
-          } catch (cause) {
-            if (cause instanceof GeoParquet.GeoParquetNativeGeometryError) {
-              if (cause.reason === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
-                throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
-              }
-              if (
-                cause.reason === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
-                cause.reason === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
-                cause.reason === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
-              ) {
-                throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
-              }
-            }
-            throw cause;
-          }
+          yield await queryDirectGeoparquet(handle, query);
           return;
         }
         if (!options.decodeServerResponse) {
@@ -1262,6 +1237,48 @@ export const createApacheArrowResponseDecoder = (
       batchIndex += 1;
     }
   };
+
+async function assertDirectGeoparquetBbox(
+  source: DirectGeoParquetColumnarSource,
+  handle: DirectGeoParquetHandle,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const description = normalizeDescription(source, await handle.describe(signal));
+  if (!supportsWgs84Bbox(description.crs)) {
+    throw new ColumnarWorkflowError(
+      "INVALID_QUERY",
+      "Direct GeoParquet bbox queries require an explicitly declared WGS84 longitude/latitude CRS.",
+      { crs: description.crs },
+    );
+  }
+}
+
+async function queryDirectGeoparquet(
+  handle: DirectGeoParquetHandle,
+  query: ColumnarWorkflowQuery,
+): Promise<ColumnarBatchV1> {
+  try {
+    return await handle.queryColumnar(query);
+  } catch (cause) {
+    rethrowDirectGeoparquetCause(cause);
+  }
+}
+
+function rethrowDirectGeoparquetCause(cause: unknown): never {
+  if (cause instanceof GeoParquet.GeoParquetNativeGeometryError) {
+    if (cause.reason === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
+      throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
+    }
+    if (
+      cause.reason === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
+      cause.reason === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
+      cause.reason === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
+    ) {
+      throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
+    }
+  }
+  throw cause;
+}
 
 export * from "./warehouse-security.js";
 export * from "./warehouse-source.js";

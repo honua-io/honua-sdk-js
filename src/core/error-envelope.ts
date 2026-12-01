@@ -354,21 +354,23 @@ function asOptionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function serializeHonuaSdkCause(cause: HonuaSdkError): SerializedHonuaErrorCause {
+  const code = ownDataProperty(cause, "code");
+  if (typeof code !== "string" || !isHonuaErrorCode(code)) return { name: "Error" };
+  const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
+  return {
+    name: sanitizeErrorName(ownDataProperty(cause, "name")),
+    domain,
+    code,
+    category,
+    retryable,
+  };
+}
+
 function serializeCause(cause: unknown): SerializedHonuaErrorCause | undefined {
   if (cause === undefined) return undefined;
   try {
-    if (isHonuaSdkError(cause)) {
-      const code = ownDataProperty(cause, "code");
-      if (typeof code !== "string" || !isHonuaErrorCode(code)) return { name: "Error" };
-      const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
-      return {
-        name: sanitizeErrorName(ownDataProperty(cause, "name")),
-        domain,
-        code,
-        category,
-        retryable,
-      };
-    }
+    if (isHonuaSdkError(cause)) return serializeHonuaSdkCause(cause);
     if (cause instanceof Error) return { name: errorNameWithoutGetters(cause) };
     return { name: typeof cause };
   } catch {
