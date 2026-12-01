@@ -1,3 +1,4 @@
+import { validateConnectEndpoint } from "../connect-endpoint.js";
 import {
   type ConnectDiscoveryCache,
   type ConnectDiscoveryCacheContext,
@@ -6,7 +7,6 @@ import {
   type ConnectProtocolHint,
   type HonuaConnection,
   connect as discoverConnection,
-  validateConnectEndpoint,
 } from "../connect.js";
 import type { DiscoveryCacheIdentity, DiscoveryCapabilityPolicy } from "../contract/discovery.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "../core/errors.js";

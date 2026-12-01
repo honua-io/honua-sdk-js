@@ -30,6 +30,7 @@ import {
   removeUndefined,
   safeId,
 } from "./geojson-projection.js";
+import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
 
 export type MapLibreSourceStrategy = "geojson-query";
 export type { MapLibreGeometryKind } from "./geojson-projection.js";
@@ -411,25 +412,23 @@ export async function mountSourceToMapLibre<T>(
   let projection = projectSourceToMapLibre(source, plan, result, options);
   throwIfAborted(executeOptions.signal);
   assertMapIdsAvailable(map, projection);
-  const attemptedLayerIds: string[] = [];
-  try {
-    map.addSource(projection.sourceId, projection.source);
-    for (const layer of projection.layers) {
-      attemptedLayerIds.push(String(layer.id));
-      map.addLayer(layer, options.beforeId);
-    }
-  } catch (cause) {
-    const rollbackFailures = rollbackMapMutation(map, projection.sourceId, attemptedLayerIds);
+  const mountedArtifacts = mountMapLibreArtifactsTransactional(map, {
+    sourceId: projection.sourceId,
+    source: projection.source,
+    layers: projection.layers,
+    beforeId: options.beforeId,
+  });
+  if (!mountedArtifacts.ok) {
     throw new HonuaMapLibreSourceAdapterError(
       "map-mutation-failed",
       `Failed to mount source "${projection.sourceId}" transactionally.`,
       {
         sourceId: projection.sourceId,
-        attemptedLayerIds,
-        rollbackFailureCount: rollbackFailures.length,
-        rollbackFailures: rollbackFailures.map(errorMessage),
+        attemptedLayerIds: mountedArtifacts.attemptedLayerIds,
+        rollbackFailureCount: mountedArtifacts.rollbackFailures.length,
+        rollbackFailures: mountedArtifacts.rollbackFailures.map(errorMessage),
       },
-      { cause },
+      { cause: mountedArtifacts.cause },
     );
   }
 
@@ -542,14 +541,14 @@ export async function mountSourceToMapLibre<T>(
     dispose() {
       if (state === "disposed") return;
       lifecycleController.abort(new DOMException("MapLibre source mount disposed", "AbortError"));
-      const failures = removeMapLibreArtifacts(map, projection.sourceId, layerIds);
+      const failures = unmountMapLibreArtifacts(map, projection.sourceId, layerIds);
       state = "disposed";
       if (failures.length > 0) {
         throw new HonuaMapLibreSourceAdapterError(
           "map-mutation-failed",
           `MapLibre source "${projection.sourceId}" disposal completed with ${failures.length} renderer failure(s).`,
           { sourceId: projection.sourceId, failureCount: failures.length },
-          { cause: failures[0] },
+          { cause: failures[0]?.error },
         );
       }
     },
@@ -558,29 +557,6 @@ export async function mountSourceToMapLibre<T>(
     },
   };
   return handle;
-}
-
-function tryRemoveLayer(map: SourceToMapLibreMap, layerId: string): unknown {
-  try {
-    if (map.getLayer(layerId)) map.removeLayer(layerId);
-    return undefined;
-  } catch (error) {
-    return error;
-  }
-}
-
-function removeMapLibreArtifacts(map: SourceToMapLibreMap, sourceId: string, layerIds: readonly string[]): unknown[] {
-  const failures: unknown[] = [];
-  for (const layerId of [...layerIds].reverse()) {
-    const failure = tryRemoveLayer(map, layerId);
-    if (failure !== undefined) failures.push(failure);
-  }
-  try {
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-  } catch (error) {
-    failures.push(error);
-  }
-  return failures;
 }
 
 function assertQueryable<T>(source: Source<T>): void {
@@ -679,23 +655,6 @@ function assertMapIdsAvailable(map: SourceToMapLibreMap, projection: MapLibreSou
       );
     }
   }
-}
-
-function rollbackMapMutation(map: SourceToMapLibreMap, sourceId: string, layerIds: readonly string[]): unknown[] {
-  const failures: unknown[] = [];
-  for (const layerId of [...layerIds].reverse()) {
-    try {
-      if (map.getLayer(layerId)) map.removeLayer(layerId);
-    } catch (error) {
-      failures.push(error);
-    }
-  }
-  try {
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-  } catch (error) {
-    failures.push(error);
-  }
-  return failures;
 }
 
 function diagnostic<T>(

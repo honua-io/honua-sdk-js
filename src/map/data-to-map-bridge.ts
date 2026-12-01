@@ -35,6 +35,7 @@ import {
   safeId,
 } from "./geojson-projection.js";
 import type { SourceToMapLibreMap } from "./source-to-maplibre.js";
+import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
 
 /**
  * Materialization strategy chosen by the bridge.
@@ -593,20 +594,18 @@ export async function mountSource<T = Record<string, unknown>>(
   // ── Mutate the map transactionally ─────────────────────────────
   signal.throwIfAborted();
   assertIdsAvailable(map, sourceId, layerIds);
-  const attempted: string[] = [];
-  try {
-    map.addSource(sourceId, sourceSpec);
-    for (const layer of layers) {
-      attempted.push(String(layer.id));
-      map.addLayer(layer, options.beforeId);
-    }
-  } catch (cause) {
-    rollback(map, sourceId, attempted);
+  const mountedArtifacts = mountMapLibreArtifactsTransactional(map, {
+    sourceId,
+    source: sourceSpec,
+    layers,
+    beforeId: options.beforeId,
+  });
+  if (!mountedArtifacts.ok) {
     throw new HonuaDataToMapBridgeError(
       "map-mutation-failed",
       `Failed to mount source "${sourceId}" transactionally.`,
-      { sourceId, attemptedLayerIds: attempted },
-      { cause },
+      { sourceId, attemptedLayerIds: mountedArtifacts.attemptedLayerIds },
+      { cause: mountedArtifacts.cause },
     );
   }
 
@@ -645,7 +644,7 @@ export async function mountSource<T = Record<string, unknown>>(
     wireInteractions(interactiveLayerIds);
   } catch (cause) {
     removeInteractions(popupHandles, hoverHandles);
-    rollback(map, sourceId, layerIds);
+    unmountMapLibreArtifacts(map, sourceId, layerIds);
     throw new HonuaDataToMapBridgeError(
       "map-mutation-failed",
       `Failed to wire interactions for source "${sourceId}".`,
@@ -868,17 +867,8 @@ export async function mountSource<T = Record<string, unknown>>(
     } catch (error) {
       failures.push(error);
     }
-    for (const layerId of [...layerIds].reverse()) {
-      try {
-        if (map.getLayer(layerId)) map.removeLayer(layerId);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    try {
-      if (map.getSource(sourceId)) map.removeSource(sourceId);
-    } catch (error) {
-      failures.push(error);
+    for (const failure of unmountMapLibreArtifacts(map, sourceId, layerIds)) {
+      failures.push(failure.error);
     }
     if (failures.length > 0) {
       throw new HonuaDataToMapBridgeError(
@@ -1148,21 +1138,6 @@ function assertIdsAvailable(map: DataToMapLibreMap, sourceId: string, layerIds: 
         layerId,
       });
     }
-  }
-}
-
-function rollback(map: DataToMapLibreMap, sourceId: string, layerIds: readonly string[]): void {
-  for (const layerId of [...layerIds].reverse()) {
-    try {
-      if (map.getLayer(layerId)) map.removeLayer(layerId);
-    } catch {
-      /* best-effort rollback */
-    }
-  }
-  try {
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-  } catch {
-    /* best-effort rollback */
   }
 }
 

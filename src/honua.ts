@@ -1392,6 +1392,7 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export * from "./core/protocol-modules.js";
 export { buildStaticMapUrl, createStaticMapClient, StaticMapClient } from "./core/static-map.js";
 export type {
   StaticMapBboxRequest,

@@ -3,7 +3,7 @@
  * converts in render with the framework-neutral core, and
  * {@link HonuaCoordinateConversion} renders the `<honua-coordinate-conversion>`
  * element, which the app registers once with `defineHonuaWebComponents()` from
- * `@honua/sdk-js/web-components`.
+ * `@honua/app-platform/web-components`.
  *
  * @module
  */

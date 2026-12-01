@@ -35,6 +35,7 @@ import {
   type HonuaWorkbenchDocument,
   type HonuaWorkbenchElement,
   type HonuaWorkbenchElementInput,
+  type HonuaWorkbenchEvent,
   type HonuaWorkbenchEventFor,
   type HonuaWorkbenchEventType,
   type HonuaWorkbenchPanelDefinition,
@@ -61,6 +62,7 @@ export function createHonuaWorkbench(options: HonuaWorkbenchOptions): HonuaWorkb
 }
 
 export class HonuaWorkbench {
+  public declare readonly __honuaEvents?: HonuaWorkbenchEvent;
   public readonly controller: HonuaController;
 
   readonly #actions = new Map<string, HonuaWorkbenchActionDefinition>();

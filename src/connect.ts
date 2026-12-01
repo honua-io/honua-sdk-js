@@ -37,6 +37,13 @@ export type {
 import type { ConnectTarget } from "./connect-geoservices.js";
 export type { GeoParquetSourceProfiler } from "./connect-geoparquet.js";
 import { snapshotCacheData, validateCachedEvidence } from "./connect-cache-data.js";
+import type {
+  ConnectProtocolLoader,
+  ConnectProtocolLoaderContext,
+  ConnectProtocolLoaderRegistry,
+} from "./connect-loaders.js";
+
+export type { ConnectProtocolLoader, ConnectProtocolLoaderContext, ConnectProtocolLoaderRegistry };
 import {
   HONUA_CONNECT_ADAPTER_VERSION,
   HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
@@ -307,6 +314,8 @@ export interface ConnectOptions {
   readonly refresh?: boolean;
   readonly signal?: AbortSignal;
   readonly metadata?: Omit<HonuaMetadataRequestOptions, "signal" | "refresh">;
+  /** Optional per-protocol discovery loader overrides for custom or tree-shaken protocol support. */
+  readonly protocolLoaders?: ConnectProtocolLoaderRegistry;
   /**
    * Resolver for descriptors the built-in resolvers do not handle. Required to
    * execute a discovered `geoparquet` source through `connection.source()`
@@ -539,8 +548,17 @@ export async function connectWithSourceSchemaProjection(
       : await (await import("./connect-transport.js")).defaultFeatureServiceTransport(snapshot, options, target);
   const client = await discoveryClient(options, target, transport);
   if (!snapshot) {
-    snapshot =
-      target.protocol === "grpc"
+    const customLoader = options.protocolLoaders?.[target.protocol];
+    snapshot = customLoader
+      ? await customLoader({
+          client,
+          identity,
+          endpoint: target.endpoint,
+          protocol: target.protocol,
+          options,
+          sourceSchemaProjection,
+        })
+      : target.protocol === "grpc"
         ? await discoverGrpc(client, identity, target, options, sourceSchemaProjection)
         : target.protocol === "ogc-features"
           ? await discoverOgcFeatures(client, identity, options, sourceSchemaProjection)
@@ -772,6 +790,8 @@ export interface OgcProcessesDiscoveryOptions {
   /** Skip a metadata cache read and revalidate through the protocol adapter. */
   readonly refresh?: boolean;
   readonly metadata?: Omit<HonuaMetadataRequestOptions, "signal" | "refresh">;
+  /** Optional per-protocol discovery loader overrides for custom or tree-shaken protocol support. */
+  readonly protocolLoaders?: ConnectProtocolLoaderRegistry;
 }
 
 /**

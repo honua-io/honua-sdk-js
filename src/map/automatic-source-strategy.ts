@@ -26,6 +26,12 @@ import {
   type SourceToMapLibreMap,
   mountSourceToMapLibre,
 } from "./source-to-maplibre.js";
+import {
+  findMapLibreArtifactConflict,
+  mountMapLibreArtifactsTransactional,
+  throwMapLibreCleanupFailures,
+  unmountMapLibreArtifacts,
+} from "./strategy-engine.js";
 
 export const AUTOMATIC_MAPLIBRE_PLAN_KIND = "honua.maplibre-source-plan" as const;
 export const AUTOMATIC_MAPLIBRE_PLAN_VERSION = "1.0" as const;
@@ -522,56 +528,29 @@ function mountNative(
 ): MountedAutomaticMapLibreSource {
   if (!plan.source)
     throw new HonuaAutomaticMapLibreStrategyError("no-eligible-strategy", "Native source projection is missing.");
-  if (map.getSource(plan.sourceId) !== undefined)
-    throw new HonuaAutomaticMapLibreStrategyError("source-conflict", `Source ${plan.sourceId} already exists.`);
   const layerIds = plan.layers.map((layer) => String(layer.id));
-  for (const layerId of layerIds) {
-    if (map.getLayer(layerId) !== undefined)
-      throw new HonuaAutomaticMapLibreStrategyError("layer-conflict", `Layer ${layerId} already exists.`);
-  }
-  const attempted: string[] = [];
-  try {
-    map.addSource(plan.sourceId, plan.source);
-    for (const layer of plan.layers) {
-      attempted.push(String(layer.id));
-      map.addLayer(layer, beforeId);
-    }
-  } catch (cause) {
-    for (const layerId of [...attempted].reverse()) {
-      try {
-        if (map.getLayer(layerId) !== undefined) map.removeLayer(layerId);
-      } catch {
-        /* best effort rollback */
-      }
-    }
-    try {
-      if (map.getSource(plan.sourceId) !== undefined) map.removeSource(plan.sourceId);
-    } catch {
-      /* best effort rollback */
-    }
+  const conflict = findMapLibreArtifactConflict(map, plan.sourceId, layerIds);
+  if (conflict?.kind === "source")
+    throw new HonuaAutomaticMapLibreStrategyError("source-conflict", `Source ${conflict.id} already exists.`);
+  if (conflict?.kind === "layer")
+    throw new HonuaAutomaticMapLibreStrategyError("layer-conflict", `Layer ${conflict.id} already exists.`);
+  const result = mountMapLibreArtifactsTransactional(map, {
+    sourceId: plan.sourceId,
+    source: plan.source,
+    layers: plan.layers,
+    beforeId,
+  });
+  if (!result.ok) {
     throw new HonuaAutomaticMapLibreStrategyError(
       "map-mutation-failed",
       `Failed to mount ${plan.sourceId} transactionally.`,
       { sourceId: plan.sourceId },
-      { cause },
+      { cause: result.cause },
     );
   }
   return staticLifecycle(plan, plan.sourceId, layerIds, () => {
-    const failures: unknown[] = [];
-    for (const layerId of [...layerIds].reverse()) {
-      try {
-        if (map.getLayer(layerId) !== undefined) map.removeLayer(layerId);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    try {
-      if (map.getSource(plan.sourceId) !== undefined) map.removeSource(plan.sourceId);
-    } catch (error) {
-      failures.push(error);
-    }
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) throw new AggregateError(failures, "Automatic MapLibre native cleanup failed");
+    const failures = unmountMapLibreArtifacts(map, plan.sourceId, layerIds);
+    throwMapLibreCleanupFailures(failures, "Automatic MapLibre native cleanup failed");
   });
 }
 

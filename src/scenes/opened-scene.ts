@@ -6,8 +6,8 @@ import {
   type SceneProtectedAssetSession,
   hasUrlEmbeddedCredentials,
   isPathWithinPrefix,
-} from "../scene-workspace/scene-access-session.js";
-import type { HonuaSceneResolution } from "../scene-workspace/scene-discovery.js";
+} from "./access-session.js";
+import type { HonuaSceneResolution } from "./discovery.js";
 
 /** An opened Honua 3D scene handle with automatic protected-asset session management. */
 export interface HonuaOpenedScene {

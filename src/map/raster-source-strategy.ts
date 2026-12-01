@@ -6,6 +6,11 @@ import {
   buildWmtsRasterSourceSpec,
   validateRasterTileSize,
 } from "./raster-source-spec.js";
+import {
+  findMapLibreArtifactConflict,
+  mountMapLibreArtifactsTransactional,
+  unmountMapLibreArtifacts,
+} from "./strategy-engine.js";
 
 export type MapLibreRasterStrategy = "native-raster-tiles" | "wms-raster" | "wmts-raster";
 export type MapLibreRasterWorkflowState = "ready" | "disposed";
@@ -147,24 +152,28 @@ export function mountRasterSourceToMapLibre(
   options: ProjectRasterSourceToMapLibreOptions = {},
 ): MountedMapLibreRasterSource {
   const projection = projectRasterSourceToMapLibre(descriptor, options);
-  if (map.getSource(projection.sourceId) !== undefined) {
+  const conflict = findMapLibreArtifactConflict(map, projection.sourceId, [projection.layerId]);
+  if (conflict?.kind === "source") {
     throw failure("source-conflict", `MapLibre source "${projection.sourceId}" already exists.`, projection);
   }
-  if (map.getLayer(projection.layerId) !== undefined) {
+  if (conflict?.kind === "layer") {
     throw failure("layer-conflict", `MapLibre layer "${projection.layerId}" already exists.`, projection);
   }
 
-  try {
-    map.addSource(projection.sourceId, projection.source);
-    map.addLayer(projection.layer, options.beforeId);
-  } catch (cause) {
-    const rollbackErrors = rollbackMount(map, projection);
+  const mounted = mountMapLibreArtifactsTransactional(map, {
+    sourceId: projection.sourceId,
+    source: projection.source,
+    layers: [projection.layer],
+    beforeId: options.beforeId,
+  });
+  if (!mounted.ok) {
+    const rollbackErrors = mounted.rollbackFailures.map((err) => (err instanceof Error ? err.message : String(err)));
     throw failure(
       "map-mutation-failed",
       `Failed to mount raster source "${projection.sourceId}" transactionally.`,
       projection,
       { rollbackErrors },
-      cause,
+      mounted.cause,
     );
   }
 
@@ -182,9 +191,9 @@ export function mountRasterSourceToMapLibre(
     },
     dispose() {
       if (state === "disposed") return;
-      const cleanupErrors: string[] = [];
-      removeIfPresent(map, "layer", projection.layerId, cleanupErrors);
-      removeIfPresent(map, "source", projection.sourceId, cleanupErrors);
+      const cleanupErrors = unmountMapLibreArtifacts(map, projection.sourceId, [projection.layerId]).map(
+        (item) => `${item.kind}:${item.id}:${item.error instanceof Error ? item.error.message : String(item.error)}`,
+      );
       if (cleanupErrors.length > 0) {
         diagnostics.push(
           Object.freeze({
@@ -303,25 +312,6 @@ function validateOptions(options: ProjectRasterSourceToMapLibreOptions): void {
   }
 }
 
-function rollbackMount(map: RasterSourceToMapLibreMap, projection: MapLibreRasterProjection): string[] {
-  const errors: string[] = [];
-  removeIfPresent(map, "layer", projection.layerId, errors);
-  removeIfPresent(map, "source", projection.sourceId, errors);
-  return errors;
-}
-
-function removeIfPresent(map: RasterSourceToMapLibreMap, kind: "layer" | "source", id: string, errors: string[]): void {
-  try {
-    const present = kind === "layer" ? map.getLayer(id) : map.getSource(id);
-    if (present !== undefined) {
-      if (kind === "layer") map.removeLayer(id);
-      else map.removeSource(id);
-    }
-  } catch (error) {
-    errors.push(`${kind}:${id}:${errorMessage(error)}`);
-  }
-}
-
 function failure(
   code: MapLibreRasterStrategyErrorCode,
   message: string,
@@ -352,8 +342,4 @@ function nonEmpty(value: unknown): value is string {
 
 function isXyzTemplate(value: unknown): value is string {
   return nonEmpty(value) && value.includes("{z}") && value.includes("{x}") && value.includes("{y}");
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "Wave 3 structural craft & bundle optimization (tree-shakeable protocol modules, pluggable connect() loaders, lazy query-planner/cold-path source helpers, unified MapLibre strategy engine, contract/source & web-components/elements mega-file splits, and SDK boundary severing): tightened tree-shake:root-createHonua by -44% min / -39% gzip (451600 -> 254905 min, 119501 -> 72765 gzip) while keeping root . at 210.7 KiB gzip (under unchanged 216894 ceiling); only the two non-code-split minified ceilings carrying dynamic-import chunk thunks are reset to ceil(measured * 1.1) — /honua min (1059905 -> 1165896) and browser-iife min (861057 -> 947163); all gzip ceilings and all other 55 entrypoints remain unchanged.",
     "Wave 1 native-first DX (1-call honua.mount(), pmtiles/geoparquet/cog helpers, gRPC-Web runtime registry, TC39 Symbol.dispose/asyncDispose, and lazy pbf-decoder.js in HonuaClient): root . drops to 210.1 KiB gzip (under unchanged 216894 ceiling); only the two newly exceeded metrics after Wave 2B + Wave 1 are reset to ceil(measured * 1.1) — browser-esm min (850411 -> 935453) and /pmtiles gzip (101111 -> 111223); all other 56 entrypoints remain unchanged.",
     "/honua gzip was reset to 315985 (ceil(287259 * 1.1)) after Wave 2A (StaticMapClient, PrintingClient) and Wave 2B (HonuaTemporalClient, OGC_ANALYTICS_PROCESS_IDS, lazy top-12 GP analytics) both landed on /honua; root . (216894 gzip), /geocoding, /web-components, and all other 56 entrypoint ceilings remain unchanged.",
     "/agent-tools (measured 57882 min / 17341 gzip -> ceil(actual * 1.1) = 63671 / 19076) and /nl-map-control min (measured 99488 -> 109437) were reset for P1-2 agent-tools security hardening (value-level credential scrubbing, JSON Schema runtime argument validation, maxResponseBytes ceiling, allowedSourceIds policy filters, cycle/depth/Date/BigInt canonicalization, and Vercel AI policy wrapping); /portal dropped to 314.4 KiB min / 86.0 KiB gzip after decoupling from FeatureLayerCompat via PortalHttpClient. Only the 3 exceeded metrics changed; every other ceiling is unchanged.",
@@ -151,7 +152,7 @@
       "gzip": 216894
     },
     "/honua": {
-      "min": 1058207,
+      "min": 1165896,
       "gzip": 315985
     },
     "/contract": {
@@ -303,7 +304,7 @@
       "gzip": 11365
     },
     "browser-iife": {
-      "min": 852736,
+      "min": 947163,
       "gzip": 252221
     },
     "browser-esm": {
@@ -323,8 +324,8 @@
       "gzip": 6372
     },
     "tree-shake:root-createHonua": {
-      "min": 451600,
-      "gzip": 119501
+      "min": 254905,
+      "gzip": 72765
     },
     "/react": {
       "min": 634719,

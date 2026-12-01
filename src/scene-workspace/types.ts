@@ -12,7 +12,10 @@
 import type { FeatureId, SourceId } from "../contract/types.js";
 import type { FeatureSelectionTarget, FilterClause } from "../exploration/index.js";
 import type { RealtimeConnectionStatus } from "../realtime/index.js";
+import type { SceneCameraState } from "../scenes/camera-types.js";
 import type { ScenePrimitiveDiagnostic, SceneRuntimePrimitive } from "./primitives.js";
+
+export type { SceneCameraState };
 
 export type SceneStoreSlice =
   | "all"
@@ -52,15 +55,6 @@ export interface SceneLayerState {
   readonly visible: boolean;
   readonly opacity?: number;
   readonly kind?: "scene" | "feature" | "imagery" | "tiles" | "evidence" | "custom";
-}
-
-export interface SceneCameraState {
-  readonly longitude: number;
-  readonly latitude: number;
-  readonly height: number;
-  readonly heading?: number;
-  readonly pitch?: number;
-  readonly roll?: number;
 }
 
 export interface SceneBookmark {
