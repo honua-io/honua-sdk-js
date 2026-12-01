@@ -92,12 +92,12 @@ if (asyncResult.mode === "async" && asyncResult.url) {
 
 ## Mount `<honua-print>` in a browser app
 
-`<honua-print>` from `@honua/app-platform/web-components` provides template selection, format/DPI controls, progress announcements, and `honua-print-complete` / `honua-print-error` events. You can also bridge `PrintingClient` into `<honua-print-export>` with `createHonuaPrintingAdapter`.
+`<honua-print>` from `@honua/app-platform/web-components` provides template selection, format/DPI controls, progress announcements, and `honua-print-complete` / `honua-print-error` events. You can also bridge `PrintingClient` into `<honua-print-export>` with `createPrintingExportAdapter`.
 
 ```ts doc-test=skip reason="requires browser custom-element host and @honua/app-platform"
 import { HonuaClient, PrintingClient } from "@honua/sdk-js/honua";
 import {
-  createHonuaPrintingAdapter,
+  createPrintingExportAdapter,
   defineHonuaPrintElement,
   type HonuaPrintElement,
 } from "@honua/app-platform/web-components";
@@ -107,19 +107,20 @@ defineHonuaPrintElement();
 const printing = new PrintingClient(new HonuaClient({ baseUrl: "https://honua.example.com" }));
 const printPanel = document.querySelector("honua-print") as HonuaPrintElement;
 printPanel.printingClient = printing;
-printPanel.mapDefinitionProvider = () => ({
+const buildMapDefinition = () => ({
   mapOptions: {
     extent: { xmin: -157.95, ymin: 21.25, xmax: -157.78, ymax: 21.38 },
   },
   layoutOptions: { titleText: "Operations Brief", showLegend: true },
 });
+printPanel.mapDefinitionProvider = buildMapDefinition;
 
 await printPanel.loadTemplates();
 
 // Optional: attach the same PrintingClient to <honua-print-export>
-const adapter = createHonuaPrintingAdapter({
+const adapter = createPrintingExportAdapter({
   client: printing,
-  mapDefinitionProvider: printPanel.mapDefinitionProvider,
+  mapDefinition: () => buildMapDefinition(),
 });
 console.log(adapter.id);
 ```

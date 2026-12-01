@@ -32,7 +32,8 @@ await using mounted = await honua.mount(map, {
   limit: 250,
 });
 
-console.log(mounted.status, mounted.diagnostics);
+await mounted.ready;
+console.log(mounted.id, mounted.diagnostics);
 ```
 
 ## Keep GeoJSON mounts fresh on pan and zoom
@@ -41,12 +42,19 @@ When a source materializes as a bounded GeoJSON snapshot (rather than vector til
 
 Use a debounced `moveend` listener paired with an `AbortController` so rapid pan/zoom gestures cancel stale requests, never throw unhandled rejections, and update the existing MapLibre GeoJSON source non-destructively:
 
-```ts doc-test=skip reason="requires a browser MapLibre map instance"
-import type * as maplibregl from "maplibre-gl";
+```ts doc-test=compile
 import type { Source } from "@honua/sdk-js/contract";
+import { envelope, geoServicesFeatureToGeoJSON } from "@honua/sdk-js/honua";
 
-function attachViewportRequery(
-  map: maplibregl.Map,
+interface ViewportMapLike {
+  getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
+  getSource(id: string): { setData(data: unknown): void } | undefined;
+  on(event: "moveend", handler: () => void): void;
+  off(event: "moveend", handler: () => void): void;
+}
+
+export function attachViewportRequery(
+  map: ViewportMapLike,
   source: Source,
   mapSourceId: string,
   debounceMs = 200,
@@ -60,26 +68,20 @@ function attachViewportRequery(
     activeController = controller;
 
     const bounds = map.getBounds();
-    const bbox: [number, number, number, number] = [
-      bounds.getWest(),
-      bounds.getSouth(),
-      bounds.getEast(),
-      bounds.getNorth(),
-    ];
-
     try {
-      const result = await source.query(
-        {
-          spatialFilter: { kind: "bbox", bbox },
-          pagination: { limit: 500 },
-        },
-        { signal: controller.signal },
-      );
+      const result = await source.query({
+        includeGeometry: true,
+        crs: 4326,
+        spatialFilter: envelope(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(), {
+          wkid: 4326,
+        }),
+        pagination: { limit: 500 },
+        signal: controller.signal,
+      });
       if (controller.signal.aborted) return;
-      const geojsonSource = map.getSource(mapSourceId) as maplibregl.GeoJSONSource | undefined;
-      geojsonSource?.setData({
+      map.getSource(mapSourceId)?.setData({
         type: "FeatureCollection",
-        features: result.features,
+        features: result.features.map((feature) => geoServicesFeatureToGeoJSON(feature)),
       });
     } catch (error) {
       if (!controller.signal.aborted) {
