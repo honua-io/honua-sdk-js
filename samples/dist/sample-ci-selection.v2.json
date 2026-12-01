@@ -469,7 +469,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:16:57.743Z"
+        "expiresAt": "2027-01-01T06:24:17.410Z"
       }
     },
     {
@@ -515,7 +515,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:14:43.229Z"
+        "expiresAt": "2027-01-01T06:22:57.721Z"
       }
     },
     {
@@ -561,7 +561,7 @@
         "mode": "demo-live",
         "status": "executed",
         "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
-        "expiresAt": "2027-01-01T02:17:21.467Z"
+        "expiresAt": "2027-01-01T06:24:32.921Z"
       }
     },
     {
@@ -942,7 +942,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/service-explorer/live.v1.json",
-        "expiresAt": "2027-01-01T02:18:40.940Z"
+        "expiresAt": "2027-01-01T06:25:24.299Z"
       }
     },
     {
