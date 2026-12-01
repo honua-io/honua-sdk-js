@@ -35,6 +35,16 @@ if [[ "$1 $2" == "pr checks" ]]; then
     late-pass)
       if (( count <= 35 )); then echo '[]'; exit 1; fi
       if (( count == 36 )); then bucket=pending; else bucket=pass; fi ;;
+    release-window-hold-clears)
+      if (( count <= 3 )); then
+        echo '[{"name":"one","bucket":"pass"},{"name":"two","bucket":"pass"},{"name":"three","bucket":"pass"},{"name":"PR Issue Disposition","bucket":"fail"}]'
+        exit 1
+      fi
+      echo '[{"name":"one","bucket":"pass"},{"name":"two","bucket":"pass"},{"name":"three","bucket":"pass"},{"name":"PR Issue Disposition","bucket":"pass"}]'
+      exit 0 ;;
+    disposition-real-fail)
+      echo '[{"name":"one","bucket":"pass"},{"name":"two","bucket":"pass"},{"name":"three","bucket":"pass"},{"name":"PR Issue Disposition","bucket":"fail"}]'
+      exit 1 ;;
     missing) echo '[]'; exit 1 ;;
     rules-unavailable) bucket=pass ;;
     *) bucket="$MODE" ;;
@@ -42,10 +52,24 @@ if [[ "$1 $2" == "pr checks" ]]; then
   printf '[{"name":"one","bucket":"%s"},{"name":"two","bucket":"%s"},{"name":"three","bucket":"%s"},{"name":"four","bucket":"%s"}]\\n' "$bucket" "$bucket" "$bucket" "$bucket"
   [[ "$bucket" == pass ]]
 elif [[ "$1 $2" == "pr view" ]]; then
-  echo trunk
+  if [[ "$*" == *"headRefOid"* ]]; then
+    printf 'a%.0s' {1..40}; echo
+  else
+    echo trunk
+  fi
 elif [[ "$1" == api ]]; then
   [[ "$MODE" != rules-unavailable ]] || exit 1
-  echo '["one","two","three","four"]'
+  if [[ "$2" == *"/check-runs"* ]]; then
+    if [[ "$MODE" == release-window-hold-clears ]]; then
+      echo '{"conclusion":"failure","output":{"title":"Merge policies held","summary":"Release window held: Release Please run 123 (window age 2 minutes)."}}'
+    else
+      echo '{"conclusion":"failure","output":{"title":"Merge policies held","summary":"Merge policy validation failed: missing footer."}}'
+    fi
+  elif [[ "$MODE" == release-window-hold-clears || "$MODE" == disposition-real-fail ]]; then
+    echo '["one","two","three","PR Issue Disposition"]'
+  else
+    echo '["one","two","three","four"]'
+  fi
 else
   printf '%s\\n' "$*" >> "$STATE/operations"
 fi
@@ -103,6 +127,20 @@ for (const mode of ["fail", "cancel", "missing", "pending", "skipping"]) {
     assert.equal(result.operations, "");
   });
 }
+
+it("waits when PR Issue Disposition is temporarily held by a release window and merges once cleared", () => {
+  const result = runPublication("release-window-hold-clears");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.checks, 4);
+  assert.match(result.operations, /pr merge 2608 .*--match-head-commit a{40}/u);
+});
+
+it("refuses publication immediately when PR Issue Disposition fails for a non-release-window reason", () => {
+  const result = runPublication("disposition-real-fail");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(result.checks, 1);
+  assert.equal(result.operations, "");
+});
 
 for (const mode of ["late-pass", "fail", "cancel", "missing", "pending", "skipping"]) {
   it(`shared validator handles ${mode}`, () => {

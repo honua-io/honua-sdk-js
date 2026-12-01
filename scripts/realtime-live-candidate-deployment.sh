@@ -169,11 +169,15 @@ HostValidation__AllowedHosts__0=localhost
 HostValidation__AllowedHosts__1=127.0.0.1
 HostValidation__Enabled=true
 Guardrails__FailClosed=true
+Database__Schema=honua_core
 Metadata__Environment=Production
 Licensing__DevGrantEdition=Pro
 Capabilities__Experimental__Enabled=true
 MultiTenancy__Enabled=true
 MultiTenancy__MultiTenantAdminRoles__0=admin
+MultiTenancy__SchemaRouting__Enabled=true
+MultiTenancy__SchemaRouting__SchemaMap__tenant-a=tenant_a
+MultiTenancy__SchemaRouting__SchemaMap__tenant-b=tenant_b
 Authentication__PortalToken__RequireHttps=false
 Authentication__PortalCredentialVerifier__UseOidc=true
 Oidc__Enabled=true
@@ -220,9 +224,57 @@ seed="$work/client-compat-v1.sql"
 curl -fsSL --retry 5 --retry-all-errors \
   "https://raw.githubusercontent.com/honua-io/honua-server/${HONUA_REALTIME_CANDIDATE_REVISION}/tests/seed/client-compat-v1.sql" \
   -o "$seed"
-psql_candidate < "$seed" >/dev/null
+{
+  echo "SET search_path TO honua_core, public;"
+  sed -e 's/CREATE SCHEMA IF NOT EXISTS honua;/CREATE SCHEMA IF NOT EXISTS honua_core;/g' \
+    -e 's/\bhonua\./honua_core./g' "$seed"
+} | psql_candidate >/dev/null
 overlay="$repo_root/test/fixtures/realtime/live-authorization-tenants.sql"
-psql_candidate < "$overlay"
+sed 's/\bhonua\./honua_core./g' "$overlay" | psql_candidate
+
+# Provision isolated SensorThings tenant schemas (required when multi-tenancy
+# is enabled) using the candidate revision's own SensorThings migrations and
+# binding their observation capture triggers to the core realtime event log.
+for migration in 059_CreateSensorThings.sql 116_AddSensorThingsIdSequences.sql 127_CompleteSensorThingsSensing.sql; do
+  curl -fsSL --retry 5 --retry-all-errors \
+    "https://raw.githubusercontent.com/honua-io/honua-server/${HONUA_REALTIME_CANDIDATE_REVISION}/src/Honua.Server/Migrations/${migration}" \
+    -o "$work/${migration}"
+done
+for tenant_schema in tenant_a tenant_b; do
+  psql_candidate -c "CREATE SCHEMA IF NOT EXISTS ${tenant_schema};"
+  for migration in 059_CreateSensorThings.sql 116_AddSensorThingsIdSequences.sql 127_CompleteSensorThingsSensing.sql; do
+    sed "s/\\\$HonuaSchema\\\$/${tenant_schema}/g" "$work/${migration}" | psql_candidate >/dev/null
+  done
+  psql_candidate <<SQL
+DO \$\$
+DECLARE
+    relation regclass;
+BEGIN
+    FOR relation IN
+        SELECT relid FROM pg_catalog.pg_partition_tree('${tenant_schema}.sta_observation'::regclass)
+    LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_trigger
+            WHERE tgrelid = relation AND tgname = 'trigger_capture_observation_realtime_events'
+        ) THEN
+            EXECUTE format('CREATE TRIGGER trigger_capture_observation_realtime_events AFTER INSERT ON %s '
+                'REFERENCING NEW TABLE AS inserted_observations FOR EACH STATEMENT '
+                'EXECUTE FUNCTION honua_core.capture_observation_realtime_events()', relation);
+        END IF;
+    END LOOP;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_trigger
+        WHERE tgrelid = '${tenant_schema}.sta_observation'::regclass
+          AND tgname = 'trigger_require_observation_realtime_capture'
+    ) THEN
+        CREATE TRIGGER trigger_require_observation_realtime_capture
+        BEFORE INSERT ON ${tenant_schema}.sta_observation
+        FOR EACH ROW EXECUTE FUNCTION honua_core.require_observation_realtime_capture();
+    END IF;
+END;
+\$\$;
+SQL
+done
 # Restart so the cached Metadata v2 graph is the seeded, tenant-scoped one.
 start_candidate
 

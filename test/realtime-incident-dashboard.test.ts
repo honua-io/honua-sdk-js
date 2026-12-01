@@ -1031,3 +1031,27 @@ describe("realtime incident dashboard fixture", () => {
     ).toMatchObject({ enabled: false });
   });
 });
+
+describe("realtime incident dashboard capability admission", () => {
+  it("explains preview-disabled realtime.feature-streams on default PostGIS servers", async () => {
+    const autoConfig = readIncidentTransportConfig({ search: "" } as Location);
+    const resolved = await resolveIncidentTransportConfig(autoConfig, {
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            type: "honua:capability-experimental-disabled",
+            title: "Experimental capability disabled",
+            status: 404,
+            capability: "realtime.feature-streams",
+          }),
+          { status: 404, headers: { "content-type": "application/problem+json" } },
+        ),
+    });
+    expect(resolved).toMatchObject({
+      mode: "replay",
+      requestedMode: "auto",
+      fallbackReason:
+        "Realtime capability 'realtime.feature-streams' is preview-disabled on default server configuration (HTTP 404; honua:capability-experimental-disabled).",
+    });
+  });
+});
