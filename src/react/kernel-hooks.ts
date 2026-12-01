@@ -65,28 +65,28 @@ function refToken(value: object): string {
   return `@ref:${id}`;
 }
 
-function normalizeForSignature(value: unknown, seen: WeakSet<object>): unknown {
-  if (value === null || value === undefined) return value;
-  if (typeof value === "function") return refToken(value);
-  if (typeof value !== "object") return value;
-  if (seen.has(value)) return refToken(value);
-  if (Array.isArray(value)) {
-    seen.add(value);
-    return value.map((item) => normalizeForSignature(item, seen));
-  }
-  const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return refToken(value);
-  seen.add(value);
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(value as Record<string, unknown>)) {
-    out[key] = normalizeForSignature((value as Record<string, unknown>)[key], seen);
-  }
-  return out;
-}
-
 function optionsSignature(options: UseHonuaConnectionOptions | undefined): string {
   if (!options) return "";
-  return stableQueryHash(normalizeForSignature(options, new WeakSet<object>()));
+  const seen = new WeakSet<object>();
+  const normalize = (value: unknown): unknown => {
+    if (value === null || value === undefined) return value;
+    if (typeof value === "function") return refToken(value);
+    if (typeof value !== "object") return value;
+    if (seen.has(value)) return refToken(value);
+    if (Array.isArray(value)) {
+      seen.add(value);
+      return value.map(normalize);
+    }
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return refToken(value);
+    seen.add(value);
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>)) {
+      out[key] = normalize((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  };
+  return stableQueryHash(normalize(options));
 }
 
 interface ConnectionEffectParams<T> {
