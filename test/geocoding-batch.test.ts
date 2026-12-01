@@ -85,3 +85,26 @@ describe("HonuaGeocodingClient.batchGeocode errors", () => {
     await expect(client.batchGeocode(["123 Main St"])).rejects.toThrow(/Batch cap exceeded/);
   });
 });
+
+describe("HonuaGeocodingClient.batchGeocode body abort", () => {
+  it("keeps caller abort signal attached until response body consumption finishes", async () => {
+    const caller = new AbortController();
+    const fetchFn = vi.fn<typeof fetch>(async (_input, init) => {
+      const signal = init?.signal;
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "Content-Type": "application/json" }),
+        json: () =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+            queueMicrotask(() => caller.abort());
+          }),
+      } as unknown as Response;
+    });
+    const client = new HonuaGeocodingClient({ baseUrl: "https://geo.honua.example", fetchFn });
+    await expect(client.batchGeocode(["123 Main St"], { signal: caller.signal })).rejects.toMatchObject({
+      name: "HonuaAbortError",
+    });
+  });
+});

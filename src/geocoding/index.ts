@@ -449,44 +449,44 @@ export class HonuaGeocodingClient {
       readonly signal?: AbortSignal;
     },
   ): Promise<{ data: T; responseHeaders: Headers }> {
-    const response = await this.executeFetch(url, options);
-    if (!response.ok) {
-      const body = await readGeocodingErrorBody(response);
-      throw new HonuaHttpError(response.status, `Geocoding request failed with status ${response.status}`, body, {
-        responseHeaders: response.headers,
-      });
-    }
-    return { data: (await response.json()) as T, responseHeaders: response.headers };
-  }
-
-  private async executeFetch(
-    url: string,
-    options?: {
-      readonly method?: "GET" | "POST";
-      readonly headers?: Record<string, string>;
-      readonly body?: string;
-      readonly signal?: AbortSignal;
-    },
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const onCallerAbort = () => controller.abort();
-    if (options?.signal) {
-      if (options.signal.aborted) throw new HonuaAbortError();
-      options.signal.addEventListener("abort", onCallerAbort, { once: true });
-    }
-    const timeoutId = this.timeoutMs !== undefined ? setTimeout(() => controller.abort(), this.timeoutMs) : undefined;
-    try {
-      return await this.fetchWithSafeRedirects(url, {
+    return this.withRequestAbort(options?.signal, async (signal) => {
+      const response = await this.fetchWithSafeRedirects(url, {
         method: options?.method ?? "GET",
         headers: options?.headers ? { ...this.defaultHeaders, ...options.headers } : this.defaultHeaders,
         ...(options?.body !== undefined ? { body: options.body } : {}),
-        signal: controller.signal,
+        signal,
       });
+      if (!response.ok) {
+        const body = await readGeocodingErrorBody(response);
+        throw new HonuaHttpError(response.status, `Geocoding request failed with status ${response.status}`, body, {
+          responseHeaders: response.headers,
+        });
+      }
+      return { data: (await response.json()) as T, responseHeaders: response.headers };
+    });
+  }
+
+  private async withRequestAbort<R>(
+    callerSignal: AbortSignal | undefined,
+    run: (signal: AbortSignal) => Promise<R>,
+  ): Promise<R> {
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) throw new HonuaAbortError();
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const timeoutId = this.timeoutMs !== undefined ? setTimeout(() => controller.abort(), this.timeoutMs) : undefined;
+    try {
+      return await run(controller.signal);
     } catch (err: unknown) {
-      throw this.normalizeRequestError(err, options?.signal);
+      if (err instanceof HonuaHttpError || err instanceof HonuaAbortError || err instanceof HonuaTimeoutError) {
+        throw err;
+      }
+      throw this.normalizeRequestError(err, callerSignal);
     } finally {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
-      options?.signal?.removeEventListener("abort", onCallerAbort);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
     }
   }
 

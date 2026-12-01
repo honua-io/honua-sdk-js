@@ -164,112 +164,178 @@ export type OgcAnalyticsHelperTuple = readonly [
   isFeatureCollection: (value: unknown) => value is GeoJsonFeatureCollectionLike,
 ];
 
-function cpStr(out: OgcJsonObject, src: unknown, keys: readonly string[]): OgcJsonObject {
-  const next: OgcJsonObject = { ...out };
-  if (!src || typeof src !== "object") return next;
-  const rec = src as Record<string, unknown>;
-  for (const k of keys) if (typeof rec[k] === "string" && rec[k]) next[k] = rec[k];
-  return next;
+interface ResolvedAnalyticsHelpers {
+  readonly buildPrimaryInputs: OgcAnalyticsHelperTuple[0];
+  readonly coerceOverlay: OgcAnalyticsHelperTuple[1];
+  readonly formatFieldList: OgcAnalyticsHelperTuple[2];
+  readonly formatWireNumber: OgcAnalyticsHelperTuple[3];
+  readonly encodeUtf8Base64: OgcAnalyticsHelperTuple[4];
+  readonly isFeatureCollection: OgcAnalyticsHelperTuple[5];
 }
 
-function cpNum(
-  out: OgcJsonObject,
-  src: unknown,
-  spec: readonly [readonly string[], OgcAnalyticsHelperTuple[3]],
-): OgcJsonObject {
-  const next: OgcJsonObject = { ...out };
-  if (!src || typeof src !== "object") return next;
-  const rec = src as Record<string, unknown>;
-  for (const k of spec[0]) if (typeof rec[k] === "number") next[k] = spec[1](rec[k], k);
-  return next;
+function unpackHelpers(tuple: OgcAnalyticsHelperTuple): ResolvedAnalyticsHelpers {
+  const [buildPrimaryInputs, coerceOverlay, formatFieldList, formatWireNumber, encodeUtf8Base64, isFeatureCollection] =
+    tuple;
+  return {
+    buildPrimaryInputs,
+    coerceOverlay,
+    formatFieldList,
+    formatWireNumber,
+    encodeUtf8Base64,
+    isFeatureCollection,
+  };
 }
 
-function pos(v: number, name: string, fmt: OgcAnalyticsHelperTuple[3]): string {
-  if (!Number.isFinite(v) || v <= 0) throw new RangeError(`${name} must be > 0.`);
-  return fmt(v, name);
-}
-
-function rasterSrc(src: RasterSourceInput): OgcJsonObject {
-  if (typeof src === "string") {
-    if (!src.trim()) throw new TypeError("Raster source required.");
-    return { source: src };
+function copyStringFields(base: OgcJsonObject, source: unknown, keys: readonly string[]): OgcJsonObject {
+  const next: OgcJsonObject = { ...base };
+  if (!source || typeof source !== "object") return next;
+  const record = source as Record<string, unknown>;
+  for (const key of keys) {
+    if (typeof record[key] === "string" && record[key]) next[key] = record[key];
   }
-  if ("source" in src) return { source: src.source };
-  if ("layerId" in src) return { layerId: String(src.layerId) };
-  if ("rasterId" in src) return { rasterId: String(src.rasterId) };
+  return next;
+}
+
+function copyNumericFields(
+  base: OgcJsonObject,
+  source: unknown,
+  spec: { readonly keys: readonly string[]; readonly formatWireNumber: OgcAnalyticsHelperTuple[3] },
+): OgcJsonObject {
+  const next: OgcJsonObject = { ...base };
+  if (!source || typeof source !== "object") return next;
+  const record = source as Record<string, unknown>;
+  for (const key of spec.keys) {
+    if (typeof record[key] === "number") next[key] = spec.formatWireNumber(record[key], key);
+  }
+  return next;
+}
+
+function formatPositiveWireNumber(value: number, name: string, formatWireNumber: OgcAnalyticsHelperTuple[3]): string {
+  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be > 0.`);
+  return formatWireNumber(value, name);
+}
+
+function resolveRasterSource(source: RasterSourceInput): OgcJsonObject {
+  if (typeof source === "string") {
+    if (!source.trim()) throw new TypeError("Raster source required.");
+    return { source };
+  }
+  if ("source" in source) return { source: source.source };
+  if ("layerId" in source) return { layerId: String(source.layerId) };
+  if ("rasterId" in source) return { rasterId: String(source.rasterId) };
   throw new TypeError("Invalid raster source.");
 }
 
-const CHAIN_BUILDERS: Readonly<
-  Record<AnalyticsChainOp, (h: OgcAnalyticsHelperTuple, a: readonly unknown[]) => OgcJsonObject>
+const VECTOR_ANALYTICS_BUILDERS: Readonly<
+  Record<AnalyticsChainOp, (helpers: ResolvedAnalyticsHelpers, args: readonly unknown[]) => OgcJsonObject>
 > = {
-  spatialJoin: (h, [j, o]) => cpStr({ join: h[1](j as OverlayInput) }, o, ["predicate", "statistics"]),
-  summarize: (h, [o]) => {
-    const cf = h[2]((o as OgcSummarizeOptions | undefined)?.caseFields);
-    return cpStr(cf ? { caseFields: cf } : {}, o, ["statistics"]);
+  spatialJoin: (helpers, [joinLayer, options]) =>
+    copyStringFields({ join: helpers.coerceOverlay(joinLayer as OverlayInput) }, options, ["predicate", "statistics"]),
+  summarize: (helpers, [options]) => {
+    const caseFields = helpers.formatFieldList((options as OgcSummarizeOptions | undefined)?.caseFields);
+    return copyStringFields(caseFields ? { caseFields } : {}, options, ["statistics"]);
   },
-  near: (h, [n, o]) => cpNum(cpStr({ near: h[1](n as OverlayInput) }, o, ["nearIdField"]), o, [["searchRadius"], h[3]]),
-  cluster: (h, [o]) => cpNum(cpStr({}, o, ["algorithm"]), o, [["eps", "minPoints", "k"], h[3]]),
-  density: (h, [o]) => {
-    const opts = o as OgcDensityOptions;
-    return cpStr({ cellSize: pos(opts.cellSize, "cellSize", h[3]) }, opts, ["mode", "weightField"]);
+  near: (helpers, [nearLayer, options]) =>
+    copyNumericFields(
+      copyStringFields({ near: helpers.coerceOverlay(nearLayer as OverlayInput) }, options, ["nearIdField"]),
+      options,
+      { keys: ["searchRadius"], formatWireNumber: helpers.formatWireNumber },
+    ),
+  cluster: (helpers, [options]) =>
+    copyNumericFields(copyStringFields({}, options, ["algorithm"]), options, {
+      keys: ["eps", "minPoints", "k"],
+      formatWireNumber: helpers.formatWireNumber,
+    }),
+  density: (helpers, [options]) => {
+    const densityOptions = options as OgcDensityOptions;
+    const cellSize = formatPositiveWireNumber(densityOptions.cellSize, "cellSize", helpers.formatWireNumber);
+    return copyStringFields({ cellSize }, densityOptions, ["mode", "weightField"]);
   },
-  hotspot: (h, [o]) => {
-    const opts = o as OgcHotspotOptions;
-    const field = opts.field.trim();
+  hotspot: (helpers, [options]) => {
+    const hotspotOptions = options as OgcHotspotOptions;
+    const field = hotspotOptions.field.trim();
     if (!field) throw new RangeError("field required.");
-    return { field, distanceBand: pos(opts.distanceBand, "distanceBand", h[3]) };
+    const distanceBand = formatPositiveWireNumber(
+      hotspotOptions.distanceBand,
+      "distanceBand",
+      helpers.formatWireNumber,
+    );
+    return { field, distanceBand };
   },
 };
 
-const RASTER_BUILDERS: Readonly<
-  Record<Exclude<AnalyticsOp, AnalyticsChainOp>, (h: OgcAnalyticsHelperTuple, a: readonly unknown[]) => OgcJsonObject>
+const RASTER_ANALYTICS_BUILDERS: Readonly<
+  Record<
+    Exclude<AnalyticsOp, AnalyticsChainOp>,
+    (helpers: ResolvedAnalyticsHelpers, args: readonly unknown[]) => OgcJsonObject
+  >
 > = {
-  zonalStatistics: (h, [s, z, o]) => {
-    const enc = h[5](z) ? h[4](JSON.stringify(z)) : z;
-    if (typeof enc !== "string" || !enc.trim()) throw new TypeError("zones required.");
-    const st = h[2]((o as OgcZonalStatisticsOptions | undefined)?.statistics);
-    return cpNum({ ...rasterSrc(s as RasterSourceInput), zones: enc, ...(st ? { statistics: st } : {}) }, o, [
-      ["band"],
-      h[3],
-    ]);
+  zonalStatistics: (helpers, [source, zones, options]) => {
+    const encodedZones = helpers.isFeatureCollection(zones) ? helpers.encodeUtf8Base64(JSON.stringify(zones)) : zones;
+    if (typeof encodedZones !== "string" || !encodedZones.trim()) throw new TypeError("zones required.");
+    const statistics = helpers.formatFieldList((options as OgcZonalStatisticsOptions | undefined)?.statistics);
+    const base: OgcJsonObject = {
+      ...resolveRasterSource(source as RasterSourceInput),
+      zones: encodedZones,
+      ...(statistics ? { statistics } : {}),
+    };
+    return copyNumericFields(base, options, { keys: ["band"], formatWireNumber: helpers.formatWireNumber });
   },
-  mapAlgebra: (h, [s, expr, o]) => {
-    const srcs = s as readonly string[];
-    const e = expr as string;
-    if (!srcs.length || !e.trim()) throw new RangeError("sources and expression required.");
-    return cpNum(cpStr({ sources: srcs.join("|"), expression: e }, o, ["dataType"]), o, [["noData"], h[3]]);
+  mapAlgebra: (helpers, [sources, expression, options]) => {
+    const rasterSources = sources as readonly string[];
+    const formula = expression as string;
+    if (!rasterSources.length || !formula.trim()) throw new RangeError("sources and expression required.");
+    const base = copyStringFields({ sources: rasterSources.join("|"), expression: formula }, options, ["dataType"]);
+    return copyNumericFields(base, options, { keys: ["noData"], formatWireNumber: helpers.formatWireNumber });
   },
-  spectralIndex: (h, [idx, bands, o]) => {
-    const opts = o as OgcSpectralIndexOptions | undefined;
-    const out = cpStr({ index: idx as string }, bands, ["red", "nir", "green", "swir", "blue"]);
-    if (opts?.soilFactor !== undefined) out.L = h[3](opts.soilFactor, "soilFactor");
-    return cpNum(out, opts, [["noData"], h[3]]);
+  spectralIndex: (helpers, [indexName, bands, options]) => {
+    const indexOptions = options as OgcSpectralIndexOptions | undefined;
+    const base = copyStringFields({ index: indexName as string }, bands, ["red", "nir", "green", "swir", "blue"]);
+    const withSoil =
+      indexOptions?.soilFactor !== undefined
+        ? { ...base, L: helpers.formatWireNumber(indexOptions.soilFactor, "soilFactor") }
+        : base;
+    return copyNumericFields(withSoil, indexOptions, { keys: ["noData"], formatWireNumber: helpers.formatWireNumber });
   },
-  viewshed: (h, [s, obs]) =>
-    cpNum(rasterSrc(s as RasterSourceInput), obs, [
-      ["observerX", "observerY", "observerHeight", "targetHeight", "maxDistance"],
-      h[3],
-    ]),
-  slope: (h, [s, o]) => cpNum(cpStr(rasterSrc(s as RasterSourceInput), o, ["units"]), o, [["zFactor"], h[3]]),
-  contour: (h, [s, iv, o]) =>
-    cpNum({ ...rasterSrc(s as RasterSourceInput), interval: pos(iv as number, "interval", h[3]) }, o, [["base"], h[3]]),
+  viewshed: (helpers, [source, observer]) =>
+    copyNumericFields(resolveRasterSource(source as RasterSourceInput), observer, {
+      keys: ["observerX", "observerY", "observerHeight", "targetHeight", "maxDistance"],
+      formatWireNumber: helpers.formatWireNumber,
+    }),
+  slope: (helpers, [source, options]) =>
+    copyNumericFields(copyStringFields(resolveRasterSource(source as RasterSourceInput), options, ["units"]), options, {
+      keys: ["zFactor"],
+      formatWireNumber: helpers.formatWireNumber,
+    }),
+  contour: (helpers, [source, interval, options]) => {
+    const base: OgcJsonObject = {
+      ...resolveRasterSource(source as RasterSourceInput),
+      interval: formatPositiveWireNumber(interval as number, "interval", helpers.formatWireNumber),
+    };
+    return copyNumericFields(base, options, { keys: ["base"], formatWireNumber: helpers.formatWireNumber });
+  },
 };
 
 export function buildAnalyticsJob(
-  op: AnalyticsOp,
-  h: OgcAnalyticsHelperTuple,
+  operation: AnalyticsOp,
+  helperTuple: OgcAnalyticsHelperTuple,
   args: readonly unknown[],
 ): { readonly processId: string; readonly inputs: OgcJsonObject; readonly execution?: OgcProcessExecutionOptions } {
-  const processId = OGC_ANALYTICS_PROCESS_IDS[op];
+  const helpers = unpackHelpers(helperTuple);
+  const processId = OGC_ANALYTICS_PROCESS_IDS[operation];
   const execution =
-    op === "viewshed"
+    operation === "viewshed"
       ? (args[2] as OgcProcessExecutionOptions | undefined)
       : (args[args.length - 1] as { execution?: OgcProcessExecutionOptions } | undefined)?.execution;
-  if (op in CHAIN_BUILDERS) {
-    const [input, ...rest] = args;
-    const inputs = { ...h[0](input as LayerInput), ...CHAIN_BUILDERS[op as AnalyticsChainOp](h, rest) };
-    return { processId, inputs, execution };
+  if (operation in VECTOR_ANALYTICS_BUILDERS) {
+    const [primaryLayer, ...stepArgs] = args;
+    const stepInputs = VECTOR_ANALYTICS_BUILDERS[operation as AnalyticsChainOp](helpers, stepArgs);
+    return {
+      processId,
+      inputs: { ...helpers.buildPrimaryInputs(primaryLayer as LayerInput), ...stepInputs },
+      execution,
+    };
   }
-  return { processId, inputs: RASTER_BUILDERS[op as Exclude<AnalyticsOp, AnalyticsChainOp>](h, args), execution };
+  const rasterInputs = RASTER_ANALYTICS_BUILDERS[operation as Exclude<AnalyticsOp, AnalyticsChainOp>](helpers, args);
+  return { processId, inputs: rasterInputs, execution };
 }

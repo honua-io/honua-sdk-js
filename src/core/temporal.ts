@@ -114,7 +114,7 @@ export class HonuaTemporalClient {
   }
 
   /** Plan a governed rollback to a target checkpoint (`POST .../rollback/plan`). */
-  public planRollback(
+  public async planRollback(
     layer: TemporalLayerTarget,
     checkpoint: TemporalCheckpointInput,
     signal?: AbortSignal,
@@ -223,6 +223,7 @@ function toCheckpointBody(input: TemporalCheckpointInput): TemporalCheckpointSpe
   }
   if (typeof input === "string") {
     const trimmed = input.trim();
+    if (!trimmed) throw new TypeError("checkpoint must be a non-empty string.");
     const sep = trimmed.indexOf(":");
     if (sep > 0) return { kind: trimmed.slice(0, sep), value: trimmed.slice(sep + 1) };
     const parsed = Number(trimmed);

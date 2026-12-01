@@ -118,3 +118,13 @@ describe("HonuaTemporalClient", () => {
     });
   });
 });
+
+describe("HonuaTemporalClient rollback checkpoint validation", () => {
+  it("rejects empty or whitespace-only rollback checkpoints before numeric conversion", async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const client = new HonuaTemporalClient({ baseUrl: "https://honua.example", fetchFn });
+    await expect(client.planRollback(LAYER, "")).rejects.toThrow(TypeError);
+    await expect(client.executeRollback(LAYER, { checkpoint: "   ", approved: true })).rejects.toThrow(TypeError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
