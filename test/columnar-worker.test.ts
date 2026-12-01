@@ -522,7 +522,7 @@ describe("columnar worker session", () => {
     };
 
     expect(() => startColumnarWorkerHost({ transport, operations: { transform: (batch) => batch } })).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "worker-failed" }),
+      expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "worker-failed" }),
     );
     expect(removeMessage).toHaveBeenCalledOnce();
     expect(removeError).toHaveBeenCalledOnce();
@@ -547,7 +547,7 @@ describe("columnar worker session", () => {
     const host = startColumnarWorkerHost({ transport, operations: { transform: (batch) => batch } });
 
     expect(() => host.dispose()).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "worker-failed" }),
+      expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "worker-failed" }),
     );
     expect(removeMessage).toHaveBeenCalledOnce();
     expect(removeError).toHaveBeenCalledOnce();

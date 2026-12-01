@@ -396,7 +396,7 @@ describe("createResumableRealtimeTransport", () => {
 
     expect(error).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith(
-      expect.objectContaining({ sdkCode: "realtime.protocol.terminal", retryable: false }),
+      expect.objectContaining({ code: "realtime.protocol.terminal", retryable: false }),
     );
     // Attempt 1 (initial) + 2 reconnects = 3 total connection attempts, then fail closed.
     expect(attempts).toHaveLength(3);

@@ -1,10 +1,10 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
 
-import type { PmtilesModuleLike } from "@honua/sdk-js/contract";
 import { type PmtilesArchiveInspection, inspectPmtilesArchive } from "@honua/sdk-js/cloud-native";
 import type { DynamicStacAssetDescriptor, HonuaStacItemResponse, StacSearchMethod } from "@honua/sdk-js/cloud-native";
 import { createDynamicStacClient } from "@honua/sdk-js/cloud-native";
+import type { PmtilesModuleLike } from "@honua/sdk-js/contract";
 import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 

@@ -157,7 +157,7 @@ describe("unified raster session", () => {
 
     await expect(
       openRasterSession(source, { decoderFactory: decoder("geotiff"), clientOptions: { fetchFn: boundedFetch([]) } }),
-    ).rejects.toMatchObject({ code: "unsupported-format" });
+    ).rejects.toMatchObject({ reason: "unsupported-format" });
   });
 
   it("computes no-data-aware statistics and a bounded histogram", async () => {

@@ -1229,7 +1229,7 @@ describe("HonuaFeatureEditorWorkflow — offline queue and reconnect", () => {
         authorizationScopeDigest,
         idempotencyKey: "permit-create-offline-attachment",
       }),
-    ).rejects.toMatchObject({ code: "attachment-payload" });
+    ).rejects.toMatchObject({ reason: "attachment-payload" });
     await expect(queue.countByState({ authorizationScopeDigest, sourceId: "permits" })).resolves.toMatchObject({
       pending: 0,
     });

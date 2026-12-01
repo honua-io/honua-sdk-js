@@ -1,6 +1,6 @@
-import { HonuaClient } from "@honua/sdk-js/honua";
 import { HonuaAuthError } from "@honua/sdk-js";
 import { oauth2 } from "@honua/sdk-js/auth";
+import { HonuaClient } from "@honua/sdk-js/honua";
 
 declare global {
   interface Window {
@@ -81,8 +81,7 @@ async function bootstrap(): Promise<void> {
     if (signInButton) signInButton.hidden = false;
     publish("signed-out", false);
   } catch (error) {
-    const message =
-      error instanceof HonuaAuthError ? `${error.code}: ${error.message}` : String(error);
+    const message = error instanceof HonuaAuthError ? `${error.code}: ${error.message}` : String(error);
     if (outputEl) outputEl.textContent = message;
     if (signInButton) signInButton.hidden = false;
     publish("error", false);

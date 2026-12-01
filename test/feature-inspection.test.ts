@@ -148,8 +148,8 @@ describe("feature inspection workflow", () => {
 
     expect(incidents.query).toHaveBeenCalledWith(
       expect.objectContaining({
-        outFields: ["OBJECTID", "NAME", "STATUS", "WEBSITE"],
-        returnGeometry: false,
+        fields: ["OBJECTID", "NAME", "STATUS", "WEBSITE"],
+        includeGeometry: false,
         pagination: { limit: 1 },
         signal: expect.any(AbortSignal),
       }),
@@ -188,8 +188,8 @@ describe("feature inspection workflow", () => {
 
     expect(incidents.query).toHaveBeenCalledWith(
       expect.objectContaining({
-        outFields: ["OBJECTID", "NAME", "STATUS", "WEBSITE", "geometry"],
-        returnGeometry: false,
+        fields: ["OBJECTID", "NAME", "STATUS", "WEBSITE", "geometry"],
+        includeGeometry: false,
         pagination: { limit: 1 },
       }),
     );

@@ -1,5 +1,5 @@
 import { ColumnarWorkflowError } from "@honua/sdk-js/cloud-native";
-import { Map, Marker, NavigationControl, type GeoJSONSource } from "maplibre-gl";
+import { type GeoJSONSource, Map as MapLibreMap, Marker, NavigationControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import "../../shared/maplibre-vite-worker.js";
@@ -61,7 +61,7 @@ const setText = (selector: string, value: string): void => {
 const formatBytes = (value: number): string =>
   value < 1024 ? `${value.toLocaleString()} B` : `${(value / 1024).toFixed(1)} KiB`;
 
-const map = new Map({
+const map = new MapLibreMap({
   container: "map",
   attributionControl: false,
   center: [-157.8583, 21.3069],
@@ -85,13 +85,15 @@ const mapReady = new Promise<void>((resolve) => {
         properties: {},
         geometry: {
           type: "Polygon",
-          coordinates: [[
-            [-158.25, 21.2],
-            [-157.65, 21.2],
-            [-157.65, 21.75],
-            [-158.25, 21.75],
-            [-158.25, 21.2],
-          ]],
+          coordinates: [
+            [
+              [-158.25, 21.2],
+              [-157.65, 21.2],
+              [-157.65, 21.75],
+              [-158.25, 21.75],
+              [-158.25, 21.2],
+            ],
+          ],
         },
       },
     });
@@ -305,8 +307,7 @@ async function run(): Promise<RunOutcome> {
     stateChip.textContent = "Budget passed";
     return { status: "ready", rows: rows.length };
   } catch (error) {
-    const cancelled =
-      controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.code === "ABORTED");
+    const cancelled = controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.code === "ABORTED");
     if (cancelled) {
       if (currentGeneration === generation) {
         runtime.status = "cancelled";

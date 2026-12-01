@@ -343,7 +343,7 @@ describe("logical-byte quota admission", () => {
         },
         { logicalQuotaBytes: 8 },
       ),
-    ).toThrowError(expect.objectContaining({ code: "quota-exceeded" }));
+    ).toThrowError(expect.objectContaining({ reason: "quota-exceeded" }));
     const expired = await manifest({ expiresAt: "2026-07-01T00:00:00Z" });
     expect(() =>
       planOfflineRegionAdmission(
@@ -351,7 +351,7 @@ describe("logical-byte quota admission", () => {
         { revision: "1", regions: [] },
         { logicalQuotaBytes: 10, now: new Date("2026-07-10Z") },
       ),
-    ).toThrowError(expect.objectContaining({ code: "expired" }));
+    ).toThrowError(expect.objectContaining({ reason: "expired" }));
   });
 });
 
@@ -515,7 +515,7 @@ describe("offline region diagnostics", () => {
           staleAfterMs: 60 * 60 * 1000,
         },
       ),
-    ).rejects.toMatchObject({ code: "invalid-manifest", path: "id" });
+    ).rejects.toMatchObject({ reason: "invalid-manifest", path: "id" });
   });
 });
 

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { HonuaExtent } from "@honua/sdk-js/honua";
 import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
-import type { HonuaExtent } from "@honua/sdk-js/honua";
 import {
   bindChartToExploration,
   bindDetailToSelection,

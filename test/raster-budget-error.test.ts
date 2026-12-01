@@ -129,7 +129,7 @@ test("HonuaRasterBudgetError is re-exported identically from raster, coverages, 
 
 test("maps RFC 7807 HTTP 413 raster problem from OGC Coverages", async () => {
   const coverages = createCoverageClient(
-    new HonuaClient({ baseUrl: "https://honua.example", fetchFn: coverageBudgetFetch() }),
+    new HonuaClient({ retry: false, baseUrl: "https://honua.example", fetchFn: coverageBudgetFetch() }),
   );
   const err = await coverages.getCoverage("1", { bbox: [-158, 21, -157, 22] }).catch((cause: unknown) => cause);
   expect(isHonuaRasterBudgetError(err)).toBe(true);
@@ -143,7 +143,7 @@ test("maps RFC 7807 HTTP 413 raster problem from OGC Coverages", async () => {
     surface: "cog",
     operation: "tile",
     retryable: false,
-    sdkCode: "core.raster.budget-exceeded",
+    code: "core.raster.budget-exceeded",
     promotion: {
       processId: "raster.resample",
       submitUrl: "/ogc/processes/processes/raster.resample/execution",
@@ -157,18 +157,18 @@ test("maps RFC 7807 HTTP 413 raster problem from OGC Coverages", async () => {
 
 test("maps RFC 7807 HTTP 429 concurrency problem while leaving ordinary 429s alone", async () => {
   const coverages = createCoverageClient(
-    new HonuaClient({ baseUrl: "https://honua.example", fetchFn: coverageBudgetFetch() }),
+    new HonuaClient({ retry: false, baseUrl: "https://honua.example", fetchFn: coverageBudgetFetch() }),
   );
   const err429 = await coverages.getCoverage("concurrency", { bbox: [-158, 21, -157, 22] }).catch((c: unknown) => c);
   expect(err429).toBeInstanceOf(HonuaRasterBudgetError);
   expect(err429).toMatchObject({
     statusCode: 429,
-    code: "RASTER_CONCURRENCY_EXCEEDED",
+    reason: "RASTER_CONCURRENCY_EXCEEDED",
     dimension: "maxConcurrentPerTenant",
     retryAfter: 7,
     retryAfterMs: 7_000,
     retryable: true,
-    sdkCode: "core.raster.concurrency-exceeded",
+    code: "core.raster.concurrency-exceeded",
   });
   const plain429 = await coverages.getCoverage("ordinary", { bbox: [-158, 21, -157, 22] }).catch((c: unknown) => c);
   expect(plain429).toBeInstanceOf(HonuaCoverageServiceError);
@@ -186,7 +186,7 @@ test("maps WCS OWS ExceptionReport 429 (including attribute whitespace) to Honua
     async () =>
       new Response(ows429, { status: 429, headers: { "Content-Type": "application/xml", "Retry-After": "12" } }),
   );
-  const wcs = createWcsClient(new HonuaClient({ baseUrl: "https://honua.example", fetchFn }), {
+  const wcs = createWcsClient(new HonuaClient({ retry: false, baseUrl: "https://honua.example", fetchFn }), {
     basePath: "/ogc/services/img/wcs",
   });
   const error = await wcs.getCoverage("dem", { bbox: [-158, 21, -157, 22] }).catch((err: unknown) => err);
@@ -240,7 +240,7 @@ test("handles legacy process execution URLs, default processId fallback, and pla
   expect(defaultFallback?.promotion?.processId).toBe("raster.resample");
   const plain413 = parseRasterBudgetError({ statusCode: 413, body: "Payload too large" });
   expect(plain413).toBeInstanceOf(HonuaRasterBudgetError);
-  expect(plain413?.code).toBe("RASTER_BUDGET_EXCEEDED");
+  expect(plain413?.reason).toBe("RASTER_BUDGET_EXCEEDED");
   expect(parseRasterBudgetError({ statusCode: 500, body: { detail: "boom" } })).toBeUndefined();
   expect(isHonuaRasterBudgetError(new HonuaHttpError(413, "raw", undefined))).toBe(false);
 });
@@ -255,7 +255,7 @@ test("maps WCS 1.0/1.1 ServiceExceptionReport XML (prefixed, unprefixed, self-cl
   const fetchFn: typeof fetch = vi.fn(
     async () => new Response(xml413, { status: 413, headers: { "Content-Type": "application/vnd.ogc.se_xml" } }),
   );
-  const wcs = createWcsClient(new HonuaClient({ baseUrl: "https://honua.example", fetchFn }), {
+  const wcs = createWcsClient(new HonuaClient({ retry: false, baseUrl: "https://honua.example", fetchFn }), {
     basePath: "/ogc/services/img/wcs",
   });
   const err = await wcs.getCoverage("dem", { bbox: [-158, 21, -157, 22] }).catch((cause: unknown) => cause);
@@ -353,13 +353,18 @@ test("surfaces HonuaRasterBudgetError from COG range 413/429 while preserving pl
 test("surfaces HonuaRasterBudgetError from Zarr server tile and direct store 413/429 responses", async () => {
   expect(ZarrRasterBudgetError).toBe(HonuaRasterBudgetError);
   const tile413 = createZarrClient(
-    new HonuaClient({ baseUrl: "https://honua.example", fetchFn: vi.fn(async () => problemResponse413()) }),
+    new HonuaClient({
+      retry: false,
+      baseUrl: "https://honua.example",
+      fetchFn: vi.fn(async () => problemResponse413()),
+    }),
   );
   await expect(
     tile413.tile({ layerId: 1, tileMatrixSetId: "WebMercatorQuad", z: 0, x: 0, y: 0 }),
   ).rejects.toBeInstanceOf(HonuaRasterBudgetError);
   const tilePlain429 = createZarrClient(
     new HonuaClient({
+      retry: false,
       baseUrl: "https://honua.example",
       fetchFn: vi.fn(async () => new Response(JSON.stringify({ detail: "limit" }), { status: 429 })),
     }),
@@ -398,5 +403,5 @@ test("accounts COG 413/429 error-body reads against the transfer budget and ledg
   await expect(session.inspect()).rejects.toMatchObject({ name: "HonuaRasterBudgetError", statusCode: 413 });
   expect(session.transfer().bytesFetched).toBe(new TextEncoder().encode(body).byteLength);
   expect(session.transfer().metadataBytes).toBe(new TextEncoder().encode(body).byteLength);
-  await expect(session.inspect()).rejects.toMatchObject({ code: "byte-limit-exceeded" });
+  await expect(session.inspect()).rejects.toMatchObject({ reason: "byte-limit-exceeded" });
 });

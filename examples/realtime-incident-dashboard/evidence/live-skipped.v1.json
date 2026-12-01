@@ -33,10 +33,7 @@
   },
   "degradation": {
     "state": "unavailable",
-    "reasons": [
-      "Live benchmark enablement is not true; live probes are opt-in",
-      "live-probes-disabled"
-    ]
+    "reasons": ["Live benchmark enablement is not true; live probes are opt-in", "live-probes-disabled"]
   },
   "realtime": {
     "snapshotAt": null,

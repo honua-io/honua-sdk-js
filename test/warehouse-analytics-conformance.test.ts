@@ -210,7 +210,7 @@ describe("governed warehouse source and capability contract", () => {
       const query = vi.fn(stubQueryTransport().query);
       const source = createGovernedWarehouseSource(sampleCapabilities("redshift"), { query }, { now: FIXED_NOW });
       await expect(source.queryAll(limit === undefined ? {} : { pagination: { limit } })).rejects.toMatchObject({
-        code: "budget-exceeded",
+        reason: "budget-exceeded",
       });
       expect(query).not.toHaveBeenCalled();
     },
@@ -647,7 +647,7 @@ describe("bounded Arrow/GeoArrow streaming and renderer handoff", () => {
         },
         { budgets: { maxRows: 3 } },
       ),
-    ).rejects.toMatchObject({ code: "budget-exceeded" });
+    ).rejects.toMatchObject({ reason: "budget-exceeded" });
 
     // Mid-stream AbortSignal cancellation
     const controller = new AbortController();
@@ -681,7 +681,7 @@ describe("bounded Arrow/GeoArrow streaming and renderer handoff", () => {
         yield { batch: samplePointBatch(plan, 0), transferBytes: 512 };
         yield { batch: drifted, transferBytes: 512 };
       }),
-    ).rejects.toMatchObject({ code: "schema-drift" });
+    ).rejects.toMatchObject({ reason: "schema-drift" });
   });
 });
 

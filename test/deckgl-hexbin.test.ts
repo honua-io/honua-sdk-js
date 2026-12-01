@@ -115,7 +115,7 @@ describe("bounded deck.gl hexbins", () => {
         },
       });
       expect(() => projectDeckGlHexbins(adapter(), { ...input, identity: throwing })).toThrowError(
-        expect.objectContaining({ code: "invalid-data", message: `Unable to read request.identity.${key}.` }),
+        expect.objectContaining({ reason: "invalid-data", message: `Unable to read request.identity.${key}.` }),
       );
     }
   });
@@ -129,7 +129,7 @@ describe("bounded deck.gl hexbins", () => {
     expect(result.bins).toEqual([]);
     expect(result.projection.gpuContract.featureCount).toBe(0);
     for (const index of [-1, 0, 0.5, Number.NaN])
-      expect(() => result.selectionsForBin(index)).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+      expect(() => result.selectionsForBin(index)).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("derives default limits from a smaller adapter budget", () => {
@@ -140,20 +140,20 @@ describe("bounded deck.gl hexbins", () => {
   it("rejects row, bin, vertex and byte budget overflows", () => {
     for (const limits of [{ maxRows: 2 }, { maxBins: 1 }]) {
       expect(() => projectDeckGlHexbins(adapter(), { ...request(), limits })).toThrowError(
-        expect.objectContaining({ code: "limit-exceeded" }),
+        expect.objectContaining({ reason: "limit-exceeded" }),
       );
     }
     expect(() =>
       projectDeckGlHexbins(adapter({ maxRows: 13 }), { ...request(), limits: { maxRows: 3, maxBins: 2 } }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
     expect(() => projectDeckGlHexbins(adapter({ maxBackingBytes: 100 }), request())).toThrowError(
-      expect.objectContaining({ code: "limit-exceeded" }),
+      expect.objectContaining({ reason: "limit-exceeded" }),
     );
   });
 
   it.each([Number.NaN, 0, -1, 1_000_001])("rejects invalid radius %s", (radiusMeters) => {
     expect(() => projectDeckGlHexbins(adapter(), { ...request(), radiusMeters })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
@@ -181,7 +181,9 @@ describe("bounded deck.gl hexbins", () => {
     mounted.dispose();
     expect(host.addLayer).toHaveBeenCalledOnce();
     expect(host.removeLayer).toHaveBeenCalledOnce();
-    expect(() => projectDeckGlHexbins(renderer, request())).toThrowError(expect.objectContaining({ code: "disposed" }));
+    expect(() => projectDeckGlHexbins(renderer, request())).toThrowError(
+      expect.objectContaining({ reason: "disposed" }),
+    );
   });
 });
 

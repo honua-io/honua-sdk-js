@@ -92,14 +92,14 @@ describe("readMapCameraState", () => {
 
   it("rejects a camera source missing required methods", () => {
     expect(() => readMapCameraState({} as DeckGlMapCameraSource)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
   it("rejects non-finite camera fields", () => {
     const map = fakeMap();
     map.getZoom = () => Number.NaN;
-    expect(() => readMapCameraState(map)).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    expect(() => readMapCameraState(map)).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 });
 
@@ -164,10 +164,10 @@ describe("bindDeckGlViewportToMap", () => {
 
   it("rejects a malformed camera source or overlay target", () => {
     expect(() => bindDeckGlViewportToMap({} as DeckGlMapCameraSource, fakeOverlay())).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
     expect(() =>
       bindDeckGlViewportToMap(fakeMap(), {} as { setProps: (props: { viewState: DeckGlCameraState }) => void }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 });

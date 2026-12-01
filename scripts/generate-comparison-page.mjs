@@ -421,8 +421,8 @@ export function renderComparisonPage({ bundle, maplibre, lanes, operations, evid
     bundleRow(bundle, "tree-shake guard (`{ HonuaClient }` only)", "Importing only `HonuaClient` (tree-shake guard)"),
     bundleRow(
       bundle,
-      "tree-shake guard (`{ mountSourceToMapLibre }` from `/map`)",
-      "Data→map bridge only: `mountSourceToMapLibre` from `/map`",
+      "tree-shake guard (`{ mountSource }` from `/map`)",
+      "Data→map bridge only: `mountSource` from `/map`",
     ),
     bundleRow(bundle, "`/contract`", "Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`)"),
     bundleRow(bundle, "`/client-compat`", "Client compatibility layer (drop-in migration surface)"),

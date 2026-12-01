@@ -925,21 +925,21 @@ describe("semantic DuckDB and Honua gRPC compilers", () => {
     const query = attributeQuery<"geoparquet">("open");
     const forgedSchema = { ...schema(), fingerprint: `sha256:${"0".repeat(64)}` } as SourceSchemaV2;
     expect(() => compileSemanticDuckDbQuery({ query, schema: forgedSchema, resource })).toThrowError(
-      expect.objectContaining({ code: "invalid-query" }),
+      expect.objectContaining({ reason: "invalid-query" }),
     );
     expect(() =>
       compileSemanticDuckDbQuery({ query, schema: schema(), resource: { kind: "raw-url" } as never }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-query" }));
     expect(() =>
       compileSemanticDuckDbQuery({ query, schema: schema(), resource, spatialStrategy: "fast" as never }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-query" }));
     expect(() =>
       compileSemanticGrpcQuery({
         query: attributeQuery<"grpc">("open"),
         schema: schema(),
         source: { serviceId: "incidents\nother", layerId: 0 },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-query" }));
 
     expect(
       compileSemanticDuckDbQuery({

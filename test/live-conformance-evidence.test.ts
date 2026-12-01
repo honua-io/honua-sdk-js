@@ -340,7 +340,7 @@ describe("live-conformance request budgets", () => {
     expect(classifyLiveConformanceFailure({ name: "HonuaHttpError", message: "HTTP 404: gone" }).code).toBe(
       "endpoint-client-error",
     );
-    expect(classifyLiveConformanceFailure({ sdkCode: "core.capability-not-supported", message: "no" }).code).toBe(
+    expect(classifyLiveConformanceFailure({ code: "core.capability-not-supported", message: "no" }).code).toBe(
       "capability-regression",
     );
   });

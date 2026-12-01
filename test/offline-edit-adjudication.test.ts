@@ -147,7 +147,7 @@ describe("adjudication refusals", () => {
       const { store, conflicted } = await conflictedUpdate(observation);
       const attempt = adjudicateOfflineEditConflict(store, decide(conflicted, "keep-local"));
       await expect(attempt).rejects.toBeInstanceOf(HonuaOfflineConflictAdjudicationError);
-      await expect(attempt).rejects.toMatchObject({ code: "unsafe-local-decision" });
+      await expect(attempt).rejects.toMatchObject({ reason: "unsafe-local-decision" });
       expect((await store.get(conflicted.id, PARTITION))?.state).toBe("conflicted");
     }
   });
@@ -156,9 +156,9 @@ describe("adjudication refusals", () => {
     const { store, conflicted } = await conflictedUpdate(remoteAt("v2"));
     await expect(
       adjudicateOfflineEditConflict(store, { ...decide(conflicted, "keep-remote"), conflictId: "older-conflict" }),
-    ).rejects.toMatchObject({ code: "invalid-edit", path: "resolution.conflictId" });
+    ).rejects.toMatchObject({ reason: "invalid-edit", path: "resolution.conflictId" });
     await expect(adjudicateOfflineEditConflict(store, decide(conflicted, "merge"))).rejects.toMatchObject({
-      code: "invalid-edit",
+      reason: "invalid-edit",
       path: "options.decision",
     });
   });
@@ -195,7 +195,7 @@ describe("adjudication follow-through", () => {
         choice: "accept-client",
         acceptedRemoteVersion: "v9",
       }),
-    ).rejects.toMatchObject({ code: "invalid-edit", path: "resolution.acceptedRemoteVersion" });
+    ).rejects.toMatchObject({ reason: "invalid-edit", path: "resolution.acceptedRemoteVersion" });
   });
 });
 
@@ -270,7 +270,7 @@ describe("adjudication scope", () => {
     await adjudicateOfflineEditConflict(store, decide(conflicted, "keep-local"));
     await replay(store, remoteAt("v2"));
     await expect(adjudicateOfflineEditConflict(store, decide(conflicted, "keep-local"))).rejects.toMatchObject({
-      code: "invalid-transition",
+      reason: "invalid-transition",
     });
   });
 });
@@ -304,7 +304,7 @@ describe("queue-level keep-local guard", () => {
           choice: "accept-client",
           ...(acceptedRemoteVersion === undefined ? {} : { acceptedRemoteVersion }),
         }),
-      ).rejects.toMatchObject({ code: "invalid-edit", path: "resolution.choice" });
+      ).rejects.toMatchObject({ reason: "invalid-edit", path: "resolution.choice" });
     }
   });
 });

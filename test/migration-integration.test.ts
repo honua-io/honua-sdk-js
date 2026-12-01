@@ -1230,7 +1230,7 @@ describe("arcgis migration integration", () => {
 
     const migratedMain = fs.readFileSync(path.join(workingCopy, "src", "main.ts"), "utf8");
     expect(migratedMain).toContain('import * as maplibregl from "maplibre-gl";');
-    expect(migratedMain).toContain('from "@honua/sdk-js/map";');
+    expect(migratedMain).toContain('from "@honua/sdk-js/client-compat";');
     expect(migratedMain).toContain("createHonuaFeatureServiceLayer({");
     expect(migratedMain).toContain("createHonuaMapServiceLayer({");
     expect(migratedMain).toContain("createHonuaTileServiceLayer({");

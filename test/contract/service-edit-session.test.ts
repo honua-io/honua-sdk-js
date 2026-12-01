@@ -247,7 +247,7 @@ it("never attributes a reordered native response to another source", async () =>
       ),
     ),
   );
-  await expect(session.submit(batch)).rejects.toMatchObject({ name: "HonuaGrpcError", code: 13 });
+  await expect(session.submit(batch)).rejects.toMatchObject({ name: "HonuaGrpcError", grpcCode: 13 });
   expect(fetchFn).toHaveBeenCalledTimes(1);
 });
 

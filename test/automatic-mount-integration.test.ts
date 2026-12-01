@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createFilterRegistry } from "../src/filter-registry/index.js";
+import type { AutomaticMapLibrePlan, MountedAutomaticMapLibreSource } from "../src/map/automatic-source-strategy.js";
 import {
   type AutomaticMapLibreIntegrationMap,
   HonuaAutomaticMapLibreIntegrationError,
   attachAutomaticMapLibreInteractions,
 } from "../src/map/index.js";
-import type { AutomaticMapLibrePlan, MountedAutomaticMapLibreSource } from "../src/map/automatic-source-strategy.js";
 
 interface Handler {
   event: string;

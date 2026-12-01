@@ -4,7 +4,7 @@ import type {
   DynamicStacSearchRequest,
   HonuaStacItemResponse,
   StacSearchMethod,
-} from "@honua/sdk-js/stac";
+} from "@honua/sdk-js/cloud-native";
 
 export const MAUI_BOUNDS = [-156.75, 20.55, -155.85, 21.05] as const;
 export const MAUI_DATETIME = "2026-04-01T00:00:00Z/2026-05-05T23:59:59Z";

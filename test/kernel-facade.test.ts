@@ -207,7 +207,7 @@ describe("createHonua application kernel facade", () => {
     const first = await honua.connect("https://geo.example.test/ogc", { protocol: "ogc-features" });
     expect(() => first.source()).toThrowError(
       expect.objectContaining({
-        code: "ambiguous-source",
+        reason: "ambiguous-source",
         detail: { sourceIds: ["parcels", "roads"] },
       }),
     );
@@ -227,7 +227,7 @@ describe("createHonua application kernel facade", () => {
     );
     expect(error).toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "ambiguous-source",
+      reason: "ambiguous-source",
       detail: { sourceIds: ["parcels", "roads"] },
     });
     expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(invalid);
@@ -352,7 +352,7 @@ describe("createHonua application kernel facade", () => {
           { url: "https://geo.example.test/dispatch", protocol: "wmts", typeName: "imagery", ...locator },
           options,
         ),
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
       expect(delegate).not.toHaveBeenCalled();
 
       await honua.dispose();
@@ -513,7 +513,7 @@ describe("createHonua application kernel facade", () => {
     expect(propertyReads).toBe(0);
     expect(calls[0]?.endpoint).toBe("https://geo.example.test/ogc");
     const retry = calls[0]?.clientOptions?.retry;
-    expect(retry && retry.retryStatuses).toEqual([429, 503]);
+    expect(retry && typeof retry === "object" ? retry.retryStatuses : undefined).toEqual([429, 503]);
     expect(retry && Object.isFrozen(retry.retryStatuses)).toBe(true);
     await connection.dispose();
     await honua.dispose();
@@ -569,7 +569,7 @@ describe("createHonua application kernel facade", () => {
     const stable = await connection.inspect();
 
     const error = await rejected(connection.inspect({ refresh: true }));
-    expect(error).toMatchObject({ code: "ambiguous-source", detail: { sourceIds: ["parcels"] } });
+    expect(error).toMatchObject({ reason: "ambiguous-source", detail: { sourceIds: ["parcels"] } });
     expect(await connection.inspect()).toBe(stable);
     expect(connection.source().descriptor.id).toBe("roads");
 
@@ -607,7 +607,7 @@ describe("createHonua application kernel facade", () => {
         clientOptions: { apiKey: secret },
       }),
     );
-    expect(detailFailure).toMatchObject({ code: "protocol-mismatch", detail: { debug: "[redacted]" } });
+    expect(detailFailure).toMatchObject({ reason: "protocol-mismatch", detail: { debug: "[redacted]" } });
     expect(`${detailFailure.message} ${JSON.stringify(detailFailure)}`).not.toContain(secret);
 
     const locatorSecret = "LOCATOR-SECRET";
@@ -616,7 +616,7 @@ describe("createHonua application kernel facade", () => {
         protocol: "ogc-features",
       }),
     );
-    expect(locatorFailure).toMatchObject({ code: "invalid-endpoint" });
+    expect(locatorFailure).toMatchObject({ reason: "invalid-endpoint" });
     expect(`${locatorFailure.message} ${JSON.stringify(locatorFailure)}`).not.toContain(locatorSecret);
     expect(delegate).toHaveBeenCalledTimes(2);
 

@@ -632,7 +632,7 @@ describe("HonuaController", () => {
     try {
       controller.getViewport();
     } catch (error) {
-      expect(error).toMatchObject({ code: "disposed" });
+      expect(error).toMatchObject({ reason: "disposed" });
     }
   });
 

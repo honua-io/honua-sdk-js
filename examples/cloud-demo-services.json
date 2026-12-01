@@ -20,15 +20,7 @@
   "cachePolicy": {
     "metadata": {
       "cacheable": true,
-      "resources": [
-        "service lists",
-        "layer descriptors",
-        "fields",
-        "domains",
-        "renderers",
-        "legends",
-        "capabilities"
-      ],
+      "resources": ["service lists", "layer descriptors", "fields", "domains", "renderers", "legends", "capabilities"],
       "defaultTtlMs": 900000
     },
     "uncached": [
@@ -36,10 +28,7 @@
       "edit submissions and attachment mutations",
       "ad hoc spatial queries driven by viewport, drawn geometry, or user filters"
     ],
-    "materialized": [
-      "kepler analytics exports and coverage metrics",
-      "precomputed sample fixtures with provenance"
-    ]
+    "materialized": ["kepler analytics exports and coverage metrics", "precomputed sample fixtures with provenance"]
   },
   "profiles": [
     {
@@ -47,11 +36,7 @@
       "title": "MapLibre quickstart read-only FeatureServer",
       "sampleDir": "examples/maplibre-quickstart",
       "mode": "readonly",
-      "capabilities": [
-        "metadata",
-        "query",
-        "feature-render"
-      ],
+      "capabilities": ["metadata", "query", "feature-render"],
       "cloud": {
         "service": {
           "kind": "FeatureServer",
@@ -73,9 +58,7 @@
       "smoke": {
         "fixtureCommand": "npm run test:playwright:quickstart",
         "cloudCommand": "npm run evidence:first-map:live",
-        "requiresEnv": [
-          "VITE_HONUA_QUICKSTART_ENDPOINT"
-        ]
+        "requiresEnv": ["VITE_HONUA_QUICKSTART_ENDPOINT"]
       },
       "cacheNotes": {
         "metadata": "cacheable-metadata",
@@ -87,12 +70,7 @@
       "title": "Service Explorer seeded FeatureServer source",
       "sampleDir": "examples/service-explorer",
       "mode": "readonly",
-      "capabilities": [
-        "metadata",
-        "source-discovery",
-        "query",
-        "linked-exploration"
-      ],
+      "capabilities": ["metadata", "source-discovery", "query", "linked-exploration"],
       "cloud": {
         "baseUrlEnv": "VITE_HONUA_SERVICE_EXPLORER_BASE_URL",
         "modeEnv": "VITE_HONUA_SERVICE_EXPLORER_MODE",
@@ -139,13 +117,7 @@
       "title": "Realtime incident stream",
       "sampleDir": "examples/realtime-incident-dashboard",
       "mode": "realtime",
-      "capabilities": [
-        "metadata",
-        "realtime-stream",
-        "snapshot-then-delta",
-        "cursor-resume",
-        "isolated-safe-edit"
-      ],
+      "capabilities": ["metadata", "realtime-stream", "snapshot-then-delta", "cursor-resume", "isolated-safe-edit"],
       "cloud": {
         "authEnv": {
           "apiKey": "HONUA_CLOUD_DEMO_API_KEY",
@@ -166,13 +138,7 @@
         },
         "safeEdit": {
           "requiredSourceId": "maui-incidents-demo-edits",
-          "requirements": [
-            "authorized",
-            "isolated",
-            "resettable",
-            "optimistic-concurrency",
-            "idempotency"
-          ]
+          "requirements": ["authorized", "isolated", "resettable", "optimistic-concurrency", "idempotency"]
         }
       },
       "fixtureFallback": {

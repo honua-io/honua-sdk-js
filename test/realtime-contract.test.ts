@@ -77,7 +77,7 @@ describe("realtimePlanFingerprint / assertRealtimePlanIdentity", () => {
     }
     expect(caught).toBeInstanceOf(HonuaRealtimeResumeError);
     const error = caught as HonuaRealtimeResumeError;
-    expect(error.code).toBe("query-changed");
+    expect(error.reason).toBe("query-changed");
     expect(error.code).toBe("realtime.checkpoint.invalid");
   });
 

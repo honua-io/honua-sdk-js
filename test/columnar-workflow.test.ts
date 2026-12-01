@@ -630,7 +630,10 @@ test("propagates cancellation through direct metadata inspection", async () => {
   await describeStarted;
   controller.abort(new Error("stop inspection"));
 
-  await assert.rejects(pending, (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
+  await assert.rejects(
+    pending,
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED",
+  );
   assert.equal(receivedSignal, controller.signal);
   assert.equal(cancelled, true);
 });

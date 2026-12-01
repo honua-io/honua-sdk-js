@@ -244,7 +244,7 @@ describe("offline region tile reads", () => {
           tile: { z, x: 0, y: 0 },
           now: NOW,
         }),
-      ).rejects.toMatchObject({ code: "out-of-region", sdkCode: "offline.region.miss" });
+      ).rejects.toMatchObject({ reason: "out-of-region", code: "offline.region.miss" });
     }
   });
 
@@ -258,7 +258,7 @@ describe("offline region tile reads", () => {
         tile: { z: 1, x: 1, y: 1 },
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "out-of-region" });
+    ).rejects.toMatchObject({ reason: "out-of-region" });
   });
 
   it("misses rather than inventing a tile inside the extent it never stored", async () => {
@@ -270,7 +270,7 @@ describe("offline region tile reads", () => {
         tile: { z: 2, x: 0, y: 0 },
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "cache-miss", sdkCode: "offline.region.miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss", code: "offline.region.miss" });
   });
 
   it("makes no geometric claim about a CRS it cannot prove", async () => {
@@ -293,7 +293,7 @@ describe("offline region tile reads", () => {
         tile: { z: 1, x: 1, y: 1 },
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "cache-miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss" });
   });
 
   it("refuses a tile read from another authorization scope", async () => {
@@ -306,7 +306,7 @@ describe("offline region tile reads", () => {
         now: NOW,
       }),
     )) as HonuaOfflineRegionError;
-    expect(error.code).toBe("scope-mismatch");
+    expect(error.reason).toBe("scope-mismatch");
     expect(error.message).not.toContain("tenant:b");
   });
 
@@ -320,7 +320,7 @@ describe("offline region tile reads", () => {
         expect: { schemaVersion: "schema-v8" },
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "out-of-region" });
+    ).rejects.toMatchObject({ reason: "out-of-region" });
   });
 });
 
@@ -375,7 +375,7 @@ describe("offline region asset and metadata reads", () => {
         document: "damaged",
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "integrity-mismatch" });
+    ).rejects.toMatchObject({ reason: "integrity-mismatch" });
   });
 
   it("misses when a kind does not match the stored resource", async () => {
@@ -388,7 +388,7 @@ describe("offline region asset and metadata reads", () => {
         selector: offlineRegionMetadataSelector("landing-page"),
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "cache-miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss" });
   });
 
   it("refuses an asset key carrying request-URL shape", async () => {
@@ -401,7 +401,7 @@ describe("offline region asset and metadata reads", () => {
         now: NOW,
       }),
     );
-    expect((error as HonuaOfflineRegionError).code).toBe("invalid-manifest");
+    expect((error as HonuaOfflineRegionError).reason).toBe("invalid-manifest");
     expect((error as Error).message).not.toContain("secret");
   });
 
@@ -464,7 +464,7 @@ describe("offline region resource identity seam", () => {
         selector: offlineRegionTileSelector({ z: 1, x: 0, y: 0 }),
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "scope-mismatch" });
+    ).rejects.toMatchObject({ reason: "scope-mismatch" });
   });
 });
 
@@ -513,8 +513,8 @@ describe("offline region tile protocol", () => {
       authorizationScopeFingerprint: SCOPE,
       now: NOW,
     });
-    await expect(handler({ url: "offline-region://default/2/0/0" })).rejects.toMatchObject({ code: "cache-miss" });
-    await expect(handler({ url: "offline-region://default/1/1/1" })).rejects.toMatchObject({ code: "out-of-region" });
+    await expect(handler({ url: "offline-region://default/2/0/0" })).rejects.toMatchObject({ reason: "cache-miss" });
+    await expect(handler({ url: "offline-region://default/1/1/1" })).rejects.toMatchObject({ reason: "out-of-region" });
   });
 
   it("registers and disposes through a MapLibre-style registrar", async () => {

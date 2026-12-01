@@ -246,7 +246,7 @@ describe("GeoParquet lossless-json source wiring", () => {
         sourceId: "resolved-lossless",
       }),
     ).rejects.toMatchObject({
-      code: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
+      reason: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
       path: "$.resolvedQuery",
       declaredType: "EFFECTIVE_SCHEMA",
     });
@@ -340,7 +340,7 @@ describe("GeoParquet lossless-json source wiring", () => {
           effectiveSchema: effectiveSchema as never,
         }),
       ).rejects.toMatchObject({
-        code: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
+        reason: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
         path: "$.resolvedQuery",
         declaredType: "EFFECTIVE_SCHEMA",
       });
@@ -370,7 +370,7 @@ describe("GeoParquet lossless-json source wiring", () => {
         effectiveSchema: [hostileField] as never,
       }),
     ).rejects.toMatchObject({
-      code: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
+      reason: "GEOPARQUET_LOSSLESS_SCHEMA_REQUIRED",
       path: "$.resolvedQuery",
       declaredType: "EFFECTIVE_SCHEMA",
     });
@@ -393,7 +393,7 @@ describe("GeoParquet lossless-json source wiring", () => {
       })
       .catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(DuckDbLosslessDecodeError);
-    expect(error).toMatchObject({ code: "GEOPARQUET_LOSSLESS_INVALID_TYPE", path: "$.outFields[0]" });
+    expect(error).toMatchObject({ reason: "GEOPARQUET_LOSSLESS_INVALID_TYPE", path: "$.outFields[0]" });
     expect(h.scans).toEqual([]);
     await h.runtime.dispose();
   });
@@ -429,7 +429,7 @@ describe("GeoParquet lossless-json source wiring", () => {
     const source = geoparquetSource(descriptor(), { runtime: h.runtime, resultEncoding: "lossless-json" });
     const error = await source.query({ includeGeometry: false }).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(DuckDbLosslessDecodeError);
-    expect(error).toMatchObject({ code: "GEOPARQUET_LOSSLESS_AMBIGUOUS_WRAPPER", path: "$" });
+    expect(error).toMatchObject({ reason: "GEOPARQUET_LOSSLESS_AMBIGUOUS_WRAPPER", path: "$" });
     expect(String(error)).not.toContain("secret should not escape");
     await h.runtime.dispose();
   });
@@ -453,7 +453,9 @@ describe("GeoParquet lossless-json source wiring", () => {
       },
     });
     const source = geoparquetSource(descriptor(), { runtime: h.runtime, resultEncoding: "lossless-json" });
-    await expect(source.query({ includeGeometry: false, signal: abort.signal })).rejects.toBeInstanceOf(HonuaAbortError);
+    await expect(source.query({ includeGeometry: false, signal: abort.signal })).rejects.toBeInstanceOf(
+      HonuaAbortError,
+    );
     expect(accessed).toBe(false);
     await h.runtime.dispose();
   });
@@ -539,7 +541,7 @@ describe("GeoParquet lossless-json source wiring", () => {
     const h = harness({ query: () => [LOSSLESS_FEATURE_ROW] });
     const source = geoparquetSource(descriptor(), { runtime: h.runtime, resultEncoding: "lossless-json" });
     await expect(source.query({ fields: ["missing"], includeGeometry: false })).rejects.toMatchObject({
-      code: "GEOPARQUET_LOSSLESS_INVALID_TYPE",
+      reason: "GEOPARQUET_LOSSLESS_INVALID_TYPE",
       path: "$.outFields[0]",
       declaredType: "ROW",
     });

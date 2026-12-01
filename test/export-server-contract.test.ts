@@ -85,5 +85,5 @@ it("resolves an identity from its GeoParquet on a host that refuses HEAD", async
 it("still refuses files from another capture", async () => {
   const { url } = await serve({ ...COLLECTION, "honua:capture_id": "capture-other" });
   const source = publicationSource((await openExport(url)).publication!, { driverFactory: nodeDriver });
-  await expect(source.lookup("P203")).rejects.toMatchObject({ code: "artifact-mismatch" });
+  await expect(source.lookup("P203")).rejects.toMatchObject({ reason: "artifact-mismatch" });
 });

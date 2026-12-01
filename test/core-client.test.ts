@@ -1202,6 +1202,7 @@ describe("HonuaClient", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       timeoutMs: 10,
+      retry: false,
       interceptors: [
         {
           error: (context) => {
@@ -1244,6 +1245,7 @@ describe("HonuaClient", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       timeoutMs: 10,
+      retry: false,
       interceptors: [
         {
           after: async () => {
@@ -1265,7 +1267,7 @@ describe("HonuaClient", () => {
     await afterStarted;
     await expect(pending).rejects.toMatchObject({
       name: "HonuaTimeoutError",
-      sdkCode: "core.timeout",
+      code: "core.timeout",
       timeoutMs: 10,
       message: "Request timed out after 10ms",
     });
@@ -1278,6 +1280,7 @@ describe("HonuaClient", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       timeoutMs: 10,
+      retry: false,
       interceptors: [
         {
           after: () => new Promise<void>(() => undefined),
@@ -1302,7 +1305,7 @@ describe("HonuaClient", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaTimeoutError",
-      sdkCode: "core.timeout",
+      code: "core.timeout",
       timeoutMs: 10,
     });
     expect(errors.map(({ hook }) => hook)).toEqual(["nonsettling", "later"]);
@@ -1321,6 +1324,7 @@ describe("HonuaClient", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       timeoutMs: 10,
+      retry: false,
       interceptors: [
         {
           after: () => {
@@ -1563,6 +1567,7 @@ describe("HonuaClient", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       timeoutMs: 10,
+      retry: false,
       interceptors: [
         {
           after: () => new Promise<void>(() => undefined),

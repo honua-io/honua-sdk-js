@@ -66,7 +66,7 @@ describe("durable enqueue pins", () => {
     expect(queued.pins).toEqual(PINS);
     await expect(
       store.enqueue({ ...PARTITION, idempotencyKey: "close-7", edit: UPDATE, pins: { ...PINS, baseVersion: "v2" } }),
-    ).rejects.toMatchObject({ code: "idempotency-conflict" });
+    ).rejects.toMatchObject({ reason: "idempotency-conflict" });
     const reread = inspectStoredOfflineEdit(JSON.parse(JSON.stringify(queued)));
     expect(reread.status).toBe("valid");
   });
@@ -80,7 +80,7 @@ describe("durable enqueue pins", () => {
         edit: UPDATE,
         pins: { schemaDigest: "sha256:nope" } as never,
       }),
-    ).rejects.toMatchObject({ code: "invalid-edit", path: "pins" });
+    ).rejects.toMatchObject({ reason: "invalid-edit", path: "pins" });
     const { queued } = await pinnedQueue();
     const tampered = { ...JSON.parse(JSON.stringify(queued)), pins: { ...PINS, extra: true } };
     expect(inspectStoredOfflineEdit(tampered)).toMatchObject({ status: "invalid", reason: "corrupt-record" });
@@ -138,7 +138,7 @@ describe("preflight requirement", () => {
     const { preflight: _omitted, ...withoutPreflight } = pass(observing(CURRENT));
     await expect(
       replayOfflineEditPass(store, () => undefined, withoutPreflight as unknown as ReturnType<typeof pass>),
-    ).rejects.toMatchObject({ code: "invalid-edit", path: "options.preflight" });
+    ).rejects.toMatchObject({ reason: "invalid-edit", path: "options.preflight" });
   });
 });
 

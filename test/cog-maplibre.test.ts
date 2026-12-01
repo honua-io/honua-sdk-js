@@ -343,7 +343,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     };
     const stale = mounted.refresh();
 
-    await expect(stale).rejects.toMatchObject({ code: "obsolete-read" });
+    await expect(stale).rejects.toMatchObject({ reason: "obsolete-read" });
     await expect(newest).resolves.toMatchObject({ state: "ready" });
     expect(source.updates).toHaveLength(1);
     expect(mounted.snapshot().lastRender?.window).toMatchObject({ x: 8, width: 8 });
@@ -359,7 +359,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     const replacement = new FakeImageSource();
     map.sources.set("honua-cog", replacement);
 
-    await expect(mounted.refresh()).rejects.toMatchObject({ code: "source-drift" });
+    await expect(mounted.refresh()).rejects.toMatchObject({ reason: "source-drift" });
     expect(replacement.updates).toHaveLength(0);
     await mounted.dispose();
     expect(map.sources.get("honua-cog")).toBe(replacement);
@@ -372,7 +372,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     const harness = sessionHarness(scenarios.wgs84);
     const mounted = mountStacCogAssetToMapLibre(map, harness.session);
 
-    await expect(mounted.ready).rejects.toMatchObject({ code: "source-drift" });
+    await expect(mounted.ready).rejects.toMatchObject({ reason: "source-drift" });
     expect(map.calls.filter((call) => call.startsWith("addLayer:"))).toEqual([]);
     expect(map.sources.get("honua-cog")).toBeInstanceOf(FakeImageSource);
     await mounted.dispose();
@@ -386,7 +386,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     await vi.waitFor(() => expect(harness.readWindow).toHaveBeenCalledTimes(1));
 
     const disposal = mounted.dispose();
-    await expect(mounted.ready).rejects.toMatchObject({ code: "disposed" });
+    await expect(mounted.ready).rejects.toMatchObject({ reason: "disposed" });
     await expect(disposal).resolves.toBeUndefined();
   });
 
@@ -400,7 +400,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     await vi.waitFor(() => expect(harness.readWindow).toHaveBeenCalledTimes(2));
 
     const disposal = mounted.dispose();
-    await expect(refresh).rejects.toMatchObject({ code: "disposed" });
+    await expect(refresh).rejects.toMatchObject({ reason: "disposed" });
     await expect(disposal).resolves.toBeUndefined();
   });
 
@@ -463,7 +463,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     const harness = sessionHarness(metadata as CogDecodedMetadata);
     const mounted = mountStacCogAssetToMapLibre(map, harness.session);
 
-    await expect(mounted.ready).rejects.toMatchObject({ code });
+    await expect(mounted.ready).rejects.toMatchObject({ reason: code });
     expect(harness.readWindow).not.toHaveBeenCalled();
     expect(map.calls).toEqual([]);
     await mounted.dispose();
@@ -520,7 +520,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     const harness = sessionHarness(scenarios.wgs84);
     const mounted = mountStacCogAssetToMapLibre(map, harness.session);
 
-    await expect(mounted.ready).rejects.toMatchObject({ code: "encoding-failed" });
+    await expect(mounted.ready).rejects.toMatchObject({ reason: "encoding-failed" });
     expect(map.calls).toEqual([]);
     await mounted.dispose();
   });
@@ -543,7 +543,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
     const harness = sessionHarness(scenarios.wgs84);
     const mounted = mountStacCogAssetToMapLibre(map, harness.session);
 
-    await expect(mounted.ready).rejects.toMatchObject({ code: "map-mutation-failed" });
+    await expect(mounted.ready).rejects.toMatchObject({ reason: "map-mutation-failed" });
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
     expect(map.calls).toContain("removeLayer:honua-cog-raster");
@@ -564,7 +564,7 @@ describe("direct COG-to-MapLibre S2 renderer", () => {
         bands: [1],
         sampling: { width: 2, height: 2, resampling: "nearest", overviewDecimation: 3 },
       }),
-    ).rejects.toMatchObject({ code: "invalid-window" });
+    ).rejects.toMatchObject({ reason: "invalid-window" });
     expect(harness.readWindow).not.toHaveBeenCalled();
     await harness.session.dispose();
   });

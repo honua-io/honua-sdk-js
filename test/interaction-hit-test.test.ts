@@ -154,7 +154,7 @@ describe("hit-test normalization", () => {
     expect(source.query).toHaveBeenCalledWith(
       expect.objectContaining({
         where: "incident_id = 'inc-42'",
-        returnGeometry: true,
+        includeGeometry: true,
         pagination: { limit: 1 },
       }),
     );

@@ -193,7 +193,7 @@ describe("metadata-driven MapLibre raster strategy", () => {
       const map = new FakeMap();
       expect(() =>
         mountRasterSourceToMapLibre(map, descriptor(protocol, { url: "https://data.test/{z}/{x}/{y}" })),
-      ).toThrowError(expect.objectContaining({ code: "unsupported-strategy" }));
+      ).toThrowError(expect.objectContaining({ reason: "unsupported-strategy" }));
       expect(map.calls).toEqual([]);
     },
   );
@@ -204,7 +204,7 @@ describe("metadata-driven MapLibre raster strategy", () => {
     input.capabilities = new Set(["render"]);
     expect(() => mountRasterSourceToMapLibre(map, input)).toThrowError(
       expect.objectContaining({
-        code: "capability-mismatch",
+        reason: "capability-mismatch",
         detail: expect.objectContaining({ missingCapabilities: ["tiles"] }),
       }),
     );
@@ -218,7 +218,7 @@ describe("metadata-driven MapLibre raster strategy", () => {
   ])("refuses missing metadata for $protocol without fallback", (input) => {
     const map = new FakeMap();
     expect(() => mountRasterSourceToMapLibre(map, input)).toThrowError(
-      expect.objectContaining({ code: "missing-metadata" }),
+      expect.objectContaining({ reason: "missing-metadata" }),
     );
     expect(map.calls).toEqual([]);
   });
@@ -227,12 +227,12 @@ describe("metadata-driven MapLibre raster strategy", () => {
     const input = descriptor("maplibre-raster", { url: "https://tiles.test/{z}/{x}/{y}.png" });
     for (const tileSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 4_097]) {
       expect(() => projectRasterSourceToMapLibre(input, { tileSize })).toThrowError(
-        expect.objectContaining({ code: "invalid-option", detail: { option: "tileSize", value: tileSize } }),
+        expect.objectContaining({ reason: "invalid-option", detail: { option: "tileSize", value: tileSize } }),
       );
     }
     expect(() => projectRasterSourceToMapLibre(input, { tileSize: 4_096 })).not.toThrow();
     expect(() => projectRasterSourceToMapLibre(input, { minzoom: 10, maxzoom: 2 })).toThrowError(
-      expect.objectContaining({ code: "invalid-option" }),
+      expect.objectContaining({ reason: "invalid-option" }),
     );
   });
 
@@ -241,14 +241,14 @@ describe("metadata-driven MapLibre raster strategy", () => {
     const sourceConflict = new FakeMap();
     sourceConflict.sources.set("honua-imagery-source", {});
     expect(() => mountRasterSourceToMapLibre(sourceConflict, input)).toThrowError(
-      expect.objectContaining({ code: "source-conflict" }),
+      expect.objectContaining({ reason: "source-conflict" }),
     );
     expect(sourceConflict.calls).toEqual([]);
 
     const layerConflict = new FakeMap();
     layerConflict.layers.set("honua-imagery-source-raster", {});
     expect(() => mountRasterSourceToMapLibre(layerConflict, input)).toThrowError(
-      expect.objectContaining({ code: "layer-conflict" }),
+      expect.objectContaining({ reason: "layer-conflict" }),
     );
     expect(layerConflict.calls).toEqual([]);
   });
@@ -258,7 +258,7 @@ describe("metadata-driven MapLibre raster strategy", () => {
     map[failureName] = "after";
     const input = descriptor("maplibre-raster", { url: "https://tiles.test/{z}/{x}/{y}.png" });
     expect(() => mountRasterSourceToMapLibre(map, input)).toThrowError(
-      expect.objectContaining({ code: "map-mutation-failed" }),
+      expect.objectContaining({ reason: "map-mutation-failed" }),
     );
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
@@ -290,7 +290,7 @@ describe("metadata-driven MapLibre raster strategy", () => {
       expect(error).toBeInstanceOf(HonuaMapLibreRasterStrategyError);
       expect(error).toMatchObject({
         name: "HonuaMapLibreRasterStrategyError",
-        code: "missing-metadata",
+        reason: "missing-metadata",
         detail: expect.objectContaining({ missing: ["locator.typeName"] }),
       });
     }

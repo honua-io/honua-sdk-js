@@ -11,6 +11,12 @@ import {
   wmtsSource as contractWmtsSource,
 } from "@honua/sdk-js/contract";
 import {
+  EXPLORATION_EMPTY_STATE,
+  EXPLORATION_SLICES,
+  HonuaWfsExceptionError as HonuaWfsExceptionErrorRoot,
+  reduceExplorationState,
+} from "@honua/sdk-js/honua";
+import {
   selectLinkedViewQueryProjection as explorationSelectLinkedViewQueryProjection,
   sourceFeatureSelectionTarget as explorationSourceFeatureSelectionTarget,
 } from "@honua/sdk-js/runtime";
@@ -18,12 +24,6 @@ import {
   createFilterRegistry as registryCreateFilterRegistry,
   projectFilterRegistryToQuery as registryProjectFilterRegistryToQuery,
 } from "@honua/sdk-js/runtime";
-import {
-  EXPLORATION_EMPTY_STATE,
-  EXPLORATION_SLICES,
-  HonuaWfsExceptionError as HonuaWfsExceptionErrorRoot,
-  reduceExplorationState,
-} from "@honua/sdk-js/honua";
 import {
   bindChartToExploration,
   bindMapSelectionToExploration,

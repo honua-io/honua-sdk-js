@@ -133,21 +133,21 @@ describe("HonuaPluginRegistry", () => {
     const a = manifest("com.example.concurrent-a", "style");
     const b = manifest("com.example.concurrent-b", "analysis");
     await Promise.all([registry.register([factory(a)]), registry.register([factory(b)])]);
-    await expect(registry.register([factory(a)])).rejects.toMatchObject({ code: "PLUGIN_DUPLICATE_ID" });
+    await expect(registry.register([factory(a)])).rejects.toMatchObject({ reason: "PLUGIN_DUPLICATE_ID" });
     const versionConflict = factory(manifest("com.example.conflict", "renderer"), [], {
       dependencies: [{ id: a.id, version: "9.0.0" }],
     });
     await expect(registry.register([versionConflict])).rejects.toMatchObject({
-      code: "PLUGIN_DEPENDENCY_VERSION_CONFLICT",
+      reason: "PLUGIN_DEPENDENCY_VERSION_CONFLICT",
     });
     const c = factory(manifest("com.example.c", "style"), [], { dependencies: [{ id: "com.example.d" }] });
     const d = factory(manifest("com.example.d", "style"), [], { dependencies: [{ id: "com.example.c" }] });
-    await expect(registry.register([c, d])).rejects.toMatchObject({ code: "PLUGIN_DEPENDENCY_CYCLE" });
+    await expect(registry.register([c, d])).rejects.toMatchObject({ reason: "PLUGIN_DEPENDENCY_CYCLE" });
     const duplicateDependency = factory(manifest("com.example.duplicate-dependency", "style"), [], {
       dependencies: [{ id: a.id }, { id: a.id }],
     });
     await expect(registry.register([duplicateDependency])).rejects.toMatchObject({
-      code: "PLUGIN_DEPENDENCY_DUPLICATE",
+      reason: "PLUGIN_DEPENDENCY_DUPLICATE",
     });
     await registry.dispose();
   });
@@ -204,8 +204,8 @@ describe("HonuaPluginRegistry", () => {
     expect(error).toBeInstanceOf(HonuaPluginRegistryError);
     expect(isHonuaError(error)).toBe(true);
     expect(error).toMatchObject({
-      code: "PLUGIN_REGISTRATION_FAILED",
-      sdkCode: "plugin.lifecycle.activation",
+      reason: "PLUGIN_REGISTRATION_FAILED",
+      code: "plugin.lifecycle.activation",
       context: { reasonCode: "PLUGIN_REGISTRATION_FAILED" },
     });
     expect((error as HonuaPluginRegistryError).cleanupErrors).toHaveLength(1);
@@ -251,7 +251,7 @@ describe("HonuaPluginRegistry", () => {
     });
     const registry = new HonuaPluginRegistry({ host });
     await expect(registry.register([pluginC, pluginB, pluginA])).rejects.toMatchObject({
-      code: "PLUGIN_REGISTRATION_FAILED",
+      reason: "PLUGIN_REGISTRATION_FAILED",
     });
     expect(events.slice(-6)).toEqual([
       `start:${c.id}`,
@@ -291,7 +291,7 @@ describe("HonuaPluginRegistry", () => {
     });
     const registry = new HonuaPluginRegistry({ host });
     await expect(registry.register([plugin], { signal: controller.signal })).rejects.toMatchObject({
-      code: "PLUGIN_REGISTRATION_CANCELLED",
+      reason: "PLUGIN_REGISTRATION_CANCELLED",
     });
     expect(events).toEqual(["initialize", "dispose"]);
     expect(registry.diagnostics).toContainEqual(
@@ -328,7 +328,7 @@ describe("HonuaPluginRegistry", () => {
     });
     const registry = new HonuaPluginRegistry({ host });
     await expect(registry.register([plugin], { signal: controller.signal })).rejects.toMatchObject({
-      code: "PLUGIN_REGISTRATION_CANCELLED",
+      reason: "PLUGIN_REGISTRATION_CANCELLED",
     });
     expect(events).toEqual(["start", "stop", "dispose"]);
     expect(registry.diagnostics).toContainEqual(
@@ -353,7 +353,7 @@ describe("HonuaPluginRegistry", () => {
           },
         }),
       ]),
-    ).rejects.toMatchObject({ code: "PLUGIN_DISPOSE_HOOK_REQUIRED" });
+    ).rejects.toMatchObject({ reason: "PLUGIN_DISPOSE_HOOK_REQUIRED" });
     expect(registry.diagnostics).toContainEqual(
       expect.objectContaining({
         code: "PLUGIN_INITIALIZE_FAILED",
@@ -408,7 +408,7 @@ describe("HonuaPluginRegistry", () => {
     expect(Object.keys(captured ?? {}).sort()).toEqual(["credentials", "network"]);
     await expect(
       (captured?.network as { request(url: string): Promise<unknown> }).request("https://evil.test/a"),
-    ).rejects.toMatchObject({ code: "PLUGIN_NETWORK_ORIGIN_DENIED" });
+    ).rejects.toMatchObject({ reason: "PLUGIN_NETWORK_ORIGIN_DENIED" });
     expect(() => (captured?.credentials as { get(scope: string): Promise<unknown> }).get("admin")).toThrowError(
       HonuaPluginRegistryError,
     );

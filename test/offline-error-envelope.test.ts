@@ -56,7 +56,7 @@ describe("offline tagged SDK errors", () => {
     for (const [code, sdkCode, category, retryable] of REGION_CLASSIFICATIONS) {
       const error = new HonuaOfflineRegionError(code, `local ${code} detail`);
 
-      expect(error.code).toBe(code);
+      expect(error.reason).toBe(code);
       expect(error.code).toBe(sdkCode);
       expect(error.domain).toBe("offline");
       expect(error.category).toBe(category);
@@ -81,7 +81,7 @@ describe("offline tagged SDK errors", () => {
         new HonuaReplicaSyncError("transport-failure", "sync failed", { cause }),
       ]) {
         expect(error).toMatchObject({
-          sdkCode: "offline.transport.transient",
+          code: "offline.transport.transient",
           category: "network",
           retryable: true,
         });
@@ -96,7 +96,7 @@ describe("offline tagged SDK errors", () => {
         new HonuaReplicaSyncError("transport-failure", "sync failed", { cause }),
       ]) {
         expect(error).toMatchObject({
-          sdkCode: "offline.transport.failure",
+          code: "offline.transport.failure",
           category: "network",
           retryable: false,
         });
@@ -110,7 +110,7 @@ describe("offline tagged SDK errors", () => {
     for (const [code, sdkCode, category, retryable] of REPLICA_CLASSIFICATIONS) {
       const error = new HonuaReplicaSyncError(code, `local ${code} detail`);
 
-      expect(error.code).toBe(code);
+      expect(error.reason).toBe(code);
       expect(error.code).toBe(sdkCode);
       expect(error.domain).toBe("offline");
       expect(error.category).toBe(category);
@@ -295,7 +295,7 @@ describe("offline tagged SDK errors", () => {
         new HonuaReplicaSyncError("transport-failure", "local replica message secret", { cause }),
       ];
       for (const error of errors) {
-        expect(error).toMatchObject({ sdkCode: "offline.transport.failure", retryable: false });
+        expect(error).toMatchObject({ code: "offline.transport.failure", retryable: false });
         expect(() => serializeHonuaError(error)).not.toThrow();
         expect(serializeHonuaError(error).cause).toEqual({ name: "Error" });
         const json = JSON.stringify(error);
@@ -321,10 +321,10 @@ describe("offline tagged SDK errors", () => {
       new HonuaReplicaSyncError(rawObject as unknown as ReplicaSyncErrorCode, "local sync failure"),
     ];
 
-    expect(errors[0]?.code).toBe(rawString);
-    expect(errors[1]?.code).toBe(rawObject);
-    expect(errors[2]?.code).toBe(rawString);
-    expect(errors[3]?.code).toBe(rawObject);
+    expect(errors[0]?.reason).toBe(rawString);
+    expect(errors[1]?.reason).toBe(rawObject);
+    expect(errors[2]?.reason).toBe(rawString);
+    expect(errors[3]?.reason).toBe(rawObject);
     expect(coercionAttempted).toBe(false);
     expect(errors.map((error) => error.code)).toEqual([
       "offline.region.validation",

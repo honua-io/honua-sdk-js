@@ -40,7 +40,7 @@ function expectGeoParquetCode(run: () => unknown, code: string): void {
     run();
   } catch (error) {
     expect(error).toBeInstanceOf(GeoParquetNativeGeometryError);
-    expect((error as GeoParquetNativeGeometryError).code).toBe(code);
+    expect((error as GeoParquetNativeGeometryError).reason).toBe(code);
     return;
   }
   throw new Error(`expected ${code} to be thrown`);

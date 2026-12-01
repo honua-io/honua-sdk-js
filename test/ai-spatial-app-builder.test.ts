@@ -545,7 +545,7 @@ describe("AI Spatial App Builder safe-agent kernel", () => {
     session.validate();
     const pending = session.decide("approve");
     session.dispose();
-    await expect(pending).rejects.toMatchObject({ name: "HonuaAgentSafetyError", code: "aborted" });
+    await expect(pending).rejects.toMatchObject({ name: "HonuaAgentSafetyError", reason: "aborted" });
     expect(session.state).toBe("cancelled");
     expect(session.approval).toBeUndefined();
     await expect(session.execute()).rejects.toThrow(/explicit approval/);
@@ -557,7 +557,7 @@ describe("AI Spatial App Builder safe-agent kernel", () => {
     session.validate();
     const pending = session.decide("approve");
     expect(session.validate()).toMatchObject({ valid: true });
-    await expect(pending).rejects.toMatchObject({ name: "HonuaAgentSafetyError", code: "aborted" });
+    await expect(pending).rejects.toMatchObject({ name: "HonuaAgentSafetyError", reason: "aborted" });
     expect(session.state).toBe("validated");
     expect(session.approval).toBeUndefined();
     expect(session.executionCount).toBe(0);

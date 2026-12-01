@@ -103,8 +103,7 @@ function classifyFailure(error: unknown): Model.FirstMapFailure {
   if (
     error instanceof HonuaCapabilityNotSupportedError ||
     (isHonuaError(error) &&
-      (error.code.endsWith("capability-not-supported") ||
-        error.code === "map.automatic-strategy.no-eligible-strategy"))
+      (error.code.endsWith("capability-not-supported") || error.code === "map.automatic-strategy.no-eligible-strategy"))
   )
     return unsupported(error.code, error.message);
   if (

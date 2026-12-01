@@ -398,7 +398,9 @@ it("@honua/sdk-js/scenes cancels response bodies on redirect and 403 error paths
   mode = "forbidden";
   await expect(
     goodSession.fetchAsset({ url: "https://assets.example.test/scenes/campus-3d/a.json" }),
-  ).rejects.toSatisfy((error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "forbidden");
+  ).rejects.toSatisfy(
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "forbidden",
+  );
   expect(cancelSpy).toHaveBeenCalledTimes(2);
   goodSession.dispose();
 });

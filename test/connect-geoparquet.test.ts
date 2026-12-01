@@ -269,7 +269,7 @@ describe("connect() — GeoParquet / static-file discovery", () => {
         protocol: "geoparquet",
         authorizationScopeFingerprint: "anonymous",
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
   });
 
   it("rejects a geoparquet hint against a canonical GeoServices URL before profiling", async () => {
@@ -281,7 +281,7 @@ describe("connect() — GeoParquet / static-file discovery", () => {
         authorizationScopeFingerprint: "anonymous",
         geoparquet: { profiler },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(profiler.profile).not.toHaveBeenCalled();
   });
 });

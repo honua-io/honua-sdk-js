@@ -688,73 +688,55 @@
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "FeatureLayer",
             "modulePath": "@arcgis/core/layers/FeatureLayer",
-            "symbols": [
-              "FeatureLayer"
-            ]
+            "symbols": ["FeatureLayer"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "Map",
             "modulePath": "@arcgis/core/Map",
-            "symbols": [
-              "Map"
-            ]
+            "symbols": ["Map"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/main.ts",
             "importClause": "MapView",
             "modulePath": "@arcgis/core/views/MapView",
-            "symbols": [
-              "MapView"
-            ]
+            "symbols": ["MapView"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "FeatureLayer",
             "modulePath": "@arcgis/core/layers/FeatureLayer",
-            "symbols": [
-              "FeatureLayer"
-            ]
+            "symbols": ["FeatureLayer"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "Map",
             "modulePath": "@arcgis/core/Map",
-            "symbols": [
-              "Map"
-            ]
+            "symbols": ["Map"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "MapView",
             "modulePath": "@arcgis/core/views/MapView",
-            "symbols": [
-              "MapView"
-            ]
+            "symbols": ["MapView"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "FeatureTable",
             "modulePath": "@arcgis/core/widgets/FeatureTable",
-            "symbols": [
-              "FeatureTable"
-            ]
+            "symbols": ["FeatureTable"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "LayerList",
             "modulePath": "@arcgis/core/widgets/LayerList",
-            "symbols": [
-              "LayerList"
-            ]
+            "symbols": ["LayerList"]
           },
           {
             "file": "<workspace>/demo-output/geoservices-source-app/src/workbench-scenario.js",
             "importClause": "Popup",
             "modulePath": "@arcgis/core/widgets/Popup",
-            "symbols": [
-              "Popup"
-            ]
+            "symbols": ["Popup"]
           }
         ],
         "rootDir": "<workspace>/demo-output/geoservices-source-app",
@@ -794,10 +776,7 @@
           "triggered": true
         },
         "map": {
-          "center": [
-            -157.81,
-            21.304
-          ],
+          "center": [-157.81, 21.304],
           "layerCount": 1,
           "zoom": 13
         },
@@ -806,9 +785,7 @@
           "recordCount": 2
         },
         "selection": {
-          "objectIds": [
-            41
-          ],
+          "objectIds": [41],
           "popupFeatureId": "parcel-41",
           "popupVisible": true,
           "selectedRowCount": 1,
@@ -838,10 +815,7 @@
         "triggered": true
       },
       "map": {
-        "center": [
-          -157.81,
-          21.304
-        ],
+        "center": [-157.81, 21.304],
         "layerCount": 1,
         "zoom": 13
       },
@@ -850,9 +824,7 @@
         "recordCount": 2
       },
       "selection": {
-        "objectIds": [
-          41
-        ],
+        "objectIds": [41],
         "popupFeatureId": "parcel-41",
         "popupVisible": true,
         "selectedRowCount": 1,

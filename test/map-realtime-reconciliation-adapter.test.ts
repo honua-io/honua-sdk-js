@@ -132,7 +132,7 @@ describe("attachRealtimeReconciliationToMapLibre (REQ-005 renderer adapter)", ()
       adapter.apply(patchResult([{ kind: "create", key: "k1", id: "f1" }]));
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaRealtimeReconciliationError).code).toBe("disposed");
+      expect((error as HonuaRealtimeReconciliationError).reason).toBe("disposed");
     }
     expect(map.featureState.size).toBe(0);
   });

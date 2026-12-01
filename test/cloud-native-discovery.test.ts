@@ -131,7 +131,7 @@ describe("cloud-native source capability discovery", () => {
 
     await expect(
       discoverCloudNativeSources("https://objects.example.test/maps/ordinary.tif", { fetchFn }),
-    ).rejects.toMatchObject({ code: "invalid-cloud-native-input" });
+    ).rejects.toMatchObject({ reason: "invalid-cloud-native-input" });
     expect(fetchFn).not.toHaveBeenCalled();
 
     const document = await discoverCloudNativeSources({
@@ -182,7 +182,7 @@ describe("cloud-native source capability discovery", () => {
     try {
       assertCloudNativeOperation(source, "query");
     } catch (error) {
-      expect(error).toMatchObject({ code: "cloud-native-operation-unavailable" });
+      expect(error).toMatchObject({ reason: "cloud-native-operation-unavailable" });
     }
     expect(() => assertCloudNativeOperation(source, "query", { allowExperimental: true })).not.toThrow();
   });
@@ -286,7 +286,7 @@ describe("cloud-native source capability discovery", () => {
     );
     await expect(
       discoverCloudNativeSources("https://demo.honua.io", { fetchFn: oversizedFetch }),
-    ).rejects.toMatchObject({ code: "invalid-cloud-native-manifest" });
+    ).rejects.toMatchObject({ reason: "invalid-cloud-native-manifest" });
 
     const crowdedManifest = {
       ...PINNED_DEMO_MANIFEST,
@@ -296,7 +296,7 @@ describe("cloud-native source capability discovery", () => {
       discoverCloudNativeSources("https://demo.honua.io", {
         fetchFn: async () => Response.json(crowdedManifest),
       }),
-    ).rejects.toMatchObject({ code: "invalid-cloud-native-manifest" });
+    ).rejects.toMatchObject({ reason: "invalid-cloud-native-manifest" });
   });
 
   it("serializes deterministically and validates the version envelope", async () => {

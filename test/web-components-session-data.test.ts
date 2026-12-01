@@ -82,7 +82,7 @@ it("parseGeoJsonFeatures: enforces the feature limit", () => {
     parseGeoJsonFeatures("big", POINTS, 1);
     expect.unreachable();
   } catch (error) {
-    expect((error as HonuaSessionDataError).code).toBe("too-many-features");
+    expect((error as HonuaSessionDataError).reason).toBe("too-many-features");
   }
 });
 
@@ -121,17 +121,17 @@ it("readSessionDataFile: refuses an over-limit file before reading it", async ()
   const error = await failure(
     readSessionDataFile({ ...file("points.geojson", POINTS, 10_000), text }, { limits: { maxBytes: 1024 } }),
   );
-  expect(error.code).toBe("too-large");
+  expect(error.reason).toBe("too-large");
   expect(error.message).toBe('"points.geojson" is larger than the 1 KB limit.');
   expect(text).not.toHaveBeenCalled();
 });
 
 it("readSessionDataFile: rejects an unsupported file type", async () => {
-  expect((await failure(readSessionDataFile(file("notes.txt", "hi")))).code).toBe("unsupported-format");
+  expect((await failure(readSessionDataFile(file("notes.txt", "hi")))).reason).toBe("unsupported-format");
 });
 
 it("readSessionDataFile: reads GeoParquet only through a configured reader and wraps reader failures", async () => {
-  expect((await failure(readSessionDataFile(file("b.parquet", "PAR1")))).code).toBe("reader-missing");
+  expect((await failure(readSessionDataFile(file("b.parquet", "PAR1")))).reason).toBe("reader-missing");
   const read = vi.fn(async () => JSON.parse(POINTS));
   const layer = await readSessionDataFile(file("b.parquet", "PAR1"), {
     geoparquet: { read },
@@ -142,7 +142,7 @@ it("readSessionDataFile: reads GeoParquet only through a configured reader and w
     expect.objectContaining({ name: "b.parquet", limit: 6, bytes: expect.any(Uint8Array) }),
   );
   const broken = { read: async () => Promise.reject(new Error("not parquet")) };
-  expect((await failure(readSessionDataFile(file("b.parquet", "x"), { geoparquet: broken }))).code).toBe(
+  expect((await failure(readSessionDataFile(file("b.parquet", "x"), { geoparquet: broken }))).reason).toBe(
     "invalid-content",
   );
 });
@@ -183,23 +183,23 @@ it("readSessionDataUrl: stops a download over the byte limit, by header or by st
   const declared = vi.fn(async () => response(POINTS, { headers: { "content-length": "999999" } }));
   expect(
     (await failure(readSessionDataUrl("https://e.test/a.geojson", { fetch: declared, limits: { maxBytes: 100 } })))
-      .code,
+      .reason,
   ).toBe("too-large");
   const streamed = vi.fn(async () => response(POINTS));
   expect(
     (await failure(readSessionDataUrl("https://e.test/a.geojson", { fetch: streamed, limits: { maxBytes: 100 } })))
-      .code,
+      .reason,
   ).toBe("too-large");
 });
 
 it("readSessionDataUrl: reports unreachable URLs, HTTP errors and non-http schemes", async () => {
   const offline = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
-  expect((await failure(readSessionDataUrl("https://e.test/a.csv", { fetch: offline }))).code).toBe("unreachable");
+  expect((await failure(readSessionDataUrl("https://e.test/a.csv", { fetch: offline }))).reason).toBe("unreachable");
   const missing = vi.fn(async () => response("", { status: 404 }));
   const notFound = await failure(readSessionDataUrl("https://e.test/a.csv", { fetch: missing }));
   expect(notFound.message).toBe('"https://e.test/a.csv" answered HTTP 404.');
-  expect((await failure(readSessionDataUrl("file:///etc/data.csv"))).code).toBe("invalid-url");
-  expect((await failure(readSessionDataUrl("not a url"))).code).toBe("invalid-url");
+  expect((await failure(readSessionDataUrl("file:///etc/data.csv"))).reason).toBe("invalid-url");
+  expect((await failure(readSessionDataUrl("not a url"))).reason).toBe("invalid-url");
 });
 
 it("parseCsvFeatures: refuses a stray quote inside an unquoted field", () => {

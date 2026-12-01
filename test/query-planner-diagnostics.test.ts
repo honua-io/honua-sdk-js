@@ -186,7 +186,7 @@ describe("structured query-plan decisions", () => {
     firstStep.fidelity = "exact";
     firstStep.losses = [];
     resignPlan(dishonest);
-    expect(captureError(() => serializeQueryPlan(dishonest as never))).toMatchObject({ code: "invalid-plan" });
+    expect(captureError(() => serializeQueryPlan(dishonest as never))).toMatchObject({ reason: "invalid-plan" });
 
     const disguisedCompiler = structuredClone(plan) as unknown as Record<string, unknown>;
     disguisedCompiler.fidelity = "exact";
@@ -198,7 +198,9 @@ describe("structured query-plan decisions", () => {
     disguisedStep.losses = [];
     delete (disguisedStep.compiled as Record<string, unknown>).bboxApproximated;
     resignPlan(disguisedCompiler);
-    expect(captureError(() => serializeQueryPlan(disguisedCompiler as never))).toMatchObject({ code: "invalid-plan" });
+    expect(captureError(() => serializeQueryPlan(disguisedCompiler as never))).toMatchObject({
+      reason: "invalid-plan",
+    });
   });
 
   it("marks bounded local execution equivalent and exposes materialization ceilings", () => {
@@ -267,8 +269,8 @@ describe("structured query-plan decisions", () => {
       const hostile = structuredClone(plan) as unknown as Record<string, unknown>;
       attack(hostile);
       resignPlan(hostile);
-      expect(captureError(() => serializeQueryPlan(hostile as never))).toMatchObject({ code: "invalid-plan" });
-      expect(captureError(() => parseQueryPlan(JSON.stringify(hostile)))).toMatchObject({ code: "invalid-plan" });
+      expect(captureError(() => serializeQueryPlan(hostile as never))).toMatchObject({ reason: "invalid-plan" });
+      expect(captureError(() => parseQueryPlan(JSON.stringify(hostile)))).toMatchObject({ reason: "invalid-plan" });
     }
   });
 
@@ -291,8 +293,8 @@ describe("structured query-plan decisions", () => {
     resignPlan(extraField);
 
     for (const hostile of [transplanted, dishonestReason, extraField]) {
-      expect(captureError(() => serializeQueryPlan(hostile as never))).toMatchObject({ code: "invalid-plan" });
-      expect(captureError(() => parseQueryPlan(JSON.stringify(hostile)))).toMatchObject({ code: "invalid-plan" });
+      expect(captureError(() => serializeQueryPlan(hostile as never))).toMatchObject({ reason: "invalid-plan" });
+      expect(captureError(() => parseQueryPlan(JSON.stringify(hostile)))).toMatchObject({ reason: "invalid-plan" });
     }
   });
 
@@ -447,8 +449,8 @@ describe("query-plan validity and redaction", () => {
         discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r1" } },
       }),
     ).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "source-version-changed",
+      reason: "stale-plan",
+      failureReason: "source-version-changed",
       context: { reason: "source-version-changed" },
     });
 
@@ -458,7 +460,7 @@ describe("query-plan validity and redaction", () => {
         authorizationScope: ["tenant:beta/read"],
         discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r1" } },
       }),
-    ).rejects.toMatchObject({ code: "foreign-plan", reason: "authorization-scope-changed" });
+    ).rejects.toMatchObject({ reason: "foreign-plan", failureReason: "authorization-scope-changed" });
 
     await expect(
       executeQueryPlan(plan, fakeSource(descriptor({ id: "buildings" })), {
@@ -466,7 +468,7 @@ describe("query-plan validity and redaction", () => {
         authorizationScope: ["tenant:alpha/read"],
         discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r1" } },
       }),
-    ).rejects.toMatchObject({ code: "foreign-plan", reason: "source-identity-changed" });
+    ).rejects.toMatchObject({ reason: "foreign-plan", failureReason: "source-identity-changed" });
 
     await expect(
       executeQueryPlan(plan, fakeSource(plannedDescriptor), {
@@ -474,7 +476,7 @@ describe("query-plan validity and redaction", () => {
         authorizationScope: ["tenant:alpha/read"],
         discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r2" } },
       }),
-    ).rejects.toMatchObject({ code: "stale-plan", reason: "discovery-changed" });
+    ).rejects.toMatchObject({ reason: "stale-plan", failureReason: "discovery-changed" });
   });
 
   it("rejects credential-like native expressions and authorization scopes without retaining them", () => {
@@ -543,7 +545,7 @@ describe("query-plan validity and redaction", () => {
       Object.assign(hostile, attack);
       resignPlan(hostile);
       const error = captureError(() => serializeQueryPlan(hostile as never));
-      expect(error).toMatchObject({ code: "invalid-plan" });
+      expect(error).toMatchObject({ reason: "invalid-plan" });
       const surface = `${String(error)}\n${JSON.stringify(error)}\n${error instanceof Error ? error.stack : ""}`;
       expect(surface).not.toMatch(/(?:locator|header|query|key)-marker/);
     }

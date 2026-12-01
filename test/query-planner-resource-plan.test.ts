@@ -203,7 +203,7 @@ describe("opaque GeoParquet v2 query plans", () => {
           ...(item.sourceVersion !== undefined ? { sourceVersion: item.sourceVersion } : {}),
         }),
       );
-      expect(error).toMatchObject({ code: "invalid-query" });
+      expect(error).toMatchObject({ reason: "invalid-query" });
       assertErrorRedacted(error, [marker, ...MARKERS]);
     }
   });
@@ -279,7 +279,7 @@ describe("opaque GeoParquet v2 query plans", () => {
         geoParquetResourceResolver: registry.resolver,
       }),
     );
-    expect(failure).toMatchObject({ code: "resource-execution-failed" });
+    expect(failure).toMatchObject({ reason: "resource-execution-failed" });
     expect(accessorCalls).toBe(0);
     assertErrorRedacted(failure, [accessorMarker, ...MARKERS]);
   });
@@ -390,14 +390,16 @@ describe("opaque GeoParquet v2 query plans", () => {
     const source = fakeSource(descriptor(SIGNED_SOURCE), adapter);
     const resolver = vi.fn(registry.resolver);
 
-    await expect(executeQueryPlan(plan, source, PLAN_CONTEXT)).rejects.toMatchObject({ code: "resource-unavailable" });
+    await expect(executeQueryPlan(plan, source, PLAN_CONTEXT)).rejects.toMatchObject({
+      reason: "resource-unavailable",
+    });
     await expect(
       executeQueryPlan(plan, source, {
         ...PLAN_CONTEXT,
         authorizationContextId: "tenant:beta/role:analyst",
         geoParquetResourceResolver: resolver,
       }),
-    ).rejects.toMatchObject({ code: "resource-unavailable" });
+    ).rejects.toMatchObject({ reason: "resource-unavailable" });
     expect(resolver).not.toHaveBeenCalled();
 
     const foreign = createGeoParquetResourceRegistry({ resolver: "io.honua.foreign" });
@@ -407,7 +409,7 @@ describe("opaque GeoParquet v2 query plans", () => {
         authorizationContextId: CONTEXT,
         geoParquetResourceResolver: foreign.resolver,
       }),
-    ).rejects.toMatchObject({ code: "resource-unavailable" });
+    ).rejects.toMatchObject({ reason: "resource-unavailable" });
 
     now = 11;
     const expired = await rejectionOf(
@@ -417,7 +419,7 @@ describe("opaque GeoParquet v2 query plans", () => {
         geoParquetResourceResolver: resolver,
       }),
     );
-    expect(expired).toMatchObject({ code: "resource-expired" });
+    expect(expired).toMatchObject({ reason: "resource-expired" });
     assertErrorRedacted(expired, MARKERS);
     expect(adapter.executeResolvedQuery).not.toHaveBeenCalled();
   });
@@ -476,7 +478,7 @@ describe("opaque GeoParquet v2 query plans", () => {
       ),
     );
     expect(failure).toMatchObject({
-      code: "resource-execution-failed",
+      reason: "resource-execution-failed",
       message: "GeoParquet resource execution failed",
     });
     assertErrorRedacted(failure, MARKERS);
@@ -507,7 +509,7 @@ describe("opaque GeoParquet v2 query plans", () => {
   it("rejects credential-bearing legacy locators before planning, hashing, parsing, or migration", () => {
     const planningError = captureError(() => explainQuery({ descriptor: descriptor(SIGNED_SOURCE) }));
     expect(planningError).toMatchObject({
-      code: "invalid-query",
+      reason: "invalid-query",
       message: "Credential-bearing GeoParquet locators require an opaque resource handle",
     });
     assertErrorRedacted(planningError, MARKERS);
@@ -530,7 +532,7 @@ describe("opaque GeoParquet v2 query plans", () => {
       ),
     );
     for (const error of [hashingError, parsingError, migrationError]) {
-      expect(error).toMatchObject({ code: "invalid-plan" });
+      expect(error).toMatchObject({ reason: "invalid-plan" });
       assertErrorRedacted(error, MARKERS);
     }
 
@@ -548,7 +550,7 @@ describe("opaque GeoParquet v2 query plans", () => {
     const opaqueSerializationError = captureError(() => serializeQueryPlan(opaque));
     const opaqueParsingError = captureError(() => parseQueryPlan(JSON.stringify(opaque)));
     for (const error of [opaqueHashingError, opaqueSerializationError, opaqueParsingError]) {
-      expect(error).toMatchObject({ code: "invalid-plan" });
+      expect(error).toMatchObject({ reason: "invalid-plan" });
       assertErrorRedacted(error, MARKERS);
     }
   });
@@ -623,7 +625,7 @@ describe("opaque GeoParquet v2 query plans", () => {
       ];
       for (const error of errors) {
         expect(error).toMatchObject({
-          code: "invalid-plan",
+          reason: "invalid-plan",
           message: "Query plan is invalid or unsafe to persist",
         });
         assertErrorRedacted(error, [attack.marker, ...MARKERS]);
@@ -692,7 +694,7 @@ describe("opaque GeoParquet v2 query plans", () => {
       ];
       for (const effectiveSchema of cases) {
         const error = captureError(() => schemaPlan(handle, effectiveSchema as never));
-        expect(error).toMatchObject({ code: "invalid-query" });
+        expect(error).toMatchObject({ reason: "invalid-query" });
         assertErrorRedacted(error, [marker, ...MARKERS]);
       }
     });
@@ -742,7 +744,7 @@ describe("opaque GeoParquet v2 query plans", () => {
           effectiveSchema: [{ name: "id", type: "INTEGER", nullable: false }],
         }),
       );
-      expect(mismatched).toMatchObject({ code: "foreign-plan", reason: "source-identity-changed" });
+      expect(mismatched).toMatchObject({ reason: "foreign-plan", failureReason: "source-identity-changed" });
 
       const omitted = await rejectionOf(
         executeQueryPlan(plan, source, {
@@ -751,7 +753,7 @@ describe("opaque GeoParquet v2 query plans", () => {
           geoParquetResourceResolver: resolver,
         }),
       );
-      expect(omitted).toMatchObject({ code: "foreign-plan", reason: "source-identity-changed" });
+      expect(omitted).toMatchObject({ reason: "foreign-plan", failureReason: "source-identity-changed" });
       expect(resolver).not.toHaveBeenCalled();
       expect(adapter.executeResolvedQuery).not.toHaveBeenCalled();
     });
@@ -786,7 +788,7 @@ describe("opaque GeoParquet v2 query plans", () => {
         ),
       ];
       for (const error of errors) {
-        expect(error).toMatchObject({ code: "invalid-plan", message: "Query plan is invalid or unsafe to persist" });
+        expect(error).toMatchObject({ reason: "invalid-plan", message: "Query plan is invalid or unsafe to persist" });
         assertErrorRedacted(error, [marker, ...MARKERS]);
       }
       expect(adapter.executeResolvedQuery).not.toHaveBeenCalled();

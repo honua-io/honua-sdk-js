@@ -95,7 +95,7 @@ describe("deck.gl adapter", () => {
       featureId: 101,
       rowIndex: 1,
     });
-    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("mounts and removes a layer exactly once", () => {
@@ -122,7 +122,7 @@ describe("deck.gl adapter", () => {
 
     expect(host.removeLayer).toHaveBeenCalledTimes(2);
     expect(adapter.disposed).toBe(true);
-    expect(() => adapter.project(request())).toThrowError(expect.objectContaining({ code: "disposed" }));
+    expect(() => adapter.project(request())).toThrowError(expect.objectContaining({ reason: "disposed" }));
   });
 
   it("does not allow an existing projection to mount after adapter disposal", () => {
@@ -132,7 +132,7 @@ describe("deck.gl adapter", () => {
 
     adapter.dispose();
 
-    expect(() => projection.mount(host)).toThrowError(expect.objectContaining({ code: "disposed" }));
+    expect(() => projection.mount(host)).toThrowError(expect.objectContaining({ reason: "disposed" }));
     expect(host.addLayer).not.toHaveBeenCalled();
   });
 
@@ -160,7 +160,7 @@ describe("deck.gl adapter", () => {
     }
 
     expect(() => createDeckGlAdapter({ peers: { ScatterplotLayer: InvalidLayer } }).project(request(1))).toThrowError(
-      expect.objectContaining({ code: "invalid-layer" }),
+      expect.objectContaining({ reason: "invalid-layer" }),
     );
   });
 
@@ -175,7 +175,7 @@ describe("deck.gl adapter", () => {
     }
 
     expect(() => createDeckGlAdapter({ peers: { ScatterplotLayer: HostileLayer } }).project(request(1))).toThrowError(
-      expect.objectContaining({ code: "invalid-layer", cause: expect.any(Error) }),
+      expect.objectContaining({ reason: "invalid-layer", cause: expect.any(Error) }),
     );
   });
 
@@ -194,7 +194,7 @@ describe("deck.gl adapter", () => {
     adapter.project({ ...request(), layerId: "second" }).mount(second);
 
     expect(() => adapter.dispose()).toThrowError(
-      expect.objectContaining({ code: "dispose-failed", detail: { failures: 1, remainingMounts: 1 } }),
+      expect.objectContaining({ reason: "dispose-failed", detail: { failures: 1, remainingMounts: 1 } }),
     );
     expect(first.removeLayer).toHaveBeenCalledOnce();
     expect(second.removeLayer).toHaveBeenCalledOnce();
@@ -215,7 +215,7 @@ describe("deck.gl adapter", () => {
       .mockImplementationOnce(() => undefined);
     const mounted = adapter.project(request()).mount({ addLayer: vi.fn(), removeLayer });
 
-    expect(() => mounted.dispose()).toThrowError(expect.objectContaining({ code: "dispose-failed" }));
+    expect(() => mounted.dispose()).toThrowError(expect.objectContaining({ reason: "dispose-failed" }));
     expect(mounted.disposed).toBe(false);
     expect(() => mounted.dispose()).not.toThrow();
     expect(mounted.disposed).toBe(true);
@@ -229,7 +229,7 @@ describe("deck.gl adapter", () => {
     const projection = adapter.project(request());
 
     expect(() => projection.mount({ addLayer, removeLayer })).toThrowError(
-      expect.objectContaining({ code: "disposed" }),
+      expect.objectContaining({ reason: "disposed" }),
     );
     expect(addLayer).toHaveBeenCalledOnce();
     expect(removeLayer).toHaveBeenCalledOnce();
@@ -239,13 +239,13 @@ describe("deck.gl adapter", () => {
   it("rejects rows, attributes, and unique backing bytes beyond configured limits", () => {
     const peers = { ScatterplotLayer: FakeScatterplotLayer };
     expect(() => createDeckGlAdapter({ peers, limits: { maxRows: 1 } }).project(request())).toThrowError(
-      expect.objectContaining({ code: "limit-exceeded" }),
+      expect.objectContaining({ reason: "limit-exceeded" }),
     );
     expect(() => createDeckGlAdapter({ peers, limits: { maxAttributes: 1 } }).project(request())).toThrowError(
-      expect.objectContaining({ code: "limit-exceeded" }),
+      expect.objectContaining({ reason: "limit-exceeded" }),
     );
     expect(() => createDeckGlAdapter({ peers, limits: { maxBackingBytes: 8 } }).project(request())).toThrowError(
-      expect.objectContaining({ code: "limit-exceeded" }),
+      expect.objectContaining({ reason: "limit-exceeded" }),
     );
   });
 
@@ -260,7 +260,7 @@ describe("deck.gl adapter", () => {
         data: { length: 3, attributes: { getPosition: { value: new Float32Array(4), size: 2 } } },
         identity: { ...input.identity, featureIds: new Uint32Array(3) },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
     expect(layerConstructor).not.toHaveBeenCalled();
   });
 
@@ -348,7 +348,7 @@ describe("deck.gl adapter", () => {
         peers: { ScatterplotLayer: FakeScatterplotLayer },
         limits: { maxAttributes: 2 },
       }).project({ ...input, data: { length: 1, attributes } } as DeckGlProjectionRequest),
-    ).toThrowError(expect.objectContaining({ code: "limit-exceeded" }));
+    ).toThrowError(expect.objectContaining({ reason: "limit-exceeded" }));
     expect(valueReads).toBe(0);
   });
 
@@ -361,7 +361,7 @@ describe("deck.gl adapter", () => {
       },
     }) as DeckGlProjectionRequest;
     expect(() => adapter.project(getterRequest)).toThrowError(
-      expect.objectContaining({ code: "invalid-data", cause: getterCause }),
+      expect.objectContaining({ reason: "invalid-data", cause: getterCause }),
     );
 
     const proxyCause = new Error("ownKeys failed");
@@ -372,7 +372,7 @@ describe("deck.gl adapter", () => {
       },
     });
     expect(() => adapter.project({ ...input, data: { ...input.data, attributes } })).toThrowError(
-      expect.objectContaining({ code: "invalid-data", cause: proxyCause }),
+      expect.objectContaining({ reason: "invalid-data", cause: proxyCause }),
     );
   });
 
@@ -450,7 +450,7 @@ describe("deck.gl adapter", () => {
       featureId: 101,
       rowIndex: 1,
     });
-    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("rejects unaligned offsets and strides plus non-boolean normalization", () => {
@@ -466,13 +466,13 @@ describe("deck.gl adapter", () => {
     });
 
     expect(() => adapter.project(invalid({ offset: 2 }) as DeckGlProjectionRequest)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
     expect(() => adapter.project(invalid({ stride: 6 }) as DeckGlProjectionRequest)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
     expect(() => adapter.project(invalid({ normalized: "yes" }) as DeckGlProjectionRequest)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
     expect(() =>
       adapter.project(invalid({ offset: 4, stride: 8, normalized: true }) as DeckGlProjectionRequest),
@@ -483,7 +483,7 @@ describe("deck.gl adapter", () => {
     const adapter = createDeckGlAdapter({ peers: { ScatterplotLayer: FakeScatterplotLayer } });
 
     expect(() => adapter.project({ ...request(), props: { data: [] } })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
@@ -509,7 +509,7 @@ describe("deck.gl adapter", () => {
         ...request(),
         layer: "trips",
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-layer" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-layer" }));
   });
 
   it("loads the optional peer through an injectable module importer", async () => {
@@ -540,7 +540,7 @@ describe("deck.gl adapter", () => {
 
     await expect(promise).rejects.toBeInstanceOf(HonuaDeckGlAdapterError);
     await expect(promise).rejects.toMatchObject({
-      code: "missing-peer",
+      reason: "missing-peer",
       cause,
       detail: { package: "@deck.gl/layers" },
     });
@@ -687,13 +687,13 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
       featureId: 1,
       rowIndex: 1,
     });
-    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    expect(() => projection.selectionForPick(2)).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("requires PathLayer to be supplied to project a feature-path request", () => {
     const adapter = createDeckGlAdapter({ peers: { ScatterplotLayer: FakeScatterplotLayer } });
     expect(() => adapter.project(pathRequest([square]))).toThrowError(
-      expect.objectContaining({ code: "missing-peer", detail: expect.objectContaining({ peer: "PathLayer" }) }),
+      expect.objectContaining({ reason: "missing-peer", detail: expect.objectContaining({ peer: "PathLayer" }) }),
     );
   });
 
@@ -706,11 +706,11 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
       startIndices: unknown;
     };
     expect(() => adapter.project({ ...input, data: dataWithoutStartIndices })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
 
     expect(() => adapter.project({ ...request(), data: { ...request().data, startIndices: [0, 1] } })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
@@ -722,7 +722,7 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
 
     for (const bad of [new Uint32Array([1, 3, 5]), new Uint32Array([0, 3, 2]), new Uint32Array([0, 3, 99])]) {
       expect(() => adapter.project({ ...input, data: { ...input.data, startIndices: bad } })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
   });
@@ -734,7 +734,7 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
     const input = pathRequest([square, triangle]);
     expect(() =>
       adapter.project({ ...input, identity: { ...input.identity, featureIds: new Uint32Array(5) } }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("requires a getPath binary attribute", () => {
@@ -747,7 +747,7 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
         ...input,
         data: { length: input.data.length, attributes: {}, startIndices: input.data.startIndices },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("rejects a caller-supplied _pathType prop as reserved", () => {
@@ -756,7 +756,7 @@ describe("deck.gl adapter: feature-path (PathLayer)", () => {
     });
     const input = pathRequest([square]);
     expect(() => adapter.project({ ...input, props: { _pathType: "loop" } })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });
@@ -790,7 +790,7 @@ describe("deck.gl adapter: feature-polygon (SolidPolygonLayer)", () => {
     const adapter = createDeckGlAdapter({ peers: { ScatterplotLayer: FakeScatterplotLayer } });
     expect(() => adapter.project(polygonRequest([ring]))).toThrowError(
       expect.objectContaining({
-        code: "missing-peer",
+        reason: "missing-peer",
         detail: expect.objectContaining({ peer: "SolidPolygonLayer" }),
       }),
     );
@@ -802,7 +802,7 @@ describe("deck.gl adapter: feature-polygon (SolidPolygonLayer)", () => {
     });
     const input = polygonRequest([ring]);
     expect(() => adapter.project({ ...input, props: { _normalize: true } })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });

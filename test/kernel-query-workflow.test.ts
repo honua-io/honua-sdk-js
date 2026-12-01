@@ -434,8 +434,8 @@ describe("connection discovery plan identity", () => {
     await connection.inspect({ refresh: true });
 
     await expect(connection.query(plan)).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "discovery-changed",
+      reason: "stale-plan",
+      failureReason: "discovery-changed",
     });
     expect(first.source.query).not.toHaveBeenCalled();
     expect(refreshed.source.query).not.toHaveBeenCalled();
@@ -447,22 +447,22 @@ describe("connection discovery plan identity", () => {
       change: "locator binding",
       first: {},
       refreshed: { locator: { collectionId: "alternate-incidents" } },
-      code: "foreign-plan",
-      reason: "source-identity-changed",
+      reason: "foreign-plan",
+      failureReason: "source-identity-changed",
     },
     {
       change: "legacy schema",
       first: {},
       refreshed: { schemaField: "state" },
-      code: "stale-plan",
-      reason: "schema-changed",
+      reason: "stale-plan",
+      failureReason: "schema-changed",
     },
     {
       change: "schemaV2 identity",
       first: { schemaV2Fingerprint: SCHEMA_FINGERPRINT_A },
       refreshed: { schemaV2Fingerprint: SCHEMA_FINGERPRINT_B },
-      code: "stale-plan",
-      reason: "schema-changed",
+      reason: "stale-plan",
+      failureReason: "schema-changed",
     },
     {
       change: "effective capabilities",
@@ -474,36 +474,39 @@ describe("connection discovery plan identity", () => {
         capabilities: ["query"],
         capabilityDecisions: [fixtureCapabilityDecision("query"), fixtureCapabilityDecision("queryAggregate")],
       },
-      code: "stale-plan",
-      reason: "capabilities-changed",
+      reason: "stale-plan",
+      failureReason: "capabilities-changed",
     },
-  ] as const)("classifies a same-id $change change as $code/$reason", async ({ first, refreshed, code, reason }) => {
-    const endpoint = "https://descriptor-refresh.example.test/ogc/features";
-    const initialFixture = connectionFixture({ endpoint, protocol: "ogc-features", ...first });
-    const refreshedFixture = connectionFixture({
-      endpoint,
-      protocol: "ogc-features",
-      observedAt: "2026-07-16T01:00:00.000Z",
-      ...refreshed,
-    });
-    const queue = [initialFixture.connection, refreshedFixture.connection];
-    const kernel = createHonuaKernel({
-      connectDelegate: async () => {
-        const next = queue.shift();
-        if (!next) throw new Error("fixture queue exhausted");
-        return next;
-      },
-    });
-    const connection = await kernel.connect<Incident>(endpoint, { protocol: "ogc-features" });
-    const plan = await connection.explain({ where: "status = 'open'" });
+  ] as const)(
+    "classifies a same-id $change change as $reason/$failureReason",
+    async ({ first, refreshed, reason, failureReason }) => {
+      const endpoint = "https://descriptor-refresh.example.test/ogc/features";
+      const initialFixture = connectionFixture({ endpoint, protocol: "ogc-features", ...first });
+      const refreshedFixture = connectionFixture({
+        endpoint,
+        protocol: "ogc-features",
+        observedAt: "2026-07-16T01:00:00.000Z",
+        ...refreshed,
+      });
+      const queue = [initialFixture.connection, refreshedFixture.connection];
+      const kernel = createHonuaKernel({
+        connectDelegate: async () => {
+          const next = queue.shift();
+          if (!next) throw new Error("fixture queue exhausted");
+          return next;
+        },
+      });
+      const connection = await kernel.connect<Incident>(endpoint, { protocol: "ogc-features" });
+      const plan = await connection.explain({ where: "status = 'open'" });
 
-    await connection.inspect({ refresh: true });
+      await connection.inspect({ refresh: true });
 
-    await expect(connection.query(plan)).rejects.toMatchObject({ code, reason });
-    expect(initialFixture.source.query).not.toHaveBeenCalled();
-    expect(refreshedFixture.source.query).not.toHaveBeenCalled();
-    await kernel.dispose();
-  });
+      await expect(connection.query(plan)).rejects.toMatchObject({ reason, failureReason });
+      expect(initialFixture.source.query).not.toHaveBeenCalled();
+      expect(refreshedFixture.source.query).not.toHaveBeenCalled();
+      await kernel.dispose();
+    },
+  );
 
   it("treats a changed capability-profile fingerprint as discovery staleness when effective capabilities match", async () => {
     const endpoint = "https://capability-profile-refresh.example.test/ogc/features";
@@ -541,8 +544,8 @@ describe("connection discovery plan identity", () => {
     await connection.inspect({ refresh: true });
 
     await expect(connection.query(plan)).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "discovery-changed",
+      reason: "stale-plan",
+      failureReason: "discovery-changed",
     });
     expect(first.source.query).not.toHaveBeenCalled();
     expect(refreshed.source.query).not.toHaveBeenCalled();
@@ -714,7 +717,7 @@ describe("connection accepted-plan safety", () => {
     const plan = await connection.explain({ where: "status = 'open'" });
     const mutated = { ...plan, steps: [] } as unknown as typeof plan;
 
-    await expect(connection.query(mutated)).rejects.toMatchObject({ code: "invalid-plan" });
+    await expect(connection.query(mutated)).rejects.toMatchObject({ reason: "invalid-plan" });
     expect(first.source.query).not.toHaveBeenCalled();
 
     const foreignKernel = createHonuaKernel({ connectDelegate: async () => foreign.connection });
@@ -723,8 +726,8 @@ describe("connection accepted-plan safety", () => {
       authorizationScopeFingerprint: "scope-a",
     });
     await expect(foreignConnection.query(plan)).rejects.toMatchObject({
-      code: "foreign-plan",
-      reason: "source-identity-changed",
+      reason: "foreign-plan",
+      failureReason: "source-identity-changed",
     });
     expect(foreign.source.query).not.toHaveBeenCalled();
 
@@ -734,15 +737,15 @@ describe("connection accepted-plan safety", () => {
       authorizationScopeFingerprint: "scope-b",
     });
     await expect(wrongScope.query(plan)).rejects.toMatchObject({
-      code: "foreign-plan",
-      reason: "authorization-scope-changed",
+      reason: "foreign-plan",
+      failureReason: "authorization-scope-changed",
     });
     expect(first.source.query).not.toHaveBeenCalled();
 
     await connection.inspect({ refresh: true });
     await expect(connection.query(plan)).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "schema-changed",
+      reason: "stale-plan",
+      failureReason: "schema-changed",
     });
     expect(refreshed.source.query).not.toHaveBeenCalled();
 
@@ -779,8 +782,8 @@ describe("connection accepted-plan safety", () => {
       protocol: "ogc-features",
     });
 
-    await expect(connection.explain({})).rejects.toMatchObject({ code: "ambiguous-source" });
-    await expect(connection.query({})).rejects.toMatchObject({ code: "ambiguous-source" });
+    await expect(connection.explain({})).rejects.toMatchObject({ reason: "ambiguous-source" });
+    await expect(connection.query({})).rejects.toMatchObject({ reason: "ambiguous-source" });
     const plan = await connection.explain({}, { sourceId: "roads" });
     await expect(connection.query(plan)).resolves.toMatchObject({ format: "features" });
 

@@ -1068,7 +1068,7 @@ function explainQuerySafely(sdk, descriptor, query) {
   } catch (error) {
     // Not every protocol has a deterministic compiler (STAC does not). That is
     // recorded; any other planning failure is a real regression and rethrows.
-    if (error?.code !== "unsupported-compiler") throw error;
+    if (error?.reason !== "unsupported-compiler") throw error;
     return {
       available: false,
       capabilityPolicy: "strict",

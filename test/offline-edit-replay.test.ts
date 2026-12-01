@@ -161,7 +161,7 @@ describe("offline edit replay", () => {
 
     await expect(replayOfflineEditPass(queue, () => undefined, { ...PASS_OPTIONS, limit: 101 })).rejects.toMatchObject({
       name: "HonuaOfflineEditQueueError",
-      code: "invalid-edit",
+      reason: "invalid-edit",
       path: "options.limit",
     });
     let reads = 0;
@@ -174,7 +174,7 @@ describe("offline edit replay", () => {
     };
     await expect(replayOfflineEditPass(queue, () => undefined, accessorOptions)).rejects.toMatchObject({
       name: "HonuaOfflineEditQueueError",
-      code: "invalid-edit",
+      reason: "invalid-edit",
       path: "options.workerId",
     });
     expect(reads).toBe(0);

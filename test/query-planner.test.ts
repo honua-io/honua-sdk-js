@@ -166,11 +166,11 @@ describe("explainQuery", () => {
 
   it("requires an explicit degraded and bounded fallback", () => {
     expect(() => explainQuery({ descriptor: descriptor(false), query: aggregateQuery })).toThrowError(
-      expect.objectContaining({ code: "capability-not-supported" }),
+      expect.objectContaining({ reason: "capability-not-supported" }),
     );
     expect(() =>
       explainQuery({ descriptor: descriptor(false), query: aggregateQuery, capabilityPolicy: "degraded" }),
-    ).toThrowError(expect.objectContaining({ code: "fallback-disabled" }));
+    ).toThrowError(expect.objectContaining({ reason: "fallback-disabled" }));
   });
 
   it("plans remote filtering and one bounded local aggregate through the same plan", () => {
@@ -188,8 +188,8 @@ describe("explainQuery", () => {
       engine: "remote",
       operation: "queryAll",
       query: {
-        outFields: ["OBJECTID", "duration", "severity"],
-        returnGeometry: false,
+        fields: ["OBJECTID", "duration", "severity"],
+        includeGeometry: false,
         pagination: { offset: 0, limit: 51 },
       },
       compiled: { resultOffset: 0, resultRecordCount: 51 },
@@ -205,7 +205,7 @@ describe("explainQuery", () => {
         capabilityPolicy: "degraded",
         fallback: { mode: "bounded-local", maxRows: MAX_LOCAL_MATERIALIZATION_ROWS + 1 },
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsafe-materialization" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsafe-materialization" }));
     expect(() =>
       explainQuery({
         descriptor: descriptor(false),
@@ -222,7 +222,7 @@ describe("explainQuery", () => {
           aggregation: { metrics: [{ fn: "count", field: "OBJECTID" }], histogram: { field: "duration", bins: 5 } },
         },
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
   });
 });
 
@@ -256,7 +256,7 @@ describe("executeQueryPlan", () => {
     const execution = await executeQueryPlan(plan, fakeSource(descriptor(false), { queryAll }));
 
     expect(queryAll).toHaveBeenCalledWith(
-      expect.objectContaining({ pagination: { offset: 0, limit: 4 }, returnGeometry: false }),
+      expect.objectContaining({ pagination: { offset: 0, limit: 4 }, includeGeometry: false }),
     );
     expect(execution.result.aggregateRows).toEqual([{ severity: "low", incident_count: 1, average_duration: 2 }]);
     expect(execution.result.degraded?.[0]?.capability).toBe("queryAggregate");
@@ -280,7 +280,7 @@ describe("executeQueryPlan", () => {
     await expect(
       executeQueryPlan(plan, overflow, { authorizationScope: ["read"], schemaVersion: "schema-one" }),
     ).rejects.toMatchObject({
-      code: "unsafe-materialization",
+      reason: "unsafe-materialization",
     });
     const truncated = fakeSource(descriptor(false), {
       queryAll: vi.fn().mockResolvedValue({ features: [feature({ OBJECTID: 1 })], exceededTransferLimit: true }),
@@ -288,17 +288,17 @@ describe("executeQueryPlan", () => {
     await expect(
       executeQueryPlan(plan, truncated, { authorizationScope: ["read"], schemaVersion: "schema-one" }),
     ).rejects.toMatchObject({
-      code: "unsafe-materialization",
+      reason: "unsafe-materialization",
     });
     await expect(
       executeQueryPlan(plan, overflow, { authorizationScope: ["other"], schemaVersion: "schema-one" }),
     ).rejects.toMatchObject({
-      code: "foreign-plan",
-      reason: "authorization-scope-changed",
+      reason: "foreign-plan",
+      failureReason: "authorization-scope-changed",
     });
     await expect(
       executeQueryPlan(plan, overflow, { authorizationScope: ["read"], schemaVersion: "schema-two" }),
-    ).rejects.toMatchObject({ code: "stale-plan", reason: "schema-changed" });
+    ).rejects.toMatchObject({ reason: "stale-plan", failureReason: "schema-changed" });
 
     const tampered = {
       ...plan,
@@ -320,7 +320,7 @@ describe("executeQueryPlan", () => {
       queryAll: vi.fn().mockResolvedValue({ features: [feature({ OBJECTID: 1 })], exceededTransferLimit: false }),
     });
 
-    await expect(executeQueryPlan(plan, source)).rejects.toMatchObject({ code: "unsafe-materialization" });
+    await expect(executeQueryPlan(plan, source)).rejects.toMatchObject({ reason: "unsafe-materialization" });
   });
 });
 

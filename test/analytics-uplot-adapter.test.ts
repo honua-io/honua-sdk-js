@@ -334,7 +334,7 @@ describe("uPlot adapter: optional peer loading", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaAnalyticsError",
-      code: "missing-peer",
+      reason: "missing-peer",
       cause,
       detail: { package: "uplot" },
     });
@@ -342,7 +342,7 @@ describe("uPlot adapter: optional peer loading", () => {
 
   it("rejects a module that is not a constructor", async () => {
     await expect(loadUplot({ importModule: async () => ({ notUplot: true }) })).rejects.toMatchObject({
-      code: "missing-peer",
+      reason: "missing-peer",
     });
   });
 
@@ -595,7 +595,7 @@ describe("uPlot adapter: update disposition and disposal", () => {
         host: { emit: () => {} },
         target: document.createElement("div"),
       }),
-    ).rejects.toMatchObject({ code: "adapter-unsupported" });
+    ).rejects.toMatchObject({ reason: "adapter-unsupported" });
   });
 
   it("warns and tears down rather than misrendering a kind change", async () => {

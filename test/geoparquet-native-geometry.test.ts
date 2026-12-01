@@ -277,7 +277,7 @@ describe("decodeGeoParquetNativeGeometryColumn — general fail-closed behavior"
     } catch (error) {
       expect(error).toBeInstanceOf(GeoParquetNativeGeometryError);
       const typed = error as GeoParquetNativeGeometryError;
-      expect(typed.code).toBe("GEOPARQUET_NATIVE_INVALID_VALUE");
+      expect(typed.reason).toBe("GEOPARQUET_NATIVE_INVALID_VALUE");
       expect(typed.path).toBe("$[0].x");
     }
   });

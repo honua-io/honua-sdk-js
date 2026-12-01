@@ -282,7 +282,7 @@ describe("createRealtimeReconciler (REQ-004 bounded patch queue / rebuild policy
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(HonuaRealtimeReconciliationError);
-      expect((error as HonuaRealtimeReconciliationError).code).toBe("invalid-option");
+      expect((error as HonuaRealtimeReconciliationError).reason).toBe("invalid-option");
     }
   });
 
@@ -298,7 +298,7 @@ describe("createRealtimeReconciler (REQ-004 bounded patch queue / rebuild policy
       reconciler.reconcile(state, state, { kind: "reset", reason: "manual" });
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaRealtimeReconciliationError).code).toBe("disposed");
+      expect((error as HonuaRealtimeReconciliationError).reason).toBe("disposed");
     }
   });
 });

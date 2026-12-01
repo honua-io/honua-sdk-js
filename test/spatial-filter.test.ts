@@ -165,7 +165,7 @@ describe("SpatialFilter builders", () => {
       } catch (error) {
         expect(error).toMatchObject({
           name: "HonuaGeometryError",
-          code: "malformed-geometry",
+          reason: "malformed-geometry",
           detail: { operation: "buffer-envelope", reason: "invalid-coordinate-or-distance" },
         });
         expect(isHonuaError(error)).toBe(true);
@@ -179,7 +179,7 @@ describe("SpatialFilter builders", () => {
       } catch (error) {
         expect(error).toMatchObject({
           name: "HonuaGeometryError",
-          code: "malformed-geometry",
+          reason: "malformed-geometry",
           detail: { operation: "buffer-envelope", reason: "computed-bounds-not-finite" },
         });
       }
@@ -336,7 +336,7 @@ describe("SpatialFilter builders", () => {
         } catch (error) {
           expect(error).toMatchObject({
             name: "HonuaGeometryError",
-            code: "unknown-geometry",
+            reason: "unknown-geometry",
             detail: { operation: "classify" },
           });
           expect(isHonuaError(error)).toBe(true);
@@ -409,7 +409,7 @@ describe("SpatialFilter builders", () => {
       } catch (error) {
         expect(error).toMatchObject({
           name: "HonuaGeometryError",
-          code: "malformed-geometry",
+          reason: "malformed-geometry",
           detail: { operation: "classify" },
         });
         expect(isHonuaError(error)).toBe(true);
@@ -424,7 +424,7 @@ describe("SpatialFilter builders", () => {
       } catch (error) {
         expect(error).toMatchObject({
           name: "HonuaGeometryError",
-          code: "malformed-geometry",
+          reason: "malformed-geometry",
           detail: { operation: "classify", reason: "geometry-must-be-object", keys: [] },
         });
         expect(isHonuaError(error)).toBe(true);

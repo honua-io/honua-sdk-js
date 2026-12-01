@@ -33,9 +33,7 @@
   },
   "degradation": {
     "state": "unavailable",
-    "reasons": [
-      "live-config-unavailable"
-    ]
+    "reasons": ["live-config-unavailable"]
   },
   "artifacts": []
 }

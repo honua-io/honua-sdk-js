@@ -344,7 +344,7 @@ describe("offline replay sync-conflict refusals", () => {
   ])("throws on %s, because a binding is the caller's own argument", async (_label, replica, path) => {
     const { edit } = await conflictedEdit();
     expect(() => projectOfflineReplaySyncConflict({ edit, replica } as never)).toThrowError(
-      expect.objectContaining({ name: "HonuaOfflineEditQueueError", code: "invalid-edit", path }),
+      expect.objectContaining({ name: "HonuaOfflineEditQueueError", reason: "invalid-edit", path }),
     );
   });
 

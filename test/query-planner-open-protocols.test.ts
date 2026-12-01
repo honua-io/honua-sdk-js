@@ -91,7 +91,7 @@ describe("WFS query planning", () => {
   it("fails closed for unsupported FES and permits only explicit bounded local aggregation", () => {
     expect(() =>
       explainQuery({ descriptor: wfsDescriptor(), query: { where: "UPPER(status) = 'OPEN'" } }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
     const spatialResponseCrs = explainQuery({
       descriptor: wfsDescriptor(),
       query: {
@@ -141,7 +141,7 @@ describe("WFS query planning", () => {
         descriptor: wfsDescriptor(),
         query: { fields: ["parcel_id", "shape"], includeGeometry: false },
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
   });
 });
 
@@ -221,17 +221,17 @@ describe("OData query planning", () => {
           },
         }).query,
       ),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
     for (const where of ["Name LIKE 'A%'", "Id BETWEEN 1 AND 3", "Name = 'unterminated", "Id != 2", "Id == 2"]) {
       expect(() => explainQuery({ descriptor: odataDescriptor(), query: { where } })).toThrowError(
-        expect.objectContaining({ code: "unsupported-query" }),
+        expect.objectContaining({ reason: "unsupported-query" }),
       );
     }
   });
 
   it("requires an explicit projection to prove geometry suppression", () => {
     expect(() => explainQuery({ descriptor: odataDescriptor(), query: { includeGeometry: false } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
     const withoutGeometrySchema = { ...odataDescriptor(), schema: { primaryKey: "Id" } };
     expect(() =>
@@ -241,9 +241,9 @@ describe("OData query planning", () => {
           spatialFilter: { geometry: { x: 0, y: 0 }, geometryType: "esriGeometryPoint" },
         },
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
     expect(() => explainQuery({ descriptor: odataDescriptor(), query: { crs: 4326 } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
   });
 
@@ -270,7 +270,7 @@ describe("compiler protocol guards", () => {
   it("rejects cross-protocol compiler calls", () => {
     const odata = createQueryIr({ descriptor: odataDescriptor() });
     expect(() => compileWfsQuery(odata.source, odata.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
   });
 });

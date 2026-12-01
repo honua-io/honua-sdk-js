@@ -185,7 +185,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
         geometry: { x: -157.8, y: 21.3, spatialReference: { wkid: 4326 } },
         geometryType: "esriGeometryPoint" as const,
       },
-      outSr: 3857,
+      crs: 3857,
       pagination: { limit: 2 },
     };
     const plan = explainQuery({ descriptor, query });
@@ -221,7 +221,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
         geometry: { x: -157.8, y: 21.3, spatialReference: { wkid: 4326 } },
         geometryType: "esriGeometryPoint" as const,
       },
-      outSr: 3857,
+      crs: 3857,
       pagination: { limit: 1 },
     };
     let postBody = "";
@@ -802,7 +802,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
     };
     const tamperedPlan = refingerprintWfsPlan({ ...legacyQueryPlan, steps: [tamperedStep] });
     expect(() => parseQueryPlan(JSON.stringify(tamperedPlan))).toThrow(
-      expect.objectContaining({ code: "invalid-plan" }),
+      expect.objectContaining({ reason: "invalid-plan" }),
     );
 
     const currentQueryAllPlan = explainQuery<ParcelAttrs>({
@@ -1546,7 +1546,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
     if (!(failure instanceof HonuaWfsProtocolError)) throw new Error("expected typed WFS protocol error");
     expect(failure).toMatchObject({
       reason: "invalid-capabilities",
-      sdkCode: "query.execution.wfs-protocol",
+      code: "query.execution.wfs-protocol",
       cause: expect.any(Error),
     });
     const envelope = serializeHonuaError(failure);

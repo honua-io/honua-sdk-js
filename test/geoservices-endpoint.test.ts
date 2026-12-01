@@ -78,7 +78,7 @@ describe("GeoServices endpoint normalization", () => {
     expect(() => normalizeGeoServicesEndpoint(oversized)).toThrowError(
       expect.objectContaining({
         name: "HonuaDiscoveryError",
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         message: "GeoServices endpoint exceeds the URL length limit.",
       }),
     );
@@ -96,7 +96,7 @@ describe("GeoServices endpoint normalization", () => {
     "https://example.test/rest/services/Parcels/GPServer/%2F",
   ])("rejects unsafe canonical input %s", (endpoint) => {
     expect(() => normalizeGeoServicesEndpoint(endpoint)).toThrowError(
-      expect.objectContaining({ name: "HonuaDiscoveryError", code: "invalid-endpoint" }),
+      expect.objectContaining({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" }),
     );
   });
 });

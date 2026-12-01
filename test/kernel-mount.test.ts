@@ -479,7 +479,7 @@ describe("connection MapLibre mount", () => {
         sourceId: "incidents",
         query: plan,
       }),
-    ).rejects.toMatchObject({ code: "foreign-plan", reason: "source-identity-changed" });
+    ).rejects.toMatchObject({ reason: "foreign-plan", failureReason: "source-identity-changed" });
     expect(map.calls).toEqual([]);
     expect(roadsQuery).not.toHaveBeenCalled();
     expect(incidentsQuery).not.toHaveBeenCalled();
@@ -634,7 +634,7 @@ describe("connection MapLibre mount", () => {
           rendererOptions: scenario.rendererOptions,
           query: { where: "status = 'open'" },
         }),
-      ).rejects.toMatchObject({ code: "no-eligible-strategy" });
+      ).rejects.toMatchObject({ reason: "no-eligible-strategy" });
       expect(map.calls).toEqual([]);
       expect(addProtocol).not.toHaveBeenCalled();
       expect(query).not.toHaveBeenCalled();
@@ -703,7 +703,7 @@ describe("connection MapLibre mount", () => {
           rendererOptions: scenario.rendererOptions,
           query: plan,
         }),
-      ).rejects.toMatchObject({ code: "invalid-plan" });
+      ).rejects.toMatchObject({ reason: "invalid-plan" });
       expect(map.calls).toEqual([]);
       expect(addProtocol).not.toHaveBeenCalled();
       expect(query).not.toHaveBeenCalled();
@@ -728,7 +728,7 @@ describe("connection MapLibre mount", () => {
     map.failLayerAfterMutation = true;
 
     await expect(connection.mount(map, { renderer: maplibreRenderer({}) })).rejects.toMatchObject({
-      code: "map-mutation-failed",
+      reason: "map-mutation-failed",
     });
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
@@ -753,7 +753,7 @@ describe("connection MapLibre mount", () => {
     const first = await connection.mount(map, { renderer: maplibreRenderer({}) });
 
     await expect(connection.mount(map, { renderer: maplibreRenderer({}) })).rejects.toMatchObject({
-      code: "source-conflict",
+      reason: "source-conflict",
     });
     expect(map.sources.size).toBe(1);
     expect(map.layers.size).toBe(1);
@@ -871,8 +871,8 @@ describe("connection MapLibre mount", () => {
     const map = new FakeMap();
 
     await expect(connection.mount(map, { renderer: maplibreRenderer({}), query: plan })).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "discovery-changed",
+      reason: "stale-plan",
+      failureReason: "discovery-changed",
     });
     expect(map.calls).toEqual([]);
     expect(refreshedQuery).not.toHaveBeenCalled();

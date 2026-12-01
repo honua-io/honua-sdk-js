@@ -366,7 +366,7 @@ describe("unbounded actions :: discovery timeouts", () => {
           clientOptions: { fetchFn: fetchFn as unknown as typeof fetch },
         }),
         `${JSON.stringify(limits)} must be refused`,
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     }
     expect(fetchFn, "a refused bound must cost no request").not.toHaveBeenCalled();
   });

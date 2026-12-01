@@ -130,7 +130,7 @@ describe("discoverOgcProcesses() — raw OGC API Processes capability/metadata d
           }),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
   });
 
   it("rejects a Processes service whose landing advertises no processes link", async () => {
@@ -148,7 +148,7 @@ describe("discoverOgcProcesses() — raw OGC API Processes capability/metadata d
           }),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     // Only the landing was fetched before rejecting.
     expect(requested).toEqual(["/processes"]);
   });
@@ -183,7 +183,7 @@ describe("discoverOgcProcesses() — raw OGC API Processes capability/metadata d
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn: rawProcessesFetch() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "unsupported-protocol" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "unsupported-protocol" });
   });
 });
 

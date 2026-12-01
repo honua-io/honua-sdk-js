@@ -1,15 +1,11 @@
 import {
-  createApacheArrowResponseDecoder,
-  openColumnarSession,
   type ColumnarWorkflowBudgets,
   type ColumnarWorkflowQuery,
+  createApacheArrowResponseDecoder,
+  openColumnarSession,
 } from "@honua/sdk-js/cloud-native";
 
-import {
-  HONUA_ARROW_FIXTURE_BYTES,
-  HONUA_ARROW_FIXTURE_SERVER_COMMIT,
-  honuaArrowFixtureBytes,
-} from "./fixture.js";
+import { HONUA_ARROW_FIXTURE_BYTES, HONUA_ARROW_FIXTURE_SERVER_COMMIT, honuaArrowFixtureBytes } from "./fixture.js";
 
 export const COLUMNAR_BUDGETS: ColumnarWorkflowBudgets = Object.freeze({
   maxRows: 25,

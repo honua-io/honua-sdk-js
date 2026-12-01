@@ -2581,7 +2581,7 @@ describe("source schema v2 discovery adapters", () => {
         clientOptions: { fetchFn: missingSchemaFetch },
         cache: { get: () => missingSchema, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(missingSchemaFetch).not.toHaveBeenCalled();
 
     let deepExtension: JsonValue = "leaf";
@@ -2637,7 +2637,7 @@ describe("source schema v2 discovery adapters", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-discovery-cache",
+      reason: "invalid-discovery-cache",
       message: expect.stringMatching(/total string-size limit/),
     });
 
@@ -2658,7 +2658,7 @@ describe("source schema v2 discovery adapters", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => accessorCached, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(accessorReads).toBe(0);
 
     const hit = await connectWithSourceSchemaV2({
@@ -2686,7 +2686,7 @@ describe("source schema v2 discovery adapters", () => {
           clientOptions: { fetchFn: vi.fn() },
           cache: { get: () => incompatible as ConnectDiscoverySnapshot, set: vi.fn() },
         }),
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     }
 
     const tampered = structuredClone(snapshot);
@@ -2700,7 +2700,7 @@ describe("source schema v2 discovery adapters", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => tampered, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
   });
 
   it("does not cache a focused projection when metadata advertises no field inventory", async () => {

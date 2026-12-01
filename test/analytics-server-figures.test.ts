@@ -83,7 +83,7 @@ describe("a figure the server could not compute", () => {
     expect(Object.keys(batch.artifacts)).toEqual(["total"]);
     expect(batch.failures?.textSum).toBeInstanceOf(HonuaAnalyticsError);
     expect(batch.failures?.textSum).toMatchObject({
-      code: "figure-failed",
+      reason: "figure-failed",
       message: "sum needs a numeric field; name is text.",
       detail: { figureId: "textSum", code: "field-type-unsupported" },
     });

@@ -517,12 +517,12 @@ describe("bounded page traversal and cooperative cancellation (#942)", () => {
     // A page larger than the ceiling is refused; there is no per-page escape.
     await expect(collect(columnarBatchToResultPages(batch, { pageSize: 4, maxFeatures: 3 }))).rejects.toMatchObject({
       name: "HonuaGeoArrowError",
-      code: "row-limit-exceeded",
+      reason: "row-limit-exceeded",
     });
     for (const pageSize of [0, -1, 1.5, Number.POSITIVE_INFINITY]) {
       await expect(collect(columnarBatchToResultPages(batch, { pageSize, maxFeatures: 3 }))).rejects.toMatchObject({
         name: "HonuaGeoArrowError",
-        code: "invalid-input",
+        reason: "invalid-input",
       });
     }
   });

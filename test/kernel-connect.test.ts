@@ -120,7 +120,7 @@ describe("kernel connect delegation", () => {
     );
 
     for (const error of [missing, anonymous, customTransport]) {
-      expect(error).toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-cache-identity" });
+      expect(error).toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-cache-identity" });
       expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(secret);
     }
     expect(calls).toHaveLength(0);
@@ -143,14 +143,14 @@ describe("kernel connect delegation", () => {
 
     await expect(
       lifecycle.connect("https://geo.example.test/parcels.parquet", { protocol: "geoparquet", geoparquet }),
-    ).rejects.toMatchObject({ code: "invalid-cache-identity" });
+    ).rejects.toMatchObject({ reason: "invalid-cache-identity" });
     await expect(
       lifecycle.connect("https://geo.example.test/parcels.parquet", {
         protocol: "geoparquet",
         authorizationScopeFingerprint: "anonymous",
         geoparquet,
       }),
-    ).rejects.toMatchObject({ code: "invalid-cache-identity" });
+    ).rejects.toMatchObject({ reason: "invalid-cache-identity" });
 
     await lifecycle.connect("https://geo.example.test/parcels.parquet", {
       protocol: "geoparquet",
@@ -194,7 +194,7 @@ describe("kernel connect delegation", () => {
     expect(Object.is(calls[0]?.clientOptions, clientOptionsTarget)).toBe(false);
     expect(Object.is(calls[0]?.clientOptions?.interceptors?.[0], interceptorTarget)).toBe(false);
     const retry = calls[0]?.clientOptions?.retry;
-    expect(retry && retry.retryStatuses).toEqual([429, 503]);
+    expect(retry && typeof retry === "object" ? retry.retryStatuses : undefined).toEqual([429, 503]);
     expect(retry && Object.isFrozen(retry.retryStatuses)).toBe(true);
     await lifecycle.dispose();
   });
@@ -236,7 +236,7 @@ describe("kernel connect delegation", () => {
         lifecycle.connect(locator, { authorizationScopeFingerprint: "tenant:alpha/role:reader" }),
       );
       expect(error).toBeInstanceOf(HonuaDiscoveryError);
-      expect(error).toMatchObject({ code: "invalid-endpoint" });
+      expect(error).toMatchObject({ reason: "invalid-endpoint" });
       expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(secret);
     }
     expect(calls).toHaveLength(0);
@@ -333,7 +333,7 @@ describe("kernel connect delegation", () => {
     }
     expect(ambiguity).toBeInstanceOf(HonuaDiscoveryError);
     expect(ambiguity).toMatchObject({
-      code: "ambiguous-source",
+      reason: "ambiguous-source",
       detail: { sourceIds: ["parcels", "roads"] },
     });
     expect((ambiguity as Error).message).toContain("pass one of: parcels, roads");

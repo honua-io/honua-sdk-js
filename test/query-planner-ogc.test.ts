@@ -97,8 +97,8 @@ describe("OGC API Features query planner", () => {
     });
     expect(execute).toHaveBeenCalledWith(expect.objectContaining(query));
     await expect(executeQueryPlan(plan, source, { sourceVersion: "v2" })).rejects.toMatchObject({
-      code: "stale-plan",
-      reason: "source-version-changed",
+      reason: "stale-plan",
+      failureReason: "source-version-changed",
     });
   });
 
@@ -179,7 +179,7 @@ describe("OGC API Features query planner", () => {
       },
     });
 
-    await expect(executeQueryPlan(plan, source)).rejects.toMatchObject({ code: "unsafe-materialization" });
+    await expect(executeQueryPlan(plan, source)).rejects.toMatchObject({ reason: "unsafe-materialization" });
     expect(observed?.searchParams.get("limit")).toBe("101");
     expect(observed?.searchParams.get("filter-lang")).toBe("cql2-text");
     expect(plan.steps[0]).toMatchObject({
@@ -201,7 +201,7 @@ describe("OGC API Features query planner", () => {
       spatialFilter: { geometryType: "esriGeometryPoint" as const, geometry: { x: -157, y: 21 } },
     };
     expect(() => explainQuery({ descriptor: descriptor(), query: unsupportedGeometry })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
 
     const weakerRelationship = {
@@ -222,7 +222,7 @@ describe("OGC API Features query planner", () => {
       },
     };
     expect(() => explainQuery({ descriptor: descriptor(), query: malformed })).toThrowError(
-      expect.objectContaining({ code: "invalid-query" }),
+      expect.objectContaining({ reason: "invalid-query" }),
     );
 
     expect(() => explainQuery({ descriptor: descriptor(), query: { includeGeometry: false } })).toThrowError(
@@ -268,7 +268,7 @@ describe("OGC API Features query planner", () => {
   it("rejects missing collection identity, the wrong compiler, and claimed remote aggregation", () => {
     const missingCollection = { ...descriptor(), locator: { url: "https://features.example.test" } };
     expect(() => explainQuery({ descriptor: missingCollection })).toThrowError(
-      expect.objectContaining({ code: "invalid-query" }),
+      expect.objectContaining({ reason: "invalid-query" }),
     );
 
     const geoservices = createQueryIr({
@@ -280,7 +280,7 @@ describe("OGC API Features query planner", () => {
       },
     });
     expect(() => compileOgcApiFeaturesQuery(geoservices.source, geoservices.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
 
     expect(() =>
@@ -288,7 +288,7 @@ describe("OGC API Features query planner", () => {
         descriptor: descriptor(["query", "queryAggregate"]),
         query: { aggregation: { metrics: [{ fn: "count", field: "parcel_id" }] } },
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-query" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-query" }));
   });
 });
 

@@ -415,7 +415,7 @@ describe("a signed NL-plan receipt never reports a previewed step as a completed
     // have carried it into execution — where every step returns "dry-run",
     // nothing happens, and the receipt is signed `outcome: "succeeded"`.
     await expect(control.execute(withFingerprint)).rejects.toThrow(/dryRun/);
-    await expect(control.execute(withFingerprint)).rejects.toMatchObject({ code: "plan-invalid" });
+    await expect(control.execute(withFingerprint)).rejects.toMatchObject({ reason: "plan-invalid" });
   });
 });
 

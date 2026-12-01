@@ -38,6 +38,7 @@ describe("Honua cache state", () => {
     let requestCount = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       fetchFn: async (_input, init) => {
         requestCount += 1;
         requestedHeaders.push(init?.headers ?? {});
@@ -79,6 +80,7 @@ describe("Honua cache state", () => {
     let requestCount = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       fetchFn: async (_input, init) => {
         requestCount += 1;
         if (requestCount === 1) {

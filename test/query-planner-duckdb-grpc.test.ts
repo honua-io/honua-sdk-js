@@ -131,10 +131,10 @@ describe("DuckDB SQL compiler", () => {
       locator: { url: "https://data.example.test/parcels.parquet" },
     };
     expect(() => explainQuery({ descriptor: noGeom, query: { spatialFilter: envelope } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
     expect(() => explainQuery({ descriptor: geoparquetDescriptor(), query: { crs: 3857 } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
   });
 
@@ -152,7 +152,7 @@ describe("DuckDB SQL compiler", () => {
         thrown = error;
       }
       expect(thrown, where).toBeInstanceOf(HonuaQueryPlanningError);
-      expect((thrown as HonuaQueryPlanningError).code).toBe("invalid-query");
+      expect((thrown as HonuaQueryPlanningError).reason).toBe("invalid-query");
       expect(String(thrown)).toContain("GEOPARQUET_WHERE_");
       expect(String(thrown)).not.toContain(marker);
     }
@@ -229,11 +229,11 @@ describe("gRPC FeatureService compiler", () => {
   it("guards protocol and required locator identity", () => {
     const grpc = createQueryIr({ descriptor: grpcDescriptor() });
     expect(() => compileDuckDbQuery(grpc.source, grpc.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
     const geoparquet = createQueryIr({ descriptor: geoparquetDescriptor() });
     expect(() => compileGrpcQuery(geoparquet.source, geoparquet.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
   });
 });

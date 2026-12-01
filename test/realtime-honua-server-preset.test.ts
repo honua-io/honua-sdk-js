@@ -423,8 +423,8 @@ describe("honua-server realtime preset", () => {
     expect(event.error).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(isHonuaError(event.error)).toBe(true);
     expect(event.error).toMatchObject({
-      code: "invalid-event",
-      sdkCode: "realtime.protocol.terminal",
+      reason: "invalid-event",
+      code: "realtime.protocol.terminal",
       retryable: false,
     });
     expect(event.error).not.toHaveProperty("cause");

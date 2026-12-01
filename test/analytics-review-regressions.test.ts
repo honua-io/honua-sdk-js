@@ -195,7 +195,7 @@ describe("finding 1: the link binding must follow a realtime patch", () => {
     expect(binding.artifact).toBe(second);
 
     binding.dispose();
-    expect(() => binding.retarget(first)).toThrowError(expect.objectContaining({ code: "disposed" }));
+    expect(() => binding.retarget(first)).toThrowError(expect.objectContaining({ reason: "disposed" }));
   });
 });
 
@@ -324,7 +324,7 @@ describe("finding 3: dispose during an in-flight mount", () => {
     session.dispose();
     release?.();
 
-    await expect(pending).rejects.toMatchObject({ code: "disposed" });
+    await expect(pending).rejects.toMatchObject({ reason: "disposed" });
     expect(mounted).toHaveLength(1);
     expect(mounted[0].disposed).toBe(true);
     expect(session.presentations).toHaveLength(0);

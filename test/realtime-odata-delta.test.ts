@@ -191,7 +191,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(0);
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("invalid-event");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("invalid-event");
   });
 
   it("emits an empty poll as a status event, not a delta, and reports honest onPoll telemetry", async () => {
@@ -359,7 +359,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(1); // only the empty snapshot
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("invalid-event");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("invalid-event");
   });
 
   it("rejects unsupported relationship (link) delta entries explicitly instead of dropping or misreading them", async () => {
@@ -385,7 +385,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(1);
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("invalid-event");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("invalid-event");
   });
 
   it("rejects a delta link that resolves to a foreign origin or collection path (REQ-002)", async () => {
@@ -409,7 +409,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(0);
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("invalid-event");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("invalid-event");
   });
 
   it("rejects a foreign resumeFrom.deltaToken synchronously at subscribe time, before any request is made", () => {
@@ -507,7 +507,7 @@ describe("createOdataDeltaTransport", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("delivery-failed");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("delivery-failed");
   });
 
   it("bounds pages followed within one cycle (REQ-005)", async () => {
@@ -528,7 +528,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(0);
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("delivery-failed");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("delivery-failed");
   });
 
   it("bounds rows collected by one snapshot cycle (REQ-005)", async () => {
@@ -556,7 +556,7 @@ describe("createOdataDeltaTransport", () => {
 
     expect(observer.events).toHaveLength(0);
     expect(observer.errors).toHaveLength(1);
-    expect((observer.errors[0] as { code?: string }).code).toBe("delivery-failed");
+    expect((observer.errors[0] as { reason?: string }).reason).toBe("delivery-failed");
   });
 
   it("classifies a 5xx failure as retryable transport-gap and a 4xx failure as terminal invalid-event", async () => {
@@ -570,7 +570,7 @@ describe("createOdataDeltaTransport", () => {
     const observer5xx = createRecordingObserver<Incident>();
     transport5xx.subscribe({ sourceId: "incidents" }, observer5xx);
     await vi.advanceTimersByTimeAsync(0);
-    expect((observer5xx.errors[0] as { code?: string; retryable?: boolean }).code).toBe("transport-gap");
+    expect((observer5xx.errors[0] as { reason?: string; retryable?: boolean }).reason).toBe("transport-gap");
     expect((observer5xx.errors[0] as { retryable?: boolean }).retryable).toBe(true);
 
     const { fetchImpl: fetch4xx } = createMockFetch([{ status: 400 }]);
@@ -583,7 +583,7 @@ describe("createOdataDeltaTransport", () => {
     const observer4xx = createRecordingObserver<Incident>();
     transport4xx.subscribe({ sourceId: "incidents" }, observer4xx);
     await vi.advanceTimersByTimeAsync(0);
-    expect((observer4xx.errors[0] as { code?: string; retryable?: boolean }).code).toBe("invalid-event");
+    expect((observer4xx.errors[0] as { reason?: string; retryable?: boolean }).reason).toBe("invalid-event");
     expect((observer4xx.errors[0] as { retryable?: boolean }).retryable).toBe(false);
   });
 

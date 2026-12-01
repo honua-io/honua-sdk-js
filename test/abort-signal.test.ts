@@ -9,6 +9,7 @@ describe("AbortSignal support (Direction 14)", () => {
 
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       fetchFn: async (_input, init) => {
         init?.signal?.throwIfAborted();
         return new Response(JSON.stringify({ features: [] }));
@@ -30,6 +31,7 @@ describe("AbortSignal support (Direction 14)", () => {
 
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       fetchFn: async (_input, init) => {
         init?.signal?.throwIfAborted();
         return new Response("{}");
@@ -47,6 +49,7 @@ describe("AbortSignal support (Direction 14)", () => {
   it("request succeeds without signal", async () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       fetchFn: async () => new Response(JSON.stringify({ features: [] })),
     });
 
@@ -60,6 +63,7 @@ describe("AbortSignal support (Direction 14)", () => {
   it("keeps timeout active while a JSON response body stalls after headers", async () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 20,
       fetchFn: async () => new Response(new ReadableStream<Uint8Array>({})),
     });
@@ -71,6 +75,7 @@ describe("AbortSignal support (Direction 14)", () => {
     const controller = new AbortController();
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 10_000,
       fetchFn: async () => new Response(new ReadableStream<Uint8Array>({})),
     });
@@ -175,6 +180,7 @@ describe("AbortSignal support (Direction 14)", () => {
     const seen: string[] = [];
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       interceptors: [
         {
           error: () => {
@@ -216,6 +222,7 @@ describe("response body deadlines across typed and raw transports", () => {
       let attempts = 0;
       const client = new HonuaClient({
         baseUrl: "https://example.test",
+        retry: false,
         timeoutMs: 20,
         preferBinary: name === "pbf",
         fetchFn: async () => {
@@ -244,6 +251,7 @@ describe("response body deadlines across typed and raw transports", () => {
       });
       const client = new HonuaClient({
         baseUrl: "https://example.test",
+        retry: false,
         timeoutMs: 10_000,
         preferBinary: name === "pbf",
         fetchFn: async () => {
@@ -264,6 +272,7 @@ describe("response body deadlines across typed and raw transports", () => {
   it("bounds raw error bodies before HTTP error parsing", async () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 20,
       fetchFn: async () => new Response(new ReadableStream<Uint8Array>({}), { status: 503 }),
     });
@@ -277,6 +286,7 @@ describe("response body deadlines across typed and raw transports", () => {
       let fallbackSignal: AbortSignal | null | undefined;
       const client = new HonuaClient({
         baseUrl: "https://example.test",
+        retry: false,
         timeoutMs: 20,
         preferBinary: true,
         fetchFn: async (_input, init) => {
@@ -307,6 +317,7 @@ describe("response body deadlines across typed and raw transports", () => {
       let cancelled = false;
       const client = new HonuaClient({
         baseUrl: "https://example.test",
+        retry: false,
         timeoutMs,
         fetchFn: async () =>
           new Response(
@@ -333,6 +344,7 @@ describe("response body deadlines across typed and raw transports", () => {
     let calls = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 20,
       fetchFn: async () =>
         ++calls === 1
@@ -352,6 +364,7 @@ describe("response body deadlines across typed and raw transports", () => {
     const onError = vi.fn();
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 20,
       interceptors: [{ error: onError }],
       fetchFn: async () =>
@@ -402,6 +415,7 @@ describe("response body deadlines across typed and raw transports", () => {
     Object.defineProperty(original, "url", { value: "https://example.test/final" });
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      retry: false,
       timeoutMs: 10_000,
       fetchFn: async () => original,
     });
@@ -419,6 +433,7 @@ describe("response body deadlines across typed and raw transports", () => {
       let cancelled = false;
       const client = new HonuaClient({
         baseUrl: "https://example.test",
+        retry: false,
         timeoutMs: 20,
         fetchFn: async (input) =>
           String(input).endsWith("/done")

@@ -379,7 +379,7 @@ describe("direct Zarr chunk reader", () => {
       const transport = memoryFetch(zlibGrid());
       const session = openDirectZarrStore({ url: STORE, fetchFn: transport.fetchFn, limits });
       await expect(session.readWindow({ pixel: { x: 0, y: 0, width: 4, height: 4 } })).rejects.toMatchObject({
-        code: "response-too-large",
+        reason: "response-too-large",
         detail: expect.objectContaining({ refusal: "budget" }),
       });
       expect(chunkCalls(transport.calls)).toHaveLength(0);
@@ -392,7 +392,7 @@ describe("direct Zarr chunk reader", () => {
     const transport = memoryFetch(blosc);
     const session = openDirectZarrStore({ url: STORE, fetchFn: transport.fetchFn });
     await expect(session.inspect()).rejects.toMatchObject({
-      code: "unsupported-codec",
+      reason: "unsupported-codec",
       detail: expect.objectContaining({
         refusal: "unsupported-codec",
         structural: "supported",
@@ -404,7 +404,7 @@ describe("direct Zarr chunk reader", () => {
 
     const sharding = memoryFetch(v3Array("sharding_indexed"));
     await expect(openDirectZarrStore({ url: STORE, fetchFn: sharding.fetchFn }).inspect()).rejects.toMatchObject({
-      code: "unsupported-codec",
+      reason: "unsupported-codec",
     });
     expect(chunkCalls(sharding.calls)).toHaveLength(0);
 
@@ -413,7 +413,7 @@ describe("direct Zarr chunk reader", () => {
     await expect(
       openDirectZarrStore({ url: STORE, fetchFn: fortranTransport.fetchFn }).inspect(),
     ).rejects.toMatchObject({
-      code: "invalid-request",
+      reason: "invalid-request",
       detail: expect.objectContaining({ refusal: "unsupported-layout", codec: "supported" }),
     });
     expect(chunkCalls(fortranTransport.calls)).toHaveLength(0);
@@ -458,7 +458,7 @@ describe("direct Zarr chunk reader", () => {
     const transport = memoryFetch(objects);
     const session = openDirectZarrStore({ url: STORE, fetchFn: transport.fetchFn });
     await expect(session.readWindow({ pixel: { x: 0, y: 0, width: 1, height: 1 } })).rejects.toMatchObject({
-      code: "unsupported-dtype",
+      reason: "unsupported-dtype",
     });
     expect(chunkCalls(transport.calls)).toHaveLength(0);
     const subset = await session.readSubset({ start: [0, 0], stop: [1, 1] });
@@ -493,11 +493,11 @@ describe("direct Zarr chunk reader", () => {
     const transport = memoryFetch(objects, { oversized: new Set(["temperature/0.0"]) });
     const session = openDirectZarrStore({ url: STORE, fetchFn: transport.fetchFn, limits: { maxRangeBytes: 8 } });
     await expect(session.readWindow({ pixel: { x: 0, y: 0, width: 2, height: 2 } })).rejects.toMatchObject({
-      code: "response-too-large",
+      reason: "response-too-large",
     });
     const plain = memoryFetch(zlibGrid());
     const open = openDirectZarrStore({ url: STORE, fetchFn: plain.fetchFn });
-    await expect(open.readWindow({})).rejects.toMatchObject({ code: "invalid-request" });
+    await expect(open.readWindow({})).rejects.toMatchObject({ reason: "invalid-request" });
     expect(chunkCalls(plain.calls)).toHaveLength(0);
     session.dispose();
     open.dispose();

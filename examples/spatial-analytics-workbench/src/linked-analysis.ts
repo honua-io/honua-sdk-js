@@ -1,6 +1,5 @@
 import { capabilities, createDataset } from "@honua/sdk-js/contract";
 import type { Query, Result, Source, SourceDescriptor } from "@honua/sdk-js/contract";
-import { HonuaClient, envelope } from "@honua/sdk-js/honua";
 import {
   HonuaQueryPlanningError,
   canonicalStringify,
@@ -9,6 +8,7 @@ import {
   sha256,
   toJsonValue,
 } from "@honua/sdk-js/contract";
+import { HonuaClient, envelope } from "@honua/sdk-js/honua";
 
 import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import type {

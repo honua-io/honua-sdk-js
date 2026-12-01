@@ -153,7 +153,7 @@ describe("linked scatter", () => {
   ])("rejects a null rectangle axis as artifact-invalid", (invalid) => {
     const { view, binding } = setup();
     expect(() => binding.apply({ ...envelope, kind: "rectangle-brush", rectangle: invalid as never })).toThrowError(
-      expect.objectContaining({ code: "artifact-invalid" }),
+      expect.objectContaining({ reason: "artifact-invalid" }),
     );
     expect(view.state.filters).toEqual({});
   });

@@ -58,7 +58,7 @@ async function expectRejected(
   }
   const failure = caught as HonuaOfflineRegionError;
   expect(failure).toBeInstanceOf(Error);
-  expect(failure.code).toBe("invalid-manifest");
+  expect(failure.reason).toBe("invalid-manifest");
   expect(failure.path).toBe(path);
   // NFR-002: the message names the path and never repeats the rejected value.
   expect(failure.message).toContain(path);
@@ -211,7 +211,7 @@ describe("direct offline region store commits", () => {
       assertCredentialFreeManifest(tampered);
     } catch (error) {
       const failure = error as HonuaOfflineRegionError;
-      expect(failure.code).toBe("invalid-manifest");
+      expect(failure.reason).toBe("invalid-manifest");
       expect(failure.path).toBe("source.endpoint");
       expect(failure.message).not.toContain(ARCGIS_TOKEN);
     }
@@ -260,7 +260,7 @@ describe("durable edit queue identity screening", () => {
     }
     const failure = caught as HonuaOfflineEditQueueError;
     expect(failure).toBeInstanceOf(Error);
-    expect(failure.code).toBe("invalid-edit");
+    expect(failure.reason).toBe("invalid-edit");
     expect(failure.path).toBe(path);
     expect(failure.message).toContain(path);
     expect(failure.message).not.toContain(secret);

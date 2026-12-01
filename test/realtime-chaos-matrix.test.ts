@@ -401,7 +401,7 @@ describe("realtime chaos matrix", () => {
 
       expect(error).toHaveBeenCalledTimes(1);
       expect(error).toHaveBeenCalledWith(
-        expect.objectContaining({ sdkCode: "realtime.protocol.terminal", retryable: false }),
+        expect.objectContaining({ code: "realtime.protocol.terminal", retryable: false }),
       );
       const attemptsAtExhaustion = attempts.length;
       expect(attemptsAtExhaustion).toBe(4); // initial + 3 reconnects, then fail closed

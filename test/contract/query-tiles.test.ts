@@ -251,8 +251,8 @@ describe("query tile contract", () => {
     expect(detail?.attributes.STATUS).toBe("open");
     expect(observedQuery).toMatchObject({
       where: "(STATUS = 'open') AND (OBJECTID = 42)",
-      outFields: ["OBJECTID", "STATUS"],
-      returnGeometry: true,
+      fields: ["OBJECTID", "STATUS"],
+      includeGeometry: true,
       pagination: { limit: 1 },
     });
   });

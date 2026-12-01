@@ -349,7 +349,7 @@ describe("explainDataToMapStrategy", () => {
     const source = fakeSource(descriptor());
     await expect(explainDataToMapStrategy(source, { strategy: "query-tiles" })).rejects.toMatchObject({
       name: "HonuaDataToMapBridgeError",
-      code: "invalid-option",
+      reason: "invalid-option",
     });
   });
 
@@ -470,11 +470,11 @@ describe("mountSource — geojson strategy", () => {
     const map = new FakeMap();
     map.addSource("honua-census-parcels", { type: "geojson" });
     const source = fakeSource(descriptor());
-    await expect(mountSource(map, source)).rejects.toMatchObject({ code: "source-conflict" });
+    await expect(mountSource(map, source)).rejects.toMatchObject({ reason: "source-conflict" });
 
     const map2 = new FakeMap();
     map2.addLayer({ id: "honua-census-parcels-line", type: "line" });
-    await expect(mountSource(map2, fakeSource(descriptor()))).rejects.toMatchObject({ code: "layer-conflict" });
+    await expect(mountSource(map2, fakeSource(descriptor()))).rejects.toMatchObject({ reason: "layer-conflict" });
     expect(map2.sources.size).toBe(0);
   });
 
@@ -482,7 +482,7 @@ describe("mountSource — geojson strategy", () => {
     const map = new FakeMap();
     map.failAddLayerId = "honua-census-parcels-polygon";
     const source = fakeSource(descriptor());
-    await expect(mountSource(map, source)).rejects.toMatchObject({ code: "map-mutation-failed" });
+    await expect(mountSource(map, source)).rejects.toMatchObject({ reason: "map-mutation-failed" });
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
   });
@@ -544,8 +544,8 @@ describe("mountSource — diff updates", () => {
     const map = new FakeMap();
     const mounted = await mountSource(map, fakeSource(descriptor()));
     mounted.dispose();
-    await expect(mounted.refresh()).rejects.toMatchObject({ code: "disposed" });
-    await expect(mounted.setFilter({ where: "1=1" })).rejects.toMatchObject({ code: "disposed" });
+    await expect(mounted.refresh()).rejects.toMatchObject({ reason: "disposed" });
+    await expect(mounted.setFilter({ where: "1=1" })).rejects.toMatchObject({ reason: "disposed" });
   });
 });
 
@@ -632,7 +632,7 @@ describe("mountSource — query-tiles strategy", () => {
       },
     });
     const mounted = await mountSource(map, source, { queryTiles: fixed });
-    await expect(mounted.setFilter({ where: "ACRES > 10" })).rejects.toMatchObject({ code: "filter-unsupported" });
+    await expect(mounted.setFilter({ where: "ACRES > 10" })).rejects.toMatchObject({ reason: "filter-unsupported" });
   });
 
   it("fits the map to the tile descriptor bounds when requested", async () => {
@@ -680,12 +680,12 @@ describe("mountSource — interactions", () => {
     const popup = popupFactory();
     await expect(
       mountSource(bare as never, fakeSource(descriptor()), { popup: { factory: popup.factory } }),
-    ).rejects.toMatchObject({ code: "interaction-unsupported" });
+    ).rejects.toMatchObject({ reason: "interaction-unsupported" });
 
     const noState = new FakeMap() as unknown as Record<string, unknown>;
     noState.setFeatureState = undefined;
     await expect(mountSource(noState as never, fakeSource(descriptor()), { hover: true })).rejects.toMatchObject({
-      code: "interaction-unsupported",
+      reason: "interaction-unsupported",
     });
   });
 });
@@ -778,7 +778,7 @@ describe("mountSource — option validation", () => {
   ] as Array<[MountSourceOptions<Attrs>]>)("rejects invalid options %#", async (options) => {
     const map = new FakeMap();
     await expect(mountSource(map, fakeSource(descriptor()), options)).rejects.toMatchObject({
-      code: "invalid-option",
+      reason: "invalid-option",
     });
   });
 });

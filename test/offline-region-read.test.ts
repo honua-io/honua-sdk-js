@@ -273,7 +273,7 @@ describe("offline region reads", () => {
         query: { ...QUERY, pagination: { offset: 2, limit: 2 } },
         now: () => new Date("2026-07-10T10:01:00.000Z"),
       }),
-    ).rejects.toMatchObject({ code: "cache-miss", sdkCode: "offline.region.miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss", code: "offline.region.miss" });
   });
 });
 
@@ -287,7 +287,7 @@ describe("offline region reads fail closed", () => {
         query: QUERY,
       }),
     )) as HonuaOfflineRegionError;
-    expect(error.code).toBe("scope-mismatch");
+    expect(error.reason).toBe("scope-mismatch");
     expect(error.code).toBe("offline.region.miss");
     expect(error.message).not.toContain("tenant:b");
   });
@@ -301,7 +301,7 @@ describe("offline region reads fail closed", () => {
         query: QUERY,
         bounds: { minX: -160, minY: 20, maxX: -159, maxY: 21, crs: "EPSG:4326" },
       }),
-    ).rejects.toMatchObject({ code: "out-of-region" });
+    ).rejects.toMatchObject({ reason: "out-of-region" });
   });
 
   it("refuses to narrow to a sub-extent instead of approximating it", async () => {
@@ -326,7 +326,7 @@ describe("offline region reads fail closed", () => {
         query: QUERY,
         expect: { schemaVersion: "schema-v8" },
       }),
-    ).rejects.toMatchObject({ code: "out-of-region" });
+    ).rejects.toMatchObject({ reason: "out-of-region" });
   });
 
   it("refuses an aggregation a stored feature batch cannot answer", async () => {
@@ -364,7 +364,7 @@ describe("offline region reads fail closed", () => {
         authorizationScopeFingerprint: SCOPE,
         query: { ...QUERY, where: "status = 'open'" },
       }),
-    ).rejects.toMatchObject({ code: "cache-miss", sdkCode: "offline.region.miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss", code: "offline.region.miss" });
   });
 
   it("refuses an expired region rather than serving it", async () => {
@@ -376,7 +376,7 @@ describe("offline region reads fail closed", () => {
         query: QUERY,
         now: () => new Date("2027-01-02T00:00:00.000Z"),
       }),
-    ).rejects.toMatchObject({ code: "expired" });
+    ).rejects.toMatchObject({ reason: "expired" });
   });
 
   it("misses when the region was never downloaded", async () => {
@@ -388,7 +388,7 @@ describe("offline region reads fail closed", () => {
         authorizationScopeFingerprint: SCOPE,
         query: QUERY,
       }),
-    ).rejects.toMatchObject({ code: "cache-miss" });
+    ).rejects.toMatchObject({ reason: "cache-miss" });
   });
 });
 

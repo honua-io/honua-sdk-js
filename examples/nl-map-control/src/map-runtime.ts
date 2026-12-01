@@ -1,6 +1,6 @@
 import type { HonuaAgentRuntime, HonuaAgentWidgetQueryRequest } from "@honua/sdk-js/agent-tools";
-import type { DuckDbDriver } from "@honua/sdk-js/cloud-native";
 import { HonuaNlMapControlError } from "@honua/sdk-js/agent-tools";
+import type { DuckDbDriver } from "@honua/sdk-js/cloud-native";
 import { canonicalStringify, toJsonValue } from "@honua/sdk-js/contract";
 import { FIXTURE_VERSION, INCIDENTS, ORIGIN, SCHEMA } from "./fixture.js";
 import { type IncidentQuery, type QueryContext, compile } from "./query.js";
