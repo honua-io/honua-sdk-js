@@ -196,7 +196,7 @@ interface ActivePopupBinding {
 
 // ── Runtime ──────────────────────────────────────────────────
 
-export class HonuaMapRuntime {
+export class HonuaMapRuntime implements Disposable {
   public readonly map: MaplibreMap;
 
   readonly #packageRef: { current: HonuaMapDocument };
@@ -1084,6 +1084,10 @@ export class HonuaMapRuntime {
       this.#finishSpan(span, error);
       throw error;
     }
+  }
+
+  public [Symbol.dispose](): void {
+    this.dispose();
   }
 
   // ── Private helpers ─────────────────────────────────────────

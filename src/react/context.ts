@@ -8,12 +8,14 @@
 import { createContext } from "react";
 
 import type { HonuaClient } from "../core/client.js";
+import type { HonuaKernel } from "../kernel/index.js";
 import type { HonuaMapRuntime, MaplibreMap } from "../runtime/index.js";
 import type { HonuaQueryCache } from "./query-cache.js";
 
-/** Value carried by {@link HonuaContext}: the active client and its query cache. */
+/** Value carried by {@link HonuaContext}: the active client and/or kernel plus its query cache. */
 export interface HonuaContextValue {
-  readonly client: HonuaClient;
+  readonly client?: HonuaClient;
+  readonly honua?: HonuaKernel;
   readonly cache: HonuaQueryCache;
 }
 
