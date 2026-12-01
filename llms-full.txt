@@ -40,7 +40,7 @@ Outside a browser, `connect()` on a GeoServices FeatureServer URL makes the same
 default client and records it in the discovery cache; in a browser pass it a `client` from
 `@honua/sdk-js/grpc-web`.
 Follow the [native data guide](docs/native-data-paths.md) for the complete browser
-setup, live gRPC-Web queries and edits, and PMTiles / GeoParquet / COG file examples.
+setup, current edit gap, and PMTiles / GeoParquet / COG file examples.
 
 ## Which import
 
@@ -113,8 +113,8 @@ than one source require an explicit `sourceId` in the locator/options or in
 `source(id)`—the kernel never chooses the first advertised source silently.
 
 <!-- support-manifest:release:start -->
-**Release status: beta** (`0.6.0`). The 16-entrypoint stable tier is guarded <!-- x-release-please-version -->
-by an API-surface gate; 5 experimental subpaths may change before 1.0, and
+**Release status: beta** (`0.6.0`). The 22-entrypoint stable tier is guarded <!-- x-release-please-version -->
+by an API-surface gate; 32 experimental subpaths may change before 1.0, and
 0 deprecated compatibility subpaths have explicit removal versions. See
 [`config/support-manifest.v1.json`](./config/support-manifest.v1.json) for the versioned support truth,
 [`config/public-surface.json`](./config/public-surface.json) for its generated package projection,
@@ -333,17 +333,18 @@ generated from that measurement, tree-shake guards included:
 <!-- bundle-sizes:readme:start -->
 | Entrypoint (gzip) | Size |
 | --- | ---: |
-| `@honua/sdk-js/auth` | 8.9 KiB |
-| `@honua/sdk-js/geocoding` | 11.2 KiB |
-| `@honua/sdk-js/style` | 28.1 KiB |
-| `@honua/sdk-js/map` | 52.7 KiB |
-| `@honua/sdk-js` (root) | 205.6 KiB |
-| `{ HonuaClient }` from the root (tree-shake guard) | 71.1 KiB |
-| `{ connect }` from the root (tree-shake guard) | 50.7 KiB |
-| `{ createHonua }` from the root (tree-shake guard) | 64.8 KiB |
+| `@honua/sdk-js/expr` | 2.4 KiB |
+| `@honua/sdk-js/geocoding` | 10.6 KiB |
+| `@honua/sdk-js/webmap` | 10.7 KiB |
+| `@honua/sdk-js/style` | 17.8 KiB |
+| `@honua/sdk-js/map` | 57.9 KiB |
+| `@honua/sdk-js` (root) | 211.3 KiB |
+| `{ HonuaClient }` from the root (tree-shake guard) | 69.2 KiB |
+| `{ connect }` from the root (tree-shake guard) | 49.8 KiB |
+| `{ createHonua }` from the root (tree-shake guard) | 107.1 KiB |
 
 The root is the whole reviewed kernel and the guards price its verbs honestly: importing `{ connect }`
-alone costs 50.7 KiB gzip and `{ createHonua }` 64.8 KiB against the 205.6 KiB root, so size-sensitive
+alone costs 49.8 KiB gzip and `{ createHonua }` 107.1 KiB against the 211.3 KiB root, so size-sensitive
 apps should import the focused subpaths rather than the root. Full per-entrypoint
 table (min + gzip, generated): [`docs/bundle-sizes.md`](./docs/bundle-sizes.md);
 refresh the table and this excerpt together with `npm run report:bundle-sizes`.
@@ -755,21 +756,23 @@ correctly use this SDK:
   of symbols reachable from the documented subpath entrypoints in [`INSTALL.md`](./INSTALL.md).
 - Symbols marked `@experimental` in JSDoc may change in any minor release. The full table of
   stable and experimental subpaths lives in [`INSTALL.md`](./INSTALL.md). The short version:
-  - **Stable** (semver-protected, 16 subpaths): `@honua/sdk-js`, `@honua/sdk-js/browser`,
-    `@honua/sdk-js/grpc-web`, `@honua/sdk-js/honua`, `@honua/sdk-js/auth`,
-    `@honua/sdk-js/contract`, `@honua/sdk-js/client-compat`, `@honua/sdk-js/runtime`,
-    `@honua/sdk-js/geocoding`, `@honua/sdk-js/style`, `@honua/sdk-js/map`,
+  - **Stable** (semver-protected): `@honua/sdk-js`, `@honua/sdk-js/browser`,
+    `@honua/sdk-js/honua`, `@honua/sdk-js/auth`, `@honua/sdk-js/contract`,
+    `@honua/sdk-js/client-compat`, `@honua/sdk-js/migration`,
+    `@honua/sdk-js/runtime`, `@honua/sdk-js/expr`, `@honua/sdk-js/webmap`,
+    `@honua/sdk-js/geocoding`, `@honua/sdk-js/exploration`, `@honua/sdk-js/interactions`,
+    `@honua/sdk-js/filter-registry`, `@honua/sdk-js/style`, `@honua/sdk-js/map`,
     `@honua/sdk-js/realtime`, `@honua/sdk-js/react`, `@honua/sdk-js/geometry`,
-    `@honua/sdk-js/cli`, `@honua/sdk-js/agent-tools`.
+    `@honua/sdk-js/cli`, `@honua/sdk-js/agent-tools`, `@honua/sdk-js/agent-safety`.
     The agent surface's security posture is documented in the
     [agent-safety threat model](./docs/agent-safety-threat-model.md).
-  - **Experimental subpath-only APIs** (5 subpaths, not re-exported from the root barrels):
-    `@honua/sdk-js/cloud-native`, `@honua/sdk-js/geoparquet/node`,
-    `@honua/sdk-js/offline`, `@honua/sdk-js/routing`, `@honua/sdk-js/admin`.
-  - The complete query-planner surface consolidated onto `@honua/sdk-js/contract` remains
-    **experimental**. The stable root promotes a reviewed query-planner subset: `explainQuery`,
-    `executeQueryPlan`, `hashQueryPlan`, the plan errors/version constants, and the types
-    required to name the common explain/mount workflow.
+  - **Experimental subpath-only APIs** (not re-exported from the root barrels):
+    `/nl-map-control`, `/studio-agent`, `/interactions/declarative`, `/geoparquet`, `/geoparquet/node`, `/source-schema`, `/source-capabilities`, `/source-capability-discovery`, `/cloud-native-discovery`, `/plugin`, `/deckgl`,
+    `/offline`, `/diagnostics`, `/routing`, `/cog`, `/pmtiles`, `/publication`, `/stac`, `/raster`, `/coverages`, `/columnar-workflow`, `/kepler`, `/analytics`, `/analytics/uplot`, `/zarr`,
+    `/pmtiles-protocol-plugin.js`, `/local-install` — with `/query-planner` below, 28 experimental subpaths in total.
+  - The complete `/query-planner` subpath remains **experimental**. The stable root promotes a
+    reviewed query-planner subset: `explainQuery`, `executeQueryPlan`, `hashQueryPlan`, the plan
+    errors/version constants, and the types required to name the common explain/mount workflow.
   - **Application-platform surfaces** (`/app`, `/app-controller`, `/app-workspace`,
     `/scene-workspace`, `/collaboration`, `/control-plane`, `/replica-sync`, `/share`,
     `/operate`, `/generated-app`, `/studio`, `/controls`, `/web-components`, `/operator`,
@@ -890,7 +893,7 @@ and the protocol-neutral contract are all reachable from this one install.
 ## Generated support status
 
 The versioned source of truth is [`config/support-manifest.v1.json`](./config/support-manifest.v1.json).
-It projects 16 supported (documented below as stable), 5 experimental,
+It projects 22 supported (documented below as stable), 32 experimental,
 and 0 deprecated package entrypoints. Protocol status is independent
 of package lifecycle: raw endpoint support, facade requirements, execution mode, and
 evidence are listed in the generated
@@ -898,8 +901,8 @@ evidence are listed in the generated
 [support projection](./support/projections/sdk-support.v1.json) carries explicit contracts
 for both honua.io and the canonical `samples/catalog.v2.json` inventory.
 
-The reviewed package-root ceilings are 48 runtime
-exports and 185 declaration exports. The exact inventory
+The reviewed package-root ceilings are 47 runtime
+exports and 181 declaration exports. The exact inventory
 and generated migration table come from
 [`config/root-surface.json`](./config/root-surface.json). This guide tracks the
 current development branch; its package baseline can match the latest release
@@ -910,7 +913,7 @@ published artifact.
 
 ## Which import
 
-A new 2D map imports `createHonua` from `@honua/sdk-js` (or `@honua/sdk`) and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua` (or `@honua/sdk/honua`). An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`.
+A new 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua`. An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`. `@honua/sdk` is `HonuaClient`, not `createHonua`.
 
 ## Stable subpath entrypoints
 
@@ -923,37 +926,71 @@ minor. At 1.0 the stable tier freezes. See
 |---------|-------------------|
 | `@honua/sdk-js` | Reviewed common `connect → query → explain → mount` surface ([exact inventory](./config/root-surface.json)) |
 | `@honua/sdk-js/browser` | Prebuilt browser ESM build of the default barrel (same API as `@honua/sdk-js`) |
-| `@honua/sdk-js/grpc-web` | Browser-bundleable native gRPC-Web runtime registration (`registerGrpcWebRuntime`); install the optional Buf/Connect peers before importing ([native conversion guide](./docs/native-app-conversion.md)). |
-| `@honua/sdk-js/honua` | `HonuaClient` (native gRPC-Web, OGC API, GeoServices REST, WFS, WMS/WMTS, STAC, OData) |
+| `@honua/sdk-js/honua` | `HonuaClient` (the raw GeoServices/OGC client) |
 | `@honua/sdk-js/auth` | OAuth2/PKCE, client credentials, static providers, and credential stores |
-| `@honua/sdk-js/contract` | Protocol-neutral `Dataset` / `Source` / `Query` / `Result`, source schemas, capability discovery, query planner, plugin manifests, and diagnostics |
-| `@honua/sdk-js/client-compat` | Drop-in ArcGIS / GeoServices compatibility classes (`FeatureLayerCompat`, `MapViewCompat`, `HonuaPortalClient`, legacy MapLibre layer helpers) |
-| `@honua/sdk-js/runtime` | MapLibre map document runtime, linked exploration state, interactions, filter registry, linked analytics, deck.gl / Kepler.gl bridges, and lean 3D scenes |
-| `@honua/sdk-js/geocoding` | Provider-pluggable geocoding adapters |
-| `@honua/sdk-js/style` | Honua style spec, renderers, expression builder, and WebMap JSON helpers |
-| `@honua/sdk-js/map` | `HonuaMap`, canonical `mountSource`, `explainDataToMapStrategy`, WebMap → MapLibre projection, temporal playback, and realtime reconciliation |
-| `@honua/sdk-js/realtime` | Resumable realtime transport adapters (SSE/WS) |
-| `@honua/sdk-js/react` | React `<HonuaProvider>`, hooks, and map components (optional `react` / `react-dom` peers; published standalone as `@honua/react`) |
+| `@honua/sdk-js/contract` | Protocol-neutral `Dataset` / `Source` / `Query` / `Result` + `createDataset` |
+| `@honua/sdk-js/client-compat` | Drop-in compatibility classes (`FeatureLayerCompat`, `MapViewCompat`, …) for migrating existing GeoServices web apps |
+| `@honua/sdk-js/migration` | Forwards to `@honua/honua-migrate`. `src/migration/codemod.ts` is the in-repo suite, not the npm program. |
+| `@honua/sdk-js/runtime` | MapLibre map document runtime (`loadMapDocument`, `HonuaMapRuntime`) |
+| `@honua/sdk-js/expr` | Honua expression builder |
+| `@honua/sdk-js/webmap` | WebMap JSON load/save helpers |
+| `@honua/sdk-js/geocoding` | Geocoding adapters |
+| `@honua/sdk-js/exploration` | Linked-view exploration state + presets |
+| `@honua/sdk-js/interactions` | Hit-test + pointer normalization + chart/map bindings |
+| `@honua/sdk-js/filter-registry` | Shared filter clause registry + projections |
+| `@honua/sdk-js/style` | Honua style spec + source parsers/validators |
+| `@honua/sdk-js/map` | `HonuaMap` programmatic map container |
+| `@honua/sdk-js/realtime` | Realtime transport adapters (SSE) — a client-transport primitive |
+| `@honua/sdk-js/react` | React provider, hooks, and map components (optional `react` / `react-dom` peers; published standalone as `@honua/react`) |
 | `@honua/sdk-js/geometry` | Curated turf/proj4 client-side geometry ops (buffer/area/simplify/reproject) |
-| `@honua/sdk-js/cli` | Node-only CLI `run()` entrypoint, ArcGIS migration helpers, and local Docker installer |
-| `@honua/sdk-js/agent-tools` | Agent-facing JSON Schema tool definitions, safety/approval envelopes, natural-language map control, and Studio agent sessions ([threat model](./docs/agent-safety-threat-model.md)). |
+| `@honua/sdk-js/cli` | Programmatic `run()` entrypoint for the `honua` command-line client |
+| `@honua/sdk-js/agent-tools` | Agent-facing JSON Schema tool definitions and the bounded tool executor (MCP/OpenAI compatible); the in-repo `@honua/mcp-server` consumes it. See the [agent-safety threat model](./docs/agent-safety-threat-model.md). |
+| `@honua/sdk-js/agent-safety` | Bounded runtime validation, effect budgets, signed approval envelopes, authenticated single-use consumption, context revalidation, and deterministic execution-receipt verification for JSON-compatible plans ([threat model](./docs/agent-safety-threat-model.md)). |
 
 ## Experimental subpath entrypoints
 
 Subpaths marked `@experimental` in JSDoc. Useful today; the shape may change in
-any minor release prior to `1.0.0`. Every experimental subpath is subpath-only and is
-not re-exported from `@honua/sdk-js` or `@honua/sdk-js/honua`. The stable root promotes a
-reviewed query-planner subset (`explainQuery`, `executeQueryPlan`, `hashQueryPlan`, and
-the plan types required for the common explain/mount workflow), while the full planner
-surface lives on `@honua/sdk-js/contract`.
+any minor release prior to `1.0.0`. The stable root promotes a reviewed
+query-planner subset: `explainQuery`, `executeQueryPlan`, `hashQueryPlan`, the
+plan errors/version constants, and the types required to name the common
+explain/mount workflow. The complete `@honua/sdk-js/query-planner` subpath
+remains experimental. Every other experimental subpath is subpath-only and is
+not re-exported from `@honua/sdk-js` or `@honua/sdk-js/honua`.
 
 | Subpath | What it gives you |
 |---------|-------------------|
-| `@honua/sdk-js/cloud-native` | Unified cloud-native geospatial formats: PMTiles, GeoParquet (browser/WASM), Columnar Workflows, COG, STAC, Coverages/WCS, Raster sessions, and Zarr |
+| `@honua/sdk-js/grpc-web` | Browser-bundleable native `HonuaClient`; install the optional Buf/Connect peers before importing ([native conversion guide](./docs/native-app-conversion.md)). |
+| `@honua/sdk-js/cog` | Evidence-bound static-STAC COG inspection, bounded overview/window reads, and an opt-in viewport-driven MapLibre image source through caller-injected decoder/renderer peers; neither peer enters the root graph ([guide](./docs/cog.md)). |
+| `@honua/sdk-js/pmtiles` | Authenticated bounded archive inspection plus experimental Honua archive/publish jobs, status/cancellation, strict public/signed/range-proxy descriptors, and truthful cleanup dispositions ([guide](./docs/pmtiles-lifecycle.md)). |
+| `@honua/sdk-js/export` | Open an Export: a Portolan STAC collection (pinned v0.3.0) of PMTiles + GeoParquet files, with any collection drawn through its `visual` or `data` asset and read without HEAD requests at the recorded `file:size`; on a Honua Export (`honua:` extension), plus the paired publication descriptor v1, identity lookups through a small bundled Parquet reader that prunes row groups by statistics and bloom filters, selection through the stable feature identity, CSV/GeoJSON export and attribute queries of public fields through the DuckDB peer (loaded only when such a query runs), and a lookup budget with live-service fallback. |
+| `@honua/sdk-js/stac` | Experimental dynamic STAC search, bounded pagination, signed asset refresh, and typed handoffs to the canonical COG, PMTiles, columnar, and runtime entrypoints ([walkthrough](./docs/walkthroughs/search-stac-and-open-assets.md)). |
+| `@honua/sdk-js/raster` | Experimental bounded raster sessions across dynamic-STAC/direct COG, ImageServer, OGC API Coverages, and WCS, with explicit band/range semantics and MapLibre/deck.gl presentation handoffs ([capability matrix](./docs/raster-capability-matrix.md)). |
+| `@honua/sdk-js/coverages` | Bounded OGC API Coverages and WCS 2.0.1 discovery, domain/range metadata, subset downloads, typed OWS errors, and an opt-in MapLibre image projection ([guide](./docs/features/coverages-wcs.md)). |
+| `@honua/sdk-js/zarr` | Experimental Honua Server `/api/v1` Zarr registration and metadata inspection, a byte-bounded datacube PNG tile handoff, and a bounded direct reader for reviewed static or object-store chunks. The server facade does not read object stores itself ([guide](./docs/zarr.md)). |
+| `@honua/sdk-js/geoparquet` | GeoParquet / DuckDB-WASM–backed protocol-neutral `Source`; the optional DuckDB peer loads lazily. |
 | `@honua/sdk-js/geoparquet/node` | Native Node DuckDB factory for local and HTTP GeoParquet; requires the optional `@duckdb/node-api` peer ([guide](./docs/geoparquet.md#node-quickstart)). |
+| `@honua/sdk-js/columnar-workflow` | Bounded GeoParquet inspection and query planning plus Honua Arrow and Parquet feature-query workflows, with explicit decoder, memory, transfer, and handoff limits ([guide](./docs/columnar-workflow-capability-matrix.md)). |
+| `@honua/sdk-js/query-planner` | Deterministic query IR, side-effect-free explain plans, GeoServices compilation, and explicitly bounded local execution. |
+| `@honua/sdk-js/source-schema` | Focused experimental SourceSchemaV2 validation, GeoServices/OData/GeoParquet/WMS/WMTS normalization, and one-pass opt-in `connectWithSourceSchemaV2()` discovery. |
+| `@honua/sdk-js/source-capabilities` | SourceSchemaV2-bound static evidence/CRS validation plus lightweight claimed/observed/effective evaluation, current-source cache checks, bounded strict transport, and dynamic policy/peer/authorization gates; serialized caller data remains potentially sensitive ([guide](./docs/source-capabilities.md)). |
+| `@honua/sdk-js/source-capability-discovery` | Focused GeoServices/OData/WMS/WMTS `connectWithSourceCapabilities()` integration with canonical descriptor replay binding and fresh policy/environment/peer/authorization evaluation. |
+| `@honua/sdk-js/cloud-native-discovery` | Normalized, bounded capability discovery for COG, STAC, PMTiles, GeoParquet, Zarr, and NetCDF sources, with explicit client/server/end-to-end maturity and no executable claims for metadata-only formats. |
+| `@honua/sdk-js/plugin` | Versioned, data-only plugin manifests plus deterministic compatibility and authority-boundary certification reports. |
+| `@honua/sdk-js/pmtiles-protocol-plugin.js` | The first-party PMTiles `ProtocolModule` packaged as a certifiable `HonuaPluginFactory<"protocol">` — the manifest-advertised plugin entrypoint, resolvable as a package export. |
+| `@honua/sdk-js/deckgl` | Bounded, zero-copy typed-array projection into an optional deck.gl peer, with stable picking identity and deterministic disposal. |
+| `@honua/sdk-js/kepler` | Optional [Kepler.gl workspace bridge](./docs/kepler-workspace-bridge.md): explicit ingestion mappings that avoid a GeoJSON round trip for tabular/point/columnar results, preserved provenance and CRS decisions, a declared linked-state channel table, bounded delta reconciliation, and credential redaction on export. |
+| `@honua/sdk-js/analytics` | Versioned linked-analytics and chart presentation contract: accepted category/histogram/aggregate/time-series artifacts with units, null policy, ordering, and pushdown provenance; deterministic mark/brush sync with shared exploration state; and a small accessible default presentation ([guide](./docs/linked-analytics.md)). Carries no chart adapters, so unused chart peers cost nothing. |
+| `@honua/sdk-js/analytics/uplot` | Reference third-party chart adapter over the optional [µPlot](https://github.com/leeoniya/uPlot) peer, loaded only through a dynamic import at mount time. Proves the analytics contract against a real library ([guide](./docs/linked-analytics.md)). |
 | `@honua/sdk-js/offline` | [Versioned downloadable-region manifests](./docs/offline-regions.md) plus storage-neutral quota, integrity, cancellation, and atomic commit contracts. |
+| `@honua/sdk-js/diagnostics` | Dependency-free diagnostic-bundle validation, sanitization, integrity pinning, and bounded read-only replay used by `honua doctor`. |
+| `@honua/sdk-js/nl-map-control` | Natural-language map control ([safety model + walkthrough](./docs/nl-map-control.md)): compiles NL instructions into serializable, inspectable plans (query-planner IR + agent-tool invocations) via a caller-provided LLM callback; execution accepts plans only, gates mutations behind agent-safety envelopes, and emits receipts. |
 | `@honua/sdk-js/routing` | Provider-pluggable routing: typed `RoutingProvider` contract, OSRM and Valhalla adapters, the Honua facade bridge, and per-provider attribution/usage-policy metadata ([provider cookbook](./docs/geocoding-routing-providers.md)). |
-| `@honua/sdk-js/admin` | Lean, zero-UI Honua Server Admin REST client (`HonuaAdminClient`, `createAdminClient`, typed `raw` OpenAPI escape hatch, Zarr store registration) and Portolan/Honua Export reader ([guide](./docs/admin.md)). |
+| `@honua/sdk-js/interactions/declarative` | Compiles a standard `interactions[]` block (geospatial-mcp ADR-0030) onto the imperative binding primitives in `/interactions`: closed event/verb sets, `$event.*`-only argument substitution, a per-(ref, event) fan-out cap, actions that never emit events, and typed `unsupported` results naming any pair this runtime cannot honor. |
+| `@honua/sdk-js/studio-agent` | The agent session behind a prompt-to-map Studio: streams honua-server's provider-neutral AI proxy over SSE, dispatches the model's tool calls across two planes (local `/agent-tools` verbs through an AI map kit, `honua_studio_*` composition tools through a dependency-free MCP client) on one serialized queue with a single generation-conflict reload+retry, and never throws mid-stream. |
+| `@honua/sdk-js/local-install` | Node-only, manifest-pinned local Docker installer shared by `honua admin install local` and the bootstrap MCP tool; fails closed when the release image does not match the generated Admin API contract. Mints the `honua-local-agent` key with `LOCAL_AGENT_GRANTS` (`admin:read`, `admin:write`, `read:*`) and re-issues a legacy two-grant key on re-run (`credentialReissued`, `reason: "legacy-grants"`). |
+| `@honua/sdk-js/admin` | Lean, zero-UI Honua Server Admin REST client (`HonuaAdminClient`, `createAdminClient`, typed `raw` OpenAPI escape hatch across all pinned operations, and `/api/v1/admin/zarr-stores` registration) without UI, web-component, MapLibre, or Cesium dependencies ([guide](./docs/admin.md)). |
+| `@honua/sdk-js/scenes` | Lean, zero-UI 3D scene discovery, endpoint resolution, and protected-scene asset session client (`HonuaSceneClient`, `createSceneClient`, `openScene`, `createProtectedSceneAssetSession`) accepting `HonuaClient` directly with zero Cesium or UI dependencies ([guide](./docs/scenes.md)). |
+| `@honua/sdk-js/portal` | Lightweight ArcGIS Online / Enterprise Portal client (`HonuaPortalClient`, `createHonuaPortalClient`, `PortalFeatureService` with `.layer(layerId)` returning a Honua `Source`) decoupled from `/client-compat` widgets and MapLibre/Cesium bundles. |
 
 ## Deprecated compatibility entrypoints
 
@@ -1138,7 +1175,7 @@ import * as migration from "@honua/sdk-js/migration";
   platform.
 
 > **Advanced packaging.** Downstream packagers can also produce the split
-> packages, including `@honua/sdk` (lean `.` root with `createHonua` plus `./honua`) and
+> packages, including `@honua/sdk` (`HonuaClient`, not `createHonua`) and
 > `@honua/sdk-client-compat`, via `npm run build:split-packages`.
 > `@honua/honua-migrate` is not one of those generated packages.
 > This is an opt-in build target, not the default consumer install. See
@@ -1926,19 +1963,19 @@ comparison.
 ## Bundle size
 
 Honua per-entrypoint sizes below are projected from the generated
-[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-12-01 at commit `d27314339`;
+[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-12-01 at commit `c583eea36`;
 esbuild `--bundle --minify`, target `es2020`, runtime peers external — the way a real consumer
 builds). CI enforces a byte budget on every entrypoint (`npm run verify:bundle-budgets`).
 
 | What you import | Minified | Gzip |
 | --- | ---: | ---: |
-| Full root entrypoint: connect → query → explain → mount workflow | 803.5 KiB | 205.6 KiB |
-| Importing only `HonuaClient` (tree-shake guard) | 269.1 KiB | 71.1 KiB |
-| Data→map bridge only: `mountSource` from `/map` | 51.2 KiB | 16.2 KiB |
-| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 1580.7 KiB | 354.6 KiB |
-| Client compatibility layer (drop-in migration surface) | 1171.2 KiB | 303.8 KiB |
-| Geocoding client | 35.8 KiB | 11.2 KiB |
-| Routing client | 36.9 KiB | 12.1 KiB |
+| Full root entrypoint: connect → query → explain → mount workflow | 859.8 KiB | 211.3 KiB |
+| Importing only `HonuaClient` (tree-shake guard) | 262.1 KiB | 69.2 KiB |
+| Data→map bridge only: `mountSourceToMapLibre` from `/map` | 49.0 KiB | 16.0 KiB |
+| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 409.3 KiB | 113.8 KiB |
+| Client compatibility layer (drop-in migration surface) | 1113.9 KiB | 285.0 KiB |
+| Geocoding client | 33.2 KiB | 10.6 KiB |
+| Routing client | 36.3 KiB | 11.9 KiB |
 
 For context, the rendering engine itself — `maplibre-gl` 6.19.0, measured locally from
 this repo's pinned production distribution graph (`dist/maplibre-gl.mjs`, `dist/maplibre-gl-shared.mjs`, `dist/maplibre-gl-worker.mjs`) — is 1618.0 KiB minified / **446.9 KiB gzip**.
@@ -1948,8 +1985,8 @@ entrypoints it imports.
 
 A complete open stack, measured here, in one unit:
 
-- **Minified:** engine 1618.0 KiB + Honua root 803.5 KiB ≈ **2.36 MB**.
-- **Gzip:** engine 446.9 KiB + Honua root 205.6 KiB ≈ **0.64 MB**.
+- **Minified:** engine 1618.0 KiB + Honua root 859.8 KiB ≈ **2.42 MB**.
+- **Gzip:** engine 446.9 KiB + Honua root 211.3 KiB ≈ **0.64 MB**.
 
 Both totals add figures produced by the same local harness in the same unit and compression,
 which is the only arithmetic this page performs.
@@ -9615,12 +9652,12 @@ The standalone machine projection is
 | Protocol | `maplibre-vector` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 | Protocol | `maplibre-raster` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 | Protocol | `maplibre-geojson` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
-| Protocol | `ogc-coverages` | `operation-only` | `not-applicable` | `@honua/sdk-js/cloud-native` |
-| Protocol | `wcs` | `operation-only` | `not-applicable` | `@honua/sdk-js/cloud-native` |
+| Protocol | `ogc-coverages` | `operation-only` | `not-applicable` | `@honua/sdk-js/coverages` |
+| Protocol | `wcs` | `operation-only` | `not-applicable` | `@honua/sdk-js/coverages` |
 | Static format | `static-stac` | `source-backed` | `explicit-only` | `connect({ protocol: 'stac' })` |
 | Static format | `pmtiles` | `source-backed` | `structural-marker` | `connect({ protocol: 'pmtiles' })` |
 | Static format | `geoparquet` | `source-backed` | `explicit-only` | `connect({ protocol: 'geoparquet' })` |
-| Static format | `cog` | `stac-classified` | `stac-evidence` | `@honua/sdk-js/cloud-native` |
+| Static format | `cog` | `stac-classified` | `stac-evidence` | `@honua/sdk-js/cog` |
 | Static format | `tile-template` | `renderer-native` | `stac-evidence` | `@honua/sdk-js/runtime` |
 | Static format | `geojson` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 <!-- support-manifest:protocol-matrix:end -->
@@ -10550,30 +10587,30 @@ where a claim works, while `discovery`, `native`, `client-fallback`, and
 | Honua gRPC FeatureServer discovery | `server-attach` | `supported` | `honua-facade` | `native` | A Honua Server FeatureService endpoint reachable over gRPC-Web | connect(), HonuaClient.queryFeatures, Source | [fixture: connect-grpc-fixtures](../test/connect-grpc.test.ts)<br>[fixture: contract-conformance](../test/contract/conformance.test.ts)<br>[conformance: grpc-conformance](../test/conformance/feature-service.conformance.ts) | Discovers a canonical FeatureServer URL through the same REST service/layer metadata geoservices-feature-service discovery uses, deriving capabilities through the identical algorithm, then verifies query/stream through one bounded live QueryFeatures parity probe per layer over the gRPC-Web transport before advertising them; a schema disagreement between the probe and REST metadata fails discovery rather than silently trusting either side. |
 | GeoServices FeatureServer query | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server or ArcGIS Online endpoint | connect(), HonuaClient.queryFeatures, Source | [fixture: connect-fixtures](../test/connect.test.ts)<br>[fixture: contract-conformance](../test/contract/conformance.test.ts)<br>[fixture: geoservices-conformance](../test/contract/geoservices-conformance.test.ts)<br>[live: first-map-live](../scripts/first-map-live-evidence.mjs)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers and uses the raw FeatureServer query path; fixture-proven with scheduled anonymous live verification that needs no Honua account or server. |
 | GeoServices MapServer reads | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server or ArcGIS Online endpoint | connect(), HonuaClient.mapService, Source | [fixture: connect-fixtures](../test/connect.test.ts)<br>[fixture: honua-surface-fixtures](../test/honua-surface.test.ts)<br>[fixture: tile-layer-fixtures](../test/tile-layer-compat.test.ts)<br>[integration: map-service-integration](../test/integration/surfaces/map-server.integration.ts) | Discovers and uses raw MapServer paths for layer queries, export, identify, legend, find, and cached tiles. |
-| GeoServices ImageServer reads | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server or ArcGIS Online endpoint | connect(), discoverGeoServices(), HonuaClient.imageService, Source.protocol(), @honua/sdk-js/cloud-native | [fixture: geoservices-discovery-fixtures](../test/geoservices-discovery.test.ts)<br>[fixture: geoservices-conformance](../test/contract/geoservices-conformance.test.ts)<br>[integration: image-service-integration](../test/integration/surfaces/image-server.integration.ts)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Discovers ImageServer metadata and creates a Source only when catalog query and pagination support are advertised; the experimental raster facade adds bounded bbox rendering, explicit one-based band selection, identify, and presentation handoffs without inventing statistics endpoints. |
-| Unified bounded direct COG operations | `open-endpoint` | `experimental` | `client-only` | `native` | A static host with exact HTTP Range and readable CORS headers plus a caller-injected structural COG decoder | @honua/sdk-js/cloud-native | [fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Consumes the dynamic STAC COG handoff or an explicit COG media type, structurally validates the object, enforces byte/range/pixel budgets, and provides bounded windows, one-based bands, statistics, histograms, value inspection, progress, cancellation, and MapLibre mounting. |
+| GeoServices ImageServer reads | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server or ArcGIS Online endpoint | connect(), discoverGeoServices(), HonuaClient.imageService, Source.protocol(), @honua/sdk-js/raster | [fixture: geoservices-discovery-fixtures](../test/geoservices-discovery.test.ts)<br>[fixture: geoservices-conformance](../test/contract/geoservices-conformance.test.ts)<br>[integration: image-service-integration](../test/integration/surfaces/image-server.integration.ts)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Discovers ImageServer metadata and creates a Source only when catalog query and pagination support are advertised; the experimental raster facade adds bounded bbox rendering, explicit one-based band selection, identify, and presentation handoffs without inventing statistics endpoints. |
+| Unified bounded direct COG operations | `open-endpoint` | `experimental` | `client-only` | `native` | A static host with exact HTTP Range and readable CORS headers plus a caller-injected structural COG decoder | @honua/sdk-js/raster | [fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Consumes the dynamic STAC COG handoff or an explicit COG media type, structurally validates the object, enforces byte/range/pixel budgets, and provides bounded windows, one-based bands, statistics, histograms, value inspection, progress, cancellation, and MapLibre mounting. |
 | GeoServices GeometryServer discovery | `open-endpoint` | `supported` | `standalone` | `discovery` | Any ArcGIS Server GeometryServer endpoint | discoverGeoServices() | [fixture: geoservices-discovery-fixtures](../test/geoservices-discovery.test.ts) | Returns advertised geometry operations as metadata-only descriptors; it never invents a queryable Source. |
 | GeoServices GPServer discovery and asynchronous execution | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server GPServer endpoint for discovery; execution additionally requires the task to be published for asynchronous submission (submitJob) | discoverGeoServices(), HonuaClient.geoprocessing(), HonuaClient.geoprocessingRunner(), Source.protocol() | [fixture: geoservices-discovery-fixtures](../test/geoservices-discovery.test.ts)<br>[fixture: geoservices-conformance](../test/contract/geoservices-conformance.test.ts)<br>[fixture: geoprocessing-job-run-fixtures](../test/contract/geoprocessing-job-run.test.ts)<br>[fixture: process-runner-fixtures](../test/process-runner.test.ts) | Discovery returns task and job-lifecycle metadata for every task without starting work. Execution is asynchronous only: the typed GP service and the unified process runner submit, poll, cancel, and fetch results over submitJob/jobs/cancel, so a synchronous task that advertises only execute is discovered and reported with sdkSupported false rather than run. |
 | Client compatibility layer | `open-endpoint` | `supported` | `standalone` | `native` | Any ArcGIS Server or ArcGIS Online endpoint | @honua/sdk-js/client-compat | [fixture: client-compat-fixtures](../test/feature-layer-compat.test.ts) | Compatibility classes parse public GeoServices URLs and create their own client. |
-| ArcGIS scanner and migration codemod | `open-endpoint` | `supported` | `build-time` | `static` | None | @honua/sdk-js/cli, honua-migrate | [fixture: migration-fixtures](../test/migration-codemod.test.ts) | Static analysis and rewrites run locally; no service is involved. |
+| ArcGIS scanner and migration codemod | `open-endpoint` | `supported` | `build-time` | `static` | None | @honua/sdk-js/migration, honua-migrate | [fixture: migration-fixtures](../test/migration-codemod.test.ts) | Static analysis and rewrites run locally; no service is involved. |
 | Geometry operations | `open-endpoint` | `supported` | `client-only` | `native` | None | @honua/sdk-js/geometry | [fixture: geometry-fixtures](../test/geometry/ops.test.ts) | Buffer, area, simplify, measure, and reprojection run in the client through optional peers. |
 | OGC API Features | `open-endpoint` | `supported` | `standalone` | `discovery` | Any OGC API Features server | connect(), Source with locator.layout=ogc-api or auto | [fixture: ogc-features-fixtures](../test/contract/ogc-features-backend-agnostic.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers collections and item links from a raw landing page; the Honua facade remains a zero-round-trip fast path. |
 | WFS 2.0 | `open-endpoint` | `supported` | `standalone` | `discovery` | Any WFS 2.0 server | connect(), Source, HonuaWfs | [fixture: wfs-fixtures](../test/contract/wfs-backend-agnostic.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Uses the DCP operation URLs advertised by GetCapabilities instead of assuming a server path. |
 | WMS 1.3 discovery, raster rendering, and GetFeatureInfo | `open-endpoint` | `supported` | `standalone` | `discovery` | Any WMS 1.3.0 server with a MapLibre-compatible GetMap binding; canonical query additionally needs a queryable layer advertising a GeoJSON, JSON, or GML GetFeatureInfo format | connect(), Source descriptor, Source.query(), @honua/sdk-js/map | [fixture: wms-wmts-connect-fixtures](../test/connect-wms-wmts.test.ts)<br>[fixture: maplibre-raster-source-fixtures](../test/raster-source-strategy.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers layers, styles, dimensions, CRS/axis order, formats, and same-origin operation URLs. Raw sources render through the reviewed GetMap binding and answer canonical point query() through the capabilities-advertised GetFeatureInfo URL, preferring GeoJSON/JSON and falling back to GML. Query stays disabled when the layer is not queryable, no same-origin GetFeatureInfo GET URL is advertised, the only advertised info formats are unstructured (text/plain, text/html), or no advertised CRS has a provable WMS 1.3 axis order. |
 | WMTS 1.0 discovery and raster tiles | `open-endpoint` | `supported` | `standalone` | `discovery` | Any WMTS 1.0.0 server with a Web Mercator, z-addressable tile matrix set | connect(), Source descriptor, @honua/sdk-js/map | [fixture: wms-wmts-connect-fixtures](../test/connect-wms-wmts.test.ts)<br>[fixture: maplibre-raster-source-fixtures](../test/raster-source-strategy.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers layers, styles, dimensions, formats, ResourceURL/KVP bindings, and tile matrices. Rendering uses the reviewed binding and fails closed when matrix identifiers cannot map exactly to MapLibre zooms. |
 | STAC API and static catalogs | `open-endpoint` | `supported` | `standalone` | `discovery` | Any STAC API or static catalog | connect(), Source with locator.layout=stac-api or stac-static | [fixture: stac-fixtures](../test/contract/stac-backend-agnostic.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Searches a raw STAC API or walks static catalog links with client-side filtering. |
-| Dynamic STAC search and cloud-native asset selection | `open-endpoint` | `experimental` | `client-only` | `native` | Any STAC API; executable assets additionally require the compatible PMTiles, COG, columnar, or runtime client surface | @honua/sdk-js/cloud-native | [fixture: stac-workflow-fixtures](../test/stac-workflow.test.ts)<br>[fixture: stac-browser-product-fixtures](../test/stac-imagery-browser.test.ts)<br>[integration: stac-browser-product-playwright](../test/playwright/stac-imagery-browser.spec.mjs) | Adds bounded GET/POST search, server-driven pagination, cancellation, signed URL refresh, and typed asset selection without changing the supported connect() STAC protocol claim. The walkthrough executes authenticated, byte-bounded PMTiles v3 inspection with redacted range evidence, but does not mount the archive as a tile source; pmtiles-static remains renderer proof. Asset maturity and handoff remain explicit; GeoArrow is metadata-only and Zarr/NetCDF are unavailable. |
+| Dynamic STAC search and cloud-native asset selection | `open-endpoint` | `experimental` | `client-only` | `native` | Any STAC API; executable assets additionally require the compatible PMTiles, COG, columnar, or runtime client surface | @honua/sdk-js/stac | [fixture: stac-workflow-fixtures](../test/stac-workflow.test.ts)<br>[fixture: stac-browser-product-fixtures](../test/stac-imagery-browser.test.ts)<br>[integration: stac-browser-product-playwright](../test/playwright/stac-imagery-browser.spec.mjs) | Adds bounded GET/POST search, server-driven pagination, cancellation, signed URL refresh, and typed asset selection without changing the supported connect() STAC protocol claim. The walkthrough executes authenticated, byte-bounded PMTiles v3 inspection with redacted range evidence, but does not mount the archive as a tile source; pmtiles-static remains renderer proof. Asset maturity and handoff remain explicit; GeoArrow is metadata-only and Zarr/NetCDF are unavailable. |
 | OData v4 | `open-endpoint` | `supported` | `standalone` | `discovery` | Any OData v4 service | connect(), Source, HonuaOdataEntitySet | [fixture: odata-fixtures](../test/contract/odata-backend-agnostic.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Reads $metadata, intersects advertised capabilities, and uses the raw service root. |
 | PMTiles direct asset discovery | `open-endpoint` | `supported` | `client-only` | `discovery` | Any static host with exact HTTP Range and readable CORS headers | connect({ protocol: 'pmtiles' }), Source.protocol('pmtiles') | [fixture: pmtiles-connect-fixtures](../test/connect-pmtiles.test.ts)<br>[fixture: pmtiles-fixtures](../test/pmtiles-contract.test.ts) | Reads only a bounded PMTiles v3 header and metadata range through the authenticated client pipeline; pmtiles:// is the sole direct auto marker, while filename-only and spoofed inputs fail closed without alternate-protocol probing. |
-| PMTiles managed publish lifecycle | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server tile operations with configured cloud file storage | @honua/sdk-js/cloud-native inspectPmtilesArchive(), createHonuaPmtilesLifecycle(), registerPmtilesSource() | [fixture: pmtiles-lifecycle-fixtures](../test/pmtiles-lifecycle.test.ts) | Submits archive/publish jobs, bounds typed status polling, cancels work, validates public/signed/range-proxy access semantics, and exposes direct versus managed descriptors. Evidence is contract-only; no pinned managed live canary is claimed, and manual managed artifact deletion is unavailable. |
+| PMTiles managed publish lifecycle | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server tile operations with configured cloud file storage | @honua/sdk-js/pmtiles inspectPmtilesArchive(), createHonuaPmtilesLifecycle(), registerPmtilesSource() | [fixture: pmtiles-lifecycle-fixtures](../test/pmtiles-lifecycle.test.ts) | Submits archive/publish jobs, bounds typed status polling, cancels work, validates public/signed/range-proxy access semantics, and exposes direct versus managed descriptors. Evidence is contract-only; no pinned managed live canary is claimed, and manual managed artifact deletion is unavailable. |
 | GeoParquet asset discovery | `open-endpoint` | `experimental` | `client-only` | `discovery` | None; caller provides a GeoParquet profiler | connect({ protocol: 'geoparquet', geoparquet: { profiler } }) | [fixture: geoparquet-connect-fixtures](../test/connect-geoparquet.test.ts) | Profiles one or more assets and returns reviewed Source descriptors; query execution remains injected through the optional GeoParquet resolver. |
-| Bounded direct GeoParquet columnar workflow | `open-endpoint` | `experimental` | `client-only` | `native` | None; a range-readable GeoParquet object and optional DuckDB-WASM peer | @honua/sdk-js/cloud-native | [fixture: geoparquet-fixtures](../test/geoparquet-source.test.ts)<br>[fixture: columnar-workflow-contract](../test/columnar-workflow.test.ts) | Inspects and queries a structurally validated GeoParquet source with explicit row, batch, transfer-byte, and backing-memory ceilings; worker, render, table, and download boundaries remain explicit. |
-| Honua Arrow and Parquet feature-query results | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server deployment that advertises Arrow or Parquet FeatureServer query output | @honua/sdk-js/cloud-native | [fixture: columnar-workflow-contract](../test/columnar-workflow.test.ts)<br>[fixture: columnar-workflow-honua-arrow-interop](../test/columnar-workflow-honua-arrow.test.ts) | Builds bounded GET or POST queries through the normal request pipeline. The built-in Arrow decoder is fixture-proven against an exact Honua Server geoarrow.wkb artifact for a Binary/LargeBinary Point/LineString/Polygon XY/XYZ subset plus object-id, UTF-8/dictionary, and timestamp fields. BinaryView, broader Arrow schemas, and all Parquet responses require an injected decoder. No live status is claimed without a demo-manifest target. |
-| Governed warehouse sources | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server with a registered warehouse connection; the caller supplies the server-published capability document and the query transport | @honua/sdk-js/cloud-native validateWarehouseSourceCapabilities(), createGovernedWarehouseSource() | [fixture: warehouse-governed-source-fixtures](../test/warehouse-analytics-conformance.test.ts) | Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. The caller fetches that document and supplies the query transport; the SDK has no built-in Honua Server request path for either. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed. |
+| Bounded direct GeoParquet columnar workflow | `open-endpoint` | `experimental` | `client-only` | `native` | None; a range-readable GeoParquet object and optional DuckDB-WASM peer | @honua/sdk-js/columnar-workflow | [fixture: geoparquet-fixtures](../test/geoparquet-source.test.ts)<br>[fixture: columnar-workflow-contract](../test/columnar-workflow.test.ts) | Inspects and queries a structurally validated GeoParquet source with explicit row, batch, transfer-byte, and backing-memory ceilings; worker, render, table, and download boundaries remain explicit. |
+| Honua Arrow and Parquet feature-query results | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server deployment that advertises Arrow or Parquet FeatureServer query output | @honua/sdk-js/columnar-workflow | [fixture: columnar-workflow-contract](../test/columnar-workflow.test.ts)<br>[fixture: columnar-workflow-honua-arrow-interop](../test/columnar-workflow-honua-arrow.test.ts) | Builds bounded GET or POST queries through the normal request pipeline. The built-in Arrow decoder is fixture-proven against an exact Honua Server geoarrow.wkb artifact for a Binary/LargeBinary Point/LineString/Polygon XY/XYZ subset plus object-id, UTF-8/dictionary, and timestamp fields. BinaryView, broader Arrow schemas, and all Parquet responses require an injected decoder. No live status is claimed without a demo-manifest target. |
+| Governed warehouse sources | `server-attach` | `experimental` | `honua-facade` | `facade` | Honua Server with a registered warehouse connection; the caller supplies the server-published capability document and the query transport | @honua/sdk-js/columnar-workflow validateWarehouseSourceCapabilities(), createGovernedWarehouseSource() | [fixture: warehouse-governed-source-fixtures](../test/warehouse-analytics-conformance.test.ts) | Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. The caller fetches that document and supplies the query transport; the SDK has no built-in Honua Server request path for either. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed. |
 | OGC API Tiles | `open-endpoint` | `beta` | `standalone` | `discovery` | Any link-driven OGC API Tiles server | connect(), Source protocol ogc-tiles | [fixture: ogc-tiles-fixtures](../test/connect-ogc-tiles.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers raw landing, conformance, collection, tileset, and tile links; does not rewrite them to /ogc/tiles. Fixture-proven with scheduled anonymous live verification of one bounded vector tile. |
 | OGC API Maps | `open-endpoint` | `beta` | `standalone` | `discovery` | Any link-driven OGC API Maps server | connect(), Source protocol ogc-maps | [fixture: ogc-maps-fixtures](../test/connect-ogc-maps.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers and renders from the raw map path advertised by the service; does not require /ogc/maps. Fixture-proven with scheduled anonymous live verification of one bounded PNG render. |
-| OGC API Coverages discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible OGC API Coverages server | @honua/sdk-js/cloud-native createCoverageClient(), CoverageSource, @honua/sdk-js/cloud-native | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Discovers landing, conformance, collections, domain/grid and range schema metadata, then retrieves explicitly bounded TIFF/PNG coverage bodies through the shared authenticated request pipeline. A strict standalone browser fixture proves named properties, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
-| WCS 2.0.1 discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible WCS 2.0.1 KVP endpoint | @honua/sdk-js/cloud-native createWcsClient(), @honua/sdk-js/cloud-native | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Supports GetCapabilities, DescribeCoverage, bounded GetCoverage, CRS/range/scaling/axis/temporal parameters, content negotiation, and structured OWS exceptions. A strict standalone browser fixture proves named RANGESUBSET, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
+| OGC API Coverages discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible OGC API Coverages server | @honua/sdk-js/coverages createCoverageClient(), CoverageSource, @honua/sdk-js/raster | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Discovers landing, conformance, collections, domain/grid and range schema metadata, then retrieves explicitly bounded TIFF/PNG coverage bodies through the shared authenticated request pipeline. A strict standalone browser fixture proves named properties, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
+| WCS 2.0.1 discovery and bounded retrieval | `open-endpoint` | `experimental` | `standalone` | `native` | Any compatible WCS 2.0.1 KVP endpoint | @honua/sdk-js/coverages createWcsClient(), @honua/sdk-js/raster | [fixture: coverages-wcs-fixtures](../test/coverages-wcs.test.ts)<br>[integration: coverages-wcs-browser](../test/playwright/coverages-wcs-basic.spec.mjs)<br>[fixture: unified-raster-fixtures](../test/unified-raster.test.ts) | Supports GetCapabilities, DescribeCoverage, bounded GetCoverage, CRS/range/scaling/axis/temporal parameters, content negotiation, and structured OWS exceptions. A strict standalone browser fixture proves named RANGESUBSET, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists. |
 | OGC API Records | `open-endpoint` | `beta` | `standalone` | `discovery` | Any link-driven OGC API Records server | connect(), Source protocol ogc-records | [fixture: ogc-records-fixtures](../test/connect-ogc.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers and queries the raw records path advertised by the service; does not require /ogc/records. Fixture-proven with scheduled anonymous live verification of one bounded record page. |
 | Cesium 3D scene workspace | `open-endpoint` | `beta` | `client-only` | `native` | None (optional `cesium` peer) | @honua/app-platform/scene-workspace | [fixture: scene-workspace-fixtures](../test/scene-workspace.test.ts)<br>[fixture: scene-state-sync-fixtures](../test/scene-state-sync.test.ts)<br>[fixture: scene-primitive-diagnostics-fixtures](../test/scene-primitive-spatial-diagnostics.test.ts)<br>[fixture: cesium-scene-adapter-fixtures](../test/cesium-scene-adapter.test.ts)<br>[fixture: cesium-scene-mount-fixtures](../test/cesium-scene-mount.test.ts)<br>[integration: cesium-scene-adapter-browser](../test/playwright/cesium-scene-adapter-fixtures.spec.mjs)<br>[integration: cesium-scene-symbology-browser](../test/playwright/cesium-scene-symbology.spec.mjs)<br>[integration: cesium-protected-scene-browser](../test/playwright/cesium-protected-scene.spec.mjs)<br>[integration: cesium-scene-edit-browser](../test/playwright/cesium-scene-edit.spec.mjs)<br>[fixture: scene-bundle-isolation](../scripts/verify-split-packages.mjs) | Renderer-neutral scene state plus the Cesium primitive adapter and its bounded mount lifecycle for quantized-mesh terrain, imagery, 3D Tiles, and glTF/GLB model layers. Cesium is a lazily imported optional peer, so core and 2D consumers never load it. Beyond the unit fixtures, the adapter is proven against the real cesium package in headless Chromium with bounded teardown budgets; that browser matrix covers camera, quantized-mesh terrain (the adapter's only materialized terrain protocol), every declared imagery protocol (url-template, WMS, WMTS, single-tile, and both ArcGIS endpoint shapes) with the request each provider puts on the wire, glTF/GLB models, 3D-Tiles tilesets including a .pnts point cloud and the honua_style sidecar, an undeclared imagery protocol, and an unmaterialized model format. Unit fixtures additionally cover the fail-closed Terrain-RGB, raster DEM, ImageServer, and custom terrain rows. The browser lane also records a documented final-canvas GC floor whose listener budget is itself proven by an injected per-cycle leak (#928, #1055). Honua Server scene discovery, the elevation/analysis widgets, and the bounded Source-to-entity slice stay experimental — the entity slice now with its own real-Cesium browser evidence, a refresh that diffs instead of rebuilding (an unchanged feature keeps the same live Entity), the `mountCesiumScene` single owner over both mounts, and a recorded tier decision (#1050) whose symbology blocker is now a separate experimental surface with its own real-Cesium browser evidence, alongside protected nested scenes and scene-aware placement edits, all run on the packed SDK tarball — see the surface tiers table. |
 | OGC API Processes discovery | `open-endpoint` | `supported` | `standalone` | `discovery` | Any link-driven OGC API Processes server | discoverOgcProcesses() | [fixture: ogc-processes-fixtures](../test/connect-ogc-processes.test.ts)<br>[live: live-conformance](../scripts/live-conformance-evidence.mjs) | Discovers conformance and process metadata at raw paths. Processes are not a protocol-neutral Source; scheduled anonymous live verification proves operation-only discovery and a zero-request connect() rejection. |
@@ -10584,8 +10621,8 @@ where a claim works, while `discovery`, `native`, `client-fallback`, and
 | Realtime subscriptions | `server-attach` | `facade-required` | `honua-facade` | `transport` | Honua Server | @honua/sdk-js/realtime | [fixture: realtime-cross-transport-fixtures](../test/realtime-cross-transport-conformance.test.ts)<br>[integration: realtime-integration](../test/integration/surfaces/realtime.integration.ts)<br>[live: realtime-live-conformance](../scripts/realtime-conformance-evidence.mjs) | SSE, WebSocket, and OData polling share a release-gated fixture corpus; scheduled evidence executes each transport that Honua Server advertises and classifies unsupported or degraded capability separately. |
 | Collaboration and saved maps (moved to @honua/app-platform) | `server-attach` | `deprecated` | `honua-facade` | `facade` | Honua Server and @honua/app-platform | @honua/app-platform/collaboration | Lifecycle-only claim | Removed from @honua/sdk-js in 0.4.0; import @honua/app-platform/collaboration. |
 | MCP tools and agent operations | `open-endpoint` | `beta` | `standalone` | `native` | Any GeoServices, OGC API Features, WFS, STAC, or OData endpoint the SDK's protocol clients support | mcp/, @honua/sdk-js/agent-tools | [fixture: agent-tools-fixtures](../test/agent-tools.test.ts) | Tool definitions are local and the tool contract is the SDK's protocol-neutral one: honua-mcp addresses sources as <protocol>:<address>, filters with the typed semantic filter, and returns GeoJSON geometry against any supported open endpoint — no Honua server. A Honua deployment's richer /mcp operator catalog remains the upgrade path via honua-mcp-proxy. |
-| Natural-language map control | `open-endpoint` | `experimental` | `client-only` | `native` | None beyond the bound Source; the application supplies the model callback | @honua/sdk-js/agent-tools createNlMapControl(), createRecordedNlLlm() | [fixture: nl-map-control-fixtures](../test/nl-map-control.test.ts)<br>[integration: nl-map-control-browser](../test/playwright/nl-map-control.spec.mjs) | Turns an instruction into a content-addressed, typed plan over the stable agent tools and executes only reviewed plans; viewport and mutation effects need a signed approval envelope. Plan, self-correction, replay, and approval paths are fixture-proven, and the browser sample runs against recorded model output. Stays experimental. Promotion needs every one of: (1) `./query-planner`, whose query IR the plans carry, graduates first; (2) a recurring scheduled live-model evaluation lane runs the sample's evaluation corpus and publishes a receipt per provider and model, where today the live runner is manual and opt-in; (3) the sample runs in a browser from the packed tarball, beyond today's installed types and bundle check; (4) the accessibility scan covers the review control; (5) an API symbol review is recorded like the agent-tools and agent-safety one. Target package on promotion: @honua/sdk-js, beside the stable agent tools and agent safety it composes, keeping its subpath and bundle ceiling. |
-| Studio agent session | `server-attach` | `experimental` | `honua-facade` | `transport` | Honua Server with the Studio AI proxy for the default transport, or a model provider the caller reaches with its own key through DirectProviderTransport; the Studio MCP tool plane is optional when tool discovery is disabled | @honua/sdk-js/agent-tools createStudioAgentSession(), SseChatTransport, DirectProviderTransport, McpClient | [fixture: studio-agent-session-fixtures](../test/studio-agent-session.test.ts)<br>[fixture: studio-agent-tool-list-fixtures](../test/studio-agent-tool-list-changed.test.ts)<br>[fixture: studio-agent-transcript-fixtures](../test/studio-agent-transcript-verifier.test.ts)<br>[fixture: studio-agent-direct-transport-fixtures](../test/studio-agent-direct-transport.test.ts)<br>[fixture: studio-agent-direct-transport-request-fixtures](../test/studio-agent-direct-transport-requests.test.ts)<br>[fixture: studio-agent-direct-transport-stream-fixtures](../test/studio-agent-direct-transport-streams.test.ts) | Streams a turn, dispatches local agent-tool calls through a kit and server-discovered composition tools through MCP, and repeats until the model stops; a certification session dispatches a model-selected tool only after one verified transcript provenance event. Fixture-proven against recorded proxy and MCP exchanges; no live server run is recorded in CI. Stays experimental. Promotion needs every one of: (1) a recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt; (2) the deprecated fixed tool-name table and its guard give way to a server-sourced default baseline and are removed; (3) Honua Server declares the Studio AI proxy and Studio tool contracts stable; (4) an API symbol review is recorded. Target package on promotion: @honua/sdk-js, because the stable `./cli` bounded qualification imports its MCP client and a move to @honua/app-platform would recreate a stable-to-app-platform import edge. |
+| Natural-language map control | `open-endpoint` | `experimental` | `client-only` | `native` | None beyond the bound Source; the application supplies the model callback | @honua/sdk-js/nl-map-control createNlMapControl(), createRecordedNlLlm() | [fixture: nl-map-control-fixtures](../test/nl-map-control.test.ts)<br>[integration: nl-map-control-browser](../test/playwright/nl-map-control.spec.mjs) | Turns an instruction into a content-addressed, typed plan over the stable agent tools and executes only reviewed plans; viewport and mutation effects need a signed approval envelope. Plan, self-correction, replay, and approval paths are fixture-proven, and the browser sample runs against recorded model output. Stays experimental. Promotion needs every one of: (1) `./query-planner`, whose query IR the plans carry, graduates first; (2) a recurring scheduled live-model evaluation lane runs the sample's evaluation corpus and publishes a receipt per provider and model, where today the live runner is manual and opt-in; (3) the sample runs in a browser from the packed tarball, beyond today's installed types and bundle check; (4) the accessibility scan covers the review control; (5) an API symbol review is recorded like the agent-tools and agent-safety one. Target package on promotion: @honua/sdk-js, beside the stable agent tools and agent safety it composes, keeping its subpath and bundle ceiling. |
+| Studio agent session | `server-attach` | `experimental` | `honua-facade` | `transport` | Honua Server with the Studio AI proxy for the default transport, or a model provider the caller reaches with its own key through DirectProviderTransport; the Studio MCP tool plane is optional when tool discovery is disabled | @honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, DirectProviderTransport, McpClient | [fixture: studio-agent-session-fixtures](../test/studio-agent-session.test.ts)<br>[fixture: studio-agent-tool-list-fixtures](../test/studio-agent-tool-list-changed.test.ts)<br>[fixture: studio-agent-transcript-fixtures](../test/studio-agent-transcript-verifier.test.ts)<br>[fixture: studio-agent-direct-transport-fixtures](../test/studio-agent-direct-transport.test.ts)<br>[fixture: studio-agent-direct-transport-request-fixtures](../test/studio-agent-direct-transport-requests.test.ts)<br>[fixture: studio-agent-direct-transport-stream-fixtures](../test/studio-agent-direct-transport-streams.test.ts) | Streams a turn, dispatches local agent-tool calls through a kit and server-discovered composition tools through MCP, and repeats until the model stops; a certification session dispatches a model-selected tool only after one verified transcript provenance event. Fixture-proven against recorded proxy and MCP exchanges; no live server run is recorded in CI. Stays experimental. Promotion needs every one of: (1) a recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt; (2) the deprecated fixed tool-name table and its guard give way to a server-sourced default baseline and are removed; (3) Honua Server declares the Studio AI proxy and Studio tool contracts stable; (4) an API symbol review is recorded. Target package on promotion: @honua/sdk-js, because the stable `./cli` bounded qualification imports its MCP client and a move to @honua/app-platform would recreate a stable-to-app-platform import edge. |
 
 ## Current OGC line
 
@@ -11105,8 +11142,6 @@ classification is conservatively non-retryable.
 | `core.auth.interaction-required` | `core` | `authentication` | no | Interactive authentication is required |
 | `core.auth.refresh-failed` | `core` | `authentication` | yes | Credential refresh failed transiently |
 | `core.auth.invalid-grant` | `core` | `authentication` | no | Authorization grant is invalid or expired |
-| `core.auth.unauthorized` | `core` | `authentication` | no | Server rejected authentication credentials (HTTP 401) |
-| `core.auth.forbidden` | `core` | `authentication` | no | Server denied access to the requested resource (HTTP 403) |
 | `core.capability-not-supported` | `core` | `capability` | no | Requested source capability is unavailable |
 | `core.attachment.limit-exceeded` | `core` | `validation` | no | Attachment exceeds the caller's size or media-type limits |
 | `core.attachment.authorization-lost` | `core` | `authentication` | no | Attachment operation was refused because access was lost |
@@ -12364,42 +12399,66 @@ esbuild `--bundle --minify`, target `es2020`, runtime peers (`maplibre-gl`, `ces
 `@connectrpc/*`) kept external. Ceilings are enforced in CI via `npm run verify:bundle-budgets`
 (budgets live in [`bundle-budgets.json`](../bundle-budgets.json), set to actual + ~10% headroom).
 
-_Generated 2026-12-01 at commit `d27314339`._
+_Generated 2026-12-01 at commit `c583eea36`._
 
 | Entrypoint | Min | Min budget | Gzip | Gzip budget |
 | --- | ---: | ---: | ---: | ---: |
-| `.` (root) | 803.5 KiB | 912.7 KiB | 205.6 KiB | 211.8 KiB |
-| `/honua` | 1027.5 KiB | 1138.6 KiB | 284.6 KiB | 308.6 KiB |
-| `/contract` | 1580.7 KiB | 1738.7 KiB | 354.6 KiB | 390.0 KiB |
-| `/agent-tools` | 191.7 KiB | 210.8 KiB | 58.6 KiB | 64.5 KiB |
-| `/runtime` | 869.9 KiB | 956.9 KiB | 237.3 KiB | 261.0 KiB |
+| `.` (root) | 859.8 KiB | 912.7 KiB | 211.3 KiB | 211.8 KiB |
+| `/honua` | 999.7 KiB | 1033.4 KiB | 274.4 KiB | 278.1 KiB |
+| `/contract` | 409.3 KiB | 448.1 KiB | 113.8 KiB | 118.8 KiB |
+| `/source-schema` (focused schema + pinned PROJJSON validator) | 499.6 KiB | 550.8 KiB | 94.6 KiB | 103.2 KiB |
+| `/source-capabilities` (static evidence ingestion + lightweight evaluator) | 188.6 KiB | 257.5 KiB | 26.3 KiB | 33.2 KiB |
+| `/source-capability-discovery` (GeoServices/OData/WMS/WMTS schema-bound evaluation) | 917.5 KiB | 961.8 KiB | 225.1 KiB | 237.6 KiB |
+| `/plugin` (registry + certification, no heavy peers) | 67.4 KiB | 69.2 KiB | 21.3 KiB | 21.9 KiB |
+| `/agent-tools` | 56.9 KiB | 62.2 KiB | 17.2 KiB | 18.6 KiB |
+| `/agent-safety` | 68.2 KiB | 73.2 KiB | 19.9 KiB | 20.5 KiB |
+| `/nl-map-control` | 97.8 KiB | 106.9 KiB | 30.1 KiB | 30.9 KiB |
+| `/exploration` | 28.8 KiB | 33.3 KiB | 9.3 KiB | 9.5 KiB |
+| `/interactions` | 26.0 KiB | 28.6 KiB | 8.7 KiB | 9.5 KiB |
+| `/interactions/declarative` (ADR-0030 compiler over the existing binding primitives) | 14.4 KiB | 15.8 KiB | 5.2 KiB | 5.5 KiB |
+| `/filter-registry` | 41.0 KiB | 46.7 KiB | 12.7 KiB | 13.3 KiB |
+| `/studio-agent` (SSE + MCP transports and the turn loop; bundles its agent-tools dependency) | 89.6 KiB | 94.6 KiB | 28.6 KiB | 30.1 KiB |
+| `/runtime` | 586.7 KiB | 752.5 KiB | 153.9 KiB | 198.6 KiB |
 | `/realtime` | 81.3 KiB | 86.2 KiB | 24.4 KiB | 25.0 KiB |
 | `/offline` | 179.7 KiB | 186.2 KiB | 49.1 KiB | 49.7 KiB |
-| `/scene-workspace` (MapLibre/Cesium external — optional peers) | 242.1 KiB | 250.9 KiB | 75.8 KiB | 76.3 KiB |
-| `/client-compat` | 1171.2 KiB | 1288.3 KiB | 303.8 KiB | 309.5 KiB |
-| `/geocoding` | 35.8 KiB | 35.9 KiB | 11.2 KiB | 11.6 KiB |
-| `/routing` | 36.9 KiB | 41.3 KiB | 12.1 KiB | 12.3 KiB |
-| `/auth` | 28.7 KiB | 30.6 KiB | 8.9 KiB | 9.6 KiB |
-| `/style` | 102.4 KiB | 112.6 KiB | 28.1 KiB | 30.9 KiB |
-| `/map` | 180.7 KiB | 218.2 KiB | 52.7 KiB | 62.1 KiB |
-| `/cloud-native` (PMTiles, GeoParquet, COG, STAC, Coverages, Raster, Zarr; optional peers external) | 776.6 KiB | 850.8 KiB | 218.4 KiB | 239.1 KiB |
-| `/admin` (lean Admin REST client + Export reader; zero UI/renderer peers) | 598.6 KiB | 658.5 KiB | 156.3 KiB | 171.9 KiB |
-| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1255.7 KiB | 1566.1 KiB | 345.6 KiB | 425.2 KiB |
-| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1381.6 KiB | 1704.6 KiB | 384.4 KiB | 431.9 KiB |
-| `/react` (react/react-dom external) | 452.1 KiB | 619.8 KiB | 128.7 KiB | 165.2 KiB |
+| `/query-planner` (worker runtime injected) | 706.9 KiB | 778.7 KiB | 171.9 KiB | 182.9 KiB |
+| `/scene-workspace` (MapLibre/Cesium external — optional peers) | 240.1 KiB | 250.9 KiB | 75.5 KiB | 76.3 KiB |
+| `/client-compat` | 1113.9 KiB | 1139.7 KiB | 285.0 KiB | 309.5 KiB |
+| `/portal` (lightweight Portal client + Source handoff, decoupled from /client-compat widgets) | 317.0 KiB | 369.0 KiB | 86.3 KiB | 98.3 KiB |
+| `/expr` | 7.7 KiB | 8.4 KiB | 2.4 KiB | 2.7 KiB |
+| `/webmap` | 35.0 KiB | 38.6 KiB | 10.7 KiB | 11.8 KiB |
+| `/geocoding` | 33.2 KiB | 35.9 KiB | 10.6 KiB | 11.6 KiB |
+| `/routing` | 36.3 KiB | 41.3 KiB | 11.9 KiB | 12.3 KiB |
+| `/auth` | 28.2 KiB | 30.6 KiB | 8.8 KiB | 9.6 KiB |
+| `/style` | 66.8 KiB | 69.0 KiB | 17.8 KiB | 18.9 KiB |
+| `/map` | 199.3 KiB | 218.2 KiB | 57.9 KiB | 62.1 KiB |
+| `/geoparquet` (duckdb-wasm external — lazy peer) | 148.6 KiB | 154.9 KiB | 45.6 KiB | 46.6 KiB |
+| `/cog` (caller-injected decoder; no raster peer in the static graph) | 86.0 KiB | 94.6 KiB | 25.3 KiB | 27.4 KiB |
+| `/raster` (unified COG/ImageServer/Coverages/WCS/Zarr workflow; renderer and raster peers excluded) | 406.4 KiB | 443.1 KiB | 109.8 KiB | 120.0 KiB |
+| `/zarr` (bounded Zarr datacube tile handoff + direct chunk reader; zero UI/renderer/COG peers) | 87.8 KiB | 94.9 KiB | 26.9 KiB | 29.0 KiB |
+| `/pmtiles` (bounded direct inspection + managed lifecycle; renderer runtime excluded) | 354.5 KiB | 364.2 KiB | 96.8 KiB | 98.7 KiB |
+| `/admin` (lean Admin REST client + 456 OpenAPI ops + Zarr store admin; zero UI/renderer peers) | 141.6 KiB | 157.2 KiB | 25.1 KiB | 26.8 KiB |
+| `/scenes` (zero-UI 3D scene discovery + protected asset sessions; zero Cesium/MapLibre/UI) | 43.4 KiB | 47.5 KiB | 13.7 KiB | 14.0 KiB |
+| `/deckgl` (deck.gl external — lazy peer) | 88.8 KiB | 97.6 KiB | 25.2 KiB | 27.7 KiB |
+| `/controls` (framework-free control kit; includes the lazy web-components registration chunk) | 1359.1 KiB | 1566.1 KiB | 375.2 KiB | 425.2 KiB |
+| `/web-components` (custom-element kit; maplibre-gl external, export adapters injected) | 1472.9 KiB | 1704.6 KiB | 409.8 KiB | 431.9 KiB |
+| `/kepler` (kepler.gl/react/redux absent — dynamic optional peer) | 76.9 KiB | 84.5 KiB | 22.6 KiB | 24.8 KiB |
+| `/analytics` (contract + accessible default presentation; no chart adapter, no chart peer) | 80.3 KiB | 88.2 KiB | 25.0 KiB | 27.5 KiB |
+| `/analytics/uplot` (µPlot external — dynamically imported optional peer) | 29.8 KiB | 32.7 KiB | 10.1 KiB | 11.1 KiB |
+| `/react` (react/react-dom external) | 442.0 KiB | 619.8 KiB | 125.4 KiB | 165.2 KiB |
 | `/geometry` (turf/proj4 bundled — real consumer cost) | 526.4 KiB | 568.0 KiB | 147.5 KiB | 157.0 KiB |
-| browser IIFE (`./browser` unpkg/jsdelivr) | 826.8 KiB | 925.0 KiB | 226.6 KiB | 246.3 KiB |
-| browser ESM (`./browser`) | 826.3 KiB | 913.5 KiB | 226.5 KiB | 246.1 KiB |
-| tree-shake guard (`{ HonuaClient }` only) | 269.1 KiB | 280.2 KiB | 71.1 KiB | 74.3 KiB |
-| tree-shake guard (`{ connect }` from root, source-schema runtime excluded) | 171.7 KiB | 188.9 KiB | 50.7 KiB | 53.9 KiB |
+| browser IIFE (`./browser` unpkg/jsdelivr) | 822.0 KiB | 832.8 KiB | 225.3 KiB | 246.3 KiB |
+| browser ESM (`./browser`) | 821.5 KiB | 828.5 KiB | 225.0 KiB | 246.1 KiB |
+| tree-shake guard (`{ HonuaClient }` only) | 262.1 KiB | 280.2 KiB | 69.2 KiB | 74.3 KiB |
+| tree-shake guard (`{ connect }` from root, source-schema runtime excluded) | 170.6 KiB | 188.9 KiB | 49.8 KiB | 53.9 KiB |
 | tree-shake guard (`{ evaluateCapabilityProfile }` only, CRS/PROJJSON validator excluded) | 16.4 KiB | 17.9 KiB | 5.7 KiB | 6.2 KiB |
 | tree-shake guard (`{ HonuaTimeoutError }` only, descriptive code registry excluded) | 15.5 KiB | 18.9 KiB | 5.2 KiB | 5.6 KiB |
-| explicit registry import (`{ HONUA_ERROR_CODE_REGISTRY }`, full descriptive summaries) | 24.1 KiB | 26.0 KiB | 5.3 KiB | 5.7 KiB |
-| tree-shake guard (`{ createHonua }` managed discovery + accepted-plan facade) | 227.0 KiB | 248.9 KiB | 64.8 KiB | 71.1 KiB |
-| tree-shake guard (`{ FeatureLayerCompat }` from `/client-compat`) | 292.3 KiB | 296.3 KiB | 77.4 KiB | 77.7 KiB |
+| explicit registry import (`{ HONUA_ERROR_CODE_REGISTRY }`, full descriptive summaries) | 23.9 KiB | 26.0 KiB | 5.3 KiB | 5.7 KiB |
+| tree-shake guard (`{ createHonua }` managed discovery + accepted-plan facade) | 399.9 KiB | 441.0 KiB | 107.1 KiB | 116.7 KiB |
+| tree-shake guard (`{ FeatureLayerCompat }` from `/client-compat`) | 284.4 KiB | 296.3 KiB | 75.1 KiB | 77.7 KiB |
 | tree-shake guard (`{ buffer }` from `/geometry`, turf bundled) | 286.0 KiB | 316.3 KiB | 65.2 KiB | 72.2 KiB |
-| tree-shake guard (`{ mountSource }` from `/map`) | 51.2 KiB | 54.4 KiB | 16.2 KiB | 16.4 KiB |
-| tree-shake guard (`{ createHonuaPmtilesLifecycle }` from `/pmtiles`, generic discovery excluded) | 34.0 KiB | 38.8 KiB | 10.5 KiB | 11.4 KiB |
+| tree-shake guard (`{ mountSourceToMapLibre }` from `/map`) | 49.0 KiB | 54.4 KiB | 16.0 KiB | 16.4 KiB |
+| tree-shake guard (`{ createHonuaPmtilesLifecycle }` from `/pmtiles`, generic discovery excluded) | 33.8 KiB | 38.8 KiB | 10.4 KiB | 11.4 KiB |
 | tree-shake guard (`{ bindTerraDrawSketch }` from `/runtime`, terra-draw external) | 3.4 KiB | 3.8 KiB | 1.5 KiB | 1.7 KiB |
 | tree-shake guard (`/analytics` contract + default presentation, chart adapters/peers excluded) | 48.3 KiB | 53.0 KiB | 15.3 KiB | 16.8 KiB |
 
