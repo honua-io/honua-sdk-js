@@ -233,7 +233,7 @@ function createSdkPackage() {
     keywords: packageKeywords(["grpc-web", "pmtiles", "geoparquet", "cog", "ogc-api", "geoservices", "stac", "wfs", "wms", "geocoding", "routing"]),
     main: "./index.js",
     types: "./index.d.ts",
-    sideEffects: false,
+    sideEffects: ["./grpc-web.js"],
     exports: {
       ".": {
         types: "./index.d.ts",

@@ -331,3 +331,27 @@ it("honua.mount preserves an explicitly selected sourceId on an existing connect
   await mounted.dispose();
   await honua.dispose();
 });
+
+it("honua.mount preserves an accepted query plan's source when a multi-source connection has no default", async () => {
+  const raw = makeTwoSourceConnection();
+  const noDefault = { ...raw, inspection: { ...raw.inspection, defaultSourceId: undefined } };
+  const honua = createHonuaKernel({ connectDelegate: async () => noDefault as never });
+  const conn = await honua.connect("https://gis.example/ogc/features");
+  const plan = await conn.explain({ pagination: { limit: 10 } }, { sourceId: "B" });
+  let mountedSourceId: string | undefined;
+  const { renderer } = makeFakeMapLibreRenderer();
+  const wrapped = {
+    ...renderer,
+    mount: async (
+      target: unknown,
+      req: { source: { descriptor: { id: string } }; planQuery: () => Promise<{ ir: { query: unknown } }> },
+    ) => {
+      mountedSourceId = req.source.descriptor.id;
+      return renderer.mount(target, req);
+    },
+  };
+  const mounted = await honua.mount({} as never, { source: conn, query: plan, renderer: wrapped as never });
+  expect(mountedSourceId).toBe("B");
+  await mounted.dispose();
+  await honua.dispose();
+});

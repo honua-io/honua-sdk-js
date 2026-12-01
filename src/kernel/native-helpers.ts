@@ -216,9 +216,10 @@ function wrapOwnedMountConnection<TKind extends RendererKind, TRaw, T>(
 function resolveMountSourceId<T>(
   connection: HonuaKernelConnection<T>,
   inspection: ConnectionInspection,
-  requestedSourceId: SourceId | undefined,
+  options: { readonly sourceId?: SourceId; readonly query?: Readonly<Query<T>> | QueryExecutionPlanV1 },
 ): SourceId | undefined {
-  if (requestedSourceId !== undefined) return requestedSourceId;
+  if (options.sourceId !== undefined) return options.sourceId;
+  if (isQueryExecutionPlan(options.query)) return undefined;
   try {
     connection.source();
     return undefined;
@@ -247,7 +248,7 @@ export async function mountSourceOnKernel<
   let mounted: MountedMap<TKind, TRaw> | undefined;
   try {
     const inspection = await connection.inspect(mountOptions.signal ? { signal: mountOptions.signal } : undefined);
-    const sourceId = resolveMountSourceId(connection, inspection, mountOptions.sourceId);
+    const sourceId = resolveMountSourceId(connection, inspection, mountOptions);
     const query = buildQuickMountQuery(
       { query: mountOptions.query, limit },
       mountOptions.renderer.kind,

@@ -74,9 +74,17 @@ for (const [name, directory] of Object.entries(packageDirs)) {
     process.exit(1);
   }
 
-  if (name === "@honua/sdk" && packageJson.sideEffects !== false) {
-    process.stderr.write("Split @honua/sdk must declare sideEffects=false for named-import tree shaking.\n");
-    process.exit(1);
+  if (name === "@honua/sdk") {
+    const validSideEffects =
+      Array.isArray(packageJson.sideEffects) &&
+      packageJson.sideEffects.length === 1 &&
+      packageJson.sideEffects[0] === "./grpc-web.js";
+    if (!validSideEffects) {
+      process.stderr.write(
+        'Split @honua/sdk must declare sideEffects=["./grpc-web.js"] for named-import tree shaking and gRPC-Web runtime registration.\n',
+      );
+      process.exit(1);
+    }
   }
   if (name === "@honua/sdk") {
     const leakedInternalExports = Object.keys(packageJson.exports ?? {}).filter((key) =>
