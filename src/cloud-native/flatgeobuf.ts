@@ -85,18 +85,30 @@ export async function* streamFlatGeobufFeatures(
     return;
   }
   const reader = new ChunkedByteQueue(toAsyncChunks(input));
-  const magic = await reader.readExact(FLATGEOBUF_MAGIC_LENGTH, options.signal);
+  try {
+    yield* streamFramesFromQueue(reader, limit, options.signal);
+  } finally {
+    await reader.close();
+  }
+}
+
+async function* streamFramesFromQueue(
+  reader: ChunkedByteQueue,
+  limit: number,
+  signal?: AbortSignal,
+): AsyncGenerator<FlatGeobufGeoJsonFeature, void, undefined> {
+  const magic = await reader.readExact(FLATGEOBUF_MAGIC_LENGTH, signal);
   if (!magic) throw new RangeError("FlatGeobuf stream ended before the 8-byte magic header.");
   assertFlatGeobufMagic(magic);
-  const header = await readStreamHeader(reader, options.signal);
+  const header = await readStreamHeader(reader, signal);
   const indexBytes = calcFlatGeobufIndexSize(header.featuresCount, header.indexNodeSize);
-  await reader.skipExact(indexBytes, options.signal);
+  await reader.skipExact(indexBytes, signal);
   let count = 0;
   while (count < limit) {
-    const sizeBytes = await reader.readExact(4, options.signal);
+    const sizeBytes = await reader.readExact(4, signal);
     if (!sizeBytes) break;
     const size = new DataView(sizeBytes.buffer, sizeBytes.byteOffset, 4).getUint32(0, true);
-    const frame = await reader.readExact(size, options.signal);
+    const frame = await reader.readExact(size, signal);
     if (!frame) throw new RangeError("FlatGeobuf feature frame ended unexpectedly.");
     yield parseFlatGeobufFeatureBuffer(frame, header);
     count++;
@@ -159,6 +171,12 @@ class ChunkedByteQueue {
     if (this.buffer.byteLength > 0) return;
     const received = await this.pullChunk(signal);
     if (!received) throw new RangeError("FlatGeobuf stream ended while skipping spatial index.");
+  }
+
+  public async close(): Promise<void> {
+    if (this.done) return;
+    this.done = true;
+    await this.iterator.return?.();
   }
 
   private async fillUntil(targetLength: number, signal?: AbortSignal): Promise<void> {

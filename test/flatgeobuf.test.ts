@@ -234,6 +234,36 @@ it("streams FlatGeobuf v3 features incrementally from small ReadableStream chunk
   expect(streamed[1]?.properties.name).toBe("B");
 });
 
+it("reads a 1-feature indexed FlatGeobuf v3 file with 80-byte R-Tree and unlocks stream on early exit", async () => {
+  const singleIndexBytes = new Uint8Array(2 * 40);
+  const singlePayload = concatBytes([
+    FGB_MAGIC,
+    buildHeaderFrame(16, 1),
+    singleIndexBytes,
+    buildPointFeatureFrame({ lon: -157.85, lat: 21.3, name: "Solo", score: 42 }),
+  ]);
+  const single = readFlatGeobufFeatures(singlePayload);
+  expect(single.features).toHaveLength(1);
+  expect(single.features[0]?.properties).toEqual({ name: "Solo", score: 42 });
+
+  const multiPayload = concatBytes([
+    FGB_MAGIC,
+    buildHeaderFrame(0, 2),
+    buildPointFeatureFrame({ lon: 1, lat: 2, name: "First", score: 10 }),
+    buildPointFeatureFrame({ lon: 3, lat: 4, name: "Second", score: 20 }),
+  ]);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(multiPayload);
+      controller.close();
+    },
+  });
+  const streamed = [];
+  for await (const feature of streamFlatGeobufFeatures(stream, { maxFeatures: 1 })) streamed.push(feature);
+  expect(streamed).toHaveLength(1);
+  expect(stream.locked).toBe(false);
+});
+
 it("rejects non-FlatGeobuf magic bytes and honors maxFeatures", () => {
   expect(() => readFlatGeobufHeader(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(RangeError);
   const payload = concatBytes([

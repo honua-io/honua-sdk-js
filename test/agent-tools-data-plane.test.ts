@@ -2,49 +2,53 @@ import { expect, it, vi } from "vitest";
 import { createDataPlaneAgentTools } from "../src/agent-tools/index.js";
 import { type Capability, type Query, type Result, type Source, capabilities } from "../src/contract/index.js";
 
+const SAMPLE_FEATURES = [
+  {
+    attributes: { objectId: 1, zone: "North", area: 100, apiKey: "secret-should-redact" },
+    geometry: { x: -122.4, y: 37.8 },
+  },
+  {
+    attributes: { objectId: 2, zone: "North", area: 250 },
+    geometry: { type: "Point", coordinates: [-122.3, 37.7] },
+  },
+  {
+    attributes: { objectId: 3, zone: "South", area: 50 },
+    geometry: { type: "Point", coordinates: [-122.2, 37.6] },
+  },
+];
+
+const SAMPLE_AGGREGATES = [
+  { zone: "North", sum_area: 350 },
+  { zone: "South", sum_area: 50 },
+];
+const SAMPLE_FIELDS = [
+  { name: "zone", type: "string" },
+  { name: "area", type: "double" },
+];
+
 function createMockSource(id: string, caps: readonly Capability[]): Source {
-  const sampleFeatures = [
-    {
-      attributes: { objectId: 1, zone: "North", area: 100, apiKey: "secret-should-redact" },
-      geometry: { type: "Point", coordinates: [-122.4, 37.8] },
-    },
-    {
-      attributes: { objectId: 2, zone: "North", area: 250 },
-      geometry: { type: "Point", coordinates: [-122.3, 37.7] },
-    },
-    {
-      attributes: { objectId: 3, zone: "South", area: 50 },
-      geometry: { type: "Point", coordinates: [-122.2, 37.6] },
-    },
-  ];
+  const capSet = capabilities(caps);
+  const descriptor = {
+    id,
+    protocol: "geoservices-feature-service",
+    capabilities: capSet,
+    schema: { fields: SAMPLE_FIELDS },
+  } as unknown as Source["descriptor"];
   return {
-    descriptor: {
-      id,
-      protocol: "geoservices-feature-service",
-      capabilities: capabilities(caps),
-      schema: {
-        fields: [
-          { name: "zone", type: "string" },
-          { name: "area", type: "double" },
-        ],
-      },
-    } as unknown as Source["descriptor"],
-    capabilities: capabilities(caps),
+    descriptor,
+    capabilities: capSet,
     query: vi.fn(
       async (req?: Query): Promise<Result> => ({
-        features: sampleFeatures.slice(0, req?.pagination?.limit ?? sampleFeatures.length),
+        features: SAMPLE_FEATURES.slice(0, req?.pagination?.limit ?? SAMPLE_FEATURES.length),
         exceededTransferLimit: false,
-        totalCount: sampleFeatures.length,
+        totalCount: SAMPLE_FEATURES.length,
       }),
     ),
-    queryAll: vi.fn(async () => ({ features: sampleFeatures, exceededTransferLimit: false })),
+    queryAll: vi.fn(async () => ({ features: SAMPLE_FEATURES, exceededTransferLimit: false })),
     queryAggregate: vi.fn(async () => ({
       features: [],
       exceededTransferLimit: false,
-      aggregateRows: [
-        { zone: "North", sum_area: 350 },
-        { zone: "South", sum_area: 50 },
-      ],
+      aggregateRows: SAMPLE_AGGREGATES,
     })),
     queryExtent: vi.fn(async () => ({ extent: { xmin: -122.4, ymin: 37.6, xmax: -122.2, ymax: 37.8 }, count: 3 })),
     stream: vi.fn() as unknown as Source["stream"],
@@ -99,10 +103,17 @@ it("falls back to bounded client-side summary and exports CSV and GeoJSON", asyn
 
   const csvExport = await tools.execute("exportSourceFeatures", { format: "csv" });
   expect(csvExport.status).toBe("ok");
-  expect((csvExport.data as { content: string }).content).toContain("zone,area,lat,lon");
+  const csvContent = (csvExport.data as { content: string }).content;
+  expect(csvContent).toContain("zone,area,lat,lon");
+  expect(csvContent).toContain("1,North,100,37.8,-122.4");
 
   const geojsonExport = await tools.execute("exportSourceFeatures", { format: "geojson", limit: 1 });
-  expect((geojsonExport.data as { featureCount: number }).featureCount).toBe(1);
+  const exported = geojsonExport.data as {
+    featureCount: number;
+    collection: { features: Array<{ geometry: { type: string; coordinates: number[] } }> };
+  };
+  expect(exported.featureCount).toBe(1);
+  expect(exported.collection.features[0]?.geometry).toEqual({ type: "Point", coordinates: [-122.4, 37.8] });
 });
 
 it("enforces allowedSourceIds, maxResponseBytes, and exports provider tool definitions", async () => {

@@ -32,29 +32,12 @@ function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
 }
 
-it("manages alert zones, rules, health, events, and dead-letter redrive", async () => {
-  const { admin, calls } = createRecordedAdminClient((req) => {
-    if (req.url.includes("/zones")) {
-      return jsonResponse({
-        success: true,
-        data:
-          req.method === "GET" && !req.url.endsWith("/1")
-            ? [{ zoneId: 1, zoneName: "Harbor" }]
-            : { zoneId: 1, zoneName: "Harbor" },
-      });
-    }
-    if (req.url.includes("/rules/test"))
-      return jsonResponse({ success: true, data: { isValid: true, errors: [], warnings: [], deliveryChannels: [] } });
-    if (req.url.includes("/health"))
-      return jsonResponse({ success: true, data: { ruleId: 5, activeIncidentCount: 2 } });
-    if (req.url.includes("/events")) return jsonResponse({ success: true, data: { items: [], nextCursor: null } });
-    if (req.url.includes("/redrive")) return jsonResponse({ success: true, data: { redriven: 4 } });
+it("manages alert zones CRUD", async () => {
+  const { admin } = createRecordedAdminClient((req) => {
+    const isList = req.method === "GET" && !req.url.endsWith("/1");
     return jsonResponse({
       success: true,
-      data:
-        req.method === "GET" && !req.url.endsWith("/5")
-          ? [{ ruleId: 5, ruleName: "Entry" }]
-          : { ruleId: 5, ruleName: "Entry", isActive: false },
+      data: isList ? [{ zoneId: 1, zoneName: "Harbor" }] : { zoneId: 1, zoneName: "Harbor" },
     });
   });
   const alerts = createAdminAlertsClient(admin);
@@ -62,6 +45,23 @@ it("manages alert zones, rules, health, events, and dead-letter redrive", async 
   expect((await alerts.createZone({ serviceId: "fleet", zoneName: "Harbor" })).zoneId).toBe(1);
   expect((await alerts.updateZone(1, { serviceId: "fleet", zoneName: "Harbor" })).zoneId).toBe(1);
   await alerts.deleteZone(1);
+});
+
+it("manages alert rules, testing, health, events, and dead-letter redrive", async () => {
+  const { admin, calls } = createRecordedAdminClient((req) => {
+    if (req.url.includes("/rules/test"))
+      return jsonResponse({ success: true, data: { isValid: true, errors: [], warnings: [], deliveryChannels: [] } });
+    if (req.url.includes("/health"))
+      return jsonResponse({ success: true, data: { ruleId: 5, activeIncidentCount: 2 } });
+    if (req.url.includes("/events")) return jsonResponse({ success: true, data: { items: [], nextCursor: null } });
+    if (req.url.includes("/redrive")) return jsonResponse({ success: true, data: { redriven: 4 } });
+    const isList = req.method === "GET" && !req.url.endsWith("/5");
+    return jsonResponse({
+      success: true,
+      data: isList ? [{ ruleId: 5, ruleName: "Entry" }] : { ruleId: 5, ruleName: "Entry", isActive: false },
+    });
+  });
+  const alerts = createAdminAlertsClient(admin);
   expect((await alerts.listRules({ serviceId: "fleet", layerId: 0 }))[0]?.ruleId).toBe(5);
   expect(
     (await alerts.testRule({ rule: { serviceId: "fleet", layerId: 0, ruleName: "Entry", triggerType: "enter" } }))

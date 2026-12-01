@@ -63,10 +63,16 @@ it("writes point collections as lat/lon CSV in auto mode and records warnings on
   ]);
   expect(csv).toBe("city,lat,lon\nHonolulu,21.3,-157.85");
 
-  const withWarning = readCsvFeatures("name,lat,lon\nGood,10,20\nBad,not-a-num,20");
-  expect(withWarning.features).toHaveLength(2);
+  const withWarning = readCsvFeatures("name,lat,lon\nGood,10,20\nBad,not-a-num,20\nHalf,,12");
+  expect(withWarning.features).toHaveLength(3);
   expect(withWarning.features[1]?.geometry).toBeNull();
-  expect(withWarning.warnings).toHaveLength(1);
+  expect(withWarning.features[2]?.geometry).toBeNull();
+  expect(withWarning.warnings).toHaveLength(2);
+});
+
+it("preserves M vs Z dimensional semantics when parsing measured WKT", () => {
+  expect(parseWktGeometry("POINT M (1 2 99)").geometry).toEqual({ type: "Point", coordinates: [1, 2] });
+  expect(parseWktGeometry("POINT ZM (1 2 3 99)").geometry).toEqual({ type: "Point", coordinates: [1, 2, 3] });
 });
 
 it("parses and formats MultiPolygon and GeometryCollection WKT", () => {

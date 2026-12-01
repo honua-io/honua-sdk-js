@@ -1,3 +1,4 @@
+import { positiveFiniteLimit, requireNonEmptyString, validateTileCoordinates } from "./client-validation.js";
 import { encodePathSegment, trimTrailingSlashes } from "./path-utils.js";
 import { readBoundedResponseBytes } from "./response-body.js";
 import type {
@@ -86,7 +87,10 @@ export class TerrainClient {
     options: TerrainClientOptions = {},
   ) {
     this.basePath = normalizeBasePath(options.basePath ?? DEFAULT_TERRAIN_BASE_PATH);
-    this.maxResponseBytes = positiveLimit(options.maxResponseBytes ?? DEFAULT_TERRAIN_MAX_BYTES, "maxResponseBytes");
+    this.maxResponseBytes = positiveFiniteLimit(
+      options.maxResponseBytes ?? DEFAULT_TERRAIN_MAX_BYTES,
+      "maxResponseBytes",
+    );
   }
 
   /** Fetch Terrain-RGB TileJSON 3.0 metadata (`GET /terrain/{datasetId}/tile.json`). */
@@ -101,7 +105,7 @@ export class TerrainClient {
     coords: TerrainTileCoordinates,
     options: TerrainTileRequestOptions = {},
   ): Promise<TerrainTileBytesResult> {
-    const { z, x, y } = validateTileCoords(coords);
+    const { z, x, y } = validateTileCoordinates(coords);
     const path = `${this.datasetPath(datasetId)}/${z}/${x}/${y}.png`;
     const response = await this.transport.pipelineFetch(
       "GET",
@@ -109,7 +113,7 @@ export class TerrainClient {
       { headers: { Accept: "image/png" } },
       options.signal,
     );
-    const limit = positiveLimit(options.maxResponseBytes ?? this.maxResponseBytes, "maxResponseBytes");
+    const limit = positiveFiniteLimit(options.maxResponseBytes ?? this.maxResponseBytes, "maxResponseBytes");
     const bytes = await readBoundedResponseBytes(response, limit, options.signal);
     return {
       bytes,
@@ -132,11 +136,11 @@ export class TerrainClient {
     coords: TerrainTileCoordinates,
     options: QuantizedMeshTileRequestOptions = {},
   ): Promise<QuantizedMeshTileResult> {
-    const { z, x, y } = validateTileCoords(coords);
+    const { z, x, y } = validateTileCoordinates(coords);
     const path = `${this.datasetPath(datasetId)}/${z}/${x}/${y}.terrain`;
     const accept = options.includeVertexNormals ? QUANTIZED_MESH_NORMALS_ACCEPT : QUANTIZED_MESH_ACCEPT;
     const response = await this.transport.pipelineFetch("GET", path, { headers: { Accept: accept } }, options.signal);
-    const limit = positiveLimit(options.maxResponseBytes ?? this.maxResponseBytes, "maxResponseBytes");
+    const limit = positiveFiniteLimit(options.maxResponseBytes ?? this.maxResponseBytes, "maxResponseBytes");
     const bytes = await readBoundedResponseBytes(response, limit, options.signal);
     const contentEncoding = response.headers.get("content-encoding") ?? undefined;
     const header = canParseRawHeader(bytes) ? parseQuantizedMeshHeader(bytes) : undefined;
@@ -152,9 +156,7 @@ export class TerrainClient {
   }
 
   private datasetPath(datasetId: string): string {
-    const trimmed = datasetId.trim();
-    if (!trimmed) throw new RangeError("datasetId must be a non-empty string.");
-    return `${this.basePath}/${encodePathSegment(trimmed)}`;
+    return `${this.basePath}/${encodePathSegment(requireNonEmptyString(datasetId, "datasetId"))}`;
   }
 
   private async fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -186,21 +188,8 @@ function clampChannel(value: number, name: string): number {
   return value;
 }
 
-function validateTileCoords(coords: TerrainTileCoordinates): TerrainTileCoordinates {
-  const { z, x, y } = coords;
-  if (!Number.isInteger(z) || z < 0) throw new RangeError("z must be a non-negative integer.");
-  if (!Number.isInteger(x) || x < 0) throw new RangeError("x must be a non-negative integer.");
-  if (!Number.isInteger(y) || y < 0) throw new RangeError("y must be a non-negative integer.");
-  return { z, x, y };
-}
-
 function normalizeBasePath(path: string): string {
   const trimmed = trimTrailingSlashes(path.trim());
   if (!trimmed) throw new RangeError("basePath must be a non-empty path.");
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-}
-
-function positiveLimit(value: number, fieldName: string): number {
-  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${fieldName} must be a positive finite number.`);
-  return Math.floor(value);
 }

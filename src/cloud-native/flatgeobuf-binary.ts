@@ -42,10 +42,10 @@ export function calcFlatGeobufIndexSize(featuresCount: number, indexNodeSize: nu
   const nodeSize = Math.min(Math.max(indexNodeSize, 2), 65_535);
   let n = featuresCount;
   let numNodes = n;
-  while (n > 1) {
+  do {
     n = Math.ceil(n / nodeSize);
     numNodes += n;
-  }
+  } while (n > 1);
   return numNodes * FLATGEOBUF_RTREE_NODE_BYTES;
 }
 
@@ -77,9 +77,14 @@ class FbTableView {
     return TEXT_DECODER.decode(this.bytes.subarray(strPos + 4, strPos + 4 + len));
   }
 
-  public readBool(tablePos: number, slot: number, fallback: boolean): boolean {
+  public readBoolOrFalse(tablePos: number, slot: number): boolean {
     const pos = this.fieldPos(tablePos, slot);
-    return pos === 0 ? fallback : this.view.getUint8(pos) !== 0;
+    return pos !== 0 && this.view.getUint8(pos) !== 0;
+  }
+
+  public readBoolOrTrue(tablePos: number, slot: number): boolean {
+    const pos = this.fieldPos(tablePos, slot);
+    return pos === 0 || this.view.getUint8(pos) !== 0;
   }
 
   public readUint8(tablePos: number, slot: number, fallback: number): number {
@@ -164,10 +169,10 @@ export function parseFlatGeobufHeaderBuffer(buffer: Uint8Array): FlatGeobufHeade
     ...(fb.readString(root, 0) !== undefined ? { name: fb.readString(root, 0) } : {}),
     ...(envelope ? { envelope } : {}),
     geometryType: FLATGEOBUF_GEOMETRY_TYPES[geomIndex] ?? "Unknown",
-    hasZ: fb.readBool(root, 3, false),
-    hasM: fb.readBool(root, 4, false),
-    hasT: fb.readBool(root, 5, false),
-    hasTm: fb.readBool(root, 6, false),
+    hasZ: fb.readBoolOrFalse(root, 3),
+    hasM: fb.readBoolOrFalse(root, 4),
+    hasT: fb.readBoolOrFalse(root, 5),
+    hasTm: fb.readBoolOrFalse(root, 6),
     columns: Object.freeze(columns),
     featuresCount: fb.readUint64(root, 8, 0),
     indexNodeSize: fb.readUint16(root, 9, FLATGEOBUF_DEFAULT_INDEX_NODE_SIZE),
@@ -204,9 +209,9 @@ function readColumnTable(fb: FbTableView, pos: number): FlatGeobufColumn {
     width: fb.readInt32(pos, 4, -1),
     precision: fb.readInt32(pos, 5, -1),
     scale: fb.readInt32(pos, 6, -1),
-    nullable: fb.readBool(pos, 7, true),
-    unique: fb.readBool(pos, 8, false),
-    primaryKey: fb.readBool(pos, 9, false),
+    nullable: fb.readBoolOrTrue(pos, 7),
+    unique: fb.readBoolOrFalse(pos, 8),
+    primaryKey: fb.readBoolOrFalse(pos, 9),
     ...(metadata !== undefined ? { metadata } : {}),
   };
 }

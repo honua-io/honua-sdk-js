@@ -9,6 +9,7 @@ import type {
   Source,
   SourceId,
 } from "../contract/types.js";
+import { geoServicesGeometryToGeoJSON } from "../core/geoservices-geojson.js";
 import { envelope } from "../core/spatial-filter.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import {
@@ -35,6 +36,15 @@ const DEFAULT_MAX_QUERY_FEATURES = 100;
 const DEFAULT_MAX_EXPORT_FEATURES = 500;
 const DEFAULT_MAX_RESPONSE_BYTES = 262_144;
 const ALLOWED_STAT_OPS = new Set(["count", "sum", "avg", "min", "max"]);
+const GEOJSON_GEOMETRY_TYPES = new Set([
+  "Point",
+  "LineString",
+  "Polygon",
+  "MultiPoint",
+  "MultiLineString",
+  "MultiPolygon",
+  "GeometryCollection",
+]);
 
 /** Create headless data-plane agent tools directly over a `Source`, `Dataset`, or source map without a mounted map. */
 export function createDataPlaneAgentTools(
@@ -43,28 +53,23 @@ export function createDataPlaneAgentTools(
 ): DataPlaneAgentToolset {
   const registry = normalizeTarget(target);
   const allowed = options.allowedSourceIds ? new Set(options.allowedSourceIds) : undefined;
-  const maxQueryFeatures = positiveInt(options.maxQueryFeatures ?? DEFAULT_MAX_QUERY_FEATURES, "maxQueryFeatures");
-  const maxExportFeatures = positiveInt(options.maxExportFeatures ?? DEFAULT_MAX_EXPORT_FEATURES, "maxExportFeatures");
+  const limits: DataPlaneLimits = {
+    maxQueryFeatures: positiveInt(options.maxQueryFeatures ?? DEFAULT_MAX_QUERY_FEATURES, "maxQueryFeatures"),
+    maxExportFeatures: positiveInt(options.maxExportFeatures ?? DEFAULT_MAX_EXPORT_FEATURES, "maxExportFeatures"),
+  };
   const maxResponseBytes = positiveInt(options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES, "maxResponseBytes");
 
   return {
     definitions: DATA_PLANE_DEFINITIONS,
     listSourceIds: () => registry.listIds().filter((id) => !allowed || allowed.has(id)),
-    async execute(tool, rawArgs, signal) {
-      const args = rawArgs ?? {};
-      const resolved = resolveAuthorizedSource(registry, allowed, args.sourceId);
-      if ("status" in resolved) return { tool, ...resolved };
-      try {
-        const data = await dispatchDataPlaneTool(
-          tool,
-          { source: resolved.source, args, signal },
-          { maxQueryFeatures, maxExportFeatures },
-        );
-        return boundSanitizedResult(tool, data, maxResponseBytes);
-      } catch (error) {
-        return { tool, status: "error", error: error instanceof Error ? error.message : String(error) };
-      }
-    },
+    execute: (tool, rawArgs, signal) =>
+      executeDataPlaneCall({ registry, allowed, limits, maxResponseBytes }, { tool, args: rawArgs ?? {}, signal }),
+    ...createProviderExporters(),
+  };
+}
+
+function createProviderExporters() {
+  return {
     toMcpTools: () =>
       DATA_PLANE_DEFINITIONS.map((def) => ({
         name: def.name,
@@ -78,6 +83,30 @@ export function createDataPlaneAgentTools(
       })),
     toAnthropicTools: () => mapAnthropicToolDefinitions(DATA_PLANE_DEFINITIONS),
   };
+}
+
+async function executeDataPlaneCall(
+  runtime: {
+    readonly registry: SourceRegistry;
+    readonly allowed: ReadonlySet<string> | undefined;
+    readonly limits: DataPlaneLimits;
+    readonly maxResponseBytes: number;
+  },
+  invocation: {
+    readonly tool: DataPlaneAgentToolName;
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly signal?: AbortSignal;
+  },
+): Promise<DataPlaneAgentToolResult> {
+  const { tool, args, signal } = invocation;
+  const resolved = resolveAuthorizedSource(runtime.registry, runtime.allowed, args.sourceId);
+  if ("status" in resolved) return { tool, ...resolved };
+  try {
+    const data = await dispatchDataPlaneTool(tool, { source: resolved.source, args, signal }, runtime.limits);
+    return boundSanitizedResult(tool, data, runtime.maxResponseBytes);
+  } catch (error) {
+    return { tool, status: "error", error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 interface DataPlaneDispatchContext {
@@ -261,11 +290,19 @@ function reduceStatistic(op: string, count: number, values: readonly number[]): 
   return Math.max(...values);
 }
 
+function normalizeExportGeometry(raw: unknown): CsvGeoJsonFeature["geometry"] {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+  if (typeof candidate.type === "string" && GEOJSON_GEOMETRY_TYPES.has(candidate.type)) {
+    return candidate as CsvGeoJsonFeature["geometry"];
+  }
+  return geoServicesGeometryToGeoJSON(candidate) as CsvGeoJsonFeature["geometry"];
+}
+
 function toGeoJsonFeature(feature: HonuaTypedFeature<Record<string, unknown>>): CsvGeoJsonFeature {
-  const geom = feature.geometry as CsvGeoJsonFeature["geometry"] | null | undefined;
   return {
     type: "Feature",
-    geometry: geom ?? null,
+    geometry: normalizeExportGeometry(feature.geometry),
     properties: sanitizeAgentRecord(feature.attributes ?? {}),
   };
 }

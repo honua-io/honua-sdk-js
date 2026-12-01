@@ -64,14 +64,19 @@ it("handles HTTP 200 PBF tiles and HTTP 204 empty tiles", async () => {
   expect(empty.bytes.byteLength).toBe(0);
 });
 
-it("rejects traversal paths, bad glyph ranges, and GeoServices JSON error envelopes", async () => {
+it("rejects traversal paths, bad glyph ranges, and GeoServices JSON error envelopes on JSON and binary routes", async () => {
   const transport: VectorTileServerTransport = {
     pipelineFetch: vi.fn(
-      async () => new Response(JSON.stringify({ error: { code: 404, message: "Service not found" } })),
+      async () =>
+        new Response(JSON.stringify({ error: { code: 404, message: "Service not found" } }), {
+          headers: { "Content-Type": "application/json" },
+        }),
     ),
   };
   const client = new VectorTileServerClient(transport, { serviceId: "parcels" });
   expect(() => client.getStyleResource("../secret.json")).toThrow(RangeError);
   expect(() => client.getGlyphs("DejaVu", "bad-range")).toThrow(RangeError);
   await expect(client.getServiceInfo()).rejects.toThrow(HonuaHttpError);
+  await expect(client.getTile({ z: 1, y: 0, x: 0 })).rejects.toThrow(HonuaHttpError);
+  await expect(client.getSpriteImage()).rejects.toThrow(HonuaHttpError);
 });

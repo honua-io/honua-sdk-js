@@ -102,6 +102,8 @@ function tokenizeWkt(text: string): string[] {
   return tokens;
 }
 
+type WktDimension = "XY" | "Z" | "M" | "ZM";
+
 class WktParser {
   private index = 0;
 
@@ -115,24 +117,24 @@ class WktParser {
 
   public parseGeometry(): WktGeoJsonGeometry | null {
     const keyword = this.nextWord().toUpperCase();
-    this.consumeDimensionModifier();
+    const dim = this.consumeDimensionModifier();
     if (this.peek()?.toUpperCase() === "EMPTY") {
       this.index++;
       return emptyGeometryFor(keyword);
     }
     switch (keyword) {
       case "POINT":
-        return this.parsePoint();
+        return this.parsePoint(dim);
       case "LINESTRING":
-        return { type: "LineString", coordinates: this.parseCoordinateList() };
+        return { type: "LineString", coordinates: this.parseCoordinateList(dim) };
       case "POLYGON":
-        return { type: "Polygon", coordinates: this.parseRingList() };
+        return { type: "Polygon", coordinates: this.parseRingList(dim) };
       case "MULTIPOINT":
-        return { type: "MultiPoint", coordinates: this.parseMultiPoint() };
+        return { type: "MultiPoint", coordinates: this.parseMultiPoint(dim) };
       case "MULTILINESTRING":
-        return { type: "MultiLineString", coordinates: this.parseRingList() };
+        return { type: "MultiLineString", coordinates: this.parseRingList(dim) };
       case "MULTIPOLYGON":
-        return { type: "MultiPolygon", coordinates: this.parseMultiPolygon() };
+        return { type: "MultiPolygon", coordinates: this.parseMultiPolygon(dim) };
       case "GEOMETRYCOLLECTION":
         return { type: "GeometryCollection", geometries: this.parseGeometryCollection() };
       default:
@@ -140,54 +142,54 @@ class WktParser {
     }
   }
 
-  private parsePoint(): WktGeoJsonGeometry {
+  private parsePoint(dim: WktDimension): WktGeoJsonGeometry {
     this.expect("(");
-    const coord = this.parseCoordinate();
+    const coord = this.parseCoordinate(dim);
     this.expect(")");
     return { type: "Point", coordinates: coord };
   }
 
-  private parseMultiPoint(): WktPosition[] {
+  private parseMultiPoint(dim: WktDimension): WktPosition[] {
     this.expect("(");
     const coords: WktPosition[] = [];
     do {
       if (this.peek() === "(") {
         this.index++;
-        coords.push(this.parseCoordinate());
+        coords.push(this.parseCoordinate(dim));
         this.expect(")");
       } else {
-        coords.push(this.parseCoordinate());
+        coords.push(this.parseCoordinate(dim));
       }
     } while (this.consumeIf(","));
     this.expect(")");
     return coords;
   }
 
-  private parseCoordinateList(): WktPosition[] {
+  private parseCoordinateList(dim: WktDimension): WktPosition[] {
     this.expect("(");
     const coords: WktPosition[] = [];
     do {
-      coords.push(this.parseCoordinate());
+      coords.push(this.parseCoordinate(dim));
     } while (this.consumeIf(","));
     this.expect(")");
     return coords;
   }
 
-  private parseRingList(): WktPosition[][] {
+  private parseRingList(dim: WktDimension): WktPosition[][] {
     this.expect("(");
     const rings: WktPosition[][] = [];
     do {
-      rings.push(this.parseCoordinateList());
+      rings.push(this.parseCoordinateList(dim));
     } while (this.consumeIf(","));
     this.expect(")");
     return rings;
   }
 
-  private parseMultiPolygon(): WktPosition[][][] {
+  private parseMultiPolygon(dim: WktDimension): WktPosition[][][] {
     this.expect("(");
     const polygons: WktPosition[][][] = [];
     do {
-      polygons.push(this.parseRingList());
+      polygons.push(this.parseRingList(dim));
     } while (this.consumeIf(","));
     this.expect(")");
     return polygons;
@@ -204,17 +206,25 @@ class WktParser {
     return geometries;
   }
 
-  private parseCoordinate(): WktPosition {
+  private parseCoordinate(dim: WktDimension): WktPosition {
     const x = this.nextNumber();
     const y = this.nextNumber();
+    if (dim === "M") {
+      this.tryNumber(); // Discard measure ordinate so it is never treated as Z elevation.
+      return [x, y];
+    }
     const z = this.tryNumber();
-    this.tryNumber(); // Optional M ordinate (ignored in GeoJSON positions).
+    this.tryNumber(); // Discard optional M ordinate in ZM or 4D coordinates.
     return z !== undefined ? [x, y, z] : [x, y];
   }
 
-  private consumeDimensionModifier(): void {
+  private consumeDimensionModifier(): WktDimension {
     const next = this.peek()?.toUpperCase();
-    if (next === "Z" || next === "M" || next === "ZM") this.index++;
+    if (next === "Z" || next === "M" || next === "ZM") {
+      this.index++;
+      return next;
+    }
+    return "XY";
   }
 
   private peek(): string | undefined {

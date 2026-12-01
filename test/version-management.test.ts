@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { HonuaHttpError } from "../src/core/errors.js";
+import { HonuaHttpError, HonuaTimeoutError } from "../src/core/errors.js";
 import {
   VersionManagementClient,
   type VersionManagementTransport,
@@ -174,6 +174,19 @@ it("manages async-disposable read and edit sessions with retryable teardown", as
   expect(editSession.isClosed).toBe(true);
   expect(stopAttempts).toBe(2);
   expect(requests.filter((r) => r.path.endsWith("/stopReading"))).toHaveLength(1);
+});
+
+it("validates teardown options before acquiring a session and enforces pollJob maxWaitMs", async () => {
+  const { transport, requests } = createMockTransport(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return jsonResponse({ success: true, jobId: "job-slow", kind: "reconcile", status: "succeeded", statusUrl: "/j" });
+  });
+  const client = new VersionManagementClient(transport, { serviceId: "parcels" });
+  await expect(client.openEditSession(SAMPLE_GUID, { maxTeardownAttempts: -1 })).rejects.toThrow(RangeError);
+  expect(requests).toHaveLength(0);
+  await expect(client.pollJob(SAMPLE_GUID, "job-slow", { maxWaitMs: 10, pollIntervalMs: 5 })).rejects.toThrow(
+    HonuaTimeoutError,
+  );
 });
 
 it("surfaces GeoServices JSON error envelopes as HonuaHttpError", async () => {

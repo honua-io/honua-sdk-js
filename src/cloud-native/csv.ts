@@ -185,6 +185,9 @@ function parseLatLonCells(
   const latStr = rawLat.trim();
   const lonStr = rawLon.trim();
   if (!latStr && !lonStr) return { geometry: null };
+  if (!latStr || !lonStr) {
+    return { geometry: null, warning: `Row ${lineNumber}: incomplete lat/lon coordinates.` };
+  }
   const lat = Number(latStr);
   const lon = Number(lonStr);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
@@ -229,65 +232,73 @@ function inferCellValue(raw: string): string | number | boolean | null {
   return raw;
 }
 
-interface CsvParseState {
-  readonly rows: string[][];
-  row: string[];
-  field: string;
-  inQuotes: boolean;
-  index: number;
-}
+class CsvRowParser {
+  private readonly rows: string[][] = [];
+  private row: string[] = [];
+  private field = "";
+  private inQuotes = false;
+  private index = 0;
 
-function stepCsvQuoted(text: string, state: CsvParseState): void {
-  const ch = text[state.index];
-  if (ch === '"' && text[state.index + 1] === '"') {
-    state.field += '"';
-    state.index++;
-  } else if (ch === '"') {
-    state.inQuotes = false;
-  } else {
-    state.field += ch;
-  }
-}
+  public constructor(
+    private readonly text: string,
+    private readonly delimiter: string,
+    private readonly maxTotalRows: number,
+  ) {}
 
-function stepCsvUnquoted(text: string, delimiter: string, state: CsvParseState): boolean {
-  const ch = text[state.index];
-  if (ch === '"' && state.field === "") {
-    state.inQuotes = true;
-    return false;
+  public parse(): string[][] {
+    for (; this.index < this.text.length; this.index++) {
+      if (this.inQuotes) {
+        this.stepQuoted();
+        continue;
+      }
+      if (this.stepUnquoted() && this.rows.length >= this.maxTotalRows) return this.rows;
+    }
+    if (this.field !== "" || this.row.length > 0) {
+      this.row.push(this.field);
+      this.rows.push(this.row);
+    }
+    return this.rows;
   }
-  if (ch === delimiter) {
-    state.row.push(state.field);
-    state.field = "";
-    return false;
+
+  private stepQuoted(): void {
+    const ch = this.text[this.index];
+    if (ch === '"' && this.text[this.index + 1] === '"') {
+      this.field += '"';
+      this.index++;
+    } else if (ch === '"') {
+      this.inQuotes = false;
+    } else {
+      this.field += ch;
+    }
   }
-  if (ch !== "\r" && ch !== "\n") {
-    state.field += ch;
-    return false;
+
+  private stepUnquoted(): boolean {
+    const ch = this.text[this.index];
+    if (ch === '"' && this.field === "") {
+      this.inQuotes = true;
+      return false;
+    }
+    if (ch === this.delimiter) {
+      this.row.push(this.field);
+      this.field = "";
+      return false;
+    }
+    if (ch !== "\r" && ch !== "\n") {
+      this.field += ch;
+      return false;
+    }
+    if (ch === "\r" && this.text[this.index + 1] === "\n") this.index++;
+    this.row.push(this.field);
+    this.rows.push(this.row);
+    this.row = [];
+    this.field = "";
+    return true;
   }
-  if (ch === "\r" && text[state.index + 1] === "\n") state.index++;
-  state.row.push(state.field);
-  state.rows.push(state.row);
-  state.row = [];
-  state.field = "";
-  return true;
 }
 
 function parseCsvRows(text: string, delimiter: string, maxRows?: number): string[][] {
-  const state: CsvParseState = { rows: [], row: [], field: "", inQuotes: false, index: 0 };
   const maxTotalRows = maxRows !== undefined ? maxRows + 1 : Number.POSITIVE_INFINITY;
-  for (; state.index < text.length; state.index++) {
-    if (state.inQuotes) {
-      stepCsvQuoted(text, state);
-      continue;
-    }
-    const completedRow = stepCsvUnquoted(text, delimiter, state);
-    if (completedRow && state.rows.length >= maxTotalRows) return state.rows;
-  }
-  if (state.field !== "" || state.row.length > 0) {
-    state.row.push(state.field);
-    state.rows.push(state.row);
-  }
-  return state.rows;
+  return new CsvRowParser(text, delimiter, maxTotalRows).parse();
 }
 
 function resolveWriteMode(

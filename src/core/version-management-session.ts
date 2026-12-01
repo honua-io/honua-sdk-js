@@ -1,3 +1,4 @@
+import { nonNegativeFiniteLimit, positiveFiniteLimit } from "./client-validation.js";
 import { HonuaAbortError, HonuaHttpError, HonuaTimeoutError } from "./errors.js";
 import { sleep } from "./request-pipeline.js";
 import type { VersionMomentResponse, VersionSessionOptions } from "./version-management-types.js";
@@ -14,43 +15,32 @@ export interface RetryableSessionTeardown {
   ): Promise<VersionMomentResponse | undefined>;
 }
 
+interface TeardownRetryPolicy {
+  readonly maxAttempts: number;
+  readonly retryDelayMs: number;
+}
+
 /** Create an idempotent, retryable teardown controller for branch-version read/edit sessions. */
 export function createRetryableTeardown(
   defaultStop: () => Promise<VersionMomentResponse>,
   options: VersionSessionOptions,
 ): RetryableSessionTeardown {
-  const maxAttempts = positiveLimit(options.maxTeardownAttempts ?? DEFAULT_TEARDOWN_ATTEMPTS, "maxTeardownAttempts");
-  const retryDelayMs = nonNegativeLimit(
-    options.teardownRetryDelayMs ?? DEFAULT_TEARDOWN_DELAY_MS,
-    "teardownRetryDelayMs",
-  );
+  const policy: TeardownRetryPolicy = {
+    maxAttempts: positiveFiniteLimit(options.maxTeardownAttempts ?? DEFAULT_TEARDOWN_ATTEMPTS, "maxTeardownAttempts"),
+    retryDelayMs: nonNegativeFiniteLimit(
+      options.teardownRetryDelayMs ?? DEFAULT_TEARDOWN_DELAY_MS,
+      "teardownRetryDelayMs",
+    ),
+  };
   let closed = false;
   let inFlight: Promise<VersionMomentResponse | undefined> | undefined;
 
-  async function executeStop(
-    stopFn: () => Promise<VersionMomentResponse>,
-    signal?: AbortSignal,
-  ): Promise<VersionMomentResponse> {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const outcome = await tryStopOnce(stopFn);
-      if (outcome.ok) return outcome.value;
-      lastError = outcome.error;
-      if (attempt >= maxAttempts || !isRetryableTeardownError(outcome.error)) throw outcome.error;
-      await sleep(retryDelayMs * attempt, signal);
-    }
-    throw lastError;
-  }
-
   return {
     isClosed: () => closed,
-    async close(
-      overrideStop?: () => Promise<VersionMomentResponse>,
-      signal?: AbortSignal,
-    ): Promise<VersionMomentResponse | undefined> {
-      if (closed) return undefined;
+    close(overrideStop, signal) {
+      if (closed) return Promise.resolve(undefined);
       if (inFlight) return inFlight;
-      inFlight = executeStop(overrideStop ?? defaultStop, signal)
+      inFlight = executeStopWithRetries(overrideStop ?? defaultStop, policy, signal)
         .then((result) => {
           closed = true;
           return result;
@@ -61,6 +51,22 @@ export function createRetryableTeardown(
       return inFlight;
     },
   };
+}
+
+async function executeStopWithRetries(
+  stopFn: () => Promise<VersionMomentResponse>,
+  policy: TeardownRetryPolicy,
+  signal?: AbortSignal,
+): Promise<VersionMomentResponse> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= policy.maxAttempts; attempt++) {
+    const outcome = await tryStopOnce(stopFn);
+    if (outcome.ok) return outcome.value;
+    lastError = outcome.error;
+    if (attempt >= policy.maxAttempts || !isRetryableTeardownError(outcome.error)) throw outcome.error;
+    await sleep(policy.retryDelayMs * attempt, signal);
+  }
+  throw lastError;
 }
 
 async function tryStopOnce(
@@ -80,16 +86,4 @@ function isRetryableTeardownError(error: unknown): boolean {
   if (error instanceof HonuaTimeoutError) return true;
   if (error instanceof HonuaHttpError) return RETRYABLE_TEARDOWN_STATUSES.has(error.statusCode);
   return error instanceof Error && error.name === "HonuaNetworkError";
-}
-
-function positiveLimit(value: number, fieldName: string): number {
-  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${fieldName} must be a positive finite number.`);
-  return Math.floor(value);
-}
-
-function nonNegativeLimit(value: number, fieldName: string): number {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${fieldName} must be a non-negative finite number.`);
-  }
-  return Math.floor(value);
 }

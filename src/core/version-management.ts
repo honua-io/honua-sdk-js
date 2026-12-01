@@ -1,6 +1,7 @@
+import { positiveFiniteLimit, requireNonEmptyString } from "./client-validation.js";
 import { HonuaAbortError, HonuaTimeoutError } from "./errors.js";
 import { encodePathSegment } from "./path-utils.js";
-import { sleep, toGeoServicesError } from "./request-pipeline.js";
+import { createTimeoutSignal, sleep, toGeoServicesError } from "./request-pipeline.js";
 import { readBoundedResponseBytes } from "./response-body.js";
 import { createRetryableTeardown } from "./version-management-session.js";
 import type {
@@ -47,9 +48,12 @@ export class VersionManagementClient {
     private readonly transport: VersionManagementTransport,
     options: VersionManagementClientOptions,
   ) {
-    const serviceId = requireNonEmpty(options.serviceId, "serviceId");
+    const serviceId = requireNonEmptyString(options.serviceId, "serviceId");
     this.basePath = `/rest/services/${encodePathSegment(serviceId)}/VersionManagementServer`;
-    this.maxResponseBytes = positiveLimit(options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES, "maxResponseBytes");
+    this.maxResponseBytes = positiveFiniteLimit(
+      options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
+      "maxResponseBytes",
+    );
   }
 
   /** Read VersionManagementServer service metadata (`GET /VersionManagementServer?f=json`). */
@@ -77,7 +81,7 @@ export class VersionManagementClient {
   /** Create a new branch version (`POST /VersionManagementServer/create`). */
   public createVersion(request: CreateVersionRequest): Promise<CreateVersionResponse> {
     const body = createFormBody({
-      versionName: requireNonEmpty(request.versionName, "versionName"),
+      versionName: requireNonEmptyString(request.versionName, "versionName"),
       accessPermission: request.accessPermission,
       description: request.description,
     });
@@ -91,7 +95,7 @@ export class VersionManagementClient {
 
   /** Delete a branch version by name (`POST /VersionManagementServer/delete`). */
   public deleteVersionByName(versionName: string, signal?: AbortSignal): Promise<VersionMomentResponse> {
-    const body = createFormBody({ versionName: requireNonEmpty(versionName, "versionName") });
+    const body = createFormBody({ versionName: requireNonEmptyString(versionName, "versionName") });
     return this.postJson<VersionMomentResponse>(`${this.basePath}/delete`, body, signal);
   }
 
@@ -189,7 +193,7 @@ export class VersionManagementClient {
 
   /** Poll status of an async reconcile or post job (`GET /versions/{versionGuid}/jobs/{jobId}`). */
   public getJobStatus(versionGuid: string, jobId: string, signal?: AbortSignal): Promise<VersionJobResponse> {
-    const safeJobId = encodePathSegment(requireNonEmpty(jobId, "jobId"));
+    const safeJobId = encodePathSegment(requireNonEmptyString(jobId, "jobId"));
     return this.getJson<VersionJobResponse>(`${this.versionPath(versionGuid)}/jobs/${safeJobId}?f=json`, signal);
   }
 
@@ -199,24 +203,22 @@ export class VersionManagementClient {
     jobId: string,
     options: VersionJobPollOptions = {},
   ): Promise<VersionJobResponse> {
-    const intervalMs = positiveLimit(options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS, "pollIntervalMs");
-    const maxWaitMs = positiveLimit(options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS, "maxWaitMs");
+    const intervalMs = positiveFiniteLimit(options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS, "pollIntervalMs");
+    const maxWaitMs = positiveFiniteLimit(options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS, "maxWaitMs");
     const deadline = Date.now() + maxWaitMs;
-    while (true) {
-      if (options.signal?.aborted) throw new HonuaAbortError();
-      const job = await this.getJobStatus(versionGuid, jobId, options.signal);
-      options.onProgress?.(job);
-      if (TERMINAL_JOB_STATUSES.has(job.status)) return job;
-      if (Date.now() >= deadline) throw new HonuaTimeoutError(maxWaitMs);
-      await sleep(Math.min(intervalMs, Math.max(1, deadline - Date.now())), options.signal);
+    const timeout = createTimeoutSignal(options.signal, maxWaitMs);
+    try {
+      return await this.runPollLoop({ versionGuid, jobId, intervalMs, maxWaitMs, deadline, timeout, options });
+    } finally {
+      timeout.dispose();
     }
   }
 
   /** Open an async-disposable read session with retryable `stopReading` teardown. */
   public async openReadSession(versionGuid: string, options: VersionSessionOptions = {}): Promise<VersionReadSession> {
-    const guid = requireNonEmpty(versionGuid, "versionGuid");
-    const started = await this.startReading(guid, options.signal);
+    const guid = requireNonEmptyString(versionGuid, "versionGuid");
     const teardown = createRetryableTeardown(() => this.stopReading(guid), options);
+    const started = await this.startReading(guid, options.signal);
     return {
       versionGuid: guid,
       moment: started.moment,
@@ -232,9 +234,9 @@ export class VersionManagementClient {
 
   /** Open an async-disposable edit session with retryable `stopEditing` teardown. */
   public async openEditSession(versionGuid: string, options: VersionSessionOptions = {}): Promise<VersionEditSession> {
-    const guid = requireNonEmpty(versionGuid, "versionGuid");
-    const started = await this.startEditing(guid, options.signal);
+    const guid = requireNonEmptyString(versionGuid, "versionGuid");
     const teardown = createRetryableTeardown(() => this.stopEditing(guid), options);
+    const started = await this.startEditing(guid, options.signal);
     return {
       versionGuid: guid,
       moment: started.moment,
@@ -252,8 +254,44 @@ export class VersionManagementClient {
     };
   }
 
+  private async runPollLoop(ctx: {
+    readonly versionGuid: string;
+    readonly jobId: string;
+    readonly intervalMs: number;
+    readonly maxWaitMs: number;
+    readonly deadline: number;
+    readonly timeout: ReturnType<typeof createTimeoutSignal>;
+    readonly options: VersionJobPollOptions;
+  }): Promise<VersionJobResponse> {
+    while (true) {
+      if (ctx.options.signal?.aborted) throw new HonuaAbortError();
+      if (ctx.timeout.didTimeout || Date.now() >= ctx.deadline) throw new HonuaTimeoutError(ctx.maxWaitMs);
+      const job = await this.fetchPolledJob(ctx);
+      if (ctx.timeout.didTimeout || Date.now() > ctx.deadline) throw new HonuaTimeoutError(ctx.maxWaitMs);
+      ctx.options.onProgress?.(job);
+      if (TERMINAL_JOB_STATUSES.has(job.status)) return job;
+      const remaining = ctx.deadline - Date.now();
+      if (remaining <= 0) throw new HonuaTimeoutError(ctx.maxWaitMs);
+      await sleepWithDeadline(Math.min(ctx.intervalMs, remaining), ctx.timeout, ctx.maxWaitMs);
+    }
+  }
+
+  private async fetchPolledJob(ctx: {
+    readonly versionGuid: string;
+    readonly jobId: string;
+    readonly timeout: ReturnType<typeof createTimeoutSignal>;
+    readonly maxWaitMs: number;
+  }): Promise<VersionJobResponse> {
+    try {
+      return await this.getJobStatus(ctx.versionGuid, ctx.jobId, ctx.timeout.signal);
+    } catch (error) {
+      if (ctx.timeout.didTimeout) throw new HonuaTimeoutError(ctx.maxWaitMs);
+      throw error;
+    }
+  }
+
   private versionPath(versionGuid: string): string {
-    return `${this.basePath}/versions/${encodePathSegment(requireNonEmpty(versionGuid, "versionGuid"))}`;
+    return `${this.basePath}/versions/${encodePathSegment(requireNonEmptyString(versionGuid, "versionGuid"))}`;
   }
 
   private async getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -322,13 +360,15 @@ async function parseGeoServicesJson<T>(
   return parsed as T;
 }
 
-function requireNonEmpty(value: string, fieldName: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) throw new RangeError(`${fieldName} must be a non-empty string.`);
-  return trimmed;
-}
-
-function positiveLimit(value: number, fieldName: string): number {
-  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${fieldName} must be a positive finite number.`);
-  return Math.floor(value);
+async function sleepWithDeadline(
+  delayMs: number,
+  timeout: ReturnType<typeof createTimeoutSignal>,
+  maxWaitMs: number,
+): Promise<void> {
+  try {
+    await sleep(delayMs, timeout.signal);
+  } catch (error) {
+    if (timeout.didTimeout) throw new HonuaTimeoutError(maxWaitMs);
+    throw error;
+  }
 }

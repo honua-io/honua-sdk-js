@@ -1,3 +1,9 @@
+import {
+  positiveFiniteLimit,
+  positiveIntegerValue,
+  requireNonEmptyString,
+  validateTileCoordinates,
+} from "./client-validation.js";
 import { encodePathSegment } from "./path-utils.js";
 import { toGeoServicesError } from "./request-pipeline.js";
 import { readBoundedResponseBytes } from "./response-body.js";
@@ -28,9 +34,9 @@ export class VectorTileServerClient {
     private readonly transport: VectorTileServerTransport,
     options: VectorTileServerClientOptions,
   ) {
-    const serviceId = requireNonEmpty(options.serviceId, "serviceId");
+    const serviceId = requireNonEmptyString(options.serviceId, "serviceId");
     this.basePath = `/rest/services/${encodePathSegment(serviceId)}/VectorTileServer`;
-    this.maxResponseBytes = positiveLimit(
+    this.maxResponseBytes = positiveFiniteLimit(
       options.maxResponseBytes ?? DEFAULT_VECTOR_TILE_MAX_BYTES,
       "maxResponseBytes",
     );
@@ -69,7 +75,7 @@ export class VectorTileServerClient {
 
   /** Fetch a PBF glyph range (`GET /resources/fonts/{fontstack}/{range}.pbf`). */
   public getGlyphs(fontstack: string, range: string, signal?: AbortSignal): Promise<VectorTileBinaryResult> {
-    const safeFont = encodePathSegment(requireNonEmpty(fontstack, "fontstack"));
+    const safeFont = encodePathSegment(requireNonEmptyString(fontstack, "fontstack"));
     const normalizedRange = normalizeGlyphRange(range);
     const path = `${this.basePath}/resources/fonts/${safeFont}/${encodePathSegment(normalizedRange)}.pbf`;
     return this.fetchBinary(path, PBF_CONTENT_TYPE, signal);
@@ -80,16 +86,16 @@ export class VectorTileServerClient {
     if (!request) {
       return this.fetchJson<VectorTileMapResponse>(`${this.basePath}/tilemap`, signal);
     }
-    const { z, y, x } = validateTileCoords(request);
-    const width = positiveInteger(request.width, "width");
-    const height = positiveInteger(request.height, "height");
+    const { z, y, x } = validateTileCoordinates(request);
+    const width = positiveIntegerValue(request.width, "width");
+    const height = positiveIntegerValue(request.height, "height");
     const path = `${this.basePath}/tilemap/${z}/${y}/${x}/${width}/${height}`;
     return this.fetchJson<VectorTileMapResponse>(path, request.signal ?? signal);
   }
 
   /** Fetch a vector tile (`GET /tile/{z}/{y}/{x}.pbf`), returning `{ empty: true }` on HTTP 204. */
   public async getTile(coords: VectorTileCoordinates, signal?: AbortSignal): Promise<VectorTileResult> {
-    const { z, y, x } = validateTileCoords(coords);
+    const { z, y, x } = validateTileCoordinates(coords);
     const path = `${this.basePath}/tile/${z}/${y}/${x}.pbf`;
     const response = await this.transport.pipelineFetch(
       "GET",
@@ -110,6 +116,7 @@ export class VectorTileServerClient {
       };
     }
     const bytes = await readBoundedResponseBytes(response, this.maxResponseBytes, signal);
+    assertNotGeoServicesJsonError(response, bytes);
     return {
       empty: false,
       bytes,
@@ -137,6 +144,7 @@ export class VectorTileServerClient {
   private async fetchBinary(path: string, accept: string, signal?: AbortSignal): Promise<VectorTileBinaryResult> {
     const response = await this.transport.pipelineFetch("GET", path, { headers: { Accept: accept } }, signal);
     const bytes = await readBoundedResponseBytes(response, this.maxResponseBytes, signal);
+    assertNotGeoServicesJsonError(response, bytes);
     const etag = response.headers.get("etag") ?? undefined;
     return {
       bytes,
@@ -156,8 +164,21 @@ export function createVectorTileServerClient(
   return new VectorTileServerClient(transport, options);
 }
 
+function assertNotGeoServicesJsonError(response: Response, bytes: Uint8Array): void {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!/\bjson\b/i.test(contentType)) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return;
+  }
+  const geoError = toGeoServicesError(response.status, parsed, response.headers);
+  if (geoError) throw geoError;
+}
+
 function encodeRelativeResourcePath(value: string, fieldName: string): string {
-  const trimmed = requireNonEmpty(value, fieldName).replace(/^\/+/, "");
+  const trimmed = requireNonEmptyString(value, fieldName).replace(/^\/+/, "");
   const segments = trimmed.split("/").filter(Boolean);
   if (segments.length === 0 || segments.some((segment) => segment === "." || segment === "..")) {
     throw new RangeError(`${fieldName} must not contain relative path traversal segments.`);
@@ -166,33 +187,9 @@ function encodeRelativeResourcePath(value: string, fieldName: string): string {
 }
 
 function normalizeGlyphRange(range: string): string {
-  const trimmed = requireNonEmpty(range, "range").replace(/\.pbf$/i, "");
+  const trimmed = requireNonEmptyString(range, "range").replace(/\.pbf$/i, "");
   if (!/^\d+-\d+$/.test(trimmed)) {
     throw new RangeError(`range must be formatted as "<start>-<end>" (got "${range}").`);
   }
   return trimmed;
-}
-
-function validateTileCoords(coords: VectorTileCoordinates): VectorTileCoordinates {
-  const { z, y, x } = coords;
-  if (!Number.isInteger(z) || z < 0) throw new RangeError("z must be a non-negative integer.");
-  if (!Number.isInteger(y) || y < 0) throw new RangeError("y must be a non-negative integer.");
-  if (!Number.isInteger(x) || x < 0) throw new RangeError("x must be a non-negative integer.");
-  return { z, y, x };
-}
-
-function positiveInteger(value: number, fieldName: string): number {
-  if (!Number.isInteger(value) || value <= 0) throw new RangeError(`${fieldName} must be a positive integer.`);
-  return value;
-}
-
-function requireNonEmpty(value: string, fieldName: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) throw new RangeError(`${fieldName} must be a non-empty string.`);
-  return trimmed;
-}
-
-function positiveLimit(value: number, fieldName: string): number {
-  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${fieldName} must be a positive finite number.`);
-  return Math.floor(value);
 }
