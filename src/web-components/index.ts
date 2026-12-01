@@ -718,3 +718,18 @@ export type {
 } from "./feature-table-records.js";
 export { HonuaFeatureTableRecordsElement, defineHonuaFeatureTableRecords } from "./feature-table-records-element.js";
 export type { HonuaFeatureTableRecordsMessages } from "./feature-table-records-element.js";
+export {
+  HONUA_PRINT_COMPLETE_EVENT,
+  HONUA_PRINT_ERROR_EVENT,
+  HonuaPrintElement,
+  createPrintingExportAdapter,
+  defineHonuaPrintElement,
+} from "./print.js";
+export type {
+  CreatePrintingExportAdapterOptions,
+  HonuaPrintCompleteDetail,
+  HonuaPrintErrorDetail,
+  HonuaPrintMessages,
+  HonuaPrintOverrides,
+  HonuaPrintStatus,
+} from "./print.js";
