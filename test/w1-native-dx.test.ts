@@ -119,6 +119,16 @@ it("Wave 1 native-first DX resolves gRPC-first layer locators and cloud-native a
     serviceId: "parcels",
     layerId: 0,
   });
+  expect(buildGrpcLayerLocator(undefined, "https://gis.example/rest/services/parcels/FeatureServer", 0)).toEqual({
+    url: "https://gis.example/rest/services/parcels/FeatureServer/0",
+    protocol: "grpc",
+  });
+  expect(
+    buildGrpcLayerLocator("https://default.example", "https://gis.example/rest/services/parcels/FeatureServer/0", 0),
+  ).toEqual({
+    url: "https://gis.example/rest/services/parcels/FeatureServer/0",
+    protocol: "grpc",
+  });
   expect(resolveCloudNativeLocator("https://cdn.example", "/tiles/world.pmtiles", "pmtiles")).toEqual({
     url: "https://cdn.example/tiles/world.pmtiles",
     protocol: "pmtiles",

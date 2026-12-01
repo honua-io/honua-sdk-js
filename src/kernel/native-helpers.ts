@@ -10,6 +10,7 @@ import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
+import { resolveKernelLayerUrl } from "./fluent-locators.js";
 import type {
   ConnectLocator,
   ConnectionInspection,
@@ -77,22 +78,14 @@ export interface HonuaKernelNativeMethods {
   ): Promise<MountedMap<TKind, TRaw>>;
 }
 
-/** Resolve a native gRPC locator for {@link HonuaKernel.layer}. */
+/** Resolve a native gRPC locator for {@link HonuaKernel.layer} while preserving full FeatureServer URLs. */
 export function buildGrpcLayerLocator(baseUrl: string | undefined, serviceId: string, layerId: number): ConnectLocator {
-  const trimmed = typeof serviceId === "string" ? serviceId.trim() : "";
-  if (!trimmed) {
-    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "layer() requires a non-empty serviceId.");
+  const resolvedUrl = resolveKernelLayerUrl(baseUrl, serviceId, layerId);
+  const trimmed = serviceId.trim();
+  if (/^https?:\/\//iu.test(trimmed)) {
+    return { url: resolvedUrl, protocol: "grpc" };
   }
-  if (!Number.isInteger(layerId) || layerId < 0) {
-    throw new HonuaDiscoveryError(INVALID_ENDPOINT, "layer() requires a non-negative integer layerId.");
-  }
-  if (!baseUrl) {
-    throw new HonuaDiscoveryError(
-      INVALID_ENDPOINT,
-      'layer(serviceId, layerId, { protocol: "grpc" }) requires createHonua({ baseUrl }).',
-    );
-  }
-  return { url: baseUrl, protocol: "grpc", serviceId: trimmed, layerId };
+  return { url: baseUrl!, protocol: "grpc", serviceId: trimmed, layerId };
 }
 
 /** Resolve an absolute or baseUrl-relative cloud-native asset locator. */
