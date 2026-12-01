@@ -1,4 +1,5 @@
 import type { AdminOperationRequest } from "../control-plane/admin-client.js";
+import { parseContentDispositionFilename } from "../core/content-disposition.js";
 import { HonuaAbortError, HonuaTimeoutError } from "../core/errors.js";
 import { sleep } from "../core/request-pipeline.js";
 import type {
@@ -197,7 +198,7 @@ async function resolveAsyncExport(
 function buildSyncExportResult(format: string, data: unknown, response: Response): ExportLayerResult {
   const bytes = toUint8Array(data);
   const contentType = response.headers.get("content-type") ?? "application/octet-stream";
-  const filename = parseFilename(response.headers.get("content-disposition"));
+  const filename = parseContentDispositionFilename(response.headers.get("content-disposition"));
   return {
     kind: "stream",
     status: 200,
@@ -292,19 +293,6 @@ function toUint8Array(data: unknown): Uint8Array {
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   if (typeof data === "string") return new TextEncoder().encode(data);
   return data === null || data === undefined ? new Uint8Array() : new TextEncoder().encode(JSON.stringify(data));
-}
-
-function parseFilename(header: string | null): string | undefined {
-  if (!header) return undefined;
-  const star = /filename\*\s*=\s*utf-8''([^;]+)/i.exec(header)?.[1];
-  if (star) {
-    try {
-      return decodeURIComponent(star.trim().replace(/^"|"$/g, ""));
-    } catch {
-      return star.trim();
-    }
-  }
-  return /filename\s*=\s*"?([^";]+)"?/i.exec(header)?.[1]?.trim() || undefined;
 }
 
 function assertNonEmpty(value: string, name: string): void {

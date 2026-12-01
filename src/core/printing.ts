@@ -1,4 +1,5 @@
 import { HonuaClient } from "./client.js";
+import { parseContentDispositionFilename } from "./content-disposition.js";
 import { HonuaAbortError, HonuaTimeoutError } from "./errors.js";
 import { encodePathSegment, trimTrailingSlashes } from "./path-utils.js";
 import type {
@@ -183,7 +184,7 @@ export class PrintingClient {
     const bytes = await readBoundedResponseBytes(response, maxBytes, request.signal);
     const contentType = response.headers.get("content-type") ?? "application/octet-stream";
     throwIfGeoServicesJsonError(bytes, contentType, response);
-    const filename = parseFilename(response.headers.get("content-disposition"));
+    const filename = parseContentDispositionFilename(response.headers.get("content-disposition"));
     return { mode: "sync-bytes", format, layoutTemplate, bytes, contentType, filename, messages: [] };
   }
 
@@ -329,12 +330,6 @@ function isPrintingFetchTarget(target: PrintingClientTarget): target is Printing
 function normalizeServicePath(path: string): string {
   const rooted = path.startsWith("/") ? path : `/${path}`;
   return trimTrailingSlashes(rooted);
-}
-
-function parseFilename(header: string | null): string | undefined {
-  if (!header) return undefined;
-  const match = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
-  return match?.[1]?.trim() || undefined;
 }
 
 function assertNonEmpty(value: string, name: string): void {

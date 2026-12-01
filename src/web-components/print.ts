@@ -120,7 +120,12 @@ export class HonuaPrintElement extends HTMLElementBase {
     this.#syncUi();
   }
 
-  public attributeChangedCallback(): void {
+  public attributeChangedCallback(name: string): void {
+    if (name === "label" && this.#controls) {
+      const heading = this.#controls.form.querySelector("h2, legend");
+      if (heading) heading.textContent = this.getAttribute("label") ?? this.#messages.heading ?? "Print map";
+    }
+    this.#syncSelectorsFromAttributes();
     this.#syncUi();
   }
 
@@ -164,6 +169,13 @@ export class HonuaPrintElement extends HTMLElementBase {
     try {
       const result = await this.#runPrint(overrides, controller.signal);
       if (generation !== this.#generation) return result;
+      if (result.mode === "async" && result.jobStatus !== "esriJobSucceeded") {
+        const details = result.messages
+          .map((message) => message.description)
+          .filter(Boolean)
+          .join("; ");
+        throw new Error(details || `Print job ended with status ${result.jobStatus}.`);
+      }
       this.#inFlight = undefined;
       this.#lastResult = result;
       this.#status = "done";
@@ -231,6 +243,7 @@ export class HonuaPrintElement extends HTMLElementBase {
     this.replaceChildren(controls.form);
     this.#controls = controls;
     this.#renderTemplateOptions();
+    this.#syncSelectorsFromAttributes();
   }
 
   #renderTemplateOptions(): void {
@@ -238,6 +251,8 @@ export class HonuaPrintElement extends HTMLElementBase {
     const doc = this.ownerDocument;
     if (!controls || !doc) return;
     const names = this.#templates.length > 0 ? this.#templates.map((t) => t.layoutTemplate) : ["MAP_ONLY"];
+    const attrTemplate = this.getAttribute("layout-template")?.trim();
+    if (attrTemplate && !names.includes(attrTemplate)) names.push(attrTemplate);
     controls.templateSelect.replaceChildren(
       ...names.map((name) => {
         const option = doc.createElement("option");
@@ -246,6 +261,28 @@ export class HonuaPrintElement extends HTMLElementBase {
         return option;
       }),
     );
+    this.#syncSelectorsFromAttributes();
+  }
+
+  #syncSelectorsFromAttributes(): void {
+    const controls = this.#controls;
+    const doc = this.ownerDocument;
+    if (!controls || !doc) return;
+    const attrFormat = this.getAttribute("format")?.trim().toUpperCase();
+    if (attrFormat && PRINT_FORMATS.includes(attrFormat as PrintOutputFormat)) {
+      controls.formatSelect.value = attrFormat;
+    }
+    const attrTemplate = this.getAttribute("layout-template")?.trim();
+    if (attrTemplate) {
+      const hasOption = Array.from(controls.templateSelect.options).some((opt) => opt.value === attrTemplate);
+      if (!hasOption) {
+        const option = doc.createElement("option");
+        option.value = attrTemplate;
+        option.textContent = attrTemplate;
+        controls.templateSelect.append(option);
+      }
+      controls.templateSelect.value = attrTemplate;
+    }
   }
 
   #syncUi(statusText?: string, result?: PrintMapResult): void {
@@ -315,7 +352,7 @@ export function createPrintingExportAdapter(options: CreatePrintingExportAdapter
         mediaType: outcome.contentType,
         bytes: outcome.bytes,
         filenameHint: outcome.filename ?? `map-print.${format === "PDF" ? "pdf" : format === "JPG" ? "jpg" : "png"}`,
-        provenanceEmbedded: !layoutTemplate.toUpperCase().startsWith("MAP_ONLY"),
+        provenanceEmbedded: false,
       };
     },
   };
