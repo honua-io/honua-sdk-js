@@ -5,8 +5,8 @@ public-facing claims stand:
 
 1. **"Parity with the third-party JavaScript mapping SDK"** — the symbol surface app
    authors can `import` and call against.
-2. **"Automated app conversion"** — the npm program is `@honua/honua-migrate`.
-   `@honua/sdk-js/migration` forwards to that package. `src/migration/codemod.ts`
+2. **"Automated app conversion"** — the npm program is `@honua/honua-migrate`
+   (forwarded via `@honua/sdk-js/cli`). `src/migration/codemod.ts`
    is the in-repo suite, not the npm program. It rewrites third-party SDK
    imports and constructors to Honua compat shims.
 
@@ -77,7 +77,7 @@ scope with the rest of the SceneView surface.
 ### Automated app conversion (`src/migration/codemod.ts`)
 
 `src/migration/codemod.ts` is the in-repo suite, not the npm program.
-`@honua/sdk-js/migration` forwards to `@honua/honua-migrate`. The suite is a
+`@honua/sdk-js/cli` forwards to `@honua/honua-migrate`. The suite is a
 real AST rewriter built on the TypeScript Compiler API (it does **not** use
 regex). It:
 

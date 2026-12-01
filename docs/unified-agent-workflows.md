@@ -15,7 +15,7 @@ is generated from it with `node scripts/sync-workflow-knowledge.mjs --write`.
 External MCP clients read the resource. SDK conversation hosts can opt into the
 same versioned preconditions, canonical actions, resource references and observed
 outcomes with the `workflowKnowledge` session option. Its packaged data is also
-exported from `@honua/sdk-js/studio-agent`. The option adds guidance to each turn's
+exported from `@honua/sdk-js/agent-tools`. The option adds guidance to each turn's
 fresh host system context without changing tool discovery or authorization.
 Native Console integration requires a matching published SDK and an editor bundle
 that enables this option; its current default is not qualified by this SDK change.

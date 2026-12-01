@@ -4,13 +4,13 @@
 
 Fixture-backed **Walkthrough** for one product job: search a bounded Maui STAC API, page through its results, render a selected preview, and continue through the SDK surface that understands the chosen asset.
 
-The Walkthrough uses the merged `@honua/sdk-js/stac` client rather than reimplementing catalog traversal. Its deterministic transport proves:
+The Walkthrough uses the merged `@honua/sdk-js/cloud-native` client rather than reimplementing catalog traversal. Its deterministic transport proves:
 
 - Maui bounds, time, collection, cloud cover, fields, and sort constraints.
 - GET and POST Item Search with relative server-provided pagination.
 - Cancellation of a pending page and missing-extension tolerance.
 - Format and role filtering before the signed-URL refresh hook.
-- Typed handoffs to `@honua/sdk-js/cog`, `@honua/sdk-js/pmtiles`, `@honua/sdk-js/columnar-workflow`, and `@honua/sdk-js/raster`.
+- Typed handoffs to the COG, PMTiles, columnar GeoParquet/GeoArrow, and raster facades in `@honua/sdk-js/cloud-native`.
 - Signed PMTiles v3 inspection through the authenticated client pipeline with exact 206 range, byte-budget, cancellation, recovery, and auth-redacted trace evidence.
 
 The app displays its logical request, signing trace, and bounded PMTiles inspection beside the result. It does not mount the PMTiles renderer descriptor or claim vector-tile painting; the separate `pmtiles-static` project remains that renderer proof. This is deterministic browser evidence, not a claim that a live Honua STAC service was contacted. The broad `connect({ protocol: "stac" })` adapter remains supported; this dynamic task facade remains experimental.

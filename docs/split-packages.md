@@ -90,8 +90,8 @@ compatibility subpath is removed. Import `@honua/sdk-js/client-compat`.
 A new 2D map imports `createHonua` from `@honua/sdk-js` (or `@honua/sdk`) and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua` (or `@honua/sdk/honua`). An ArcGIS app uses `@honua/sdk-client-compat` and [@honua/honua-migrate](https://www.npmjs.com/package/@honua/honua-migrate). Widget paint registers `@honua/app-platform/web-components`.
 
 The migration package is no longer a generated SDK split. It is built from the
-[`honua-migrate`](https://github.com/honua-io/honua-migrate) repository, while
-`@honua/sdk-js/migration` remains a temporary forwarder. `src/migration/codemod.ts`
+[`honua-migrate`](https://github.com/honua-io/honua-migrate) repository, and
+`@honua/sdk-js/cli` forwards its CLI entrypoint. `src/migration/codemod.ts`
 in this repository is the in-repo suite, not the npm program. See the
 [transition policy](./migration-tool-transition.md).
 
@@ -140,10 +140,10 @@ These exports were renamed in 0.3.0. Third-party module names and GeoServices RE
 | `@honua/sdk-js/geometry` | `geoJsonToEsri` | `geoJsonToGeoServices` |
 | `@honua/sdk-js/map` | `esriFeaturesToGeoJson` | `featuresToGeoJson` |
 | `@honua/sdk-js/map` | `esriGeometryToGeoJson` | `featureServiceGeometryToGeoJson` |
-| `@honua/sdk-js/webmap` | `EsriColor` | `GeoServicesColor` |
-| `@honua/sdk-js/webmap` | `esriColorToCss` | `geoServicesColorToCss` |
-| `@honua/sdk-js/webmap` | `esriLineStyleToDashArray` | `geoServicesLineStyleToDashArray` |
-| `@honua/sdk-js/kepler` | `keplerTypeForEsriFieldType` | `keplerTypeForGeoServicesFieldType` |
+| `@honua/sdk-js/style` | `EsriColor` | `GeoServicesColor` |
+| `@honua/sdk-js/style` | `esriColorToCss` | `geoServicesColorToCss` |
+| `@honua/sdk-js/style` | `esriLineStyleToDashArray` | `geoServicesLineStyleToDashArray` |
+| `@honua/sdk-js/runtime` | `keplerTypeForEsriFieldType` | `keplerTypeForGeoServicesFieldType` |
 
 ## Optional gRPC-Web runtime
 

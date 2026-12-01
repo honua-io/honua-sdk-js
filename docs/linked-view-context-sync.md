@@ -9,7 +9,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
 An optional SDK/UI integration layer built on `ExplorationContext`,
-`@honua/sdk-js/interactions`, and `@honua/sdk-js/realtime`.
+`@honua/sdk-js/runtime`, and `@honua/sdk-js/realtime`.
 
 Linked-view context sync coordinates maps, tables, charts or graphs, filter
 controls, detail panels, and live operational layers without wiring those

@@ -1,12 +1,12 @@
 ---
 type: reference
 title: "GeoParquet and GeoArrow workflow capability matrix"
-description: "The `@honua/sdk-js/columnar-workflow` session joins existing GeoParquet and GeoArrow primitives into one bounded workflow. Status is split by execution surface so fixture-backed client behavior is not presented as live Honua server…"
+description: "The `@honua/sdk-js/cloud-native` session joins existing GeoParquet and GeoArrow primitives into one bounded workflow. Status is split by execution surface so fixture-backed client behavior is not presented as live Honua server…"
 resource: "https://www.npmjs.com/package/@honua/sdk-js"
 ---
 # GeoParquet and GeoArrow workflow capability matrix
 
-The `@honua/sdk-js/columnar-workflow` session joins existing GeoParquet and GeoArrow primitives into one bounded workflow. Status is split by execution surface so fixture-backed client behavior is not presented as live Honua server evidence.
+The `@honua/sdk-js/cloud-native` session joins existing GeoParquet and GeoArrow primitives into one bounded workflow. Status is split by execution surface so fixture-backed client behavior is not presented as live Honua server evidence.
 
 | Capability | Client | Honua server | End to end | Evidence |
 | --- | --- | --- | --- | --- |

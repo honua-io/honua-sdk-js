@@ -12,7 +12,7 @@ Use this walkthrough when an application needs to discover a catalog, run a boun
 The SDK has two deliberately separate STAC surfaces:
 
 - `connect({ protocol: "stac" })` is the supported protocol adapter for STAC APIs and static catalogs.
-- `@honua/sdk-js/stac` is an experimental task facade for dynamic search, bounded pagination, signed asset refresh, and typed cloud-native handoff.
+- `@honua/sdk-js/cloud-native` is an experimental task facade for dynamic search, bounded pagination, signed asset refresh, and typed cloud-native handoff.
 
 Start with the fixture-backed [STAC imagery browser project](../../examples/stac-imagery-browser/README.md). The project is classified as a Walkthrough because it covers discovery, search negotiation, paging, selection, signing, rendering, and format handoff. Its [focused source](../../examples/stac-imagery-browser/src/dynamic-stac-example.ts) remains the distinct atomic Example: one bounded search and one typed selection in a single code view.
 
@@ -76,9 +76,9 @@ The descriptor's `handoff.packageExport` is executable documentation, not a gene
 
 | Asset | Maturity | Continue with |
 | --- | --- | --- |
-| COG | experimental | `@honua/sdk-js/cog` |
-| PMTiles | supported | `@honua/sdk-js/pmtiles` |
-| GeoParquet | experimental | `@honua/sdk-js/columnar-workflow` |
+| COG | experimental | `@honua/sdk-js/cloud-native` |
+| PMTiles | supported | `@honua/sdk-js/cloud-native` |
+| GeoParquet | experimental | `@honua/sdk-js/cloud-native` |
 | GeoArrow | metadata-only | No executable STAC handoff yet |
 | Browser raster | supported | `@honua/sdk-js/runtime` |
 | Zarr / NetCDF | unavailable | No executable client workflow yet |

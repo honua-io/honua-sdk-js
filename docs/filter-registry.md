@@ -9,7 +9,7 @@ resource: "https://www.npmjs.com/package/@honua/sdk-js"
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
 Status: experimental.
-Public entrypoint: `@honua/sdk-js/filter-registry`, also re-exported from
+Public entrypoint: `@honua/sdk-js/runtime`, also re-exported from
 the top-level and `@honua/sdk-js/honua` barrels.
 
 The filter registry is the shared state container for crossfilter behavior.
@@ -22,7 +22,7 @@ application filters.
 import {
   createFilterRegistry,
   projectFilterRegistryToQuery,
-} from "@honua/sdk-js/filter-registry";
+} from "@honua/sdk-js/runtime";
 
 const filters = createFilterRegistry();
 

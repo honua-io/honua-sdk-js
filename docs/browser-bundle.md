@@ -75,7 +75,7 @@ The bundle is focused on the **core SDK public API** (everything re-exported
 from `src/index.ts`). Its stable-core runtime dependency,
 `@maplibre/maplibre-gl-style-spec`, is bundled in. The package manifest has
 three other bounded direct dependencies: `hyparquet` and `fzstd` back the
-lazily loaded Parquet reader in `@honua/sdk-js/export`, outside the browser
+lazily loaded Parquet reader in `@honua/sdk-js/admin`, outside the browser
 graph, and `@mapbox/jsonlint-lines-primitives@2.0.3` temporarily pins
 style-spec's existing parser. That pin originated with the earlier Node 20 compatibility
 work and remains unchanged under the current Node 22.12+ runtime requirement.

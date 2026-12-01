@@ -117,7 +117,7 @@ Zarr adds format-specific gates without implying public support:
 - `zarr-bounded-sdk-client`
 - `zarr-sample-publication`
 
-The experimental `@honua/sdk-js/zarr` export covers versioned registration,
+The experimental `@honua/sdk-js/cloud-native` export covers versioned registration,
 metadata responses, maturity assessment, a byte-bounded server tile handoff, and
 a separate direct reader for reviewed static or object-store chunks. The server
 client's `directObjectStoreRead` assessment remains unavailable. There is no runnable sample

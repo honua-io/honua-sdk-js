@@ -6,7 +6,7 @@ resource: "honua://capability/scene.catalog"
 ---
 # Scenes client
 
-`@honua/sdk-js/scenes` is a lean, zero-UI client for Honua Server's 3D scene
+`@honua/sdk-js/runtime` is a lean, zero-UI client for Honua Server's 3D scene
 catalog (`/api/scenes`), runtime endpoint resolution (`/api/scenes/{id}/resolve`),
 and host-bound protected-scene asset sessions. It accepts a `HonuaClient`
 directly and pulls zero Cesium, MapLibre, web-component, or UI dependencies.

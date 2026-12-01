@@ -144,15 +144,15 @@ Prefer subpath entrypoints to keep Honua-first and migration layers separate:
 
 - Honua-first core: `@honua/sdk-js/honua`
 - Client compatibility bridge: `@honua/sdk-js/client-compat`
-- Migration tooling: `@honua/honua-migrate` (`@honua/sdk-js/migration` is a deprecated forwarder)
+- Migration tooling: `@honua/honua-migrate` (also forwarded via `@honua/sdk-js/cli`)
 - Canonical shared client contract: `@honua/sdk-js/contract`
-- Exploration state + linked-view presets: `@honua/sdk-js/exploration`
+- Exploration state + linked-view presets: `@honua/sdk-js/runtime`
 - MapLibre GL JS runtime for `HonuaMapDocument`: `@honua/sdk-js/runtime`
 - React bindings (provider, hooks, map components): `@honua/sdk-js/react` — see [`docs/react.md`](./react.md)
 - Client-side geometry ops + reprojection (curated turf/proj4): `@honua/sdk-js/geometry` — see [`docs/geometry.md`](./geometry.md)
 - Agent tool surface (bounded JSON-Schema map tools + executor, MCP/OpenAI compatible; stable tier): `@honua/sdk-js/agent-tools` — see the [agent-safety threat model](./agent-safety-threat-model.md)
-- Agent safety boundary (signed approvals, effect budgets, single-use consumption, receipts; stable tier): `@honua/sdk-js/agent-safety` — see [`docs/agent-safety.md`](./agent-safety.md) and the [threat model](./agent-safety-threat-model.md)
-- Natural-language map control (plan-first, BYO LLM, approval envelopes, receipts): `@honua/sdk-js/nl-map-control` — see [`docs/nl-map-control.md`](./nl-map-control.md)
+- Agent safety boundary (signed approvals, effect budgets, single-use consumption, receipts; stable tier): `@honua/sdk-js/agent-tools` — see [`docs/agent-safety.md`](./agent-safety.md) and the [threat model](./agent-safety-threat-model.md)
+- Natural-language map control (plan-first, BYO LLM, approval envelopes, receipts): `@honua/sdk-js/agent-tools` — see [`docs/nl-map-control.md`](./nl-map-control.md)
 - Provider-pluggable geocoding (Nominatim/Photon/Pelias/Honua) + routing (OSRM/Valhalla/Honua): `@honua/sdk-js/geocoding`, `@honua/sdk-js/routing` — see [`docs/geocoding-routing-providers.md`](./geocoding-routing-providers.md)
 - Generated operations-dashboard manifest projection and preview runtime: `@honua/app-platform/generated-app`
 - Studio package-family projections, validation/preview envelopes, capability manifest, and publish/share/embed contracts (MCP/QGIS-safe): `@honua/app-platform/studio` — see [`docs/studio-package-contracts.md`](./studio-package-contracts.md)
@@ -190,7 +190,7 @@ protocol-neutral contract and exploration state module that wrap (not replace) t
   the server's `Capabilities.*` annotations. Capability negotiation is `strict` by default; `degraded`
   opts into client-side fallbacks that surface `Result.degraded[]`. Full contract reference:
   [`docs/shared-client-contract.md`](./shared-client-contract.md).
-- `@honua/sdk-js/exploration` — `createExplorationContext(...)` returning an observable, microtask-coalesced
+- `@honua/sdk-js/runtime` — `createExplorationContext(...)` returning an observable, microtask-coalesced
   reducer over filters, spatial filter, extent, selection, sort, pagination, visible fields, grouping, and
   aggregation. View bindings (`map`, `grid`, `chart`, `form`, `custom`) propagate through five linked-view
   presets (`globalLinked`, `mapDriven`, `gridDriven`, `chartDriven`, `decoupled`). Full state model and
@@ -522,7 +522,7 @@ for await (const item of stac.searchStream({ collections: ["sentinel-2"] })) {
 ```
 
 Static STAC discovery also exposes evidence-classified COG asset candidates.
-The experimental [`@honua/sdk-js/cog`](./cog.md) subpath accepts those
+The experimental [`@honua/sdk-js/cloud-native`](./cog.md) subpath accepts those
 candidates for bounded metadata and pixel-window range reads through a
 caller-injected decoder. Its opt-in MapLibre bridge selects bounded
 viewport/overview windows and emits a native image source without importing a

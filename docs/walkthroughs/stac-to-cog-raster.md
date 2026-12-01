@@ -15,7 +15,7 @@ the walkthrough makes no live, unversioned catalog request.
 
 ## 1. Keep the STAC evidence
 
-Pass the `DynamicStacAssetDescriptor` returned by `@honua/sdk-js/stac` into the
+Pass the `DynamicStacAssetDescriptor` returned by `@honua/sdk-js/cloud-native` into the
 raster descriptor. The descriptor must carry an executable COG handoff; a
 `.tif` suffix is not proof that the internal TIFF layout is cloud optimized.
 

@@ -35,7 +35,7 @@ void connections;
 ## Zarr store registration (control plane)
 
 Zarr store registration (`/api/v1/admin/zarr-stores`) belongs to the control
-plane and lives on `@honua/sdk-js/admin`, keeping `@honua/sdk-js/zarr` focused
+plane and lives on `@honua/sdk-js/admin`, keeping `@honua/sdk-js/cloud-native` focused
 on data-plane tile handoff and direct chunk reads.
 
 ```ts doc-test=compile

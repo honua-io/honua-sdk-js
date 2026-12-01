@@ -8,7 +8,7 @@ resource: "honua://capability/raster.multidim-coverage"
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-`@honua/sdk-js/zarr` is an experimental data-plane client for Honua Server's
+`@honua/sdk-js/cloud-native` is an experimental data-plane client for Honua Server's
 versioned Zarr datacube tile-serving contract and direct chunk reads. It reuses
 an existing `HonuaClient`, so API keys, bearer tokens, cancellation, retry
 policy, timeout, and request interceptors remain active. Control-plane store
