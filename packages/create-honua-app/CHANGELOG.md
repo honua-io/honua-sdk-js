@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.6...create-honua-app-v0.2.7) (2026-12-01)
+
+
+### Features
+
+* **sdk:** native-first mount DX, React kernel hooks, Symbol.dispose, and unified gRPC-Web runtime ([#2894](https://github.com/honua-io/honua-sdk-js/issues/2894)) ([dc23ad4](https://github.com/honua-io/honua-sdk-js/commit/dc23ad4dc8e1cf1b6b8bb77002c9bda7310ae965))
+
 ## [0.2.6](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.5...create-honua-app-v0.2.6) (2026-11-24)
 
 
