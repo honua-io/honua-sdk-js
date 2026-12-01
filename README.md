@@ -155,8 +155,8 @@ team hand-rolls. That integration layer is what `@honua/sdk-js` owns:
   follows the generated capability matrix; Cesium integration lives on the `beta`
   `@honua/app-platform/scene-workspace` path — see the
   [surface tiers table](./docs/standalone-capability-matrix.md#surface-tiers) for the
-  exports it covers and the ones still experimental — and `@honua/sdk-js/runtime` is
-  experimental.
+  exports it covers and the ones still experimental — and the Kepler bridge helpers on
+  `@honua/sdk-js/runtime` are experimental.
 - **TypeScript first.** `strict` + `verbatimModuleSyntax`, exported types for every public
   symbol, declaration maps, and JSDoc on the public client surface.
 - **Migrate, don't rewrite.** `FeatureLayerCompat`, `MapImageLayerCompat`, `MapViewCompat`,

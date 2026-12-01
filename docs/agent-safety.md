@@ -25,8 +25,9 @@ Plan normalization, dry run, approval, and verification never invoke a model,
 tool, source, renderer, subscription, or job. `executeAgentPlanStep` is the
 explicit effect boundary; it invokes only a matching host executor after
 authorization, single-use consumption, and a durable start audit.
-`@honua/sdk-js/agent-tools` remains the runtime action adapter, and
-`@honua/sdk-js/contract` remains the source of query-plan fingerprints.
+The same `@honua/sdk-js/agent-tools` entrypoint carries the runtime action
+adapter, while `@honua/sdk-js/contract` remains the source of query-plan
+fingerprints.
 
 ## Plan and policy
 
