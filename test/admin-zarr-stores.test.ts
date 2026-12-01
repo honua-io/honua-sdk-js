@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { HonuaAdminZarrStoresClient, createAdminClient, createAdminZarrStoresClient } from "@honua/sdk-js/admin";
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { HonuaZarrError, HonuaZarrServiceError, createZarrClient } from "@honua/sdk-js/zarr";
+import { HonuaZarrError, HonuaZarrServiceError, createZarrClient } from "@honua/sdk-js/cloud-native";
 
 const serverRegistration = {
   id: 41,

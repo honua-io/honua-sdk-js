@@ -508,7 +508,7 @@ describe("unified raster session", () => {
           handoff: {
             kind: "cog",
             href: "https://assets.example/dynamic-stac-cog",
-            packageExport: "@honua/sdk-js/cog",
+            packageExport: "@honua/sdk-js/cloud-native",
           },
         },
       },

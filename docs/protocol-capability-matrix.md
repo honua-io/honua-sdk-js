@@ -128,12 +128,12 @@ The standalone machine projection is
 | Protocol | `maplibre-vector` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 | Protocol | `maplibre-raster` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 | Protocol | `maplibre-geojson` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
-| Protocol | `ogc-coverages` | `operation-only` | `not-applicable` | `@honua/sdk-js/coverages` |
-| Protocol | `wcs` | `operation-only` | `not-applicable` | `@honua/sdk-js/coverages` |
+| Protocol | `ogc-coverages` | `operation-only` | `not-applicable` | `@honua/sdk-js/cloud-native` |
+| Protocol | `wcs` | `operation-only` | `not-applicable` | `@honua/sdk-js/cloud-native` |
 | Static format | `static-stac` | `source-backed` | `explicit-only` | `connect({ protocol: 'stac' })` |
 | Static format | `pmtiles` | `source-backed` | `structural-marker` | `connect({ protocol: 'pmtiles' })` |
 | Static format | `geoparquet` | `source-backed` | `explicit-only` | `connect({ protocol: 'geoparquet' })` |
-| Static format | `cog` | `stac-classified` | `stac-evidence` | `@honua/sdk-js/cog` |
+| Static format | `cog` | `stac-classified` | `stac-evidence` | `@honua/sdk-js/cloud-native` |
 | Static format | `tile-template` | `renderer-native` | `stac-evidence` | `@honua/sdk-js/runtime` |
 | Static format | `geojson` | `renderer-native` | `not-applicable` | `@honua/sdk-js/runtime` |
 <!-- support-manifest:protocol-matrix:end -->

@@ -21,12 +21,12 @@ import type {
   SpatialAggregationSummaryValue,
   SpatialAggregationWidgetMetadata,
 } from "@honua/sdk-js/contract";
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
-import type { FilterClause } from "@honua/sdk-js/exploration";
+import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
+import type { FilterClause } from "@honua/sdk-js/runtime";
 import { createHonuaCacheState, envelope } from "@honua/sdk-js/honua";
 import type { HonuaExtent, JobSnapshot } from "@honua/sdk-js/honua";
-import { selectLinkedViewQueryProjection } from "@honua/sdk-js/interactions";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
+import { selectLinkedViewQueryProjection } from "@honua/sdk-js/runtime";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 
 import { ANALYTICS_INDEXED_AGGREGATION_FIXTURE, createFixtureSpatialAnalyticsDataset } from "./fixtures.js";
 import type {

@@ -1,11 +1,11 @@
-import { HonuaNlMapControlError } from "@honua/sdk-js/nl-map-control";
+import { HonuaNlMapControlError } from "@honua/sdk-js/agent-tools";
 import {
   type SemanticQuery,
   type SourceSpatiality,
   compileSemanticDuckDbQuery,
   createGeoParquetResourceHandle,
   parseSemanticQuery,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 import { CRS, FIXTURE_VERSION, SCHEMA } from "./fixture.js";
 
 export type IncidentQuery = SemanticQuery<Record<string, unknown>, "geoparquet", SourceSpatiality>;

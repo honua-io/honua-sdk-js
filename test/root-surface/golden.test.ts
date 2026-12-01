@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  type DataToMapLibreMap,
   type Query,
   type Result,
   type Source,
@@ -9,8 +8,8 @@ import {
   capabilities,
   createHonua,
   explainQuery,
-  mountSource,
 } from "../../src/index.js";
+import { type DataToMapLibreMap, mountSource } from "../../src/map/index.js";
 
 interface Incident {
   OBJECTID: number;

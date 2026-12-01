@@ -419,3 +419,9 @@ export function wrapConnectError(error: unknown): Error {
   }
   return new Error(String(error));
 }
+
+export {
+  REPLAY_SAFE_GRPC_METHODS,
+  applyServiceEditsOverGrpc,
+  queryRelatedRecordsOverGrpc,
+} from "./grpc-native-calls.js";

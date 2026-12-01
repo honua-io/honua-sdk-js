@@ -11,7 +11,7 @@ import {
   listScenes,
   openScene,
   resolveScene,
-} from "@honua/sdk-js/scenes";
+} from "@honua/sdk-js/runtime";
 
 const NOW_MS = Date.parse("2026-11-30T00:00:00.000Z");
 

@@ -6,9 +6,9 @@
  * @module
  */
 
-import type { HonuaTypedFeature } from "../core/types.js";
+import { geoServicesGeometryToGeoJSON } from "../core/geoservices-geojson.js";
+import type { GeoServicesGeometry, HonuaTypedFeature } from "../core/types.js";
 import { type MapLibreGeometryKind, defaultPaint, defaultPolygonOutlinePaint } from "./default-paint.js";
-import { featureServiceGeometryToGeoJson } from "./geoservices-geometry-geojson.js";
 import type {
   AdapterGeoJsonFeature,
   AdapterGeoJsonFeatureCollection,
@@ -45,13 +45,8 @@ export function toGeoJsonGeometry(geometry: unknown): AdapterGeoJsonGeometry | n
   if (isGeoJsonGeometryType(record.type) && "coordinates" in record) {
     return { type: record.type, coordinates: record.coordinates };
   }
-  if (Array.isArray(record.points)) return featureServiceGeometryToGeoJson(record, "esriGeometryMultipoint");
-  if (Array.isArray(record.paths)) return featureServiceGeometryToGeoJson(record, "esriGeometryPolyline");
-  if (Array.isArray(record.rings)) return featureServiceGeometryToGeoJson(record, "esriGeometryPolygon");
-  if ("xmin" in record && "ymin" in record && "xmax" in record && "ymax" in record) {
-    return featureServiceGeometryToGeoJson(record, "esriGeometryEnvelope");
-  }
-  return featureServiceGeometryToGeoJson(record, "esriGeometryPoint");
+  const converted = geoServicesGeometryToGeoJSON(geometry as GeoServicesGeometry);
+  return converted && "coordinates" in converted ? { type: converted.type, coordinates: converted.coordinates } : null;
 }
 
 /** Distinct geometry kinds present in a feature array, in point→line→polygon order. */

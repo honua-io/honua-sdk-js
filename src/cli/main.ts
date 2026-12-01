@@ -385,3 +385,6 @@ export async function run(argv: ReadonlyArray<string>, ctxOverride: Partial<Comm
     return 1;
   }
 }
+
+export * from "@honua/honua-migrate";
+export * from "../local-install.js";

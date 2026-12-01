@@ -9,8 +9,8 @@ import {
   createExplorationContext,
   isSourceQualifiedSelectionTarget,
   sourceFeatureSelectionTarget,
-} from "@honua/sdk-js/exploration";
-import type { FeatureSelectionTarget } from "@honua/sdk-js/exploration";
+} from "@honua/sdk-js/runtime";
+import type { FeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import type { HonuaExtent } from "@honua/sdk-js/honua";
 import {
   bindDetailToSelection,
@@ -21,8 +21,8 @@ import {
   bindTableSelectionToExploration,
   syncFeatureStateSelection,
   syncMapLayerFilterToExploration,
-} from "@honua/sdk-js/interactions";
-import type { FeatureStateMap, InteractiveMap, LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
+import type { FeatureStateMap, InteractiveMap, LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import {
   type RealtimeFeatureEvent,
   type RealtimeFeatureState,

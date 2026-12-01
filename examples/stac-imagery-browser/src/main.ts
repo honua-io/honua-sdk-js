@@ -2,9 +2,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
 
 import type { PmtilesModuleLike } from "@honua/sdk-js/contract";
-import { type PmtilesArchiveInspection, inspectPmtilesArchive } from "@honua/sdk-js/pmtiles";
-import type { DynamicStacAssetDescriptor, HonuaStacItemResponse, StacSearchMethod } from "@honua/sdk-js/stac";
-import { createDynamicStacClient } from "@honua/sdk-js/stac";
+import { type PmtilesArchiveInspection, inspectPmtilesArchive } from "@honua/sdk-js/cloud-native";
+import type { DynamicStacAssetDescriptor, HonuaStacItemResponse, StacSearchMethod } from "@honua/sdk-js/cloud-native";
+import { createDynamicStacClient } from "@honua/sdk-js/cloud-native";
 import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 
@@ -85,16 +85,16 @@ let mapReady = false;
 let ready = false;
 
 const HANDOFFS = [
-  { format: "COG", packageExport: "@honua/sdk-js/cog", href: "../../docs/walkthroughs/stac-to-cog-raster.md" },
-  { format: "PMTiles", packageExport: "@honua/sdk-js/pmtiles", href: "../../docs/pmtiles.md" },
+  { format: "COG", packageExport: "@honua/sdk-js/cloud-native", href: "../../docs/walkthroughs/stac-to-cog-raster.md" },
+  { format: "PMTiles", packageExport: "@honua/sdk-js/cloud-native", href: "../../docs/pmtiles.md" },
   {
     format: "GeoParquet",
-    packageExport: "@honua/sdk-js/columnar-workflow",
+    packageExport: "@honua/sdk-js/cloud-native",
     href: "../../docs/walkthroughs/server-or-browser-columnar.md",
   },
   {
     format: "Unified raster",
-    packageExport: "@honua/sdk-js/raster",
+    packageExport: "@honua/sdk-js/cloud-native",
     href: "../../docs/walkthroughs/stac-to-cog-raster.md",
   },
   { format: "Browser preview", packageExport: "@honua/sdk-js/runtime", href: "../../docs/browser-bundle.md" },

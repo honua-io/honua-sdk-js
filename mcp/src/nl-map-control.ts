@@ -2,7 +2,7 @@ import {
   type AgentApprovalUseConsumer,
   verifyAgentApproval,
   verifyAgentStepAuthorization,
-} from "@honua/sdk-js/agent-safety";
+} from "@honua/sdk-js/agent-tools";
 import {
   type CreateNlMapControlOptions,
   NL_MAP_CONTROL_TOOL_DEFINITIONS,
@@ -15,8 +15,8 @@ import {
   agentEffectForNlEffect,
   createNlMapControl,
   hashNlMapPlan,
-} from "@honua/sdk-js/nl-map-control";
-import { type JsonValue, canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/agent-tools";
+import { type JsonValue, canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/contract";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";

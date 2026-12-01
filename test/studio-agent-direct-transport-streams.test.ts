@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DirectProviderTransport, type StudioAiChatEvent } from "@honua/sdk-js/studio-agent";
+import { DirectProviderTransport, type StudioAiChatEvent } from "@honua/sdk-js/agent-tools";
 
 import {
   ADD_LAYER,

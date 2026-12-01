@@ -93,7 +93,7 @@ describe("dynamic STAC workflows", () => {
       format: "cog",
       maturity: "experimental",
       projection: { code: "EPSG:32604", epsg: 32604 },
-      handoff: { kind: "cog", packageExport: "@honua/sdk-js/cog" },
+      handoff: { kind: "cog", packageExport: "@honua/sdk-js/cloud-native" },
     });
     expect(selected.asset.bands[0]).toMatchObject({ name: "B04", commonName: "red" });
   });
@@ -309,12 +309,12 @@ describe("dynamic STAC workflows", () => {
     expect(assets.find((asset) => asset.key === "tiles")?.handoff).toEqual({
       kind: "pmtiles",
       href: "https://stac.example.test/v1/collections/sentinel-2-l2a/items/maui.pmtiles",
-      packageExport: "@honua/sdk-js/pmtiles",
+      packageExport: "@honua/sdk-js/cloud-native",
     });
     expect(assets.find((asset) => asset.key === "parcels")?.handoff).toEqual({
       kind: "geoparquet",
       href: "https://stac.example.test/v1/collections/sentinel-2-l2a/items/maui.parquet",
-      packageExport: "@honua/sdk-js/columnar-workflow",
+      packageExport: "@honua/sdk-js/cloud-native",
       geoArrowEncoding: false,
     });
   });

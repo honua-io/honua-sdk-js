@@ -13,11 +13,11 @@ import {
 import {
   selectLinkedViewQueryProjection as explorationSelectLinkedViewQueryProjection,
   sourceFeatureSelectionTarget as explorationSourceFeatureSelectionTarget,
-} from "@honua/sdk-js/exploration";
+} from "@honua/sdk-js/runtime";
 import {
   createFilterRegistry as registryCreateFilterRegistry,
   projectFilterRegistryToQuery as registryProjectFilterRegistryToQuery,
-} from "@honua/sdk-js/filter-registry";
+} from "@honua/sdk-js/runtime";
 import {
   EXPLORATION_EMPTY_STATE,
   EXPLORATION_SLICES,
@@ -30,7 +30,7 @@ import {
   bindQueryProjectionToExploration,
   preparePrimaryDetailModel,
   syncFeatureStateSelection,
-} from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
 // Experimental subpaths are imported from their own entrypoints (never the root
 // barrel). The "exposes ... entrypoint" tests verify the experimental tier still
 // exports its symbols; the "keeps experimental subpaths off the root entrypoint"

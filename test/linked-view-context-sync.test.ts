@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/exploration";
+import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import type { HonuaExtent } from "@honua/sdk-js/honua";
 import {
   bindChartToExploration,
@@ -11,8 +11,8 @@ import {
   bindQueryProjectionToExploration,
   bindTableSelectionToExploration,
   syncMapLayerFilterToExploration,
-} from "@honua/sdk-js/interactions";
-import type { MapLayerFilterTarget } from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
+import type { MapLayerFilterTarget } from "@honua/sdk-js/runtime";
 import {
   emptyRealtimeFeatureState,
   reconcileRealtimeSelection,

@@ -356,6 +356,7 @@ export {
   HonuaGrpcError,
   HonuaGeometryError,
   HonuaAuthError,
+  createHttpAuthError,
   HonuaCapabilityNotSupportedError,
   HonuaExplorationContextError,
   HonuaWfsExceptionError,

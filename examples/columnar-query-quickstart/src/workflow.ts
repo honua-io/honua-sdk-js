@@ -3,7 +3,7 @@ import {
   openColumnarSession,
   type ColumnarWorkflowBudgets,
   type ColumnarWorkflowQuery,
-} from "@honua/sdk-js/columnar-workflow";
+} from "@honua/sdk-js/cloud-native";
 
 import {
   HONUA_ARROW_FIXTURE_BYTES,

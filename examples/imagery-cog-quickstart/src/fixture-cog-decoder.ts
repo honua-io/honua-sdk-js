@@ -1,4 +1,4 @@
-import type { CogDecodedMetadata, CogDecoder, CogDecoderFactory, CogWindowRequest } from "@honua/sdk-js/cog";
+import type { CogDecodedMetadata, CogDecoder, CogDecoderFactory, CogWindowRequest } from "@honua/sdk-js/cloud-native";
 
 import fixtureManifest from "../fixture-cog-manifest.v1.json";
 

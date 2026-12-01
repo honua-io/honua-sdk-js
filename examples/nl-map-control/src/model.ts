@@ -3,7 +3,7 @@ import {
   HonuaNlMapControlError,
   type NlCompletionResponse,
   type NlLlmCallback,
-} from "@honua/sdk-js/nl-map-control";
+} from "@honua/sdk-js/agent-tools";
 import { CRS, SCHEMA } from "./fixture.js";
 import { type QueryContext, viewportFilter } from "./query.js";
 

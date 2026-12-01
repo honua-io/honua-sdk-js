@@ -5,10 +5,10 @@ import type {
   SpatialAggregationResult,
   SpatialAggregationWidgetMetadata,
 } from "@honua/sdk-js/contract";
-import type { ExplorationContext, ExplorationViewController } from "@honua/sdk-js/exploration";
+import type { ExplorationContext, ExplorationViewController } from "@honua/sdk-js/runtime";
 import type { HonuaCacheState, HonuaExtent, JobSnapshot } from "@honua/sdk-js/honua";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
-import type { QueryExecutionPlanV1, QueryPlanningErrorCode } from "@honua/sdk-js/query-planner";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
+import type { QueryExecutionPlanV1, QueryPlanningErrorCode } from "@honua/sdk-js/contract";
 
 export type AnalyticsPlanId = "linked-risk-summary" | "indexed-aggregation";
 export type AnalyticsRisk = "critical" | "high" | "moderate" | "low";

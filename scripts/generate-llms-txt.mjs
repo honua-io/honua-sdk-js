@@ -296,39 +296,19 @@ const ENTRYPOINTS = [
   {
     path: "src/contract/index.ts",
     label: "@honua/sdk-js/contract",
-    fallback: "Protocol-neutral Dataset / Source / Query / Result vocabulary.",
-  },
-  {
-    path: "src/query-planner/index.ts",
-    label: "@honua/sdk-js/query-planner",
-    fallback: "Deterministic query IR, explain plans, and bounded execution.",
+    fallback: "Protocol-neutral Dataset / Source / Query / Result vocabulary, query planner, schema/capability discovery, plugins, and diagnostics.",
   },
   {
     path: "src/agent-tools/index.ts",
     label: "@honua/sdk-js/agent-tools",
-    fallback: "Agent-facing JSON Schema tool definitions and the bounded map/runtime tool executor.",
-  },
-  {
-    path: "src/agent-safety/index.ts",
-    label: "@honua/sdk-js/agent-safety",
-    fallback: "Bounded plan validation, signed approvals, atomic execution, secret-safe audit, and receipts.",
-  },
-  {
-    path: "src/nl-map-control/index.ts",
-    label: "@honua/sdk-js/nl-map-control",
-    fallback: "Natural language to inspectable map plans with BYO LLM, approval envelopes, and receipts.",
+    fallback: "Agent-facing JSON Schema tool definitions, safety approvals, natural-language map control, and Studio agent sessions.",
   },
   {
     path: "src/client-compat-entry.ts",
     label: "@honua/sdk-js/client-compat",
-    fallback: "Drop-in compatibility wrappers for migrating GeoServices web apps (FeatureLayerCompat, MapViewCompat, ...).",
+    fallback: "Drop-in compatibility wrappers and portal helpers for migrating GeoServices web apps (FeatureLayerCompat, MapViewCompat, ...).",
   },
-  {
-    path: "src/migration-entry.ts",
-    label: "@honua/sdk-js/migration",
-    fallback: "Codemod, scanner, and reporting used by the honua-migrate CLI.",
-  },
-  { path: "src/runtime/index.ts", label: "@honua/sdk-js/runtime", fallback: "MapLibre GL JS-first MapPackage runtime." },
+  { path: "src/runtime/index.ts", label: "@honua/sdk-js/runtime", fallback: "MapLibre GL JS-first MapPackage runtime, exploration, interactions, analytics, deck.gl, Kepler, and scenes." },
   {
     path: "src/geocoding/index.ts",
     label: "@honua/sdk-js/geocoding",
@@ -340,19 +320,19 @@ const ENTRYPOINTS = [
     fallback: "Provider-pluggable routing: OSRM and Valhalla adapters plus the Honua facade bridge.",
   },
   {
-    path: "src/expr/index.ts",
-    label: "@honua/sdk-js/expr",
-    fallback: "Typed expression builder compiling to MapLibre-style expressions.",
+    path: "src/style/index.ts",
+    label: "@honua/sdk-js/style",
+    fallback: "MapLibre styles, renderers, typed expressions, and WebMap JSON converters.",
   },
   {
-    path: "src/webmap/index.ts",
-    label: "@honua/sdk-js/webmap",
-    fallback: "WebMap JSON parse + symbol / renderer / popup converters.",
+    path: "src/cloud-native/index.ts",
+    label: "@honua/sdk-js/cloud-native",
+    fallback: "Cloud-native geospatial readers: PMTiles, GeoParquet, COG, STAC, Coverages, Raster, and Zarr.",
   },
   {
-    path: "src/geoparquet/index.ts",
-    label: "@honua/sdk-js/geoparquet",
-    fallback: "GeoParquet / DuckDB-WASM Source: contract Query compiled to SQL over read_parquet.",
+    path: "src/cli/main.ts",
+    label: "@honua/sdk-js/cli",
+    fallback: "honua CLI, local install helpers, and @honua/honua-migrate re-exports.",
   },
 ];
 

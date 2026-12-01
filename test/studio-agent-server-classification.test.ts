@@ -49,7 +49,7 @@ import {
   StudioToolCatalog,
   createStudioAgentSession,
   readStudioToolClassification,
-} from "@honua/sdk-js/studio-agent";
+} from "@honua/sdk-js/agent-tools";
 
 // ── The pinned candidate catalog ──────────────────────────────
 

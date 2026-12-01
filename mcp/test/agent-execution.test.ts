@@ -6,8 +6,8 @@ import {
   dryRunAgentPlan,
   executeAgentPlanStep,
   issueAgentApproval,
-} from "@honua/sdk-js/agent-safety";
-import { sha256 } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/agent-tools";
+import { sha256 } from "@honua/sdk-js/contract";
 import { describe, expect, it, vi } from "vitest";
 
 import { createReadOnlyMcpAgentExecutor } from "../src/agent-execution.js";

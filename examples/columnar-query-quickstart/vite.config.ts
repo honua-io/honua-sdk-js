@@ -9,7 +9,7 @@ export default defineConfig({
   root: "examples/columnar-query-quickstart",
   resolve: {
     alias: {
-      "@honua/sdk-js/columnar-workflow": path.resolve(repoRoot, "src/columnar-workflow/index.ts"),
+      "@honua/sdk-js/cloud-native": path.resolve(repoRoot, "src/columnar-workflow/index.ts"),
     },
   },
   server: { port: 5193, fs: { allow: [repoRoot] } },

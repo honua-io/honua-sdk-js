@@ -40,7 +40,7 @@ it("identifies using an input-CRS envelope and preserves each bounded result", a
     expect.objectContaining({
       filter,
       signal: controller.signal,
-      outFields: ["status"],
+      fields: ["status"],
       pagination: { limit: 20 },
       spatialFilter: expect.objectContaining({
         geometry: { xmin: 95, ymin: 195, xmax: 105, ymax: 205, spatialReference: { wkid: 3857 } },

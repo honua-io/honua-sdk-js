@@ -1,4 +1,4 @@
-import { type LocalInstallRuntime, installHonuaLocal } from "@honua/sdk-js/local-install";
+import { type LocalInstallRuntime, installHonuaLocal } from "@honua/sdk-js/cli";
 import { z } from "zod";
 
 export const schema = z.object({

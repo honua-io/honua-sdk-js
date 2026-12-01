@@ -76,8 +76,8 @@ export type {
   UniqueValueRendererDescriptor,
   UniqueValueRendererOptions,
 } from "./renderers.js";
-// Feature Service and Map Service URL parsers are exported from
-// client-compat/url.ts via the main index.ts barrel — no re-export needed here.
+export * from "../expr/index.js";
+export * from "../webmap/index.js";
 
 export { legendFromStyle } from "./legend.js";
 export type { StyleLegendLayer, StyleLegendOptions } from "./legend.js";

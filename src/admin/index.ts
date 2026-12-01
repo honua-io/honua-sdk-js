@@ -95,3 +95,4 @@ export type {
   ZarrStoreRegistration,
   ZarrVariableMetadata,
 } from "../zarr/types.js";
+export * from "../export/index.js";

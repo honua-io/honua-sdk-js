@@ -4,15 +4,15 @@ import {
   type AgentApprovalUseConsumer,
   type AgentEnvelopeSigner,
   type AgentEnvelopeVerifier,
-} from "@honua/sdk-js/agent-safety";
+} from "@honua/sdk-js/agent-tools";
 import type { HonuaAgentRuntime } from "@honua/sdk-js/agent-tools";
 import {
   type NlCompletionToolCall,
   type NlMapPlan,
   approveNlMapPlan,
   nlMapRuntimeBinding,
-} from "@honua/sdk-js/nl-map-control";
-import { canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/agent-tools";
+import { canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/contract";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

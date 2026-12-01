@@ -18,12 +18,12 @@ import {
   issueAgentExecutionReceipt,
   verifyAgentExecutionReceipt,
   verifyAgentStepAuthorization,
-} from "@honua/sdk-js/agent-safety";
+} from "@honua/sdk-js/agent-tools";
 import { HONUA_AGENT_TOOL_NAMES } from "@honua/sdk-js/agent-tools";
 import type { Query, Result, Source, SourceDescriptor } from "@honua/sdk-js/contract";
 import { capabilities } from "@honua/sdk-js/contract";
-import { canonicalStringify, executeQueryPlan, explainQuery, sha256, toJsonValue } from "@honua/sdk-js/query-planner";
-import type { QueryExecutionPlanV1 } from "@honua/sdk-js/query-planner";
+import { canonicalStringify, executeQueryPlan, explainQuery, sha256, toJsonValue } from "@honua/sdk-js/contract";
+import type { QueryExecutionPlanV1 } from "@honua/sdk-js/contract";
 
 export type AgentEffect = "read" | "mutation" | "realtime" | "generated-app";
 export type Decision = "approve" | "narrow" | "reject";

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
-import type { ExplorationViewController, FilterClause } from "@honua/sdk-js/exploration";
-import type { InteractiveMap } from "@honua/sdk-js/interactions";
+import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
+import type { ExplorationViewController, FilterClause } from "@honua/sdk-js/runtime";
+import type { InteractiveMap } from "@honua/sdk-js/runtime";
 import {
   HONUA_INTERACTION_FANOUT_CAP,
   type HonuaInteraction,
@@ -11,7 +11,7 @@ import {
   parseHonuaInteractionRef,
   resolveHonuaInteractionArgs,
   validateHonuaInteractions,
-} from "@honua/sdk-js/interactions/declarative";
+} from "@honua/sdk-js/runtime";
 
 // ── Harness ───────────────────────────────────────────────────
 

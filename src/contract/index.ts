@@ -626,3 +626,25 @@ export type {
   SearchSource,
   SourceSearchResult,
 } from "./query-helpers.js";
+
+export * from "../source-schema.js";
+export * from "../source-capabilities.js";
+export * from "../source-capability-discovery.js";
+export * from "../cloud-native-discovery/index.js";
+export * from "../query-planner/index.js";
+export * from "../plugin/index.js";
+export * from "../diagnostics/index.js";
+export type {
+  ExtensionIdentifier,
+  ExtensionMap,
+  IsoInstant,
+  JsonPrimitive,
+  JsonValue,
+  Sha256,
+} from "../source-schema.js";
+export type {
+  DistanceSpatialPredicate,
+  SpatialPredicate,
+  TemporalPredicate,
+  TopologicalSpatialPredicate,
+} from "../query-planner/index.js";

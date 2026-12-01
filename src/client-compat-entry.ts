@@ -684,3 +684,4 @@ export type {
   HonuaMapServiceLayerOptions,
   HonuaTileServiceLayerOptions,
 } from "./map/maplibre-target.js";
+export * from "./portal/index.js";

@@ -258,7 +258,7 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
     this.render();
     try {
       const [{ fetchMapDocument }, { HonuaClient }] = await Promise.all([
-        import("../../runtime/index.js"),
+        import("../../runtime/map-package-fetch.js"),
         import("../../core/client.js"),
       ]);
       if (token !== this.#packageLoadToken) return;

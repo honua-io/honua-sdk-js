@@ -8,6 +8,7 @@ import { createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-web";
 
 import { HonuaClient as BaseHonuaClient } from "./core/client.js";
+import { normalizeGeoServicesGrpcRequest } from "./core/geoservices-grpc-bridge.js";
 import * as grpcAdapter from "./core/grpc-adapter.js";
 import { type GrpcWebRuntimePlugin, registerGrpcWebRuntime } from "./core/grpc-runtime-registry.js";
 import {
@@ -31,6 +32,7 @@ export const grpcWebRuntimePlugin: GrpcWebRuntimePlugin = Object.freeze({
   createGrpcWebTransport,
   FeatureService,
   adapter: grpcAdapter,
+  normalizeGeoServicesRequest: normalizeGeoServicesGrpcRequest,
 });
 
 export type { GrpcWebRuntimePlugin };

@@ -69,7 +69,7 @@ test("covers stable subpaths including geocoding while excluding deprecated shim
     "@honua/sdk-js",
     "@honua/sdk-js/honua",
     "@honua/sdk-js/geocoding",
-    "@honua/sdk-js/plugin",
+    "@honua/sdk-js/contract",
   ]) {
     assert.ok(runtime.includes(specifier));
     assert.ok(types.includes(specifier));

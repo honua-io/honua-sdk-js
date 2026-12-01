@@ -13,7 +13,7 @@ import {
   type StacCogAssetToMapLibreMap,
   mountStacCogAssetToMapLibre,
   openStacCogAsset,
-} from "@honua/sdk-js/cog";
+} from "@honua/sdk-js/cloud-native";
 import { type ElevationCoordinate, HonuaClient, HonuaImageService, type StacAssetCandidate } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";

@@ -46,26 +46,26 @@
     },
     {
       "url": "/dist/src/core/error-classifications.js",
-      "byteLength": 10367,
-      "integrity": "sha256:439bf27239ceb490212efb8deef62ba45849c156eeef8b69af93527a26cfecb4",
+      "byteLength": 10434,
+      "integrity": "sha256:ea5f6594a7d3ef49d849ca087848fcaef9a6aff4acff3da2a6db91ad6a5a261a",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/error-envelope.js",
-      "byteLength": 14869,
-      "integrity": "sha256:eb40ef4888c254aea0a31a7a43e254a3459474c8b8510ae350ddacb186e49a7f",
+      "byteLength": 14729,
+      "integrity": "sha256:4e55ba75edf9969b91f74894a5d8ccd2f8f2dc0f7ba17a0d83343545cd9990a9",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/errors.js",
-      "byteLength": 19364,
-      "integrity": "sha256:5930b3c22358157249eb11a2e815e1ec543041642a3bab05e41d66030462b855",
+      "byteLength": 20347,
+      "integrity": "sha256:d013a2c1b8ffe3a87e54fc791344e15645aefa3e01e7a4eb98a1632419192e4a",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/offline/conflict-resolution.js",
-      "byteLength": 21208,
-      "integrity": "sha256:2d22a935b9c9b54420e93fa793a3bc0c5533707cd62f7639983540a8637fb9e9",
+      "byteLength": 21212,
+      "integrity": "sha256:c1f7a85fc8848b1a90ce73dbaf3ed0bcbc443607bba0cc4fb7d46d987d7d72fd",
       "mediaType": "application/javascript"
     },
     {
@@ -82,8 +82,8 @@
     },
     {
       "url": "/dist/src/offline/edit-queue.js",
-      "byteLength": 81389,
-      "integrity": "sha256:5f2b21505c9dccb0b27b66284b80a8cc9199068e76416396ff5886e67192c6cc",
+      "byteLength": 81401,
+      "integrity": "sha256:e6435a5a61adcf8d39bd78345e86750b5c63e10df9e8997c7a4c1fb1fe56c9f7",
       "mediaType": "application/javascript"
     },
     {
@@ -148,8 +148,8 @@
     },
     {
       "url": "/dist/src/offline/region.js",
-      "byteLength": 47306,
-      "integrity": "sha256:f9ef64e9dc03a07a4a82b55848a62b12f96a4159fed4dbe032bbb3750579d38e",
+      "byteLength": 47314,
+      "integrity": "sha256:8967a92a6a26effb5bc4aad433a88d50b3938b112d18cff05a83c5972e315869",
       "mediaType": "application/javascript"
     },
     {
@@ -202,8 +202,8 @@
     },
     {
       "url": "/dist/src/offline/types.js",
-      "byteLength": 3626,
-      "integrity": "sha256:759d6ba63c7ba460986a8935888dc757f60ad799675602b90cc4658ba7e4531c",
+      "byteLength": 3635,
+      "integrity": "sha256:0641b5123cb55f432ae2be325354dc54df12facd4067110b5fabf3fbc6382647",
       "mediaType": "application/javascript"
     }
   ]

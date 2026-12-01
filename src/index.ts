@@ -215,19 +215,3 @@ export type {
   RemoteCompiledQueryV1,
   RemoteQueryPlanStep,
 } from "./query-planner/types.js";
-
-export { HonuaDataToMapBridgeError, explainDataToMapStrategy, mountSource } from "./map/data-to-map-bridge.js";
-export type {
-  DataToMapBridgeErrorCode,
-  DataToMapDiagnostic,
-  DataToMapDiagnosticCode,
-  DataToMapLibreMap,
-  DataToMapOverflow,
-  DataToMapStrategy,
-  DataToMapStrategyExplanation,
-  MountedSource,
-  MountedSourceDiagnostics,
-  MountSourceOptions,
-  MountSourcePopupContext,
-  MountSourcePopupOptions,
-} from "./map/data-to-map-bridge.js";

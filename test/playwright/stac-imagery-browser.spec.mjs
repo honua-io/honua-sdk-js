@@ -291,8 +291,8 @@ test("STAC Walkthrough proves Maui search, pagination, signing, rendering, and c
       "https://github.com/honua-io/honua-sdk-js/tree/trunk/examples/stac-imagery-browser",
     );
     await expect(page.locator(".code-panel pre")).toContainText("createDynamicStacClient");
-    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/raster");
-    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/pmtiles");
+    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/cloud-native");
+    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/cloud-native");
 
     await page.evaluate(() => {
       window.__STAC_PENDING_PMTILES__ = window.__HONUA_STAC_BROWSER__?.selectAsset(

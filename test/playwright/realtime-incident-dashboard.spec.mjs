@@ -8,9 +8,9 @@ import { startIncidentDashboardFixtureServer } from "../../examples/realtime-inc
 const expectedSdkMode = process.env.HONUA_SAMPLE_SDK_MODE ?? "source";
 const expectedEntrypoints = [
   "@honua/sdk-js/contract",
-  "@honua/sdk-js/exploration",
+  "@honua/sdk-js/runtime",
   "@honua/sdk-js/honua",
-  "@honua/sdk-js/interactions",
+  "@honua/sdk-js/runtime",
   "@honua/sdk-js/realtime",
   "@honua/sdk-js/runtime",
   "@honua/sdk-js/style",

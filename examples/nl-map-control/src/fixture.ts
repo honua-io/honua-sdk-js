@@ -1,4 +1,4 @@
-import { type ExecutableCrsBinding, type LogicalField, createSourceSchemaV2 } from "@honua/sdk-js/source-schema";
+import { type ExecutableCrsBinding, type LogicalField, createSourceSchemaV2 } from "@honua/sdk-js/contract";
 import type { FeatureCollection } from "geojson";
 
 export const FIXTURE_VERSION = "ask-map-incidents-v1";

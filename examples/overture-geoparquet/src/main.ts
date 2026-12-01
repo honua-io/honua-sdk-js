@@ -1,6 +1,6 @@
 import { PROTOCOL_DEFAULT_CAPABILITIES, createDataset } from "@honua/sdk-js/contract";
 import type { Query } from "@honua/sdk-js/contract";
-import { GeoparquetRuntime, createBrowserDuckDbDriver, geoparquetResolver } from "@honua/sdk-js/geoparquet";
+import { GeoparquetRuntime, createBrowserDuckDbDriver, geoparquetResolver } from "@honua/sdk-js/cloud-native";
 
 import { normalizeFeature } from "./feature-row.js";
 import { OverturePlanRejectedError, parseAoi, planOvertureQuery } from "./planner.js";

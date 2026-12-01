@@ -1,4 +1,4 @@
-import type { JsonValue } from "@honua/sdk-js/query-planner";
+import type { JsonValue } from "@honua/sdk-js/contract";
 
 const MAX_NODES = 8_192;
 const MAX_DEPTH = 32;

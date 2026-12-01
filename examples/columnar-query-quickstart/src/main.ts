@@ -1,4 +1,4 @@
-import { ColumnarWorkflowError } from "@honua/sdk-js/columnar-workflow";
+import { ColumnarWorkflowError } from "@honua/sdk-js/cloud-native";
 import { Map, Marker, NavigationControl, type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 

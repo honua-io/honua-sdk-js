@@ -1,5 +1,5 @@
 import { HonuaClient } from "@honua/sdk-js/honua";
-import type { DynamicStacClient, DynamicStacClientOptions, HonuaStacItemResponse } from "@honua/sdk-js/stac";
+import type { DynamicStacClient, DynamicStacClientOptions, HonuaStacItemResponse } from "@honua/sdk-js/cloud-native";
 
 export const FIXTURE_STAC_ROOT = "https://stac.fixture.honua.test/v1";
 export const MAUI_COLLECTION_ID = "sentinel-2-l2a";

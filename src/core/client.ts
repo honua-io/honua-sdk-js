@@ -26,14 +26,8 @@ import {
   parseCompatibilityEnvelope,
 } from "./compatibility.js";
 import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
-import { normalizeGeoServicesGrpcRequest } from "./geoservices-grpc-bridge.js";
 const loadGeoServices = () => import("./geoservices.js");
 const loadOgcFeatures = () => import("./ogc-features.js");
-import {
-  REPLAY_SAFE_GRPC_METHODS,
-  applyServiceEditsOverGrpc,
-  queryRelatedRecordsOverGrpc,
-} from "./grpc-native-calls.js";
 import { type GrpcWebRuntimePlugin, getRegisteredGrpcWebRuntime } from "./grpc-runtime-registry.js";
 import { GeoServicesEnvelopeFailure, recoverHttpFailure } from "./http-failure-recovery.js";
 import { createNativeAttachments } from "./native-attachments.js";
@@ -567,7 +561,11 @@ export class HonuaClient {
   private buildConnectRetryInterceptor(): Interceptor {
     return (next) => async (req) => {
       // Only retry replay-safe unary calls; mirror REST idempotency scoping.
-      if (req.stream || !this.retryOptions || !REPLAY_SAFE_GRPC_METHODS.has(req.method?.name ?? "")) {
+      if (req.stream || !this.retryOptions) {
+        return next(req);
+      }
+      const { REPLAY_SAFE_GRPC_METHODS } = await this.loadGrpcAdapter();
+      if (!REPLAY_SAFE_GRPC_METHODS.has(req.method?.name ?? "")) {
         return next(req);
       }
       const retryOptions = this.retryOptions;
@@ -773,6 +771,23 @@ export class HonuaClient {
     return loaded;
   }
 
+  private async prepareGrpcQuery(request: QueryFeaturesRequest) {
+    const [client, grpcAdapter] = await Promise.all([this.ensureConnectClient(), this.loadGrpcAdapter()]);
+    const plugin = this.resolveGrpcWebPlugin();
+    let normalized = request;
+    if (plugin?.normalizeGeoServicesRequest) {
+      normalized = plugin.normalizeGeoServicesRequest(request);
+    } else {
+      const bridge = await importOptionalGrpcSpecifier(GEOSERVICES_GRPC_BRIDGE_SPECIFIER);
+      if (isNamespace(bridge) && typeof bridge.normalizeGeoServicesGrpcRequest === "function") {
+        normalized = (bridge.normalizeGeoServicesGrpcRequest as (r: QueryFeaturesRequest) => QueryFeaturesRequest)(
+          request,
+        );
+      }
+    }
+    return { client, grpcAdapter, protoRequest: grpcAdapter.toProtoQueryRequest(normalized) };
+  }
+
   public get isGrpcWeb(): boolean {
     return this.transport === "grpc-web";
   }
@@ -862,9 +877,7 @@ export class HonuaClient {
    * ```
    */
   public async *queryFeaturesStream(request: QueryFeaturesRequest): AsyncGenerator<HonuaFeature[], void, undefined> {
-    const client = await this.ensureConnectClient();
-    const grpcAdapter = await this.loadGrpcAdapter();
-    const protoRequest = grpcAdapter.toProtoQueryRequest(normalizeGeoServicesGrpcRequest(request));
+    const { client, grpcAdapter, protoRequest } = await this.prepareGrpcQuery(request);
     yield* grpcAdapter.streamProtoPages(
       client.queryFeaturesStream(protoRequest, request.signal ? { signal: request.signal } : undefined),
       protoRequest,
@@ -1943,9 +1956,7 @@ export class HonuaClient {
    */
   public async queryFeatures(request: QueryFeaturesRequest): Promise<HonuaQueryResponse> {
     if (this.transport === "grpc-web") {
-      const client = await this.ensureConnectClient();
-      const grpcAdapter = await this.loadGrpcAdapter();
-      const protoRequest = grpcAdapter.toProtoQueryRequest(normalizeGeoServicesGrpcRequest(request));
+      const { client, grpcAdapter, protoRequest } = await this.prepareGrpcQuery(request);
       try {
         const response = await client.queryFeatures(
           protoRequest,
@@ -1988,12 +1999,14 @@ export class HonuaClient {
     if (this.transport !== "grpc-web") {
       return (await loadGeoServices()).applyServiceEdits(this.protocolTransport, request);
     }
-    return applyServiceEditsOverGrpc(await this.loadGrpcAdapter(), await this.ensureConnectClient(), request);
+    const adapter = await this.loadGrpcAdapter();
+    return adapter.applyServiceEditsOverGrpc(adapter, await this.ensureConnectClient(), request);
   }
 
   public async queryRelatedRecords(request: QueryRelatedRecordsRequest): Promise<HonuaRelatedRecordsResponse> {
     if (this.transport === "grpc-web") {
-      return queryRelatedRecordsOverGrpc(await this.loadGrpcAdapter(), await this.ensureConnectClient(), request);
+      const adapter = await this.loadGrpcAdapter();
+      return adapter.queryRelatedRecordsOverGrpc(adapter, await this.ensureConnectClient(), request);
     }
     return (await loadGeoServices()).queryRelatedRecords(this.protocolTransport, request);
   }
@@ -2855,6 +2868,7 @@ const CONNECT_SPECIFIER = "@connectrpc/connect";
 const CONNECT_WEB_SPECIFIER = "@connectrpc/connect-web";
 const FEATURE_SERVICE_SPECIFIER = "../gen/geospatial/v1/feature_service_pb.js";
 const GRPC_ADAPTER_SPECIFIER = "./grpc-adapter.js";
+const GEOSERVICES_GRPC_BRIDGE_SPECIFIER = "./geoservices-grpc-bridge.js";
 
 type ConnectModule = typeof import("@connectrpc/connect");
 type ConnectWebModule = typeof import("@connectrpc/connect-web");

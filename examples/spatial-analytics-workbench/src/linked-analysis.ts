@@ -8,9 +8,9 @@ import {
   explainQuery,
   sha256,
   toJsonValue,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import type {
   AnalyticsAoi,
   AnalyticsDataset,

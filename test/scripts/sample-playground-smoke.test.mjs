@@ -115,7 +115,7 @@ describe("playground smoke decisions", () => {
     const source = fs.readFileSync(path.join(ROOT, "examples/coverages-wcs-basic/src/main.ts"), "utf8");
     assert.ok(artifact.playgrounds.some((entry) => entry.sampleId === "coverages-wcs-basic"));
     assert.ok(publishedIds.includes("coverages-wcs-basic"));
-    assert.ok(source.includes('from "@honua/sdk-js/coverages"'));
+    assert.ok(source.includes('from "@honua/sdk-js/cloud-native"'));
     assert.ok(source.includes("createCoverageClient(client)"));
     assert.ok(source.includes("createWcsClient(client"));
   });

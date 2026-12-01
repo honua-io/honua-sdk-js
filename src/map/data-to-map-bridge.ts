@@ -16,10 +16,13 @@ import type { QueryTileSourceDescriptor } from "../contract/tiles.js";
 import type { Query, Result, Source } from "../contract/types.js";
 import { type HonuaErrorOptions, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
-import type { FeatureStateMap, HoverHandle, MapEventTarget } from "../interactions/feature-state.js";
-import { createHoverHandler } from "../interactions/feature-state.js";
-import type { PopupBindingHandle, PopupFactory, PopupFeature } from "../runtime/popups.js";
-import { bindPopup } from "../runtime/popups.js";
+import {
+  type FeatureStateMap,
+  type HoverHandle,
+  type MapEventTarget,
+  createHoverHandler,
+} from "../interactions/feature-state.js";
+import { type PopupBindingHandle, type PopupFactory, type PopupFeature, bindPopup } from "../runtime/popups.js";
 import { buildMapLibreQueryTileSourceSpec, diagnoseQueryTileSourceSupport } from "../runtime/query-tiles.js";
 import type { Renderer } from "../style/renderers.js";
 import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";

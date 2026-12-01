@@ -372,3 +372,15 @@ export type {
   HonuaOnlineBasemapMap,
   HonuaOnlineBasemapBindingOptions,
 } from "./online-basemap.js";
+
+export * from "../exploration/index.js";
+export * from "../interactions/index.js";
+export * from "../interactions/declarative.js";
+export * from "../filter-registry/index.js";
+export * from "../analytics/index.js";
+export * from "../analytics/adapters/uplot.js";
+export * from "../deckgl/index.js";
+export * from "../kepler/index.js";
+export * from "../scenes/index.js";
+export type { FilterClause } from "../exploration/index.js";
+export type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";
