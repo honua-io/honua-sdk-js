@@ -213,3 +213,31 @@ it("useHonuaConnection reconnects when options.client or options.resolveSource c
   await act(async () => view.unmount());
   await kernel.dispose();
 });
+
+it("useHonuaConnection reconnects when nested clientOptions.fetchFn or auth changes", async () => {
+  const { kernel, connectDelegate } = makeTwoSourceKernelFixture();
+  const fetchA: typeof fetch = async () => new Response("{}");
+  const fetchB: typeof fetch = async () => new Response("{}");
+  function Probe({ fetchFn }: { readonly fetchFn: typeof fetch }) {
+    const conn = useHonuaConnection("https://gis.example/ogc/features", {
+      clientOptions: { fetchFn },
+      authorizationScopeFingerprint: "tenant-1",
+    });
+    return <div data-testid="nested">{conn.loading ? "loading" : (conn.inspection?.protocol ?? "none")}</div>;
+  }
+  const view = render(
+    <HonuaProvider honua={kernel}>
+      <Probe fetchFn={fetchA} />
+    </HonuaProvider>,
+  );
+  await waitFor(() => expect(view.getByTestId("nested").textContent).toBe("ogc-features"));
+  expect(connectDelegate).toHaveBeenCalledTimes(1);
+  view.rerender(
+    <HonuaProvider honua={kernel}>
+      <Probe fetchFn={fetchB} />
+    </HonuaProvider>,
+  );
+  await waitFor(() => expect(connectDelegate).toHaveBeenCalledTimes(2));
+  await act(async () => view.unmount());
+  await kernel.dispose();
+});

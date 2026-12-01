@@ -53,12 +53,40 @@ function locatorSignature(locator: string | URL | ConnectLocator | null | undefi
   return stableQueryHash({ ...locator, url: locator.url instanceof URL ? locator.url.toString() : locator.url });
 }
 
+const REF_IDS = new WeakMap<object, number>();
+let nextRefId = 1;
+
+function refToken(value: object): string {
+  let id = REF_IDS.get(value);
+  if (id === undefined) {
+    id = nextRefId++;
+    REF_IDS.set(value, id);
+  }
+  return `@ref:${id}`;
+}
+
+function normalizeForSignature(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "function") return refToken(value);
+  if (typeof value !== "object") return value;
+  if (seen.has(value)) return refToken(value);
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((item) => normalizeForSignature(item, seen));
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return refToken(value);
+  seen.add(value);
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    out[key] = normalizeForSignature((value as Record<string, unknown>)[key], seen);
+  }
+  return out;
+}
+
 function optionsSignature(options: UseHonuaConnectionOptions | undefined): string {
   if (!options) return "";
-  const { client: _client, resolveSource: _resolve, ...serializable } = options;
-  void _client;
-  void _resolve;
-  return stableQueryHash(serializable);
+  return stableQueryHash(normalizeForSignature(options, new WeakSet<object>()));
 }
 
 interface ConnectionEffectParams<T> {
@@ -105,8 +133,6 @@ export function useHonuaConnection<T = Record<string, unknown>>(
   const enabled = options?.enabled !== false && locator != null;
   const locKey = locatorSignature(locator);
   const optKey = optionsSignature(options);
-  const clientOption = options?.client;
-  const resolveSourceOption = options?.resolveSource;
   const latestLocator = useRef(locator);
   const latestOptions = useRef(options);
   latestLocator.current = locator;
@@ -119,7 +145,7 @@ export function useHonuaConnection<T = Record<string, unknown>>(
     error: null,
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: locKey, optKey, and reference-valued options trigger reconnect when inputs change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: locKey and optKey track value and reference-identity changes across all options.
   useEffect(() => {
     const activeLocator = latestLocator.current;
     if (!enabled || activeLocator == null) {
@@ -127,7 +153,7 @@ export function useHonuaConnection<T = Record<string, unknown>>(
       return;
     }
     return startConnectionEffect({ honua, locator: activeLocator, options: latestOptions.current, setState });
-  }, [honua, enabled, locKey, optKey, clientOption, resolveSourceOption]);
+  }, [honua, enabled, locKey, optKey]);
 
   useDebugValue(state.inspection?.id ?? locKey);
   return state;
