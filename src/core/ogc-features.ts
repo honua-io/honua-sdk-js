@@ -22,6 +22,7 @@ import type {
   OgcCreateItemRequest,
   OgcDeleteItemRequest,
   OgcEndpointLayout,
+  OgcH3Request,
   OgcItemRequest,
   OgcItemsRequest,
   OgcMetadataRequest,
@@ -109,6 +110,25 @@ export async function getOgcQueryables(
     `ogc-features:queryables:${layoutKey(layout)}:${request.collectionId}:${params.toString()}`,
     `${layout.queryables(request.collectionId)}?${params.toString()}`,
     request,
+  );
+}
+
+export async function queryOgcH3(
+  transport: HonuaProtocolTransport,
+  request: OgcH3Request,
+): Promise<HonuaOgcFeatureCollectionResponse> {
+  const r = request.resolution;
+  if (!Number.isInteger(r) || r < 0 || r > 15) {
+    throw new RangeError(`H3 resolution must be an integer between 0 and 15; got ${r}.`);
+  }
+  const params = createOgcMetadataParams(request);
+  params.delete("f");
+  params.set("resolution", String(r));
+  return transport.requestJson<HonuaOgcFeatureCollectionResponse>(
+    "GET",
+    `${layoutOf(request).collection(request.collectionId)}/h3?${params}`,
+    request.headers ? { headers: request.headers } : undefined,
+    request.signal,
   );
 }
 

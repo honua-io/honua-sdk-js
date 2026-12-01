@@ -824,6 +824,13 @@ export interface OgcCollectionRequest extends OgcMetadataRequest {
   collectionId: string | number;
 }
 
+export interface OgcH3Request extends OgcCollectionRequest {
+  /** H3 hexagonal grid resolution (integer 0–15). */
+  resolution: number;
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+}
+
 export interface OgcItemsRequest extends OgcCollectionRequest {
   limit?: number;
   offset?: number;

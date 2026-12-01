@@ -57,7 +57,7 @@ export function validateIdempotencyKey(key: string | undefined): string | undefi
   return trimmed;
 }
 
-function encodeUtf8Base64(text: string): string {
+export function encodeUtf8Base64(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
   for (let index = 0; index < bytes.length; index += 1) {

@@ -7,12 +7,26 @@
 
 import type { IJobRun, JobResult, JobResultsOptions } from "../contract/jobs.js";
 import { HonuaAbortError } from "./errors.js";
+import type {
+  AnalyticsChainOp,
+  AnalyticsOp,
+  OgcAnalyticsHelperTuple,
+  OgcClusterOptions,
+  OgcDensityOptions,
+  OgcHotspotOptions,
+  OgcNearOptions,
+  OgcSpatialJoinOptions,
+  OgcSummarizeOptions,
+} from "./ogc-processes-analytics.js";
 import {
   type CrsReference,
   LayerReference,
   OGC_PROCESS_IDS,
   type OgcJsonObject,
+  encodeUtf8Base64,
   formatFieldList,
+  formatWireNumber,
+  isFeatureCollection,
   validateIdempotencyKey,
 } from "./ogc-processes-models.js";
 import {
@@ -38,8 +52,20 @@ import {
 import type { OgcProcessExecuteRequest, OgcProcessInputs } from "./types.js";
 import { combineAbortSignals } from "./wire-shared.js";
 
+export type * from "./ogc-processes-analytics.js";
 export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
+
+const ANALYTICS_HELPERS: OgcAnalyticsHelperTuple = [
+  (input) => buildOverlayPrimaryInputs(coerceLayerInput(input)),
+  coerceOverlayInput,
+  formatFieldList,
+  formatWireNumber,
+  encodeUtf8Base64,
+  isFeatureCollection,
+];
+
+const loadAnalytics = () => import("./ogc-processes-analytics.js");
 
 export interface OgcProcessExecutorLike {
   execute<T = unknown>(request: OgcProcessExecuteRequest): Promise<IJobRun<T>>;
@@ -83,6 +109,7 @@ interface PlannedStep {
   readonly kind: PlannedStepKind;
   readonly processId: string;
   readonly params: OgcJsonObject;
+  readonly analyticsArgs?: readonly unknown[];
   readonly dissolveOptions?: OgcDissolveOptions;
   readonly destination?: LayerDestination;
   readonly execution?: OgcProcessExecutionOptions;
@@ -194,23 +221,30 @@ function applyRunSignal(
   };
 }
 
-function resolveStepRequest(
+async function resolveStepRequest(
   layer: LayerReference,
   step: PlannedStep,
-): { readonly processId: string; readonly inputs: OgcJsonObject } {
+): Promise<{ readonly processId: string; readonly inputs: OgcJsonObject }> {
+  if (step.analyticsArgs) {
+    return (await loadAnalytics()).buildAnalyticsJob(step.processId as AnalyticsOp, ANALYTICS_HELPERS, [
+      layer,
+      ...step.analyticsArgs,
+    ]);
+  }
+  const params = step.params;
   if (step.kind === "persist" && step.destination) {
     return { processId: step.processId, inputs: buildSinkInputs(layer, step.destination) };
   }
   if (step.kind === "buffer") {
-    return resolveBufferRequest(layer, step.params);
+    return resolveBufferRequest(layer, params);
   }
   if (step.kind === "dissolve") {
     return resolveDissolveRequest(layer, step.dissolveOptions);
   }
   if (OVERLAY_STEP_KINDS.has(step.kind)) {
-    return { processId: step.processId, inputs: { ...buildOverlayPrimaryInputs(layer), ...step.params } };
+    return { processId: step.processId, inputs: { ...buildOverlayPrimaryInputs(layer), ...params } };
   }
-  return { processId: step.processId, inputs: { ...layer.toInputs(), ...step.params } };
+  return { processId: step.processId, inputs: { ...layer.toInputs(), ...params } };
 }
 
 async function executeChainStep(
@@ -224,7 +258,7 @@ async function executeChainStep(
   },
 ): Promise<OgcProcessChainStepResult> {
   if (stepSpec.runSignal?.aborted) throw new HonuaAbortError();
-  const resolved = resolveStepRequest(layer, stepSpec.step);
+  const resolved = await resolveStepRequest(layer, stepSpec.step);
   const { execution, cleanup } = applyRunSignal(
     resolveStepExecution(stepSpec.step, stepSpec.chainOptions, stepSpec.stepIndex),
     stepSpec.runSignal,
@@ -333,6 +367,18 @@ export class HonuaOgcProcessChain {
     });
   }
 
+  public declare spatialJoin: (joinLayer: OverlayInput, options?: OgcSpatialJoinOptions) => HonuaOgcProcessChain;
+  public declare summarize: (options?: OgcSummarizeOptions) => HonuaOgcProcessChain;
+  public declare near: (nearLayer: OverlayInput, options?: OgcNearOptions) => HonuaOgcProcessChain;
+  public declare cluster: (options?: OgcClusterOptions) => HonuaOgcProcessChain;
+  public declare density: (options: OgcDensityOptions) => HonuaOgcProcessChain;
+  public declare hotspot: (options: OgcHotspotOptions) => HonuaOgcProcessChain;
+
+  public gpStep(op: AnalyticsChainOp, analyticsArgs: unknown[]): HonuaOgcProcessChain {
+    const last = analyticsArgs[analyticsArgs.length - 1] as { execution?: OgcProcessExecutionOptions } | undefined;
+    return this.append({ kind: "step", processId: op, params: {}, analyticsArgs, execution: last?.execution });
+  }
+
   public step(
     processId: string,
     inputs: Readonly<Record<string, unknown>> = {},
@@ -433,6 +479,39 @@ export async function runFluentOverlay(
   const inputs = buildOverlayInputs(spec.input, key, spec.overlay);
   return (await runProcessToOutputs(runner, { processId, inputs, execution: spec.execution })).results;
 }
+
+export async function runFluentAnalytics(
+  runner: OgcProcessExecutorLike,
+  op: AnalyticsOp,
+  args: readonly unknown[],
+): Promise<OgcJsonObject> {
+  const job = (await loadAnalytics()).buildAnalyticsJob(op, ANALYTICS_HELPERS, args);
+  return (await runProcessToOutputs(runner, job)).results;
+}
+
+export function installAnalyticsOps<T extends object, K extends string>(
+  proto: T,
+  ops: readonly K[],
+  invoke: (self: T, op: K, args: unknown[]) => unknown,
+): void {
+  const target = proto as Record<string, unknown>;
+  for (const op of ops) {
+    target[op] = function (this: T, ...args: unknown[]) {
+      return invoke(this, op, args);
+    };
+  }
+}
+
+export const CHAIN_ANALYTICS_OPS: readonly AnalyticsChainOp[] = [
+  "spatialJoin",
+  "summarize",
+  "near",
+  "cluster",
+  "density",
+  "hotspot",
+];
+
+installAnalyticsOps(HonuaOgcProcessChain.prototype, CHAIN_ANALYTICS_OPS, (self, op, args) => self.gpStep(op, args));
 
 export async function runFluentPersistLayer(
   runner: OgcProcessExecutorLike,

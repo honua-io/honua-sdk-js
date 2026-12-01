@@ -1392,6 +1392,61 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export { createHonuaTemporalClient, HonuaTemporalClient } from "./core/temporal.js";
+export type {
+  TemporalAsOfOptions,
+  TemporalAsOfResponse,
+  TemporalAttribution,
+  TemporalCapability,
+  TemporalCheckpointInput,
+  TemporalCheckpointKind,
+  TemporalCheckpointSpec,
+  TemporalClientOptions,
+  TemporalClientTarget,
+  TemporalDeferredCapabilities,
+  TemporalDiffOptions,
+  TemporalDiffResponse,
+  TemporalFeatureState,
+  TemporalFetchTarget,
+  TemporalFieldChange,
+  TemporalHistoryCheckpoint,
+  TemporalHistoryDiffSummary,
+  TemporalHistoryFeatureDiff,
+  TemporalHistoryRevision,
+  TemporalHistoryRollbackExecuteRequest,
+  TemporalHistoryRollbackPlan,
+  TemporalLayerTarget,
+  TemporalRollbackFinding,
+  TemporalRollbackJob,
+  TemporalTimelineOptions,
+  TemporalTimelineResponse,
+} from "./core/temporal.js";
+export { OGC_ANALYTICS_PROCESS_IDS } from "./core/ogc-processes-analytics.js";
+export type {
+  OgcClusterAlgorithm,
+  OgcClusterOptions,
+  OgcContourOptions,
+  OgcDensityMode,
+  OgcDensityOptions,
+  OgcHotspotOptions,
+  OgcMapAlgebraOptions,
+  OgcNearOptions,
+  OgcRasterDataType,
+  OgcSlopeOptions,
+  OgcSlopeUnits,
+  OgcSpatialJoinOptions,
+  OgcSpatialJoinPredicate,
+  OgcSpectralIndexBands,
+  OgcSpectralIndexName,
+  OgcSpectralIndexOptions,
+  OgcSummarizeOptions,
+  OgcViewshedObserver,
+  OgcZonalStatisticsOptions,
+  RasterSourceInput,
+} from "./core/ogc-processes-analytics.js";
+export type { OgcH3Request } from "./core/types.js";
+export type { HonuaOgcCollectionH3Request, HonuaOgcH3Request } from "./core/surfaces.js";
+
 // Experimental app-controller / app-workspace / agent-tools / control-plane
 // surfaces are subpath-only — import them from their named subpaths:
 //   import { HonuaController } from "@honua/app-platform/app-controller";

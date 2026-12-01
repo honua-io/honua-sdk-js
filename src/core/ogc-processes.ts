@@ -555,6 +555,47 @@ export class HonuaOgcProcesses {
     return gp.runFluentOverlay(this, { kind: "erase", input, overlay, execution: options });
   }
 
+  public declare spatialJoin: (
+    input: gp.LayerInput,
+    join: gp.OverlayInput,
+    options?: gp.OgcSpatialJoinOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare summarize: (input: gp.LayerInput, options?: gp.OgcSummarizeOptions) => Promise<gp.OgcJsonObject>;
+  public declare near: (
+    input: gp.LayerInput,
+    near: gp.OverlayInput,
+    options?: gp.OgcNearOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare cluster: (input: gp.LayerInput, options?: gp.OgcClusterOptions) => Promise<gp.OgcJsonObject>;
+  public declare density: (input: gp.LayerInput, options: gp.OgcDensityOptions) => Promise<gp.OgcJsonObject>;
+  public declare hotspot: (input: gp.LayerInput, options: gp.OgcHotspotOptions) => Promise<gp.OgcJsonObject>;
+  public declare zonalStatistics: (
+    source: gp.RasterSourceInput,
+    zones: gp.GeoJsonFeatureCollectionLike | string,
+    options?: gp.OgcZonalStatisticsOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare mapAlgebra: (
+    sources: readonly string[],
+    expression: string,
+    options?: gp.OgcMapAlgebraOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare spectralIndex: (
+    index: gp.OgcSpectralIndexName,
+    bands: gp.OgcSpectralIndexBands,
+    options?: gp.OgcSpectralIndexOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare viewshed: (
+    source: gp.RasterSourceInput,
+    observer: gp.OgcViewshedObserver,
+    options?: gp.OgcProcessExecutionOptions,
+  ) => Promise<gp.OgcJsonObject>;
+  public declare slope: (source: gp.RasterSourceInput, options?: gp.OgcSlopeOptions) => Promise<gp.OgcJsonObject>;
+  public declare contour: (
+    source: gp.RasterSourceInput,
+    interval: number,
+    options?: gp.OgcContourOptions,
+  ) => Promise<gp.OgcJsonObject>;
+
   public persistLayer(
     result: gp.SinkSourceInput,
     destination: gp.OgcPersistDestinationInput,
@@ -638,6 +679,12 @@ export class HonuaOgcProcesses {
     return conformance;
   }
 }
+
+gp.installAnalyticsOps(
+  HonuaOgcProcesses.prototype,
+  [...gp.CHAIN_ANALYTICS_OPS, "zonalStatistics", "mapAlgebra", "spectralIndex", "viewshed", "slope", "contour"],
+  gp.runFluentAnalytics,
+);
 
 /**
  * `IJobRun` implementation backed by OGC API Processes 1.0 status / result

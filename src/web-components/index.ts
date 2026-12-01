@@ -718,3 +718,10 @@ export type {
 } from "./feature-table-records.js";
 export { HonuaFeatureTableRecordsElement, defineHonuaFeatureTableRecords } from "./feature-table-records-element.js";
 export type { HonuaFeatureTableRecordsMessages } from "./feature-table-records-element.js";
+export { bindTemporalHistoryToTimeSlider } from "./time-slider-temporal.js";
+export type {
+  TemporalHistoryReader,
+  TemporalHistorySliderBinding,
+  TemporalHistorySliderBindingOptions,
+  TemporalHistorySliderHost,
+} from "./time-slider-temporal.js";
