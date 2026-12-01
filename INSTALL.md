@@ -30,7 +30,7 @@ published artifact.
 
 ## Which import
 
-A new 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua`. An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`. `@honua/sdk` is `HonuaClient`, not `createHonua`.
+A new 2D map imports `createHonua` from `@honua/sdk-js` (or `@honua/sdk`) and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua` (or `@honua/sdk/honua`). An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`.
 
 ## Stable subpath entrypoints
 
@@ -292,7 +292,7 @@ import * as migration from "@honua/sdk-js/migration";
   platform.
 
 > **Advanced packaging.** Downstream packagers can also produce the split
-> packages, including `@honua/sdk` (`HonuaClient`, not `createHonua`) and
+> packages, including `@honua/sdk` (lean `.` root with `createHonua` plus `./honua`) and
 > `@honua/sdk-client-compat`, via `npm run build:split-packages`.
 > `@honua/honua-migrate` is not one of those generated packages.
 > This is an opt-in build target, not the default consumer install. See

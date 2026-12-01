@@ -235,10 +235,12 @@ try {
   const smokeScript = `
 import { wireResponse } from "./grpc-wire.mjs";
 import {
+  HonuaCapabilityNotSupportedError,
   HonuaClient,
   connect,
   createHonua,
 } from "@honua/sdk";
+import { HonuaCapabilityNotSupportedError as AppPlatformCapabilityError } from "./node_modules/@honua/app-platform/core/errors.js";
 import {
   HonuaGeometryService,
   HonuaGeoprocessingService,
@@ -596,6 +598,8 @@ const capabilityProfile = evaluateCapabilityProfile(
 );
 if (typeof createHonua !== "function")
   throw new Error("createHonua export missing from @honua/sdk root");
+if (AppPlatformCapabilityError !== HonuaCapabilityNotSupportedError)
+  throw new Error("@honua/app-platform must preserve HonuaCapabilityNotSupportedError identity with @honua/sdk");
 if (capabilityProfile.entries[0]?.effective !== "supported")
   throw new Error("evaluateCapabilityProfile export missing from @honua/sdk/source-capabilities");
 if (createReactContractDataset !== createDataset || createAppPlatformContractDataset !== createDataset)

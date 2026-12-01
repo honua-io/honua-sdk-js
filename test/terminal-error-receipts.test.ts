@@ -136,6 +136,20 @@ describe("terminal error receipt matrix", () => {
     });
   }
 
+  it("keeps authentication required distinct from authorization denied", () => {
+    const authz = fixture.failureClasses[0];
+    if (!authz?.authenticationRequired) throw new Error("fixture is missing authenticationRequired");
+    const authentication = toHttpError(authz.authenticationRequired.httpStatus, {
+      kind: authz.authenticationRequired.kind,
+      code: authz.authenticationRequired.code,
+    });
+    const authorization = toHttpError(authz.httpStatus, { kind: authz.kind, code: authz.code });
+    expect(authentication.receipt.kind).toBe("authentication");
+    expect(authorization.receipt.kind).toBe("authorization");
+  });
+});
+
+describe("terminal receipt sensitive header redaction", () => {
   it("redacts all six sensitive metadata headers in gRPC receipts", () => {
     const raw = Object.assign(new Error("denied"), {
       code: 7,
@@ -162,17 +176,5 @@ describe("terminal error receipt matrix", () => {
       expect(wrapped.receipt.protocolMetadata.trailing[key]).toBeUndefined();
     }
     expect(wrapped.receipt.protocolMetadata.initial["x-safe"]).toEqual(["visible"]);
-  });
-
-  it("keeps authentication required distinct from authorization denied", () => {
-    const authz = fixture.failureClasses[0];
-    if (!authz?.authenticationRequired) throw new Error("fixture is missing authenticationRequired");
-    const authentication = toHttpError(authz.authenticationRequired.httpStatus, {
-      kind: authz.authenticationRequired.kind,
-      code: authz.authenticationRequired.code,
-    });
-    const authorization = toHttpError(authz.httpStatus, { kind: authz.kind, code: authz.code });
-    expect(authentication.receipt.kind).toBe("authentication");
-    expect(authorization.receipt.kind).toBe("authorization");
   });
 });

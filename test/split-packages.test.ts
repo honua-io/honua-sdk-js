@@ -113,6 +113,32 @@ describe("split package manifests", () => {
     expect(verifier).toContain("scene-primitive-model-credentials-forbidden");
   });
 
+  it("copies the relative-import closure each split package reaches", () => {
+    const prepareScript = fs.readFileSync(path.join(process.cwd(), "scripts/prepare-split-packages.mjs"), "utf8");
+    const between = (start: string, end: string) =>
+      prepareScript.slice(prepareScript.indexOf(start), prepareScript.indexOf(end));
+    const sdk = between("function createSdkPackage()", "function createCompatPackage()");
+    const compat = between("function createCompatPackage()", "function createGeometryPackage()");
+    const geometry = between("function createGeometryPackage()", "function createReactPackage()");
+    const appPlatform = prepareScript.slice(prepareScript.indexOf("function createAppPlatformPackage()"));
+
+    expect(sdk).toContain('DIST_SRC_ROOT, "geometry"');
+    expect(sdk).toContain('copyEmittedModule(packageRoot, "widget-capabilities")');
+    expect(sdk).toContain('copyEmittedModule(packageRoot, "replica-sync/types")');
+    expect(compat).toContain("copyContractRuntimeClosure(packageRoot)");
+    expect(geometry).toContain("copyContractRuntimeClosure(packageRoot)");
+    expect(appPlatform).toContain('"columnar",');
+    expect(appPlatform).toContain('"offline",');
+    expect(appPlatform).toContain('copyEmittedModule(packageRoot, "kernel/renderer")');
+    expect(prepareScript).toContain('DIST_SRC_ROOT, "query-planner"');
+    expect(prepareScript).toContain('DIST_SRC_ROOT, "columnar"');
+    expect(prepareScript).toContain('"offline/digest"');
+    expect(prepareScript).toContain('"offline/quota"');
+    expect(prepareScript).toContain('"offline/types"');
+  });
+});
+
+describe("split package lean root and peer forwarding", () => {
   it("publishes the lean root on @honua/sdk without internal export leaks", () => {
     const prepareScript = fs.readFileSync(path.join(process.cwd(), "scripts/prepare-split-packages.mjs"), "utf8");
     const sdkFactory = prepareScript.slice(
@@ -143,29 +169,5 @@ describe("split package manifests", () => {
     expect(reactPackageFactory).not.toContain('"studio"');
     expect(reactPackageFactory).not.toContain('"control-plane"');
     expect(reactPackageFactory).not.toContain('"query-planner"');
-  });
-
-  it("copies the relative-import closure each split package reaches", () => {
-    const prepareScript = fs.readFileSync(path.join(process.cwd(), "scripts/prepare-split-packages.mjs"), "utf8");
-    const between = (start: string, end: string) =>
-      prepareScript.slice(prepareScript.indexOf(start), prepareScript.indexOf(end));
-    const sdk = between("function createSdkPackage()", "function createCompatPackage()");
-    const compat = between("function createCompatPackage()", "function createGeometryPackage()");
-    const geometry = between("function createGeometryPackage()", "function createReactPackage()");
-    const appPlatform = prepareScript.slice(prepareScript.indexOf("function createAppPlatformPackage()"));
-
-    expect(sdk).toContain('DIST_SRC_ROOT, "geometry"');
-    expect(sdk).toContain('copyEmittedModule(packageRoot, "widget-capabilities")');
-    expect(sdk).toContain('copyEmittedModule(packageRoot, "replica-sync/types")');
-    expect(compat).toContain("copyContractRuntimeClosure(packageRoot)");
-    expect(geometry).toContain("copyContractRuntimeClosure(packageRoot)");
-    expect(appPlatform).toContain('"columnar",');
-    expect(appPlatform).toContain('"offline",');
-    expect(appPlatform).toContain('copyEmittedModule(packageRoot, "kernel/renderer")');
-    expect(prepareScript).toContain('DIST_SRC_ROOT, "query-planner"');
-    expect(prepareScript).toContain('DIST_SRC_ROOT, "columnar"');
-    expect(prepareScript).toContain('"offline/digest"');
-    expect(prepareScript).toContain('"offline/quota"');
-    expect(prepareScript).toContain('"offline/types"');
   });
 });

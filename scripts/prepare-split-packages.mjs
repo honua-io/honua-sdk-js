@@ -760,12 +760,47 @@ function copySourceCapabilityContractSupport(packageRoot) {
 
 function forwardCoreClientToSdkPeer(packageRoot) {
   // Companion packages declare the exact `@honua/sdk` peer. Re-exporting
-  // `HonuaClient` from that peer keeps one nominal class declaration and
-  // runtime constructor across `@honua/sdk`, `@honua/app-platform`,
-  // `@honua/react`, `@honua/sdk-client-compat`, and `@honua/geometry`.
+  // `HonuaClient` and public error classes from that peer keeps one nominal
+  // class declaration and `instanceof` identity across `@honua/sdk`,
+  // `@honua/app-platform`, `@honua/react`, `@honua/sdk-client-compat`, and
+  // `@honua/geometry`.
   const forwardingModule =
     'export { HonuaClient, HONUA_MINIMUM_SUPPORTED_SERVER_VERSION } from "@honua/sdk";\n';
   writePeerForwardingModule(packageRoot, "core/client", forwardingModule);
+  forwardCoreErrorsToSdkPeer(packageRoot);
+}
+
+function forwardCoreErrorsToSdkPeer(packageRoot) {
+  const coreDir = path.join(packageRoot, "core");
+  for (const [base, localBase, peerExports] of [
+    [
+      "error-envelope",
+      "error-envelope-local",
+      [
+        'export { HONUA_ERROR_KIND, HonuaSdkError, isHonuaErrorCode, sanitizeHonuaErrorContext, serializeHonuaError } from "@honua/sdk";',
+        'export { isHonuaSdkError, mergeHonuaErrorContext, isRetryableNetworkOrTimeoutHonuaError } from "./error-envelope-local.js";',
+      ].join("\n") + "\n",
+    ],
+    [
+      "errors",
+      "errors-local",
+      [
+        'export { HonuaAbortError, HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError, HonuaGeometryError, HonuaGrpcError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError, isHonuaError } from "@honua/sdk";',
+        'export { HonuaExplorationContextError, HonuaWfsExceptionError } from "@honua/sdk/honua";',
+        'export { parseExplicitHttpRetryable } from "./errors-local.js";',
+      ].join("\n") + "\n",
+    ],
+  ]) {
+    const jsPath = path.join(coreDir, `${base}.js`);
+    if (!fs.existsSync(jsPath)) continue;
+    fs.renameSync(jsPath, path.join(coreDir, `${localBase}.js`));
+    fs.writeFileSync(jsPath, peerExports, "utf8");
+    const dtsPath = path.join(coreDir, `${base}.d.ts`);
+    if (fs.existsSync(dtsPath)) {
+      fs.renameSync(dtsPath, path.join(coreDir, `${localBase}.d.ts`));
+      fs.writeFileSync(dtsPath, `export * from "./${localBase}.js";\n`, "utf8");
+    }
+  }
 }
 
 function writePackageJson(packageRoot, overrides) {
