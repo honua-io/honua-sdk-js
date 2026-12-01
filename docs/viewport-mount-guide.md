@@ -56,14 +56,24 @@ interface ViewportMapLike {
 export interface ViewportRequeryOptions {
   readonly mapSourceId: string;
   readonly debounceMs?: number;
+  readonly limit?: number;
+  readonly onTruncated?: (returnedCount: number) => void;
 }
+
+const DEFAULT_VIEWPORT_DEBOUNCE_MS = 200;
+const DEFAULT_VIEWPORT_LIMIT = 250;
 
 export function attachViewportRequery(
   map: ViewportMapLike,
   source: Source,
   options: ViewportRequeryOptions,
 ): () => void {
-  const { mapSourceId, debounceMs = 200 } = options;
+  const {
+    mapSourceId,
+    debounceMs = DEFAULT_VIEWPORT_DEBOUNCE_MS,
+    limit = DEFAULT_VIEWPORT_LIMIT,
+    onTruncated,
+  } = options;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let activeController: AbortController | undefined;
 
@@ -80,10 +90,13 @@ export function attachViewportRequery(
         spatialFilter: envelope(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(), {
           wkid: 4326,
         }),
-        pagination: { limit: 500 },
+        pagination: { limit },
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      if (result.exceededTransferLimit) {
+        onTruncated?.(result.features.length);
+      }
       map.getSource(mapSourceId)?.setData({
         type: "FeatureCollection",
         features: result.features.map((feature) => geoServicesFeatureToGeoJSON(feature)),
@@ -113,13 +126,13 @@ export function attachViewportRequery(
 
 ## Handle map errors and offline-safe basemaps
 
-Always attach a `map.on("error", ...)` listener so tile or style failures surface visibly (for example in an accessible `[role="status"]` banner or `<honua-map-status>`'s `attribution` slot) instead of failing silently as a blank canvas:
+Always attach a `map.on("error", ...)` listener so tile or style failures surface visibly in an accessible `[role="status"]` live region (without overwriting map attribution credits) instead of failing silently as a blank canvas:
 
 ```ts doc-test=skip reason="requires a browser MapLibre map instance"
 map.on("error", (event) => {
   const detail = event.error instanceof Error ? event.error.message : "Map rendering error";
   statusBanner.textContent = `Map degraded: ${detail}`;
-  mapStatusElement.setAttribute("attribution", `Degraded: ${detail}`);
+  statusBanner.hidden = false;
 });
 ```
 
