@@ -35,9 +35,10 @@ import {
   toGrpcExtentOnlyRequest,
   toRelatedRecordsRequest,
 } from "./geoservices-helpers.js";
-import { grpcExactCount, grpcMaterializedAggregate } from "./grpc-aggregate.js";
 import { applyQueryAllLimit, extractExtentEnvelope, withRowBudget, withStreamPageSize } from "./query-helpers.js";
 import { type SourceImplementation, ensureCapability, makeSource } from "./shared.js";
+
+const loadGrpcAggregate = () => import("./grpc-aggregate.js");
 
 /** Native layer metadata, including domains, templates and relationships. */
 export interface GrpcLayerHandle {
@@ -95,7 +96,7 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
         throw new HonuaCapabilityNotSupportedError("queryAggregate", "grpc", descriptor.id);
       }
       this.cap("query");
-      return grpcMaterializedAggregate(layer, request, descriptor);
+      return (await loadGrpcAggregate()).grpcMaterializedAggregate(layer, request, descriptor);
     }
     this.cap("queryAggregate");
     const params = toFeatureLayerRequest(request, descriptor);
@@ -110,7 +111,7 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
     const params = client.isGrpcWeb ? toGrpcExtentOnlyRequest(base) : toExtentOnlyRequest(base);
     const envelope = extractExtentEnvelope(await layer.queryFeatures(params));
     if (client.isGrpcWeb && envelope.count === undefined) {
-      return { ...envelope, count: await grpcExactCount(layer, params, descriptor) };
+      return { ...envelope, count: await (await loadGrpcAggregate()).grpcExactCount(layer, params, descriptor) };
     }
     return envelope;
   }

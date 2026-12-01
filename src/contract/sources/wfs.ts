@@ -23,7 +23,6 @@ import type {
 import { computeExtentFromFeatureCollection, hasExtentFilter } from "./query-helpers.js";
 import { type SourceImplementation, ensureCapability, makeSource } from "./shared.js";
 import { WfsSourceRuntime, runGetFeatureJson, stripWfsDrainFields } from "./wfs-helpers.js";
-import { buildTransactionBody, canonicalEditResultFromTransaction } from "./wfs-transaction.js";
 
 const WFS_DRAIN_PAGE_SIZE = 2000;
 
@@ -225,6 +224,7 @@ class WfsSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const { validUpdates, malformedIndices } = partitionWfsUpdates(envelope.updates ?? []);
     const adds = envelope.adds ?? [];
     const deletes = envelope.deletes ?? [];
+    const { buildTransactionBody, canonicalEditResultFromTransaction } = await import("./wfs-transaction.js");
     let summary: WfsTransactionSummary;
     if (adds.length === 0 && validUpdates.length === 0 && deletes.length === 0) {
       summary = { totalInserted: 0, totalUpdated: 0, totalDeleted: 0, insertResults: [] };

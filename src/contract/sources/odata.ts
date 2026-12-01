@@ -18,10 +18,11 @@ import type {
   Result,
   SourceDescriptor,
 } from "../types.js";
-import { atomicOdataApplyEdits, perCallOdataApplyEdits } from "./odata-edits.js";
-import { loadOdataWriteCodec, prepareLosslessOdataEdits } from "./odata-keys.js";
-import { OdataCapabilityNegotiator, buildOdataParams, resolveOdataGeometryColumn } from "./odata-query.js";
+import type { OdataCapabilityNegotiator } from "./odata-query.js";
 import { type SourceImplementation, ensureCapability, makeSource } from "./shared.js";
+
+const loadOdataQuery = () => import("./odata-query.js");
+const loadOdataKeys = () => import("./odata-keys.js");
 
 /** JSON write policy for the canonical OData source adapter. */
 export type OdataWriteEncoding = "legacy" | "lossless-json";
@@ -43,29 +44,41 @@ interface OdataDeps {
   readonly discovered: Exclude<ReturnType<ReturnType<typeof odataProtocolModule>["discover"]>, Promise<unknown>>;
   readonly entity: HonuaOdataEntitySet;
   readonly caps: ReadonlySet<Capability>;
-  readonly negotiation: OdataCapabilityNegotiator;
   readonly writeEncoding: OdataWriteEncoding;
 }
 
 class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
+  private negotiationPromise: Promise<OdataCapabilityNegotiator> | undefined;
+
   public constructor(private readonly deps: OdataDeps) {}
 
   private cap(c: Capability): void {
     ensureCapability(this.deps.descriptor, this.deps.caps, c);
   }
 
+  private getNegotiation(): Promise<OdataCapabilityNegotiator> {
+    this.negotiationPromise ??= loadOdataQuery().then(
+      ({ OdataCapabilityNegotiator }) => new OdataCapabilityNegotiator(this.deps.entity, this.deps.caps),
+    );
+    return this.negotiationPromise;
+  }
+
   private async prepareRead(request: Query<T> | undefined, countMode: "include" | "omit") {
-    const { descriptor, entity, negotiation } = this.deps;
+    const { descriptor, entity } = this.deps;
+    const [negotiation, { buildOdataParams, resolveOdataGeometryColumn }] = await Promise.all([
+      this.getNegotiation(),
+      loadOdataQuery(),
+    ]);
     await negotiation.ensureAdvertised(descriptor, "query");
     const geomColumn = await resolveOdataGeometryColumn(entity, descriptor);
     const params = await buildOdataParams({ entity, descriptor, request, countMode, geomColumn });
-    return { geomColumn, params };
+    return { geomColumn, params, negotiation };
   }
 
   public async query(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
-    const { descriptor, discovered, entity, module, negotiation } = this.deps;
-    const { geomColumn, params } = await this.prepareRead(request, "include");
+    const { descriptor, discovered, entity, module } = this.deps;
+    const { geomColumn, params, negotiation } = await this.prepareRead(request, "include");
     return module.execute<T>(discovered, {
       compiled: createOdataProtocolCompiledQuery(entity.entitySet, "query", params),
       operation: "query",
@@ -81,8 +94,8 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
 
   public async queryAll(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
-    const { descriptor, discovered, entity, module, negotiation } = this.deps;
-    const { geomColumn, params } = await this.prepareRead(request, "include");
+    const { descriptor, discovered, entity, module } = this.deps;
+    const { geomColumn, params, negotiation } = await this.prepareRead(request, "include");
     const limit = request?.pagination?.limit;
     return module.execute<T>(discovered, {
       compiled: createOdataProtocolCompiledQuery(entity.entitySet, "queryAll", params),
@@ -100,8 +113,8 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
 
   public async *stream(request?: Query<T>): AsyncGenerator<Result<T>, void, undefined> {
     this.cap("stream");
-    const { descriptor, entity, negotiation } = this.deps;
-    const { geomColumn, params } = await this.prepareRead(request, "omit");
+    const { descriptor, entity } = this.deps;
+    const { geomColumn, params, negotiation } = await this.prepareRead(request, "omit");
     const fields = await negotiation.fieldsFor(descriptor.id);
     for await (const page of entity.queryStream<Record<string, unknown>>(params)) {
       yield odataProtocolResultFromPage<T>(descriptor, page, fields, request?.returnGeometry, geomColumn);
@@ -110,8 +123,8 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
 
   public async queryObjectIds(request?: Query<T>): Promise<readonly FeatureId[]> {
     this.cap("queryObjectIds");
-    const { descriptor, entity, negotiation } = this.deps;
-    const { params } = await this.prepareRead(request, "omit");
+    const { descriptor, entity } = this.deps;
+    const { params, negotiation } = await this.prepareRead(request, "omit");
     const keyField = await negotiation.keyField(descriptor.id);
     const { expand: _expand, ...restParams } = params;
     void _expand;
@@ -127,19 +140,13 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
 
   public async applyEdits(envelope: EditEnvelope<T>): Promise<EditResult> {
     this.cap("applyEdits");
-    const { descriptor, entity, negotiation, writeEncoding } = this.deps;
+    const { descriptor, entity, writeEncoding } = this.deps;
+    const negotiation = await this.getNegotiation();
     await negotiation.ensureAdvertised(descriptor, "applyEdits");
     const keyFields = await negotiation.keyFields(descriptor.id);
     const prepared =
-      writeEncoding === "lossless-json"
-        ? prepareLosslessOdataEdits({
-            entity,
-            envelope,
-            keyFields,
-            metadata: await negotiation.metadata(),
-            codec: await loadOdataWriteCodec(),
-          })
-        : undefined;
+      writeEncoding === "lossless-json" ? await this.prepareLossless(envelope, keyFields, negotiation) : undefined;
+    const { atomicOdataApplyEdits, perCallOdataApplyEdits } = await import("./odata-edits.js");
     const editInput = { entity, envelope, keyFields, prepared };
     if (envelope.rollbackOnFailure !== true) return perCallOdataApplyEdits(editInput);
     if (await negotiation.batchAdvertised()) return atomicOdataApplyEdits(editInput);
@@ -157,6 +164,21 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
         },
       ],
     };
+  }
+
+  private async prepareLossless(
+    envelope: EditEnvelope<T>,
+    keyFields: readonly string[],
+    negotiation: OdataCapabilityNegotiator,
+  ) {
+    const { loadOdataWriteCodec, prepareLosslessOdataEdits } = await loadOdataKeys();
+    return prepareLosslessOdataEdits({
+      entity: this.deps.entity,
+      envelope,
+      keyFields,
+      metadata: await negotiation.metadata(),
+      codec: await loadOdataWriteCodec(),
+    });
   }
 }
 
@@ -193,7 +215,6 @@ export function odataSource<T>(
       discovered,
       entity,
       caps,
-      negotiation: new OdataCapabilityNegotiator(entity, caps),
       writeEncoding,
     }),
   });
