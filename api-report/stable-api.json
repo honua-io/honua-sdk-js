@@ -4151,7 +4151,7 @@
       "subpath": "@honua/sdk-js/cli",
       "types": "dist/src/cli/main.d.ts",
       "exportCount": 2,
-      "signatureSha256": "f12d23a0bba9e1b765e96f64ae3a2863d5ae867cd7f300f9a0d71dc86cb12c62",
+      "signatureSha256": "971732b575d72cc94f25af0e24226c613639c6ddfd6b85b82621d7b1af9f9e39",
       "exports": [
         "CLI_VERSION — const",
         "run — function"
