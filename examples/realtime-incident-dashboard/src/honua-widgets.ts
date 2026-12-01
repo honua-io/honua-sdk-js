@@ -1,5 +1,9 @@
 import "@honua/app-platform/web-components";
-import type { HonuaChartElement, HonuaIndicatorElement } from "@honua/app-platform/web-components";
+import type {
+  HonuaChartElement,
+  HonuaIndicatorElement,
+  HonuaIndicatorStatistic,
+} from "@honua/app-platform/web-components";
 import type * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
@@ -20,9 +24,41 @@ export interface IncidentWidgetsHandle {
   readonly dispose: () => void;
 }
 
+function createLiveIndicatorStatistic(
+  title: string,
+  unitLabel: string,
+): { readonly statistic: HonuaIndicatorStatistic; readonly update: (value: number) => void } {
+  let currentValue = 0;
+  const listeners = new Set<() => void>();
+  const statistic: HonuaIndicatorStatistic = {
+    status: "ready",
+    get artifact() {
+      return {
+        kind: "aggregate",
+        title,
+        measure: { label: unitLabel, precision: 0 },
+        marks: [{ value: currentValue }],
+      };
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  return {
+    statistic,
+    update: (value: number) => {
+      currentValue = value;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 function createSummaryWidgets(): {
   container: HTMLElement;
-  indicator: HonuaIndicatorElement;
+  updateIndicator: (value: number) => void;
   chart: HonuaChartElement;
 } {
   const container = document.createElement("section");
@@ -30,9 +66,10 @@ function createSummaryWidgets(): {
   container.setAttribute("aria-label", "Incident telemetry widgets");
   container.style.cssText = "display:grid;gap:10px;padding:12px;";
 
+  const liveStatistic = createLiveIndicatorStatistic("Visible incidents", "incidents");
   const indicator = document.createElement("honua-indicator") as HonuaIndicatorElement;
   indicator.setAttribute("label", "Visible incidents");
-  indicator.setAttribute("value", "0");
+  indicator.statistic = liveStatistic.statistic;
 
   const chart = document.createElement("honua-chart") as HonuaChartElement;
   chart.setAttribute("label", "Incident breakdown");
@@ -40,7 +77,7 @@ function createSummaryWidgets(): {
   container.append(indicator, chart);
   const anchor = document.querySelector(".summary-grid");
   anchor?.insertAdjacentElement("afterend", container);
-  return { container, indicator, chart };
+  return { container, updateIndicator: liveStatistic.update, chart };
 }
 
 function updateChartModel(chart: HonuaChartElement, summary: IncidentSummary, visibleCount: number): void {
@@ -71,7 +108,7 @@ export function mountIncidentWidgets(map: maplibregl.Map, options: IncidentWidge
       }),
   });
 
-  const { container, indicator, chart } = createSummaryWidgets();
+  const { container, updateIndicator, chart } = createSummaryWidgets();
   const viewport = bindViewportQuery(map, {
     debounceMs: 200,
     onViewport: ({ signal }) => options.onViewportRefresh(signal),
@@ -79,7 +116,7 @@ export function mountIncidentWidgets(map: maplibregl.Map, options: IncidentWidge
 
   return {
     syncSummary: (summary, visibleCount) => {
-      indicator.setAttribute("value", String(visibleCount));
+      updateIndicator(visibleCount);
       updateChartModel(chart, summary, visibleCount);
     },
     viewportQueryCount: () => viewport.queryCount(),

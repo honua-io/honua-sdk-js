@@ -102,9 +102,10 @@ const map = new maplibregl.Map({
 const mapControls = mountServiceExplorerControls(map, {
   onViewportRefresh: async (signal) => {
     const projection = currentProjection;
+    const generation = previewGeneration;
     if (!mapSourceId || !projection?.actions.query.enabled || !projection.queryPlan || !projection.source) return;
     const execution = await executeQueryPlan(projection.queryPlan, projection.source, { signal });
-    if (signal.aborted) return;
+    if (signal.aborted || generation !== previewGeneration || projection !== currentProjection) return;
     runtime.viewportQueryCount = mapControls.viewportQueryCount();
     const projected = projectSourceToMapLibre(projection.source, projection.queryPlan, execution.result, {
       sourceId: MAP_SOURCE_ID,
@@ -156,6 +157,7 @@ let operationController: AbortController | undefined;
 let operationDeadline: number | undefined;
 let mapLayerIds: string[] = [];
 let mapSourceId: string | undefined;
+let previewGeneration = 0;
 let disposePromise: Promise<void> | undefined;
 
 const unsubscribe = truth.subscribe((state) => renderTruth(state));
@@ -717,6 +719,7 @@ async function applyNativePlan(plan: AutomaticMapLibrePlan, signal: AbortSignal)
 }
 
 function clearMapPreview(): void {
+  previewGeneration += 1;
   for (const layerId of mapLayerIds.reverse()) if (map.getLayer(layerId)) map.removeLayer(layerId);
   mapLayerIds = [];
   if (mapSourceId && map.getSource(mapSourceId)) map.removeSource(mapSourceId);

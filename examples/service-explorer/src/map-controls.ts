@@ -25,17 +25,30 @@ function collectCoords(node: unknown, bounds: maplibregl.LngLatBounds): void {
   for (const child of node) collectCoords(child, bounds);
 }
 
+interface ExplorerGeometryLike {
+  readonly coordinates?: unknown;
+  readonly rings?: unknown;
+  readonly paths?: unknown;
+  readonly points?: unknown;
+  readonly x?: number;
+  readonly y?: number;
+}
+
+function extendFromGeometry(geom: ExplorerGeometryLike, bounds: maplibregl.LngLatBounds): void {
+  if (typeof geom.x === "number" && typeof geom.y === "number") {
+    bounds.extend([geom.x, geom.y]);
+    return;
+  }
+  const nested = geom.coordinates ?? geom.rings ?? geom.paths ?? geom.points;
+  if (nested !== undefined) collectCoords(nested, bounds);
+}
+
 /** Fit map camera to projected feature geometries so results never render off-screen. */
 export function fitServiceExplorerBounds(map: maplibregl.Map, result: Result<Record<string, unknown>>): void {
   const bounds = new maplibregl.LngLatBounds();
   for (const feature of result.features) {
-    const geom = feature.geometry as { coordinates?: unknown; x?: number; y?: number } | undefined;
-    if (!geom) continue;
-    if (typeof geom.x === "number" && typeof geom.y === "number") {
-      bounds.extend([geom.x, geom.y]);
-    } else if (geom.coordinates !== undefined) {
-      collectCoords(geom.coordinates, bounds);
-    }
+    const geom = feature.geometry as ExplorerGeometryLike | undefined;
+    if (geom) extendFromGeometry(geom, bounds);
   }
   if (!bounds.isEmpty()) {
     map.fitBounds(bounds, { padding: 48, maxZoom: 13, duration: 0 });

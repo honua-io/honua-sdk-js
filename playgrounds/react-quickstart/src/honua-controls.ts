@@ -52,11 +52,91 @@ function bindHomeReset(
   };
 }
 
+const CHROME_SHADOW_CSS = `
+:host { display: inline-block; }
+.maplibregl-ctrl-group {
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.35);
+}
+.maplibregl-ctrl-group button,
+.maplibregl-ctrl-home {
+  appearance: none;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 6px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  font: 600 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.maplibregl-ctrl-group button {
+  width: 30px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgba(148, 163, 184, 0.3);
+}
+.maplibregl-ctrl-group button:hover,
+.maplibregl-ctrl-home:hover {
+  background: rgba(30, 41, 59, 0.98);
+}
+.maplibregl-ctrl-zoom-in::after { content: "+"; font-size: 16px; line-height: 1; }
+.maplibregl-ctrl-zoom-out::after { content: "\\2212"; font-size: 16px; line-height: 1; }
+.maplibregl-ctrl-scale {
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  border-top: 0;
+  padding: 2px 6px;
+  font: 500 11px/1.2 system-ui, sans-serif;
+  border-radius: 0 0 4px 4px;
+}
+`;
+
+let sharedChromeSheet: CSSStyleSheet | undefined;
+
+function getChromeShadowSheet(): CSSStyleSheet | undefined {
+  if (sharedChromeSheet) return sharedChromeSheet;
+  const Sheet = (globalThis as typeof globalThis & { CSSStyleSheet?: typeof CSSStyleSheet }).CSSStyleSheet;
+  if (!Sheet || typeof Sheet.prototype.replaceSync !== "function") return undefined;
+  sharedChromeSheet = new Sheet();
+  sharedChromeSheet.replaceSync(CHROME_SHADOW_CSS);
+  return sharedChromeSheet;
+}
+
+function installChromeShadowStyles(elements: readonly HTMLElement[]): void {
+  const sheet = getChromeShadowSheet();
+  if (!sheet) return;
+  for (const element of elements) {
+    const root = element.shadowRoot;
+    if (root && !root.adoptedStyleSheets.includes(sheet)) {
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    }
+  }
+}
+
 function createChromeElements(
   map: maplibregl.Map,
   center: readonly [number, number],
   zoomLevel: number,
-): { readonly dock: HTMLElement; readonly scaleBar: HonuaScaleBarElement } {
+): {
+  readonly dock: HTMLElement;
+  readonly zoom: HonuaZoomElement;
+  readonly home: HonuaHomeElement;
+  readonly scaleBar: HonuaScaleBarElement;
+} {
   const dock = createDockElement();
   const zoom = document.createElement("honua-zoom") as HonuaZoomElement;
   zoom.setAttribute("label", "Zoom");
@@ -74,7 +154,7 @@ function createChromeElements(
   scaleBar.map = map;
 
   dock.append(zoom, home);
-  return { dock, scaleBar };
+  return { dock, zoom, home, scaleBar };
 }
 
 /** Mount real Honua Web Components chrome (`<honua-zoom>`, `<honua-home>`, `<honua-scale-bar>`, `<honua-map-status>`). */
@@ -86,9 +166,10 @@ export function mountHonuaMapControls(
   const initialCenter = options.initialCenter ?? [map.getCenter().lng, map.getCenter().lat];
   const initialZoom = options.initialZoom ?? map.getZoom();
 
-  const { dock, scaleBar } = createChromeElements(map, initialCenter, initialZoom);
+  const { dock, zoom, home, scaleBar } = createChromeElements(map, initialCenter, initialZoom);
   const statusElement = createStatusFooter(attribution);
   options.container.append(dock, scaleBar, statusElement);
+  installChromeShadowStyles([zoom, home, scaleBar]);
 
   const detachErrors = options.onMapError ? options.onMapError(map, statusElement) : () => {};
 

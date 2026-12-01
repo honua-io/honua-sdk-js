@@ -458,6 +458,10 @@ test("realtime incident dashboard mounts Honua controls and handles pan/zoom cle
     for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status", "honua-indicator", "honua-chart"]) {
       await expect(page.locator(tag)).toBeVisible();
     }
+    await expect(page.locator('honua-indicator [part="value"]')).toHaveText(/^\d+$/);
+    const zoomInBox = await page.locator("honua-zoom button.maplibregl-ctrl-zoom-in").boundingBox();
+    expect(zoomInBox?.width).toBeGreaterThanOrEqual(24);
+    expect(zoomInBox?.height).toBeGreaterThanOrEqual(24);
 
     await assertPanZoomReliability(page, {
       getCamera: (currentPage) => currentPage.evaluate(() => window.__HONUA_INCIDENT_RUNTIME__?.getCamera?.()),
