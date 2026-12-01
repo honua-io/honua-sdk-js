@@ -58,7 +58,7 @@ The receipt recorded owner inventory, integrity and toolchain identity. Ceilings
 
 | Package | Subpath equivalent | What it contains |
 |---------|--------------------|------------------|
-| `@honua/sdk` | `@honua/sdk-js/honua` + most stable subpaths | `HonuaClient`, not `createHonua`. Also the shared contract, query planner, offline-region contract, and plan-bound MapLibre adapter |
+| `@honua/sdk` | `@honua/sdk-js` (`.` lean root + `./honua` + stable subpaths) | `createHonua`, `connect`, and `HonuaClient` on `.`; full `HonuaClient` / protocol helpers on `./honua`; plus shared contract, query planner, offline-region contract, and plan-bound MapLibre adapter |
 | `@honua/sdk-client-compat` | `@honua/sdk-js/client-compat` | Web mapping compatibility layer, including the geometry engine shim |
 | `@honua/react` | `@honua/sdk-js/react` | React provider, hooks, and map components (optional `react` / `react-dom` peers) |
 | `@honua/geometry` | `@honua/sdk-js/geometry` | Curated turf/proj4 client-side geometry ops + reprojection |
@@ -87,7 +87,7 @@ import { FeatureLayerCompat } from "@honua/sdk-js/client-compat";
 The former standalone package name is not shipped as an alias. The former
 compatibility subpath is removed. Import `@honua/sdk-js/client-compat`.
 
-A new 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua`. An ArcGIS app uses `@honua/sdk-client-compat` and [@honua/honua-migrate](https://www.npmjs.com/package/@honua/honua-migrate). Widget paint registers `@honua/app-platform/web-components`. `@honua/sdk` is `HonuaClient`, not `createHonua`.
+A new 2D map imports `createHonua` from `@honua/sdk-js` (or `@honua/sdk`) and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua` (or `@honua/sdk/honua`). An ArcGIS app uses `@honua/sdk-client-compat` and [@honua/honua-migrate](https://www.npmjs.com/package/@honua/honua-migrate). Widget paint registers `@honua/app-platform/web-components`.
 
 The migration package is no longer a generated SDK split. It is built from the
 [`honua-migrate`](https://github.com/honua-io/honua-migrate) repository, while

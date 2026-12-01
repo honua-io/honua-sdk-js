@@ -1392,6 +1392,46 @@ export type {
   ViewRole,
 } from "./exploration/index.js";
 
+export { buildStaticMapUrl, createStaticMapClient, StaticMapClient } from "./core/static-map.js";
+export type {
+  StaticMapBboxRequest,
+  StaticMapCenterZoomRequest,
+  StaticMapClientOptions,
+  StaticMapCommonOptions,
+  StaticMapFetchRequest,
+  StaticMapFetchTarget,
+  StaticMapFormat,
+  StaticMapImageResult,
+  StaticMapMarker,
+  StaticMapPath,
+  StaticMapRequest,
+} from "./core/static-map.js";
+export { createPrintingClient, PrintingClient } from "./core/printing.js";
+export type {
+  PrintJobMessage,
+  PrintJobStatus,
+  PrintJobSubmission,
+  PrintLayoutElementInfo,
+  PrintLayoutOptionsInfo,
+  PrintLayoutTemplateInfo,
+  PrintMapBbox,
+  PrintMapDefinition,
+  PrintMapExportOptions,
+  PrintMapExtent,
+  PrintMapLayoutOptions,
+  PrintMapOperationalLayer,
+  PrintMapRequest,
+  PrintMapResult,
+  PrintMapSpatialReference,
+  PrintOutputFileResult,
+  PrintOutputFormat,
+  PrintPollOptions,
+  PrintServiceInfo,
+  PrintServiceParameterInfo,
+  PrintingClientOptions,
+  PrintingClientTarget,
+  PrintingFetchTarget,
+} from "./core/printing.js";
 export * from "./core/temporal.js";
 export { OGC_ANALYTICS_PROCESS_IDS } from "./core/ogc-processes-analytics.js";
 export type {
