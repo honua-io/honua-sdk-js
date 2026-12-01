@@ -559,29 +559,6 @@ export async function mountSourceToMapLibre<T>(
   return handle;
 }
 
-function tryRemoveLayer(map: SourceToMapLibreMap, layerId: string): unknown {
-  try {
-    if (map.getLayer(layerId)) map.removeLayer(layerId);
-    return undefined;
-  } catch (error) {
-    return error;
-  }
-}
-
-function removeMapLibreArtifacts(map: SourceToMapLibreMap, sourceId: string, layerIds: readonly string[]): unknown[] {
-  const failures: unknown[] = [];
-  for (const layerId of [...layerIds].reverse()) {
-    const failure = tryRemoveLayer(map, layerId);
-    if (failure !== undefined) failures.push(failure);
-  }
-  try {
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-  } catch (error) {
-    failures.push(error);
-  }
-  return failures;
-}
-
 function assertQueryable<T>(source: Source<T>): void {
   if (!source.capabilities.has("query")) {
     throw new HonuaCapabilityNotSupportedError("query", source.descriptor.protocol, source.descriptor.id);
