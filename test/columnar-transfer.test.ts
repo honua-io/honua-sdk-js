@@ -44,8 +44,8 @@ function input(data = new ArrayBuffer(32)): CreateColumnarBatchInput {
   };
 }
 
-function expectCode(action: () => unknown, code: HonuaColumnarTransferError["code"]): void {
-  expect(action).toThrowError(expect.objectContaining({ name: "HonuaColumnarTransferError", code }));
+function expectCode(action: () => unknown, reason: HonuaColumnarTransferError["reason"]): void {
+  expect(action).toThrowError(expect.objectContaining({ name: "HonuaColumnarTransferError", reason }));
 }
 
 describe("columnar batch contract", () => {
@@ -422,7 +422,7 @@ describe("columnar ownership transfer", () => {
     controller.abort();
     const target = vi.fn();
 
-    await expect(lease.transfer(target, { signal: controller.signal })).rejects.toMatchObject({ code: "aborted" });
+    await expect(lease.transfer(target, { signal: controller.signal })).rejects.toMatchObject({ reason: "aborted" });
     expect(target).not.toHaveBeenCalled();
     expect(lease.state).toBe("owned");
     expect(lease.batch.id).toBe("batch-0");
@@ -447,7 +447,7 @@ describe("columnar ownership transfer", () => {
     const lease = leaseColumnarBatch(createColumnarBatch(input()));
     const target = vi.fn();
 
-    await expect(lease.transfer(target, { maxRows: 3 })).rejects.toMatchObject({ code: "row-limit-exceeded" });
+    await expect(lease.transfer(target, { maxRows: 3 })).rejects.toMatchObject({ reason: "row-limit-exceeded" });
     expect(target).not.toHaveBeenCalled();
     expect(lease.state).toBe("owned");
     expect(lease.batch.id).toBe("batch-0");
@@ -481,7 +481,7 @@ describe("columnar ownership transfer", () => {
       lease.transfer(() => {
         throw new Error("port closed");
       }),
-    ).rejects.toMatchObject({ code: "transport-failed", cause: expect.any(Error) });
+    ).rejects.toMatchObject({ reason: "transport-failed", cause: expect.any(Error) });
     expect(lease.state).toBe("transferred");
     expectCode(() => lease.batch, "already-transferred");
   });
@@ -499,7 +499,7 @@ describe("columnar ownership transfer", () => {
       lease.transfer(() => {
         throw new Error("consumer rejected empty batch");
       }),
-    ).rejects.toMatchObject({ code: "transport-failed", cause: expect.any(Error) });
+    ).rejects.toMatchObject({ reason: "transport-failed", cause: expect.any(Error) });
     expect(lease.state).toBe("transferred");
     expect(() => new Uint8Array(empty, 0, 0)).toThrow(TypeError);
     expectCode(() => lease.batch, "already-transferred");
@@ -523,7 +523,7 @@ describe("columnar ownership transfer", () => {
   it("reports acknowledgement failure after ownership is already transferred", async () => {
     const lease = leaseColumnarBatch(createColumnarBatch(input()));
     await expect(lease.transfer(() => Promise.reject(new Error("consumer failed")))).rejects.toMatchObject({
-      code: "transport-failed",
+      reason: "transport-failed",
       cause: expect.any(Error),
     });
     expect(lease.state).toBe("transferred");
@@ -533,7 +533,7 @@ describe("columnar ownership transfer", () => {
   it("rejects a second transfer deterministically", async () => {
     const lease = leaseColumnarBatch(createColumnarBatch(input()));
     await lease.transfer(() => undefined);
-    await expect(lease.transfer(() => undefined)).rejects.toMatchObject({ code: "already-transferred" });
+    await expect(lease.transfer(() => undefined)).rejects.toMatchObject({ reason: "already-transferred" });
   });
 
   it("disposes owned references idempotently and rejects later access", () => {

@@ -483,7 +483,7 @@ describe("connect() / PMTiles static discovery", () => {
     }).catch((cause: unknown) => cause);
     expect(error).toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "protocol-mismatch",
+      reason: "protocol-mismatch",
       detail: { reason: "invalid-metadata" },
     });
     expect(error).toBeInstanceOf(HonuaDiscoveryError);
@@ -532,7 +532,7 @@ describe("connect() / PMTiles static discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "ambiguous-protocol",
+      reason: "ambiguous-protocol",
     });
     expect(fetchFn).not.toHaveBeenCalled();
   });
@@ -550,7 +550,7 @@ describe("connect() / PMTiles static discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "protocol-mismatch",
+      reason: "protocol-mismatch",
       detail: { reason: "invalid-magic", alternateProtocolProbing: false },
     });
     expect(calls).toHaveLength(1);
@@ -567,7 +567,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: fullBodyFetch },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "range-unsupported" },
     });
 
@@ -581,7 +581,7 @@ describe("connect() / PMTiles static discovery", () => {
         pmtiles: { limits: { maxRangeBytes: 128 } },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "range-limit-exceeded" },
     });
     expect(fetchFn).not.toHaveBeenCalled();
@@ -594,7 +594,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn },
         pmtiles: { limits: { maxRequests: 0 } },
       }),
-    ).rejects.toMatchObject({ code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ reason: "invalid-endpoint" });
 
     await expect(
       connect({
@@ -604,7 +604,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn },
         pmtiles: { limits: { maxRequests: 3 } },
       }),
-    ).rejects.toMatchObject({ code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ reason: "invalid-endpoint" });
     expect(fetchFn).not.toHaveBeenCalled();
 
     const cumulativeBudget = rangeFetch();
@@ -617,7 +617,7 @@ describe("connect() / PMTiles static discovery", () => {
         pmtiles: { limits: { maxTotalBytes: 16 * 1024 - 1 } },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "byte-limit-exceeded" },
     });
     expect(cumulativeBudget.calls).toHaveLength(0);
@@ -647,7 +647,7 @@ describe("connect() / PMTiles static discovery", () => {
         ),
       ).rejects.toMatchObject({
         name: "HonuaDiscoveryError",
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "range-replay-disallowed" },
       });
     } finally {
@@ -676,7 +676,7 @@ describe("connect() / PMTiles static discovery", () => {
       ),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "range-replay-disallowed" },
     });
     expect(authFetch.calls).toHaveLength(1);
@@ -695,7 +695,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: missing.fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "validator-required" },
     });
     expect(missing.calls).toHaveLength(1);
@@ -709,7 +709,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: weak.fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "validator-required" },
     });
     expect(weak.calls).toHaveLength(1);
@@ -726,7 +726,7 @@ describe("connect() / PMTiles static discovery", () => {
           clientOptions: { fetchFn: noncanonicalDate.fetchFn },
         }),
       ).rejects.toMatchObject({
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "validator-required" },
       });
       expect(noncanonicalDate.calls).toHaveLength(1);
@@ -777,7 +777,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: oversized.fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "validator-required" },
     });
     expect(oversized.calls).toHaveLength(1);
@@ -794,7 +794,7 @@ describe("connect() / PMTiles static discovery", () => {
           clientOptions: { fetchFn: changed.fetchFn },
         }),
       ).rejects.toMatchObject({
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "archive-version-changed" },
       });
       expect(changed.calls).toHaveLength(2);
@@ -813,7 +813,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: fetch.fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "whole-file-disallowed" },
     });
     expect(fetch.calls).toHaveLength(1);
@@ -830,7 +830,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn: bombFetch.fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       detail: { reason: "decompression-limit-exceeded" },
     });
 
@@ -861,7 +861,7 @@ describe("connect() / PMTiles static discovery", () => {
           ...(cache ? { cache } : {}),
         }),
       ).rejects.toMatchObject({
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "invalid-metadata" },
       });
       expect(fetch.calls).toHaveLength(1);
@@ -884,7 +884,7 @@ describe("connect() / PMTiles static discovery", () => {
           ...(cache ? { cache } : {}),
         }),
       ).rejects.toMatchObject({
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "invalid-metadata" },
       });
       expect(fetch.calls).toHaveLength(1);
@@ -929,7 +929,7 @@ describe("connect() / PMTiles static discovery", () => {
           ...(candidateCache ? { cache: candidateCache } : {}),
         }),
       ).rejects.toMatchObject({
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
         detail: { reason: "invalid-metadata" },
       });
       expect(fetch.calls).toHaveLength(2);
@@ -941,24 +941,24 @@ describe("connect() / PMTiles static discovery", () => {
     const scenarios = [
       {
         control: () => ({ status: 302, headers: { Location: `${ASSET_URL}?redirected=true` }, body: null }),
-        expected: { name: "HonuaNetworkError", sdkCode: "core.network" },
+        expected: { name: "HonuaNetworkError", code: "core.network" },
       },
       {
         control: () => ({ headers: { "Content-Encoding": "gzip", ETag: ETAG } }),
-        expected: { code: "invalid-endpoint", detail: { reason: "compressed-range-response" } },
+        expected: { reason: "invalid-endpoint", detail: { reason: "compressed-range-response" } },
       },
       {
         control: ({ start, end }: ControlledRangeCall) => ({
           headers: { "Content-Range": `bytes ${start + 1}-${end + 1}/${64 * 1024}`, ETag: ETAG },
         }),
-        expected: { code: "invalid-endpoint", detail: { reason: "invalid-content-range" } },
+        expected: { reason: "invalid-endpoint", detail: { reason: "invalid-content-range" } },
       },
       {
         control: ({ start, end }: ControlledRangeCall) => ({
           headers: { ETag: ETAG },
           body: new Uint8Array(end - start + 2),
         }),
-        expected: { code: "invalid-endpoint", detail: { reason: "range-overflow" } },
+        expected: { reason: "invalid-endpoint", detail: { reason: "range-overflow" } },
       },
     ] as const;
     for (const scenario of scenarios) {
@@ -968,7 +968,7 @@ describe("connect() / PMTiles static discovery", () => {
           endpoint: ASSET_URL,
           protocol: "pmtiles",
           authorizationScopeFingerprint: "public",
-          clientOptions: { fetchFn: fetch.fetchFn },
+          clientOptions: { fetchFn: fetch.fetchFn, retry: false },
         }),
       ).rejects.toMatchObject(scenario.expected);
       expect(fetch.calls).toHaveLength(1);
@@ -1111,7 +1111,7 @@ describe("connect() / PMTiles static discovery", () => {
           },
         },
       }),
-    ).rejects.toMatchObject({ code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ reason: "invalid-discovery-cache" });
     expect(tamperedFetch).not.toHaveBeenCalled();
   });
 
@@ -1524,7 +1524,7 @@ describe("connect() / PMTiles static discovery", () => {
         endpoint: ASSET_URL,
         protocol: "pmtiles",
         authorizationScopeFingerprint: "public",
-        clientOptions: { fetchFn, timeoutMs: 20 },
+        clientOptions: { fetchFn, timeoutMs: 20, retry: false },
       }),
     ).rejects.toBeInstanceOf(HonuaTimeoutError);
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -1540,7 +1540,7 @@ describe("connect() / PMTiles static discovery", () => {
         clientOptions: { fetchFn },
       }),
     ).rejects.toMatchObject({
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
       detail: {
         discoveryDisposition: "stac-classified",
         directInput: "unsupported-unclassified",

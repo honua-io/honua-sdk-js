@@ -475,7 +475,7 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
 
     await expect(operation(batch, context())).rejects.toMatchObject({
       name: "HonuaGeoArrowError",
-      code: "group-limit-exceeded",
+      reason: "group-limit-exceeded",
     });
     expect(snapshotBuffers(batch)).toEqual(before);
     // The input remains a valid, unmutated GeoArrow batch.
@@ -502,7 +502,7 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
         }),
         context(),
       ),
-    ).rejects.toMatchObject({ code: "group-limit-exceeded" });
+    ).rejects.toMatchObject({ reason: "group-limit-exceeded" });
   });
 
   it("rejects a non-finite metric value instead of poisoning a sum", async () => {
@@ -530,7 +530,7 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
     // reducer's own non-finite guard is the backstop behind that contract.
     await expect(operation(batch, context())).rejects.toMatchObject({
       name: "HonuaGeoArrowError",
-      code: "invalid-batch",
+      reason: "invalid-batch",
     });
   });
 
@@ -546,7 +546,7 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
         group: { kind: "dictionary" },
         metrics: [{ name: "observedSum", kind: "sum", column: "temporal" }],
       }),
-    ).rejects.toMatchObject({ name: "HonuaGeoArrowError", code: "invalid-input" });
+    ).rejects.toMatchObject({ name: "HonuaGeoArrowError", reason: "invalid-input" });
   });
 
   it("rejects unsupported and missing columns with typed errors", async () => {
@@ -554,28 +554,28 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
 
     await expect(
       aggregate(points, { group: { kind: "dictionary" }, metrics: [{ name: "z", kind: "sum", column: "z" }] }),
-    ).rejects.toMatchObject({ name: "HonuaGeoArrowError", code: "invalid-input" });
+    ).rejects.toMatchObject({ name: "HonuaGeoArrowError", reason: "invalid-input" });
 
     await expect(
       aggregate(pointBatch({ points: [[1, 1]], ids: [1] }), {
         group: { kind: "dictionary" },
         metrics: [{ name: "features", kind: "count" }],
       }),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
 
     await expect(
       aggregate(pointBatch({ points: [[1, 1]], classes: ["a"], ids: [1] }), {
         group: { kind: "temporal", unit: "hour" },
         metrics: [{ name: "features", kind: "count" }],
       }),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
 
     await expect(
       aggregate(pointBatch({ points: [[1, 1]], classes: ["a"] }), {
         group: { kind: "dictionary" },
         metrics: [{ name: "idSum", kind: "sum", column: "featureId" }],
       }),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
 
     const lines = createGeoArrowBatch({
       id: "lines",
@@ -599,7 +599,7 @@ describe("GeoArrow aggregation: bounds and hostile input", () => {
         group: { kind: "grid", cellSize: 10 },
         metrics: [{ name: "sumX", kind: "sum", column: "x" }],
       }),
-    ).rejects.toMatchObject({ code: "unsupported-layout" });
+    ).rejects.toMatchObject({ reason: "unsupported-layout" });
   });
 
   it("rejects malformed operation options up front", () => {
@@ -762,7 +762,7 @@ describe("GeoArrow aggregation: worker host", () => {
     } catch (error) {
       thrown = error;
     }
-    expect(thrown).toMatchObject({ name: "HonuaGeoArrowError", code: "unsupported-layout" });
+    expect(thrown).toMatchObject({ name: "HonuaGeoArrowError", reason: "unsupported-layout" });
   });
 });
 
@@ -873,7 +873,7 @@ describe("GeoArrow aggregation: cancellation", () => {
       onProgress: () => controller.abort(),
     });
 
-    await expect(cancelled).rejects.toMatchObject({ name: "HonuaColumnarWorkerError", code: "aborted" });
+    await expect(cancelled).rejects.toMatchObject({ name: "HonuaColumnarWorkerError", reason: "aborted" });
     expect(performance.now() - started).toBeLessThan(5_000);
     expect(session.state).toBe("idle");
 

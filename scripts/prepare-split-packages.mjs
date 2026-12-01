@@ -101,14 +101,27 @@ function createSdkPackage() {
   // (docs/decisions/scope-split-and-1.0.md).
   copyDirectory(path.join(DIST_SRC_ROOT, "contract"), path.join(packageRoot, "contract"));
   copyCogRuntimeClosure(packageRoot);
+  copyDirectory(path.join(DIST_SRC_ROOT, "cloud-native"), path.join(packageRoot, "cloud-native"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "cloud-native-discovery"), path.join(packageRoot, "cloud-native-discovery"));
   copyDirectory(path.join(DIST_SRC_ROOT, "columnar"), path.join(packageRoot, "columnar"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "columnar-workflow"), path.join(packageRoot, "columnar-workflow"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "coverages"), path.join(packageRoot, "coverages"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "diagnostics"), path.join(packageRoot, "diagnostics"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "geoparquet"), path.join(packageRoot, "geoparquet"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "pmtiles"), path.join(packageRoot, "pmtiles"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "raster"), path.join(packageRoot, "raster"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "stac"), path.join(packageRoot, "stac"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "zarr"), path.join(packageRoot, "zarr"));
   copyDirectory(path.join(DIST_SRC_ROOT, "core"), path.join(packageRoot, "core"));
   copyDirectory(path.join(DIST_SRC_ROOT, "kernel"), path.join(packageRoot, "kernel"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "analytics"), path.join(packageRoot, "analytics"));
   copyDirectory(path.join(DIST_SRC_ROOT, "deckgl"), path.join(packageRoot, "deckgl"));
   copyDirectory(path.join(DIST_SRC_ROOT, "kepler"), path.join(packageRoot, "kepler"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "scenes"), path.join(packageRoot, "scenes"));
   copyDirectory(path.join(DIST_SRC_ROOT, "agent-tools"), path.join(packageRoot, "agent-tools"));
   copyDirectory(path.join(DIST_SRC_ROOT, "agent-safety"), path.join(packageRoot, "agent-safety"));
   copyDirectory(path.join(DIST_SRC_ROOT, "nl-map-control"), path.join(packageRoot, "nl-map-control"));
+  copyDirectory(path.join(DIST_SRC_ROOT, "studio-agent"), path.join(packageRoot, "studio-agent"));
   copyDirectory(path.join(DIST_SRC_ROOT, "client-compat"), path.join(packageRoot, "client-compat"));
   copyDirectory(path.join(DIST_SRC_ROOT, "portal"), path.join(packageRoot, "portal"));
   // geometry-engine.js imports ../geometry/index.js, and feature-layer.js imports
@@ -117,6 +130,25 @@ function createSdkPackage() {
   copyDirectory(path.join(DIST_SRC_ROOT, "geometry"), path.join(packageRoot, "geometry"));
   copyEmittedModule(packageRoot, "widget-capabilities");
   copyEmittedModule(packageRoot, "grpc-web");
+  copyEmittedModule(packageRoot, "studio/capability-manifest");
+  copyEmittedModule(packageRoot, "export/abort");
+  copyEmittedModule(packageRoot, "admin/zarr-stores");
+  copyEmittedModule(packageRoot, "control-plane/admin-client");
+  copyEmittedModule(packageRoot, "control-plane/generated/admin-operations");
+  copyEmittedModule(packageRoot, "control-plane/generated/admin-api");
+  copyFile(
+    path.join(PROJECT_ROOT, "config", "raster-source-registry.v1.json"),
+    path.join(packageRoot, "config", "raster-source-registry.v1.json"),
+  );
+  const sdkRasterRegistryPath = path.join(packageRoot, "raster", "source-registry.js");
+  if (fs.existsSync(sdkRasterRegistryPath)) {
+    fs.writeFileSync(
+      sdkRasterRegistryPath,
+      fs
+        .readFileSync(sdkRasterRegistryPath, "utf8")
+        .replaceAll("../../config/raster-source-registry.v1.json", "../config/raster-source-registry.v1.json"),
+    );
+  }
   // Offline declarations type-import this module. Its implementation stays on
   // @honua/app-platform; the type module only imports contract/types.js.
   copyEmittedModule(packageRoot, "replica-sync/types");
@@ -257,53 +289,13 @@ function createSdkPackage() {
         types: "./contract/index.d.ts",
         default: "./contract/index.js",
       },
-      "./cog": {
-        types: "./cog/index.d.ts",
-        default: "./cog/index.js",
-      },
-      "./source-schema": {
-        types: "./source-schema.d.ts",
-        default: "./source-schema.js",
-      },
-      "./source-capabilities": {
-        types: "./source-capabilities.d.ts",
-        default: "./source-capabilities.js",
-      },
-      "./source-capability-discovery": {
-        types: "./source-capability-discovery.d.ts",
-        default: "./source-capability-discovery.js",
-      },
-      "./deckgl": {
-        types: "./deckgl/index.d.ts",
-        default: "./deckgl/index.js",
-      },
-      "./kepler": {
-        types: "./kepler/index.d.ts",
-        default: "./kepler/index.js",
+      "./cloud-native": {
+        types: "./cloud-native/index.d.ts",
+        default: "./cloud-native/index.js",
       },
       "./agent-tools": {
         types: "./agent-tools/index.d.ts",
         default: "./agent-tools/index.js",
-      },
-      "./agent-safety": {
-        types: "./agent-safety/index.d.ts",
-        default: "./agent-safety/index.js",
-      },
-      "./nl-map-control": {
-        types: "./nl-map-control/index.d.ts",
-        default: "./nl-map-control/index.js",
-      },
-      "./exploration": {
-        types: "./exploration/index.d.ts",
-        default: "./exploration/index.js",
-      },
-      "./filter-registry": {
-        types: "./filter-registry/index.d.ts",
-        default: "./filter-registry/index.js",
-      },
-      "./expr": {
-        types: "./expr/index.d.ts",
-        default: "./expr/index.js",
       },
       "./geocoding": {
         types: "./geocoding/index.d.ts",
@@ -312,10 +304,6 @@ function createSdkPackage() {
       "./routing": {
         types: "./routing/index.d.ts",
         default: "./routing/index.js",
-      },
-      "./interactions": {
-        types: "./interactions/index.d.ts",
-        default: "./interactions/index.js",
       },
       "./realtime": {
         types: "./realtime/index.d.ts",
@@ -333,21 +321,9 @@ function createSdkPackage() {
         types: "./offline/index.d.ts",
         default: "./offline/index.js",
       },
-      "./query-planner": {
-        types: "./query-planner/index.d.ts",
-        default: "./query-planner/index.js",
-      },
-      "./plugin": {
-        types: "./plugin/index.d.ts",
-        default: "./plugin/index.js",
-      },
       "./style": {
         types: "./style/index.d.ts",
         default: "./style/index.js",
-      },
-      "./webmap": {
-        types: "./webmap/index.d.ts",
-        default: "./webmap/index.js",
       },
     },
     peerDependencies: {
@@ -410,6 +386,7 @@ function createCompatPackage() {
   // That module sits beside client-compat/ in dist/src, so the tarball has to ship it.
   copyFile(path.join(DIST_SRC_ROOT, "widget-capabilities.js"), path.join(packageRoot, "widget-capabilities.js"));
   copyFile(path.join(DIST_SRC_ROOT, "widget-capabilities.d.ts"), path.join(packageRoot, "widget-capabilities.d.ts"));
+  copyEmittedModule(packageRoot, "map/maplibre-target");
   copyContractRuntimeClosure(packageRoot);
   copyFile(path.join(DIST_SRC_ROOT, "client-compat-entry.js"), path.join(packageRoot, "index.js"));
   copyFile(path.join(DIST_SRC_ROOT, "client-compat-entry.d.ts"), path.join(packageRoot, "index.d.ts"));
@@ -580,6 +557,7 @@ function createAppPlatformPackage() {
     "contract",
     "core",
     "client-compat",
+    "deckgl",
     "exploration",
     "expr",
     "filter-registry",
@@ -592,7 +570,9 @@ function createAppPlatformPackage() {
     // geometry-engine closure copied above).
     "geometry",
     "interactions",
+    "kepler",
     "map",
+    "plugin",
     "query-planner",
     // The planner barrel imports columnar. Web-component declarations import
     // offline/edit-queue.js, and the columnar batch cache imports the offline
@@ -734,10 +714,10 @@ function forwardReactImportsToSdkPeer(packageRoot) {
     ["kernel/index", 'export * from "@honua/sdk";\n'],
     ["runtime/index", 'export * from "@honua/sdk/runtime";\n'],
     ["map/data-to-map-bridge", 'export * from "@honua/sdk/map";\n'],
-    ["exploration/index", 'export * from "@honua/sdk/exploration";\n'],
-    ["exploration/selection", 'export * from "@honua/sdk/exploration";\n'],
-    ["exploration/types", 'export * from "@honua/sdk/exploration";\n'],
-    ["interactions/feature-state", 'export * from "@honua/sdk/interactions";\n'],
+    ["exploration/index", 'export * from "@honua/sdk/runtime";\n'],
+    ["exploration/selection", 'export * from "@honua/sdk/runtime";\n'],
+    ["exploration/types", 'export * from "@honua/sdk/runtime";\n'],
+    ["interactions/feature-state", 'export * from "@honua/sdk/runtime";\n'],
     ["style/index", 'export * from "@honua/sdk/style";\n'],
     ["style/renderers", 'export * from "@honua/sdk/style";\n'],
   ];
@@ -793,7 +773,7 @@ function forwardCoreErrorsToSdkPeer(packageRoot) {
       "errors-local",
       [
         'export { HonuaAbortError, HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError, HonuaGeometryError, HonuaGrpcError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError, isHonuaError } from "@honua/sdk";',
-        'export { HonuaExplorationContextError, HonuaWfsExceptionError, parseExplicitHttpRetryable } from "./errors-local.js";',
+        'export { HonuaExplorationContextError, HonuaWfsExceptionError, createHttpAuthError, parseExplicitHttpRetryable } from "./errors-local.js";',
       ].join("\n") + "\n",
     ],
   ]) {

@@ -122,7 +122,7 @@ function sameJson(left: unknown, right: unknown): boolean {
 
 function planContextError(
   code: "stale-plan" | "foreign-plan",
-  reason: NonNullable<HonuaQueryPlanExecutionError["reason"]>,
+  reason: NonNullable<HonuaQueryPlanExecutionError["failureReason"]>,
 ): HonuaQueryPlanExecutionError {
   return new HonuaQueryPlanExecutionError(
     code,

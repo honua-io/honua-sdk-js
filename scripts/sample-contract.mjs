@@ -4435,6 +4435,7 @@ async function readGoldenVisualReceipt(sampleId, inventoryReceipt, options = {})
     sourceDigest: inventoryReceipt.sourceDigest,
     projectRoot: PROJECT_ROOT,
     verifyCheckout: options.verifyCheckout,
+    allowEntrypointDrift: derivedArtifactsRelaxed(),
   });
   invariant(
     receipt.sdkMode === inventoryReceipt.sdkMode &&
@@ -6192,6 +6193,7 @@ async function validateEvidenceReceiptReference(binding, reference, now, options
     now: new Date(now).toISOString(),
     projectRoot: PROJECT_ROOT,
     verifyCheckout: options.verifyCheckout,
+    allowEntrypointDrift: derivedArtifactsRelaxed(),
   });
 }
 

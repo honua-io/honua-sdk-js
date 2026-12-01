@@ -171,7 +171,7 @@ export function compileGrpcQuery(source: QueryIrSourceIdentity, query: Canonical
   const aggregation = query.aggregation ? compileAggregation(query.aggregation) : undefined;
   // Aggregation returns statistic rows, never geometry — mirror the FeatureService
   // and GeoServices contract by forcing returnGeometry=false for statistics.
-  const returnGeometry = aggregation ? false : query.returnGeometry;
+  const returnGeometry = aggregation ? false : query.includeGeometry;
 
   // The gRPC FeatureService speaks the same SQL-92 `where` vocabulary as the
   // REST FeatureServer, so the typed filter lowers through the same compiler.
@@ -211,9 +211,9 @@ export function compileGrpcQuery(source: QueryIrSourceIdentity, query: Canonical
     serviceId: source.serviceId,
     layerId: source.layerId,
     ...(where !== undefined ? { where } : {}),
-    ...(query.outFields && query.outFields.length > 0 ? { outFields: query.outFields } : {}),
+    ...(query.fields && query.fields.length > 0 ? { outFields: query.fields } : {}),
     ...(returnGeometry !== undefined ? { returnGeometry } : {}),
-    ...(query.outSr !== undefined ? { outSr: query.outSr } : {}),
+    ...(query.crs !== undefined ? { outSr: query.crs } : {}),
     ...(query.orderBy && query.orderBy.length > 0
       ? {
           orderBy: query.orderBy.map((sort) => `${sort.field}${sort.direction === "desc" ? " DESC" : ""}`).join(","),

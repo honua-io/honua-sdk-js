@@ -133,7 +133,7 @@ export function compileDuckDbQuery(source: QueryIrSourceIdentity, query: Canonic
       `Source "${source.id}" requires locator.url (a parquet file or hive glob) for DuckDB planning`,
     );
   }
-  if (query.outSr !== undefined) {
+  if (query.crs !== undefined) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "DuckDB/GeoParquet has no portable output-CRS query option; omit outSr and reproject downstream",
@@ -188,16 +188,20 @@ export function compileDuckDbQuery(source: QueryIrSourceIdentity, query: Canonic
  */
 function rethrowRejectedWhere(error: unknown): void {
   if (error instanceof GeoParquetWhereClauseError) {
-    throw new HonuaQueryPlanningError("invalid-query", `Query.where was rejected before SQL assembly: ${error.code}`, {
-      cause: error,
-    });
+    throw new HonuaQueryPlanningError(
+      "invalid-query",
+      `Query.where was rejected before SQL assembly: ${error.reason}`,
+      {
+        cause: error,
+      },
+    );
   }
 }
 
 /** Compile a credential-free template; execution recompiles with ephemeral resolved sources. */
 export function compileDuckDbQueryV2(source: QueryIrSourceIdentityV2, query: CanonicalQuery): DuckDbCompiledQueryV2 {
   const geoparquet = source.geoparquet;
-  if (query.outSr !== undefined) {
+  if (query.crs !== undefined) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "DuckDB/GeoParquet has no portable output-CRS query option; omit outSr and reproject downstream",

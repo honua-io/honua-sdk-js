@@ -49,7 +49,7 @@ it("surfaces a whole-batch response error instead of returning empty success", a
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
   await expect(client.applyEdits({ ...target, deletes: [1] })).rejects.toMatchObject({
     name: "HonuaGrpcError",
-    code: 2,
+    grpcCode: 2,
     details: {
       code: 1000,
       message: "batch rejected",
@@ -150,7 +150,7 @@ it.each([5, 7, 12, 14])(
       fetchFn,
       retry: { maxRetries: 3, baseDelayMs: 0 },
     });
-    await expect(client.applyEdits({ ...target, deletes: [1] })).rejects.toMatchObject({ code: status });
+    await expect(client.applyEdits({ ...target, deletes: [1] })).rejects.toMatchObject({ grpcCode: status });
     expect(fetchFn).toHaveBeenCalledTimes(1);
   },
 );

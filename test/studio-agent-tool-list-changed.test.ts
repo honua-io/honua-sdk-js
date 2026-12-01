@@ -20,7 +20,7 @@ import {
   type StudioAgentSessionEvent,
   StudioToolCatalog,
   createStudioAgentSession,
-} from "@honua/sdk-js/studio-agent";
+} from "@honua/sdk-js/agent-tools";
 
 // ── Scripted `/mcp` server ────────────────────────────────────
 

@@ -68,8 +68,8 @@ export function parseBundleSizes(markdown) {
   return { date: generatedLine[1], commit: generatedLine[2], rows };
 }
 
-function bundleRow(bundle, label, description) {
-  const row = bundle.rows.get(label);
+function bundleRow(bundle, label, description, fallbackLabel) {
+  const row = bundle.rows.get(label) ?? (fallbackLabel ? bundle.rows.get(fallbackLabel) : undefined);
   if (!row) {
     throw new Error(
       `docs/bundle-sizes.md: expected row "${label}" not found — regenerate with npm run report:bundle-sizes or update scripts/generate-comparison-page.mjs`,
@@ -421,8 +421,9 @@ export function renderComparisonPage({ bundle, maplibre, lanes, operations, evid
     bundleRow(bundle, "tree-shake guard (`{ HonuaClient }` only)", "Importing only `HonuaClient` (tree-shake guard)"),
     bundleRow(
       bundle,
+      "tree-shake guard (`{ mountSource }` from `/map`)",
+      "Data→map bridge only: `mountSource` from `/map`",
       "tree-shake guard (`{ mountSourceToMapLibre }` from `/map`)",
-      "Data→map bridge only: `mountSourceToMapLibre` from `/map`",
     ),
     bundleRow(bundle, "`/contract`", "Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`)"),
     bundleRow(bundle, "`/client-compat`", "Client compatibility layer (drop-in migration surface)"),

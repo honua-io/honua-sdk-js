@@ -62,7 +62,7 @@ import {
   bindGeoArrowPolygonBatchToDeckGl,
   createDeckGlAdapter,
   loadDeckGlPeers,
-} from "@honua/sdk-js/deckgl";
+} from "@honua/sdk-js/runtime";
 
 const binding = bindGeoArrowPointBatchToDeckGl({
   batch: renderBatch,
@@ -108,7 +108,7 @@ npm install @deck.gl/layers
 Load the peer lazily or inject the constructor from an existing deck.gl install:
 
 ```ts doc-test=compile
-import { createDeckGlAdapter, loadDeckGlPeers } from "@honua/sdk-js/deckgl";
+import { createDeckGlAdapter, loadDeckGlPeers } from "@honua/sdk-js/runtime";
 
 const adapter = createDeckGlAdapter({ peers: await loadDeckGlPeers() });
 ```
@@ -197,7 +197,7 @@ import {
   bindDeckGlPickToExploration,
   bindDeckGlViewportToMap,
   combineDeckGlDisposal,
-} from "@honua/sdk-js/deckgl";
+} from "@honua/sdk-js/runtime";
 
 const viewSync = bindDeckGlViewportToMap(map, overlay);
 const onPick = bindDeckGlPickToExploration(explorationView);
@@ -239,7 +239,7 @@ It does not enable `adapter.project({ layer: "heatmap" })` or import
 `@deck.gl/aggregation-layers`.
 
 ```ts doc-test=compile
-import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/deckgl";
+import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/runtime";
 
 const adapter = createDeckGlAdapter({ peers: await loadDeckGlPeers() });
 const result = projectDeckGlHexbins(adapter, {
@@ -295,7 +295,7 @@ five equal-interval classes over the shown values when none are given.
 over the whole layer.
 
 ```ts doc-test=compile
-import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/deckgl";
+import { createDeckGlAdapter, loadDeckGlPeers, projectDeckGlHexbins } from "@honua/sdk-js/runtime";
 
 const overPlan = new Uint8Array([1, 0]);
 const adapter = createDeckGlAdapter({ peers: await loadDeckGlPeers() });

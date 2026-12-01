@@ -223,14 +223,14 @@ export type HonuaDeckGlAdapterErrorCode =
 
 export class HonuaDeckGlAdapterError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaDeckGlAdapterErrorCode,
+    public readonly reason: HonuaDeckGlAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("map.deckgl-adapter", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaDeckGlAdapterError";
   }

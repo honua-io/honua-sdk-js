@@ -12,7 +12,7 @@ function filterFieldNames(node: unknown, names: Set<string>): Set<string> {
 
 /** Every field a query names: outputs, filters, sort keys, groups, metrics and the temporal field. */
 export function referencedFields(query: Query<unknown>): Set<string> {
-  const names = filterFieldNames(query.filter, new Set(query.outFields ?? []));
+  const names = filterFieldNames(query.filter, new Set(query.fields ?? []));
   for (const sort of query.orderBy ?? []) names.add(sort.field);
   for (const field of query.aggregation?.groupBy ?? []) names.add(field);
   for (const metric of query.aggregation?.metrics ?? []) if (metric.field !== "*") names.add(metric.field);

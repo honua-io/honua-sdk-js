@@ -37,7 +37,7 @@ export function compileOdataQuery(source: QueryIrSourceIdentity, query: Canonica
       "Canonical OData aggregation is not portable; use the typed $apply escape hatch",
     );
   }
-  if (query.outSr !== undefined) {
+  if (query.crs !== undefined) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "OData v4 has no portable output-CRS query option; omit outSr or use the typed OData escape hatch",
@@ -107,16 +107,16 @@ export function compileOdataQuery(source: QueryIrSourceIdentity, query: Canonica
   }
 
   let projection: { select: readonly string[]; expand: readonly string[] } | undefined;
-  if (query.outFields && query.outFields.length > 0) {
-    projection = splitProjection(query.outFields, query.returnGeometry === false ? source.geometryProperty : undefined);
+  if (query.fields && query.fields.length > 0) {
+    projection = splitProjection(query.fields, query.includeGeometry === false ? source.geometryProperty : undefined);
     if (
-      query.returnGeometry !== false &&
+      query.includeGeometry !== false &&
       source.geometryProperty &&
       !projection.select.includes(source.geometryProperty)
     ) {
       projection = { ...projection, select: [...projection.select, source.geometryProperty] };
     }
-  } else if (query.returnGeometry === false) {
+  } else if (query.includeGeometry === false) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "Metadata-free OData planning requires explicit outFields to prove returnGeometry=false on the wire",

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
 import type { HonuaExtent } from "@honua/sdk-js/honua";
+import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import {
   bindChartToExploration,
   bindDetailToSelection,
@@ -12,8 +12,8 @@ import {
   bindTableSelectionToExploration,
   syncFeatureStateSelection,
   syncMapLayerFilterToExploration,
-} from "@honua/sdk-js/interactions";
-import type { FeatureStateMap, InteractiveMap } from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
+import type { FeatureStateMap, InteractiveMap } from "@honua/sdk-js/runtime";
 
 function createMockMap(): InteractiveMap & {
   readonly _state: Map<string, Record<string, unknown>>;

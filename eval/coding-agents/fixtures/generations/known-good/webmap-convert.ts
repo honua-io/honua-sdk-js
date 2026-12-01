@@ -1,4 +1,4 @@
-import { parseWebMap } from "@honua/sdk-js/webmap";
+import { parseWebMap } from "@honua/sdk-js/style";
 
 const webmap = {
   operationalLayers: [

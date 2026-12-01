@@ -93,14 +93,14 @@ export type CesiumSceneMountErrorCode = "disposed" | "invalid-option" | "layer-l
  */
 export class HonuaCesiumSceneMountError extends HonuaSdkError {
   public constructor(
-    public readonly code: CesiumSceneMountErrorCode,
+    public readonly reason: CesiumSceneMountErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("runtime.scene.cesium-mount", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaCesiumSceneMountError";
   }

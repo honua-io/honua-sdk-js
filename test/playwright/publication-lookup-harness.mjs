@@ -161,7 +161,7 @@ window.publicationHarness = {
       };
     } catch (error) {
       status.textContent = error.message;
-      return { ok: false, name: error.name, code: error.code ?? null, message: error.message, ms: performance.now() - started };
+      return { ok: false, name: error.name, code: error.reason ?? error.code ?? null, message: error.message, ms: performance.now() - started };
     }
   },
   async queryBbox(bbox) {
@@ -177,7 +177,7 @@ window.publicationHarness = {
         featureCount: found.result.features.length,
       };
     } catch (error) {
-      return { ok: false, name: error.name, code: error.code ?? null, message: error.message, ms: performance.now() - started };
+      return { ok: false, name: error.name, code: error.reason ?? error.code ?? null, message: error.message, ms: performance.now() - started };
     }
   },
   async lookup(identity) {
@@ -200,16 +200,16 @@ window.publicationHarness = {
       };
     } catch (error) {
       status.textContent = error.message;
-      return { ok: false, name: error.name, code: error.code ?? null, message: error.message, ms: performance.now() - started };
+      return { ok: false, name: error.name, code: error.reason ?? error.code ?? null, message: error.message, ms: performance.now() - started };
     }
   },
   async filter(field, value) {
     const started = performance.now();
     try {
-      const result = await source.query({ filter: queryFilter.eq(field, value), returnGeometry: false, pagination: { limit: 100 } });
+      const result = await source.query({ filter: queryFilter.eq(field, value), includeGeometry: false, pagination: { limit: 100 } });
       return { ok: true, ms: performance.now() - started, returnedFeatures: result.features.length };
     } catch (error) {
-      return { ok: false, code: error.code ?? null, message: error.message, ms: performance.now() - started };
+      return { ok: false, code: error.reason ?? error.code ?? null, message: error.message, ms: performance.now() - started };
     }
   },
   cancel() {

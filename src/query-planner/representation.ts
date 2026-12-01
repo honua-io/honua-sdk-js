@@ -115,7 +115,7 @@ function columnarCapability(source: SourceIdentity, query: CanonicalQuery): Colu
   if (query.aggregation !== undefined) {
     return { supported: false, reason: "aggregation-not-columnar", ...encoded };
   }
-  if (query.returnGeometry === false) {
+  if (query.includeGeometry === false) {
     return { supported: false, reason: "geometry-not-requested", ...encoded };
   }
   return { supported: true, reason: "workload-above-threshold", ...encoded };

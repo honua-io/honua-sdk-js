@@ -189,7 +189,7 @@ describe("normative Honua GeoArrow batches", () => {
           ],
         },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-input" }));
   });
 
   it("preserves identity and normative semantics through a real ownership transfer", async () => {
@@ -237,19 +237,19 @@ describe("normative Honua GeoArrow batches", () => {
     };
 
     expect(() => createGeoArrowBatch(input, { maxRows: 1, maxVertices: 1 })).toThrowError(
-      expect.objectContaining({ code: "vertex-limit-exceeded" }),
+      expect.objectContaining({ reason: "vertex-limit-exceeded" }),
     );
     expect(() => createGeoArrowBatch(input, { maxRows: 1, maxCopiedBytes: 8 })).toThrowError(
-      expect.objectContaining({ code: "copy-limit-exceeded" }),
+      expect.objectContaining({ reason: "copy-limit-exceeded" }),
     );
     expect(() => createGeoArrowBatch(input, { maxRows: 1, maxCopiedBytes: 1024, maxBackingBytes: 8 })).toThrowError(
-      expect.objectContaining({ code: "copy-limit-exceeded" }),
+      expect.objectContaining({ reason: "copy-limit-exceeded" }),
     );
     expect(() => createGeoArrowBatch(input, { maxRows: 1, maxDictionaryValues: 1 })).not.toThrow();
 
     const { batch } = createGeoArrowBatch(input);
     expect(() => decodeGeoArrowBatch(batch, { maxRows: 1, maxVertices: 1 })).toThrowError(
-      expect.objectContaining({ code: "vertex-limit-exceeded" }),
+      expect.objectContaining({ reason: "vertex-limit-exceeded" }),
     );
   });
 
@@ -272,10 +272,10 @@ describe("normative Honua GeoArrow batches", () => {
     });
     const offsets = batch.buffers.find(({ id }) => id === "geometry.offsets")!;
     new Int32Array(offsets.data, offsets.byteOffset, 2).set([1, 0]);
-    expect(() => inspectGeoArrowBatch(batch)).toThrowError(expect.objectContaining({ code: "invalid-batch" }));
+    expect(() => inspectGeoArrowBatch(batch)).toThrowError(expect.objectContaining({ reason: "invalid-batch" }));
 
     expect(() => inspectGeoArrowBatch({ ...batch, identity: undefined })).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
   });
 
@@ -311,7 +311,9 @@ describe("normative Honua GeoArrow batches", () => {
         ],
       },
     };
-    expect(() => inspectGeoArrowBatch(forgedGeometry)).toThrowError(expect.objectContaining({ code: "invalid-batch" }));
+    expect(() => inspectGeoArrowBatch(forgedGeometry)).toThrowError(
+      expect.objectContaining({ reason: "invalid-batch" }),
+    );
 
     const forgedTemporal = {
       ...batch,
@@ -324,7 +326,9 @@ describe("normative Honua GeoArrow batches", () => {
         ],
       },
     };
-    expect(() => inspectGeoArrowBatch(forgedTemporal)).toThrowError(expect.objectContaining({ code: "invalid-batch" }));
+    expect(() => inspectGeoArrowBatch(forgedTemporal)).toThrowError(
+      expect.objectContaining({ reason: "invalid-batch" }),
+    );
 
     const forgedTemporalChild = {
       ...batch,
@@ -338,7 +342,7 @@ describe("normative Honua GeoArrow batches", () => {
       },
     };
     expect(() => inspectGeoArrowBatch(forgedTemporalChild)).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
 
     const forgedDictionary = {
@@ -356,14 +360,14 @@ describe("normative Honua GeoArrow batches", () => {
       },
     };
     expect(() => inspectGeoArrowBatch(forgedDictionary)).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
 
     const forgedId = {
       ...batch,
       schema: { ...batch.schema, fields: [...fields.slice(0, 3), { ...fields[3]!, nullable: true }] },
     };
-    expect(() => inspectGeoArrowBatch(forgedId)).toThrowError(expect.objectContaining({ code: "invalid-batch" }));
+    expect(() => inspectGeoArrowBatch(forgedId)).toThrowError(expect.objectContaining({ reason: "invalid-batch" }));
 
     let nestedExtension: Record<string, unknown> = {};
     const extensionRoot = nestedExtension;
@@ -389,7 +393,7 @@ describe("normative Honua GeoArrow batches", () => {
       },
     };
     expect(() => inspectGeoArrowBatch(forgedExtension)).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
 
     const orphanMetadata: Record<string, string> = { ...batch.schema.metadata };
@@ -404,7 +408,7 @@ describe("normative Honua GeoArrow batches", () => {
       buffers: batch.buffers.filter(({ field }) => field !== "observed_at"),
     };
     expect(() => inspectGeoArrowBatch(orphanTemporalMetadata)).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
   });
 
@@ -423,7 +427,7 @@ describe("normative Honua GeoArrow batches", () => {
         ...base,
         geometry: { kind: "point", crs: cyclic, values: [[1, 2]] },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-input" }));
 
     let getterCalls = 0;
     const axes: unknown[] = ["east"];
@@ -439,7 +443,7 @@ describe("normative Honua GeoArrow batches", () => {
         ...base,
         geometry: { kind: "point", crs: { axes }, values: [[1, 2]] },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-input" }));
     expect(getterCalls).toBe(0);
 
     let deep: Record<string, unknown> = {};
@@ -451,20 +455,20 @@ describe("normative Honua GeoArrow batches", () => {
     }
     expect(() =>
       createGeoArrowBatch({ ...base, geometry: { kind: "point", crs: root, values: [[1, 2]] } }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-input" }));
 
     expect(() =>
       createGeoArrowBatch(
         { ...base, geometry: { kind: "point", crs: { name: "x".repeat(200) }, values: [[1, 2]] } },
         { maxStringBytes: 128 },
       ),
-    ).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-input" }));
 
     expect(() =>
       createGeoArrowBatch({ ...base, geometry: { kind: "point", values: [[1, 2]] } }, { maxVertices: 0x8000_0000 }),
     ).toThrowError(
       expect.objectContaining({
-        code: "invalid-input",
+        reason: "invalid-input",
         detail: expect.objectContaining({ resource: "maxVertices" }),
       }),
     );
@@ -474,6 +478,6 @@ describe("normative Honua GeoArrow batches", () => {
         ...base,
         geometry: { kind: "multipoint", values: [[1, 2]] } as never,
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-layout" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-layout" }));
   });
 });

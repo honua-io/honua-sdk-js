@@ -612,7 +612,7 @@ async function readEntry(
     restored = deserializeGeoArrowBatch(entry.envelope, options.serialization);
   } catch (cause) {
     const reason: ColumnarBatchCacheMissReason =
-      cause instanceof HonuaGeoArrowError && cause.code === "unsupported-serialization"
+      cause instanceof HonuaGeoArrowError && cause.reason === "unsupported-serialization"
         ? "unsupported-serialization"
         : "corrupt-record";
     return discard(storage, options, key, reason, describe("The stored envelope could not be materialized.", cause));
@@ -678,7 +678,7 @@ async function writeEntry(
     envelope = serializeGeoArrowBatch(persisted, options.serialization);
   } catch (cause) {
     const reason: ColumnarBatchCacheRefusalReason =
-      cause instanceof HonuaGeoArrowError && cause.code === "serialization-limit-exceeded"
+      cause instanceof HonuaGeoArrowError && cause.reason === "serialization-limit-exceeded"
         ? "serialization-limit-exceeded"
         : "invalid-batch";
     return refuse(options, key, reason, describe("The batch could not be serialized for the cache.", cause));

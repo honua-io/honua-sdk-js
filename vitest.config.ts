@@ -8,23 +8,6 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: "@honua/sdk-js/nl-map-control",
-        replacement: path.resolve(import.meta.dirname, "src/nl-map-control/index.ts"),
-      },
-      // Subpath aliases come first so the prefix-matching parent
-      // aliases below cannot rewrite `@honua/app-platform/operator/<sub>`
-      // into `src/operator/index.ts/<sub>` (which is a nonexistent
-      // path). Each must be an exact-suffix entry pointing at the
-      // matching `index.ts` for that subpath export.
-      {
-        find: "@honua/sdk-js/interactions/declarative",
-        replacement: path.resolve(import.meta.dirname, "src/interactions/declarative.ts"),
-      },
-      {
-        find: "@honua/sdk-js/studio-agent",
-        replacement: path.resolve(import.meta.dirname, "src/studio-agent/index.ts"),
-      },
-      {
         find: "@honua/app-platform/operator/controllers",
         replacement: path.resolve(import.meta.dirname, "src/operator/controllers/index.ts"),
       },
@@ -61,24 +44,44 @@ export default defineConfig({
         replacement: path.resolve(import.meta.dirname, "src/control-plane/index.ts"),
       },
       {
+        find: "@honua/app-platform/controls",
+        replacement: path.resolve(import.meta.dirname, "src/controls/index.ts"),
+      },
+      {
+        find: "@honua/app-platform/collaboration",
+        replacement: path.resolve(import.meta.dirname, "src/collaboration/index.ts"),
+      },
+      {
+        find: "@honua/app-platform/generated-app",
+        replacement: path.resolve(import.meta.dirname, "src/generated-app/index.ts"),
+      },
+      {
+        find: "@honua/app-platform/operator",
+        replacement: path.resolve(import.meta.dirname, "src/operator/index.ts"),
+      },
+      {
+        find: "@honua/app-platform/web-components",
+        replacement: path.resolve(import.meta.dirname, "src/web-components/index.ts"),
+      },
+      {
+        find: "@honua/sdk-js/geoparquet/node",
+        replacement: path.resolve(import.meta.dirname, "src/geoparquet/node.ts"),
+      },
+      {
+        find: "@honua/sdk-js/cloud-native",
+        replacement: path.resolve(import.meta.dirname, "src/cloud-native/index.ts"),
+      },
+      {
         find: "@honua/sdk-js/client-compat",
         replacement: path.resolve(import.meta.dirname, "src/client-compat-entry.ts"),
       },
       {
-        find: "@honua/sdk-js/migration",
-        replacement: path.resolve(import.meta.dirname, "src/migration-entry.ts"),
+        find: "@honua/sdk-js/grpc-web",
+        replacement: path.resolve(import.meta.dirname, "src/grpc-web.ts"),
       },
       {
-        find: "@honua/sdk-js/expr",
-        replacement: path.resolve(import.meta.dirname, "src/expr/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/webmap",
-        replacement: path.resolve(import.meta.dirname, "src/webmap/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/filter-registry",
-        replacement: path.resolve(import.meta.dirname, "src/filter-registry/index.ts"),
+        find: "@honua/sdk-js/auth",
+        replacement: path.resolve(import.meta.dirname, "src/core/auth/index.ts"),
       },
       {
         find: "@honua/sdk-js/style",
@@ -93,96 +96,48 @@ export default defineConfig({
         replacement: path.resolve(import.meta.dirname, "src/agent-tools/index.ts"),
       },
       {
-        find: "@honua/sdk-js/agent-safety",
-        replacement: path.resolve(import.meta.dirname, "src/agent-safety/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/query-planner",
-        replacement: path.resolve(import.meta.dirname, "src/query-planner/index.ts"),
-      },
-      {
         find: "@honua/sdk-js/contract",
         replacement: path.resolve(import.meta.dirname, "src/contract/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/columnar-workflow",
-        replacement: path.resolve(import.meta.dirname, "src/columnar-workflow/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/query-planner",
-        replacement: path.resolve(import.meta.dirname, "src/query-planner/index.ts"),
-      },
-      {
-        find: "@honua/app-platform/controls",
-        replacement: path.resolve(import.meta.dirname, "src/controls/index.ts"),
-      },
-      {
-        find: "@honua/app-platform/collaboration",
-        replacement: path.resolve(import.meta.dirname, "src/collaboration/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/exploration",
-        replacement: path.resolve(import.meta.dirname, "src/exploration/index.ts"),
       },
       {
         find: "@honua/sdk-js/geocoding",
         replacement: path.resolve(import.meta.dirname, "src/geocoding/index.ts"),
       },
       {
-        find: "@honua/sdk-js/geometry",
-        replacement: path.resolve(import.meta.dirname, "src/geometry/index.ts"),
+        find: "@honua/sdk-js/routing",
+        replacement: path.resolve(import.meta.dirname, "src/routing/index.ts"),
       },
       {
-        find: "@honua/app-platform/generated-app",
-        replacement: path.resolve(import.meta.dirname, "src/generated-app/index.ts"),
+        find: "@honua/sdk-js/geometry",
+        replacement: path.resolve(import.meta.dirname, "src/geometry/index.ts"),
       },
       {
         find: "@honua/sdk-js/honua",
         replacement: path.resolve(import.meta.dirname, "src/honua.ts"),
       },
       {
-        find: "@honua/sdk-js/interactions",
-        replacement: path.resolve(import.meta.dirname, "src/interactions/index.ts"),
-      },
-      {
         find: "@honua/sdk-js/realtime",
         replacement: path.resolve(import.meta.dirname, "src/realtime/index.ts"),
       },
       {
-        find: "@honua/app-platform/operator",
-        replacement: path.resolve(import.meta.dirname, "src/operator/index.ts"),
+        find: "@honua/sdk-js/offline",
+        replacement: path.resolve(import.meta.dirname, "src/offline/index.ts"),
       },
       {
         find: "@honua/sdk-js/runtime",
         replacement: path.resolve(import.meta.dirname, "src/runtime/index.ts"),
       },
       {
-        find: "@honua/app-platform/web-components",
-        replacement: path.resolve(import.meta.dirname, "src/web-components/index.ts"),
-      },
-      {
         find: "@honua/sdk-js/react",
         replacement: path.resolve(import.meta.dirname, "src/react/index.ts"),
       },
       {
-        find: "@honua/sdk-js/geoparquet",
-        replacement: path.resolve(import.meta.dirname, "src/geoparquet/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/source-schema",
-        replacement: path.resolve(import.meta.dirname, "src/source-schema.ts"),
+        find: "@honua/sdk-js/cli",
+        replacement: path.resolve(import.meta.dirname, "src/cli/main.ts"),
       },
       {
         find: "@honua/sdk-js/admin",
         replacement: path.resolve(import.meta.dirname, "src/admin/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/scenes",
-        replacement: path.resolve(import.meta.dirname, "src/scenes/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/zarr",
-        replacement: path.resolve(import.meta.dirname, "src/zarr/index.ts"),
       },
       {
         find: "@honua/sdk-js",

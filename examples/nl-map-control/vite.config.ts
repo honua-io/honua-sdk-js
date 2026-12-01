@@ -15,36 +15,20 @@ export default defineConfig(async () => ({
   resolve: {
     alias: [
       {
-        find: "@honua/sdk-js/nl-map-control",
-        replacement: path.resolve(repoRoot, "src/nl-map-control/index.ts"),
-      },
-      {
         find: "@honua/sdk-js/agent-tools",
         replacement: path.resolve(repoRoot, "src/agent-tools/index.ts"),
       },
       {
-        find: "@honua/sdk-js/agent-safety",
-        replacement: path.resolve(repoRoot, "src/agent-safety/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/query-planner",
-        replacement: path.resolve(repoRoot, "src/query-planner/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/exploration",
-        replacement: path.resolve(repoRoot, "src/exploration/index.ts"),
+        find: "@honua/sdk-js/runtime",
+        replacement: path.resolve(repoRoot, "src/runtime/index.ts"),
       },
       {
         find: "@honua/sdk-js/contract",
         replacement: path.resolve(repoRoot, "src/contract/index.ts"),
       },
       {
-        find: "@honua/sdk-js/geoparquet",
-        replacement: path.resolve(repoRoot, "src/geoparquet/index.ts"),
-      },
-      {
-        find: "@honua/sdk-js/source-schema",
-        replacement: path.resolve(repoRoot, "src/source-schema.ts"),
+        find: "@honua/sdk-js/cloud-native",
+        replacement: path.resolve(repoRoot, "src/cloud-native/index.ts"),
       },
       {
         find: "@honua/sdk-js",

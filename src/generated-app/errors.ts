@@ -80,7 +80,7 @@ const GENERATED_APP_ERROR_SDK_CODES = {
  * directly rather than relying on `toJSON()`.
  */
 export class HonuaGeneratedAppError extends HonuaSdkError {
-  public readonly code: HonuaGeneratedAppErrorCode;
+  public readonly reason: HonuaGeneratedAppErrorCode;
   public readonly stage: HonuaGeneratedAppErrorStage;
   public readonly detail: HonuaGeneratedAppErrorDetail | undefined;
   public override readonly cause: unknown;
@@ -96,7 +96,7 @@ export class HonuaGeneratedAppError extends HonuaSdkError {
   ) {
     super(GENERATED_APP_ERROR_SDK_CODES[code], message, options.cause === undefined ? {} : { cause: options.cause });
     this.name = "HonuaGeneratedAppError";
-    this.code = code;
+    this.reason = code;
     this.stage = options.stage;
     this.detail = options.detail;
     this.cause = options.cause;
@@ -107,7 +107,7 @@ export function toGeneratedAppDiagnostic(error: unknown): HonuaGeneratedAppDiagn
   if (error instanceof HonuaGeneratedAppError) {
     return {
       name: "HonuaGeneratedAppError",
-      code: error.code,
+      code: error.reason,
       stage: error.stage,
       message: error.message,
       ...(error.detail ? { detail: error.detail } : {}),

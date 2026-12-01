@@ -110,7 +110,7 @@ it("falls back to untyped encoding only when DescribeLayer is unimplemented", as
   const denied = vi.fn(async (_input: RequestInfo | URL) => statusResponse(7));
   const source = grpcSource(denied);
   await expect(source.applyEdits({ adds: [{ attributes: {} }] })).rejects.toBeInstanceOf(HonuaGrpcError);
-  await expect(source.applyEdits({ adds: [{ attributes: {} }] })).rejects.toMatchObject({ code: 7 });
+  await expect(source.applyEdits({ adds: [{ attributes: {} }] })).rejects.toMatchObject({ grpcCode: 7 });
   // A failed read is retried, never cached, and no write was sent.
   expect(denied.mock.calls.map(([input]) => String(input).endsWith("/DescribeLayer"))).toEqual([true, true]);
 });

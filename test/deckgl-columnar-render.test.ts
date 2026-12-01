@@ -196,7 +196,7 @@ describe("deck.gl columnar renderer binding (no GeoJSON conversion)", () => {
         attributes: [{ accessor: "getPosition", bufferId: "missing", component: "float32", size: 2 }],
         identity: { sourceId: "s", planId: "p" },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 
   it("rejects a non-columnar batch", () => {
@@ -228,6 +228,6 @@ describe("deck.gl columnar renderer binding (no GeoJSON conversion)", () => {
         attributes: [{ accessor: "getPosition", bufferId: "b:pos", component: "float32", size: 2 }],
         identity: { sourceId: "s", planId: "p" },
       }),
-    ).toThrowError(expect.objectContaining({ code: "invalid-data" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-data" }));
   });
 });

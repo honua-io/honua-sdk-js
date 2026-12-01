@@ -1,8 +1,10 @@
 import {
   HonuaAbortError,
+  type HonuaAuthError,
   HonuaHttpError,
   HonuaNetworkError,
   HonuaTimeoutError,
+  createHttpAuthError,
   parseExplicitHttpRetryable,
 } from "./errors.js";
 import { GRPC_CANCELED } from "./grpc-status.js";
@@ -24,54 +26,54 @@ export interface NormalizedRetryOptions {
   retryStatuses: ReadonlySet<number>;
 }
 
+export const DEFAULT_TIMEOUT_MS = 30_000;
+export const DEFAULT_MAX_RETRIES = 2;
 export const DEFAULT_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 export const DEFAULT_RETRY_METHODS: ReadonlySet<QueryMethod> = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 
 export function normalizeTimeoutMs(timeoutMs: number | undefined): number | undefined {
-  if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs)) {
+  if (timeoutMs === undefined) {
+    return DEFAULT_TIMEOUT_MS;
+  }
+  if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     return undefined;
   }
   return Math.max(1, Math.trunc(timeoutMs));
 }
 
-export function normalizeRetryOptions(options: HonuaRetryOptions | undefined): NormalizedRetryOptions | undefined {
-  if (!options) {
-    return undefined;
+function resolveMaxRetries(options: HonuaRetryOptions | undefined): number {
+  if (options === undefined) return DEFAULT_MAX_RETRIES;
+  if (typeof options.maxRetries === "number" && Number.isFinite(options.maxRetries)) {
+    return Math.max(0, Math.trunc(options.maxRetries));
   }
+  return 0;
+}
 
-  const maxRetries =
-    typeof options.maxRetries === "number" && Number.isFinite(options.maxRetries)
-      ? Math.max(0, Math.trunc(options.maxRetries))
-      : 0;
-  if (maxRetries < 1) {
-    return undefined;
-  }
+export function normalizeRetryOptions(
+  options: HonuaRetryOptions | false | undefined,
+): NormalizedRetryOptions | undefined {
+  if (options === false) return undefined;
+  const maxRetries = resolveMaxRetries(options);
+  if (maxRetries < 1) return undefined;
 
+  const resolved: HonuaRetryOptions = options ?? { maxRetries };
   const baseDelayMs =
-    typeof options.baseDelayMs === "number" && Number.isFinite(options.baseDelayMs)
-      ? Math.max(1, Math.trunc(options.baseDelayMs))
+    typeof resolved.baseDelayMs === "number" && Number.isFinite(resolved.baseDelayMs)
+      ? Math.max(1, Math.trunc(resolved.baseDelayMs))
       : 100;
   const maxDelayMs =
-    typeof options.maxDelayMs === "number" && Number.isFinite(options.maxDelayMs)
-      ? Math.max(baseDelayMs, Math.trunc(options.maxDelayMs))
+    typeof resolved.maxDelayMs === "number" && Number.isFinite(resolved.maxDelayMs)
+      ? Math.max(baseDelayMs, Math.trunc(resolved.maxDelayMs))
       : 2_000;
   const retryStatuses = new Set<number>(
-    (options.retryStatuses ?? Array.from(DEFAULT_RETRY_STATUSES))
+    (resolved.retryStatuses ?? Array.from(DEFAULT_RETRY_STATUSES))
       .map((status) => Math.trunc(status))
       .filter((status) => Number.isFinite(status) && status >= 100 && status <= 599),
   );
   if (retryStatuses.size === 0) {
-    for (const status of DEFAULT_RETRY_STATUSES) {
-      retryStatuses.add(status);
-    }
+    for (const status of DEFAULT_RETRY_STATUSES) retryStatuses.add(status);
   }
-
-  return {
-    maxRetries,
-    baseDelayMs,
-    maxDelayMs,
-    retryStatuses,
-  };
+  return { maxRetries, baseDelayMs, maxDelayMs, retryStatuses };
 }
 
 /**
@@ -353,9 +355,16 @@ export function isAuthRefreshStatus(statusCode: number): boolean {
  * RFC 7807 `title`) and falling back to a generic message while preserving the
  * raw body.
  */
-export function toHttpError(statusCode: number, body: unknown, responseHeaders?: Headers): HonuaHttpError {
+export function toHttpError(
+  statusCode: number,
+  body: unknown,
+  responseHeaders?: Headers,
+): HonuaHttpError | HonuaAuthError {
   const options = responseHeaders ? { responseHeaders } : undefined;
   const message = extractHttpErrorMessage(body) ?? "Request failed";
+  if (statusCode === 401 || statusCode === 403) {
+    return createHttpAuthError(statusCode, message, { ...options, body });
+  }
   return new HonuaHttpError(statusCode, message, body, options);
 }
 

@@ -60,7 +60,7 @@ test("browser fetch keeps custom headers on the collection origin", async ({ pag
                     },
                     error(error) {
                         handle.close();
-                        resolve({ kind: "error", code: error.code });
+                        resolve({ kind: "error", code: error.reason ?? error.code });
                     },
                     complete() { },
                 });

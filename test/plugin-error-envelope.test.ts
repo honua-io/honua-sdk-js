@@ -39,7 +39,7 @@ describe("plugin tagged SDK error envelope", () => {
       const error = new HonuaPluginRegistryError(code);
 
       expect(error.message).toBe(code);
-      expect(error.code).toBe(code);
+      expect(error.reason).toBe(code);
       expect(error.name).toBe("HonuaPluginRegistryError");
       expect(error).toBeInstanceOf(HonuaPluginRegistryError);
       expect(error).toBeInstanceOf(HonuaSdkError);
@@ -48,7 +48,7 @@ describe("plugin tagged SDK error envelope", () => {
       expect(error).toMatchObject({
         kind: HONUA_ERROR_KIND,
         domain: "plugin",
-        sdkCode,
+        code: sdkCode,
         category,
         retryable: false,
         context: { reasonCode: code },
@@ -115,14 +115,14 @@ describe("plugin tagged SDK error envelope", () => {
     const objectError = new HonuaPluginRegistryError(unknownObject as unknown as string);
 
     expect(stringError.message).toBe(unknownString);
-    expect(stringError.code).toBe(unknownString);
+    expect(stringError.reason).toBe(unknownString);
     expect(objectError.message).toBe("PLUGIN_UNKNOWN");
-    expect(objectError.code).toBe(unknownObject);
+    expect(objectError.reason).toBe(unknownObject);
     expect(coercionAttempted).toBe(false);
 
     for (const error of [stringError, objectError]) {
       expect(error).toMatchObject({
-        sdkCode: "plugin.internal",
+        code: "plugin.internal",
         context: { reasonCode: "PLUGIN_UNKNOWN" },
       });
       const json = JSON.stringify(error);

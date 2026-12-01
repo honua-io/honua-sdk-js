@@ -11,26 +11,26 @@ import {
   wmtsSource as contractWmtsSource,
 } from "@honua/sdk-js/contract";
 import {
-  selectLinkedViewQueryProjection as explorationSelectLinkedViewQueryProjection,
-  sourceFeatureSelectionTarget as explorationSourceFeatureSelectionTarget,
-} from "@honua/sdk-js/exploration";
-import {
-  createFilterRegistry as registryCreateFilterRegistry,
-  projectFilterRegistryToQuery as registryProjectFilterRegistryToQuery,
-} from "@honua/sdk-js/filter-registry";
-import {
   EXPLORATION_EMPTY_STATE,
   EXPLORATION_SLICES,
   HonuaWfsExceptionError as HonuaWfsExceptionErrorRoot,
   reduceExplorationState,
 } from "@honua/sdk-js/honua";
 import {
+  selectLinkedViewQueryProjection as explorationSelectLinkedViewQueryProjection,
+  sourceFeatureSelectionTarget as explorationSourceFeatureSelectionTarget,
+} from "@honua/sdk-js/runtime";
+import {
+  createFilterRegistry as registryCreateFilterRegistry,
+  projectFilterRegistryToQuery as registryProjectFilterRegistryToQuery,
+} from "@honua/sdk-js/runtime";
+import {
   bindChartToExploration,
   bindMapSelectionToExploration,
   bindQueryProjectionToExploration,
   preparePrimaryDetailModel,
   syncFeatureStateSelection,
-} from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
 // Experimental subpaths are imported from their own entrypoints (never the root
 // barrel). The "exposes ... entrypoint" tests verify the experimental tier still
 // exports its symbols; the "keeps experimental subpaths off the root entrypoint"

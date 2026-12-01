@@ -37,12 +37,12 @@ export interface MapLibreRasterDiagnostic {
 
 export class HonuaMapLibreRasterStrategyError extends HonuaSdkError {
   public constructor(
-    public readonly code: MapLibreRasterStrategyErrorCode,
+    public readonly reason: MapLibreRasterStrategyErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(MAPLIBRE_RASTER_ERROR_CODES[code], message, {
+    super(MAPLIBRE_RASTER_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

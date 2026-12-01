@@ -354,7 +354,7 @@ test(
       expect(resolutionEvidence.entrypoints.map(({ specifier }) => specifier).sort()).toEqual(
         [
           "@honua/sdk-js",
-          "@honua/sdk-js/cog",
+          "@honua/sdk-js/cloud-native",
           "@honua/sdk-js/contract",
           "@honua/sdk-js/honua",
           "@honua/sdk-js/runtime",

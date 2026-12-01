@@ -155,7 +155,7 @@ export interface PortalResolvedFeatureService {
 
 /** Error thrown when the Portal facade returns an error envelope or rejects a request. */
 export class PortalError extends HonuaSdkError {
-  public readonly code: number | string | undefined;
+  public readonly reason: number | string | undefined;
   public readonly details: unknown;
 
   public constructor(message: string, code?: number | string, details?: unknown) {
@@ -163,7 +163,7 @@ export class PortalError extends HonuaSdkError {
       context: code === undefined ? undefined : { portalCode: code },
     });
     this.name = "PortalError";
-    this.code = code;
+    this.reason = code;
     this.details = details;
   }
 }

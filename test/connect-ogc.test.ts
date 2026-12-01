@@ -140,7 +140,7 @@ describe("connect() — raw OGC API Records discovery", () => {
           }),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     // Only the landing was fetched before rejecting.
     expect(requested).toEqual(["/catalog"]);
   });

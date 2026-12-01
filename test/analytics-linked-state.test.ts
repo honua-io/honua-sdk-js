@@ -383,7 +383,7 @@ describe("bindAnalyticsToExploration: lifecycle", () => {
     expect(binding.linkedState.selectedMarkKeys).toEqual([]);
     expect(() =>
       binding.apply({ kind: "clear", adapterId: "test", artifactId: artifact.identity.artifactId }),
-    ).toThrowError(expect.objectContaining({ code: "disposed" }));
+    ).toThrowError(expect.objectContaining({ reason: "disposed" }));
   });
 
   it("rejects a non-controller", () => {

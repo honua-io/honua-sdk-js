@@ -129,7 +129,7 @@ describe("bounded feature table: paging, sort, filter, selection without materia
     await table.refresh();
     await table.setColumnVisibility("SEVERITY", false);
 
-    expect(fixture.requests.at(-1)?.outFields).toEqual(["OBJECTID", "NAME", "STATUS"]);
+    expect(fixture.requests.at(-1)?.fields).toEqual(["OBJECTID", "NAME", "STATUS"]);
   });
 
   it("keeps a hidden identity field in the projection so row keys stay stable", async () => {
@@ -137,7 +137,7 @@ describe("bounded feature table: paging, sort, filter, selection without materia
     await table.refresh();
     await table.setColumnVisibility("OBJECTID", false);
 
-    expect(fixture.requests.at(-1)?.outFields).toEqual(["NAME", "STATUS", "SEVERITY", "OBJECTID"]);
+    expect(fixture.requests.at(-1)?.fields).toEqual(["NAME", "STATUS", "SEVERITY", "OBJECTID"]);
     expect(table.snapshot.rows[0]?.key).toBe("incidents:1");
   });
 

@@ -145,18 +145,18 @@ it("Wave 1 native-first DX resolves gRPC-first layer locators and cloud-native a
 
 it("Wave 1 native-first DX auto-selects WGS84/4326 and limit on MapLibre quick mount queries", () => {
   expect(buildQuickMountQuery({ limit: 250 }, "maplibre", "geoservices-feature-service")).toEqual({
-    returnGeometry: true,
-    outSr: 4326,
+    includeGeometry: true,
+    crs: 4326,
     pagination: { limit: 250 },
   });
   expect(buildQuickMountQuery({ limit: 100 }, "maplibre", "grpc")).toEqual({
-    returnGeometry: true,
-    outSr: 4326,
+    includeGeometry: true,
+    crs: 4326,
     pagination: { limit: 100 },
   });
-  expect(buildQuickMountQuery({ query: { outSr: 3857 }, limit: 50 }, "maplibre", "grpc")).toEqual({
-    outSr: 3857,
-    returnGeometry: true,
+  expect(buildQuickMountQuery({ query: { crs: 3857 }, limit: 50 }, "maplibre", "grpc")).toEqual({
+    crs: 3857,
+    includeGeometry: true,
     pagination: { limit: 50 },
   });
   expect(buildQuickMountQuery({}, "maplibre", "pmtiles")).toBeUndefined();
@@ -180,7 +180,7 @@ it("Wave 1 native-first DX supports 1-call honua.mount() with pending source pro
     { source: kernel.layer("parcels", 0, { protocol: "grpc" }), renderer: renderer as never, limit: 250 },
   );
   expect(mounted.renderer).toBe("maplibre");
-  expect(mountedQueries[0]).toMatchObject({ outSr: 4326, returnGeometry: true, pagination: { limit: 250 } });
+  expect(mountedQueries[0]).toMatchObject({ crs: 4326, includeGeometry: true, pagination: { limit: 250 } });
   await kernel.pmtiles("https://cdn.example/a.pmtiles");
   await kernel.geoparquet("https://cdn.example/b.parquet");
   await kernel.cog("https://cdn.example/item.json");

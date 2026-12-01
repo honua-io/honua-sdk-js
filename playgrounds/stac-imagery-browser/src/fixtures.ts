@@ -1,5 +1,5 @@
+import type { DynamicStacClient, DynamicStacClientOptions, HonuaStacItemResponse } from "@honua/sdk-js/cloud-native";
 import { HonuaClient } from "@honua/sdk-js/honua";
-import type { DynamicStacClient, DynamicStacClientOptions, HonuaStacItemResponse } from "@honua/sdk-js/stac";
 
 export const FIXTURE_STAC_ROOT = "https://stac.fixture.honua.test/v1";
 export const MAUI_COLLECTION_ID = "sentinel-2-l2a";
@@ -146,6 +146,8 @@ export function createStacFixtureEnvironment(
       return new HonuaClient({
         baseUrl: new URL(endpoint).origin,
         fetchFn: fetchAsset,
+        timeoutMs: 0,
+        retry: false,
         auth: { getCredentials: () => ({ bearerToken: STAC_FIXTURE_AUTH_SENTINEL }) },
       });
     },

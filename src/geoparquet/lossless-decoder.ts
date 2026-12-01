@@ -41,7 +41,7 @@ const MAX_ERROR_FIELD_LENGTH = 64;
 
 /** A redacted, fixed-code failure from the lossless result boundary. */
 export class DuckDbLosslessDecodeError extends HonuaSdkError {
-  public readonly code: DuckDbLosslessErrorCode;
+  public readonly reason: DuckDbLosslessErrorCode;
   public readonly path: string;
   public readonly declaredType: string;
 
@@ -52,7 +52,7 @@ export class DuckDbLosslessDecodeError extends HonuaSdkError {
       context: { reason: code, declaredType: safeType },
     });
     this.name = "DuckDbLosslessDecodeError";
-    this.code = code;
+    this.reason = code;
     this.path = safePath;
     this.declaredType = safeType;
   }
@@ -150,7 +150,7 @@ export function compileDuckDbLosslessRowDecoder(fields: readonly SourceProfileFi
       decoder = compileDuckDbLosslessValueDecoder(field.type);
     } catch (error) {
       if (error instanceof DuckDbLosslessDecodeError) {
-        throw new DuckDbLosslessDecodeError(error.code, `$.fields[${index}]`, error.declaredType);
+        throw new DuckDbLosslessDecodeError(error.reason, `$.fields[${index}]`, error.declaredType);
       }
       throw error;
     }

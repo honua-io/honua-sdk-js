@@ -52,12 +52,13 @@ export interface CanonicalQuery {
   /** Canonical temporal constraint (instant or interval, optionally field bound). */
   readonly temporalFilter?: QueryTemporalFilter;
   readonly spatialFilter?: CanonicalSpatialFilter;
-  readonly outFields?: readonly string[];
+  readonly fields?: readonly string[];
+  readonly ids?: readonly (number | string)[];
   readonly orderBy?: readonly { readonly field: string; readonly direction: "asc" | "desc" }[];
   readonly pagination?: { readonly offset?: number; readonly limit?: number };
   readonly aggregation?: AggregationSpec;
-  readonly returnGeometry?: boolean;
-  readonly outSr?: string | number;
+  readonly includeGeometry?: boolean;
+  readonly crs?: string | number;
 }
 
 export interface QueryIrSourceIdentity {
@@ -756,11 +757,11 @@ export type QueryPlanningErrorCode =
 
 export class HonuaQueryPlanningError extends HonuaSdkError {
   public constructor(
-    public readonly code: QueryPlanningErrorCode,
+    public readonly reason: QueryPlanningErrorCode,
     message: string,
     options: HonuaErrorOptions = {},
   ) {
-    super(QUERY_PLANNING_CODES[code], message, options);
+    super(QUERY_PLANNING_CODES[reason], message, options);
     this.name = "HonuaQueryPlanningError";
   }
 }
@@ -779,12 +780,12 @@ export type QueryPlanExecutionErrorCode =
 
 export class HonuaQueryPlanExecutionError extends HonuaSdkError {
   public constructor(
-    public readonly code: QueryPlanExecutionErrorCode,
+    public readonly reason: QueryPlanExecutionErrorCode,
     message: string,
     options: HonuaErrorOptions = {},
-    public readonly reason?: QueryPlanExecutionFailureReason,
+    public readonly failureReason?: QueryPlanExecutionFailureReason,
   ) {
-    super(QUERY_EXECUTION_CODES[code], message, options);
+    super(QUERY_EXECUTION_CODES[reason], message, options);
     this.name = "HonuaQueryPlanExecutionError";
   }
 }

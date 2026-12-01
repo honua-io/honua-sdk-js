@@ -143,18 +143,18 @@ export interface ResumableRealtimeSubscription<TFeature = unknown> {
 
 /**
  * Public realtime failure with the original detailed reason on `.code` and a
- * stable common-envelope recovery class on `.sdkCode`. Classification metadata
+ * stable common-envelope recovery class on `.code`. Classification metadata
  * does not reconnect a transport or request a replacement snapshot.
  */
 export class HonuaRealtimeResumeError extends HonuaSdkError {
   public constructor(
-    public readonly code: ResumableRealtimeReasonCode,
+    public readonly reason: ResumableRealtimeReasonCode,
     message: string,
     options?: ErrorOptions,
   ) {
-    super(realtimeResumeSdkCode(code), message, {
+    super(realtimeResumeSdkCode(reason), message, {
       ...options,
-      context: mergeHonuaErrorContext({ reasonCode: realtimeResumeContextReason(code) }),
+      context: mergeHonuaErrorContext({ reasonCode: realtimeResumeContextReason(reason) }),
     });
     this.name = "HonuaRealtimeResumeError";
   }

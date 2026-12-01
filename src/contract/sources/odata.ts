@@ -85,7 +85,7 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
       query: {
         count: true,
         fields: await negotiation.fieldsFor(descriptor.id),
-        ...(request?.returnGeometry !== undefined ? { returnGeometry: request.returnGeometry } : {}),
+        ...(request?.includeGeometry !== undefined ? { returnGeometry: request.includeGeometry } : {}),
         ...(geomColumn ? { geometryColumn: geomColumn } : {}),
       },
       ...(request?.signal ? { signal: request.signal } : {}),
@@ -103,7 +103,7 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
       query: {
         count: true,
         fields: await negotiation.fieldsFor(descriptor.id),
-        ...(request?.returnGeometry !== undefined ? { returnGeometry: request.returnGeometry } : {}),
+        ...(request?.includeGeometry !== undefined ? { returnGeometry: request.includeGeometry } : {}),
         ...(geomColumn ? { geometryColumn: geomColumn } : {}),
         ...(limit !== undefined ? { limit } : {}),
       },
@@ -117,7 +117,7 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const { geomColumn, params, negotiation } = await this.prepareRead(request, "omit");
     const fields = await negotiation.fieldsFor(descriptor.id);
     for await (const page of entity.queryStream<Record<string, unknown>>(params)) {
-      yield odataProtocolResultFromPage<T>(descriptor, page, fields, request?.returnGeometry, geomColumn);
+      yield odataProtocolResultFromPage<T>(descriptor, page, fields, request?.includeGeometry, geomColumn);
     }
   }
 

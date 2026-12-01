@@ -132,13 +132,13 @@
     {
       "id": "ogc-coverages",
       "disposition": "operation-only",
-      "owner": "@honua/sdk-js/coverages",
+      "owner": "@honua/sdk-js/cloud-native",
       "autoClassification": "not-applicable"
     },
     {
       "id": "wcs",
       "disposition": "operation-only",
-      "owner": "@honua/sdk-js/coverages",
+      "owner": "@honua/sdk-js/cloud-native",
       "autoClassification": "not-applicable"
     }
   ],
@@ -164,7 +164,7 @@
     {
       "id": "cog",
       "disposition": "stac-classified",
-      "owner": "@honua/sdk-js/cog",
+      "owner": "@honua/sdk-js/cloud-native",
       "autoClassification": "stac-evidence"
     },
     {

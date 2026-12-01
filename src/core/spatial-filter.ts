@@ -3,7 +3,7 @@ import type { GeoServicesGeometryType, GeoServicesSpatialRel, HonuaSpatialRefere
 
 /**
  * A spatial filter fragment that can be spread into a `QueryFeaturesRequest`
- * or applied via `QueryBuilder.geometry()` / `.geometryType()` / `.spatialRel()`.
+ * or passed on `Query.spatialFilter`.
  */
 export interface SpatialFilter {
   geometry: Record<string, unknown>;

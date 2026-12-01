@@ -47,7 +47,7 @@ it("createGeoparquetSessionReader — real DuckDB-WASM: refuses a file with more
     },
     { geoparquet: reader, limits: { maxFeatures: 3 } },
   ).catch((caught: unknown) => caught);
-  expect(error).toMatchObject({ code: "too-many-features" });
+  expect(error).toMatchObject({ reason: "too-many-features" });
 }, 60_000);
 
 it("createGeoparquetSessionReader buffer lifetime: releases a registered file once the read finishes, even when it fails", async () => {

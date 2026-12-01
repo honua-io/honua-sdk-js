@@ -55,7 +55,6 @@
       "HonuaGeometryError",
       "HonuaGrpcError",
       "HonuaHttpError",
-      "HonuaMapLibreSourceAdapterError",
       "HonuaNetworkError",
       "HonuaQueryPlanExecutionError",
       "HonuaQueryPlanningError",
@@ -64,7 +63,6 @@
       "isHonuaError",
       "isHonuaErrorCode",
       "MAX_LOCAL_MATERIALIZATION_ROWS",
-      "mountSourceToMapLibre",
       "point",
       "polygon",
       "PROTOCOL_DEFAULT_CAPABILITIES",
@@ -172,7 +170,6 @@
       "HonuaKernelConnection",
       "HonuaKernelConnectOptions",
       "HonuaKernelOptions",
-      "HonuaMapLibreSourceAdapterError",
       "HonuaNetworkError",
       "HonuaProtocolMetadata",
       "HonuaQueryPlanExecutionError",
@@ -188,20 +185,10 @@
       "JsonPrimitive",
       "JsonValue",
       "LocalAggregatePlanStep",
-      "MapLibreGeometryKind",
-      "MapLibreSourceAdapterErrorCode",
-      "MapLibreSourceDiagnostic",
-      "MapLibreSourceDiagnosticCode",
-      "MapLibreSourceProjection",
-      "MapLibreSourceStrategy",
-      "MapLibreSourceWorkflowState",
       "MAX_LOCAL_MATERIALIZATION_ROWS",
       "MountedMap",
-      "MountedMapLibreSource",
       "MountedMapRefreshOptions",
       "MountOptions",
-      "mountSourceToMapLibre",
-      "MountSourceToMapLibreOptions",
       "PaginationSpec",
       "point",
       "polygon",
@@ -256,7 +243,6 @@
       "SourceResolver",
       "SourceSchema",
       "SourceTimeSeriesCapabilityMetadata",
-      "SourceToMapLibreMap",
       "spatialContains",
       "SpatialFilter",
       "spatialIntersects",
@@ -405,10 +391,6 @@
       "kind": "type"
     },
     {
-      "symbol": "HonuaMapLibreSourceAdapterError",
-      "kind": "runtime"
-    },
-    {
       "symbol": "HonuaQueryPlanExecutionError",
       "kind": "runtime"
     },
@@ -429,48 +411,8 @@
       "kind": "type"
     },
     {
-      "symbol": "MapLibreGeometryKind",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceAdapterErrorCode",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceDiagnostic",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceDiagnosticCode",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceProjection",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceStrategy",
-      "kind": "type"
-    },
-    {
-      "symbol": "MapLibreSourceWorkflowState",
-      "kind": "type"
-    },
-    {
       "symbol": "MAX_LOCAL_MATERIALIZATION_ROWS",
       "kind": "runtime"
-    },
-    {
-      "symbol": "MountedMapLibreSource",
-      "kind": "type"
-    },
-    {
-      "symbol": "mountSourceToMapLibre",
-      "kind": "runtime"
-    },
-    {
-      "symbol": "MountSourceToMapLibreOptions",
-      "kind": "type"
     },
     {
       "symbol": "QUERY_IR_KIND",
@@ -534,10 +476,6 @@
     },
     {
       "symbol": "RemoteQueryPlanStep",
-      "kind": "type"
-    },
-    {
-      "symbol": "SourceToMapLibreMap",
       "kind": "type"
     },
     {
@@ -803,7 +741,7 @@
     {
       "symbol": "ApplyPresetIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "assertFeatureServerH3SpatialAggregationRequest",
@@ -888,37 +826,37 @@
     {
       "symbol": "bindChartToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindDetailToSelection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindFilterControlsToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindMapExtentToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindMapSelectionToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindQueryProjectionToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "bindTableSelectionToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "buffer",
@@ -964,32 +902,32 @@
     {
       "symbol": "ChangeEvent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ChartBucketSelection",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ChartBucketSelectionOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ChartExplorationBinding",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ClearFilterIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "compileRuntimeStyleFilter",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createDiscoveryCacheIdentity",
@@ -1014,22 +952,22 @@
     {
       "symbol": "createExplorationContext",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "CreateExplorationContextOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createFilterRegistry",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "CreateFilterRegistryOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createGeoServicesGpAdapter",
@@ -1099,7 +1037,7 @@
     {
       "symbol": "createHoverHandler",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createOgcProcessesAdapter",
@@ -1109,12 +1047,12 @@
     {
       "symbol": "createQueryTileDetailLoader",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createSelectionHandler",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "createSources",
@@ -1189,37 +1127,37 @@
     {
       "symbol": "DeselectIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailFeatureLike",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailFieldDefinition",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailFieldModel",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailModel",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailModelOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DetailSelectionStatus",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "DiscoveryCacheIdentityOptions",
@@ -1454,7 +1392,7 @@
     {
       "symbol": "EMPTY_STATE",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "EsriEnvelope",
@@ -1535,12 +1473,12 @@
     {
       "symbol": "ExplorationContext",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationListener",
@@ -1550,32 +1488,32 @@
     {
       "symbol": "ExplorationSelector",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationSelectorListener",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationSelectorSubscribeOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationSlice",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationState",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationStateSnapshot",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationUnsubscribe",
@@ -1585,32 +1523,32 @@
     {
       "symbol": "ExplorationViewChangeEvent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationViewController",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationViewIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationViewListener",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationViewSubscribeOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExplorationViewSubscription",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ExportMapRequest",
@@ -1620,7 +1558,7 @@
     {
       "symbol": "extentToSpatialFilter",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FEATURE_SERVER_H3_SPATIAL_AGGREGATION_INDEX_MODEL_ID",
@@ -1630,127 +1568,127 @@
     {
       "symbol": "featureSelectionKey",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FeatureSelectionTarget",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FeatureStateMap",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FeatureStateSelectionSyncOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FeatureTarget",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterClause",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterControlsExplorationBinding",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterEffect",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterLifecycle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterOperator",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistry",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryChangeEvent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryListener",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryOwner",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryProjectionOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryQueryProjection",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryQueryProjectionOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistrySelector",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistrySelectorListener",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistrySelectorOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistrySnapshot",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRegistryUnsubscribe",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterRuntimeApplyMode",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterSourceScope",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "FilterValuePolicy",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "findWmsLayer",
@@ -1860,7 +1798,7 @@
     {
       "symbol": "getFeatureState",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "hasOgcConformanceClass",
@@ -1875,7 +1813,7 @@
     {
       "symbol": "hitTestMap",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaAddAttachmentResponse",
@@ -2215,52 +2153,52 @@
     {
       "symbol": "HonuaHitFeature",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestDegradedReason",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestDegradedState",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestDetailContext",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestDetailLoader",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestFeatureOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestMap",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestRasterSample",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaHitTestResult",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaIdentifyResponse",
@@ -2335,7 +2273,7 @@
     {
       "symbol": "HonuaLngLat",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaMap",
@@ -2505,7 +2443,7 @@
     {
       "symbol": "HonuaNormalizeHitTestOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaObjectIdsResponse",
@@ -2945,17 +2883,17 @@
     {
       "symbol": "HonuaPointerEvent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaPointerEventType",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaPointerInput",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaProcessAdapter",
@@ -3015,7 +2953,7 @@
     {
       "symbol": "HonuaRenderedFeatureContext",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaRequestContext",
@@ -3045,7 +2983,7 @@
     {
       "symbol": "HonuaScreenPoint",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HonuaServerCapabilitiesResponse",
@@ -3285,12 +3223,12 @@
     {
       "symbol": "HoverHandle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "HoverHandlerOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "IJobRun",
@@ -3310,17 +3248,17 @@
     {
       "symbol": "InteractionBindingHandle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "interactionQueryParamNames",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "InteractiveMap",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "intersectCapabilities",
@@ -3375,7 +3313,7 @@
     {
       "symbol": "isSourceQualifiedSelectionTarget",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "isSpatialAggregationComplete",
@@ -3440,42 +3378,42 @@
     {
       "symbol": "LINKED_VIEW_PRESETS",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewPolicy",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewPresetName",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewQueryBindingOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewQueryProjection",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewQueryProjectionOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewRule",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "LinkedViewSpatialMode",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "loadQueryTileFeatureDetail",
@@ -3490,17 +3428,17 @@
     {
       "symbol": "MapEventTarget",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MapExtentExplorationBindingOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MapExtentExplorationSource",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MapFindRequest",
@@ -3515,17 +3453,18 @@
     {
       "symbol": "MapLayerFilterExplorationBindingOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MapLayerFilterTarget",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MapLayerQueryBuilder",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/honua"
+      "replacement": "@honua/sdk-js/contract",
+      "replacementSymbol": "queryFilter"
     },
     {
       "symbol": "MapLayerQueryRequest",
@@ -3555,182 +3494,182 @@
     {
       "symbol": "MapSelectionExplorationBindingOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "MIGRATION_EVIDENCE_STATES",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_MANIFEST_ARTIFACT_KIND",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_MANIFEST_ARTIFACT_VERSION",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_PARITY_EVIDENCE_ARTIFACT_KIND",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_PARITY_EVIDENCE_ARTIFACT_VERSION",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_SOURCE_INVENTORY_ARTIFACT_KIND",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MIGRATION_SOURCE_INVENTORY_ARTIFACT_VERSION",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationCompatibilityAssessment",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationCutoverReadinessItem",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationCutoverReadinessSummary",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationEvidenceState",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationExternalDependency",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryAuthPosture",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryCodedValue",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryCompleteness",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryContainer",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryField",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryResource",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryScanRequest",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventorySourceKind",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventoryStyle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationInventorySummary",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationManifestArtifact",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationManifestReviewItem",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationManifestStyleAction",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationManifestSummary",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationManifestTargetResource",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationParityEvidenceArtifact",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationParityEvidenceItem",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationParityEvidenceSection",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationReadinessAttestation",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationReadinessAttestationItem",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationSourceIdentity",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationSourceInventoryArtifact",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "MigrationSpatialReferenceInfo",
       "kind": "type",
-      "replacement": "@honua/sdk-js/migration"
+      "replacement": "@honua/sdk-js/cli"
     },
     {
       "symbol": "negotiateOgcCapabilities",
@@ -3765,12 +3704,12 @@
     {
       "symbol": "normalizeHitFeature",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "normalizeHitTestFeatures",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "normalizeHonuaMetadataRequestOptions",
@@ -3780,7 +3719,7 @@
     {
       "symbol": "normalizePointerEvent",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "normalizeQueryTileKey",
@@ -3890,7 +3829,8 @@
     {
       "symbol": "OgcQueryBuilder",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/honua"
+      "replacement": "@honua/sdk-js/contract",
+      "replacementSymbol": "queryFilter"
     },
     {
       "symbol": "OgcRecordItemRequest",
@@ -3970,12 +3910,12 @@
     {
       "symbol": "parseFilterRegistry",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "parseInteractionQueryState",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "parseOdataMetadata",
@@ -4005,22 +3945,22 @@
     {
       "symbol": "parseSelection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "parseWebMap",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/webmap"
+      "replacement": "@honua/sdk-js/style"
     },
     {
       "symbol": "ParseWebMapOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/webmap"
+      "replacement": "@honua/sdk-js/style"
     },
     {
       "symbol": "ParseWebMapResult",
       "kind": "type",
-      "replacement": "@honua/sdk-js/webmap"
+      "replacement": "@honua/sdk-js/style"
     },
     {
       "symbol": "parseWmsCapabilities",
@@ -4035,32 +3975,32 @@
     {
       "symbol": "preparePrimaryDetailModel",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "prepareSelectionDetailModels",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "projectFilterRegistryToLinkedView",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "projectFilterRegistryToQuery",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "projectFilterRegistryToWidgetProjection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "propagationFor",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "PROTOCOLS",
@@ -4105,7 +4045,8 @@
     {
       "symbol": "QueryBuilder",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/honua"
+      "replacement": "@honua/sdk-js/contract",
+      "replacementSymbol": "queryFilter"
     },
     {
       "symbol": "QueryFeaturesRequest",
@@ -4325,7 +4266,7 @@
     {
       "symbol": "reduce",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "reduceExplorationState",
@@ -4335,7 +4276,7 @@
     {
       "symbol": "ReducerResult",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "RegistryFilterClause",
@@ -4345,7 +4286,7 @@
     {
       "symbol": "RegistrySpatialScope",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "RelatedGroup",
@@ -4365,7 +4306,7 @@
     {
       "symbol": "removeFeatureState",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "resolveDiscoveryCapabilities",
@@ -4415,7 +4356,7 @@
     {
       "symbol": "RuntimeStyleFilterExpression",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "sampleElevationProfile",
@@ -4430,127 +4371,127 @@
     {
       "symbol": "selectActiveFilterClauses",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SelectIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SelectionDetailListener",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SelectionHandle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SelectionHandlerOptions",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "selectLinkedViewQueryProjection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "serializeFilterRegistry",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "serializeInteractionQueryState",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "serializeSelection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetAggregationIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetExtentIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "setFeatureState",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetFilterIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetGroupingIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetPageIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetSortIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetSpatialFilterIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SetVisibleFieldsIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ShareableFilterRegistryState",
       "kind": "type",
-      "replacement": "@honua/sdk-js/filter-registry"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ShareableInteractionQueryParams",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ShareableInteractionQueryState",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SLICES",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SnapshotRestoreIntent",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "sourceFeatureSelectionTarget",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SourceQualifiedFeatureSelectionTarget",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SPATIAL_AGGREGATION_CAPABILITY",
@@ -4850,7 +4791,7 @@
     {
       "symbol": "subscribeExplorationSelector",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "SuggestOptions",
@@ -4860,17 +4801,17 @@
     {
       "symbol": "syncFeatureStateSelection",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "syncMapLayerFilterToExploration",
       "kind": "runtime",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "TableSelectionExplorationBinding",
       "kind": "type",
-      "replacement": "@honua/sdk-js/interactions"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "TEMPORAL_CAPABILITY",
@@ -5120,17 +5061,17 @@
     {
       "symbol": "ViewBinding",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ViewHandle",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "ViewRole",
       "kind": "type",
-      "replacement": "@honua/sdk-js/exploration"
+      "replacement": "@honua/sdk-js/runtime"
     },
     {
       "symbol": "WarehouseQuerySourceDescriptor",

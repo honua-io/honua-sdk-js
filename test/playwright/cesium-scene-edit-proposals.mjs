@@ -35,7 +35,7 @@ export function editCapabilities(source, feature) {
 }
 
 export async function queryPlacements(source) {
-  const result = await source.query({ returnGeometry: true, outSr: 4326 });
+  const result = await source.query({ includeGeometry: true, crs: 4326 });
   return result.features;
 }
 

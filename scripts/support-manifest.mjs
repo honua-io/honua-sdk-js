@@ -547,10 +547,10 @@ function validateDiscoveryInventory(manifest, protocolIds, projectRoot, fail) {
   const cog = formats.find((entry) => entry.id === "cog");
   if (
     cog?.disposition !== "stac-classified" ||
-    cog?.owner !== "@honua/sdk-js/cog" ||
+    cog?.owner !== "@honua/sdk-js/cloud-native" ||
     cog?.autoClassification !== "stac-evidence"
   ) {
-    fail("COG static discovery must remain STAC-classified and owned by @honua/sdk-js/cog");
+    fail("COG static discovery must remain STAC-classified and owned by @honua/sdk-js/cloud-native");
   }
 }
 

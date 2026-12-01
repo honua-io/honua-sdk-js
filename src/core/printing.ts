@@ -93,8 +93,8 @@ export class PrintingClient {
     return Object.freeze(entries.map(normalizeLayoutTemplate));
   }
 
-  /** Execute a synchronous or asynchronous print export against `Export Web Map Task`. */
-  public async exportWebMap(request: PrintMapRequest): Promise<PrintMapResult> {
+  /** Execute a synchronous or asynchronous map print export. */
+  public async exportMap(request: PrintMapRequest): Promise<PrintMapResult> {
     validatePrintRequest(request);
     const format = normalizePrintFormat(request.format);
     const layoutTemplate = request.layoutTemplate?.trim() || "MAP_ONLY";

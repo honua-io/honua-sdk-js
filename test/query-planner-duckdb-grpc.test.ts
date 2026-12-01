@@ -43,7 +43,7 @@ describe("DuckDB SQL compiler", () => {
   it("compiles a filtered projection to golden read_parquet SQL", () => {
     const plan = explainQuery({
       descriptor: geoparquetDescriptor(),
-      query: { where: "pop > 5", outFields: ["name", "pop"], returnGeometry: false, pagination: { limit: 10 } },
+      query: { where: "pop > 5", fields: ["name", "pop"], includeGeometry: false, pagination: { limit: 10 } },
     });
     expect(plan.steps[0]).toMatchObject({
       engine: "remote",
@@ -63,7 +63,7 @@ describe("DuckDB SQL compiler", () => {
   it("pushes an envelope spatial filter down as ST_Intersects and projects geometry as GeoJSON", () => {
     const plan = explainQuery({
       descriptor: geoparquetDescriptor(),
-      query: { spatialFilter: envelope, outFields: ["name"] },
+      query: { spatialFilter: envelope, fields: ["name"] },
     });
     const step = plan.steps[0];
     if (!step || step.engine !== "remote" || step.compiled.compiler !== "duckdb-sql-v1") {
@@ -115,7 +115,7 @@ describe("DuckDB SQL compiler", () => {
           },
           geometryType: "esriGeometryPolygon",
         },
-        outFields: ["name"],
+        fields: ["name"],
       },
     });
     const step = plan.steps[0];
@@ -131,10 +131,10 @@ describe("DuckDB SQL compiler", () => {
       locator: { url: "https://data.example.test/parcels.parquet" },
     };
     expect(() => explainQuery({ descriptor: noGeom, query: { spatialFilter: envelope } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
-    expect(() => explainQuery({ descriptor: geoparquetDescriptor(), query: { outSr: 3857 } })).toThrowError(
-      expect.objectContaining({ code: "unsupported-query" }),
+    expect(() => explainQuery({ descriptor: geoparquetDescriptor(), query: { crs: 3857 } })).toThrowError(
+      expect.objectContaining({ reason: "unsupported-query" }),
     );
   });
 
@@ -152,7 +152,7 @@ describe("DuckDB SQL compiler", () => {
         thrown = error;
       }
       expect(thrown, where).toBeInstanceOf(HonuaQueryPlanningError);
-      expect((thrown as HonuaQueryPlanningError).code).toBe("invalid-query");
+      expect((thrown as HonuaQueryPlanningError).reason).toBe("invalid-query");
       expect(String(thrown)).toContain("GEOPARQUET_WHERE_");
       expect(String(thrown)).not.toContain(marker);
     }
@@ -165,7 +165,7 @@ describe("gRPC FeatureService compiler", () => {
       descriptor: grpcDescriptor(),
       query: {
         where: "status = 'A'",
-        outFields: ["id", "status"],
+        fields: ["id", "status"],
         spatialFilter: envelope,
         orderBy: [{ field: "id", direction: "desc" }],
         pagination: { offset: 5, limit: 25 },
@@ -229,11 +229,11 @@ describe("gRPC FeatureService compiler", () => {
   it("guards protocol and required locator identity", () => {
     const grpc = createQueryIr({ descriptor: grpcDescriptor() });
     expect(() => compileDuckDbQuery(grpc.source, grpc.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
     const geoparquet = createQueryIr({ descriptor: geoparquetDescriptor() });
     expect(() => compileGrpcQuery(geoparquet.source, geoparquet.query)).toThrowError(
-      expect.objectContaining({ code: "unsupported-compiler" }),
+      expect.objectContaining({ reason: "unsupported-compiler" }),
     );
   });
 });
@@ -253,7 +253,7 @@ describe("plan determinism across the new compilers", () => {
   });
 
   it("throws HonuaQueryPlanningError instances, not bare errors", () => {
-    expect(() => explainQuery({ descriptor: geoparquetDescriptor(), query: { outSr: 3857 } })).toThrow(
+    expect(() => explainQuery({ descriptor: geoparquetDescriptor(), query: { crs: 3857 } })).toThrow(
       HonuaQueryPlanningError,
     );
   });

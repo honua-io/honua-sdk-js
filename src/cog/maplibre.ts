@@ -169,12 +169,12 @@ export type CogMapLibreErrorCode = Extract<
 
 export class HonuaCogMapLibreError extends HonuaCogError {
   constructor(
-    public readonly code: CogMapLibreErrorCode,
+    public readonly reason: CogMapLibreErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
-    super(code, message, detail ? { ...options, context: detail } : options);
+    super(reason, message, detail ? { ...options, context: detail } : options);
     this.name = "HonuaCogMapLibreError";
   }
 }
@@ -449,8 +449,8 @@ class StacCogMapLibreMount implements MountedStacCogAssetToMapLibre {
       return this.snapshot();
     } catch (cause) {
       const error = this.refreshError(cause, generation, controller.signal);
-      if (error.code === "obsolete-read" || error.code === "disposed") throw error;
-      if (this.generation === generation && error.code === "render-overflow") {
+      if (error.reason === "obsolete-read" || error.reason === "disposed") throw error;
+      if (this.generation === generation && error.reason === "render-overflow") {
         this.workflowState = "refused";
         this.pushDiagnostic({
           generation,
@@ -468,9 +468,9 @@ class StacCogMapLibreMount implements MountedStacCogAssetToMapLibre {
           generation,
           code: "render-failed",
           severity: "error",
-          stage: failureStage(error.code),
+          stage: failureStage(error.reason),
           message: error.message,
-          detail: Object.freeze({ code: error.code, ...(error.detail ?? {}) }),
+          detail: Object.freeze({ code: error.reason, ...(error.detail ?? {}) }),
         });
       }
       throw error;
@@ -652,10 +652,10 @@ class StacCogMapLibreMount implements MountedStacCogAssetToMapLibre {
     }
     if (cause instanceof HonuaCogMapLibreError) return cause;
     if (cause instanceof HonuaCogError) {
-      if (cause.code === "aborted" || cause.code === "obsolete-read") {
-        return renderError("aborted", "The bounded COG render read was aborted.", { causeCode: cause.code }, cause);
+      if (cause.reason === "aborted" || cause.reason === "obsolete-read") {
+        return renderError("aborted", "The bounded COG render read was aborted.", { causeCode: cause.reason }, cause);
       }
-      return renderError("render-unavailable", cause.message, { causeCode: cause.code }, cause);
+      return renderError("render-unavailable", cause.message, { causeCode: cause.reason }, cause);
     }
     return renderError("render-unavailable", "The COG MapLibre refresh failed.", undefined, cause);
   }

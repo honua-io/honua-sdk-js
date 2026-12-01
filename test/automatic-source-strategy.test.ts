@@ -5,10 +5,10 @@ import { PROTOCOL_DEFAULT_CAPABILITIES, capabilities } from "../src/contract/typ
 import {
   AUTOMATIC_MAPLIBRE_PLAN_KIND,
   HonuaAutomaticMapLibreStrategyError,
-  type SourceToMapLibreMap,
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
-} from "../src/map/index.js";
+} from "../src/map/automatic-source-strategy.js";
+import type { SourceToMapLibreMap } from "../src/map/source-to-maplibre.js";
 import { explainQuery } from "../src/query-planner/index.js";
 
 class FakeMap implements SourceToMapLibreMap {
@@ -174,7 +174,7 @@ describe("automatic Source to MapLibre strategy", () => {
     const source = fakeSource(input);
     const queryPlan = explainQuery({
       descriptor: input,
-      query: { pagination: { limit: 500 }, returnGeometry: true },
+      query: { pagination: { limit: 500 }, includeGeometry: true },
       sourceVersion: "snapshot-4",
       schemaVersion: "schema-2",
       authorizationScope: ["parcels:read"],
@@ -193,7 +193,7 @@ describe("automatic Source to MapLibre strategy", () => {
     const other = { ...input, id: "other source" };
     const foreignPlan = explainQuery({
       descriptor: other,
-      query: { pagination: { limit: 500 }, returnGeometry: true },
+      query: { pagination: { limit: 500 }, includeGeometry: true },
     });
     expect(explainAutomaticSourceToMapLibre(source, { queryPlan: foreignPlan }).candidates).toContainEqual(
       expect.objectContaining({ strategy: "geojson-query", reason: "plan-context-mismatch" }),
@@ -207,7 +207,7 @@ describe("automatic Source to MapLibre strategy", () => {
       layerId: 0,
     });
     queryDescriptor.capabilities = capabilities(["query"]);
-    const unbounded = explainQuery({ descriptor: queryDescriptor, query: { returnGeometry: true } });
+    const unbounded = explainQuery({ descriptor: queryDescriptor, query: { includeGeometry: true } });
     expect(
       explainAutomaticSourceToMapLibre(fakeSource(queryDescriptor), { queryPlan: unbounded }).selected,
     ).toBeUndefined();
@@ -282,7 +282,7 @@ describe("automatic Source to MapLibre strategy", () => {
     const map = new FakeMap();
     map.failLayerAfterMutation = true;
     await expect(mountAutomaticSourceToMapLibre(map, source, plan, options)).rejects.toMatchObject({
-      code: "map-mutation-failed",
+      reason: "map-mutation-failed",
     });
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
@@ -294,12 +294,12 @@ describe("automatic Source to MapLibre strategy", () => {
     const plan = explainAutomaticSourceToMapLibre(original, options);
     const changed = fakeSource(descriptor("maplibre-vector", { url: "https://tiles.test/b/{z}/{x}/{y}.pbf" }));
     await expect(mountAutomaticSourceToMapLibre(new FakeMap(), changed, plan, options)).rejects.toMatchObject({
-      code: "stale-plan",
+      reason: "stale-plan",
     });
 
     const tampered = { ...plan, layers: [{ ...plan.layers[0], id: "injected-layer" }] };
     await expect(mountAutomaticSourceToMapLibre(new FakeMap(), original, tampered, options)).rejects.toMatchObject({
-      code: "stale-plan",
+      reason: "stale-plan",
     });
   });
 
@@ -312,7 +312,7 @@ describe("automatic Source to MapLibre strategy", () => {
     await expect(
       mountAutomaticSourceToMapLibre(map, source, plan, { signal: controller.signal }),
     ).rejects.toMatchObject({
-      code: "cancelled",
+      reason: "cancelled",
     });
     expect(map.calls).toEqual([]);
   });

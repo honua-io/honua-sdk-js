@@ -36,7 +36,7 @@ function identity(schemaVersion: string, overrides: Partial<ColumnarBatchIdentit
   };
 }
 
-function expectCode(action: () => unknown, code: HonuaGeoArrowError["code"]): HonuaGeoArrowError {
+function expectCode(action: () => unknown, reason: HonuaGeoArrowError["reason"]): HonuaGeoArrowError {
   let thrown: unknown;
   expect(() => {
     try {
@@ -45,7 +45,7 @@ function expectCode(action: () => unknown, code: HonuaGeoArrowError["code"]): Ho
       thrown = error;
       throw error;
     }
-  }).toThrowError(expect.objectContaining({ name: "HonuaGeoArrowError", code }));
+  }).toThrowError(expect.objectContaining({ name: "HonuaGeoArrowError", reason }));
   return thrown as HonuaGeoArrowError;
 }
 
@@ -517,12 +517,12 @@ describe("bounded page traversal and cooperative cancellation (#942)", () => {
     // A page larger than the ceiling is refused; there is no per-page escape.
     await expect(collect(columnarBatchToResultPages(batch, { pageSize: 4, maxFeatures: 3 }))).rejects.toMatchObject({
       name: "HonuaGeoArrowError",
-      code: "row-limit-exceeded",
+      reason: "row-limit-exceeded",
     });
     for (const pageSize of [0, -1, 1.5, Number.POSITIVE_INFINITY]) {
       await expect(collect(columnarBatchToResultPages(batch, { pageSize, maxFeatures: 3 }))).rejects.toMatchObject({
         name: "HonuaGeoArrowError",
-        code: "invalid-input",
+        reason: "invalid-input",
       });
     }
   });

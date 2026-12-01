@@ -78,8 +78,8 @@ function input(data = new ArrayBuffer(32), id = "batch-0"): CreateColumnarBatchI
   };
 }
 
-function expectCode(error: unknown, code: HonuaColumnarWorkerError["code"]): void {
-  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", code });
+function expectCode(error: unknown, reason: HonuaColumnarWorkerError["reason"]): void {
+  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", reason });
 }
 
 function hostedFactory(
@@ -522,7 +522,7 @@ describe("columnar worker session", () => {
     };
 
     expect(() => startColumnarWorkerHost({ transport, operations: { transform: (batch) => batch } })).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "worker-failed" }),
+      expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "worker-failed" }),
     );
     expect(removeMessage).toHaveBeenCalledOnce();
     expect(removeError).toHaveBeenCalledOnce();
@@ -547,7 +547,7 @@ describe("columnar worker session", () => {
     const host = startColumnarWorkerHost({ transport, operations: { transform: (batch) => batch } });
 
     expect(() => host.dispose()).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "worker-failed" }),
+      expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "worker-failed" }),
     );
     expect(removeMessage).toHaveBeenCalledOnce();
     expect(removeError).toHaveBeenCalledOnce();

@@ -149,7 +149,7 @@ describe("oauth2 provider — redirect callback code exchange", () => {
 
     await expect(
       provider.handleRedirectCallback(`${REDIRECT_URI}?code=auth-code-1&state=forged-state`),
-    ).rejects.toMatchObject({ name: "HonuaAuthError", code: "invalid_grant" });
+    ).rejects.toMatchObject({ name: "HonuaAuthError", reason: "invalid_grant" });
   });
 
   it("maps an authorization-server error response to invalid_grant", async () => {
@@ -159,7 +159,7 @@ describe("oauth2 provider — redirect callback code exchange", () => {
 
     await expect(
       provider.handleRedirectCallback(`${REDIRECT_URI}?error=access_denied&error_description=nope`),
-    ).rejects.toMatchObject({ name: "HonuaAuthError", code: "invalid_grant" });
+    ).rejects.toMatchObject({ name: "HonuaAuthError", reason: "invalid_grant" });
   });
 });
 
@@ -216,7 +216,7 @@ describe("oauth2 provider — expiry and refresh", () => {
     const provider = oauth2(baseConfig({ store: seededStore({ refreshToken: undefined }) }));
     await expect(provider.getCredentials({ reason: "expired", forceRefresh: false })).rejects.toMatchObject({
       name: "HonuaAuthError",
-      code: "interaction_required",
+      reason: "interaction_required",
     });
   });
 
@@ -237,7 +237,7 @@ describe("oauth2 provider — expiry and refresh", () => {
     );
 
     await expect(provider.getCredentials({ reason: "expired", forceRefresh: false })).rejects.toMatchObject({
-      code: "invalid_grant",
+      reason: "invalid_grant",
     });
     expect(store.get("app-1@https://idp.example.test")).toBeUndefined();
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(["refresh-failed", "signed-out"]));
@@ -249,7 +249,7 @@ describe("oauth2 provider — expiry and refresh", () => {
     const provider = oauth2(baseConfig({ store, fetchFn: fetchFn as unknown as typeof fetch }));
 
     await expect(provider.getCredentials({ reason: "expired", forceRefresh: false })).rejects.toMatchObject({
-      code: "refresh_failed",
+      reason: "refresh_failed",
     });
     // Transient failure must not destroy the still-present refresh token.
     expect(store.get("app-1@https://idp.example.test")?.refreshToken).toBe("refresh-1");

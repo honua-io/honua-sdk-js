@@ -39,11 +39,11 @@ export type AutomaticMapLibreIntegrationErrorCode = "disposed" | "invalid-target
 
 export class HonuaAutomaticMapLibreIntegrationError extends HonuaSdkError {
   public constructor(
-    public readonly code: AutomaticMapLibreIntegrationErrorCode,
+    public readonly reason: AutomaticMapLibreIntegrationErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
   ) {
-    super(AUTOMATIC_MAPLIBRE_INTEGRATION_ERROR_CODES[code], message, { context: detail });
+    super(AUTOMATIC_MAPLIBRE_INTEGRATION_ERROR_CODES[reason], message, { context: detail });
     this.name = "HonuaAutomaticMapLibreIntegrationError";
   }
 }

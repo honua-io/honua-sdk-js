@@ -23,7 +23,8 @@ surface is beta on `@honua/app-platform`, and Kepler.gl integration is experimen
 
 Create the client with `await createHonuaClient({ baseUrl })` for live feature queries: it uses the
 native gRPC-Web transport where the server offers it and GeoServices REST otherwise
-(`transport: "grpc-web"` or `"rest"` skips the probe; `new HonuaClient` still defaults to REST).
+(`transport: "grpc-web"` or `"rest"` skips the probe; `new HonuaClient` defaults to `"grpc-web"`
+when a gRPC-Web runtime is registered via `@honua/sdk-js/grpc-web` and `"rest"` otherwise).
 In a browser bundle import it from `@honua/sdk-js/grpc-web`; the root export cannot load the
 gRPC peers there and selects REST.
 Outside a browser, `connect()` on a GeoServices FeatureServer URL makes the same choice for its
@@ -59,7 +60,7 @@ const honua = createHonua();
 try {
   const data = await honua.connect(endpoint);
   const info = await data.inspect();
-  const plan = await data.explain({ returnGeometry: true, outSr: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
+  const plan = await data.explain({ includeGeometry: true, crs: 4326, pagination: { limit: 100 } }, { sourceId: info.defaultSourceId });
   const result = await data.query(plan);
   const map = await data.mount("#map", { renderer: maplibreRenderer(maplibregl), query: plan, sourceId: info.defaultSourceId });
   await map.ready;
@@ -103,8 +104,8 @@ than one source require an explicit `sourceId` in the locator/options or in
 `source(id)`—the kernel never chooses the first advertised source silently.
 
 <!-- support-manifest:release:start -->
-**Release status: beta** (`0.6.0`). The 23-entrypoint stable tier is guarded <!-- x-release-please-version -->
-by an API-surface gate; 31 experimental subpaths may change before 1.0, and
+**Release status: beta** (`0.6.0`). The 16-entrypoint stable tier is guarded <!-- x-release-please-version -->
+by an API-surface gate; 5 experimental subpaths may change before 1.0, and
 0 deprecated compatibility subpaths have explicit removal versions. See
 [`config/support-manifest.v1.json`](./config/support-manifest.v1.json) for the versioned support truth,
 [`config/public-surface.json`](./config/public-surface.json) for its generated package projection,
@@ -323,9 +324,8 @@ generated from that measurement, tree-shake guards included:
 <!-- bundle-sizes:readme:start -->
 | Entrypoint (gzip) | Size |
 | --- | ---: |
-| `@honua/sdk-js/expr` | 2.4 KiB |
+| `@honua/sdk-js/auth` | 8.8 KiB |
 | `@honua/sdk-js/geocoding` | 10.6 KiB |
-| `@honua/sdk-js/webmap` | 10.7 KiB |
 | `@honua/sdk-js/style` | 17.8 KiB |
 | `@honua/sdk-js/map` | 57.9 KiB |
 | `@honua/sdk-js` (root) | 211.3 KiB |
@@ -368,7 +368,7 @@ try {
       queryFilter.gt("Total_Pop_2020", 1_000_000),
       queryFilter.spatial("intersects", envelope(-125, 24, -66, 50, { wkid: 4326 })),
     ),
-    outFields: ["NAME", "Total_Pop_2020"],
+    fields: ["NAME", "Total_Pop_2020"],
     pagination: { limit: 100 },
   };
 
@@ -746,23 +746,21 @@ correctly use this SDK:
   of symbols reachable from the documented subpath entrypoints in [`INSTALL.md`](./INSTALL.md).
 - Symbols marked `@experimental` in JSDoc may change in any minor release. The full table of
   stable and experimental subpaths lives in [`INSTALL.md`](./INSTALL.md). The short version:
-  - **Stable** (semver-protected): `@honua/sdk-js`, `@honua/sdk-js/browser`,
-    `@honua/sdk-js/honua`, `@honua/sdk-js/auth`, `@honua/sdk-js/contract`,
-    `@honua/sdk-js/client-compat`, `@honua/sdk-js/migration`,
-    `@honua/sdk-js/runtime`, `@honua/sdk-js/expr`, `@honua/sdk-js/webmap`,
-    `@honua/sdk-js/geocoding`, `@honua/sdk-js/exploration`, `@honua/sdk-js/interactions`,
-    `@honua/sdk-js/filter-registry`, `@honua/sdk-js/style`, `@honua/sdk-js/map`,
+  - **Stable** (semver-protected, 16 subpaths): `@honua/sdk-js`, `@honua/sdk-js/browser`,
+    `@honua/sdk-js/grpc-web`, `@honua/sdk-js/honua`, `@honua/sdk-js/auth`,
+    `@honua/sdk-js/contract`, `@honua/sdk-js/client-compat`, `@honua/sdk-js/runtime`,
+    `@honua/sdk-js/geocoding`, `@honua/sdk-js/style`, `@honua/sdk-js/map`,
     `@honua/sdk-js/realtime`, `@honua/sdk-js/react`, `@honua/sdk-js/geometry`,
-    `@honua/sdk-js/cli`, `@honua/sdk-js/agent-tools`, `@honua/sdk-js/agent-safety`.
+    `@honua/sdk-js/cli`, `@honua/sdk-js/agent-tools`.
     The agent surface's security posture is documented in the
     [agent-safety threat model](./docs/agent-safety-threat-model.md).
-  - **Experimental subpath-only APIs** (not re-exported from the root barrels):
-    `/nl-map-control`, `/studio-agent`, `/interactions/declarative`, `/geoparquet`, `/geoparquet/node`, `/source-schema`, `/source-capabilities`, `/source-capability-discovery`, `/cloud-native-discovery`, `/plugin`, `/deckgl`,
-    `/offline`, `/diagnostics`, `/routing`, `/cog`, `/pmtiles`, `/publication`, `/stac`, `/raster`, `/coverages`, `/columnar-workflow`, `/kepler`, `/analytics`, `/analytics/uplot`, `/zarr`,
-    `/pmtiles-protocol-plugin.js`, `/local-install` — with `/query-planner` below, 28 experimental subpaths in total.
-  - The complete `/query-planner` subpath remains **experimental**. The stable root promotes a
-    reviewed query-planner subset: `explainQuery`, `executeQueryPlan`, `hashQueryPlan`, the plan
-    errors/version constants, and the types required to name the common explain/mount workflow.
+  - **Experimental subpath-only APIs** (5 subpaths, not re-exported from the root barrels):
+    `@honua/sdk-js/cloud-native`, `@honua/sdk-js/geoparquet/node`,
+    `@honua/sdk-js/offline`, `@honua/sdk-js/routing`, `@honua/sdk-js/admin`.
+  - The complete query-planner surface consolidated onto `@honua/sdk-js/contract` remains
+    **experimental**. The stable root promotes a reviewed query-planner subset: `explainQuery`,
+    `executeQueryPlan`, `hashQueryPlan`, the plan errors/version constants, and the types
+    required to name the common explain/mount workflow.
   - **Application-platform surfaces** (`/app`, `/app-controller`, `/app-workspace`,
     `/scene-workspace`, `/collaboration`, `/control-plane`, `/replica-sync`, `/share`,
     `/operate`, `/generated-app`, `/studio`, `/controls`, `/web-components`, `/operator`,

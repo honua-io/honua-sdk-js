@@ -1,5 +1,5 @@
 import { setImmediate as nextEventLoopTurn } from "node:timers/promises";
-import { McpClient } from "@honua/sdk-js/studio-agent";
+import { McpClient } from "@honua/sdk-js/agent-tools";
 import { describe, expect, it } from "vitest";
 
 function deferred<T>() {

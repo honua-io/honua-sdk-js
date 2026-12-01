@@ -10,12 +10,12 @@ export type HonuaCoverageErrorCode =
 
 export class HonuaCoverageError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaCoverageErrorCode,
+    public readonly reason: HonuaCoverageErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(`core.coverage.${code}`, message, {
+    super(`core.coverage.${reason}`, message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

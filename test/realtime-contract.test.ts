@@ -25,7 +25,7 @@ function incidentsPlan() {
       locator: { url: "https://planner.example.test/ogc", collectionId: "incidents" },
       capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
     },
-    query: { where: "status <> 'resolved'", pagination: { limit: 100 }, returnGeometry: true },
+    query: { where: "status <> 'resolved'", pagination: { limit: 100 }, includeGeometry: true },
   });
 }
 
@@ -77,8 +77,8 @@ describe("realtimePlanFingerprint / assertRealtimePlanIdentity", () => {
     }
     expect(caught).toBeInstanceOf(HonuaRealtimeResumeError);
     const error = caught as HonuaRealtimeResumeError;
-    expect(error.code).toBe("query-changed");
-    expect(error.sdkCode).toBe("realtime.checkpoint.invalid");
+    expect(error.reason).toBe("query-changed");
+    expect(error.code).toBe("realtime.checkpoint.invalid");
   });
 
   it("rejects when the plan changes but the fingerprint is reused (two distinct queries never share resume identity)", () => {
@@ -90,7 +90,7 @@ describe("realtimePlanFingerprint / assertRealtimePlanIdentity", () => {
         locator: { url: "https://planner.example.test/ogc", collectionId: "incidents" },
         capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
       },
-      query: { where: "status = 'open'", pagination: { limit: 100 }, returnGeometry: true },
+      query: { where: "status = 'open'", pagination: { limit: 100 }, includeGeometry: true },
     });
     expect(realtimePlanFingerprint(planA)).not.toBe(realtimePlanFingerprint(planB));
     const context = baseContext(realtimePlanFingerprint(planA));

@@ -259,7 +259,7 @@ describe("offline storage budget probe", () => {
 
   it("rejects unsupported or out-of-range options", async () => {
     await expect(probeOfflineStorageBudget({ headroomRatio: 1.5 })).rejects.toMatchObject({
-      code: "invalid-manifest",
+      reason: "invalid-manifest",
       path: "options.headroomRatio",
     });
     await expect(probeOfflineStorageBudget({ headroomRatio: -0.1 })).rejects.toMatchObject({
@@ -389,8 +389,8 @@ describe("download admission against storage pressure", () => {
     store.failWrite = quotaExceeded();
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
 
-    expect(error.code).toBe("quota-exceeded");
-    expect(error.sdkCode).toBe("offline.region.quota");
+    expect(error.reason).toBe("quota-exceeded");
+    expect(error.code).toBe("offline.region.quota");
     expect(error.category).toBe("validation");
     expect(error.admission).toEqual({
       logicalQuotaBytes: 3,
@@ -409,14 +409,14 @@ describe("download admission against storage pressure", () => {
 
     const commitStore = new FailingStore();
     commitStore.failCommit = quotaExceeded();
-    expect((await caught(() => downloadOfflineRegion(fixture, downloadOptions(commitStore)))).code).toBe(
+    expect((await caught(() => downloadOfflineRegion(fixture, downloadOptions(commitStore)))).reason).toBe(
       "quota-exceeded",
     );
 
     const beginStore = new FailingStore();
     beginStore.failBeginWrite = quotaExceeded();
     const beginError = await caught(() => downloadOfflineRegion(fixture, downloadOptions(beginStore)));
-    expect(beginError.code).toBe("quota-exceeded");
+    expect(beginError.reason).toBe("quota-exceeded");
     expect(beginError.admission?.requiredLogicalBytes).toBe(3);
 
     // A rollback that also fails must still name the condition the caller can act on.
@@ -424,7 +424,7 @@ describe("download admission against storage pressure", () => {
     rollbackStore.failWrite = quotaExceeded();
     rollbackStore.failRollback = new Error("rollback failed");
     const rollbackError = await caught(() => downloadOfflineRegion(fixture, downloadOptions(rollbackStore)));
-    expect(rollbackError.code).toBe("quota-exceeded");
+    expect(rollbackError.reason).toBe("quota-exceeded");
     expect(rollbackError.admission?.requiredLogicalBytes).toBe(3);
   });
 
@@ -433,16 +433,16 @@ describe("download admission against storage pressure", () => {
     const store = new FailingStore();
     store.failWrite = new RegionError("store-failed", "IndexedDB transaction failed.", { cause: quotaExceeded() });
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
-    expect(error.code).toBe("quota-exceeded");
-    expect(error.sdkCode).toBe("offline.region.quota");
+    expect(error.reason).toBe("quota-exceeded");
+    expect(error.code).toBe("offline.region.quota");
   });
 
   it("leaves unrelated store failures in the internal store-failed class", async () => {
     const store = new FailingStore();
     store.failWrite = new Error("disk unavailable");
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
-    expect(error.code).toBe("store-failed");
-    expect(error.sdkCode).toBe("offline.storage.failure");
+    expect(error.reason).toBe("store-failed");
+    expect(error.code).toBe("offline.storage.failure");
     expect(error.admission).toBeUndefined();
   });
 
@@ -465,7 +465,7 @@ describe("download admission against storage pressure", () => {
       }),
     );
 
-    expect(error.code).toBe("quota-exceeded");
+    expect(error.reason).toBe("quota-exceeded");
     expect(load).not.toHaveBeenCalled();
     expect(store.beginWrites).toBe(0);
     expect(error.admission).toMatchObject({ requiredLogicalBytes: 3, logicalQuotaBytes: 2, evictRegionIds: [] });
@@ -484,7 +484,7 @@ describe("download admission against storage pressure", () => {
       planOfflineRegionAdmission(fixture, inventory, { logicalQuotaBytes: 5, now: new Date("2026-07-10T10:00:00Z") }),
     );
 
-    expect(error.code).toBe("quota-exceeded");
+    expect(error.reason).toBe("quota-exceeded");
     // `cold` was the only unpinned candidate the deterministic policy selected,
     // and even evicting it leaves the region over quota. The pinned region is
     // never proposed.

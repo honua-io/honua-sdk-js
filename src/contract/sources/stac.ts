@@ -71,7 +71,8 @@ function toStacRequest<T>(
   const spatialParams = request?.spatialFilter ? buildStacSpatialParams(request.spatialFilter) : {};
   return {
     ...filterParams,
-    ...(request?.outFields && request.outFields.length > 0 ? { fields: { include: [...request.outFields] } } : {}),
+    ...(request?.ids !== undefined ? { ids: request.ids.map(String) } : {}),
+    ...(request?.fields && request.fields.length > 0 ? { fields: { include: [...request.fields] } } : {}),
     ...(request?.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
     ...(request?.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
     ...(sortby !== undefined ? { sortby } : {}),
@@ -81,7 +82,10 @@ function toStacRequest<T>(
   };
 }
 
-function toStacStaticParams(request: StacSearchRequest): StacStaticSearchParams {
+function toStacStaticParams(request: StacSearchRequest, descriptor: SourceDescriptor): StacStaticSearchParams {
+  if (request.ids !== undefined) {
+    throw new HonuaCapabilityNotSupportedError("query.ids", descriptor.protocol, descriptor.id);
+  }
   if (request.intersects !== undefined) {
     throw new Error(
       "stac-static: an `intersects` geometry filter is not supported by static catalog traversal; use an envelope spatial filter.",
@@ -129,10 +133,11 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const { collectionScope, descriptor, staticCatalog, stac } = this.deps;
     if (staticCatalog) {
       const response = await staticCatalog.search(
-        toStacStaticParams(toStacRequest(request, collectionScope, descriptor)),
+        toStacStaticParams(toStacRequest(request, collectionScope, descriptor), descriptor),
       );
       return response.features ?? [];
     }
+    if (request?.ids !== undefined && request.ids.length === 0) return [];
     return stac.searchAll({ ...(await this.negotiate(request)), ...withPagingBounds({}, limit) });
   }
 
@@ -142,9 +147,12 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
     if (request?.aggregation) {
       throw new HonuaCapabilityNotSupportedError("queryAggregate", descriptor.protocol, descriptor.id);
     }
+    if (!staticCatalog && request?.ids !== undefined && request.ids.length === 0) {
+      return { features: [], exceededTransferLimit: false, totalCount: 0 };
+    }
     const stacRequest = await this.negotiate(request);
     const response = staticCatalog
-      ? await staticCatalog.search(toStacStaticParams(stacRequest))
+      ? await staticCatalog.search(toStacStaticParams(stacRequest, descriptor))
       : await stac.search(stacRequest);
     const features = (response.features ?? []).map(toTypedFeatureFromGeoJson<T>);
     const totalCount = response.numberMatched ?? response.context?.matched;
@@ -165,11 +173,12 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const limit = request?.pagination?.limit;
     if (staticCatalog) {
       const response = await staticCatalog.search(
-        toStacStaticParams(toStacRequest(request, collectionScope, descriptor)),
+        toStacStaticParams(toStacRequest(request, collectionScope, descriptor), descriptor),
       );
       yield { features: (response.features ?? []).map(toTypedFeatureFromGeoJson<T>), exceededTransferLimit: false };
       return;
     }
+    if (request?.ids !== undefined && request.ids.length === 0) return;
     const stream = stac.searchStream({
       ...(await this.negotiate(request)),
       pageSize: limit !== undefined ? Math.max(1, limit) : undefined,

@@ -1,5 +1,5 @@
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
-import type { KeplerResultProjectionRequest } from "@honua/sdk-js/kepler";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
+import type { KeplerResultProjectionRequest } from "@honua/sdk-js/runtime";
 
 import { createFixtureSpatialAnalyticsDataset } from "./fixtures.js";
 import { createLinkedAnalysisController } from "./linked-analysis.js";

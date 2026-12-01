@@ -19,12 +19,12 @@ export type HonuaZarrErrorCode =
 /** Typed failure at the experimental Honua Zarr client boundary. */
 export class HonuaZarrError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaZarrErrorCode,
+    public readonly reason: HonuaZarrErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(`core.zarr.${code}`, message, {
+    super(`core.zarr.${reason}`, message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

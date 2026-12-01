@@ -50,7 +50,7 @@ const dataset = createDataset({
 const inspections = dataset.source("inspections")!;
 const page = await inspections.query({
   filter: queryFilter.eq("status", "open"),
-  outFields: ["objectid", "status"],
+  fields: ["objectid", "status"],
   pagination: { limit: 100 },
 });
 console.log(page.features, page.exceededTransferLimit);
@@ -72,7 +72,7 @@ Check the deployment and the linked work before removing a compatibility path.
 | MapServer tiles or export | PMTiles source and MapLibre style | No gRPC needed; port export options into the style/camera. |
 | FeatureLayer renderer and labels | Style JSON; PMTiles for public data, `Source.stream()` into a GeoJSON source for live data | Use style expressions; streams yield pages of canonical features. |
 | Service/layer metadata | Descriptor discovered with `DescribeService` / `DescribeLayer` | SDK discovery and the typed native handle use descriptor RPCs without REST metadata; deploy a server implementing the additive 1.1.0 contract. See [native discovery](grpc-discovery.md). |
-| Query by attributes/geometry/fields/output CRS/sort/page | `source.query({ filter, spatialFilter, outFields, outSr, orderBy, pagination })` | gRPC reads available. Prefer typed filters; `where` is source-native migration text. |
+| Query by attributes/geometry/fields/output CRS/sort/page | `source.query({ filter, spatialFilter, fields, crs, orderBy, pagination })` | gRPC reads available. Prefer typed filters; `where` is source-native migration text. |
 | Count, IDs or extent only | `source.queryExtent()` and its optional `count`; `source.queryObjectIds()` | gRPC available; exact count may require additional reads. Do not interpret an absent count as zero. |
 | Distinct values | Explicit bounded query and client deduplication, or a published analytical file | Canonical `Query` has no `distinct` property. Do not deduplicate one page and claim a complete distinct set. |
 | Large reads/export | `for await (const page of source.stream(query))` or GeoParquet | Stream has no reconnect cursor. Bound memory; choose a snapshot for reproducible exports. |
@@ -110,7 +110,7 @@ const hits = await identifySources([inspections], {
   x: clickX, y: clickY, tolerance: toleranceInCrsUnits,
   spatialReference: { wkid: 3857 },
   limit: 25,
-  query: { outFields: ["objectid", "status"], signal: controller.signal },
+  query: { fields: ["objectid", "status"], signal: controller.signal },
 });
 const matches = await findSources([{ source: inspections, fields: ["name", "owner"] }], {
   search: { text: "O'Brien%" }, // literal equality; % is not a wildcard here

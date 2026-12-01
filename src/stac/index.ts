@@ -143,12 +143,12 @@ export interface StacRasterBandDescriptor {
 }
 
 export type StacAssetHandoff =
-  | { readonly kind: "cog"; readonly href: string; readonly packageExport: "@honua/sdk-js/cog" }
-  | { readonly kind: "pmtiles"; readonly href: string; readonly packageExport: "@honua/sdk-js/pmtiles" }
+  | { readonly kind: "cog"; readonly href: string; readonly packageExport: "@honua/sdk-js/cloud-native" }
+  | { readonly kind: "pmtiles"; readonly href: string; readonly packageExport: "@honua/sdk-js/cloud-native" }
   | {
       readonly kind: "geoparquet";
       readonly href: string;
-      readonly packageExport: "@honua/sdk-js/columnar-workflow";
+      readonly packageExport: "@honua/sdk-js/cloud-native";
       readonly geoArrowEncoding: boolean;
     }
   | { readonly kind: "raster"; readonly href: string; readonly packageExport: "@honua/sdk-js/runtime" };
@@ -396,16 +396,16 @@ function describeAsset(
   if (isPresentationOnly(roles)) return base;
   switch (format) {
     case "cog":
-      return { ...base, handoff: { kind: "cog", href, packageExport: "@honua/sdk-js/cog" } };
+      return { ...base, handoff: { kind: "cog", href, packageExport: "@honua/sdk-js/cloud-native" } };
     case "pmtiles":
-      return { ...base, handoff: { kind: "pmtiles", href, packageExport: "@honua/sdk-js/pmtiles" } };
+      return { ...base, handoff: { kind: "pmtiles", href, packageExport: "@honua/sdk-js/cloud-native" } };
     case "geoparquet":
       return {
         ...base,
         handoff: {
           kind: "geoparquet",
           href,
-          packageExport: "@honua/sdk-js/columnar-workflow",
+          packageExport: "@honua/sdk-js/cloud-native",
           geoArrowEncoding: mediaType?.includes("arrow") === true,
         },
       };

@@ -165,7 +165,7 @@ describe("offline region schema migration application", () => {
     } catch (error) {
       caught = error as HonuaOfflineRegionError;
     }
-    expect(caught).toMatchObject({ name: "HonuaOfflineRegionError", code: "store-failed" });
+    expect(caught).toMatchObject({ name: "HonuaOfflineRegionError", reason: "store-failed" });
     expect(caught && serializeHonuaError(caught)).toMatchObject({ code: "offline.storage.failure" });
   });
 

@@ -23,22 +23,22 @@ describe("non-public fields", () => {
   it("refuses to query, filter, sort or aggregate by a non-public field", async () => {
     const source = await pairedSource(await served());
     for (const query of [
-      { outFields: ["landvalue"] },
+      { fields: ["landvalue"] },
       { filter: queryFilter.eq("homeowner", "Y") },
       { orderBy: [{ field: "bldgvalue" }] },
     ]) {
-      await expect(source.query(query)).rejects.toMatchObject({ code: "non-public-field" });
+      await expect(source.query(query)).rejects.toMatchObject({ reason: "non-public-field" });
     }
     await expect(
       source.queryAggregate({ aggregation: { metrics: [{ fn: "sum", field: "landvalue" }] } }),
-    ).rejects.toMatchObject({ code: "non-public-field" });
+    ).rejects.toMatchObject({ reason: "non-public-field" });
   });
 
   it("never returns or exports a non-public column even when the artifact carries one", async () => {
     const leaked = await rewrittenParquet("*, 123456 AS landvalue, 'Y' AS homeowner", stamp);
     track(leaked.cleanup);
     const source = await pairedSource(await served(leaked.overrides));
-    const everything = await source.queryAll({ outFields: undefined });
+    const everything = await source.queryAll({ fields: undefined });
     const lookup = await source.lookup(MERGED_MULTIPART_PARCEL);
     const csv = await source.exportFeatures("csv");
     const geojson = await source.exportFeatures("geojson");
@@ -123,7 +123,7 @@ describe("artifact consistency", () => {
     const other = await rewrittenParquet("*", { ...stamp, captureId: "sha256:another-capture" });
     track(other.cleanup);
     const source = await pairedSource(await served(other.overrides));
-    await expect(source.lookup(MERGED_MULTIPART_PARCEL)).rejects.toMatchObject({ code: "artifact-mismatch" });
+    await expect(source.lookup(MERGED_MULTIPART_PARCEL)).rejects.toMatchObject({ reason: "artifact-mismatch" });
     await expect(source.query({})).rejects.toThrow(/does not carry capture/);
   });
 
@@ -140,7 +140,7 @@ describe("artifact consistency", () => {
       metadata: { "honua:publication": { ...stamp, captureId: "sha256:another-capture" } },
     };
     await expect(verifyPmtilesArtifact(publication, { preloadedDescription: description })).rejects.toMatchObject({
-      code: "artifact-mismatch",
+      reason: "artifact-mismatch",
     });
   });
 });

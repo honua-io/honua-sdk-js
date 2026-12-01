@@ -142,7 +142,7 @@ describe("migration cli target selection", () => {
 
     const migrated = fs.readFileSync(appFile, "utf8");
     expect(migrated).toContain('import * as maplibregl from "maplibre-gl";');
-    expect(migrated).toContain('from "@honua/sdk-js/map";');
+    expect(migrated).toContain('from "@honua/sdk-js/client-compat";');
     expect(migrated).toContain("createHonuaFeatureServiceLayer({");
     expect(migrated).toContain("createHonuaMapLibreStyle({");
     expect(migrated).toContain("new maplibregl.Map(createHonuaMapLibreMapOptions({");

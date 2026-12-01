@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { readVerifiedLocalEnv } from "@honua/sdk-js/local-install";
+import { readVerifiedLocalEnv } from "@honua/sdk-js/cli";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, it, vi } from "vitest";

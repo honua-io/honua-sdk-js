@@ -195,7 +195,7 @@ describe("deriveLegendEntries", () => {
       deriveLegendEntries(nested, "zoning-districts");
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaLegendDeriveError).code).toBe("unsupported-expression");
+      expect((error as HonuaLegendDeriveError).reason).toBe("unsupported-expression");
     }
   });
 
@@ -228,19 +228,19 @@ describe("deriveLegendEntries", () => {
       deriveLegendEntries(map, "nope");
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaLegendDeriveError).code).toBe("layer-not-found");
+      expect((error as HonuaLegendDeriveError).reason).toBe("layer-not-found");
     }
     try {
       deriveLegendEntries(map, "labels");
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaLegendDeriveError).code).toBe("unsupported-layer-type");
+      expect((error as HonuaLegendDeriveError).reason).toBe("unsupported-layer-type");
     }
     try {
       deriveLegendEntries(map, "bare");
       expect.unreachable();
     } catch (error) {
-      expect((error as HonuaLegendDeriveError).code).toBe("missing-paint");
+      expect((error as HonuaLegendDeriveError).reason).toBe("missing-paint");
     }
   });
 });

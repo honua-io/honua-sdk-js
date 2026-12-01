@@ -690,8 +690,8 @@ export function buildQueryTileFeatureDetailQuery<T = Record<string, unknown>>(
   return {
     ...base,
     where: combineWhere(base.where, detailWhere),
-    outFields: options.outFields ?? base.outFields,
-    returnGeometry: options.returnGeometry ?? base.returnGeometry ?? true,
+    fields: options.outFields ?? base.fields,
+    includeGeometry: options.returnGeometry ?? base.includeGeometry ?? true,
     pagination: { ...(base.pagination ?? {}), limit: 1 },
     ...(options.signal ? { signal: options.signal } : {}),
   };
@@ -733,9 +733,9 @@ function queryTileServerRequestParamsFromOptions<T = Record<string, unknown>>(
 ): QueryTileServerRequestParameters {
   return {
     where: options.query?.where,
-    outFields: options.query?.outFields,
-    returnGeometry: options.query?.returnGeometry,
-    outSr: options.query?.outSr,
+    outFields: options.query?.fields,
+    returnGeometry: options.query?.includeGeometry,
+    outSr: options.query?.crs,
     projection: options.projection?.fields,
     projectionReturnGeometry: options.projection?.returnGeometry,
     simplifyTolerance: options.projection?.simplifyTolerance,

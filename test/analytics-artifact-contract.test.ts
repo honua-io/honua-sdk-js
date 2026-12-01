@@ -91,7 +91,7 @@ describe("analytics artifact acceptance", () => {
           { key: "dup", label: "B", value: 1, filterValue: "B" },
         ],
       }),
-    ).toThrowError(expect.objectContaining({ name: "HonuaAnalyticsError", code: "artifact-invalid" }));
+    ).toThrowError(expect.objectContaining({ name: "HonuaAnalyticsError", reason: "artifact-invalid" }));
   });
 
   it("rejects marks that break the declared ordering", () => {
@@ -142,7 +142,7 @@ describe("analytics artifact acceptance", () => {
         marks,
         ordering: { by: "explicit", direction: "asc" },
       }),
-    ).toThrowError(expect.objectContaining({ code: "row-budget-exceeded" }));
+    ).toThrowError(expect.objectContaining({ reason: "row-budget-exceeded" }));
   });
 
   it("requires a message on unsupported and error artifacts", () => {
@@ -338,7 +338,7 @@ describe("assertAnalyticsContractVersion", () => {
 
   it("rejects a different major", () => {
     expect(() => assertAnalyticsContractVersion("2.0", "future-adapter")).toThrowError(
-      expect.objectContaining({ code: "contract-version-mismatch" }),
+      expect.objectContaining({ reason: "contract-version-mismatch" }),
     );
   });
 });

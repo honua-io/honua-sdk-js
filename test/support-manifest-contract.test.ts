@@ -198,7 +198,7 @@ describe("support manifest contract parity", () => {
     });
     expect(manifest.discoveryInventory.staticFormats.find((entry) => entry.id === "cog")).toMatchObject({
       disposition: "stac-classified",
-      owner: "@honua/sdk-js/cog",
+      owner: "@honua/sdk-js/cloud-native",
       autoClassification: "stac-evidence",
     });
   });

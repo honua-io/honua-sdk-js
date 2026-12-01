@@ -13,7 +13,7 @@ import {
   type StacCogAssetToMapLibreMap,
   mountStacCogAssetToMapLibre,
   openStacCogAsset,
-} from "@honua/sdk-js/cog";
+} from "@honua/sdk-js/cloud-native";
 import { type ElevationCoordinate, HonuaClient, HonuaImageService, type StacAssetCandidate } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
@@ -404,7 +404,7 @@ function currentCogGeneration(resources: ActiveCogResources): boolean {
 }
 
 function cogError(error: unknown): { code: string; message: string } {
-  if (error instanceof HonuaCogError) return { code: error.code, message: error.message };
+  if (error instanceof HonuaCogError) return { code: error.reason, message: error.message };
   if (error instanceof Error) {
     const code = "code" in error && typeof error.code === "string" ? error.code : error.name || "unknown-error";
     return { code, message: error.message };

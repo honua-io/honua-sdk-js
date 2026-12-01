@@ -13,10 +13,10 @@
 
 import { PROTOCOL_DEFAULT_CAPABILITIES, capabilities } from "/dist/src/contract/index.js";
 import { createFilterRegistry } from "/dist/src/filter-registry/index.js";
+import { mountAutomaticSourceToMapLibre } from "/dist/src/map/automatic-source-strategy.js";
 import {
   attachAutomaticMapLibreInteractions,
   explainAutomaticSourceToMapLibre,
-  mountAutomaticSourceToMapLibre,
 } from "/dist/src/map/index.js";
 import { explainQuery } from "/dist/src/query-planner/index.js";
 import * as maplibregl from "/node_modules/maplibre-gl/dist/maplibre-gl.mjs";
@@ -153,7 +153,7 @@ async function drainGeojsonWorkflow(map) {
 
   const queryPlan = explainQuery({
     descriptor,
-    query: { pagination: { limit: 500 }, returnGeometry: true },
+    query: { pagination: { limit: 500 }, includeGeometry: true },
   });
   const plan = explainAutomaticSourceToMapLibre(source, { queryPlan });
   if (plan.selected?.strategy !== "geojson-query")

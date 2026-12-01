@@ -1,6 +1,6 @@
+import { GeoparquetRuntime, createBrowserDuckDbDriver, geoparquetResolver } from "@honua/sdk-js/cloud-native";
 import { PROTOCOL_DEFAULT_CAPABILITIES, createDataset } from "@honua/sdk-js/contract";
 import type { Query } from "@honua/sdk-js/contract";
-import { GeoparquetRuntime, createBrowserDuckDbDriver, geoparquetResolver } from "@honua/sdk-js/geoparquet";
 
 import { normalizeFeature } from "./feature-row.js";
 import { OverturePlanRejectedError, parseAoi, planOvertureQuery } from "./planner.js";
@@ -224,10 +224,10 @@ async function renderRows(rows: readonly OverturePlaceRow[], aoi: Bbox, generati
 function createQuery(plan: OvertureQueryPlan, signal: AbortSignal): Query<Record<string, unknown>> {
   const query: Query<Record<string, unknown>> = {
     spatialFilter: envelope(plan.aoi),
-    outFields: [...plan.projection],
+    fields: [...plan.projection],
     orderBy: [{ field: "confidence", direction: "desc" }],
     pagination: { limit: plan.limit },
-    returnGeometry: false,
+    includeGeometry: false,
     signal,
   };
   if (plan.category !== "all") {

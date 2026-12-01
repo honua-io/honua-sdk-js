@@ -176,7 +176,7 @@ test("reads reviewed Zarr chunks from static HTTP without a server facade", asyn
       try {
         await limited.readWindow({ pixel: { x: 0, y: 0, width: 4, height: 4 } });
       } catch (error) {
-        budget = { name: error?.name ?? "", code: error?.code ?? "", refusal: error?.detail?.refusal ?? "" };
+        budget = { name: error?.name ?? "", code: error?.reason ?? error?.code ?? "", refusal: error?.detail?.refusal ?? "" };
       }
       return {
         codecs: ZARR_DIRECT_CAPABILITY.codecs,

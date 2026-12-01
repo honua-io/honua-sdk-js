@@ -105,7 +105,7 @@ describe("Error hierarchy", () => {
     it("exposes code and details", () => {
       const err = new HonuaGrpcError(14, "unavailable", { raw: true });
       expect(err.name).toBe("HonuaGrpcError");
-      expect(err.code).toBe(14);
+      expect(err.grpcCode).toBe(14);
       expect(err.details).toEqual({ raw: true });
       expect(err.message).toBe("unavailable");
       expect(err).toBeInstanceOf(Error);
@@ -136,7 +136,7 @@ describe("Error hierarchy", () => {
     it("exposes a code and message", () => {
       const err = new HonuaExplorationContextError("disposed", "context disposed");
       expect(err.name).toBe("HonuaExplorationContextError");
-      expect(err.code).toBe("disposed");
+      expect(err.reason).toBe("disposed");
       expect(err.message).toBe("context disposed");
       expect(err).toBeInstanceOf(Error);
     });
@@ -165,7 +165,7 @@ describe("Error hierarchy", () => {
       const underlying = { error: "invalid_grant" };
       const err = new HonuaAuthError("invalid_grant", "refresh token revoked", { cause: underlying });
       expect(err.name).toBe("HonuaAuthError");
-      expect(err.code).toBe("invalid_grant");
+      expect(err.reason).toBe("invalid_grant");
       expect(err.cause).toBe(underlying);
       expect(err.message).toBe("refresh token revoked");
       expect(err).toBeInstanceOf(Error);
@@ -174,7 +174,7 @@ describe("Error hierarchy", () => {
 
     it("supports the documented cause codes", () => {
       for (const code of ["interaction_required", "refresh_failed", "invalid_grant"] as const) {
-        expect(new HonuaAuthError(code, code).code).toBe(code);
+        expect(new HonuaAuthError(code, code).reason).toBe(code);
       }
     });
   });

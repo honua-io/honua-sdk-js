@@ -233,6 +233,8 @@ classification is conservatively non-retryable.
 | `core.auth.interaction-required` | `core` | `authentication` | no | Interactive authentication is required |
 | `core.auth.refresh-failed` | `core` | `authentication` | yes | Credential refresh failed transiently |
 | `core.auth.invalid-grant` | `core` | `authentication` | no | Authorization grant is invalid or expired |
+| `core.auth.unauthorized` | `core` | `authentication` | no | Server rejected authentication credentials (HTTP 401) |
+| `core.auth.forbidden` | `core` | `authentication` | no | Server denied access to the requested resource (HTTP 403) |
 | `core.capability-not-supported` | `core` | `capability` | no | Requested source capability is unavailable |
 | `core.attachment.limit-exceeded` | `core` | `validation` | no | Attachment exceeds the caller's size or media-type limits |
 | `core.attachment.authorization-lost` | `core` | `authentication` | no | Attachment operation was refused because access was lost |

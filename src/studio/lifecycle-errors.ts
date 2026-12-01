@@ -89,7 +89,7 @@ export const HONUA_STUDIO_PROBLEM_TYPE = "https://honua.io/problems/studio" as c
  * @experimental
  */
 export class HonuaStudioError extends HonuaSdkError {
-  public readonly code: HonuaStudioProblemKind;
+  public readonly reason: HonuaStudioProblemKind;
   public readonly statusCode: number;
   public readonly problem: HonuaStudioProblemDetails | undefined;
 
@@ -105,7 +105,7 @@ export class HonuaStudioError extends HonuaSdkError {
       context: { reason: code, statusCode },
     });
     this.name = "HonuaStudioError";
-    this.code = code;
+    this.reason = code;
     this.statusCode = statusCode;
     this.problem = problem;
   }
@@ -123,7 +123,7 @@ export function isHonuaStudioError(error: unknown): error is HonuaStudioError {
  * rather than surface this as a hard failure.
  */
 export function isHonuaStudioGenerationConflict(error: unknown): error is HonuaStudioError {
-  return isHonuaStudioError(error) && error.code === "generation-conflict";
+  return isHonuaStudioError(error) && error.reason === "generation-conflict";
 }
 
 /** @internal Classify an HTTP status code into a {@link HonuaStudioProblemKind}. */

@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 
 import { HonuaAdminZarrStoresClient, createAdminClient, createAdminZarrStoresClient } from "@honua/sdk-js/admin";
+import { HonuaZarrError, HonuaZarrServiceError, createZarrClient } from "@honua/sdk-js/cloud-native";
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { HonuaZarrError, HonuaZarrServiceError, createZarrClient } from "@honua/sdk-js/zarr";
 
 const serverRegistration = {
   id: 41,
@@ -137,7 +137,7 @@ it("supports HonuaClient targets and validates unsafe paths before network I/O",
       bucket: "local",
       rootPath: "../escape.zarr",
     }),
-  ).rejects.toMatchObject({ code: "invalid-request" });
+  ).rejects.toMatchObject({ reason: "invalid-request" });
   expect(fetchFn).toHaveBeenCalledTimes(1);
   expect(() => createAdminZarrStoresClient(client, { adminBasePath: "/admin/zarr-stores" })).toThrow(HonuaZarrError);
 });

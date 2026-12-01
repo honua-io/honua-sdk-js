@@ -10,7 +10,7 @@ it("findNearbyFeatures: returns the closest features within the radius from one 
     { id: "schools", title: "Schools", source: featureSource(SCHOOLS, requests), titleField: "name", idField: "id" },
   ]);
   expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({ outSr: 4326, returnGeometry: true, pagination: { limit: 200 } });
+  expect(requests[0]).toMatchObject({ crs: 4326, includeGeometry: true, pagination: { limit: 200 } });
   expect(requests[0]?.spatialFilter?.geometryType).toBe("esriGeometryEnvelope");
   expect(schools?.results.map((result) => result.title)).toEqual(["Near School", "Far School"]);
   expect(schools?.results[0]?.featureId).toBe(2);

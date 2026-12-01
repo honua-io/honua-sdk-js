@@ -81,7 +81,7 @@ describe("byte budget", () => {
     const source = await pairedSource(server, { budget: tinyBudget });
     const lookup = source.lookup(MERGED_MULTIPART_PARCEL);
     await expect(lookup).rejects.toBeInstanceOf(HonuaPublicationError);
-    await expect(lookup).rejects.toMatchObject({ code: "query-budget-exceeded" });
+    await expect(lookup).rejects.toMatchObject({ reason: "query-budget-exceeded" });
     await expect(lookup).rejects.toThrow(
       /^Looking up 234030888 in the browser would download about 0\.1 MB, more than the 0\.0 MB limit\. Connect a live service/,
     );
@@ -218,7 +218,7 @@ describe("hosts without byte ranges", () => {
     track(() => runtime.dispose());
     const source = await fixtureSource(await serveWithOptions({ rangeSupport: "none" }), { runtime });
     await expect(source.query({ filter: queryFilter.eq("zone", "3") })).rejects.toMatchObject({
-      code: "query-budget-exceeded",
+      reason: "query-budget-exceeded",
       message: expect.stringMatching(
         /does not serve byte ranges, so reading it in the browser would download the whole/,
       ),

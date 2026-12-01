@@ -78,9 +78,9 @@ async function run(): Promise<void> {
     stage("explain", "running", "planning");
     const plan = await connection.explain(
       {
-        returnGeometry: true,
+        includeGeometry: true,
         pagination: { limit: MAX_FEATURES },
-        ...(inspection.protocol === "geoservices-feature-service" ? { outSr: 4326 } : {}),
+        ...(inspection.protocol === "geoservices-feature-service" ? { crs: 4326 } : {}),
       },
       { sourceId },
     );

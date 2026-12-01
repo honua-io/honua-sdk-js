@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { featureSelectionKey, sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
+import { featureSelectionKey, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import {
   createHoverHandler,
   createSelectionHandler,
   getFeatureState,
   removeFeatureState,
   setFeatureState,
-} from "@honua/sdk-js/interactions";
-import type { InteractiveMap } from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
+import type { InteractiveMap } from "@honua/sdk-js/runtime";
 
 /** Create a mock map with feature state and event capabilities. */
 function createMockMap(): InteractiveMap & {

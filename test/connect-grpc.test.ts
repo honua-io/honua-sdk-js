@@ -86,7 +86,7 @@ it("requires gRPC-Web even when native descriptors come from cache", async () =>
   await connect({ ...options, client: f.client });
   expect(f.layer).not.toHaveBeenCalled();
   const restClient = new HonuaClient({ baseUrl: target.clientBaseUrl, fetchFn: f.fetchFn });
-  await expect(connect({ ...options, client: restClient })).rejects.toMatchObject({ code: "invalid-endpoint" });
+  await expect(connect({ ...options, client: restClient })).rejects.toMatchObject({ reason: "invalid-endpoint" });
   expect(f.fetchFn).not.toHaveBeenCalled();
 });
 it("follows service pages before reading each authorized layer", async () => {
@@ -128,7 +128,7 @@ it.each(["duplicate", "loop", "mismatch", "empty"])("rejects malformed %s pagina
       }),
     );
   }
-  await expect(discoverGrpcSources(f.client, target, {})).rejects.toMatchObject({ code: "protocol-mismatch" });
+  await expect(discoverGrpcSources(f.client, target, {})).rejects.toMatchObject({ reason: "protocol-mismatch" });
   expect(f.layer).not.toHaveBeenCalled();
 });
 it("withholds queryAll when the descriptor does not affirm pagination", async () => {
@@ -167,7 +167,7 @@ it("advertises queryRelated only for a queryable layer that declares relationshi
 it("rejects a mismatched layer without falling back", async () => {
   const f = fixture();
   f.layer.mockResolvedValue(create(DescribeLayerResponseSchema, { layer: { serviceId: "other", name: "Parcels" } }));
-  await expect(discoverGrpcSources(f.client, target, {})).rejects.toMatchObject({ code: "protocol-mismatch" });
+  await expect(discoverGrpcSources(f.client, target, {})).rejects.toMatchObject({ reason: "protocol-mismatch" });
   expect(f.fetchFn).not.toHaveBeenCalled();
 });
 it("honors cancellation before any RPC", async () => {

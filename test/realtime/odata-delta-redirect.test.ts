@@ -80,7 +80,7 @@ describe("OData delta redirect boundaries", () => {
     expect(received.map((headers) => headers["x-api-key"])).not.toContain("test-key");
     expect(received).toHaveLength(0);
     expect(observer.next).not.toHaveBeenCalled();
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
   });
 
   it.each([301, 302, 303, 307, 308])(
@@ -120,7 +120,7 @@ describe("OData delta redirect boundaries", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(redirect(302, location, cancel));
     const observer = subscribe(COLLECTION, fetchImpl);
     await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -132,7 +132,7 @@ describe("OData delta redirect boundaries", () => {
       .mockResolvedValue({ ...redirect(0, undefined, cancel), type: "opaqueredirect" });
     const observer = subscribe(COLLECTION, fetchImpl);
     await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
     expect(fetchImpl.mock.calls[0]?.[1]?.redirect).toBe("manual");
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(cancel).toHaveBeenCalledOnce();
@@ -143,7 +143,7 @@ describe("OData delta redirect boundaries", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(redirect(302, undefined, cancel));
     const observer = subscribe(COLLECTION, fetchImpl);
     await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -153,7 +153,7 @@ describe("OData delta redirect boundaries", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(redirect(307, "?page=again", cancel));
     const observer = subscribe(COLLECTION, fetchImpl);
     await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
     expect(fetchImpl).toHaveBeenCalledTimes(6);
     expect(cancel).toHaveBeenCalledTimes(6);
   });
@@ -166,7 +166,7 @@ describe("OData delta redirect boundaries", () => {
       .mockResolvedValueOnce(redirect(307, "https://other.example/odata/Incidents", cancel));
     const observer = subscribe(COLLECTION, fetchImpl, true);
     await vi.waitFor(() => expect(observer.error).toHaveBeenCalledOnce());
-    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid-event" }));
+    expect(observer.error).toHaveBeenCalledWith(expect.objectContaining({ reason: "invalid-event" }));
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     for (const [url, init] of fetchImpl.mock.calls) {
       expect(new URL(String(url)).origin).toBe(new URL(COLLECTION).origin);

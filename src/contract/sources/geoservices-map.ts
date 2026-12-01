@@ -147,7 +147,7 @@ function requireImageServerCompatibleQuery<T>(request?: Query<T>): void {
       "geoservices-image-service: Query.orderBy is not supported on the raster catalog; the ImageServer catalog endpoint does not honor orderByFields. Drop orderBy or sort client-side.",
     );
   }
-  if (request.outFields && request.outFields.length > 0) {
+  if (request.fields && request.fields.length > 0) {
     throw new Error(
       "geoservices-image-service: Query.outFields is not supported on the raster catalog; the ImageServer catalog endpoint always returns the full catalog row schema. Drop outFields or project client-side.",
     );

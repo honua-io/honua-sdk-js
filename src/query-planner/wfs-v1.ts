@@ -41,7 +41,7 @@ export function compileWfsQuery(source: QueryIrSourceIdentity, query: CanonicalQ
   const typeName = requireWfsTypeName(source);
   const geometryProperty = wfsGeometryProperty(source);
   assertNoWfsAggregation(query);
-  if (query.spatialFilter && query.outSr !== undefined) {
+  if (query.spatialFilter && query.crs !== undefined) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "WFS planning cannot use outSr to label input filter coordinates; stamp the input geometry through the typed WFS escape hatch",
@@ -63,7 +63,7 @@ export function compileWfsQuery(source: QueryIrSourceIdentity, query: CanonicalQ
       : {}),
     ...(query.pagination?.offset !== undefined ? { startIndex: query.pagination.offset } : {}),
     ...(query.pagination?.limit !== undefined ? { count: query.pagination.limit } : {}),
-    ...(query.outSr !== undefined ? { srsName: String(query.outSr) } : {}),
+    ...(query.crs !== undefined ? { srsName: String(query.crs) } : {}),
   };
 }
 
@@ -93,7 +93,7 @@ export const wfsProtocolQueryCompiler = Object.freeze({
     ) {
       throw new HonuaQueryPlanningError("invalid-query", "WFS source id is invalid");
     }
-    const srsName = wfsSrsNameFromOutSr(input.query.outSr);
+    const srsName = wfsSrsNameFromOutSr(input.query.crs);
     const filterSrsName = wfsSpatialFilterSrsName(input.source, input.query);
     const geometryProperty = wfsGeometryProperty(input.source);
     const bbox = wfsBboxKvp(input.query, filterSrsName);
@@ -432,20 +432,20 @@ function compileWfsTypedFilter(query: CanonicalQuery, geometryProperty: string):
 }
 
 function compileWfsPropertyNames(query: CanonicalQuery, geometryProperty: string): readonly string[] | undefined {
-  if (query.outFields && query.outFields.length > 0) {
-    const fields = [...query.outFields];
-    if (query.returnGeometry === false && fields.includes(geometryProperty)) {
+  if (query.fields && query.fields.length > 0) {
+    const fields = [...query.fields];
+    if (query.includeGeometry === false && fields.includes(geometryProperty)) {
       throw new HonuaQueryPlanningError(
         "unsupported-query",
         `WFS returnGeometry=false conflicts with outFields containing the geometry property "${geometryProperty}"`,
       );
     }
-    if (query.returnGeometry !== false && !fields.includes(geometryProperty)) {
+    if (query.includeGeometry !== false && !fields.includes(geometryProperty)) {
       fields.push(geometryProperty);
     }
     return fields;
   }
-  if (query.returnGeometry === false) {
+  if (query.includeGeometry === false) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "WFS returnGeometry=false requires explicit outFields because propertyName cannot otherwise suppress geometry exactly",

@@ -62,11 +62,14 @@ function toOgcRecordsRequest<T>(
   descriptor: SourceDescriptor,
 ): Omit<OgcRecordsSearchRequest, "collectionId"> {
   if (!request) return {};
+  if (request.ids !== undefined) {
+    throw new HonuaCapabilityNotSupportedError("query.ids", descriptor.protocol, descriptor.id);
+  }
   const sortby = formatCql2SortBy(request.orderBy);
   const bbox = request.spatialFilter ? toOgcRecordsBbox(request.spatialFilter) : undefined;
   return {
     ...buildCql2FilterParams(request, descriptor),
-    ...(request.outFields && request.outFields.length > 0 ? { properties: [...request.outFields] } : {}),
+    ...(request.fields && request.fields.length > 0 ? { properties: [...request.fields] } : {}),
     ...(request.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
     ...(request.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
     ...(sortby !== undefined ? { sortby } : {}),

@@ -67,7 +67,7 @@ describe("attachment upload limits", () => {
     const big = new Blob(["x".repeat(17)], { type: "image/png" });
     await expect(uploadAttachment(source, { parentId: 7, attachment: big }, { limits: LIMITS })).rejects.toMatchObject({
       reason: "limit-exceeded",
-      sdkCode: "core.attachment.limit-exceeded",
+      code: "core.attachment.limit-exceeded",
     });
     const script = new Blob(["x"], { type: "application/javascript" });
     await expect(
@@ -96,7 +96,7 @@ describe("attachment upload failures", () => {
     controller.abort();
     const attempt = uploadAttachment(refused, request, { limits: LIMITS, signal: controller.signal });
     await expect(attempt).rejects.toBeInstanceOf(HonuaAttachmentTransferError);
-    await expect(attempt).rejects.toMatchObject({ reason: "aborted", sdkCode: "core.cancelled" });
+    await expect(attempt).rejects.toMatchObject({ reason: "aborted", code: "core.cancelled" });
   });
 
   it("replaces an attachment through update when the request names one", async () => {

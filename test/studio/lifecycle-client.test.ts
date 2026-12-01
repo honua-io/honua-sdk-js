@@ -127,7 +127,7 @@ describe("HonuaStudioLifecycleClient", () => {
     expect(isHonuaStudioGenerationConflict(failure)).toBe(true);
     const error = failure as HonuaStudioError;
     expect(error.statusCode).toBe(409);
-    expect(error.code).toBe("generation-conflict");
+    expect(error.reason).toBe("generation-conflict");
     expect(error.problem?.type).toBe("https://honua.io/problems/studio");
     expect(error.message).toContain("generation 1 is stale");
   });
@@ -144,7 +144,7 @@ describe("HonuaStudioLifecycleClient", () => {
     // detection must not depend on.
     class ForeignHonuaHttpError extends Error {
       public readonly kind = "honua.sdk.error.v1";
-      public readonly sdkCode = "core.http.rejected";
+      public readonly code = "core.http.rejected";
       public readonly domain = "core";
       public readonly category = "protocol";
       public readonly retryable = false;
@@ -191,7 +191,7 @@ describe("HonuaStudioLifecycleClient", () => {
     expect(isHonuaStudioGenerationConflict(failure)).toBe(true);
     const error = failure as HonuaStudioError;
     expect(error.statusCode).toBe(409);
-    expect(error.code).toBe("generation-conflict");
+    expect(error.reason).toBe("generation-conflict");
     expect(error.problem?.code).toBe("studio.draft.generation-conflict");
     expect(error.message).toContain("generation 1 is stale");
   });
@@ -300,7 +300,7 @@ describe("HonuaStudioLifecycleClient", () => {
     );
 
     expect(isHonuaStudioError(failure)).toBe(true);
-    expect((failure as HonuaStudioError).code).toBe("not-found");
+    expect((failure as HonuaStudioError).reason).toBe("not-found");
     expect((failure as HonuaStudioError).statusCode).toBe(404);
   });
 
@@ -364,7 +364,7 @@ describe("HonuaStudioLifecycleClient", () => {
 
     expect(isHonuaStudioError(failure)).toBe(true);
     const error = failure as HonuaStudioError;
-    expect(error.code).toBe("validation");
+    expect(error.reason).toBe("validation");
     expect(error.statusCode).toBe(400);
     expect(error.problem?.errors).toEqual({ "intent.route": ["Route must be an absolute path."] });
   });
@@ -404,7 +404,7 @@ describe("HonuaStudioLifecycleClient", () => {
 
     expect(isHonuaStudioError(failure)).toBe(true);
     const error = failure as HonuaStudioError;
-    expect(error.code).toBe("internal");
+    expect(error.reason).toBe("internal");
     expect(error.statusCode).toBe(500);
     expect(error.name).toBe("HonuaStudioError");
   });

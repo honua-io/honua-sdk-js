@@ -35,7 +35,7 @@ import {
 } from "./cesium-scene-edit-proposals.mjs";
 import { createPlacementMap, linkViews, placementCollection, renderedOnMap } from "./cesium-scene-edit-sync.mjs";
 
-const QUERY = { pagination: { limit: 50 }, returnGeometry: true, outSr: 4326 };
+const QUERY = { pagination: { limit: 50 }, includeGeometry: true, crs: 4326 };
 
 async function connectLayer(sdk, planner, layerPath) {
   const honua = sdk.createHonua();

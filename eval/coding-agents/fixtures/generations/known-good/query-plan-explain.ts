@@ -1,5 +1,4 @@
-import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { PROTOCOL_DEFAULT_CAPABILITIES, explainQuery } from "@honua/sdk-js/contract";
 
 const plan = explainQuery({
   descriptor: {
@@ -10,7 +9,7 @@ const plan = explainQuery({
   },
   query: {
     where: "status = 'active'",
-    outFields: ["parcel_id", "owner"],
+    fields: ["parcel_id", "owner"],
     pagination: { limit: 100 },
   },
 });

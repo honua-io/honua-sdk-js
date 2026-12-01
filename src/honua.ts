@@ -356,6 +356,7 @@ export {
   HonuaGrpcError,
   HonuaGeometryError,
   HonuaAuthError,
+  createHttpAuthError,
   HonuaCapabilityNotSupportedError,
   HonuaExplorationContextError,
   HonuaWfsExceptionError,
@@ -394,7 +395,6 @@ export type {
   HonuaErrorCodeDescriptor,
   HonuaErrorDomain,
 } from "./core/error-code-registry.js";
-export { QueryBuilder, MapLayerQueryBuilder, OgcQueryBuilder } from "./core/query-builder.js";
 export {
   envelope,
   point,
@@ -821,6 +821,9 @@ export type {
   QueryFeaturesRequest,
   QueryMethod,
   QueryRelatedRecordsRequest,
+  HonuaGeometryType,
+  HonuaSpatialRel,
+  HonuaFieldType,
   GeoServicesGeometryType,
   GeoServicesSpatialRel,
   GeoServicesFieldType,

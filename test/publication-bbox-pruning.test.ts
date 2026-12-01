@@ -305,7 +305,7 @@ describe("browser GeoParquet bbox budget enforcement, field guard, and live serv
     const fullBbox = [-156.51, 20.89, -156.48, 20.92] as const;
     await expect(queryBboxWithinBudget(baseContext, fullBbox)).rejects.toBeInstanceOf(HonuaPublicationError);
     await expect(queryBboxWithinBudget(baseContext, fullBbox)).rejects.toMatchObject({
-      code: "query-budget-exceeded",
+      reason: "query-budget-exceeded",
     });
 
     const seenQueries: Query[] = [];

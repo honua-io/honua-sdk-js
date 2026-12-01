@@ -196,13 +196,13 @@ export type SceneStateSyncErrorCode =
 
 export class HonuaSceneStateSyncError extends HonuaSdkError {
   public constructor(
-    public readonly code: SceneStateSyncErrorCode,
+    public readonly reason: SceneStateSyncErrorCode,
     message: string,
     options: { readonly cause?: unknown } = {},
   ) {
     super("runtime.scene.state-sync", message, {
       ...(options.cause === undefined ? {} : { cause: options.cause }),
-      context: { reason: code },
+      context: { reason: reason },
     });
     this.name = "HonuaSceneStateSyncError";
   }

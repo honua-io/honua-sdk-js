@@ -1183,19 +1183,19 @@ function failureState(
       kind: "auth",
       request,
       failure: failure(
-        isHonuaError(error) ? error.sdkCode : "core.auth.required",
+        isHonuaError(error) ? error.code : "core.auth.required",
         "Authentication required",
         "Configure access for this endpoint and retry. Credential values are not retained by the explorer.",
         false,
       ),
     });
   }
-  if (error instanceof HonuaDiscoveryError && error.code === "unsupported-protocol") {
+  if (error instanceof HonuaDiscoveryError && error.reason === "unsupported-protocol") {
     return freezeView({
       kind: "unsupported",
       request,
       failure: failure(
-        error.sdkCode,
+        error.code,
         "Protocol not available",
         "This protocol is not supported by the public connect discovery surface on this SDK build.",
         false,
@@ -1204,13 +1204,13 @@ function failureState(
   }
   if (
     error instanceof HonuaDiscoveryError &&
-    (error.code === "ambiguous-protocol" || error.code === "ambiguous-source")
+    (error.reason === "ambiguous-protocol" || error.reason === "ambiguous-source")
   ) {
     return freezeView({
       kind: "ambiguous",
       request,
       failure: failure(
-        error.sdkCode,
+        error.code,
         "More information required",
         "Select an explicit protocol or advertised source and retry.",
         false,
@@ -1222,7 +1222,7 @@ function failureState(
     kind: "error",
     request,
     failure: failure(
-      sdkError?.sdkCode ?? "service-explorer.inspect-failed",
+      sdkError?.code ?? "service-explorer.inspect-failed",
       "Inspection failed",
       sdkError?.retryable
         ? "The endpoint could not be inspected. The SDK marked this failure as retryable."

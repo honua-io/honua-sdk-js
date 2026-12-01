@@ -10,10 +10,10 @@ import {
   type AutomaticMapLibreDiagnostic,
   type ExplainAutomaticMapLibreOptions,
   HonuaAutomaticMapLibreStrategyError,
-  type SourceToMapLibreMap,
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
-} from "../map/index.js";
+} from "../map/automatic-source-strategy.js";
+import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,

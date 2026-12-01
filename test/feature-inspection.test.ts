@@ -148,8 +148,8 @@ describe("feature inspection workflow", () => {
 
     expect(incidents.query).toHaveBeenCalledWith(
       expect.objectContaining({
-        outFields: ["OBJECTID", "NAME", "STATUS", "WEBSITE"],
-        returnGeometry: false,
+        fields: ["OBJECTID", "NAME", "STATUS", "WEBSITE"],
+        includeGeometry: false,
         pagination: { limit: 1 },
         signal: expect.any(AbortSignal),
       }),
@@ -161,7 +161,7 @@ describe("feature inspection workflow", () => {
   it("excludes geometry columns from default details while retaining scalar fields named geometry", async () => {
     const base = source({
       query: async (request) => {
-        if (request?.outFields?.includes("SHAPE")) throw new Error("Unknown field SHAPE");
+        if (request?.fields?.includes("SHAPE")) throw new Error("Unknown field SHAPE");
         return {
           features: [{ attributes: { ...feature(1).attributes, geometry: "surveyed" } }],
           exceededTransferLimit: false,
@@ -188,8 +188,8 @@ describe("feature inspection workflow", () => {
 
     expect(incidents.query).toHaveBeenCalledWith(
       expect.objectContaining({
-        outFields: ["OBJECTID", "NAME", "STATUS", "WEBSITE", "geometry"],
-        returnGeometry: false,
+        fields: ["OBJECTID", "NAME", "STATUS", "WEBSITE", "geometry"],
+        includeGeometry: false,
         pagination: { limit: 1 },
       }),
     );

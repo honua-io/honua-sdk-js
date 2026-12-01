@@ -205,13 +205,13 @@
       {
         "id": "ogc-coverages",
         "disposition": "operation-only",
-        "owner": "@honua/sdk-js/coverages",
+        "owner": "@honua/sdk-js/cloud-native",
         "autoClassification": "not-applicable"
       },
       {
         "id": "wcs",
         "disposition": "operation-only",
-        "owner": "@honua/sdk-js/coverages",
+        "owner": "@honua/sdk-js/cloud-native",
         "autoClassification": "not-applicable"
       }
     ],
@@ -237,7 +237,7 @@
       {
         "id": "cog",
         "disposition": "stac-classified",
-        "owner": "@honua/sdk-js/cog",
+        "owner": "@honua/sdk-js/cloud-native",
         "autoClassification": "stac-evidence"
       },
       {
@@ -2031,7 +2031,7 @@
       "executionMode": "native",
       "status": "supported",
       "backendNeeded": "Any ArcGIS Server or ArcGIS Online endpoint",
-      "api": "connect(), discoverGeoServices(), HonuaClient.imageService, Source.protocol(), @honua/sdk-js/raster",
+      "api": "connect(), discoverGeoServices(), HonuaClient.imageService, Source.protocol(), @honua/sdk-js/cloud-native",
       "notes": "Discovers ImageServer metadata and creates a Source only when catalog query and pagination support are advertised; the experimental raster facade adds bounded bbox rendering, explicit one-based band selection, identify, and presentation handoffs without inventing statistics endpoints.",
       "evidence": [
         "geoservices-discovery-fixtures",
@@ -2052,7 +2052,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "A static host with exact HTTP Range and readable CORS headers plus a caller-injected structural COG decoder",
-      "api": "@honua/sdk-js/raster",
+      "api": "@honua/sdk-js/cloud-native",
       "notes": "Consumes the dynamic STAC COG handoff or an explicit COG media type, structurally validates the object, enforces byte/range/pixel budgets, and provides bounded windows, one-based bands, statistics, histograms, value inspection, progress, cancellation, and MapLibre mounting.",
       "evidence": [
         "unified-raster-fixtures"
@@ -2123,7 +2123,7 @@
       "executionMode": "static",
       "status": "supported",
       "backendNeeded": "None",
-      "api": "@honua/sdk-js/migration, honua-migrate",
+      "api": "@honua/sdk-js/cli, honua-migrate",
       "notes": "Static analysis and rewrites run locally; no service is involved.",
       "evidence": [
         "migration-fixtures"
@@ -2267,7 +2267,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "Any STAC API; executable assets additionally require the compatible PMTiles, COG, columnar, or runtime client surface",
-      "api": "@honua/sdk-js/stac",
+      "api": "@honua/sdk-js/cloud-native",
       "notes": "Adds bounded GET/POST search, server-driven pagination, cancellation, signed URL refresh, and typed asset selection without changing the supported connect() STAC protocol claim. The walkthrough executes authenticated, byte-bounded PMTiles v3 inspection with redacted range evidence, but does not mount the archive as a tile source; pmtiles-static remains renderer proof. Asset maturity and handoff remain explicit; GeoArrow is metadata-only and Zarr/NetCDF are unavailable.",
       "evidence": [
         "stac-workflow-fixtures",
@@ -2331,7 +2331,7 @@
         "disposition": "inherent",
         "rationale": "Archive and publish jobs create artifacts through Honua Server tile operations and configured cloud storage. Direct archive discovery remains the open-endpoint alternative and does not require server attach."
       },
-      "api": "@honua/sdk-js/pmtiles inspectPmtilesArchive(), createHonuaPmtilesLifecycle(), registerPmtilesSource()",
+      "api": "@honua/sdk-js/cloud-native inspectPmtilesArchive(), createHonuaPmtilesLifecycle(), registerPmtilesSource()",
       "notes": "Submits archive/publish jobs, bounds typed status polling, cancels work, validates public/signed/range-proxy access semantics, and exposes direct versus managed descriptors. Evidence is contract-only; no pinned managed live canary is claimed, and manual managed artifact deletion is unavailable.",
       "evidence": [
         "pmtiles-lifecycle-fixtures"
@@ -2367,7 +2367,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "None; a range-readable GeoParquet object and optional DuckDB-WASM peer",
-      "api": "@honua/sdk-js/columnar-workflow",
+      "api": "@honua/sdk-js/cloud-native",
       "notes": "Inspects and queries a structurally validated GeoParquet source with explicit row, batch, transfer-byte, and backing-memory ceilings; worker, render, table, and download boundaries remain explicit.",
       "evidence": [
         "geoparquet-fixtures",
@@ -2389,7 +2389,7 @@
         "disposition": "inherent",
         "rationale": "The f=arrow and f=parquet result formats are Honua FeatureServer extensions. The direct-object equivalent is the separate client-only GeoParquet claim, while this claim intentionally requires a deployment that advertises the response contract."
       },
-      "api": "@honua/sdk-js/columnar-workflow",
+      "api": "@honua/sdk-js/cloud-native",
       "notes": "Builds bounded GET or POST queries through the normal request pipeline. The built-in Arrow decoder is fixture-proven against an exact Honua Server geoarrow.wkb artifact for a Binary/LargeBinary Point/LineString/Polygon XY/XYZ subset plus object-id, UTF-8/dictionary, and timestamp fields. BinaryView, broader Arrow schemas, and all Parquet responses require an injected decoder. No live status is claimed without a demo-manifest target.",
       "evidence": [
         "columnar-workflow-contract",
@@ -2411,7 +2411,7 @@
         "disposition": "inherent",
         "rationale": "The governed connection, its credentials, and its row, field, and policy scope live in Honua Server, and the browser descriptor cannot represent a credential or raw vendor SQL. The open-endpoint alternative for the same data is an exported object read through the client-only GeoParquet columnar claim."
       },
-      "api": "@honua/sdk-js/columnar-workflow validateWarehouseSourceCapabilities(), createGovernedWarehouseSource()",
+      "api": "@honua/sdk-js/cloud-native validateWarehouseSourceCapabilities(), createGovernedWarehouseSource()",
       "notes": "Projects a server-published, credential-free capability document (governed identity, schema and source revisions, availability and expiry, policy-scope fingerprint) into the protocol-neutral Source contract. The caller fetches that document and supplies the query transport; the SDK has no built-in Honua Server request path for either. Capabilities are never inferred from the provider name, expired or unavailable evidence fails closed with HonuaCapabilityNotSupportedError, and credentials, signed URLs, connection strings, and raw vendor SQL are rejected. Evidence is synthetic conformance fixtures across four provider families. Discovery from a live Honua Server and the same application code against two installed server-side provider fixtures are not yet proved, so no live status is claimed.",
       "evidence": [
         "warehouse-governed-source-fixtures"
@@ -2468,7 +2468,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "Any compatible OGC API Coverages server",
-      "api": "@honua/sdk-js/coverages createCoverageClient(), CoverageSource, @honua/sdk-js/raster",
+      "api": "@honua/sdk-js/cloud-native createCoverageClient(), CoverageSource, @honua/sdk-js/cloud-native",
       "notes": "Discovers landing, conformance, collections, domain/grid and range schema metadata, then retrieves explicitly bounded TIFF/PNG coverage bodies through the shared authenticated request pipeline. A strict standalone browser fixture proves named properties, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists.",
       "evidence": [
         "coverages-wcs-fixtures",
@@ -2488,7 +2488,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "Any compatible WCS 2.0.1 KVP endpoint",
-      "api": "@honua/sdk-js/coverages createWcsClient(), @honua/sdk-js/raster",
+      "api": "@honua/sdk-js/cloud-native createWcsClient(), @honua/sdk-js/cloud-native",
       "notes": "Supports GetCapabilities, DescribeCoverage, bounded GetCoverage, CRS/range/scaling/axis/temporal parameters, content negotiation, and structured OWS exceptions. A strict standalone browser fixture proves named RANGESUBSET, cancellation, degradation, zero external requests, and the shared MapLibre image handoff. The support claim remains experimental because no anonymous live canary exists.",
       "evidence": [
         "coverages-wcs-fixtures",
@@ -2705,7 +2705,7 @@
       "executionMode": "native",
       "status": "experimental",
       "backendNeeded": "None beyond the bound Source; the application supplies the model callback",
-      "api": "@honua/sdk-js/nl-map-control createNlMapControl(), createRecordedNlLlm()",
+      "api": "@honua/sdk-js/agent-tools createNlMapControl(), createRecordedNlLlm()",
       "notes": "Turns an instruction into a content-addressed, typed plan over the stable agent tools and executes only reviewed plans; viewport and mutation effects need a signed approval envelope. Plan, self-correction, replay, and approval paths are fixture-proven, and the browser sample runs against recorded model output. Stays experimental. Promotion needs every one of: (1) `./query-planner`, whose query IR the plans carry, graduates first; (2) a recurring scheduled live-model evaluation lane runs the sample's evaluation corpus and publishes a receipt per provider and model, where today the live runner is manual and opt-in; (3) the sample runs in a browser from the packed tarball, beyond today's installed types and bundle check; (4) the accessibility scan covers the review control; (5) an API symbol review is recorded like the agent-tools and agent-safety one. Target package on promotion: @honua/sdk-js, beside the stable agent tools and agent safety it composes, keeping its subpath and bundle ceiling.",
       "evidence": [
         "nl-map-control-fixtures",
@@ -2726,7 +2726,7 @@
         "disposition": "inherent",
         "rationale": "The default transports stream chat turns from Honua Server's Studio AI proxy and call the composition tools Honua Server advertises on its MCP plane; no third-party endpoint serves either contract. The open-endpoint path to agent-built maps is the natural-language map control with an application-supplied model callback."
       },
-      "api": "@honua/sdk-js/studio-agent createStudioAgentSession(), SseChatTransport, DirectProviderTransport, McpClient",
+      "api": "@honua/sdk-js/agent-tools createStudioAgentSession(), SseChatTransport, DirectProviderTransport, McpClient",
       "notes": "Streams a turn, dispatches local agent-tool calls through a kit and server-discovered composition tools through MCP, and repeats until the model stops; a certification session dispatches a model-selected tool only after one verified transcript provenance event. Fixture-proven against recorded proxy and MCP exchanges; no live server run is recorded in CI. Stays experimental. Promotion needs every one of: (1) a recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt; (2) the deprecated fixed tool-name table and its guard give way to a server-sourced default baseline and are removed; (3) Honua Server declares the Studio AI proxy and Studio tool contracts stable; (4) an API symbol review is recorded. Target package on promotion: @honua/sdk-js, because the stable `./cli` bounded qualification imports its MCP client and a move to @honua/app-platform would recreate a stable-to-app-platform import edge.",
       "evidence": [
         "studio-agent-session-fixtures",
@@ -2740,9 +2740,9 @@
   ],
   "packageLifecycle": {
     "ceilings": {
-      "stableEntrypoints": 23,
-      "rootRuntimeExports": 47,
-      "rootTypeExports": 181,
+      "stableEntrypoints": 16,
+      "rootRuntimeExports": 48,
+      "rootTypeExports": 185,
       "rootGzipBytes": 216894
     },
     "downstreamProjection": {
@@ -3255,6 +3255,10 @@
         "apiEquivalent": "."
       },
       {
+        "subpath": "./grpc-web",
+        "status": "supported"
+      },
+      {
         "subpath": "./honua",
         "status": "supported"
       },
@@ -3271,35 +3275,11 @@
         "status": "supported"
       },
       {
-        "subpath": "./migration",
-        "status": "supported"
-      },
-      {
         "subpath": "./runtime",
         "status": "supported"
       },
       {
-        "subpath": "./expr",
-        "status": "supported"
-      },
-      {
-        "subpath": "./webmap",
-        "status": "supported"
-      },
-      {
         "subpath": "./geocoding",
-        "status": "supported"
-      },
-      {
-        "subpath": "./exploration",
-        "status": "supported"
-      },
-      {
-        "subpath": "./interactions",
-        "status": "supported"
-      },
-      {
-        "subpath": "./filter-registry",
         "status": "supported"
       },
       {
@@ -3331,43 +3311,7 @@
         "status": "supported"
       },
       {
-        "subpath": "./agent-safety",
-        "status": "supported"
-      },
-      {
-        "subpath": "./grpc-web",
-        "status": "supported"
-      },
-      {
-        "subpath": "./cog",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./pmtiles",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./export",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./stac",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./raster",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./coverages",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./zarr",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./geoparquet",
+        "subpath": "./cloud-native",
         "status": "experimental"
       },
       {
@@ -3375,63 +3319,7 @@
         "status": "experimental"
       },
       {
-        "subpath": "./columnar-workflow",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./query-planner",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./source-schema",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./source-capabilities",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./source-capability-discovery",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./cloud-native-discovery",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./plugin",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./pmtiles-protocol-plugin.js",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./deckgl",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./kepler",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./analytics",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./analytics/uplot",
-        "status": "experimental"
-      },
-      {
         "subpath": "./offline",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./diagnostics",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./nl-map-control",
         "status": "experimental"
       },
       {
@@ -3439,27 +3327,7 @@
         "status": "experimental"
       },
       {
-        "subpath": "./interactions/declarative",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./studio-agent",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./local-install",
-        "status": "experimental"
-      },
-      {
         "subpath": "./admin",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./scenes",
-        "status": "experimental"
-      },
-      {
-        "subpath": "./portal",
         "status": "experimental"
       }
     ]

@@ -39,7 +39,7 @@ export function publicFieldGuard(publication: Publication, sourceId: string): Pu
           });
         }
       }
-      return request.outFields && request.outFields.length > 0 ? request : { ...request, outFields: names };
+      return request.fields && request.fields.length > 0 ? request : { ...request, fields: names };
     },
     result<T>(result: Result<T>, extraDegraded?: DegradedReason): Result<T> {
       const features = result.features.map(

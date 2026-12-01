@@ -5,12 +5,11 @@ import {
   type Result,
   type Source,
   type SourceDescriptor,
-  type SourceToMapLibreMap,
   capabilities,
   createHonua,
   explainQuery,
-  mountSourceToMapLibre,
 } from "../../src/index.js";
+import { type DataToMapLibreMap, mountSource } from "../../src/map/index.js";
 
 interface Incident {
   OBJECTID: number;
@@ -53,20 +52,21 @@ describe("final root golden workflow", () => {
     const query: Query<Incident> = {
       where: "status = 'open'",
       pagination: { limit: 100 },
-      returnGeometry: true,
+      includeGeometry: true,
     };
     const plan = explainQuery({ descriptor, query });
     const map = inMemoryMap();
 
-    const mounted = await mountSourceToMapLibre(map, source, plan);
+    const mounted = await mountSource(map, source, { query });
 
     expect(queryOnce).toHaveBeenCalledOnce();
     expect(map.getSource("honua-incidents")).toBeDefined();
+    expect(plan.id).toBeTruthy();
     mounted.dispose();
   });
 });
 
-function inMemoryMap(): SourceToMapLibreMap {
+function inMemoryMap(): DataToMapLibreMap {
   const sources = new Map<string, unknown>();
   const layers = new Map<string, unknown>();
   return {

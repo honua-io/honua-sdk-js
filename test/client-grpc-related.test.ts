@@ -39,7 +39,7 @@ it("follows QueryRelatedRecords pages over gRPC-Web and merges groups by origin"
     returnGeometry: false,
   });
   expect(tokens).toEqual(["", "page-2"]);
-  expect(result.fields).toEqual([{ name: "status", type: "esriFieldTypeString", alias: "status", nullable: false }]);
+  expect(result.fields).toEqual([{ name: "status", type: "string", alias: "status", nullable: false }]);
   expect(result.relatedRecordGroups).toEqual([
     {
       objectId: 1,
@@ -169,7 +169,7 @@ it("refuses duplicate layers and a service batch whose global IDs were not appli
   const old = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn: ignoring });
   await expect(
     old.applyServiceEdits({ serviceId: "s", edits: [{ layerId: 0, useGlobalIds: true, deletes: [GID] }] }),
-  ).rejects.toMatchObject({ code: 13 });
+  ).rejects.toMatchObject({ grpcCode: 13 });
 });
 
 it("uses the GeoServices service-level applyEdits on REST and refuses mixed global-ID modes", async () => {
@@ -237,7 +237,7 @@ it("keeps a layer's own error on that layer and refuses results in a different l
     serviceResponse(create(ApplyServiceEditsResponseSchema, { results: [{ layerId: 1 }, { layerId: 0 }] })),
   );
   const strict = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn: reordered });
-  await expect(strict.applyServiceEdits({ serviceId: "s", edits })).rejects.toMatchObject({ code: 13 });
+  await expect(strict.applyServiceEdits({ serviceId: "s", edits })).rejects.toMatchObject({ grpcCode: 13 });
 });
 
 it("never replays ApplyServiceEdits automatically, even with retries configured", async () => {
@@ -261,7 +261,7 @@ it("refuses a repeated continuation token instead of looping", async () => {
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
   await expect(
     client.queryRelatedRecords({ serviceId: "s", layerId: 0, relationshipId: 1, objectIds: [1] }),
-  ).rejects.toMatchObject({ name: "HonuaGrpcError", code: 13 });
+  ).rejects.toMatchObject({ name: "HonuaGrpcError", grpcCode: 13 });
   expect(fetchFn).toHaveBeenCalledTimes(2);
 });
 
@@ -287,12 +287,12 @@ it("checks REST service-edit layer order and drops empty single-layer global-ID 
       serviceId: "s",
       edits: [{ layerId: 0, adds: [{ attributes: {} }] }, { layerId: 1 }],
     }),
-  ).rejects.toMatchObject({ code: 13 });
+  ).rejects.toMatchObject({ grpcCode: 13 });
 
   const objectBody = vi.fn(async () => Response.json({ results: [] }));
   const broken = new HonuaClient({ baseUrl: "https://example.test", fetchFn: objectBody });
   await expect(broken.applyServiceEdits({ serviceId: "s", edits: [{ layerId: 0 }] })).rejects.toMatchObject({
-    code: 13,
+    grpcCode: 13,
   });
 
   let deletes = "";
@@ -343,7 +343,7 @@ it("stops QueryRelatedRecords at the page bound", async () => {
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
   await expect(
     client.queryRelatedRecords({ serviceId: "s", layerId: 0, relationshipId: 1, objectIds: [1] }),
-  ).rejects.toMatchObject({ name: "HonuaGrpcError", code: 13 });
+  ).rejects.toMatchObject({ name: "HonuaGrpcError", grpcCode: 13 });
   expect(fetchFn).toHaveBeenCalledTimes(MAX_RELATED_RECORD_PAGES);
 });
 
@@ -356,7 +356,7 @@ it("refuses a short add result list and a short global-ID delete list", async ()
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn: shortAdds });
   await expect(
     client.applyServiceEdits({ serviceId: "s", edits: [{ layerId: 0, adds: [{ attributes: {} }] }] }),
-  ).rejects.toMatchObject({ code: 13 });
+  ).rejects.toMatchObject({ grpcCode: 13 });
 
   const shortDeletes = vi.fn(async () =>
     serviceResponse(
@@ -366,7 +366,7 @@ it("refuses a short add result list and a short global-ID delete list", async ()
   const globalIds = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn: shortDeletes });
   await expect(
     globalIds.applyServiceEdits({ serviceId: "s", edits: [{ layerId: 0, useGlobalIds: true, deletes: [GID] }] }),
-  ).rejects.toMatchObject({ code: 13 });
+  ).rejects.toMatchObject({ grpcCode: 13 });
 });
 
 it("refuses a service response that omits a layer's results", async () => {
@@ -376,7 +376,7 @@ it("refuses a service response that omits a layer's results", async () => {
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
   await expect(
     client.applyServiceEdits({ serviceId: "s", edits: [{ layerId: 0, adds: [{ attributes: {} }] }] }),
-  ).rejects.toMatchObject({ code: 13 });
+  ).rejects.toMatchObject({ grpcCode: 13 });
 });
 
 it("retries QueryRelatedRecords on UNAVAILABLE because it is a read", async () => {

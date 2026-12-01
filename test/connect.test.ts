@@ -266,7 +266,7 @@ describe("connect", () => {
       expect.arrayContaining([expect.objectContaining({ validator: '"conf-v1"' })]),
     );
     expect(() => connection.source()).toThrowError(
-      expect.objectContaining({ name: "HonuaDiscoveryError", code: "ambiguous-source" }),
+      expect.objectContaining({ name: "HonuaDiscoveryError", reason: "ambiguous-source" }),
     );
     expect(connection.source("parcels").descriptor.locator.layout).toBe("ogc-api");
   });
@@ -405,7 +405,7 @@ describe("connect", () => {
           clientOptions: { fetchFn },
           cache: { get, set: vi.fn() },
         }),
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
       expect(get).not.toHaveBeenCalled();
       expect(fetchFn).not.toHaveBeenCalled();
     },
@@ -509,7 +509,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(requestedPaths).toEqual(["/stac/v1"]);
   });
 
@@ -529,7 +529,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(requestedPaths).toEqual(["/stac/v1"]);
   });
 
@@ -553,7 +553,7 @@ describe("connect", () => {
 
     await expect(
       connect({ ...base, cache: { get: () => accessorSnapshot as ConnectDiscoverySnapshot, set: vi.fn() } }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(getterCalls).toBe(0);
 
     const hostileProxy = new Proxy(structuredClone(snapshot), {
@@ -563,7 +563,7 @@ describe("connect", () => {
     });
     await expect(connect({ ...base, cache: { get: () => hostileProxy, set: vi.fn() } })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-discovery-cache",
+      reason: "invalid-discovery-cache",
     });
   });
 
@@ -605,7 +605,7 @@ describe("connect", () => {
         clientOptions: { fetchFn },
         cache: { get: () => snapshot, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -657,7 +657,7 @@ describe("connect", () => {
         clientOptions: { fetchFn: stacDiscoveryFetch() },
         cache: { get: () => snapshot, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
   });
 
   it("owns and deeply freezes cached evidence, provenance, and extents before inspection", async () => {
@@ -706,7 +706,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn: crossOriginFetch },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(crossOriginFetch).toHaveBeenCalledOnce();
 
     await expect(
@@ -720,7 +720,7 @@ describe("connect", () => {
           }),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
   });
 
   it("auto-detects canonical FeatureServer URLs and projects layer metadata truth", async () => {
@@ -1184,7 +1184,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn: crossOriginFetch },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(crossOriginFetch).toHaveBeenCalledOnce();
 
     await expect(
@@ -1199,7 +1199,7 @@ describe("connect", () => {
           ),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     await expect(
       connect({
@@ -1212,7 +1212,7 @@ describe("connect", () => {
           ),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
   });
 
   it("discovers OData entity sets from one $metadata request with metadata-driven capabilities", async () => {
@@ -1288,7 +1288,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn: odataDiscoveryFetch({ metadata: emptyMetadata }) },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
   });
 
   it("rejects an OData hint against a canonical GeoServices URL before network or cache hooks", async () => {
@@ -1300,7 +1300,7 @@ describe("connect", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -1316,7 +1316,7 @@ describe("connect", () => {
         clientOptions: { fetchFn, auth },
         cache: { get, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ reason: "invalid-endpoint" });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(auth).not.toHaveBeenCalled();
     expect(get).not.toHaveBeenCalled();
@@ -1391,7 +1391,7 @@ describe("connect", () => {
 
     await expect(connect({ ...base, protocol: "auto" })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "ambiguous-protocol",
+      reason: "ambiguous-protocol",
     });
     // "grpc" only resolves against a canonical FeatureServer URL (it is not
     // auto-detected, and this endpoint is not a GeoServices layout at all),
@@ -1399,7 +1399,7 @@ describe("connect", () => {
     // a non-matching URL.
     await expect(connect({ ...base, protocol: "grpc" })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
     });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(auth).not.toHaveBeenCalled();
@@ -1515,7 +1515,7 @@ describe("connect", () => {
         clientOptions: { fetchFn },
         cache,
       }),
-    ).rejects.toMatchObject({ code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ reason: "invalid-endpoint" });
 
     const client = new HonuaClient({ baseUrl: "https://example.test/another-api", fetchFn });
     await expect(
@@ -1526,7 +1526,7 @@ describe("connect", () => {
         client,
         cache,
       }),
-    ).rejects.toMatchObject({ code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ reason: "invalid-endpoint" });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(cache.get).not.toHaveBeenCalled();
     expect(cache.set).not.toHaveBeenCalled();
@@ -1577,7 +1577,7 @@ describe("connect", () => {
         clientOptions: { fetchFn },
         cache,
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 

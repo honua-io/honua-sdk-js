@@ -167,7 +167,7 @@ describe("realtime checkpoint store", () => {
       operation: "save",
       reason: "credential-screened",
     });
-    expect(diagnostics[0]?.error.code).toBe("checkpoint-save-failed");
+    expect(diagnostics[0]?.error.reason).toBe("checkpoint-save-failed");
     // The refusal must never echo the offending value.
     expect(diagnostics[0]?.error.message).not.toContain("deltatoken");
 
@@ -204,7 +204,7 @@ describe("realtime checkpoint store", () => {
     expect(await store.records()).toHaveLength(0);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({ operation: "load", reason: "source-version-changed" });
-    expect(diagnostics[0]?.error.code).toBe("source-version-changed");
+    expect(diagnostics[0]?.error.reason).toBe("source-version-changed");
 
     const gate = await createResumableRealtimeSubscription<Feature>({
       context: upgraded,
@@ -271,8 +271,8 @@ describe("realtime checkpoint store", () => {
     await expect(store.load(context, signal())).resolves.toBeUndefined();
     expect(await store.records()).toHaveLength(0);
     expect(diagnostics.at(-1)).toMatchObject({ operation: "load", reason: "checkpoint-expired" });
-    expect(diagnostics.at(-1)?.error.code).toBe("cursor-expired");
-    expect(diagnostics.at(-1)?.error.sdkCode).toBe("realtime.transport.reconnectable");
+    expect(diagnostics.at(-1)?.error.reason).toBe("cursor-expired");
+    expect(diagnostics.at(-1)?.error.code).toBe("realtime.transport.reconnectable");
 
     // A checkpoint stamped in the future is corrupt time, not a fresh cursor.
     const skewed = createMemoryRealtimeCheckpointStore({ now: () => NOW });
@@ -337,7 +337,7 @@ describe("realtime checkpoint store", () => {
       // The offending value is never echoed; a hostile record could put
       // anything in that field.
       expect(diagnostics.at(-1)?.error.message).not.toContain(String(format));
-      expect(diagnostics.at(-1)?.error).toMatchObject({ code: "invalid-checkpoint" });
+      expect(diagnostics.at(-1)?.error).toMatchObject({ reason: "invalid-checkpoint" });
       await expect(
         gate.enqueue({ type: "snapshot", sequence: 1, cursor: "cursor-1", features: [patch(1, "open")] }),
       ).resolves.toMatchObject({ status: "applied" });
@@ -364,7 +364,7 @@ describe("realtime checkpoint store", () => {
     });
     expect(gate.state.phase).toBe("awaiting-snapshot");
     expect(diagnostics[0]).toMatchObject({ operation: "load", reason: "storage-failed" });
-    expect(diagnostics[0]?.error.code).toBe("checkpoint-load-failed");
+    expect(diagnostics[0]?.error.reason).toBe("checkpoint-load-failed");
     expect(diagnostics[0]?.error.cause).toBe(readError);
 
     await expect(
@@ -372,7 +372,7 @@ describe("realtime checkpoint store", () => {
     ).resolves.toMatchObject({ status: "applied" });
     expect(gate.state.phase).toBe("live");
     expect(diagnostics.at(-1)).toMatchObject({ operation: "save", reason: "storage-failed" });
-    expect(diagnostics.at(-1)?.error.code).toBe("checkpoint-load-failed");
+    expect(diagnostics.at(-1)?.error.reason).toBe("checkpoint-load-failed");
   });
 
   it("bounds the record count and evicts the least recently written scope", async () => {

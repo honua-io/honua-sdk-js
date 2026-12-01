@@ -151,8 +151,8 @@ function input(data: ArrayBuffer, overrides: Partial<CreateColumnarBatchInput> =
   };
 }
 
-function expectCode(error: unknown, code: HonuaColumnarWorkerError["code"]): void {
-  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", code });
+function expectCode(error: unknown, reason: HonuaColumnarWorkerError["reason"]): void {
+  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", reason });
 }
 
 async function rejection(promise: Promise<unknown>): Promise<HonuaColumnarWorkerError> {
@@ -249,7 +249,7 @@ describe("columnar cooperative cancellation", () => {
     });
     let settled: string | undefined;
     void first.catch((error: HonuaColumnarWorkerError) => {
-      settled = error.code;
+      settled = error.reason;
     });
     await vi.waitFor(() => expect(cancelled.byteLength).toBe(0));
 
@@ -543,7 +543,7 @@ describe("columnar multi-batch streaming", () => {
         createWorker: factory.createWorker,
         streamOrdering: "loose" as never,
       }),
-    ).toThrowError(expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "invalid-request" }));
+    ).toThrowError(expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "invalid-request" }));
   });
 });
 
@@ -552,11 +552,11 @@ describe("columnar queue ceiling", () => {
     const createWorker = vi.fn(() => pair()[0]);
     for (const maxPendingRequests of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => createColumnarWorkerSession({ createWorker, maxPendingRequests })).toThrowError(
-        expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "invalid-request" }),
+        expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "invalid-request" }),
       );
     }
     expect(() => createColumnarWorkerSession({ createWorker, cancelAcknowledgementMs: -1 })).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "invalid-request" }),
+      expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "invalid-request" }),
     );
     expect(createWorker).not.toHaveBeenCalled();
   });
@@ -649,9 +649,9 @@ describe("columnar disposal", () => {
     expect(receipt).toMatchObject({ batchId: "inside-target", acknowledged: true, metrics: { copiedBytes: 0 } });
     expect(insideTarget.state).toBe("disposed");
     expect(() => insideTarget.batch).toThrowError(
-      expect.objectContaining({ name: "HonuaColumnarTransferError", code: "disposed" }),
+      expect.objectContaining({ name: "HonuaColumnarTransferError", reason: "disposed" }),
     );
-    await expect(insideTarget.transfer(() => undefined)).rejects.toMatchObject({ code: "disposed" });
+    await expect(insideTarget.transfer(() => undefined)).rejects.toMatchObject({ reason: "disposed" });
 
     const duringAck = leaseColumnarBatch(createColumnarBatch(input(tagged(2), { id: "during-ack" })));
     const acknowledgement = deferred();

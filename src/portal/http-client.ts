@@ -223,7 +223,7 @@ export class PortalHttpClient {
   protected buildServiceClient(baseUrl: string): HonuaClient {
     const hasCredentials = Boolean(this.token || this.apiKey);
     if (!hasCredentials || !this.isTrustedServiceOrigin(baseUrl) || !this.isTransportSafe(baseUrl)) {
-      return new HonuaClient({ baseUrl, fetchFn: this.fetchFn });
+      return new HonuaClient({ baseUrl, transport: "rest", fetchFn: this.fetchFn });
     }
     const interceptors: HonuaRequestInterceptor[] = [];
     if (this.token) {
@@ -231,6 +231,7 @@ export class PortalHttpClient {
     }
     return new HonuaClient({
       baseUrl,
+      transport: "rest",
       fetchFn: this.fetchFn,
       ...(this.apiKey ? { apiKey: this.apiKey } : {}),
       ...(interceptors.length > 0 ? { interceptors } : {}),

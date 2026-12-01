@@ -23,6 +23,7 @@ describe("Retry jitter (Direction 16)", () => {
     let attempt = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      timeoutMs: 0,
       retry: {
         maxRetries: 3,
         baseDelayMs: 1000,
@@ -70,6 +71,7 @@ describe("Retry jitter (Direction 16)", () => {
     let attempt = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      timeoutMs: 0,
       retry: {
         maxRetries: 1,
         baseDelayMs: 1000,
@@ -106,6 +108,7 @@ describe("Retry jitter (Direction 16)", () => {
     let attempt = 0;
     const client = new HonuaClient({
       baseUrl: "https://example.test",
+      timeoutMs: 0,
       retry: {
         maxRetries: 1,
         baseDelayMs: 1000,

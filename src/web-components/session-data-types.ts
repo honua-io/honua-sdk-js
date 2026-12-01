@@ -33,11 +33,11 @@ export type HonuaSessionDataErrorCode =
 
 export class HonuaSessionDataError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaSessionDataErrorCode,
+    public readonly reason: HonuaSessionDataErrorCode,
     message: string,
     options?: ErrorOptions,
   ) {
-    super("app.session-data", message, { ...options, context: { reason: code } });
+    super("app.session-data", message, { ...options, context: { reason: reason } });
     this.name = "HonuaSessionDataError";
   }
 }

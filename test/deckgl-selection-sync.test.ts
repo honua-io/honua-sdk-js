@@ -84,7 +84,7 @@ describe("bindDeckGlPickToExploration", () => {
 
   it("rejects a value that is not an ExplorationViewController", () => {
     expect(() => bindDeckGlPickToExploration({} as never)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });

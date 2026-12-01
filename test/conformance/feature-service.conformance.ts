@@ -54,7 +54,7 @@ conformanceSuite<CanonQueryRequest, CanonQueryResponse>(
     const query: Query = {
       ...canonicalQuery,
       where: "1=1",
-      outFields: ["*"],
+      fields: ["*"],
     };
     const expected = goldenToExpectedQueryResult(fixture.golden);
 

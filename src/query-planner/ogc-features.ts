@@ -187,7 +187,7 @@ export function compileOgcApiFeaturesQuery(
       "OGC API Features does not provide remote aggregation; use degraded policy with an explicit bounded-local fallback",
     );
   }
-  if (query.returnGeometry === false) {
+  if (query.includeGeometry === false) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
       "OGC API Features /items has no portable geometry-suppression parameter; omit returnGeometry or select another protocol",
@@ -219,12 +219,12 @@ export function compileOgcApiFeaturesQuery(
     collectionId: source.collectionId,
     ...(filter !== undefined ? { filter, filterLang: "cql2-text" as const } : {}),
     ...(parts.protocolTime ? { datetime: compileTemporalFilterToOgcDatetime(parts.protocolTime, ctx) } : {}),
-    ...(query.outFields && query.outFields.length > 0 ? { properties: query.outFields } : {}),
+    ...(query.fields && query.fields.length > 0 ? { properties: query.fields } : {}),
     ...(query.orderBy && query.orderBy.length > 0
       ? { sortby: query.orderBy.map((sort) => `${sort.direction === "desc" ? "-" : ""}${sort.field}`).join(",") }
       : {}),
     ...(query.spatialFilter ? { bbox: compileBbox(query.spatialFilter, source.id) } : {}),
-    ...(query.outSr !== undefined ? { crs: String(query.outSr) } : {}),
+    ...(query.crs !== undefined ? { crs: String(query.crs) } : {}),
     ...(query.pagination?.offset !== undefined ? { offset: query.pagination.offset } : {}),
     ...(query.pagination?.limit !== undefined ? { limit: query.pagination.limit } : {}),
   };

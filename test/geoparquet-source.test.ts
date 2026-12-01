@@ -113,7 +113,7 @@ describe("geoparquet Source — real DuckDB-WASM against fixtures", () => {
 
       it("omits geometry when returnGeometry is false", async () => {
         const source = geoparquetSource(descriptor(`ng-${url}`, url), { runtime });
-        const result = await source.query({ returnGeometry: false, pagination: { limit: 3 } });
+        const result = await source.query({ includeGeometry: false, pagination: { limit: 3 } });
         expect(result.features).toHaveLength(3);
         expect(result.features[0]?.geometry).toBeUndefined();
         expect(result.exceededTransferLimit).toBe(true);
@@ -124,8 +124,8 @@ describe("geoparquet Source — real DuckDB-WASM against fixtures", () => {
   it("produces an identical Result shape across both fixture styles", async () => {
     const geoparquet = geoparquetSource(descriptor("shape-geo", GEOPARQUET_URL), { runtime });
     const wkb = geoparquetSource(descriptor("shape-wkb", WKB_URL), { runtime });
-    const a = await geoparquet.query({ outFields: ["id", "name"], orderBy: [{ field: "id" }] });
-    const b = await wkb.query({ outFields: ["id", "name"], orderBy: [{ field: "id" }] });
+    const a = await geoparquet.query({ fields: ["id", "name"], orderBy: [{ field: "id" }] });
+    const b = await wkb.query({ fields: ["id", "name"], orderBy: [{ field: "id" }] });
     expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
     expect(a.features.map((f) => f.attributes)).toEqual(b.features.map((f) => f.attributes));
     expect((a.features[0]?.geometry as { type?: string })?.type).toBe(
@@ -156,7 +156,7 @@ describe("geoparquet Source — real DuckDB-WASM against fixtures", () => {
       runtime,
       resultEncoding: "lossless-json",
     });
-    const result = await source.query({ returnGeometry: false, pagination: { limit: 1 } });
+    const result = await source.query({ includeGeometry: false, pagination: { limit: 1 } });
     expect(result.features[0]?.attributes).toEqual({
       group_key: "9007199254740993",
       int_value: 2147483647,
@@ -473,9 +473,9 @@ describe("geoparquet profile safety", () => {
 
     const source = geoparquetSource({ ...descriptor("places", OVERTURE_URL) }, { runtime });
     const result = await source.query({
-      outFields: ["id", "confidence", "bbox"],
+      fields: ["id", "confidence", "bbox"],
       spatialFilter: envelope(-158.5, 21, -157.5, 21.7),
-      returnGeometry: false,
+      includeGeometry: false,
       pagination: { limit: 200 },
     });
 
@@ -509,9 +509,9 @@ describe("geoparquet via createDataset + geoparquetResolver", () => {
     // The SAME Query object shape used against a FeatureServer works here.
     const query: Query = {
       where: "category = 'beach'",
-      outFields: ["id", "name", "category"],
+      fields: ["id", "name", "category"],
       spatialFilter: envelope(-158.5, 21, -157.5, 21.7),
-      returnGeometry: true,
+      includeGeometry: true,
     };
     const result = await places!.query(query);
     expect(result.features.length).toBeGreaterThan(0);

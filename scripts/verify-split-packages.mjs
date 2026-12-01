@@ -258,13 +258,13 @@ import {
 import { HonuaGeocodingClient, nominatimGeocodingProvider } from "@honua/sdk/geocoding";
 import { osrmRoutingProvider, valhallaRoutingProvider } from "@honua/sdk/routing";
 import { oauth2, clientCredentials, apiKeyAuth, InMemoryCredentialStore } from "@honua/sdk/auth";
-import { HONUA_PLUGIN_MANIFEST_VERSION, validateHonuaPluginManifest } from "@honua/sdk/plugin";
-import { createSourceSchemaV2 } from "@honua/sdk/source-schema";
-import { createCapabilityEvidenceProfile, evaluateCapabilityProfile } from "@honua/sdk/source-capabilities";
+import { HONUA_PLUGIN_MANIFEST_VERSION, validateHonuaPluginManifest } from "@honua/sdk/contract";
+import { createSourceSchemaV2 } from "@honua/sdk/contract";
+import { createCapabilityEvidenceProfile, evaluateCapabilityProfile } from "@honua/sdk/contract";
 import {
   connectWithSourceCapabilities,
   sourceCapabilityEndpointIdentity,
-} from "@honua/sdk/source-capability-discovery";
+} from "@honua/sdk/contract";
 import {
   HONUA_CONTROL_PLANE_BASE_PATH,
   createHonuaControlPlane,
@@ -305,12 +305,12 @@ import {
   AGENT_SAFETY_VERSION,
   dryRunAgentPlan,
   executeAgentPlanStep,
-} from "@honua/sdk/agent-safety";
+} from "@honua/sdk/agent-tools";
 import {
   NL_MAP_PLAN_KIND,
   createNlMapControl,
   toNlMapControlMcpToolDefinitions,
-} from "@honua/sdk/nl-map-control";
+} from "@honua/sdk/agent-tools";
 import {
   createHonuaApp,
   normalizeHonuaAppOptions,
@@ -320,15 +320,15 @@ import {
   LINKED_VIEW_PRESETS,
   createExplorationContext,
   selectLinkedViewQueryProjection,
-} from "@honua/sdk/exploration";
+} from "@honua/sdk/runtime";
 import {
   createFilterRegistry,
   projectFilterRegistryToQuery,
-} from "@honua/sdk/filter-registry";
+} from "@honua/sdk/runtime";
 import {
   bindChartToExploration,
   bindQueryProjectionToExploration,
-} from "@honua/sdk/interactions";
+} from "@honua/sdk/runtime";
 import {
   HONUA_CONTROLLER_SNAPSHOT_VERSION,
   createHonuaController,
@@ -349,7 +349,7 @@ import {
   mountScenePrimitivesToCesium,
   sceneStoreIntentFromAdapterEvent,
 } from "@honua/app-platform/scene-workspace";
-import { HonuaMap, mountSourceToMapLibre } from "@honua/sdk/map";
+import { HonuaMap, mountSource } from "@honua/sdk/map";
 import { HONUA_OFFLINE_REGION_VERSION, planOfflineRegionAdmission } from "@honua/sdk/offline";
 import {
   HONUA_GEOARROW_LAYOUT_VERSION,
@@ -358,9 +358,9 @@ import {
   decodeGeoArrowBatch,
   explainQuery,
   inspectColumnarBatch,
-} from "@honua/sdk/query-planner";
-import { DECK_GL_ADAPTER_CONTRACT_VERSION, bindGeoArrowPointBatchToDeckGl } from "@honua/sdk/deckgl";
-import { KEPLER_BRIDGE_CONTRACT_VERSION, projectResultToKeplerDataset } from "@honua/sdk/kepler";
+} from "@honua/sdk/contract";
+import { DECK_GL_ADAPTER_CONTRACT_VERSION, bindGeoArrowPointBatchToDeckGl } from "@honua/sdk/runtime";
+import { KEPLER_BRIDGE_CONTRACT_VERSION, projectResultToKeplerDataset } from "@honua/sdk/runtime";
 import { validateHonuaStyle } from "@honua/sdk/style";
 import { loadMapDocument, validateRuntimeStyleSpec } from "@honua/sdk/runtime";
 import {
@@ -952,8 +952,8 @@ if (typeof DEFAULT_OPERATOR_TOKENS !== "object" || DEFAULT_OPERATOR_TOKENS === n
   throw new Error("DEFAULT_OPERATOR_TOKENS export missing from @honua/sdk/operator/theming");
 if (typeof DEFAULT_MESSAGES !== "object" || DEFAULT_MESSAGES === null)
   throw new Error("DEFAULT_MESSAGES export missing from @honua/sdk/operator/i18n");
-if (typeof mountSourceToMapLibre !== "function")
-  throw new Error("mountSourceToMapLibre export missing from @honua/sdk/map");
+if (typeof mountSource !== "function")
+  throw new Error("mountSource export missing from @honua/sdk/map");
 if (typeof explainQuery !== "function")
   throw new Error("explainQuery export missing from @honua/sdk/query-planner");
 if (typeof createColumnarBatch !== "function" || typeof inspectColumnarBatch !== "function")

@@ -28,7 +28,7 @@ Use `@honua/sdk-js/coverages` when the output is a raster value grid rather than
 
 ```ts doc-test=compile
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { createCoverageClient } from "@honua/sdk-js/coverages";
+import { createCoverageClient } from "@honua/sdk-js/cloud-native";
 
 const client = new HonuaClient({
   baseUrl: "https://data.example.com",
@@ -74,7 +74,7 @@ The SDK rejects a request without a bbox, axis subset, or scaling constraint unl
 ## WCS compatibility
 
 ```ts doc-test=skip reason="continuation requires prior walkthrough state"
-import { createWcsClient } from "@honua/sdk-js/coverages";
+import { createWcsClient } from "@honua/sdk-js/cloud-native";
 
 const wcs = createWcsClient(client, { basePath: "/ogc/services/7/wcs" });
 const capabilities = await wcs.capabilities();

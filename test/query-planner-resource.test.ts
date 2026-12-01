@@ -121,7 +121,7 @@ describe("GeoParquet resource handles", () => {
     const mismatch = await rejectionOf(
       resolveGeoParquetResource(alpha, resolver, { authorizationContextId: "tenant:beta" }),
     );
-    expect(mismatch).toMatchObject({ code: "resource-unavailable" });
+    expect(mismatch).toMatchObject({ reason: "resource-unavailable" });
     expect(resolver).not.toHaveBeenCalled();
     expect(now).not.toHaveBeenCalled();
     assertErrorRedacted(mismatch, ["alpha-secret", "beta-secret"]);
@@ -148,26 +148,26 @@ describe("GeoParquet resource handles", () => {
     const expired = await rejectionOf(
       resolveGeoParquetResource(handle, registry.resolver, { authorizationContextId: CONTEXT }),
     );
-    expect(expired).toMatchObject({ code: "resource-expired" });
+    expect(expired).toMatchObject({ reason: "resource-expired" });
     assertErrorRedacted(expired, ["expiry-secret"]);
     await expect(
       resolveGeoParquetResource(handle, registry.resolver, { authorizationContextId: CONTEXT }),
-    ).rejects.toMatchObject({ code: "resource-expired" });
+    ).rejects.toMatchObject({ reason: "resource-expired" });
 
     registry.revoke(handle);
     expect(registry.revoke(handle)).toBeUndefined();
     await expect(
       resolveGeoParquetResource(handle, registry.resolver, { authorizationContextId: CONTEXT }),
-    ).rejects.toMatchObject({ code: "resource-unavailable" });
+    ).rejects.toMatchObject({ reason: "resource-unavailable" });
 
     registry.dispose();
     expect(registry.dispose()).toBeUndefined();
     await expect(
       resolveGeoParquetResource(handle, registry.resolver, { authorizationContextId: CONTEXT }),
-    ).rejects.toMatchObject({ code: "resource-unavailable" });
+    ).rejects.toMatchObject({ reason: "resource-unavailable" });
     expect(() =>
       registry.register({ id: "closed", authorizationContextId: CONTEXT, sources: ["fixtures/closed.parquet"] }),
-    ).toThrowError(expect.objectContaining({ code: "resource-unavailable" }));
+    ).toThrowError(expect.objectContaining({ reason: "resource-unavailable" }));
   });
 
   it("rejects lifecycle reentrancy instead of returning a captured private locator", async () => {
@@ -190,7 +190,7 @@ describe("GeoParquet resource handles", () => {
     const error = await rejectionOf(
       resolveGeoParquetResource(handle, registry.resolver, { authorizationContextId: CONTEXT }),
     );
-    expect(error).toMatchObject({ code: "resource-unavailable" });
+    expect(error).toMatchObject({ reason: "resource-unavailable" });
     assertErrorRedacted(error, ["reentrant-secret"]);
   });
 
@@ -246,7 +246,7 @@ describe("GeoParquet resource handles", () => {
         { authorizationContextId: CONTEXT },
       ),
     );
-    expect(generic).toMatchObject({ code: "resource-resolution-failed" });
+    expect(generic).toMatchObject({ reason: "resource-resolution-failed" });
     assertErrorRedacted(generic, ["resolver-secret", "resolver-query-secret"]);
 
     const forged = await rejectionOf(
@@ -262,7 +262,7 @@ describe("GeoParquet resource handles", () => {
       ),
     );
     expect(forged).toMatchObject({
-      code: "resource-expired",
+      reason: "resource-expired",
       message: "GeoParquet resource authorization has expired",
     });
     assertErrorRedacted(forged, [
@@ -281,7 +281,7 @@ describe("GeoParquet resource handles", () => {
         { authorizationContextId: CONTEXT },
       ),
     );
-    expect(forgedAbort).toMatchObject({ code: "resource-resolution-failed" });
+    expect(forgedAbort).toMatchObject({ reason: "resource-resolution-failed" });
     assertErrorRedacted(forgedAbort, ["resolver-abort-secret", "resolver-abort-cause-secret"]);
   });
 
@@ -331,7 +331,7 @@ describe("GeoParquet resource handles", () => {
         error = caught;
       }
       expect(error).toMatchObject({
-        code: "invalid-resource-handle",
+        reason: "invalid-resource-handle",
         message: "GeoParquet resource handle is invalid",
       });
       assertErrorRedacted(error, [
@@ -380,7 +380,7 @@ describe("GeoParquet resource handles", () => {
       const error = await rejectionOf(
         resolveGeoParquetResource(handle, () => ({ sources }) as never, { authorizationContextId: CONTEXT }),
       );
-      expect(error).toMatchObject({ code: "resource-resolution-failed" });
+      expect(error).toMatchObject({ reason: "resource-resolution-failed" });
       assertErrorRedacted(error, ["output-secret", "output-accessor-secret"]);
     }
 
@@ -410,7 +410,7 @@ describe("GeoParquet resource handles", () => {
     registry.register({ id: "one", authorizationContextId: CONTEXT, sources: ["one-rotated.parquet"] });
     expect(() =>
       registry.register({ id: "two", authorizationContextId: CONTEXT, sources: ["two.parquet"] }),
-    ).toThrowError(expect.objectContaining({ code: "resource-unavailable" }));
+    ).toThrowError(expect.objectContaining({ reason: "resource-unavailable" }));
     registry.revoke(handle);
     expect(() =>
       registry.register({ id: "two", authorizationContextId: CONTEXT, sources: ["two.parquet"] }),
@@ -432,7 +432,7 @@ describe("GeoParquet resource handles", () => {
     });
     await expect(
       resolveGeoParquetResource(expiredHandle, expiring.resolver, { authorizationContextId: CONTEXT }),
-    ).rejects.toMatchObject({ code: "resource-expired" });
+    ).rejects.toMatchObject({ reason: "resource-expired" });
     expect(() =>
       expiring.register({ id: "replacement", authorizationContextId: CONTEXT, sources: ["replacement.parquet"] }),
     ).not.toThrow();
@@ -457,7 +457,7 @@ describe("GeoParquet resource handles", () => {
     });
     await expect(
       resolveGeoParquetResource(unreadExpiredHandle, unreadExpiry.resolver, { authorizationContextId: CONTEXT }),
-    ).rejects.toMatchObject({ code: "resource-unavailable" });
+    ).rejects.toMatchObject({ reason: "resource-unavailable" });
     await expect(
       resolveGeoParquetResource(replacement, unreadExpiry.resolver, { authorizationContextId: CONTEXT }),
     ).resolves.toEqual({ sources: ["replacement.parquet"] });
@@ -491,7 +491,7 @@ describe("GeoParquet resource handles", () => {
         authorizationContextId: CONTEXT,
         sources: ["reentrant-replacement.parquet"],
       }),
-    ).toThrowError(expect.objectContaining({ code: "resource-unavailable" }));
+    ).toThrowError(expect.objectContaining({ reason: "resource-unavailable" }));
   });
 
   it("preserves credential-free v1 GeoParquet plan JSON and execution compatibility", async () => {

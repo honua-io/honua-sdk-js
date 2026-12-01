@@ -81,14 +81,14 @@ export type CesiumEntityAdapterErrorCode =
 
 export class HonuaCesiumEntityAdapterError extends HonuaSdkError {
   public constructor(
-    public readonly code: CesiumEntityAdapterErrorCode,
+    public readonly reason: CesiumEntityAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("runtime.scene.cesium-entity", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaCesiumEntityAdapterError";
   }
@@ -1464,7 +1464,7 @@ function validatePlanAndOptions<T>(
     step?.engine !== "remote" ||
     step.operation !== "query" ||
     plan.ir.query.aggregation !== undefined ||
-    plan.ir.query.returnGeometry !== true ||
+    plan.ir.query.includeGeometry !== true ||
     !Number.isSafeInteger(limit) ||
     (limit as number) <= 0
   ) {
@@ -1484,7 +1484,7 @@ function validatePlanAndOptions<T>(
       { queryLimit: limit, maxEntities },
     );
   }
-  const outSr = plan.ir.query.outSr;
+  const outSr = plan.ir.query.crs;
   if (outSr !== 4326 && outSr !== "4326" && outSr !== "EPSG:4326") {
     throw new HonuaCesiumEntityAdapterError(
       "unsupported-crs",

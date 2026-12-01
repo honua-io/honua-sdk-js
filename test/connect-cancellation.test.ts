@@ -18,7 +18,7 @@ it.each([new Error("Caller cancelled discovery"), "navigation", null])(
       clientOptions: { fetchFn },
     }).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(HonuaAbortError);
-    expect((error as HonuaAbortError).sdkCode).toBe("core.cancelled");
+    expect((error as HonuaAbortError).code).toBe("core.cancelled");
     expect((error as HonuaAbortError).cause).toBe(reason);
     expect(fetchFn).not.toHaveBeenCalled();
   },

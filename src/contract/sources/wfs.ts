@@ -126,7 +126,7 @@ class WfsSourceImpl<T> implements Partial<SourceImplementation<T>> {
   public async queryExtent(request?: Query<T>): Promise<{ extent: HonuaExtent | null; count?: number }> {
     this.cap("queryExtent");
     const { featureType, locator } = this.runtime;
-    if (!hasExtentFilter(request) && request?.outSr === undefined) {
+    if (!hasExtentFilter(request) && request?.crs === undefined) {
       const snapshot = await featureType.root.capabilities(request?.signal ? { signal: request.signal } : undefined);
       const ft = snapshot.featureTypes.find((entry) => entry.name === locator.typeName);
       if (ft?.wgs84BoundingBox) return { extent: { ...ft.wgs84BoundingBox } };

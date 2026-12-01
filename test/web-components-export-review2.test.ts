@@ -370,7 +370,7 @@ describe("finding 6: a malformed capability declaration is a structured result, 
     const result = await runHonuaExport({ kind: "snapshot", adapter, state: attributedState() });
     expect(result.status).toBe("error");
     expect(result.bytes).toBeUndefined();
-    expect(result.error?.sdkCode).toBe("app.export-failed");
+    expect(result.error?.code).toBe("app.export-failed");
     expect(result.message).toContain("malformed capability declaration");
     // The always-callable release contract still holds.
     await expect(result.release()).resolves.toBeUndefined();

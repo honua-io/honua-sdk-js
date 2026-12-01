@@ -32,7 +32,7 @@ it("identifies using an input-CRS envelope and preserves each bounded result", a
     tolerance: 5,
     spatialReference: { wkid: 3857 },
     limit: 20,
-    query: { filter, signal: controller.signal, outFields: ["status"] },
+    query: { filter, signal: controller.signal, fields: ["status"] },
   });
   expect(found.map((item) => item.sourceId)).toEqual(["parcels", "roads"]);
   expect(found[0].result).toBe(result);
@@ -40,7 +40,7 @@ it("identifies using an input-CRS envelope and preserves each bounded result", a
     expect.objectContaining({
       filter,
       signal: controller.signal,
-      outFields: ["status"],
+      fields: ["status"],
       pagination: { limit: 20 },
       spatialFilter: expect.objectContaining({
         geometry: { xmin: 95, ymin: 195, xmax: 105, ymax: 205, spatialReference: { wkid: 3857 } },

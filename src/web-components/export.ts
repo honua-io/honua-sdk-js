@@ -558,7 +558,7 @@ function adoptBytes(bytes: Uint8Array): Uint8Array {
  * const result = await runHonuaExport({ kind: "snapshot", state });
  * result.status;        // "unsupported"
  * result.bytes;         // undefined — no partial artifact is ever produced
- * result.error?.sdkCode // "core.capability-not-supported"
+ * result.error?.code // "core.capability-not-supported"
  * ```
  */
 export async function runHonuaExport<T>(request: HonuaExportRequest<T>): Promise<HonuaExportResult> {

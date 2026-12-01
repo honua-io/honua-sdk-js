@@ -348,13 +348,13 @@ export class HonuaOfflineEditQueueError extends HonuaSdkError {
   public readonly name = "HonuaOfflineEditQueueError";
 
   public constructor(
-    public readonly code: OfflineEditQueueErrorCode,
+    public readonly reason: OfflineEditQueueErrorCode,
     message: string,
     options: { readonly cause?: unknown; readonly editId?: string; readonly path?: string } = {},
   ) {
-    super(editQueueSdkCode(code), message, {
+    super(editQueueSdkCode(reason), message, {
       ...(options.cause === undefined ? {} : { cause: options.cause }),
-      context: { reasonCode: code },
+      context: { reasonCode: reason },
     });
     this.editId = options.editId;
     this.path = options.path;

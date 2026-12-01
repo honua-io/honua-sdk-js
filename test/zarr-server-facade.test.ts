@@ -116,7 +116,7 @@ describe("Zarr server facade: bounded server execution", () => {
     );
 
     await expect(zarr.tileForRegistration(scanned, { ...TILE, maxResponseBytes: 4096 })).rejects.toMatchObject({
-      code: "response-too-large",
+      reason: "response-too-large",
       detail: { limit: 4096 },
     });
   });
@@ -135,7 +135,7 @@ describe("Zarr server facade: unsupported layouts fail before transfer", () => {
   ] as const)("refuses %s with no request", async (_case, registration, code) => {
     const { zarr, fetchFn } = recordingClient(layerFacade(pngResponse));
 
-    await expect(zarr.tileForRegistration(registration, TILE)).rejects.toMatchObject({ code });
+    await expect(zarr.tileForRegistration(registration, TILE)).rejects.toMatchObject({ reason: code });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -147,7 +147,7 @@ describe("Zarr server facade: unsupported layouts fail before transfer", () => {
     const { zarr, fetchFn } = recordingClient(layerFacade(pngResponse));
 
     await expect(zarr.tileForRegistration(withAuxiliary, { ...TILE, variable: "mask" })).rejects.toMatchObject({
-      code: "unsupported-codec",
+      reason: "unsupported-codec",
       detail: { variable: "mask" },
     });
     expect(fetchFn).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe("Zarr server facade: the tile comes from the registration asked for", (
     const { zarr, requests } = recordingClient(layerFacade(pngResponse, [other, scanned]));
 
     await expect(zarr.tileForRegistration(scanned, TILE)).rejects.toMatchObject({
-      code: "registration-not-served",
+      reason: "registration-not-served",
       detail: { layerId: 7, registrationId: 41, servedRegistrationId: 40 },
     });
     expect(requests).toHaveLength(1);
@@ -170,7 +170,7 @@ describe("Zarr server facade: the tile comes from the registration asked for", (
     const rescanned = withVariable({ compressor: "blosc" });
     const { zarr, requests } = recordingClient(layerFacade(pngResponse, [rescanned]));
 
-    await expect(zarr.tileForRegistration(scanned, TILE)).rejects.toMatchObject({ code: "unsupported-codec" });
+    await expect(zarr.tileForRegistration(scanned, TILE)).rejects.toMatchObject({ reason: "unsupported-codec" });
     expect(requests).toHaveLength(1);
   });
 
@@ -179,7 +179,7 @@ describe("Zarr server facade: the tile comes from the registration asked for", (
 
     await expect(
       zarr.tileForRegistration(scanned, { ...TILE, tileMatrixSetId: "WebMercatorQuad", tileMatrixSrid: 4326 }),
-    ).rejects.toMatchObject({ code: "spatial-reference-mismatch", detail: { expectedSrid: 3857 } });
+    ).rejects.toMatchObject({ reason: "spatial-reference-mismatch", detail: { expectedSrid: 3857 } });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
@@ -195,15 +195,15 @@ describe("Zarr server facade: protected access fails closed", () => {
     const failure = await zarr.tileForRegistration(scanned, TILE).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(HonuaZarrServiceError);
-    expect(failure).toMatchObject({ code: "service-error", statusCode: status });
+    expect(failure).toMatchObject({ reason: "service-error", statusCode: status });
     expect(requests.every((request) => request.headers.get("X-API-Key") === "expired-fixture-key")).toBe(true);
   });
 
   it("refuses another tenant's registration instead of returning an empty scan", async () => {
     const { zarr } = recordingClient(() => problem(403, "Layer belongs to another tenant"));
 
-    await expect(zarr.get(41)).rejects.toMatchObject({ code: "service-error", statusCode: 403 });
-    await expect(zarr.list(7)).rejects.toMatchObject({ code: "service-error", statusCode: 403 });
+    await expect(zarr.get(41)).rejects.toMatchObject({ reason: "service-error", statusCode: 403 });
+    await expect(zarr.list(7)).rejects.toMatchObject({ reason: "service-error", statusCode: 403 });
   });
 
   it("keeps the credential out of the tile handoff URL", () => {

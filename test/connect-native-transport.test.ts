@@ -126,7 +126,7 @@ it("connect() rejects a cached snapshot with an invalid transport", async () => 
   }
 
   await expect(connect(base(serverFetch(grpcAnswer), cache))).rejects.toMatchObject({
-    code: "invalid-discovery-cache",
+    reason: "invalid-discovery-cache",
   });
 });
 

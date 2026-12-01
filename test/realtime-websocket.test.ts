@@ -164,8 +164,8 @@ describe("realtime WebSocket transport", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(errors[0]).toMatchObject({
-      code: "transport-gap",
-      sdkCode: "realtime.transport.reconnectable",
+      reason: "transport-gap",
+      code: "realtime.transport.reconnectable",
       retryable: true,
     });
   });
@@ -248,7 +248,7 @@ describe("realtime WebSocket transport", () => {
       failure = error;
     }
     expect(failure).toBeInstanceOf(HonuaRealtimeResumeError);
-    expect(failure).toMatchObject({ sdkCode: "realtime.protocol.terminal", cause });
+    expect(failure).toMatchObject({ code: "realtime.protocol.terminal", cause });
     expect(JSON.stringify(failure)).not.toContain("factory-local-secret");
   });
 
@@ -282,8 +282,8 @@ describe("realtime WebSocket transport", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(errors[0]).toMatchObject({
-      code: "consumer-failed",
-      sdkCode: "realtime.protocol.terminal",
+      reason: "consumer-failed",
+      code: "realtime.protocol.terminal",
       retryable: false,
       cause,
     });
@@ -309,7 +309,7 @@ describe("realtime WebSocket transport", () => {
     socket?.onmessage?.(new MessageEvent("message", { data: "not json" }));
 
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ code: "invalid-event", sdkCode: "realtime.protocol.terminal", retryable: false });
+    expect(errors[0]).toMatchObject({ reason: "invalid-event", code: "realtime.protocol.terminal", retryable: false });
   });
 
   it("supports custom encodeRequest and decodeEvent hooks", () => {

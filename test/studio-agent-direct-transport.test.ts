@@ -5,7 +5,7 @@ import {
   DirectProviderTransport,
   type StudioAiChatEvent,
   createStudioAgentSession,
-} from "@honua/sdk-js/studio-agent";
+} from "@honua/sdk-js/agent-tools";
 
 import {
   ADD_LAYER,

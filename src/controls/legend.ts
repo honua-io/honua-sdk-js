@@ -245,7 +245,7 @@ export class HonuaLegendElement extends HTMLElementBase {
       const message = error instanceof Error ? error.message : String(error);
       // A missing layer is usually transient (style still loading), so it is
       // not warned about; real shape mismatches are warned once per message.
-      const transient = error instanceof HonuaLegendDeriveError && error.code === "layer-not-found";
+      const transient = error instanceof HonuaLegendDeriveError && error.reason === "layer-not-found";
       if (!transient && message !== this.#deriveError && typeof console !== "undefined") {
         console.warn(`<honua-legend> could not derive entries: ${message}`);
       }

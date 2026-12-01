@@ -959,7 +959,7 @@ function disposedError(operation: string): HonuaDeckGlAdapterError {
 }
 
 function asDisposalError(error: unknown): HonuaDeckGlAdapterError {
-  return error instanceof HonuaDeckGlAdapterError && error.code === "dispose-failed"
+  return error instanceof HonuaDeckGlAdapterError && error.reason === "dispose-failed"
     ? error
     : new HonuaDeckGlAdapterError("dispose-failed", "deck.gl host removal failed and can be retried.", undefined, {
         cause: error,

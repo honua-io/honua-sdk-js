@@ -234,7 +234,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     });
 
     expect(() => openStacCogAsset(suffixOnly, { decoderFactory: factory, fetchFn })).toThrowError(
-      expect.objectContaining({ code: "invalid-candidate" }),
+      expect.objectContaining({ reason: "invalid-candidate" }),
     );
     expect(factory).not.toHaveBeenCalled();
     expect(fetchFn).not.toHaveBeenCalled();
@@ -246,7 +246,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
         }),
         { decoderFactory: factory, fetchFn },
       ),
-    ).toThrowError(expect.objectContaining({ code: "invalid-candidate" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-candidate" }));
     expect(factory).not.toHaveBeenCalled();
     expect(fetchFn).not.toHaveBeenCalled();
   });
@@ -262,7 +262,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     });
 
     expect(() => openStacCogAsset(malformed, { decoderFactory: factory, fetchFn })).toThrowError(
-      expect.objectContaining({ name: "HonuaCogError", code: "invalid-candidate" }),
+      expect.objectContaining({ name: "HonuaCogError", reason: "invalid-candidate" }),
     );
     expect(factory).not.toHaveBeenCalled();
     expect(fetchFn).not.toHaveBeenCalled();
@@ -282,7 +282,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     await session.inspect();
     await expect(session.readWindow({ x: 0, y: 0, width: 2, height: 2, bands: [1] })).rejects.toMatchObject({
       name: "HonuaCogError",
-      code: "invalid-window",
+      reason: "invalid-window",
     });
     await session.dispose();
   });
@@ -328,7 +328,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
       decoderFactory: async () => fixtureDecoder(),
       fetchFn: vi.fn(implementation) as typeof fetch,
     });
-    await expect(session.inspect()).rejects.toMatchObject({ code });
+    await expect(session.inspect()).rejects.toMatchObject({ reason: code });
     expect(session.transfer().bytesFetched).toBe(0);
     await session.dispose();
   });
@@ -351,7 +351,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
       fetchFn,
     });
 
-    await expect(session.inspect()).rejects.toMatchObject({ code: "range-overflow" });
+    await expect(session.inspect()).rejects.toMatchObject({ reason: "range-overflow" });
     expect(session.transfer()).toMatchObject({
       requests: 1,
       bytesFetched: 5,
@@ -366,7 +366,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
       decoderFactory: async () => fixtureDecoder(),
       fetchFn: partialRangeFetch(bytes),
     });
-    await expect(session.inspect()).rejects.toMatchObject({ code: "whole-file-disallowed" });
+    await expect(session.inspect()).rejects.toMatchObject({ reason: "whole-file-disallowed" });
     expect(session.transfer().bytesFetched).toBe(0);
     await session.dispose();
   });
@@ -388,7 +388,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
         }),
       fetchFn: partialRangeFetch(),
     });
-    await expect(session.inspect()).rejects.toMatchObject({ code });
+    await expect(session.inspect()).rejects.toMatchObject({ reason: code });
     await session.dispose();
   });
 
@@ -405,7 +405,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
       fetchFn,
       limits: { maxRangeBytes: 8 },
     });
-    await expect(tooLarge.inspect()).rejects.toMatchObject({ code: "invalid-range" });
+    await expect(tooLarge.inspect()).rejects.toMatchObject({ reason: "invalid-range" });
     expect(fetchFn).not.toHaveBeenCalled();
     await tooLarge.dispose();
 
@@ -414,7 +414,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
       fetchFn: partialRangeFetch(),
       limits: { maxMetadataRequests: 1 },
     });
-    await expect(oneRequest.inspect()).rejects.toMatchObject({ code: "request-limit-exceeded" });
+    await expect(oneRequest.inspect()).rejects.toMatchObject({ reason: "request-limit-exceeded" });
     expect(oneRequest.transfer().requests).toBe(1);
     await oneRequest.dispose();
   });
@@ -463,7 +463,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     await vi.waitFor(() => expect(seen).toContain("bytes=64-67"));
     const second = session.readWindow({ x: 1, y: 0, width: 2, height: 2, bands: [1] });
 
-    await expect(first).rejects.toMatchObject({ code: "obsolete-read" });
+    await expect(first).rejects.toMatchObject({ reason: "obsolete-read" });
     await expect(second).resolves.toMatchObject({ window: { x: 1 }, transfer: { windowRequests: 2 } });
     expect(session.transfer().ranges).toEqual(
       expect.arrayContaining([
@@ -521,7 +521,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     await vi.waitFor(() => expect(fetchFn).toHaveBeenCalledTimes(1));
     const second = session.readWindow({ x: 1, y: 0, width: 2, height: 2, bands: [1] });
 
-    await expect(first).rejects.toMatchObject({ code: "obsolete-read" });
+    await expect(first).rejects.toMatchObject({ reason: "obsolete-read" });
     await expect(second).resolves.toMatchObject({ window: { x: 1 } });
     expect(cancelBody).toHaveBeenCalledTimes(1);
     expect(session.transfer().ranges).toEqual(
@@ -548,7 +548,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     });
     const inspection = session.inspect({ signal: controller.signal });
     controller.abort();
-    await expect(inspection).rejects.toMatchObject({ code: "aborted" });
+    await expect(inspection).rejects.toMatchObject({ reason: "aborted" });
     await session.dispose();
 
     let resolveFactory!: (decoder: CogDecoder) => void;
@@ -561,7 +561,7 @@ describe("direct STAC-to-COG S1 boundary", () => {
     const pending = late.inspect();
     await Promise.resolve();
     await late.dispose();
-    await expect(pending).rejects.toMatchObject({ code: "disposed" });
+    await expect(pending).rejects.toMatchObject({ reason: "disposed" });
     resolveFactory(fixtureDecoder({ dispose }));
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1));
   });
@@ -577,6 +577,6 @@ describe("direct STAC-to-COG S1 boundary", () => {
 it("exports a typed COG error", () => {
   expect(new HonuaCogError("invalid-candidate", "fixture")).toMatchObject({
     name: "HonuaCogError",
-    code: "invalid-candidate",
+    reason: "invalid-candidate",
   });
 });

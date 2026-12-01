@@ -324,14 +324,14 @@ export type HonuaGeoArrowErrorCode =
 /** Typed failures for layout drift, conversion bounds, and optional peers. */
 export class HonuaGeoArrowError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaGeoArrowErrorCode,
+    public readonly reason: HonuaGeoArrowErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("query.columnar.geoarrow", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaGeoArrowError";
   }

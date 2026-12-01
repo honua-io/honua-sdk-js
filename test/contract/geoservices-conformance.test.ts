@@ -123,7 +123,7 @@ describe("contract / GeoServices FeatureServer parity", () => {
         spatialRel: "esriSpatialRelIntersects",
       },
       pagination: { offset: 100, limit: 50 },
-      outSr: 3857,
+      crs: 3857,
       signal: controller.signal,
     });
     expect(observedGeometryType).toBe("esriGeometryEnvelope");
@@ -569,7 +569,7 @@ describe("contract / GeoServices ImageServer parity", () => {
     await expect(source.query({ orderBy: [{ field: "Name", direction: "asc" }] })).rejects.toThrow(
       /orderBy is not supported/,
     );
-    await expect(source.query({ outFields: ["Name", "Acquired"] })).rejects.toThrow(/outFields is not supported/);
+    await expect(source.query({ fields: ["Name", "Acquired"] })).rejects.toThrow(/outFields is not supported/);
 
     // Refusal must surface before any wire call.
     expect(hits).toBe(0);

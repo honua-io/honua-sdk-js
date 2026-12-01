@@ -173,7 +173,7 @@ describe("Service Explorer capability-truth model", () => {
     const endpoint = `${ENDPOINT}?z=2`;
     const kernel = createHonua();
     await expect(kernel.connect({ url: endpoint, protocol: "ogc-features" })).rejects.toMatchObject({
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
     });
     await kernel.dispose();
 

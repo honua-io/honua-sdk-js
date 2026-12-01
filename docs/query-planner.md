@@ -104,7 +104,7 @@ null, list, range, pattern, spatial, and temporal nodes without choosing a
 wire dialect:
 
 ```ts doc-test=compile
-import { createSemanticQueryBuilder, defineSemanticQuery } from "@honua/sdk-js/query-planner";
+import { createSemanticQueryBuilder, defineSemanticQuery } from "@honua/sdk-js/contract";
 
 interface Incident {
   id: number;
@@ -167,7 +167,7 @@ import {
   canonicalSemanticQueryBytes,
   createSemanticQueryBuilder,
   hashSemanticQuery,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 interface Parcel {
   id: number;
@@ -207,7 +207,7 @@ import {
   createSemanticQueryBuilder,
   semanticFilterFromCql2Json,
   semanticFilterToCql2Json,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 interface Road {
   roadClass: string;
@@ -280,11 +280,11 @@ period-literal relationship. `time-intersects` remains unsupported for WFS: FES
 operand contract identifies an instant-valued date or timestamp field.
 
 ```ts doc-test=compile
-import type { SourceSchemaV2 } from "@honua/sdk-js/source-schema";
+import type { SourceSchemaV2 } from "@honua/sdk-js/contract";
 import {
   compileSemanticWfsQuery,
   createSemanticQueryBuilder,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 interface Parcel {
   id: number;
@@ -373,7 +373,7 @@ DuckDB SQL. WFS's parsed legacy grammar and Honua gRPC's JSON dialect are not
 mislabelled as raw text.
 
 ```ts doc-test=compile
-import { legacyWhereToNativeFilter } from "@honua/sdk-js/query-planner";
+import { legacyWhereToNativeFilter } from "@honua/sdk-js/contract";
 
 const compatibilityFilter = legacyWhereToNativeFilter(
   "geoservices-feature-service",
@@ -398,12 +398,12 @@ Malformed queries, schemas, resource handles, or source identities still throw
 `HonuaQueryPlanningError` before an artifact is created.
 
 ```ts doc-test=compile
-import type { SourceSchemaV2 } from "@honua/sdk-js/source-schema";
+import type { SourceSchemaV2 } from "@honua/sdk-js/contract";
 import {
   compileSemanticDuckDbQuery,
   createGeoParquetResourceHandle,
   createSemanticQueryBuilder,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 interface Incident {
   id: number;
@@ -475,11 +475,11 @@ always-true wildcard patterns are rejected. See the
 [OData v4 URL conventions](https://docs.oasis-open.org/odata/odata/v4.0/os/part2-url-conventions/odata-v4.0-os-part2-url-conventions.html).
 
 ```ts doc-test=compile
-import type { SourceSchemaV2 } from "@honua/sdk-js/source-schema";
+import type { SourceSchemaV2 } from "@honua/sdk-js/contract";
 import {
   compileSemanticOdataQuery,
   createSemanticQueryBuilder,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 interface Place {
   id: number;
@@ -590,7 +590,7 @@ inspect the same decision before execution.
 
 ```ts doc-test=skip reason="partial excerpt requires application host context"
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { executeQueryPlan, explainQuery } from "@honua/sdk-js/query-planner";
+import { executeQueryPlan, explainQuery } from "@honua/sdk-js/contract";
 
 const descriptor = {
   id: "incidents",
@@ -645,7 +645,7 @@ those semantics until concrete extension evidence can be supplied.
 
 ```ts doc-test=compile
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { explainQuery } from "@honua/sdk-js/query-planner";
+import { explainQuery } from "@honua/sdk-js/contract";
 
 const ogcPlan = explainQuery({
   descriptor: {
@@ -656,10 +656,10 @@ const ogcPlan = explainQuery({
   },
   query: {
     where: "status = 'active'",
-    outFields: ["parcel_id", "owner"],
+    fields: ["parcel_id", "owner"],
     orderBy: [{ field: "updated_at", direction: "desc" }],
     spatialFilter: {
-      geometryType: "esriGeometryEnvelope",
+      geometryType: "envelope",
       geometry: { xmin: -158.4, ymin: 20.5, xmax: -157.6, ymax: 21.8 },
     },
     pagination: { limit: 100 },
@@ -722,7 +722,7 @@ import {
   explainQuery,
   queryPlanCacheKey,
   serializeQueryPlan,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
 
 const resources = createGeoParquetResourceRegistry({ resolver: "io.honua.app-assets" });
 const handle = resources.register({
@@ -917,7 +917,7 @@ are recorded on `plan.representation`; the selected strategy is bound into
 
 ```ts doc-test=compile
 import { capabilities } from "@honua/sdk-js/contract";
-import { COLUMNAR_REPRESENTATION_MIN_ROWS, explainQuery } from "@honua/sdk-js/query-planner";
+import { COLUMNAR_REPRESENTATION_MIN_ROWS, explainQuery } from "@honua/sdk-js/contract";
 
 const plan = explainQuery({
   descriptor: {

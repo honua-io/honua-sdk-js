@@ -222,11 +222,11 @@ describe("internal multidimensional format maturity contract", () => {
       fs.readFileSync(new URL("../samples/dist/sample-playgrounds.v1.json", import.meta.url), "utf8"),
     );
     const exampleNames = fs.readdirSync(new URL("../examples", import.meta.url));
-    expect(Object.keys(packageJson.exports)).toContain("./zarr");
+    expect(Object.keys(packageJson.exports)).toContain("./cloud-native");
     expect(Object.keys(packageJson.exports)).not.toEqual(
       expect.arrayContaining(["./netcdf", "./hdf5", "./multidimensional"]),
     );
-    expect(publicSurface).toMatch(/"\.\/zarr"/u);
+    expect(publicSurface).toMatch(/"\.\/cloud-native"/u);
     expect(publicSurface).not.toMatch(/"\.\/(?:netcdf|hdf5|multidimensional)"/iu);
     expect(governedFormatRecords(supportManifest.supportClaims, ["id", "label", "protocol", "api"])).toEqual([]);
     const governedCoverage = governedFormatRecords(coverage.capabilities, ["key", "entrypoints"]);

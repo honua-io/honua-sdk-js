@@ -269,8 +269,8 @@ async function answerFromServer<T, Plan extends PublicationLookupPlan>(
   const result = await settleOrAbort(
     server.query({
       ...operation.serverQuery,
-      outFields: context.guard.names,
-      returnGeometry: true,
+      fields: context.guard.names,
+      includeGeometry: true,
       ...(signal ? { signal } : {}),
     }),
     signal,

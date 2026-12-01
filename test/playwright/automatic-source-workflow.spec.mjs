@@ -13,6 +13,7 @@ function mime(filePath) {
     ".css": "text/css",
     ".html": "text/html",
     ".js": "text/javascript",
+    ".json": "application/json",
     ".mjs": "text/javascript",
     ".png": "image/png",
     ".svg": "image/svg+xml",
@@ -26,7 +27,7 @@ function startServer() {
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
     let filePath = pathname === "/" ? path.join(exampleRoot, "index.html") : null;
     if (pathname === "/app.mjs") filePath = path.join(exampleRoot, "app.mjs");
-    if (pathname.startsWith("/dist/src/") || pathname.startsWith("/node_modules/")) {
+    if (pathname.startsWith("/dist/src/") || pathname.startsWith("/dist/config/") || pathname.startsWith("/node_modules/")) {
       filePath = path.join(projectRoot, pathname.slice(1));
     }
     if (filePath?.startsWith(projectRoot) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {

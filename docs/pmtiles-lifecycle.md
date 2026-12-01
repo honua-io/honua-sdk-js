@@ -23,7 +23,7 @@ No managed end-to-end claim is made: a versioned public deployment manifest and 
 ## Inspect a direct archive
 
 ```ts doc-test=compile
-import { inspectPmtilesArchive } from "@honua/sdk-js/pmtiles";
+import { inspectPmtilesArchive } from "@honua/sdk-js/cloud-native";
 
 const inspection = await inspectPmtilesArchive({
   endpoint: "https://cdn.example.com/maps/maui.pmtiles",
@@ -41,7 +41,7 @@ Inspection uses the focused PMTiles discovery runner and the same pure validatio
 
 ```ts doc-test=compile
 import { HonuaClient } from "@honua/sdk-js/honua";
-import { createHonuaPmtilesLifecycle, requirePmtilesJobSuccess } from "@honua/sdk-js/pmtiles";
+import { createHonuaPmtilesLifecycle, requirePmtilesJobSuccess } from "@honua/sdk-js/cloud-native";
 
 const client = new HonuaClient({
   baseUrl: process.env.HONUA_BASE_URL!,

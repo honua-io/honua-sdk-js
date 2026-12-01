@@ -30,7 +30,7 @@ async function checkBrowserIsolation() {
   const bundled = await build({
     absWorkingDir: temporary,
     stdin: {
-      contents: 'export * from "@honua/sdk-js/contract"; export * from "@honua/sdk-js/geoparquet";',
+      contents: 'export * from "@honua/sdk-js/contract"; export * from "@honua/sdk-js/cloud-native";',
       resolveDir: temporary,
     },
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true,

@@ -308,7 +308,7 @@ describe("ogc-records / Source adapter", () => {
     const result = await source.query({
       where: "type = 'service'",
       spatialFilter: envelope(-158, 21, -157, 22),
-      outFields: ["title", "type"],
+      fields: ["title", "type"],
       orderBy: [{ field: "updated", direction: "desc" }],
       pagination: { offset: 5, limit: 25 },
     });

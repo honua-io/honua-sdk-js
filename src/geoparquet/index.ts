@@ -609,9 +609,7 @@ function projectedLosslessFields(
     byName.set(field.name, field);
   }
   const requested =
-    request?.outFields && request.outFields.length > 0
-      ? request.outFields.filter((name) => name !== geometryColumn)
-      : columns;
+    request?.fields && request.fields.length > 0 ? request.fields.filter((name) => name !== geometryColumn) : columns;
   const output = requested.map((name, index) => {
     const field = byName.get(name);
     if (!field) losslessProjectionFailure(`$.outFields[${index}]`);
@@ -1157,7 +1155,7 @@ export function geoparquetSource<T = Record<string, unknown>>(
       }
 
       ensureCapability(descriptor, caps, "query");
-      const wantGeometry = input.query.returnGeometry !== false && input.geometry !== undefined;
+      const wantGeometry = input.query.includeGeometry !== false && input.geometry !== undefined;
       const effectiveFields = lossless ? requireEffectiveSchema(input.effectiveSchema) : undefined;
       const losslessFields = effectiveFields
         ? resolvedFeatureOutputFields(effectiveFields, input.geometry, input.query, wantGeometry)
@@ -1195,7 +1193,7 @@ export function geoparquetSource<T = Record<string, unknown>>(
       if (request.aggregation) {
         throw columnarUnsupported(descriptor, "an aggregate query produces grouped rows, not a geometry batch");
       }
-      if (request.returnGeometry === false) {
+      if (request.includeGeometry === false) {
         throw columnarUnsupported(descriptor, "a columnar batch is a geometry batch, but returnGeometry is false");
       }
       const { profile, opts } = await compileOptions(request.signal);
@@ -1256,7 +1254,7 @@ export function geoparquetSource<T = Record<string, unknown>>(
     if (request?.aggregation) {
       return runAggregate({ ...(request as Query<T>), aggregation: request.aggregation }, profile);
     }
-    const wantGeometry = request?.returnGeometry !== false && opts.geometry !== undefined;
+    const wantGeometry = request?.includeGeometry !== false && opts.geometry !== undefined;
     const compiled = compileQuery(request ?? {}, opts);
     const losslessFields =
       resultEncoding === "lossless-json" ? featureOutputFields(request, profile, wantGeometry) : undefined;
@@ -1356,7 +1354,7 @@ export function geoparquetSource<T = Record<string, unknown>>(
         return;
       }
       const { profile, opts } = await compileOptions(request?.signal);
-      const wantGeometry = request?.returnGeometry !== false && opts.geometry !== undefined;
+      const wantGeometry = request?.includeGeometry !== false && opts.geometry !== undefined;
       const compiled = compileQuery(request ?? {}, opts);
       const losslessFields =
         resultEncoding === "lossless-json" ? featureOutputFields(request, profile, wantGeometry) : undefined;

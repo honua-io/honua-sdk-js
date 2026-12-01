@@ -1,5 +1,5 @@
-import { type DuckDbDriver, createBrowserDuckDbDriver } from "@honua/sdk-js/geoparquet";
-import { HonuaAskMapClarification, HonuaNlMapControlError, createNlMapControl } from "@honua/sdk-js/nl-map-control";
+import { HonuaAskMapClarification, HonuaNlMapControlError, createNlMapControl } from "@honua/sdk-js/agent-tools";
+import { type DuckDbDriver, createBrowserDuckDbDriver } from "@honua/sdk-js/cloud-native";
 import corpus from "../evaluation.v1.json" with { type: "json" };
 import { CRS, FIXTURE_VERSION, ORIGIN, SCHEMA } from "./fixture.js";
 import { type QueryResult, createIncidentRuntime, initializeFixture, reviewQuery } from "./map-runtime.js";
@@ -153,7 +153,7 @@ export async function evaluateRecordedQueries(
       const outcome =
         error instanceof HonuaAskMapClarification
           ? "clarification"
-          : error instanceof HonuaNlMapControlError && error.code === "refusal"
+          : error instanceof HonuaNlMapControlError && error.reason === "refusal"
             ? "refused"
             : "failed";
       results.push({

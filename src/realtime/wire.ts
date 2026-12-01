@@ -73,7 +73,7 @@ export function realtimeFailure(
   message: string,
   cause: unknown,
 ): HonuaRealtimeResumeError {
-  return cause instanceof HonuaRealtimeResumeError && isHonuaSdkError(cause) && cause.code === code
+  return cause instanceof HonuaRealtimeResumeError && isHonuaSdkError(cause) && cause.reason === code
     ? cause
     : cause === undefined
       ? new HonuaRealtimeResumeError(code, message)

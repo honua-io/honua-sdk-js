@@ -118,11 +118,11 @@ describe("OGC API Coverages client", () => {
     const client = new HonuaClient({ baseUrl: "https://coverages.example", fetchFn: coverageFetch() });
     const coverages = createCoverageClient(client);
     await expect(coverages.getCoverage("7", { format: "image/png" })).rejects.toMatchObject({
-      code: "invalid-request",
+      reason: "invalid-request",
     });
     await expect(
       coverages.getCoverage("7", { bbox: [-158, 21, -157, 22], format: "image/png", maxResponseBytes: 4 }),
-    ).rejects.toMatchObject({ code: "response-too-large" });
+    ).rejects.toMatchObject({ reason: "response-too-large" });
   });
 
   it("enforces the streaming ceiling when Content-Length is absent", async () => {
@@ -154,7 +154,7 @@ describe("OGC API Coverages client", () => {
     });
 
     await expect(createCoverageClient(client, { maxMetadataResponseBytes: 8 }).landing()).rejects.toMatchObject({
-      code: "response-too-large",
+      reason: "response-too-large",
     });
   });
 

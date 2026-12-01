@@ -131,7 +131,7 @@ export class HonuaMapLibreRenderer<T = Record<string, unknown>> {
 
     try {
       const [{ loadMapDocument }, maplibregl] = await Promise.all([
-        import("../runtime/index.js"),
+        import("../runtime/load-package.js"),
         import("maplibre-gl") as unknown as Promise<MapLibreNamespace>,
       ]);
       if (token !== this.#loadToken) return;

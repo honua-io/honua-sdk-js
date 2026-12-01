@@ -1280,7 +1280,7 @@ describe("contract / OGC queryExtent honors Query.outSr", () => {
       ],
     });
     const source = dataset.source<ParcelAttrs>("parcels-ogc")!;
-    const out = await source.queryExtent({ outSr: 3857 });
+    const out = await source.queryExtent({ crs: 3857 });
     // The bbox returned must come from the features, not the metadata bbox.
     expect(out.extent).toEqual({ xmin: -123, ymin: 37, xmax: -120, ymax: 45 });
     expect(metadataCalls).toBe(0);
@@ -1588,7 +1588,7 @@ describe("contract / queryExtent forwards canonical filters", () => {
       const source = dataset.source<ParcelAttrs>("parcels")!;
       const out = await source.queryExtent({
         where: "STATE = 'CA'",
-        outSr: 3857,
+        crs: 3857,
         spatialFilter: {
           geometryType: "esriGeometryEnvelope",
           geometry: { xmin: -123, ymin: 37, xmax: -120, ymax: 45 },

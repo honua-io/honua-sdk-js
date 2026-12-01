@@ -16,7 +16,7 @@ const AUTHORIZATION_STATUS_CODES = new Set([401, 403, 498, 499]);
 export function isAuthorizationLossError(error: unknown): boolean {
   if (error instanceof HonuaAuthError) return true;
   if (error instanceof HonuaHttpError) return isAuthorizationLossStatus(error.statusCode);
-  return error instanceof HonuaGrpcError && AUTHORIZATION_GRPC_CODES.has(error.code);
+  return error instanceof HonuaGrpcError && AUTHORIZATION_GRPC_CODES.has(error.grpcCode);
 }
 
 /** Whether a per-row edit outcome was refused for lost access. */

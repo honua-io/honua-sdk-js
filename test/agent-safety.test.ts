@@ -360,12 +360,12 @@ describe("agent safety dry run", () => {
       },
     });
     expect(() => dryRunAgentPlan(plan(), throwing, { now: NOW })).toThrow(
-      expect.objectContaining({ name: "HonuaAgentSafetyError", code: "invalid-input" }),
+      expect.objectContaining({ name: "HonuaAgentSafetyError", reason: "invalid-input" }),
     );
     const revoked = Proxy.revocable(policy(), {});
     revoked.revoke();
     expect(() => dryRunAgentPlan(plan(), revoked.proxy, { now: NOW })).toThrow(
-      expect.objectContaining({ name: "HonuaAgentSafetyError", code: "invalid-input" }),
+      expect.objectContaining({ name: "HonuaAgentSafetyError", reason: "invalid-input" }),
     );
 
     const accessorPolicy = policy();
@@ -466,7 +466,7 @@ describe("agent approval envelope", () => {
         signing.signer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(signing.sign).not.toHaveBeenCalled();
 
     const wideSteps: unknown[] = [];
@@ -477,7 +477,7 @@ describe("agent approval envelope", () => {
       verifyAgentApproval(dryRun, policy(), { ...approval, steps: wideSteps }, approvalCrypto.verifier, context(), {
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(getter).not.toHaveBeenCalled();
     expect(approvalCrypto.verify).not.toHaveBeenCalled();
 
@@ -490,7 +490,7 @@ describe("agent approval envelope", () => {
         { sources: { ["s".repeat(1_100_000)]: sourceBinding() } },
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(approvalCrypto.verify).not.toHaveBeenCalled();
   });
 
@@ -516,7 +516,7 @@ describe("agent approval envelope", () => {
         approvalCrypto.signer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
   });
 
   it("rejects forged dry runs, signature tampering, expiry, and context drift", async () => {
@@ -530,12 +530,12 @@ describe("agent approval envelope", () => {
         context(),
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "integrity-failed" });
+    ).rejects.toMatchObject({ reason: "integrity-failed" });
     await expect(
       verifyAgentApproval(dryRun, policy(), { ...approval, approver: "attacker" }, approvalCrypto.verifier, context(), {
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "integrity-failed" });
+    ).rejects.toMatchObject({ reason: "integrity-failed" });
     await expect(
       verifyAgentApproval(
         dryRun,
@@ -545,7 +545,7 @@ describe("agent approval envelope", () => {
         context(sourceBinding({ sourceVersion: "snapshot-10" })),
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "context-mismatch" });
+    ).rejects.toMatchObject({ reason: "context-mismatch" });
     const shortApproval = await issueAgentApproval(
       dryRun,
       policy(),
@@ -557,7 +557,7 @@ describe("agent approval envelope", () => {
       verifyAgentApproval(dryRun, policy(), shortApproval, approvalCrypto.verifier, context(), {
         now: "2026-07-10T20:00:30.000Z",
       }),
-    ).rejects.toMatchObject({ code: "approval-expired" });
+    ).rejects.toMatchObject({ reason: "approval-expired" });
   });
 
   it("honors cancellation before and across the host signing trust boundary", async () => {
@@ -573,7 +573,7 @@ describe("agent approval envelope", () => {
         unused.signer,
         { signal: preAborted.signal, now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "aborted" });
+    ).rejects.toMatchObject({ reason: "aborted" });
     expect(unused.sign).not.toHaveBeenCalled();
 
     const during = new AbortController();
@@ -590,7 +590,7 @@ describe("agent approval envelope", () => {
         signal: during.signal,
         now: NOW,
       }),
-    ).rejects.toMatchObject({ code: "aborted" });
+    ).rejects.toMatchObject({ reason: "aborted" });
   });
 
   it("uses an explicit trusted signing clock for future, expiry, and freshness checks", async () => {
@@ -598,19 +598,19 @@ describe("agent approval envelope", () => {
     const crypto = cryptoPair("clock");
     const request = { id: "clock", approver: "reviewer", issuedAt: NOW, expiresAt: EXPIRES };
     await expect(issueAgentApproval(dryRun, policy(), request, crypto.signer)).rejects.toMatchObject({
-      code: "invalid-input",
+      reason: "invalid-input",
     });
     await expect(
       issueAgentApproval(dryRun, policy(), { ...request, issuedAt: "2026-07-10T20:01:00.000Z" }, crypto.signer, {
         now: NOW,
         maxClockSkewMs: 30_000,
       }),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     await expect(
       issueAgentApproval(dryRun, policy(), request, crypto.signer, {
         now: "2026-07-10T20:01:00.000Z",
       }),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
     expect(crypto.sign).not.toHaveBeenCalled();
 
     const relaxedPolicy = policy({
@@ -627,7 +627,7 @@ describe("agent approval envelope", () => {
         crypto.signer,
         { now: "2026-07-10T20:01:00.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "approval-expired" });
+    ).rejects.toMatchObject({ reason: "approval-expired" });
     expect(crypto.sign).not.toHaveBeenCalled();
   });
 
@@ -656,7 +656,7 @@ describe("agent approval envelope", () => {
         { consume, verify: store.verify.bind(store) },
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(consume).not.toHaveBeenCalled();
 
     const nodePolicy = policy({ maxOperationParameterNodes: 2 });
@@ -685,7 +685,7 @@ describe("agent approval envelope", () => {
         approvalUseStore(),
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(getter).not.toHaveBeenCalled();
     expect(crypto.verify).not.toHaveBeenCalled();
   });
@@ -709,7 +709,7 @@ describe("agent approval envelope", () => {
         consumer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "integrity-failed" });
+    ).rejects.toMatchObject({ reason: "integrity-failed" });
     expect(consume).not.toHaveBeenCalled();
 
     const mutableOperation = structuredClone(OPERATION_INPUT);
@@ -749,7 +749,7 @@ describe("agent approval envelope", () => {
         consumer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
   });
 
   it("rejects an operation whose query-plan fingerprint differs from the approved step", async () => {
@@ -773,7 +773,7 @@ describe("agent approval envelope", () => {
         consumer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "integrity-failed" });
+    ).rejects.toMatchObject({ reason: "integrity-failed" });
     expect(consume).not.toHaveBeenCalled();
   });
 
@@ -801,7 +801,7 @@ describe("agent approval envelope", () => {
         approvalCrypto.signer,
         { now: NOW },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
 
     const approval = await issueAgentApproval(
       dryRun,
@@ -832,7 +832,7 @@ describe("agent approval envelope", () => {
       verifyAgentApproval(dryRun, policy(), approval, approvalCrypto.verifier, context(), {
         now: "2026-07-10T20:01:00.000Z",
       }),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
   });
 });
 
@@ -909,7 +909,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.signer,
         { now: "2026-07-10T20:00:20.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
     expect(receiptCrypto.sign).not.toHaveBeenCalled();
 
     const receipt = await issueAgentExecutionReceipt(
@@ -984,7 +984,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.signer,
         { now: "2026-07-10T20:00:20.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "signature-invalid" });
+    ).rejects.toMatchObject({ reason: "signature-invalid" });
     expect(receiptCrypto.sign).not.toHaveBeenCalled();
   });
 
@@ -1017,7 +1017,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.signer,
         { now: "2026-07-10T20:00:20.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(storeVerify).not.toHaveBeenCalled();
     expect(receiptCrypto.sign).not.toHaveBeenCalled();
     expect(fixture.approvalCrypto.verify).not.toHaveBeenCalled();
@@ -1048,7 +1048,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.verifier,
         { now: "2026-07-10T20:00:20.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     expect(storeVerify).not.toHaveBeenCalled();
     expect(receiptCrypto.verify).not.toHaveBeenCalled();
     expect(fixture.approvalCrypto.verify).not.toHaveBeenCalled();
@@ -1065,7 +1065,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.verifier,
         { now: "2026-07-10T20:00:20.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "signature-invalid" });
+    ).rejects.toMatchObject({ reason: "signature-invalid" });
     expect(receiptCrypto.verify).toHaveBeenCalledOnce();
     expect(fixture.approvalCrypto.verify).not.toHaveBeenCalled();
     expect(storeVerify).not.toHaveBeenCalled();
@@ -1098,7 +1098,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.signer,
         { now: "2026-07-10T20:01:00.000Z" },
       ),
-    ).rejects.toMatchObject({ code: "invalid-input" });
+    ).rejects.toMatchObject({ reason: "invalid-input" });
     await expect(
       issueAgentExecutionReceipt(
         dryRun,
@@ -1111,7 +1111,7 @@ describe("agent execution receipts", () => {
         receiptCrypto.signer,
         { now: EXPIRES },
       ),
-    ).rejects.toMatchObject({ code: "approval-expired" });
+    ).rejects.toMatchObject({ reason: "approval-expired" });
     expect(receiptCrypto.sign).not.toHaveBeenCalled();
   });
 });

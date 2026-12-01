@@ -24,7 +24,7 @@ export function snapshotCacheData(value: unknown): ConnectDiscoverySnapshot {
     }
     return cloned as unknown as ConnectDiscoverySnapshot;
   } catch (cause) {
-    if (cause instanceof HonuaDiscoveryError && cause.code === "invalid-discovery-cache") throw cause;
+    if (cause instanceof HonuaDiscoveryError && cause.reason === "invalid-discovery-cache") throw cause;
     throw new HonuaDiscoveryError("invalid-discovery-cache", "Discovery cache contains unsafe or invalid data.");
   }
 }

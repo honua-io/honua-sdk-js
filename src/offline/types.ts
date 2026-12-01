@@ -372,11 +372,11 @@ export type OfflineRegionErrorCode =
 
 /**
  * Public offline region failure. The detailed legacy reason remains on
- * `.code`; `.sdkCode` provides a stable common-envelope recovery class.
+ * `.code`; `.code` provides a stable common-envelope recovery class.
  */
 export class HonuaOfflineRegionError extends HonuaSdkError {
   public constructor(
-    public readonly code: OfflineRegionErrorCode,
+    public readonly reason: OfflineRegionErrorCode,
     message: string,
     options: {
       readonly cause?: unknown;
@@ -386,9 +386,9 @@ export class HonuaOfflineRegionError extends HonuaSdkError {
     } = {},
   ) {
     const cause = options.cause;
-    super(offlineRegionSdkCode(code, cause), message, {
+    super(offlineRegionSdkCode(reason, cause), message, {
       ...(cause === undefined ? {} : { cause }),
-      context: { reasonCode: offlineRegionContextReason(code) },
+      context: { reasonCode: offlineRegionContextReason(reason) },
     });
     this.name = "HonuaOfflineRegionError";
     this.resourceId = options.resourceId;

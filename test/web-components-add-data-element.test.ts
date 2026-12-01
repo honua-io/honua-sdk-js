@@ -106,10 +106,10 @@ it("<honua-add-data>: reports bad input, over-limit files and a missing map with
 
   element.limits = { maxBytes: 10 };
   await element.addFile(file("parks.geojson", POINTS));
-  expect(changes.at(-1)?.error?.code).toBe("too-large");
+  expect(changes.at(-1)?.error?.reason).toBe("too-large");
 
   await element.addUrl("ftp://example.test/parks.geojson");
-  expect(changes.at(-1)?.error?.code).toBe("invalid-url");
+  expect(changes.at(-1)?.error?.reason).toBe("invalid-url");
 
   pmtiles.describePmtilesArchive.mockRejectedValueOnce(new Error("not an archive"));
   element.limits = undefined;
@@ -118,7 +118,7 @@ it("<honua-add-data>: reports bad input, over-limit files and a missing map with
 
   element.map = undefined;
   await element.addFile(file("parks.geojson", POINTS));
-  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+  expect(changes.at(-1)?.error?.reason).toBe("map-unavailable");
   expect(element.layers).toEqual([]);
 });
 
@@ -205,7 +205,7 @@ it("<honua-add-data>: draws nothing for an add that finishes after the panel was
   release(POINTS);
   await expect(pending).resolves.toBeUndefined();
   expect(map.addSource).not.toHaveBeenCalled();
-  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+  expect(changes.at(-1)?.error?.reason).toBe("map-unavailable");
 });
 
 it("<honua-add-data>: binds to the for target's map when it becomes ready after the panel connected", async () => {
@@ -237,7 +237,7 @@ it("<honua-add-data>: passes the configured PMTiles class to the archive reader 
   });
   await element.addUrl("https://e.test/empty.pmtiles");
   expect(pmtiles.describePmtilesArchive).toHaveBeenLastCalledWith("https://e.test/empty.pmtiles", { PMTiles });
-  expect(changes.at(-1)?.error?.code).toBe("invalid-content");
+  expect(changes.at(-1)?.error?.reason).toBe("invalid-content");
   expect(map.sources.size).toBe(0);
   expect(element.layers).toEqual([]);
 });
@@ -280,14 +280,14 @@ it("<honua-add-data>: draws nothing for an add that finishes after the panel was
   await expect(pending).resolves.toBeUndefined();
   expect(map.addSource).not.toHaveBeenCalled();
   expect(controller.getState().layers.map((model) => model.id)).toEqual(["roads"]);
-  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+  expect(changes.at(-1)?.error?.reason).toBe("map-unavailable");
 });
 
 it("<honua-add-data>: refuses a map that cannot add style layers", async () => {
   const { element, changes } = mount();
   element.map = { addSource: vi.fn(), getSource: vi.fn() };
   await expect(element.addFile(file("parks.geojson", POINTS))).resolves.toBeUndefined();
-  expect(changes.at(-1)?.error?.code).toBe("map-unavailable");
+  expect(changes.at(-1)?.error?.reason).toBe("map-unavailable");
 });
 
 it("<honua-add-data>: leaves nothing drawn or listed when the controller rejects the layer", async () => {

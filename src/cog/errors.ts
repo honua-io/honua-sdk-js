@@ -72,7 +72,7 @@ const COG_SDK_CODES: Readonly<Record<HonuaCogErrorCode, HonuaErrorCode>> = {
 
 /** Typed, fail-closed error from the direct COG boundary. */
 export class HonuaCogError extends HonuaSdkError {
-  readonly code: HonuaCogErrorCode;
+  readonly reason: HonuaCogErrorCode;
 
   constructor(code: HonuaCogErrorCode, message: string, options?: HonuaErrorOptions) {
     super(COG_SDK_CODES[code] ?? "core.cog.internal", message, {
@@ -80,6 +80,6 @@ export class HonuaCogError extends HonuaSdkError {
       context: mergeHonuaErrorContext({ reason: code }, options?.context),
     });
     this.name = "HonuaCogError";
-    this.code = code;
+    this.reason = code;
   }
 }

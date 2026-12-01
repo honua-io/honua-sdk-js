@@ -751,7 +751,7 @@ function persistedV1FallbackPrimaryKey(plan: QueryExecutionPlanV1): string | und
   if (requiresProjectedField) return undefined;
   const remote = plan.steps[0];
   if (remote?.engine !== "remote" || remote.operation !== "queryAll") return undefined;
-  const outFields = remote.query.outFields;
+  const outFields = remote.query.fields;
   if (outFields === undefined) return undefined;
   if (outFields.length !== 1) throw invalidPersistedPlan();
   return parseOptionalPlanMetadata(outFields[0]);
@@ -1109,17 +1109,11 @@ function localAggregateInputQuery(
     if (metric.field !== "*") requiredFields.add(metric.field);
   }
   if (requiredFields.size === 0 && primaryKey) requiredFields.add(primaryKey);
-  const {
-    aggregation: _aggregation,
-    orderBy: _orderBy,
-    pagination: _pagination,
-    outFields: _outFields,
-    ...base
-  } = query;
+  const { aggregation: _aggregation, orderBy: _orderBy, pagination: _pagination, fields: _outFields, ...base } = query;
   return deepFreeze({
     ...base,
-    ...(requiredFields.size > 0 ? { outFields: [...requiredFields].sort() } : {}),
-    ...(!options.preserveGeometry ? { returnGeometry: false } : {}),
+    ...(requiredFields.size > 0 ? { fields: [...requiredFields].sort() } : {}),
+    ...(!options.preserveGeometry ? { includeGeometry: false } : {}),
     // The OGC, OData, and WFS queryAll adapters own the overflow sentinel: a
     // logical N-row ceiling becomes an N + 1 wire request and is reported
     // through exceededTransferLimit. GeoServices retains its established

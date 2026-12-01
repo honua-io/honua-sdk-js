@@ -998,7 +998,7 @@ describe("columnar realtime patches", () => {
     // The host does not forward an operation's message across the boundary.
     await expect(session.execute("patch", created.batch)).rejects.toMatchObject({
       name: "HonuaColumnarWorkerError",
-      code: "operation-failed",
+      reason: "operation-failed",
     });
     session.dispose();
     host.dispose();

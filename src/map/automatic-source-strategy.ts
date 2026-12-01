@@ -176,12 +176,12 @@ export type AutomaticMapLibreErrorCode =
 
 export class HonuaAutomaticMapLibreStrategyError extends HonuaSdkError {
   public constructor(
-    public readonly code: AutomaticMapLibreErrorCode,
+    public readonly reason: AutomaticMapLibreErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(AUTOMATIC_MAPLIBRE_ERROR_CODES[code], message, {
+    super(AUTOMATIC_MAPLIBRE_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -395,7 +395,7 @@ function evaluateCandidate<T>(
     if (
       plan.steps.length !== 1 ||
       plan.ir.query.aggregation !== undefined ||
-      plan.ir.query.returnGeometry === false ||
+      plan.ir.query.includeGeometry === false ||
       step?.engine !== "remote" ||
       step.operation !== "query"
     ) {
@@ -451,14 +451,8 @@ function evaluateCandidate<T>(
       return reject("capability-mismatch", "Raster selection requires tiles and render capabilities.");
     }
     if (!safeHttpUrl(source.descriptor.locator.url)) return reject("unsafe-url", "The raster endpoint URL is unsafe.");
-    try {
-      projectRasterSourceToMapLibre(source.descriptor, options);
-    } catch (error) {
-      if (error instanceof HonuaMapLibreRasterStrategyError && error.code === "invalid-option") {
-        return reject("invalid-option", error.message);
-      }
-      return reject("missing-metadata", `Metadata required by ${strategy} is missing or invalid.`);
-    }
+    const rasterFailure = validateRasterProjection(source.descriptor, strategy, options);
+    if (rasterFailure) return reject(rasterFailure.reason, rasterFailure.message);
   }
   return Object.freeze({
     strategy,
@@ -661,6 +655,22 @@ function supportedCrs(crs: string | number | undefined): boolean {
     normalized.includes("CRS84") ||
     normalized === "WEBMERCATORQUAD"
   );
+}
+
+function validateRasterProjection(
+  descriptor: Source<unknown>["descriptor"],
+  strategy: AutomaticMapLibreStrategy,
+  options: ExplainAutomaticMapLibreOptions,
+): { readonly reason: "invalid-option" | "missing-metadata"; readonly message: string } | undefined {
+  try {
+    projectRasterSourceToMapLibre(descriptor, options);
+    return undefined;
+  } catch (error) {
+    if (error instanceof HonuaMapLibreRasterStrategyError && error.reason === "invalid-option") {
+      return { reason: "invalid-option", message: error.message };
+    }
+    return { reason: "missing-metadata", message: `Metadata required by ${strategy} is missing or invalid.` };
+  }
 }
 
 function safeNativeSpec(spec: AutomaticMapLibreNativeSourceSpec): boolean {

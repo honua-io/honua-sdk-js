@@ -15,7 +15,7 @@ import {
   SseChatTransport,
   type StudioAiChatEvent,
   type StudioAiChatRequest,
-} from "@honua/sdk-js/studio-agent";
+} from "@honua/sdk-js/agent-tools";
 
 export const MODEL = "claude-opus-5-5";
 export const API_KEY = "user-supplied-key";

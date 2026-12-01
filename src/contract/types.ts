@@ -637,7 +637,7 @@ export interface AggregationMetric {
  * import { envelope, queryFilter, type Query } from "@honua/sdk-js";
  *
  * const query: Query<{ OBJECTID: number; NAME: string }> = {
- *   outFields: ["OBJECTID", "NAME"],
+ *   fields: ["OBJECTID", "NAME"],
  *   filter: queryFilter.and(
  *     queryFilter.eq("STATUS", "open"),
  *     queryFilter.spatial("intersects", envelope(-158.5, 21.2, -157.6, 21.7)),
@@ -645,7 +645,7 @@ export interface AggregationMetric {
  *   temporalFilter: { kind: "interval", start: "2026-01-01T00:00:00Z", end: null },
  *   orderBy: [{ field: "REPORTED_AT", direction: "desc" }],
  *   pagination: { limit: 500 },
- *   returnGeometry: true,
+ *   includeGeometry: true,
  * };
  * ```
  */
@@ -681,7 +681,9 @@ export interface Query<_T = Record<string, unknown>> {
   /** Spatial constraint. Reuses `core/spatial-filter.ts`. */
   spatialFilter?: SpatialFilter;
   /** Subset of fields to return. Adapters default to all when omitted. */
-  outFields?: readonly string[];
+  fields?: readonly string[];
+  /** Optional feature IDs to select. */
+  ids?: readonly FeatureId[];
   /** Sort order. */
   orderBy?: readonly SortSpec[];
   /** Pagination. */
@@ -689,9 +691,9 @@ export interface Query<_T = Record<string, unknown>> {
   /** Aggregation request; if present the `Result` contains aggregate rows. */
   aggregation?: AggregationSpec;
   /** Whether the result envelope should include geometry. */
-  returnGeometry?: boolean;
-  /** Output spatial reference (WKID, "auto", or full reference object). */
-  outSr?: string | number;
+  includeGeometry?: boolean;
+  /** Output coordinate reference system (WKID, EPSG string, or `"auto"`). */
+  crs?: string | number;
   /** Caller-supplied cancellation. */
   signal?: AbortSignal;
 }

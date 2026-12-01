@@ -48,7 +48,7 @@ import {
   analyzeEsriSampleFixture,
   loadEsriSampleCorpusManifest,
   summarizeEsriSampleCorpus,
-} from "@honua/sdk-js/migration";
+} from "@honua/sdk-js/cli";
 
 const manifest = loadEsriSampleCorpusManifest("test/fixtures/esri-sample-corpus/manifest.json");
 const summary = summarizeEsriSampleCorpus(manifest);
@@ -66,7 +66,7 @@ For each curated sample, the migration entrypoint can run the existing codemod
 against the local fixture and emit a structured evidence record:
 
 ```ts doc-test=compile
-import { emitEsriSampleCorpusEvidence } from "@honua/sdk-js/migration";
+import { emitEsriSampleCorpusEvidence } from "@honua/sdk-js/cli";
 
 const evidence = emitEsriSampleCorpusEvidence({
   manifestPath: "test/fixtures/esri-sample-corpus/manifest.json",

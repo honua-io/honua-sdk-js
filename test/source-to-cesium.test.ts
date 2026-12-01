@@ -31,7 +31,7 @@ const context = {
   schemaVersion: "schema-3",
   authorizationScope: ["units:read"],
 } as const;
-const query: Query = { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 };
+const query: Query = { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 };
 const plan = explainQuery({
   descriptor,
   query,
@@ -187,45 +187,45 @@ describe("projectSourceToCesium", () => {
 
   it("rejects unbounded, oversized, non-WGS84, and identity-free plans", () => {
     const source = fakeSource([firstResult]);
-    const unbounded = explainQuery({ descriptor, query: { returnGeometry: true, outSr: 4326 }, ...context });
+    const unbounded = explainQuery({ descriptor, query: { includeGeometry: true, crs: 4326 }, ...context });
     expect(() => projectSourceToCesium(source, unbounded, firstResult)).toThrowError(
-      expect.objectContaining({ code: "unsupported-plan" }),
+      expect.objectContaining({ reason: "unsupported-plan" }),
     );
     expect(() => projectSourceToCesium(source, plan, firstResult, { maxEntities: 10 })).toThrowError(
-      expect.objectContaining({ code: "entity-limit-exceeded" }),
+      expect.objectContaining({ reason: "entity-limit-exceeded" }),
     );
     const webMercator = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true, outSr: 3857 },
+      query: { pagination: { limit: 10 }, includeGeometry: true, crs: 3857 },
       ...context,
     });
     expect(() => projectSourceToCesium(source, webMercator, firstResult)).toThrowError(
-      expect.objectContaining({ code: "unsupported-crs" }),
+      expect.objectContaining({ reason: "unsupported-crs" }),
     );
     const noIdentityDescriptor = { ...descriptor, schema: undefined };
     const noIdentityPlan = explainQuery({
       descriptor: noIdentityDescriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true, outSr: 4326 },
+      query: { pagination: { limit: 10 }, includeGeometry: true, crs: 4326 },
       ...context,
     });
     expect(() =>
       projectSourceToCesium(fakeSource([firstResult], noIdentityDescriptor), noIdentityPlan, firstResult),
-    ).toThrowError(expect.objectContaining({ code: "invalid-option" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-option" }));
   });
 
   it("binds the executable remote step to the accepted canonical query", () => {
     const source = fakeSource([firstResult]);
-    const mismatched = planWithStepQuery({ returnGeometry: false, outSr: 3857 });
+    const mismatched = planWithStepQuery({ includeGeometry: false, crs: 3857 });
     expect(() => projectSourceToCesium(source, mismatched, firstResult)).toThrowError(
-      expect.objectContaining({ code: "invalid-plan" }),
+      expect.objectContaining({ reason: "invalid-plan" }),
     );
     const implicitGeometry = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, outSr: 4326 },
+      query: { pagination: { limit: 10 }, crs: 4326 },
       ...context,
     });
     expect(() => projectSourceToCesium(source, implicitGeometry, firstResult)).toThrowError(
-      expect.objectContaining({ code: "unsupported-plan" }),
+      expect.objectContaining({ reason: "unsupported-plan" }),
     );
   });
 
@@ -422,7 +422,7 @@ describe("projectSourceToCesium", () => {
       expect.objectContaining({ code: "time-interval-invalid", detail: { omittedFeatureCount: 4 } }),
     );
     expect(() => projectSourceToCesium(fakeSource([result]), plan, result, { time: { instantField: "" } })).toThrow(
-      expect.objectContaining({ code: "invalid-option" }),
+      expect.objectContaining({ reason: "invalid-option" }),
     );
   });
 
@@ -448,7 +448,7 @@ describe("projectSourceToCesium", () => {
       endField: "end",
     } as unknown as CesiumEntityTimeOptions;
     expect(() => projectSourceToCesium(fakeSource([result]), plan, result, { time: mixed })).toThrow(
-      expect.objectContaining({ code: "invalid-option" }),
+      expect.objectContaining({ reason: "invalid-option" }),
     );
     await expect(
       mountSourceToCesium(fakeCollection(), fakeSource([result]), plan, {
@@ -456,17 +456,17 @@ describe("projectSourceToCesium", () => {
         cesium: cesiumModule,
         time: mixed,
       }),
-    ).rejects.toMatchObject({ code: "invalid-option" });
+    ).rejects.toMatchObject({ reason: "invalid-option" });
 
     const empty = {} as unknown as CesiumEntityTimeOptions;
     expect(() => projectSourceToCesium(fakeSource([result]), plan, result, { time: empty })).toThrow(
-      expect.objectContaining({ code: "invalid-option" }),
+      expect.objectContaining({ reason: "invalid-option" }),
     );
     expect(() =>
       projectSourceToCesium(fakeSource([result]), plan, result, {
         time: { startField: "start" } as unknown as CesiumEntityTimeOptions,
       }),
-    ).toThrow(expect.objectContaining({ code: "invalid-option" }));
+    ).toThrow(expect.objectContaining({ reason: "invalid-option" }));
   });
 
   it("keeps sampled positions available under both temporal mappings", () => {
@@ -607,7 +607,7 @@ describe("projectSourceToCesium", () => {
     const source = fakeSource([firstResult]);
     const largePlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10_000 }, returnGeometry: true, outSr: 4326 },
+      query: { pagination: { limit: 10_000 }, includeGeometry: true, crs: 4326 },
       ...context,
     });
     const result = {
@@ -634,7 +634,7 @@ describe("mountSourceToCesium", () => {
           throw new Error("peer missing");
         },
       }),
-    ).rejects.toThrowError(expect.objectContaining({ code: "peer-unavailable", cause: expect.any(Error) }));
+    ).rejects.toThrowError(expect.objectContaining({ reason: "peer-unavailable", cause: expect.any(Error) }));
     expect(source.query).not.toHaveBeenCalled();
   });
 
@@ -652,7 +652,7 @@ describe("mountSourceToCesium", () => {
         ...context,
         cesium: async () => ({}) as CesiumEntityRuntimeModule,
       }),
-    ).rejects.toThrowError(expect.objectContaining({ code: "peer-unavailable" }));
+    ).rejects.toThrowError(expect.objectContaining({ reason: "peer-unavailable" }));
     expect(source.query).not.toHaveBeenCalled();
   });
 
@@ -724,7 +724,7 @@ describe("mountSourceToCesium", () => {
     mounted.dispose();
     expect(mounted.state).toBe("disposed");
     expect(collection.entities.size).toBe(0);
-    await expect(mounted.refresh()).rejects.toThrowError(expect.objectContaining({ code: "disposed" }));
+    await expect(mounted.refresh()).rejects.toThrowError(expect.objectContaining({ reason: "disposed" }));
   });
 
   it("cancels before renderer mutation even when the source ignores its signal", async () => {
@@ -761,7 +761,9 @@ describe("mountSourceToCesium", () => {
     const previousIds = mounted.entityIds;
     collection.failAddId = "honua-response-units:n:99";
 
-    await expect(mounted.refresh()).rejects.toThrowError(expect.objectContaining({ code: "renderer-mutation-failed" }));
+    await expect(mounted.refresh()).rejects.toThrowError(
+      expect.objectContaining({ reason: "renderer-mutation-failed" }),
+    );
     expect(mounted.state).toBe("degraded");
     expect(mounted.entityIds).toEqual(previousIds);
     expect([...collection.entities.keys()]).toEqual(previousIds);
@@ -825,7 +827,10 @@ describe("mountSourceToCesium", () => {
     });
     collection.failRemoveId = "honua-response-units:s:medic%2F1";
     expect(() => mounted.dispose()).toThrowError(
-      expect.objectContaining({ code: "renderer-mutation-failed", message: expect.stringContaining("may be retried") }),
+      expect.objectContaining({
+        reason: "renderer-mutation-failed",
+        message: expect.stringContaining("may be retried"),
+      }),
     );
     expect(mounted.state).toBe("disposing");
     expect(mounted.entityIds).toEqual(["honua-response-units:s:medic%2F1"]);
@@ -849,7 +854,7 @@ describe("mountSourceToCesium", () => {
 describe("mountSourceToCesium refresh diff", () => {
   const diffPlan = explainQuery({
     descriptor,
-    query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+    query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
     ...context,
   });
 
@@ -1053,7 +1058,9 @@ describe("mountSourceToCesium refresh diff", () => {
     const properties = live?.properties;
     collection.failAddId = "honua-response-units:s:ladder";
 
-    await expect(mounted.refresh()).rejects.toThrowError(expect.objectContaining({ code: "renderer-mutation-failed" }));
+    await expect(mounted.refresh()).rejects.toThrowError(
+      expect.objectContaining({ reason: "renderer-mutation-failed" }),
+    );
 
     expect(mounted.state).toBe("degraded");
     expect(mounted.entityIds).toEqual(["honua-response-units:s:medic"]);
@@ -1074,7 +1081,9 @@ describe("mountSourceToCesium refresh diff", () => {
     const { collection, mounted } = await mount([snapshot(medic, patrol), snapshot(medic, ladder)]);
     collection.failAddId = "honua-response-units:s:ladder";
 
-    await expect(mounted.refresh()).rejects.toThrowError(expect.objectContaining({ code: "renderer-mutation-failed" }));
+    await expect(mounted.refresh()).rejects.toThrowError(
+      expect.objectContaining({ reason: "renderer-mutation-failed" }),
+    );
 
     // Departures are released last precisely so a failure cannot leave a hole.
     expect([...collection.entities.keys()]).toEqual(["honua-response-units:s:medic", "honua-response-units:s:patrol"]);

@@ -204,12 +204,12 @@ describe("registry fallback", () => {
   it("rejects duplicate ids, unknown ids, and incompatible contract majors", () => {
     const registry = createAnalyticsAdapterRegistry({ adapters: [createDefaultAnalyticsPresentation()] });
     expect(() => registry.register(createDefaultAnalyticsPresentation())).toThrowError(
-      expect.objectContaining({ code: "duplicate-adapter" }),
+      expect.objectContaining({ reason: "duplicate-adapter" }),
     );
-    expect(() => registry.get("nope")).toThrowError(expect.objectContaining({ code: "adapter-not-registered" }));
+    expect(() => registry.get("nope")).toThrowError(expect.objectContaining({ reason: "adapter-not-registered" }));
     expect(() =>
       registry.register({ ...createAccessibleTableAdapter(), id: "future", contractVersion: "9.0" }),
-    ).toThrowError(expect.objectContaining({ code: "contract-version-mismatch" }));
+    ).toThrowError(expect.objectContaining({ reason: "contract-version-mismatch" }));
     expect(registry.unregister("honua.default-bars")).toBe(true);
     expect(registry.unregister("honua.default-bars")).toBe(false);
   });
@@ -219,7 +219,7 @@ describe("registry fallback", () => {
       createAnalyticsAdapterRegistry({
         fallback: { ...createAccessibleTableAdapter(), kinds: ["category"] },
       }),
-    ).toThrowError(expect.objectContaining({ code: "adapter-unsupported" }));
+    ).toThrowError(expect.objectContaining({ reason: "adapter-unsupported" }));
   });
 });
 
@@ -594,7 +594,7 @@ describe("session lifecycle", () => {
     button?.click();
     expect(view.state.filters[linked.binding.clauseIds.marks]).toBeUndefined();
     expect(() => linked.apply({ kind: "clear", adapterId: "x", artifactId: "y" })).toThrowError(
-      expect.objectContaining({ code: "disposed" }),
+      expect.objectContaining({ reason: "disposed" }),
     );
   });
 
@@ -603,7 +603,7 @@ describe("session lifecycle", () => {
     const panel = document.createElement("div");
     const chart = await linked.present({ target: panel });
     await expect(linked.present({ target: panel })).rejects.toThrowError(
-      expect.objectContaining({ code: "duplicate-adapter" }),
+      expect.objectContaining({ reason: "duplicate-adapter" }),
     );
 
     const text = await linked.present({ id: "a11y", headlessOnly: true });
@@ -618,9 +618,9 @@ describe("session lifecycle", () => {
     const { session: linked } = session(categoryArtifact(), []);
     const text = await linked.present({ headlessOnly: true });
     text.handle.dispose();
-    expect(() => text.handle.update(categoryArtifact(1))).toThrowError(expect.objectContaining({ code: "disposed" }));
+    expect(() => text.handle.update(categoryArtifact(1))).toThrowError(expect.objectContaining({ reason: "disposed" }));
     expect(() => text.handle.applyLinkedState({ selectedMarkKeys: [] })).toThrowError(
-      expect.objectContaining({ code: "disposed" }),
+      expect.objectContaining({ reason: "disposed" }),
     );
     linked.dispose();
   });

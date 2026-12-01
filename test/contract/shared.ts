@@ -21,6 +21,7 @@ export function makeMockClient(options: MockClientOptions): HonuaClient {
   const fallback: MockResponder = options.fallback ?? (() => new Response("not found", { status: 404 }));
   return new HonuaClient({
     baseUrl: "https://mock.honua.test",
+    retry: false,
     fetchFn: async (input, init) => {
       const url = new URL(String(input));
       for (const [matcher, responder] of options.routes) {

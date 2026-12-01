@@ -19,7 +19,7 @@ session runs it, feeds the result back, and the model continues.
 ## Calling the provider directly
 
 ```ts doc-test=compile
-import { DirectProviderTransport, createStudioAgentSession } from "@honua/sdk-js/studio-agent";
+import { DirectProviderTransport, createStudioAgentSession } from "@honua/sdk-js/agent-tools";
 
 declare const readUserKey: () => Promise<string | undefined>;
 
@@ -87,7 +87,7 @@ refuses to construct in a browser page unless the caller acknowledges the
 exposure:
 
 ```ts doc-test=compile
-import { DirectProviderTransport } from "@honua/sdk-js/studio-agent";
+import { DirectProviderTransport } from "@honua/sdk-js/agent-tools";
 
 declare const keyTheUserTypedIn: string;
 

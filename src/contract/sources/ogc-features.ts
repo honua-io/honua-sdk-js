@@ -77,8 +77,9 @@ function toOgcRequest<T>(request: Query<T> | undefined, descriptor: SourceDescri
   const bbox = request.spatialFilter ? toOgcBboxParam(request.spatialFilter) : undefined;
   return {
     ...buildCql2FilterParams(request, descriptor),
-    ...(request.outFields && request.outFields.length > 0 ? { properties: [...request.outFields] } : {}),
-    ...(request.outSr !== undefined ? { crs: String(request.outSr) } : {}),
+    ...(request.ids && request.ids.length > 0 ? { ids: [...request.ids] } : {}),
+    ...(request.fields && request.fields.length > 0 ? { properties: [...request.fields] } : {}),
+    ...(request.crs !== undefined ? { crs: String(request.crs) } : {}),
     ...(request.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
     ...(request.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
     ...(sortby !== undefined ? { sortby } : {}),
@@ -227,7 +228,7 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
   public async queryExtent(request?: Query<T>): Promise<{ extent: HonuaExtent | null; count?: number }> {
     this.capOrFallback("queryExtent");
     const { descriptor, collection } = this.deps;
-    if (!hasExtentFilter(request) && request?.outSr === undefined) {
+    if (!hasExtentFilter(request) && request?.crs === undefined) {
       const bbox = (await collection.metadata()).extent?.spatial?.bbox?.[0];
       if (!bbox || bbox.length < 4) return { extent: null };
       return { extent: { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] } };

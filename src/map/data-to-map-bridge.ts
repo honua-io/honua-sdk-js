@@ -16,13 +16,15 @@ import type { QueryTileSourceDescriptor } from "../contract/tiles.js";
 import type { Query, Result, Source } from "../contract/types.js";
 import { type HonuaErrorOptions, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
-import type { FeatureStateMap, HoverHandle, MapEventTarget } from "../interactions/feature-state.js";
-import { createHoverHandler } from "../interactions/feature-state.js";
-import type { PopupBindingHandle, PopupFactory, PopupFeature } from "../runtime/popups.js";
-import { bindPopup } from "../runtime/popups.js";
+import {
+  type FeatureStateMap,
+  type HoverHandle,
+  type MapEventTarget,
+  createHoverHandler,
+} from "../interactions/feature-state.js";
+import { type PopupBindingHandle, type PopupFactory, type PopupFeature, bindPopup } from "../runtime/popups.js";
 import { buildMapLibreQueryTileSourceSpec, diagnoseQueryTileSourceSupport } from "../runtime/query-tiles.js";
 import type { Renderer } from "../style/renderers.js";
-import type { AdapterGeoJsonFeatureCollection } from "./feature-service-adapter.js";
 import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,
@@ -34,6 +36,7 @@ import {
   removeUndefined,
   safeId,
 } from "./geojson-projection.js";
+import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import type { SourceToMapLibreMap } from "./source-to-maplibre.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
 
@@ -135,12 +138,12 @@ export type DataToMapBridgeErrorCode =
 /** A stable, machine-readable bridge failure. @experimental */
 export class HonuaDataToMapBridgeError extends HonuaSdkError {
   public constructor(
-    public readonly code: DataToMapBridgeErrorCode,
+    public readonly reason: DataToMapBridgeErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(DATA_TO_MAP_ERROR_CODES[code], message, {
+    super(DATA_TO_MAP_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -525,9 +528,9 @@ export async function mountSource<T = Record<string, unknown>>(
     const callerLimit = query?.pagination?.limit;
     const result = await source.queryAll({
       ...(query ?? {}),
-      returnGeometry: true,
+      includeGeometry: true,
       // MapLibre GeoJSON sources are always WGS84; respect an explicit caller override.
-      outSr: query?.outSr ?? 4326,
+      crs: query?.crs ?? 4326,
       pagination: { ...(query?.pagination ?? {}), limit: Math.min(callerLimit ?? limit, limit) },
       signal,
     } as Query<T>);

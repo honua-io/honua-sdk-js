@@ -638,7 +638,7 @@ function normalizeResolverFailure(error: unknown, signal: AbortSignal | undefine
   if (isSignalAborted(signal)) return new HonuaAbortError();
   try {
     if (error instanceof HonuaQueryPlanExecutionError) {
-      const code = ownDataProperty(error, "code");
+      const code = ownDataProperty(error, "reason");
       if (code === "resource-unavailable") return resourceUnavailable();
       if (code === "resource-expired") return resourceExpired();
     }

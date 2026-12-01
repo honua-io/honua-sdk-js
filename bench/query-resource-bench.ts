@@ -147,7 +147,7 @@ function planFor(handle: ReturnType<typeof createGeoParquetResourceHandle>, priv
     authorizationScope: ["data:read"],
     schemaVersion: "schema:4",
     sourceVersion: "source:9",
-    query: { where: "population > 10", outFields: ["id", "name"], pagination: { limit: 100 } },
+    query: { where: "population > 10", fields: ["id", "name"], pagination: { limit: 100 } },
   });
 }
 

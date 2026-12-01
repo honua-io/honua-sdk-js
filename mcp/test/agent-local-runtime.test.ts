@@ -7,7 +7,7 @@ const access = vi.hoisted(() => ({
   inspectLocalWorkspaceAgentAccess: vi.fn(),
   installHonuaLocal: vi.fn(),
 }));
-vi.mock("@honua/sdk-js/local-install", () => access);
+vi.mock("@honua/sdk-js/cli", () => access);
 
 beforeEach(() => {
   vi.resetAllMocks();

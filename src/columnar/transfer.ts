@@ -777,7 +777,7 @@ export class ColumnarBatchLease {
       span?.finish(transferSpanDetail(metrics));
       return Object.freeze({ batchId: batch.id, metrics, acknowledged: true as const });
     } catch (error) {
-      span?.fail(error, error instanceof HonuaColumnarTransferError ? { code: error.code } : undefined);
+      span?.fail(error, error instanceof HonuaColumnarTransferError ? { code: error.reason } : undefined);
       throw error;
     }
   }

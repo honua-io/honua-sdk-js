@@ -44,12 +44,12 @@ export type HonuaControllerErrorCode =
   | "persistence-failed";
 
 export class HonuaControllerError extends HonuaSdkError {
-  public readonly code: HonuaControllerErrorCode;
+  public readonly reason: HonuaControllerErrorCode;
 
   public constructor(code: HonuaControllerErrorCode, message: string) {
     super("app.controller", message, { context: { reason: code } });
     this.name = "HonuaControllerError";
-    this.code = code;
+    this.reason = code;
   }
 }
 

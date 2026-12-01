@@ -138,7 +138,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
       descriptor,
       query: {
         where: "STATE = 'CA'",
-        outFields: ["OBJECTID", "STATE"],
+        fields: ["OBJECTID", "STATE"],
         orderBy: [{ field: "ACRES", direction: "desc" }],
         pagination: { limit: 2 },
       },
@@ -185,7 +185,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
         geometry: { x: -157.8, y: 21.3, spatialReference: { wkid: 4326 } },
         geometryType: "esriGeometryPoint" as const,
       },
-      outSr: 3857,
+      crs: 3857,
       pagination: { limit: 2 },
     };
     const plan = explainQuery({ descriptor, query });
@@ -221,7 +221,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
         geometry: { x: -157.8, y: 21.3, spatialReference: { wkid: 4326 } },
         geometryType: "esriGeometryPoint" as const,
       },
-      outSr: 3857,
+      crs: 3857,
       pagination: { limit: 1 },
     };
     let postBody = "";
@@ -724,7 +724,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
       {
         name: "requested CRS",
         xml: wfsCapabilitiesXml(),
-        query: { outSr: 32604 },
+        query: { crs: 32604 },
         error: HonuaCapabilityNotSupportedError,
       },
       {
@@ -777,12 +777,12 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
   it("validates and migrates previous-release persisted WFS plans before parse or execution", async () => {
     const currentQueryPlan = explainQuery({
       descriptor,
-      query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+      query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
     });
     const legacyQueryPlan = previousReleaseWfsPlan(
       explainQuery({
         descriptor,
-        query: { outFields: ["OBJECTID"], pagination: { limit: 2 } },
+        query: { fields: ["OBJECTID"], pagination: { limit: 2 } },
         sourceAuthorityFingerprint: null,
       }),
     );
@@ -802,7 +802,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
     };
     const tamperedPlan = refingerprintWfsPlan({ ...legacyQueryPlan, steps: [tamperedStep] });
     expect(() => parseQueryPlan(JSON.stringify(tamperedPlan))).toThrow(
-      expect.objectContaining({ code: "invalid-plan" }),
+      expect.objectContaining({ reason: "invalid-plan" }),
     );
 
     const currentQueryAllPlan = explainQuery<ParcelAttrs>({
@@ -1546,7 +1546,7 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
     if (!(failure instanceof HonuaWfsProtocolError)) throw new Error("expected typed WFS protocol error");
     expect(failure).toMatchObject({
       reason: "invalid-capabilities",
-      sdkCode: "query.execution.wfs-protocol",
+      code: "query.execution.wfs-protocol",
       cause: expect.any(Error),
     });
     const envelope = serializeHonuaError(failure);

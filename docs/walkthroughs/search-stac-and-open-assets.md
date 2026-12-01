@@ -21,7 +21,7 @@ The deterministic project records browser request and signing evidence but does 
 ## 1. Create the dynamic client
 
 ```ts doc-test=compile
-import { createDynamicStacClient } from "@honua/sdk-js/stac";
+import { createDynamicStacClient } from "@honua/sdk-js/cloud-native";
 
 const stac = createDynamicStacClient({
   baseUrl: "https://your-honua.example/stac",
@@ -87,7 +87,7 @@ PMTiles metadata inspection uses the focused, authenticated, and hard-bounded en
 
 ```ts doc-test=skip reason="continues the selected asset from step 3 and performs a network range read"
 if (asset.handoff?.kind === "pmtiles") {
-  const { inspectPmtilesArchive } = await import("@honua/sdk-js/pmtiles");
+  const { inspectPmtilesArchive } = await import("@honua/sdk-js/cloud-native");
   const assetClient = new HonuaClient({
     baseUrl: new URL(asset.handoff.href).origin,
     fetchFn,
@@ -115,7 +115,7 @@ Direct GeoParquet work uses the bounded columnar session rather than the lower-l
 
 ```ts doc-test=skip reason="continues the selected asset from step 3 and requires DuckDB-WASM runtime assets"
 if (asset.handoff?.kind === "geoparquet") {
-  const { openColumnarSession } = await import("@honua/sdk-js/columnar-workflow");
+  const { openColumnarSession } = await import("@honua/sdk-js/cloud-native");
   const session = openColumnarSession({
     kind: "direct-geoparquet",
     id: `${asset.itemId}:${asset.key}`,
@@ -134,7 +134,7 @@ For bounded COG inspection and rendering, continue through the unified raster se
 
 ```ts doc-test=skip reason="continues the selected asset from step 3 and requires a caller-owned COG decoder when the selected kind is cog"
 if (asset.handoff?.kind === "cog") {
-  const { openRasterSession } = await import("@honua/sdk-js/raster");
+  const { openRasterSession } = await import("@honua/sdk-js/cloud-native");
   const session = await openRasterSession({
     kind: "cog",
     id: `${asset.itemId}:${asset.key}`,

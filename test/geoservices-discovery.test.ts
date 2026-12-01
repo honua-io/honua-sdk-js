@@ -161,7 +161,7 @@ describe("GeoServices service discovery", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn: vi.fn(async () => json(metadata)) },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "unsupported-protocol" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "unsupported-protocol" });
   });
 
   it("does not create an ImageServer Source for a noncanonical advertised query route", async () => {
@@ -191,7 +191,7 @@ describe("GeoServices service discovery", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "unsupported-protocol" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "unsupported-protocol" });
   });
 
   it("does not create an ImageServer Source when the canonical query route is POST-only", async () => {
@@ -211,7 +211,7 @@ describe("GeoServices service discovery", () => {
           ),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "unsupported-protocol" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "unsupported-protocol" });
   });
 
   it("honors explicit ImageServer query-extent denial while retaining safe query capabilities", async () => {
@@ -296,10 +296,10 @@ describe("GeoServices service discovery", () => {
         authorizationScopeFingerprint: "scope",
         clientOptions: { fetchFn, auth },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     await expect(discoverGeoServices({ endpoint, clientOptions: { fetchFn, auth } })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
     });
     expect(fetchFn).not.toHaveBeenCalled();
     expect(auth).not.toHaveBeenCalled();
@@ -555,7 +555,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message: `GeoServices metadata exceeds the ${HONUA_GEOSERVICES_METADATA_MAX_BYTES}-byte response limit.`,
     });
   });
@@ -577,7 +577,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message: "GeoServices metadata redirects are not allowed.",
     });
     expect(requests).toHaveLength(1);
@@ -597,7 +597,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message: "GeoServices metadata response authority or service path does not match the requested endpoint.",
     });
   });
@@ -625,7 +625,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message: "GeoServices metadata must be a valid JSON object.",
     });
 
@@ -634,7 +634,7 @@ describe("GeoServices service discovery", () => {
         endpoint: "https://example.test/rest/services/Utilities/Geometry/GeometryServer",
         clientOptions: { fetchFn: vi.fn(async () => json({ supportedOperations: "Project" })) },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     await expect(
       discoverGeoServices({
@@ -645,14 +645,14 @@ describe("GeoServices service discovery", () => {
           ),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     await expect(
       discoverGeoServices({
         endpoint: "https://example.test/rest/services/Analysis/Tools/GPServer",
         clientOptions: { fetchFn: vi.fn(async () => json({ tasks: "Viewshed" })) },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     await expect(
       discoverGeoServices({
@@ -663,7 +663,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message: "GeoServices metadata exceeds discovery bounds.",
     });
   });
@@ -736,7 +736,7 @@ describe("GeoServices service discovery", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
       message:
         "GeoServices metadata options support only the cache directive; TTL and stale fallback require an owned metadata cache.",
     });
@@ -787,7 +787,7 @@ describe("GeoServices service discovery", () => {
             authorizationScopeFingerprint: "scope",
             clientOptions: { fetchFn, auth },
           } as never),
-        ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "unsupported-protocol" });
+        ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "unsupported-protocol" });
       }
       expect(fetchFn).not.toHaveBeenCalled();
       expect(auth).not.toHaveBeenCalled();
@@ -803,7 +803,7 @@ describe("GeoServices service discovery", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 

@@ -32,22 +32,24 @@ const retryWith = (overrides: Partial<NormalizedRetryOptions> = {}): NormalizedR
 });
 
 describe("request-pipeline: normalizeTimeoutMs", () => {
-  it("returns undefined for non-finite or non-number input", () => {
-    expect(normalizeTimeoutMs(undefined)).toBeUndefined();
+  it("defaults omitted timeout to 30_000ms and treats non-finite/non-positive values as disabled", () => {
+    expect(normalizeTimeoutMs(undefined)).toBe(30_000);
     expect(normalizeTimeoutMs(Number.NaN)).toBeUndefined();
     expect(normalizeTimeoutMs(Number.POSITIVE_INFINITY)).toBeUndefined();
+    expect(normalizeTimeoutMs(0)).toBeUndefined();
+    expect(normalizeTimeoutMs(-5)).toBeUndefined();
   });
 
-  it("truncates and floors to at least 1ms", () => {
-    expect(normalizeTimeoutMs(0)).toBe(1);
-    expect(normalizeTimeoutMs(-5)).toBe(1);
+  it("truncates positive finite timeouts to at least 1ms", () => {
+    expect(normalizeTimeoutMs(0.5)).toBe(1);
     expect(normalizeTimeoutMs(1500.9)).toBe(1500);
   });
 });
 
 describe("request-pipeline: normalizeRetryOptions", () => {
-  it("returns undefined when retries are disabled", () => {
-    expect(normalizeRetryOptions(undefined)).toBeUndefined();
+  it("defaults omitted retry options to 2 retries and disables retries for false or maxRetries: 0", () => {
+    expect(normalizeRetryOptions(undefined)).toMatchObject({ maxRetries: 2, baseDelayMs: 100, maxDelayMs: 2000 });
+    expect(normalizeRetryOptions(false)).toBeUndefined();
     expect(normalizeRetryOptions({ maxRetries: 0 })).toBeUndefined();
   });
 
@@ -86,8 +88,8 @@ describe("request-pipeline: documented retry defaults (#954)", () => {
 
   it("never replays 408 or plain 500 by default", () => {
     const options = normalizeRetryOptions({ maxRetries: 2 });
-    expect(new HonuaHttpError(408, "transient", undefined).sdkCode).toBe("core.http.transient");
-    expect(new HonuaHttpError(500, "internal", undefined).sdkCode).toBe("core.http.rejected");
+    expect(new HonuaHttpError(408, "transient", undefined).code).toBe("core.http.transient");
+    expect(new HonuaHttpError(500, "internal", undefined).code).toBe("core.http.rejected");
     for (const status of [408, 500]) {
       expect(shouldRetryRequest(options, "GET", 0, status, undefined)).toBe(false);
     }
@@ -169,19 +171,19 @@ describe("request-pipeline: Honua-Retryable header overrides", () => {
       { code: "CAPABILITY_UNAVAILABLE", detail: "PostGIS-only default image" },
       new Headers({ "Honua-Retryable": "false" }),
     );
-    expect(error.receipt.retryable).toBe(false);
-    expect(error.sdkCode).toBe("core.http.rejected");
+    expect(error.receipt?.retryable).toBe(false);
+    expect(error.code).toBe("core.http.rejected");
     expect(shouldRetryRequest(retryWith(), "GET", 0, 503, error)).toBe(false);
   });
 
   it("retries 500 only when Honua-Retryable is true", () => {
     const plain = toHttpError(500, { detail: "internal" });
-    expect(plain.receipt.retryable).toBe(false);
+    expect(plain.receipt?.retryable).toBe(false);
     expect(shouldRetryRequest(retryWith(), "GET", 0, 500, plain)).toBe(false);
 
     const retryable = toHttpError(500, { detail: "transient" }, new Headers({ "Honua-Retryable": "true" }));
-    expect(retryable.receipt.retryable).toBe(true);
-    expect(retryable.sdkCode).toBe("core.http.transient");
+    expect(retryable.receipt?.retryable).toBe(true);
+    expect(retryable.code).toBe("core.http.transient");
     expect(shouldRetryRequest(retryWith(), "GET", 0, 500, retryable)).toBe(true);
   });
 });
@@ -233,7 +235,7 @@ describe("request-pipeline: toHttpError", () => {
     expect(err).toBeInstanceOf(HonuaHttpError);
     expect(err.message).toBe("HTTP 500: boom");
     expect(err.statusCode).toBe(500);
-    expect(err.body).toEqual({ error: { message: "boom" } });
+    expect((err as HonuaHttpError).body).toEqual({ error: { message: "boom" } });
   });
 
   it("falls back through message, detail, then RFC 7807 ProblemDetails title", () => {

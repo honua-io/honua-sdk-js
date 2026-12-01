@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
 import { envelope } from "@honua/sdk-js";
-import { GeoparquetRuntime, geoparquetSource } from "@honua/sdk-js/geoparquet";
+import { GeoparquetRuntime, geoparquetSource } from "@honua/sdk-js/cloud-native";
 import { createNodeDuckDbDriver } from "@honua/sdk-js/geoparquet/node";
 
 const runtime = new GeoparquetRuntime({ driverFactory: createNodeDuckDbDriver });

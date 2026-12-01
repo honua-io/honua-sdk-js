@@ -287,7 +287,7 @@ describe("offline edit queue recovery planning", () => {
     } catch (error) {
       caught = error;
     }
-    expect(caught).toMatchObject({ name: "HonuaOfflineEditQueueError", code: "queue-limit-exceeded" });
+    expect(caught).toMatchObject({ name: "HonuaOfflineEditQueueError", reason: "queue-limit-exceeded" });
   });
 
   it("fails closed with a typed error past the byte ceiling", async () => {
@@ -298,7 +298,7 @@ describe("offline edit queue recovery planning", () => {
     } catch (error) {
       caught = error;
     }
-    expect(caught).toMatchObject({ name: "HonuaOfflineEditQueueError", code: "queue-limit-exceeded" });
+    expect(caught).toMatchObject({ name: "HonuaOfflineEditQueueError", reason: "queue-limit-exceeded" });
   });
 
   it("reports counts and a stable reason without echoing any edit payload", async () => {
@@ -311,8 +311,8 @@ describe("offline edit queue recovery planning", () => {
     const serialized = JSON.stringify(serializeHonuaError(plan.report.error));
     expect(plan.report.error).toMatchObject({
       name: "HonuaOfflineEditQueueError",
-      code: "record-unreadable",
-      sdkCode: "offline.replica-sync.validation",
+      reason: "record-unreadable",
+      code: "offline.replica-sync.validation",
     });
     expect(serialized).not.toContain(SECRET_ATTRIBUTE);
     expect(JSON.stringify(plan.report.discardedByReason)).not.toContain(SECRET_ATTRIBUTE);

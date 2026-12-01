@@ -21,11 +21,12 @@ describe("agent-tools tagged SDK error envelope (HonuaAgentToolError)", () => {
     ["missing-runtime-method", "agent.tool.missing-runtime-method", "capability"],
   ] as const;
 
-  it("classifies every known reason without changing its legacy contract", () => {
-    for (const [code, sdkCode, category] of CLASSIFICATIONS) {
-      const error = new HonuaAgentToolError(code, `message for ${code}`, { tool: "inspectMap" });
+  it("classifies every known reason with unified code/reason contract", () => {
+    for (const [reason, code, category] of CLASSIFICATIONS) {
+      const error = new HonuaAgentToolError(reason, `message for ${reason}`, { tool: "inspectMap" });
 
-      expect(error.message).toBe(`message for ${code}`);
+      expect(error.message).toBe(`message for ${reason}`);
+      expect(error.reason).toBe(reason);
       expect(error.code).toBe(code);
       expect(error.tool).toBe("inspectMap");
       expect(error.name).toBe("HonuaAgentToolError");
@@ -36,12 +37,12 @@ describe("agent-tools tagged SDK error envelope (HonuaAgentToolError)", () => {
       expect(error).toMatchObject({
         kind: HONUA_ERROR_KIND,
         domain: "agent",
-        sdkCode,
+        code,
         category,
         retryable: false,
         context: { tool: "inspectMap" },
       });
-      expect(HONUA_ERROR_CODE_REGISTRY[sdkCode]).toMatchObject({ domain: "agent", category, retryable: false });
+      expect(HONUA_ERROR_CODE_REGISTRY[code]).toMatchObject({ domain: "agent", category, retryable: false });
     }
   });
 
@@ -55,8 +56,8 @@ describe("agent-tools tagged SDK error envelope (HonuaAgentToolError)", () => {
     const secretCode = "unknown-secret-reason-abc123";
     const error = new HonuaAgentToolError(secretCode, "unexpected failure");
 
-    expect(error.code).toBe(secretCode);
-    expect(error.sdkCode).toBe("agent.tool.internal");
+    expect(error.reason).toBe(secretCode);
+    expect(error.code).toBe("agent.tool.internal");
     expect(error).toMatchObject({ domain: "agent", category: "internal", retryable: false });
 
     const serialized = serializeHonuaError(error);
@@ -95,11 +96,12 @@ describe("agent-safety tagged SDK error envelope (HonuaAgentSafetyError)", () =>
     ["receipt-failed", "agent.safety.receipt-failed", "internal"],
   ] as const;
 
-  it("classifies every registry failure without changing its legacy contract", () => {
-    for (const [code, sdkCode, category] of CLASSIFICATIONS) {
-      const error = new HonuaAgentSafetyError(code, `message for ${code}`);
+  it("classifies every registry failure with unified code/reason contract", () => {
+    for (const [reason, code, category] of CLASSIFICATIONS) {
+      const error = new HonuaAgentSafetyError(reason, `message for ${reason}`);
 
-      expect(error.message).toBe(`message for ${code}`);
+      expect(error.message).toBe(`message for ${reason}`);
+      expect(error.reason).toBe(reason);
       expect(error.code).toBe(code);
       expect(error.name).toBe("HonuaAgentSafetyError");
       expect(error).toBeInstanceOf(HonuaAgentSafetyError);
@@ -109,12 +111,12 @@ describe("agent-safety tagged SDK error envelope (HonuaAgentSafetyError)", () =>
       expect(error).toMatchObject({
         kind: HONUA_ERROR_KIND,
         domain: "agent",
-        sdkCode,
+        code,
         category,
         retryable: false,
         context: {},
       });
-      expect(HONUA_ERROR_CODE_REGISTRY[sdkCode]).toMatchObject({ domain: "agent", category, retryable: false });
+      expect(HONUA_ERROR_CODE_REGISTRY[code]).toMatchObject({ domain: "agent", category, retryable: false });
     }
   });
 
@@ -169,21 +171,21 @@ describe("agent-safety tagged SDK error envelope (HonuaAgentExecutionError)", ()
     };
   }
 
-  it("extends HonuaAgentSafetyError and preserves phase/receipt as local-only fields", () => {
+  it("extends HonuaAgentSafetyError and preserves phase/executionReceipt as local-only fields", () => {
     const receipt = fakeReceipt("receipt-secret");
     const error = new HonuaAgentExecutionError("execution-failed", "step execution failed", "execution", receipt);
 
     expect(error.name).toBe("HonuaAgentExecutionError");
-    expect(error.code).toBe("execution-failed");
+    expect(error.reason).toBe("execution-failed");
     expect(error.phase).toBe("execution");
-    expect(error.receipt).toBe(receipt);
+    expect(error.executionReceipt).toBe(receipt);
     expect(error).toBeInstanceOf(HonuaAgentExecutionError);
     expect(error).toBeInstanceOf(HonuaAgentSafetyError);
     expect(error).toBeInstanceOf(HonuaSdkError);
     expect(isHonuaError(error)).toBe(true);
     expect(error).toMatchObject({
       domain: "agent",
-      sdkCode: "agent.safety.execution-failed",
+      code: "agent.safety.execution-failed",
       category: "internal",
       retryable: false,
     });
@@ -226,15 +228,15 @@ describe("generated-app tagged SDK error envelope (HonuaGeneratedAppError)", () 
     ["disposed", "app.disposed", "validation"],
   ] as const;
 
-  it("classifies every stage/code pair without changing its legacy contract", () => {
-    for (const [code, sdkCode, category] of CLASSIFICATIONS) {
-      const error = new HonuaGeneratedAppError(code, `message for ${code}`, {
+  it("classifies every stage/code pair with unified code/reason contract", () => {
+    for (const [reason, code, category] of CLASSIFICATIONS) {
+      const error = new HonuaGeneratedAppError(reason, `message for ${reason}`, {
         stage: "load",
         detail: { appId: "app-1", widgetId: "widget-1" },
       });
 
-      expect(error.message).toBe(`message for ${code}`);
-      expect(error.code).toBe(code);
+      expect(error.message).toBe(`message for ${reason}`);
+      expect(error.reason).toBe(reason);
       expect(error.stage).toBe("load");
       expect(error.detail).toEqual({ appId: "app-1", widgetId: "widget-1" });
       expect(error.name).toBe("HonuaGeneratedAppError");
@@ -242,8 +244,8 @@ describe("generated-app tagged SDK error envelope (HonuaGeneratedAppError)", () 
       expect(error).toBeInstanceOf(HonuaSdkError);
       expect(error).toBeInstanceOf(Error);
       expect(isHonuaError(error)).toBe(true);
-      expect(error).toMatchObject({ kind: HONUA_ERROR_KIND, domain: "app", sdkCode, category, retryable: false });
-      expect(HONUA_ERROR_CODE_REGISTRY[sdkCode]).toMatchObject({ domain: "app", category, retryable: false });
+      expect(error).toMatchObject({ kind: HONUA_ERROR_KIND, domain: "app", code, category, retryable: false });
+      expect(HONUA_ERROR_CODE_REGISTRY[code]).toMatchObject({ domain: "app", category, retryable: false });
     }
   });
 

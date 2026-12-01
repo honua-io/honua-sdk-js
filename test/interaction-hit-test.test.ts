@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createQueryTileDetailLoader, hitTestMap, normalizeHitTestFeatures } from "@honua/sdk-js/interactions";
-import type { HonuaHitTestMap } from "@honua/sdk-js/interactions";
+import { createQueryTileDetailLoader, hitTestMap, normalizeHitTestFeatures } from "@honua/sdk-js/runtime";
+import type { HonuaHitTestMap } from "@honua/sdk-js/runtime";
 import type { QueryTileSourceDescriptor, Source } from "../src/contract/index.js";
 import { HonuaClient } from "../src/core/client.js";
 import { HonuaMap } from "../src/map/index.js";
@@ -154,7 +154,7 @@ describe("hit-test normalization", () => {
     expect(source.query).toHaveBeenCalledWith(
       expect.objectContaining({
         where: "incident_id = 'inc-42'",
-        returnGeometry: true,
+        includeGeometry: true,
         pagination: { limit: 1 },
       }),
     );

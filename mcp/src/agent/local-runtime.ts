@@ -9,7 +9,7 @@ import {
   inspectLocalWorkspaceAgentAccess,
   installHonuaLocal,
   readVerifiedLocalEnv,
-} from "@honua/sdk-js/local-install";
+} from "@honua/sdk-js/cli";
 import type { ProxyOptions } from "../proxy.js";
 
 const execute = promisify(execFile);

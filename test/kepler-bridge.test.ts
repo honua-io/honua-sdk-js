@@ -309,7 +309,7 @@ describe("createKeplerAppBridge", () => {
       bridge.datasetState("missing");
       throw new Error("expected an unknown-dataset rejection");
     } catch (error) {
-      expect((error as HonuaKeplerBridgeError).code).toBe("unknown-dataset");
+      expect((error as HonuaKeplerBridgeError).reason).toBe("unknown-dataset");
     }
   });
 

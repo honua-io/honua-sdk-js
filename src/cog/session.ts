@@ -84,7 +84,7 @@ export class StacCogAssetSession implements AsyncDisposable {
           !options.signal?.aborted &&
           !this.lifecycle.signal.aborted &&
           cause instanceof HonuaCogError &&
-          cause.code === "aborted"
+          cause.reason === "aborted"
         ) {
           retriedAbortedSharedInspection = true;
           await Promise.resolve();
@@ -375,6 +375,6 @@ function isAbortLike(cause: unknown): boolean {
   return (
     (cause instanceof DOMException && cause.name === "AbortError") ||
     (cause instanceof Error && cause.name === "AbortError") ||
-    (cause instanceof HonuaCogError && cause.code === "aborted")
+    (cause instanceof HonuaCogError && cause.reason === "aborted")
   );
 }

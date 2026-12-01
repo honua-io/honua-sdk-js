@@ -265,8 +265,8 @@ describe("quantized-mesh 1.0 terrain client, decoder, validator, and Terrain-RGB
     const tile = await publicClient.getTile({ z: 0, x: 0, y: 0, requestVertexNormals: true });
     expect(tile.vertexNormals).toBeDefined();
     expect(receivedAcceptHeaders[0]).toContain("octvertexnormals");
-    await expect(publicClient.getTile({ z: 0, x: 1, y: 0 })).rejects.toMatchObject({ code: "unsupported-format" });
-    await expect(publicClient.getTile({ z: 1, x: 0, y: 0 })).rejects.toMatchObject({ code: "tile-unavailable" });
+    await expect(publicClient.getTile({ z: 0, x: 1, y: 0 })).rejects.toMatchObject({ reason: "unsupported-format" });
+    await expect(publicClient.getTile({ z: 1, x: 0, y: 0 })).rejects.toMatchObject({ reason: "tile-unavailable" });
 
     // Protected quantized-mesh client via host-bound session
     const session = createProtectedSceneAssetSession({

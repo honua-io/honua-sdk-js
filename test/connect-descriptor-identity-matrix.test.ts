@@ -766,7 +766,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
     });
 
     await expect(
@@ -777,7 +777,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
     });
 
     await expect(
@@ -788,7 +788,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
     });
   });
 
@@ -801,7 +801,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
     });
 
     await expect(
@@ -812,7 +812,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
       }),
     ).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "unsupported-protocol",
+      reason: "unsupported-protocol",
     });
   });
 
@@ -842,7 +842,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
         }),
       ).rejects.toMatchObject({
         name: "HonuaDiscoveryError",
-        code: "unsupported-protocol",
+        reason: "unsupported-protocol",
       });
 
       expect(cache.get).not.toHaveBeenCalled();
@@ -873,7 +873,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
         }),
       ).rejects.toMatchObject({
         name: "HonuaDiscoveryError",
-        code: "unsupported-protocol",
+        reason: "unsupported-protocol",
       });
 
       expect(cache.get).not.toHaveBeenCalled();
@@ -1254,7 +1254,7 @@ describe("connect() — cross-protocol descriptor identity matrix (issue #555)",
 
       await expect(connect({ ...options, authorizationScopeFingerprint: "anonymous", cache })).rejects.toMatchObject({
         name: "HonuaDiscoveryError",
-        code: "invalid-discovery-cache",
+        reason: "invalid-discovery-cache",
       });
     });
 

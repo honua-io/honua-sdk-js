@@ -237,7 +237,7 @@ describe("First Map copyable workflow core", () => {
     const config = resolveFirstMapConfig({
       endpoint: "https://fixture.example/data",
       maxFeatures: 10,
-      query: { pagination: { limit: 100 }, returnGeometry: false },
+      query: { pagination: { limit: 100 }, includeGeometry: false },
     });
     expect(config.query).toMatchObject({ pagination: { limit: 10 }, returnGeometry: true });
   });

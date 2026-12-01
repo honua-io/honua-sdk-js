@@ -118,7 +118,7 @@ describe("unbounded actions :: pagination caps", () => {
     const studio = new HonuaStudioLifecycleClient({ client });
 
     await expect(studio.content.collect({ cursor: "stuck" })).rejects.toSatisfy(
-      (error: unknown) => isHonuaStudioError(error) && error.code === "internal",
+      (error: unknown) => isHonuaStudioError(error) && error.reason === "internal",
     );
     expect(requests, "the stall must be caught on the second observation, not at the cap").toHaveLength(1);
   });
@@ -366,7 +366,7 @@ describe("unbounded actions :: discovery timeouts", () => {
           clientOptions: { fetchFn: fetchFn as unknown as typeof fetch },
         }),
         `${JSON.stringify(limits)} must be refused`,
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     }
     expect(fetchFn, "a refused bound must cost no request").not.toHaveBeenCalled();
   });

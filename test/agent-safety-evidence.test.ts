@@ -18,7 +18,7 @@ const descriptor: SourceDescriptor = {
 function plan() {
   return explainQuery({
     descriptor,
-    query: { where: "status = 'open'", outFields: ["id", "status"], pagination: { limit: 100 } },
+    query: { where: "status = 'open'", fields: ["id", "status"], pagination: { limit: 100 } },
     schemaVersion: "schema-7",
     sourceVersion: "snapshot-9",
     authorizationScope: ["incidents:read"],

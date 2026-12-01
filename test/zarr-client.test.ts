@@ -201,7 +201,7 @@ describe("experimental Honua Zarr client", () => {
         y: 0,
         maxResponseBytes: 4,
       }),
-    ).rejects.toMatchObject({ code: "response-too-large" });
+    ).rejects.toMatchObject({ reason: "response-too-large" });
   });
 
   it("reports metadata, codec, dtype, and dimension maturity failures explicitly", () => {
@@ -226,7 +226,7 @@ describe("experimental Honua Zarr client", () => {
       failures: [{ code: "no-tileable-variable" }],
     });
     expect(() => zarr.assertTileReady(empty, readiness)).toThrow(
-      expect.objectContaining({ code: "no-tileable-variable" }),
+      expect.objectContaining({ reason: "no-tileable-variable" }),
     );
 
     const unreferenced = { ...registration, srid: null } as unknown as ZarrStoreRegistration;
@@ -234,7 +234,7 @@ describe("experimental Honua Zarr client", () => {
       expect.objectContaining({ code: "missing-spatial-reference" }),
     ]);
     expect(() => zarr.assertTileReady(unreferenced, readiness)).toThrow(
-      expect.objectContaining({ code: "missing-spatial-reference" }),
+      expect.objectContaining({ reason: "missing-spatial-reference" }),
     );
 
     const unsupported = {
@@ -384,7 +384,7 @@ describe("experimental Honua Zarr client", () => {
         expect.objectContaining({ code: "missing-spatial-extent" }),
       ]);
       expect(() => zarr.assertTileReady(registration as ZarrStoreRegistration, extentReadiness)).toThrow(
-        expect.objectContaining({ code: "missing-spatial-extent" }),
+        expect.objectContaining({ reason: "missing-spatial-extent" }),
       );
     },
   );
@@ -403,14 +403,14 @@ describe("experimental Honua Zarr client", () => {
     });
     const zarr = createZarrClient(client);
 
-    await expect(zarr.get(41)).rejects.toMatchObject({ code: "unsupported-version" });
+    await expect(zarr.get(41)).rejects.toMatchObject({ reason: "unsupported-version" });
     const emptyDimension = await zarr.get(41);
     expect(emptyDimension).toMatchObject({ variables: [{ shape: [0, 256, 256] }] });
     expect(zarr.assess(emptyDimension, readiness).failures).toEqual([
       expect.objectContaining({ code: "no-tileable-variable" }),
     ]);
     expect(() => zarr.assertTileReady(emptyDimension, readiness)).toThrow(
-      expect.objectContaining({ code: "no-tileable-variable" }),
+      expect.objectContaining({ reason: "no-tileable-variable" }),
     );
   });
 
@@ -426,7 +426,7 @@ describe("experimental Honua Zarr client", () => {
         bucket: "local",
         rootPath: "../escape.zarr",
       }),
-    ).rejects.toMatchObject({ code: "invalid-request" });
+    ).rejects.toMatchObject({ reason: "invalid-request" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -442,7 +442,7 @@ describe("experimental Honua Zarr client", () => {
     const client = new HonuaClient({ baseUrl: "https://zarr.example", fetchFn: vi.fn() });
 
     expect(() => createZarrClient(client, { [field]: value })).toThrow(
-      expect.objectContaining({ code: "invalid-request" }),
+      expect.objectContaining({ reason: "invalid-request" }),
     );
   });
 });

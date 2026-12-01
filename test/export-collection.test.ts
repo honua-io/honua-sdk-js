@@ -133,7 +133,7 @@ describe("Honua Export lookups", () => {
   it("refuses a GeoParquet file from another capture", async () => {
     const host = await served(mauiExportCollection({ "honua:capture_id": "sha256:other-capture" }));
     const source = publicationSource((await openExport(host.url)).publication!, { driverFactory: nodeDriver });
-    await expect(source.lookup(MERGED_MULTIPART_PARCEL)).rejects.toMatchObject({ code: "artifact-mismatch" });
+    await expect(source.lookup(MERGED_MULTIPART_PARCEL)).rejects.toMatchObject({ reason: "artifact-mismatch" });
   });
 });
 

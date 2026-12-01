@@ -64,18 +64,6 @@
       "types": "./dist/src/client-compat-entry.d.ts",
       "default": "./dist/src/client-compat-entry.js"
     },
-    "./migration": {
-      "types": "./dist/src/migration-entry.d.ts",
-      "default": "./dist/src/migration-entry.js"
-    },
-    "./expr": {
-      "types": "./dist/src/expr/index.d.ts",
-      "default": "./dist/src/expr/index.js"
-    },
-    "./webmap": {
-      "types": "./dist/src/webmap/index.d.ts",
-      "default": "./dist/src/webmap/index.js"
-    },
     "./geocoding": {
       "types": "./dist/src/geocoding/index.d.ts",
       "default": "./dist/src/geocoding/index.js"
@@ -87,66 +75,6 @@
     "./contract": {
       "types": "./dist/src/contract/index.d.ts",
       "default": "./dist/src/contract/index.js"
-    },
-    "./source-schema": {
-      "types": "./dist/src/source-schema.d.ts",
-      "default": "./dist/src/source-schema.js"
-    },
-    "./source-capabilities": {
-      "types": "./dist/src/source-capabilities.d.ts",
-      "default": "./dist/src/source-capabilities.js"
-    },
-    "./source-capability-discovery": {
-      "types": "./dist/src/source-capability-discovery.d.ts",
-      "default": "./dist/src/source-capability-discovery.js"
-    },
-    "./cloud-native-discovery": {
-      "types": "./dist/src/cloud-native-discovery/index.d.ts",
-      "default": "./dist/src/cloud-native-discovery/index.js"
-    },
-    "./query-planner": {
-      "types": "./dist/src/query-planner/index.d.ts",
-      "default": "./dist/src/query-planner/index.js"
-    },
-    "./plugin": {
-      "types": "./dist/src/plugin/index.d.ts",
-      "default": "./dist/src/plugin/index.js"
-    },
-    "./pmtiles-protocol-plugin.js": {
-      "types": "./dist/src/plugin/pmtiles-protocol-plugin.d.ts",
-      "default": "./dist/src/plugin/pmtiles-protocol-plugin.js"
-    },
-    "./deckgl": {
-      "types": "./dist/src/deckgl/index.d.ts",
-      "default": "./dist/src/deckgl/index.js"
-    },
-    "./kepler": {
-      "types": "./dist/src/kepler/index.d.ts",
-      "default": "./dist/src/kepler/index.js"
-    },
-    "./analytics": {
-      "types": "./dist/src/analytics/index.d.ts",
-      "default": "./dist/src/analytics/index.js"
-    },
-    "./analytics/uplot": {
-      "types": "./dist/src/analytics/adapters/uplot.d.ts",
-      "default": "./dist/src/analytics/adapters/uplot.js"
-    },
-    "./exploration": {
-      "types": "./dist/src/exploration/index.d.ts",
-      "default": "./dist/src/exploration/index.js"
-    },
-    "./interactions": {
-      "types": "./dist/src/interactions/index.d.ts",
-      "default": "./dist/src/interactions/index.js"
-    },
-    "./interactions/declarative": {
-      "types": "./dist/src/interactions/declarative.d.ts",
-      "default": "./dist/src/interactions/declarative.js"
-    },
-    "./filter-registry": {
-      "types": "./dist/src/filter-registry/index.d.ts",
-      "default": "./dist/src/filter-registry/index.js"
     },
     "./realtime": {
       "types": "./dist/src/realtime/index.d.ts",
@@ -176,85 +104,25 @@
       "types": "./dist/src/agent-tools/index.d.ts",
       "default": "./dist/src/agent-tools/index.js"
     },
-    "./agent-safety": {
-      "types": "./dist/src/agent-safety/index.d.ts",
-      "default": "./dist/src/agent-safety/index.js"
-    },
-    "./nl-map-control": {
-      "types": "./dist/src/nl-map-control/index.d.ts",
-      "default": "./dist/src/nl-map-control/index.js"
-    },
-    "./studio-agent": {
-      "types": "./dist/src/studio-agent/index.d.ts",
-      "default": "./dist/src/studio-agent/index.js"
-    },
     "./cli": {
       "types": "./dist/src/cli/main.d.ts",
       "default": "./dist/src/cli/main.js"
-    },
-    "./local-install": {
-      "types": "./dist/src/local-install.d.ts",
-      "default": "./dist/src/local-install.js"
-    },
-    "./diagnostics": {
-      "types": "./dist/src/diagnostics/index.d.ts",
-      "default": "./dist/src/diagnostics/index.js"
     },
     "./geometry": {
       "types": "./dist/src/geometry/index.d.ts",
       "default": "./dist/src/geometry/index.js"
     },
-    "./geoparquet": {
-      "types": "./dist/src/geoparquet/index.d.ts",
-      "default": "./dist/src/geoparquet/index.js"
+    "./cloud-native": {
+      "types": "./dist/src/cloud-native/index.d.ts",
+      "default": "./dist/src/cloud-native/index.js"
     },
     "./geoparquet/node": {
       "types": "./dist/src/geoparquet/node.d.ts",
       "node": "./dist/src/geoparquet/node.js"
     },
-    "./columnar-workflow": {
-      "types": "./dist/src/columnar-workflow/index.d.ts",
-      "default": "./dist/src/columnar-workflow/index.js"
-    },
-    "./stac": {
-      "types": "./dist/src/stac/index.d.ts",
-      "default": "./dist/src/stac/index.js"
-    },
-    "./cog": {
-      "types": "./dist/src/cog/index.d.ts",
-      "default": "./dist/src/cog/index.js"
-    },
-    "./pmtiles": {
-      "types": "./dist/src/pmtiles/index.d.ts",
-      "default": "./dist/src/pmtiles/index.js"
-    },
-    "./export": {
-      "types": "./dist/src/export/index.d.ts",
-      "default": "./dist/src/export/index.js"
-    },
-    "./raster": {
-      "types": "./dist/src/raster/index.d.ts",
-      "default": "./dist/src/raster/index.js"
-    },
-    "./coverages": {
-      "types": "./dist/src/coverages/index.d.ts",
-      "default": "./dist/src/coverages/index.js"
-    },
-    "./zarr": {
-      "types": "./dist/src/zarr/index.d.ts",
-      "default": "./dist/src/zarr/index.js"
-    },
     "./admin": {
       "types": "./dist/src/admin/index.d.ts",
       "default": "./dist/src/admin/index.js"
-    },
-    "./scenes": {
-      "types": "./dist/src/scenes/index.d.ts",
-      "default": "./dist/src/scenes/index.js"
-    },
-    "./portal": {
-      "types": "./dist/src/portal/index.d.ts",
-      "default": "./dist/src/portal/index.js"
     }
   },
   "bin": {

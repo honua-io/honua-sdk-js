@@ -450,8 +450,8 @@ describe("local-first status trust boundary", () => {
 
     const error = rejection({ connectivity: "maybe", now: NOW });
     expect(isHonuaError(error)).toBe(true);
-    expect(error.sdkCode).toBe("offline.region.validation");
-    expect(error.code).toBe("invalid-manifest");
+    expect(error.code).toBe("offline.region.validation");
+    expect(error.reason).toBe("invalid-manifest");
   });
 
   it("rejects tampered region diagnostics rather than assuming an optimistic state", async () => {
@@ -623,9 +623,9 @@ describe("local-first status trust boundary", () => {
     );
     const error = rejection({ connectivity: "online", now: NOW, edits, limits: { maxEdits: 2 } });
 
-    expect(error.code).toBe("resource-limit-exceeded");
+    expect(error.reason).toBe("resource-limit-exceeded");
     expect(error.path).toBe("options.edits");
-    expect(error.sdkCode).toBe("offline.region.validation");
+    expect(error.code).toBe("offline.region.validation");
     expect(
       createLocalFirstStatus({
         connectivity: "online",

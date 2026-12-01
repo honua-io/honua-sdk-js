@@ -721,7 +721,7 @@ export class UnifiedRasterSession implements AsyncDisposable {
       } catch (error) {
         if (
           error instanceof HonuaZarrError &&
-          (error.code === "missing-spatial-extent" || error.code === "missing-spatial-reference")
+          (error.reason === "missing-spatial-extent" || error.reason === "missing-spatial-reference")
         ) {
           presentation = undefined;
         } else {

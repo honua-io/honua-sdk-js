@@ -1210,7 +1210,7 @@ export class HonuaMapRuntime implements Disposable {
     if (!idField) return undefined;
     const result = await source.query({
       where: `${idField} = ${sqlLiteral(context.target.id)}`,
-      returnGeometry: true,
+      includeGeometry: true,
       pagination: { limit: 1 },
       signal: options.signal,
     });

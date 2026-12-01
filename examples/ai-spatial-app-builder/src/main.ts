@@ -91,7 +91,7 @@ function renderPlan(): void {
       <div><dt>Policy / bindings digest</dt><dd><code>${escapeHtml(plan.dryRun?.policyDigest ?? "-")} / ${escapeHtml(plan.dryRun?.bindingsDigest ?? "-")}</code></dd></div>
       <div><dt>Source / schema</dt><dd>${escapeHtml(plan.queryPlan.ir.source.sourceVersion)} / ${escapeHtml(plan.queryPlan.ir.source.schemaVersion)}</dd></div>
       <div><dt>Authorization</dt><dd>${escapeHtml(plan.queryPlan.ir.source.authorizationScope.join(", "))}</dd></div>
-      <div><dt>CRS / row limit</dt><dd>EPSG:${escapeHtml(plan.queryPlan.ir.query.outSr)} / ${escapeHtml(plan.queryPlan.ir.query.pagination?.limit)}</dd></div>
+      <div><dt>CRS / row limit</dt><dd>EPSG:${escapeHtml(plan.queryPlan.ir.query.crs)} / ${escapeHtml(plan.queryPlan.ir.query.pagination?.limit)}</dd></div>
       <div><dt>Request / row / byte estimate</dt><dd>${escapeHtml(plan.queryPlan.estimates.requests ?? "unknown")} / ${escapeHtml(plan.queryPlan.estimates.rows ?? "unknown")} / ${escapeHtml(plan.queryPlan.estimates.bytes ?? "unknown")} bytes</dd></div>
       <div><dt>Approved byte ceiling</dt><dd>${escapeHtml(plan.policy.maxBytes)} bytes</dd></div>
       <div><dt>Fidelity / cache</dt><dd>${escapeHtml(plan.queryPlan.fidelity)} / ${escapeHtml(plan.queryPlan.cache.action)}</dd></div>

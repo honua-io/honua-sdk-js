@@ -91,7 +91,10 @@ function serveStatic(response, pathname) {
   if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return send(response, { status: 404, body: "Not found", contentType: TEXT });
   }
-  return send(response, { status: 200, body: fs.readFileSync(filePath), contentType: "text/javascript; charset=utf-8" });
+  const contentType = filePath.endsWith(".json")
+    ? "application/json; charset=utf-8"
+    : "text/javascript; charset=utf-8";
+  return send(response, { status: 200, body: fs.readFileSync(filePath), contentType });
 }
 
 export function startWorkbenchJourneyServer() {

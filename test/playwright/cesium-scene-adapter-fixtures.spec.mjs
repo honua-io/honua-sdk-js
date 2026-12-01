@@ -289,6 +289,8 @@ function resolveStaticPath(requestPath) {
   if (requestPath === "/") return path.join(projectRoot, "test/playwright/cesium-scene-adapter-fixture.html");
   if (
     requestPath.startsWith("/dist/src/") ||
+    requestPath.startsWith("/dist/config/") ||
+    requestPath.startsWith("/config/") ||
     requestPath.startsWith("/node_modules/cesium/") ||
     FIXTURE_MODULES.has(requestPath)
   ) {

@@ -157,7 +157,7 @@ describe("capability gating", () => {
     expect(capabilities.conflictPolicies).toEqual(["last-writer-wins"]);
 
     await expect(transport.listConflicts({ replicaId: ACTIVE_REPLICA_ID })).rejects.toSatisfy(
-      (error) => isHonuaReplicaSyncError(error) && error.code === "unsupported-conflict-review",
+      (error) => isHonuaReplicaSyncError(error) && error.reason === "unsupported-conflict-review",
     );
   });
 
@@ -288,14 +288,16 @@ describe("conflict resolution", () => {
         choice: "merge",
         mergedAttributes: { name: "merged" },
       }),
-    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.code === "unsupported-conflict-resolution");
+    ).rejects.toSatisfy(
+      (error) => isHonuaReplicaSyncError(error) && error.reason === "unsupported-conflict-resolution",
+    );
   });
 
   it("reports an already-resolved conflict as conflict-already-resolved", async () => {
     const { transport } = await transportFor();
     await expect(
       transport.resolveConflict({ conflictId: RESOLVED_CONFLICT_ID, choice: "accept-server" }),
-    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.code === "conflict-already-resolved");
+    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.reason === "conflict-already-resolved");
   });
 
   it("partitions a batch into records and per-conflict failures", async () => {
@@ -401,7 +403,7 @@ describe("applyEdits per-feature conflict classification (HTTP 200)", () => {
 
   it("refuses an unpublished per-feature code instead of guessing whether it is retryable", async () => {
     const caught = await driftError("unknown-edit-code", (transport) => transport.applyEdits({ layerId: 0 }));
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("error.code");
   });
 });
@@ -411,7 +413,7 @@ describe("fail closed on dialect drift", () => {
     const caught = await driftError("conflict-classification", (transport) =>
       transport.listConflicts({ replicaId: ACTIVE_REPLICA_ID }),
     );
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("conflictType");
     expect((caught as Error).message).toContain("topology");
   });
@@ -420,7 +422,7 @@ describe("fail closed on dialect drift", () => {
     const caught = await driftError("conflict-classification", (transport) =>
       transport.synchronizeReplica({ replicaId: ACTIVE_REPLICA_ID, direction: "upload", edits: [] }),
     );
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("conflictType");
   });
 
@@ -428,19 +430,19 @@ describe("fail closed on dialect drift", () => {
     const caught = await driftError("conflict-status", (transport) =>
       transport.listConflicts({ replicaId: ACTIVE_REPLICA_ID }),
     );
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("quarantined");
   });
 
   it("refuses an unknown replica status", async () => {
     const caught = await driftError("replica-status", (transport) => transport.listReplicas());
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("quiesced");
   });
 
   it("refuses an unknown resolution action", async () => {
     const caught = await driftError("resolution-action", (transport) => transport.getConflict(RESOLVED_CONFLICT_ID));
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("resolutionAction");
   });
 
@@ -450,13 +452,13 @@ describe("fail closed on dialect drift", () => {
     const caught = await driftError("unsafe-server-generation", (transport) =>
       transport.createReplica({ replicaName: "x", layers: [0] }),
     );
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("safe integer range");
   });
 
   it("refuses an envelope with no data member", async () => {
     const caught = await driftError("missing-envelope-data", (transport) => transport.listReplicas());
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("response-drift");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("response-drift");
     expect((caught as Error).message).toContain("data");
   });
 });
@@ -492,7 +494,7 @@ describe("credential discipline", () => {
     } catch (error) {
       caught = error;
     }
-    expect(isHonuaReplicaSyncError(caught) && caught.code).toBe("conflict-not-found");
+    expect(isHonuaReplicaSyncError(caught) && caught.reason).toBe("conflict-not-found");
     expect((caught as Error).message).not.toContain("token=abc123");
     expect((caught as Error).message).toContain("withheld");
   });

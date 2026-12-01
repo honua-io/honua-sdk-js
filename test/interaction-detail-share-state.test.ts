@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sourceFeatureSelectionTarget } from "@honua/sdk-js/exploration";
+import { sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import {
   interactionQueryParamNames,
   parseInteractionQueryState,
@@ -9,7 +9,7 @@ import {
   prepareSelectionDetailModels,
   serializeInteractionQueryState,
   serializeSelection,
-} from "@honua/sdk-js/interactions";
+} from "@honua/sdk-js/runtime";
 
 describe("interaction detail model helpers", () => {
   it("prepares popup/detail data for selected features", () => {

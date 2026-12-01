@@ -33,7 +33,7 @@ The complete [Overture Columnar Lab project](https://github.com/honua-io/honua-s
 ## 1. Define hard budgets before opening the source
 
 ```ts doc-test=compile
-import { createApacheArrowResponseDecoder, openColumnarSession } from "@honua/sdk-js/columnar-workflow";
+import { createApacheArrowResponseDecoder, openColumnarSession } from "@honua/sdk-js/cloud-native";
 
 const session = openColumnarSession({
   kind: "honua-feature-query",

@@ -26,6 +26,7 @@ import { toTypedFeature } from "./shared.js";
 
 export interface FeatureLayerRequest {
   where?: string;
+  objectIds?: number[] | string;
   outFields?: string | string[];
   returnGeometry?: boolean;
   returnZ?: boolean;
@@ -91,7 +92,7 @@ export function geoServicesCoordinateFlags<T>(
   descriptor: SourceDescriptor,
   request: Query<T> | undefined,
 ): { returnZ?: boolean; returnM?: boolean } {
-  if (request?.returnGeometry === false) return {};
+  if (request?.includeGeometry === false) return {};
   const layout = resolvePrimaryGeometryLayout(descriptor);
   if (layout === "xyz") return { returnZ: true };
   if (layout === "xym") return { returnM: true };
@@ -141,9 +142,10 @@ export function toFeatureLayerRequest<T>(
   return {
     ...coordFlags,
     ...(where !== undefined ? { where } : {}),
-    ...(request.outFields && request.outFields.length > 0 ? { outFields: [...request.outFields] } : {}),
-    ...(request.returnGeometry !== undefined ? { returnGeometry: request.returnGeometry } : {}),
-    ...(request.outSr !== undefined ? { outSr: request.outSr } : {}),
+    ...(request.ids && request.ids.length > 0 ? { objectIds: request.ids.map(String).join(",") } : {}),
+    ...(request.fields && request.fields.length > 0 ? { outFields: [...request.fields] } : {}),
+    ...(request.includeGeometry !== undefined ? { returnGeometry: request.includeGeometry } : {}),
+    ...(request.crs !== undefined ? { outSr: request.crs } : {}),
     ...(orderByFields !== undefined ? { orderByFields } : {}),
     ...buildSpatialParams(request, compiled.spatialFilter, descriptor),
     ...(compiled.time !== undefined ? { extraParams: { time: compiled.time } } : {}),

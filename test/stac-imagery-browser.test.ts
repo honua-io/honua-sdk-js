@@ -65,7 +65,7 @@ describe("STAC imagery browser product evidence", () => {
     expect(selected).toMatchObject({
       key: "visual",
       format: "cog",
-      handoff: { kind: "cog", packageExport: "@honua/sdk-js/cog" },
+      handoff: { kind: "cog", packageExport: "@honua/sdk-js/cloud-native" },
     });
     expect(fixture.trace.filter((entry) => entry.stage === "sign").map((entry) => entry.assetKey)).toEqual(["visual"]);
   });
@@ -74,7 +74,7 @@ describe("STAC imagery browser product evidence", () => {
     const fixture = createStacFixtureEnvironment(createDynamicStacClient, { pageDelayMs: 0 });
     const asset = await fixture.stac.selectAsset(MAUI_ITEMS[0]!, { assetKeys: ["tiles"] });
 
-    expect(asset.handoff).toMatchObject({ kind: "pmtiles", packageExport: "@honua/sdk-js/pmtiles" });
+    expect(asset.handoff).toMatchObject({ kind: "pmtiles", packageExport: "@honua/sdk-js/cloud-native" });
     const inspection = await inspectPmtilesArchive({
       endpoint: asset.href,
       authorizationScopeFingerprint: PMTILES_AUTHORIZATION_SCOPE,

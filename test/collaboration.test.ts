@@ -55,7 +55,7 @@ describe("Map collaboration client", () => {
 
     const lock = await alice.claimFeatureLock({ sourceId: "parcels", featureId: "parcel-1", ttlMs: 30_000 });
     await expect(bob.claimFeatureLock({ sourceId: "parcels", featureId: "parcel-1" })).rejects.toMatchObject({
-      code: "lock-held",
+      reason: "lock-held",
     });
 
     const renewed = await alice.renewFeatureLock({
@@ -102,7 +102,7 @@ describe("Map collaboration client", () => {
         expectedRevision: 0,
         operation: { kind: "view", payload: { zoom: 12 } },
       }),
-    ).rejects.toMatchObject({ code: "conflict" });
+    ).rejects.toMatchObject({ reason: "conflict" });
 
     const replay = await alice.replayOperations({ afterCursor: first.cursor });
     expect(replay.operations.map((operation) => operation.id)).toEqual([second.id]);
@@ -162,7 +162,7 @@ describe("Map collaboration client", () => {
     );
     await expect(alice.replayOperations({ afterSequence: 0 })).rejects.toBeInstanceOf(HonuaCollaborationError);
     await expect(alice.replayOperations({ afterCursor: "fixture:999" })).rejects.toMatchObject({
-      code: "resync-required",
+      reason: "resync-required",
     });
   });
 });

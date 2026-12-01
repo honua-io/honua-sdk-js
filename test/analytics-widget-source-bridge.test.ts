@@ -126,7 +126,7 @@ describe("accepting a pushed-down widget response", () => {
       "Marks are incomplete: the widget source bounded its client-side scan.",
     );
     expect(() => assertAnalyticsPushdown(artifact.provenance, "The status widget")).toThrowError(
-      expect.objectContaining({ code: "pushdown-required" }),
+      expect.objectContaining({ reason: "pushdown-required" }),
     );
 
     // The truthful accessible projection says so out loud.

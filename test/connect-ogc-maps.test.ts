@@ -141,7 +141,7 @@ describe("connect() — raw OGC API Maps discovery", () => {
           }),
         },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(requested).toEqual(["/maps"]);
   });
 

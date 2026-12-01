@@ -65,19 +65,19 @@ comparison.
 ## Bundle size
 
 Honua per-entrypoint sizes below are projected from the generated
-[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-12-01 at commit `c583eea36`;
+[`docs/bundle-sizes.md`](./bundle-sizes.md) (measured 2026-12-01 at commit `7443cf218`;
 esbuild `--bundle --minify`, target `es2020`, runtime peers external — the way a real consumer
 builds). CI enforces a byte budget on every entrypoint (`npm run verify:bundle-budgets`).
 
 | What you import | Minified | Gzip |
 | --- | ---: | ---: |
-| Full root entrypoint: connect → query → explain → mount workflow | 859.8 KiB | 211.3 KiB |
-| Importing only `HonuaClient` (tree-shake guard) | 262.1 KiB | 69.2 KiB |
-| Data→map bridge only: `mountSourceToMapLibre` from `/map` | 49.0 KiB | 16.0 KiB |
-| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 409.3 KiB | 113.8 KiB |
-| Client compatibility layer (drop-in migration surface) | 1113.9 KiB | 285.0 KiB |
-| Geocoding client | 33.2 KiB | 10.6 KiB |
-| Routing client | 36.3 KiB | 11.9 KiB |
+| Full root entrypoint: connect → query → explain → mount workflow | 803.6 KiB | 205.6 KiB |
+| Importing only `HonuaClient` (tree-shake guard) | 269.1 KiB | 71.1 KiB |
+| Data→map bridge only: `mountSource` from `/map` | 51.1 KiB | 16.2 KiB |
+| Protocol-neutral contract (`Dataset`/`Source`/`Query`/`Result`) | 1580.7 KiB | 354.6 KiB |
+| Client compatibility layer (drop-in migration surface) | 1170.2 KiB | 303.5 KiB |
+| Geocoding client | 35.8 KiB | 11.2 KiB |
+| Routing client | 36.9 KiB | 12.1 KiB |
 
 For context, the rendering engine itself — `maplibre-gl` 6.19.0, measured locally from
 this repo's pinned production distribution graph (`dist/maplibre-gl.mjs`, `dist/maplibre-gl-shared.mjs`, `dist/maplibre-gl-worker.mjs`) — is 1618.0 KiB minified / **446.9 KiB gzip**.
@@ -87,8 +87,8 @@ entrypoints it imports.
 
 A complete open stack, measured here, in one unit:
 
-- **Minified:** engine 1618.0 KiB + Honua root 859.8 KiB ≈ **2.42 MB**.
-- **Gzip:** engine 446.9 KiB + Honua root 211.3 KiB ≈ **0.64 MB**.
+- **Minified:** engine 1618.0 KiB + Honua root 803.6 KiB ≈ **2.36 MB**.
+- **Gzip:** engine 446.9 KiB + Honua root 205.6 KiB ≈ **0.64 MB**.
 
 Both totals add figures produced by the same local harness in the same unit and compression,
 which is the only arithmetic this page performs.

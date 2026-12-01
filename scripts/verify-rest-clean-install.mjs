@@ -177,8 +177,7 @@ function writeConsumerFiles() {
     path.join(appDir, "main.js"),
     `import { createHonua, HonuaClient } from "@honua/sdk";
 import { FeatureLayerCompat } from "@honua/sdk-client-compat";
-import { connectWithSourceSchemaV2 } from "@honua/sdk/source-schema";
-import { connectWithSourceCapabilities } from "@honua/sdk/source-capability-discovery";
+import { connectWithSourceCapabilities, connectWithSourceSchemaV2 } from "@honua/sdk/contract";
 if (typeof connectWithSourceSchemaV2 !== "function" || typeof connectWithSourceCapabilities !== "function") {
   throw new Error("Focused REST discovery entrypoints missing from production build");
 }
@@ -208,8 +207,7 @@ try {
   fs.writeFileSync(
     path.join(appDir, "missing-peer.mjs"),
     `import { HonuaClient } from "@honua/sdk";
-import { connectWithSourceSchemaV2 } from "@honua/sdk/source-schema";
-import { connectWithSourceCapabilities } from "@honua/sdk/source-capability-discovery";
+import { connectWithSourceCapabilities, connectWithSourceSchemaV2 } from "@honua/sdk/contract";
 
 if (typeof connectWithSourceSchemaV2 !== "function" || typeof connectWithSourceCapabilities !== "function") {
   throw new Error("REST discovery entrypoints failed to load without optional gRPC peers");

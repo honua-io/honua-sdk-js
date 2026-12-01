@@ -169,8 +169,7 @@ try {
   }
   fs.writeFileSync(
     path.join(consumerRoot, "analytics-packed-smoke.mjs"),
-    `import { ANALYTICS_CONTRACT_VERSION } from ${JSON.stringify(`${packageJson.name}/analytics`)};
-import { createUplotAnalyticsAdapter } from ${JSON.stringify(`${packageJson.name}/analytics/uplot`)};
+    `import { ANALYTICS_CONTRACT_VERSION, createUplotAnalyticsAdapter } from ${JSON.stringify(`${packageJson.name}/runtime`)};
 
 if (ANALYTICS_CONTRACT_VERSION !== "1.0") {
   throw new Error("packed analytics contract version drifted: " + ANALYTICS_CONTRACT_VERSION);
@@ -259,7 +258,7 @@ if (typeof HonuaGeocodingClient !== "function") throw new Error("installed geoco
   });
   fs.writeFileSync(
     path.join(consumerRoot, "plugin-registry-smoke.mjs"),
-    `import { HONUA_PLUGIN_API_VERSION, HONUA_PLUGIN_MANIFEST_VERSION, HonuaPluginRegistry } from "@honua/sdk-js/plugin";
+    `import { HONUA_PLUGIN_API_VERSION, HONUA_PLUGIN_MANIFEST_VERSION, HonuaPluginRegistry } from "@honua/sdk-js/runtime";
 const events = [];
 const manifest = {
   manifestVersion: HONUA_PLUGIN_MANIFEST_VERSION,
@@ -285,8 +284,7 @@ if (events.join(",") !== "initialize,dispose") throw new Error(\`installed plugi
   fs.writeFileSync(
     path.join(consumerRoot, "wfs-protocol-smoke.mjs"),
     `import { HonuaClient } from "@honua/sdk-js";
-import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
-import { createQueryIr, wfsProtocolModule } from "@honua/sdk-js/query-planner";
+import { PROTOCOL_DEFAULT_CAPABILITIES, createQueryIr, wfsProtocolModule } from "@honua/sdk-js/contract";
 const calls = [];
 const endpoint = "https://packed.example.test/wfs";
 const capabilities = \`<?xml version="1.0"?>
@@ -467,7 +465,7 @@ if (described?.tileKind !== "mvt" || ranges.length !== 1) {
   fs.writeFileSync(
     path.join(consumerRoot, "wfs-protocol-types.ts"),
     `import type { HonuaClient } from "@honua/sdk-js";
-import { type WfsProtocolModule, wfsProtocolModule } from "@honua/sdk-js/query-planner";
+import { type WfsProtocolModule, wfsProtocolModule } from "@honua/sdk-js/contract";
 declare const client: HonuaClient;
 const module: WfsProtocolModule = wfsProtocolModule(client);
 void module;

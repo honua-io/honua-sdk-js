@@ -1,6 +1,5 @@
 import { capabilities, createDataset } from "@honua/sdk-js/contract";
 import type { Query, Result, Source, SourceDescriptor } from "@honua/sdk-js/contract";
-import { HonuaClient, envelope } from "@honua/sdk-js/honua";
 import {
   HonuaQueryPlanningError,
   canonicalStringify,
@@ -8,9 +7,10 @@ import {
   explainQuery,
   sha256,
   toJsonValue,
-} from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/contract";
+import { HonuaClient, envelope } from "@honua/sdk-js/honua";
 
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import type {
   AnalyticsAoi,
   AnalyticsDataset,
@@ -125,7 +125,7 @@ export function createLinkedAnalysisController(
           provenance,
           estimatedRows,
           estimatedBytes: estimateBytes,
-          code: error.code,
+          code: error.reason,
           reason: error.message,
         });
       }
@@ -231,8 +231,8 @@ function analysisQuery(aoi: AnalyticsAoi, projection: LinkedViewQueryProjection)
     },
     orderBy: [{ field: "feature_count", direction: "desc" }],
     pagination: { offset: 0, limit: 10 },
-    returnGeometry: false,
-    outSr: 4326,
+    includeGeometry: false,
+    crs: 4326,
   };
 }
 

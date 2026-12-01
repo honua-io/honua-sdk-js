@@ -2,8 +2,8 @@ import type {
   AgentOperationExecutionResultV1,
   AgentOperationExecutorV1,
   AgentOperationInputV1,
-} from "@honua/sdk-js/agent-safety";
-import type { JsonValue } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/agent-tools";
+import type { JsonValue } from "@honua/sdk-js/contract";
 
 /** A named, read-only MCP tool handler adapted to the SDK approval boundary. */
 export interface ReadOnlyMcpAgentTool<TArguments> {

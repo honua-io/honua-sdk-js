@@ -455,14 +455,14 @@ export type HonuaKeplerBridgeErrorCode =
 
 export class HonuaKeplerBridgeError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaKeplerBridgeErrorCode,
+    public readonly reason: HonuaKeplerBridgeErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("map.kepler-bridge", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaKeplerBridgeError";
   }

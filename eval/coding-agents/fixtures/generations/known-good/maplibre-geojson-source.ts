@@ -1,13 +1,20 @@
-import { HonuaClient } from "@honua/sdk-js";
-import { loadHonuaFeatureServiceGeoJson } from "@honua/sdk-js/map";
+import { HonuaClient, geoServicesFeatureToGeoJSON } from "@honua/sdk-js/honua";
 
 const baseUrl = process.env.HONUA_EVAL_BASE_URL;
 if (!baseUrl) throw new Error("HONUA_EVAL_BASE_URL is required");
 
 const client = new HonuaClient({ baseUrl });
-const spec = await loadHonuaFeatureServiceGeoJson(client, `${baseUrl}/rest/services/EvalIncidents/FeatureServer/0`, {
+const response = await client.queryFeatures({
+  serviceId: "EvalIncidents",
+  layerId: 0,
   outFields: ["OBJECTID", "name"],
 });
+const spec = {
+  type: "geojson" as const,
+  data: {
+    type: "FeatureCollection" as const,
+    features: (response.features ?? []).map(geoServicesFeatureToGeoJSON),
+  },
+};
 
-const data = spec.data as { type: string; features: unknown[] };
-process.stdout.write(`${JSON.stringify({ type: spec.type, featureCount: data.features.length })}\n`);
+process.stdout.write(`${JSON.stringify({ type: spec.type, featureCount: spec.data.features.length })}\n`);

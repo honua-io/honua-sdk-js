@@ -6,6 +6,7 @@ import { type ConnectDiscoverySnapshot, connect } from "../src/connect.js";
 import { HonuaClient } from "../src/core/client.js";
 import {
   HonuaAbortError,
+  HonuaAuthError,
   HonuaCapabilityNotSupportedError,
   HonuaDiscoveryError,
   HonuaHttpError,
@@ -263,7 +264,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
           clientOptions: { fetchFn },
           cache: { get, set },
         }),
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
       expect(fetchFn).not.toHaveBeenCalled();
       expect(get).not.toHaveBeenCalled();
@@ -291,7 +292,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
       cache: { get, set },
     }).catch((cause: unknown) => cause);
 
-    expect(error).toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    expect(error).toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(JSON.stringify(error)).not.toContain("TOP-SECRET");
     expect(JSON.stringify(error)).not.toContain("SECOND-SECRET");
     expect(fetchFn).not.toHaveBeenCalled();
@@ -606,7 +607,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
       await connect(options);
       await expect(connect({ ...options, refresh: true })).rejects.toMatchObject({
         name: "HonuaDiscoveryError",
-        code: "invalid-endpoint",
+        reason: "invalid-endpoint",
       });
       expect(fetchFn).toHaveBeenCalledTimes(2);
     },
@@ -627,7 +628,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
         authorizationScopeFingerprint: "anonymous",
         clientOptions: { fetchFn },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     expect(cancel).toHaveBeenCalledTimes(1);
   });
@@ -817,7 +818,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
         endpoint: "https://maps.example/ogc/wms",
         protocol: "wms",
         authorizationScopeFingerprint: "anonymous",
-        clientOptions: { apiKey: "secret", fetchFn },
+        clientOptions: { apiKey: "secret", fetchFn, retry: false },
       }),
     ).rejects.toBeInstanceOf(HonuaNetworkError);
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -847,7 +848,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
         capabilitiesLimits: { maxBytes: 128 },
         clientOptions: { fetchFn: capabilitiesFetch(WMS_CAPABILITIES) },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
 
     const hangingFetch = vi.fn(
       async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
@@ -881,13 +882,13 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
     await connect(options);
     await expect(connect({ ...options, capabilitiesLimits: { maxBytes: 128 } })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
     });
     expect(fetchFn).toHaveBeenCalledTimes(2);
 
     await expect(connect({ ...options, capabilitiesLimits: { maxBytes: 0 } })).rejects.toMatchObject({
       name: "HonuaDiscoveryError",
-      code: "invalid-endpoint",
+      reason: "invalid-endpoint",
     });
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
@@ -907,7 +908,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
       client,
     };
     await connect(options);
-    await expect(connect({ ...options, refresh: true })).rejects.toBeInstanceOf(HonuaHttpError);
+    await expect(connect({ ...options, refresh: true })).rejects.toBeInstanceOf(HonuaAuthError);
   });
 
   it("does not read validators or stale metadata when the metadata cache is bypassed", async () => {
@@ -1006,7 +1007,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => axisDrift, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
 
     const credentialDrift = structuredClone(snapshot!);
     (credentialDrift.sources[0]!.metadata!.operations!.render!.urls as string[])[0] =
@@ -1016,7 +1017,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
       clientOptions: { fetchFn: vi.fn() },
       cache: { get: () => credentialDrift, set: vi.fn() },
     }).catch((cause: unknown) => cause);
-    expect(error).toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    expect(error).toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     expect(JSON.stringify(error)).not.toContain("TOP-SECRET");
   });
 
@@ -1053,7 +1054,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
           clientOptions: { fetchFn: vi.fn() },
           cache: { get: () => tampered, set: vi.fn() },
         }),
-      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+      ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
     },
   );
 
@@ -1095,7 +1096,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => tampered, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
   });
 
   it.each([
@@ -1110,7 +1111,7 @@ describe("connect() — WMS/WMTS capabilities discovery", () => {
       clientOptions: { fetchFn: capabilitiesFetch(body) },
     }).catch((cause: unknown) => cause);
 
-    expect(error).toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-endpoint" });
+    expect(error).toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-endpoint" });
     expect(JSON.stringify(error)).not.toContain("TOP-SECRET");
   });
 });
@@ -1467,7 +1468,7 @@ describe("connect() — capabilities-driven WMS GetFeatureInfo", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => tampered, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
 
     const unprojectable = structuredClone(snapshot!);
     (unprojectable.sources[0]!.locator.featureInfo as { format: string }).format = "text/plain";
@@ -1477,6 +1478,6 @@ describe("connect() — capabilities-driven WMS GetFeatureInfo", () => {
         clientOptions: { fetchFn: vi.fn() },
         cache: { get: () => unprojectable, set: vi.fn() },
       }),
-    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ name: "HonuaDiscoveryError", reason: "invalid-discovery-cache" });
   });
 });

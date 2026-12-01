@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Query, Result, Source, SourceDescriptor } from "../src/contract/types.js";
 import { capabilities } from "../src/contract/types.js";
-import { mountSourceToMapLibre, projectSourceToMapLibre } from "../src/map/index.js";
+import { mountSourceToMapLibre, projectSourceToMapLibre } from "../src/map/source-to-maplibre.js";
 import { explainQuery } from "../src/query-planner/index.js";
 
 const descriptor: SourceDescriptor = {
@@ -18,7 +18,7 @@ const descriptor: SourceDescriptor = {
 
 const plan = explainQuery({
   descriptor,
-  query: { where: "status = 'active'", pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { where: "status = 'active'", pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   sourceVersion: "snapshot-7",
   schemaVersion: "schema-3",
   authorizationScope: ["parcels:read"],
@@ -125,7 +125,7 @@ describe("projectSourceToMapLibre", () => {
       const source = fakeSource([mercatorResult]);
       expect(() => projectSourceToMapLibre(source, plan, mercatorResult)).toThrowError(
         expect.objectContaining({
-          code: "unsupported-plan",
+          reason: "unsupported-plan",
           message: expect.stringMatching(/WGS84.*outSr: 4326/s),
         }),
       );
@@ -140,7 +140,7 @@ describe("projectSourceToMapLibre", () => {
         features: [{ attributes: { OBJECTID: 1 }, geometry }],
       };
       expect(() => projectSourceToMapLibre(fakeSource([result]), plan, result)).toThrowError(
-        expect.objectContaining({ code: "unsupported-plan" }),
+        expect.objectContaining({ reason: "unsupported-plan" }),
       );
     });
 
@@ -160,7 +160,7 @@ describe("projectSourceToMapLibre", () => {
       const source = fakeSource([pointResult(1), mercatorResult]);
       const map = fakeMap();
       const mounted = await mountSourceToMapLibre(map, source, plan, context);
-      await expect(mounted.refresh()).rejects.toMatchObject({ code: "unsupported-plan" });
+      await expect(mounted.refresh()).rejects.toMatchObject({ reason: "unsupported-plan" });
       expect(map.operations.filter((operation) => operation.startsWith("setData"))).toEqual([]);
       const handle = map.sources.get(mounted.sourceId) as { currentData: { features: unknown[] } };
       expect(handle.currentData.features).toEqual([
@@ -173,7 +173,7 @@ describe("projectSourceToMapLibre", () => {
   it("rejects clustering for non-point geometry", () => {
     const source = fakeSource([mixedResult]);
     expect(() => projectSourceToMapLibre(source, plan, mixedResult, { cluster: true })).toThrowError(
-      expect.objectContaining({ code: "invalid-option" }),
+      expect.objectContaining({ reason: "invalid-option" }),
     );
   });
 
@@ -181,7 +181,7 @@ describe("projectSourceToMapLibre", () => {
     const source = fakeSource([mixedResult]);
     const tampered = { ...plan, cache: "hit" as never };
     expect(() => projectSourceToMapLibre(source, tampered, mixedResult)).toThrowError(
-      expect.objectContaining({ code: "invalid-plan" }),
+      expect.objectContaining({ reason: "invalid-plan" }),
     );
 
     const other = fakeSource([mixedResult], {
@@ -189,7 +189,7 @@ describe("projectSourceToMapLibre", () => {
       locator: { ...descriptor.locator, url: "https://other.example.test/FeatureServer" },
     });
     expect(() => projectSourceToMapLibre(other, plan, mixedResult)).toThrowError(
-      expect.objectContaining({ code: "plan-context-mismatch" }),
+      expect.objectContaining({ reason: "plan-context-mismatch" }),
     );
   });
 
@@ -210,24 +210,24 @@ describe("projectSourceToMapLibre", () => {
         exceededTransferLimit: false,
         aggregateRows: [{ count: 3 }],
       }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-plan" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-plan" }));
     await expect(mountSourceToMapLibre(fakeMap(), aggregateSource, aggregatePlan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "unsupported-plan" }),
+      expect.objectContaining({ reason: "unsupported-plan" }),
     );
     expect(aggregateSource.query).not.toHaveBeenCalled();
 
     const source = fakeSource([mixedResult]);
     expect(() =>
       projectSourceToMapLibre(source, plan, { features: [], exceededTransferLimit: false, aggregateRows: [] }),
-    ).toThrowError(expect.objectContaining({ code: "unsupported-plan" }));
+    ).toThrowError(expect.objectContaining({ reason: "unsupported-plan" }));
 
     const attributeOnlyPlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: false },
+      query: { pagination: { limit: 10 }, includeGeometry: false },
       ...context,
     });
     await expect(mountSourceToMapLibre(fakeMap(), source, attributeOnlyPlan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "unsupported-plan" }),
+      expect.objectContaining({ reason: "unsupported-plan" }),
     );
     expect(source.query).not.toHaveBeenCalled();
   });
@@ -297,7 +297,7 @@ describe("mountSourceToMapLibre", () => {
   it("inherits omitted discovery and execution bindings from the accepted plan", async () => {
     const inheritedPlan = explainQuery({
       descriptor,
-      query: { pagination: { limit: 10 }, returnGeometry: true },
+      query: { pagination: { limit: 10 }, includeGeometry: true },
       ...context,
       discovery: { state: "metadata", source: "catalog:parcels", validator: { kind: "revision", value: "r7" } },
       executionMode: "delta",
@@ -339,7 +339,7 @@ describe("mountSourceToMapLibre", () => {
     expect(mounted.state).toBe("disposed");
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
-    await expect(mounted.refresh(context)).rejects.toThrowError(expect.objectContaining({ code: "disposed" }));
+    await expect(mounted.refresh(context)).rejects.toThrowError(expect.objectContaining({ reason: "disposed" }));
   });
 
   it("serializes concurrent refreshes so late completion cannot overwrite newer intent", async () => {
@@ -406,7 +406,7 @@ describe("mountSourceToMapLibre", () => {
 
       await expect(mounted.refresh()).rejects.toThrowError(
         expect.objectContaining({
-          code: "map-mutation-failed",
+          reason: "map-mutation-failed",
           detail: expect.objectContaining({ rollbackSucceeded: true }),
           cause: expect.any(Error),
         }),
@@ -430,7 +430,7 @@ describe("mountSourceToMapLibre", () => {
 
     await expect(mounted.refresh()).rejects.toThrowError(
       expect.objectContaining({
-        code: "map-mutation-failed",
+        reason: "map-mutation-failed",
         detail: expect.objectContaining({
           rollbackSucceeded: false,
           rollbackFailure: "renderer rejected setData restoration",
@@ -449,13 +449,13 @@ describe("mountSourceToMapLibre", () => {
   it("rejects runtime/descriptor capability drift and source conflicts before query effects", async () => {
     const noQuery = fakeSource([mixedResult], { ...descriptor, capabilities: capabilities([]) });
     await expect(mountSourceToMapLibre(fakeMap(), noQuery, plan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "plan-context-mismatch" }),
+      expect.objectContaining({ reason: "plan-context-mismatch" }),
     );
     expect(noQuery.query).not.toHaveBeenCalled();
 
     const runtimeDrift = fakeSource([mixedResult], descriptor, capabilities(["query", "queryAggregate"]));
     await expect(mountSourceToMapLibre(fakeMap(), runtimeDrift, plan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "plan-context-mismatch" }),
+      expect.objectContaining({ reason: "plan-context-mismatch" }),
     );
     expect(runtimeDrift.query).not.toHaveBeenCalled();
 
@@ -463,7 +463,7 @@ describe("mountSourceToMapLibre", () => {
     const map = fakeMap();
     map.sources.set("honua-mixed-parcels", {});
     await expect(mountSourceToMapLibre(map, source, plan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "source-conflict" }),
+      expect.objectContaining({ reason: "source-conflict" }),
     );
     expect(source.query).not.toHaveBeenCalled();
 
@@ -471,7 +471,7 @@ describe("mountSourceToMapLibre", () => {
     const layerMap = fakeMap();
     layerMap.layers.set("honua-mixed-parcels-features-line", {});
     await expect(mountSourceToMapLibre(layerMap, layerSource, plan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "layer-conflict" }),
+      expect.objectContaining({ reason: "layer-conflict" }),
     );
     expect(layerSource.query).not.toHaveBeenCalled();
   });
@@ -481,7 +481,7 @@ describe("mountSourceToMapLibre", () => {
     const map = fakeMap();
     await expect(
       mountSourceToMapLibre(map, source, plan, { ...context, sourceVersion: "stale" }),
-    ).rejects.toMatchObject({ code: "stale-plan", reason: "source-version-changed" });
+    ).rejects.toMatchObject({ reason: "stale-plan", failureReason: "source-version-changed" });
     expect(source.query).not.toHaveBeenCalled();
     expect(map.operations).toEqual([]);
   });
@@ -492,7 +492,7 @@ describe("mountSourceToMapLibre", () => {
       acceptedPlan: { ...plan, cache: "tampered" as never },
       source: () => fakeSource([mixedResult]),
       options: context,
-      expected: { code: "invalid-plan" },
+      expected: { reason: "invalid-plan" },
     },
     {
       drift: "source identity",
@@ -503,49 +503,49 @@ describe("mountSourceToMapLibre", () => {
           locator: { ...descriptor.locator, url: "https://other.example.test/FeatureServer" },
         }),
       options: context,
-      expected: { code: "plan-context-mismatch" },
+      expected: { reason: "plan-context-mismatch" },
     },
     {
       drift: "capabilities",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult], { ...descriptor, capabilities: capabilities([]) }),
       options: context,
-      expected: { code: "plan-context-mismatch" },
+      expected: { reason: "plan-context-mismatch" },
     },
     {
       drift: "source version",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult]),
       options: { ...context, sourceVersion: "snapshot-8" },
-      expected: { code: "stale-plan", reason: "source-version-changed" },
+      expected: { reason: "stale-plan", failureReason: "source-version-changed" },
     },
     {
       drift: "schema",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult]),
       options: { ...context, schemaVersion: "schema-4" },
-      expected: { code: "stale-plan", reason: "schema-changed" },
+      expected: { reason: "stale-plan", failureReason: "schema-changed" },
     },
     {
       drift: "discovery",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult]),
       options: { ...context, discovery: { state: "metadata" as const, source: "catalog:parcels" } },
-      expected: { code: "stale-plan", reason: "discovery-changed" },
+      expected: { reason: "stale-plan", failureReason: "discovery-changed" },
     },
     {
       drift: "authorization scope",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult]),
       options: { ...context, authorizationScope: ["parcels:admin"] },
-      expected: { code: "foreign-plan", reason: "authorization-scope-changed" },
+      expected: { reason: "foreign-plan", failureReason: "authorization-scope-changed" },
     },
     {
       drift: "execution mode",
       acceptedPlan: plan,
       source: () => fakeSource([mixedResult]),
       options: { ...context, executionMode: "delta" as const },
-      expected: { code: "foreign-plan", reason: "execution-mode-changed" },
+      expected: { reason: "foreign-plan", failureReason: "execution-mode-changed" },
     },
   ])(
     "rejects $drift drift before query I/O or map mutation",
@@ -584,7 +584,10 @@ describe("mountSourceToMapLibre", () => {
     const mounted = await mountSourceToMapLibre(map, source, plan, context);
     map.failRemoveLayerId = "honua-mixed-parcels-features-line";
     expect(() => mounted.dispose()).toThrowError(
-      expect.objectContaining({ code: "map-mutation-failed", detail: { sourceId: mounted.sourceId, failureCount: 1 } }),
+      expect.objectContaining({
+        reason: "map-mutation-failed",
+        detail: { sourceId: mounted.sourceId, failureCount: 1 },
+      }),
     );
     expect(mounted.state).toBe("disposed");
     expect(map.sources.size).toBe(0);
@@ -597,7 +600,7 @@ describe("mountSourceToMapLibre", () => {
     const map = fakeMap();
     map.failLayerId = "honua-mixed-parcels-features-line";
     await expect(mountSourceToMapLibre(map, source, plan, context)).rejects.toThrowError(
-      expect.objectContaining({ code: "map-mutation-failed" }),
+      expect.objectContaining({ reason: "map-mutation-failed" }),
     );
     expect(map.sources.size).toBe(0);
     expect(map.layers.size).toBe(0);
@@ -615,7 +618,7 @@ describe("mountSourceToMapLibre", () => {
     map.mutateThenFailLayerId = "honua-mixed-parcels-features-line";
     await expect(mountSourceToMapLibre(map, source, plan, context)).rejects.toThrowError(
       expect.objectContaining({
-        code: "map-mutation-failed",
+        reason: "map-mutation-failed",
         detail: expect.objectContaining({ rollbackFailureCount: 0 }),
       }),
     );
@@ -638,7 +641,7 @@ describe("mountSourceToMapLibre", () => {
     map.failRemoveLayerId = "honua-mixed-parcels-features-line";
     await expect(mountSourceToMapLibre(map, source, plan, context)).rejects.toThrowError(
       expect.objectContaining({
-        code: "map-mutation-failed",
+        reason: "map-mutation-failed",
         detail: expect.objectContaining({
           rollbackFailureCount: 1,
           rollbackFailures: ["renderer rejected removal"],

@@ -15,6 +15,7 @@ import type { createGrpcWebTransport } from "@connectrpc/connect-web";
 
 import type { FeatureService } from "../gen/geospatial/v1/feature_service_pb.js";
 import type * as GrpcAdapterNamespace from "./grpc-adapter.js";
+import type { QueryFeaturesRequest } from "./types.js";
 
 /** Statically bound gRPC-Web runtime and adapter bundle. */
 export interface GrpcWebRuntimePlugin {
@@ -22,6 +23,7 @@ export interface GrpcWebRuntimePlugin {
   readonly createGrpcWebTransport: typeof createGrpcWebTransport;
   readonly FeatureService: typeof FeatureService;
   readonly adapter: typeof GrpcAdapterNamespace;
+  readonly normalizeGeoServicesRequest?: (request: QueryFeaturesRequest) => QueryFeaturesRequest;
 }
 
 let registeredPlugin: GrpcWebRuntimePlugin | undefined;

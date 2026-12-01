@@ -202,12 +202,12 @@ describe("columnar ownership transfer telemetry (#1043)", () => {
         },
         { telemetry: observer.telemetry },
       ),
-    ).rejects.toMatchObject({ name: "HonuaColumnarTransferError", code: "transport-failed" });
+    ).rejects.toMatchObject({ name: "HonuaColumnarTransferError", reason: "transport-failed" });
     await flush();
 
     expect(observer.trace()).toEqual(["before:columnar-transfer", "error:columnar-transfer"]);
     expect(observer.terminal().detail).toMatchObject({ code: "transport-failed" });
-    expect(observer.terminal().error).toMatchObject({ code: "transport-failed" });
+    expect(observer.terminal().error).toMatchObject({ reason: "transport-failed" });
   });
 });
 
@@ -251,7 +251,7 @@ describe("columnar worker operation telemetry (#1043)", () => {
 
     await expect(session.execute("transform", pointBatch())).rejects.toMatchObject({
       name: "HonuaColumnarWorkerError",
-      code: "operation-failed",
+      reason: "operation-failed",
     });
     await flush();
 
@@ -267,7 +267,7 @@ describe("columnar worker operation telemetry (#1043)", () => {
         createWorker: hostedFactory((batch) => batch),
         telemetry: "observer" as unknown as ColumnarTelemetry,
       }),
-    ).toThrowError(expect.objectContaining({ name: "HonuaColumnarWorkerError", code: "invalid-request" }));
+    ).toThrowError(expect.objectContaining({ name: "HonuaColumnarWorkerError", reason: "invalid-request" }));
   });
 });
 
@@ -459,7 +459,7 @@ describe("columnar bounded conversion telemetry (#1043)", () => {
 
     observer.reset();
     expect(() => columnarBatchToResult(pointBatch(4), { maxFeatures: 1, telemetry: observer.telemetry })).toThrowError(
-      expect.objectContaining({ name: "HonuaGeoArrowError", code: "row-limit-exceeded" }),
+      expect.objectContaining({ name: "HonuaGeoArrowError", reason: "row-limit-exceeded" }),
     );
     await flush();
     expect(observer.trace()).toEqual(["before:columnar-result-conversion", "error:columnar-result-conversion"]);
@@ -570,7 +570,7 @@ describe("columnar telemetry containment (#1043)", () => {
     expect(receipt.metrics).toEqual(unobservedReceipt.metrics);
 
     expect(() => columnarBatchToResult(pointBatch(4), { maxFeatures: 1, telemetry: hostile })).toThrowError(
-      expect.objectContaining({ name: "HonuaGeoArrowError", code: "row-limit-exceeded" }),
+      expect.objectContaining({ name: "HonuaGeoArrowError", reason: "row-limit-exceeded" }),
     );
     await expect(
       leaseColumnarBatch(pointBatch()).transfer(
@@ -579,7 +579,7 @@ describe("columnar telemetry containment (#1043)", () => {
         },
         { telemetry: hostile },
       ),
-    ).rejects.toMatchObject({ name: "HonuaColumnarTransferError", code: "transport-failed" });
+    ).rejects.toMatchObject({ name: "HonuaColumnarTransferError", reason: "transport-failed" });
     await flush();
   });
 

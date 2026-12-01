@@ -6,41 +6,46 @@ import {
   type FieldDefinition as ProtoFieldDefinition,
 } from "../gen/geospatial/v1/index.js";
 import { toProtoObjectId, toSafeNumberOrString } from "./grpc-int64.js";
-import type { HonuaFeature, HonuaFieldInfo, HonuaSpatialReference } from "./types.js";
+import type {
+  HonuaFeature,
+  HonuaFieldInfo,
+  HonuaFieldType,
+  HonuaGeometryType,
+  HonuaSpatialReference,
+} from "./types.js";
 
 /**
- * Maps proto FieldType enum values to Esri-style field type strings
- * used in the JSON response shape.
+ * Maps proto FieldType enum values to canonical Honua field type strings.
  */
-export const FIELD_TYPE_MAP: Record<number, string> = {
-  [FieldType.STRING]: "esriFieldTypeString",
-  [FieldType.INTEGER]: "esriFieldTypeInteger",
-  [FieldType.BIG_INTEGER]: "esriFieldTypeBigInteger",
-  [FieldType.DOUBLE]: "esriFieldTypeDouble",
-  [FieldType.FLOAT]: "esriFieldTypeSingle",
-  [FieldType.BOOLEAN]: "esriFieldTypeSmallInteger",
-  [FieldType.DATE_TIME]: "esriFieldTypeDate",
-  [FieldType.DATE]: "esriFieldTypeDateOnly",
-  [FieldType.TIME]: "esriFieldTypeTimeOnly",
-  [FieldType.TIMESTAMP_OFFSET]: "esriFieldTypeTimestampOffset",
-  [FieldType.DECIMAL]: "esriFieldTypeString",
-  [FieldType.GEOMETRY]: "esriFieldTypeGeometry",
-  [FieldType.JSON]: "esriFieldTypeString",
-  [FieldType.BINARY]: "esriFieldTypeBlob",
-  [FieldType.UUID]: "esriFieldTypeGUID",
+export const FIELD_TYPE_MAP: Record<number, HonuaFieldType> = {
+  [FieldType.STRING]: "string",
+  [FieldType.INTEGER]: "integer",
+  [FieldType.BIG_INTEGER]: "big-integer",
+  [FieldType.DOUBLE]: "double",
+  [FieldType.FLOAT]: "float",
+  [FieldType.BOOLEAN]: "boolean",
+  [FieldType.DATE_TIME]: "date-time",
+  [FieldType.DATE]: "date",
+  [FieldType.TIME]: "time",
+  [FieldType.TIMESTAMP_OFFSET]: "timestamp-offset",
+  [FieldType.DECIMAL]: "decimal",
+  [FieldType.GEOMETRY]: "geometry",
+  [FieldType.JSON]: "json",
+  [FieldType.BINARY]: "binary",
+  [FieldType.UUID]: "uuid",
 };
 
 /**
- * Maps proto GeometryType enum values to Esri-style geometry type strings.
+ * Maps proto GeometryType enum values to canonical Honua/GeoJSON geometry type strings.
  */
-export const GEOMETRY_TYPE_MAP: Record<number, string> = {
-  [GeometryType.POINT]: "esriGeometryPoint",
-  [GeometryType.MULTI_POINT]: "esriGeometryMultipoint",
-  [GeometryType.LINE_STRING]: "esriGeometryPolyline",
-  [GeometryType.MULTI_LINE_STRING]: "esriGeometryPolyline",
-  [GeometryType.POLYGON]: "esriGeometryPolygon",
-  [GeometryType.MULTI_POLYGON]: "esriGeometryPolygon",
-  [GeometryType.NONE]: "esriGeometryNull",
+export const GEOMETRY_TYPE_MAP: Record<number, HonuaGeometryType> = {
+  [GeometryType.POINT]: "Point",
+  [GeometryType.MULTI_POINT]: "MultiPoint",
+  [GeometryType.LINE_STRING]: "LineString",
+  [GeometryType.MULTI_LINE_STRING]: "MultiLineString",
+  [GeometryType.POLYGON]: "Polygon",
+  [GeometryType.MULTI_POLYGON]: "MultiPolygon",
+  [GeometryType.NONE]: "None",
 };
 
 export function convertSpatialReference(sr: { wkid: number; latestWkid: number; wkt: string }): HonuaSpatialReference {
@@ -60,7 +65,7 @@ export function convertSpatialReference(sr: { wkid: number; latestWkid: number; 
 export function convertField(field: ProtoFieldDefinition): HonuaFieldInfo {
   return {
     name: field.name,
-    type: FIELD_TYPE_MAP[field.fieldType] ?? "esriFieldTypeString",
+    type: FIELD_TYPE_MAP[field.fieldType] ?? "string",
     alias: field.alias || field.name,
     length: field.length || undefined,
     nullable: field.nullable,

@@ -40,7 +40,7 @@ function expectGeoParquetCode(run: () => unknown, code: string): void {
     run();
   } catch (error) {
     expect(error).toBeInstanceOf(GeoParquetNativeGeometryError);
-    expect((error as GeoParquetNativeGeometryError).code).toBe(code);
+    expect((error as GeoParquetNativeGeometryError).reason).toBe(code);
     return;
   }
   throw new Error(`expected ${code} to be thrown`);
@@ -161,7 +161,7 @@ describe("planner result-representation selection", () => {
       query: { aggregation: { metrics: [{ fn: "count", field: "*" }] } },
     });
     expect(aggregate.representation).toMatchObject({ selected: "object", reason: "aggregation-not-columnar" });
-    const noGeometry = plan({ estimates: LARGE, query: { returnGeometry: false } });
+    const noGeometry = plan({ estimates: LARGE, query: { includeGeometry: false } });
     expect(noGeometry.representation).toMatchObject({ selected: "object", reason: "geometry-not-requested" });
   });
 });
@@ -185,7 +185,7 @@ describe("explicit representation pins", () => {
   it("fails closed on an unsatisfiable columnar pin instead of degrading to object results", () => {
     for (const unsatisfiable of [
       () => explainQuery({ descriptor: descriptor("wkb"), representation: "columnar", ...PLAN_CONTEXT }),
-      () => plan({ representation: "columnar", query: { returnGeometry: false } }),
+      () => plan({ representation: "columnar", query: { includeGeometry: false } }),
       () => plan({ representation: "columnar", query: { aggregation: { metrics: [{ fn: "count", field: "*" }] } } }),
     ]) {
       expect(unsatisfiable).toThrow(HonuaCapabilityNotSupportedError);
@@ -478,7 +478,7 @@ describe("GeoParquet source columnar execution", () => {
       }),
     ).rejects.toThrow(HonuaCapabilityNotSupportedError);
     await expect(
-      handle.queryColumnar({ identity, batchId: "parcels-0", sequence: 1, query: { returnGeometry: false } }),
+      handle.queryColumnar({ identity, batchId: "parcels-0", sequence: 1, query: { includeGeometry: false } }),
     ).rejects.toThrow(HonuaCapabilityNotSupportedError);
     await runtime.dispose();
   });

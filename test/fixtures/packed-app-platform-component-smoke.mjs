@@ -152,7 +152,7 @@ const unsupported = await print.requestExport("snapshot");
 assert.equal(unsupported.status, "unsupported");
 assert.equal(unsupported.bytes, undefined);
 assert.equal(unsupported.text, undefined);
-assert.equal(unsupported.error?.sdkCode, "core.capability-not-supported");
+assert.equal(unsupported.error?.code, "core.capability-not-supported");
 assert.match(print.shadowRoot?.textContent ?? "", /explicit export adapter/);
 
 const secret = "Bearer packed-consumer-secret";

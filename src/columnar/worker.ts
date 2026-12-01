@@ -40,14 +40,14 @@ export type ColumnarWorkerErrorCode =
 
 export class HonuaColumnarWorkerError extends HonuaSdkError {
   public constructor(
-    public readonly code: ColumnarWorkerErrorCode,
+    public readonly reason: ColumnarWorkerErrorCode,
     message: string,
     options: { readonly cause?: unknown; readonly requestId?: string; readonly operation?: string } = {},
   ) {
     super("query.columnar.worker", message, {
       ...(options.cause === undefined ? {} : { cause: options.cause }),
       ...(options.requestId !== undefined ? { requestId: options.requestId } : {}),
-      context: options.operation ? { reason: code, operation: options.operation } : { reason: code },
+      context: options.operation ? { reason: reason, operation: options.operation } : { reason: reason },
     });
     this.name = "HonuaColumnarWorkerError";
     this.requestId = options.requestId;
@@ -507,7 +507,7 @@ export function createColumnarWorkerSession(options: CreateColumnarWorkerSession
       lease.dispose();
     } catch (cause) {
       if (active === item) {
-        const inputFailure = cause instanceof HonuaColumnarTransferError && cause.code !== "transport-failed";
+        const inputFailure = cause instanceof HonuaColumnarTransferError && cause.reason !== "transport-failed";
         failActive(
           failure(
             inputFailure ? "invalid-request" : "worker-failed",
@@ -711,7 +711,7 @@ export function createColumnarWorkerSession(options: CreateColumnarWorkerSession
           return result;
         },
         (error: unknown) => {
-          span.fail(error, error instanceof HonuaColumnarWorkerError ? { code: error.code } : undefined);
+          span.fail(error, error instanceof HonuaColumnarWorkerError ? { code: error.reason } : undefined);
           throw error;
         },
       );

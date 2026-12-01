@@ -39,7 +39,7 @@ it("loads templates, executes print, populates download link, and emits completi
       { layoutTemplate: "MAP_ONLY", pageUnits: "inches" },
       { layoutTemplate: "Letter ANSI A Landscape", pageUnits: "inches" },
     ]),
-    exportWebMap: vi.fn(async () => ({
+    exportMap: vi.fn(async () => ({
       mode: "sync-url" as const,
       format: "PDF" as const,
       layoutTemplate: "Letter ANSI A Landscape",
@@ -71,7 +71,7 @@ it("loads templates, executes print, populates download link, and emits completi
 it("aborts in-flight print on disconnect", async () => {
   let capturedSignal: AbortSignal | undefined;
   const client = {
-    exportWebMap: vi.fn(
+    exportMap: vi.fn(
       ({ signal }: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {
           capturedSignal = signal;
@@ -94,7 +94,7 @@ it("aborts in-flight print on disconnect", async () => {
 
 it("bridges PrintingClient to HonuaExportAdapter via createPrintingExportAdapter", async () => {
   const client = {
-    exportWebMap: vi.fn(async () => ({
+    exportMap: vi.fn(async () => ({
       mode: "sync-bytes" as const,
       format: "PDF" as const,
       layoutTemplate: "Letter ANSI A Landscape",
@@ -132,7 +132,7 @@ it("bridges PrintingClient to HonuaExportAdapter via createPrintingExportAdapter
 });
 
 it("<honua-print>: synchronizes declarative and updated format and layout-template attributes to mounted selectors", async () => {
-  const exportWebMap = vi.fn(async () => ({
+  const exportMap = vi.fn(async () => ({
     mode: "sync-url" as const,
     format: "PNG32" as const,
     layoutTemplate: "Letter ANSI A Landscape",
@@ -142,21 +142,21 @@ it("<honua-print>: synchronizes declarative and updated format and layout-templa
   const el = document.createElement("honua-print") as HonuaPrintElement;
   el.setAttribute("format", "PNG32");
   el.setAttribute("layout-template", "Letter ANSI A Landscape");
-  el.printingClient = { exportWebMap } as unknown as PrintingClient;
+  el.printingClient = { exportMap } as unknown as PrintingClient;
   el.mapDefinitionProvider = () => SAMPLE_MAP;
   document.body.append(el);
   await el.print();
-  expect(exportWebMap).toHaveBeenCalledWith(
+  expect(exportMap).toHaveBeenCalledWith(
     expect.objectContaining({ format: "PNG32", layoutTemplate: "Letter ANSI A Landscape" }),
   );
   el.setAttribute("format", "JPG");
   await el.print();
-  expect(exportWebMap).toHaveBeenLastCalledWith(expect.objectContaining({ format: "JPG" }));
+  expect(exportMap).toHaveBeenLastCalledWith(expect.objectContaining({ format: "JPG" }));
 });
 
 it("surfaces failed async print jobs as errors instead of emitting completion", async () => {
   const client = {
-    exportWebMap: vi.fn(async () => ({
+    exportMap: vi.fn(async () => ({
       mode: "async" as const,
       format: "PDF" as const,
       layoutTemplate: "MAP_ONLY",

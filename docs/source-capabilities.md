@@ -38,7 +38,7 @@ import {
   createCapabilityEvidenceProfile,
   evaluateCapabilityProfile,
   type CapabilityEvidenceEntry,
-} from "@honua/sdk-js/source-capabilities";
+} from "@honua/sdk-js/contract";
 
 const entries: readonly CapabilityEvidenceEntry[] = [
   {
@@ -136,7 +136,7 @@ Use the separate integration entrypoint when discovery should attach a
 validated SourceSchemaV2 and an evaluated capability profile in one pass:
 
 ```ts doc-test=compile
-import { connectWithSourceCapabilities } from "@honua/sdk-js/source-capability-discovery";
+import { connectWithSourceCapabilities } from "@honua/sdk-js/contract";
 
 async function openParcels() {
   const connection = await connectWithSourceCapabilities(

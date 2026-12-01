@@ -215,17 +215,3 @@ export type {
   RemoteCompiledQueryV1,
   RemoteQueryPlanStep,
 } from "./query-planner/types.js";
-
-export { HonuaMapLibreSourceAdapterError, mountSourceToMapLibre } from "./map/source-to-maplibre.js";
-export type {
-  MapLibreGeometryKind,
-  MapLibreSourceAdapterErrorCode,
-  MapLibreSourceDiagnostic,
-  MapLibreSourceDiagnosticCode,
-  MapLibreSourceProjection,
-  MapLibreSourceStrategy,
-  MapLibreSourceWorkflowState,
-  MountedMapLibreSource,
-  MountSourceToMapLibreOptions,
-  SourceToMapLibreMap,
-} from "./map/source-to-maplibre.js";

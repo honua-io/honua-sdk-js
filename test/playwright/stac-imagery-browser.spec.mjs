@@ -291,8 +291,8 @@ test("STAC Walkthrough proves Maui search, pagination, signing, rendering, and c
       "https://github.com/honua-io/honua-sdk-js/tree/trunk/examples/stac-imagery-browser",
     );
     await expect(page.locator(".code-panel pre")).toContainText("createDynamicStacClient");
-    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/raster");
-    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/pmtiles");
+    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/cloud-native");
+    await expect(page.locator("#handoff-list")).toContainText("@honua/sdk-js/cloud-native");
 
     await page.evaluate(() => {
       window.__STAC_PENDING_PMTILES__ = window.__HONUA_STAC_BROWSER__?.selectAsset(
@@ -323,7 +323,7 @@ test("STAC Walkthrough proves Maui search, pagination, signing, rendering, and c
       await window.__HONUA_STAC_BROWSER__?.search("POST");
       await window.__HONUA_STAC_BROWSER__?.selectAsset("S2B_MAUI_20260502_WEST", "tiles");
     });
-    await expect(page.locator("#handoff-state")).toContainText("pmtiles is ready for @honua/sdk-js/pmtiles");
+    await expect(page.locator("#handoff-state")).toContainText("pmtiles is ready for @honua/sdk-js/cloud-native");
     await expect(page.locator("#asset-inspection")).toContainText("PMTiles v3 / MVT");
     await expect(page.locator("#asset-inspection")).toContainText("206 bytes 0-16383/65536");
     const pmtilesProof = await page.evaluate(() => {

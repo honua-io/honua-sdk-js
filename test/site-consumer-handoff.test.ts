@@ -223,8 +223,8 @@ describe("honua-site consumer handoff", () => {
       expect(inputs.handoff.counts.qualifiedMatrixCells).toEqual({
         goldenJourneys: 4,
         protocolOperations: 5,
-        supportClaims: 1,
-        packageEntrypoints: 2,
+        supportClaims: 0,
+        packageEntrypoints: 1,
       });
     },
   );

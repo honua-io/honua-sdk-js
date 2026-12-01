@@ -845,8 +845,8 @@ async function loadFeaturesFromMapRuntime(
     projection.pagination.limit ?? manifest.data.previewLimit ?? HONUA_GENERATED_APP_DEFAULT_PREVIEW_LIMIT,
   );
   const query: Query = {
-    returnGeometry: true,
-    outFields: generatedAppQueryFields(manifest),
+    includeGeometry: true,
+    fields: generatedAppQueryFields(manifest),
     orderBy: projection.orderBy,
     pagination: { ...projection.pagination, limit: previewLimit ?? HONUA_GENERATED_APP_DEFAULT_PREVIEW_LIMIT },
   };

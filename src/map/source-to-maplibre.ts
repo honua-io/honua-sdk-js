@@ -18,7 +18,6 @@ import {
   HonuaQueryPlanExecutionError,
   type QueryExecutionPlanV1,
 } from "../query-planner/types.js";
-import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./feature-service-adapter.js";
 import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,
@@ -30,6 +29,7 @@ import {
   removeUndefined,
   safeId,
 } from "./geojson-projection.js";
+import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
 
 export type MapLibreSourceStrategy = "geojson-query";
@@ -69,12 +69,12 @@ export type MapLibreSourceAdapterErrorCode =
 /** A stable, machine-readable adapter failure. */
 export class HonuaMapLibreSourceAdapterError extends HonuaSdkError {
   public constructor(
-    public readonly code: MapLibreSourceAdapterErrorCode,
+    public readonly reason: MapLibreSourceAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(MAPLIBRE_SOURCE_ADAPTER_CODES[code], message, {
+    super(MAPLIBRE_SOURCE_ADAPTER_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -596,7 +596,7 @@ function assertFeaturePlan<T>(plan: QueryExecutionPlanV1, result?: Result<T>): v
   const first = plan.steps[0];
   const featureShape =
     plan.ir.query.aggregation === undefined &&
-    plan.ir.query.returnGeometry !== false &&
+    plan.ir.query.includeGeometry !== false &&
     plan.steps.length === 1 &&
     first?.engine === "remote" &&
     (first.operation === "query" || first.operation === "queryAll");

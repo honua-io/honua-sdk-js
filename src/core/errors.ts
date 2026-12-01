@@ -19,7 +19,7 @@
  * } catch (error) {
  *   if (!isHonuaError(error)) throw error;
  *   if (error instanceof HonuaCapabilityNotSupportedError) return fallback();
- *   if (error instanceof HonuaHttpError && error.statusCode === 401) {
+ *   if (error instanceof HonuaAuthError && error.statusCode === 401) {
  *     await refreshCredentials();
  *     return retry();
  *   }
@@ -72,12 +72,12 @@ export type HonuaDiscoveryErrorCode =
 /** Discovery input, metadata, or cache identity is invalid or inconsistent. */
 export class HonuaDiscoveryError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaDiscoveryErrorCode,
+    public readonly reason: HonuaDiscoveryErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(`discovery.${code}`, message, {
+    super(`discovery.${reason}`, message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -90,17 +90,17 @@ export type HonuaGeometryErrorCode = "unknown-geometry" | "malformed-geometry";
 
 /**
  * Thrown when a geometry cannot be classified without guessing. The structured
- * `code` and `detail` fields let callers distinguish an unsupported shape from
- * a recognized-but-malformed Esri geometry without parsing the message.
+ * `reason` and `detail` fields let callers distinguish an unsupported shape from
+ * a recognized-but-malformed geometry without parsing the message.
  */
 export class HonuaGeometryError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaGeometryErrorCode,
+    public readonly reason: HonuaGeometryErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(`core.geometry.${code}`, message, {
+    super(`core.geometry.${reason}`, message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -109,23 +109,23 @@ export class HonuaGeometryError extends HonuaSdkError {
 }
 
 /**
- * Thrown when the server returns a non-2xx HTTP status. Branch on
- * `.statusCode` to decide recovery: refresh credentials on 401/403, respect
- * `Retry-After` on 429, back off on 5xx, etc.
+ * Thrown when the server returns a non-2xx HTTP status (except 401/403, which
+ * throw {@link HonuaAuthError}). Branch on `.statusCode` and `.receipt` to
+ * decide recovery.
  *
  * @see [`docs/errors.md`](../../docs/errors.md)
  */
 export class HonuaHttpError extends HonuaSdkError {
   public readonly statusCode: number;
   public readonly body: unknown;
-  public readonly receipt: HonuaTerminalFailureReceipt;
+  public override readonly receipt: HonuaTerminalFailureReceipt;
 
   public constructor(statusCode: number, message: string, body: unknown, options: HonuaHttpErrorOptions = {}) {
     const receipt = httpFailureReceipt(statusCode, body, options);
     super(receipt.retryable ? "core.http.transient" : "core.http.rejected", `HTTP ${statusCode}: ${message}`, {
       ...options,
       requestId: options.requestId ?? receipt.correlationId,
-      terminalReceipt: receipt,
+      receipt,
       context: mergeHonuaErrorContext(options.context, { statusCode }),
     });
     this.name = "HonuaHttpError";
@@ -171,20 +171,20 @@ export class HonuaAbortError extends HonuaSdkError {
 /** Thrown when a gRPC-Web request fails, wrapping the underlying ConnectError. */
 export class HonuaGrpcError extends HonuaSdkError {
   public readonly details: unknown;
-  public readonly receipt: HonuaTerminalFailureReceipt;
+  public override readonly receipt: HonuaTerminalFailureReceipt;
 
   public constructor(
-    public readonly code: number,
+    public readonly grpcCode: number,
     message: string,
     details?: unknown,
     options: HonuaGrpcErrorOptions = {},
   ) {
-    const receipt = grpcFailureReceipt(code, details, options);
+    const receipt = grpcFailureReceipt(grpcCode, details, options);
     super(receipt.retryable ? "core.grpc.transient" : "core.grpc.rejected", message, {
       ...options,
       requestId: options.requestId ?? receipt.correlationId,
-      terminalReceipt: receipt,
-      context: mergeHonuaErrorContext(options.context, { grpcCode: code }),
+      receipt,
+      context: mergeHonuaErrorContext(options.context, { grpcCode }),
     });
     this.name = "HonuaGrpcError";
     this.details = details;
@@ -234,29 +234,65 @@ export class HonuaCapabilityNotSupportedError extends HonuaSdkError {
  *   expired/revoked/invalid. The stored credential is cleared and interactive
  *   sign-in is required.
  */
-export type HonuaAuthErrorCode = "interaction_required" | "refresh_failed" | "invalid_grant";
+export type HonuaAuthErrorCode =
+  | "interaction_required"
+  | "refresh_failed"
+  | "invalid_grant"
+  | "unauthorized"
+  | "forbidden";
+
+export interface HonuaAuthErrorOptions extends HonuaErrorOptions {
+  readonly statusCode?: 401 | 403;
+  readonly responseBody?: unknown;
+}
 
 /**
- * Thrown by the auth providers (`oauth2`, `clientCredentials`, …) when a
- * credential cannot be produced. Branch on `.code` (see {@link HonuaAuthErrorCode})
- * to decide whether to start interactive sign-in, retry the refresh later, or
- * surface the failure to the user. The underlying transport/parse failure, when
- * present, is preserved on `.cause`.
+ * Thrown on authentication or authorization failures — both OAuth/credential
+ * provider failures (`interaction_required`, `refresh_failed`, `invalid_grant`)
+ * and HTTP `401` / `403` server rejections (`unauthorized`, `forbidden`,
+ * carrying `statusCode`, `receipt`, and `responseBody`). Branch on `.reason`
+ * (see {@link HonuaAuthErrorCode}) or `.code`.
  *
  * @see [`docs/errors.md`](../../docs/errors.md)
  */
 export class HonuaAuthError extends HonuaSdkError {
   public override readonly cause: unknown;
+  public readonly statusCode: 401 | 403 | undefined;
+  public readonly responseBody: unknown;
 
   public constructor(
-    public readonly code: HonuaAuthErrorCode,
+    public readonly reason: HonuaAuthErrorCode,
     message: string,
-    options: HonuaErrorOptions = {},
+    options: HonuaAuthErrorOptions = {},
   ) {
-    super(AUTH_ERROR_CODES[code], message, options);
+    super(AUTH_ERROR_CODES[reason], message, {
+      ...options,
+      ...(options.statusCode !== undefined
+        ? { context: mergeHonuaErrorContext(options.context, { statusCode: options.statusCode }) }
+        : {}),
+    });
     this.name = "HonuaAuthError";
     this.cause = options.cause;
+    this.statusCode = options.statusCode;
+    this.responseBody = options.responseBody;
   }
+}
+
+/** Build a {@link HonuaAuthError} from an HTTP 401 or 403 response with a terminal receipt. */
+export function createHttpAuthError(
+  statusCode: 401 | 403,
+  message: string,
+  options: HonuaHttpErrorOptions & { readonly body?: unknown } = {},
+): HonuaAuthError {
+  const { body, ...httpOptions } = options;
+  const receipt = httpFailureReceipt(statusCode, body, httpOptions);
+  return new HonuaAuthError(statusCode === 401 ? "unauthorized" : "forbidden", `HTTP ${statusCode}: ${message}`, {
+    ...httpOptions,
+    statusCode,
+    responseBody: body,
+    receipt,
+    requestId: httpOptions.requestId ?? receipt.correlationId,
+  });
 }
 
 /**
@@ -267,13 +303,13 @@ export class HonuaAuthError extends HonuaSdkError {
  */
 export class HonuaExplorationContextError extends HonuaSdkError {
   public constructor(
-    public readonly code: string,
+    public readonly reason: string,
     message: string,
     options: HonuaErrorOptions = {},
   ) {
     super("core.exploration-context", message, {
       ...options,
-      context: mergeHonuaErrorContext(options.context, { reason: code }),
+      context: mergeHonuaErrorContext(options.context, { reason }),
     });
     this.name = "HonuaExplorationContextError";
   }
@@ -319,6 +355,8 @@ const AUTH_ERROR_CODES = {
   interaction_required: "core.auth.interaction-required",
   refresh_failed: "core.auth.refresh-failed",
   invalid_grant: "core.auth.invalid-grant",
+  unauthorized: "core.auth.unauthorized",
+  forbidden: "core.auth.forbidden",
 } as const satisfies Record<HonuaAuthErrorCode, `core.auth.${string}`>;
 
 /**

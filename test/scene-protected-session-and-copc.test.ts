@@ -342,9 +342,9 @@ describe("protected scene asset session, separation of serving format vs content
         await expect(texture.fetchImage({ preferImageBitmap: true })).resolves.toBe(bitmap);
         expect(decode).toHaveBeenCalledWith(expect.objectContaining({ type: "image/png" }), expect.any(Object));
         const outside = resource.getDerivedResource({ url: "../../outside.json" });
-        await expect(outside.fetchJson()).rejects.toMatchObject({ code: "scope-violation" });
+        await expect(outside.fetchJson()).rejects.toMatchObject({ reason: "scope-violation" });
         await expect(outside.fetchImage({ preferImageBitmap: true })).rejects.toMatchObject({
-          code: "scope-violation",
+          reason: "scope-violation",
         });
       },
     );
@@ -409,7 +409,7 @@ describe("protected scene asset session, separation of serving format vs content
     await Promise.all([
       expect(cancelled).rejects.toMatchObject({ name: "AbortError" }),
       expect(normal).resolves.toMatchObject({ url, headers: { "X-Honua-Token": "secret-scene-token-1" } }),
-      expect(forced).rejects.toMatchObject({ code: "refresh-failed" }),
+      expect(forced).rejects.toMatchObject({ reason: "refresh-failed" }),
     ]);
     expect(attempts).toBe(2);
     expect(session.snapshot()).toMatchObject({ status: "active", generation: 1 });
@@ -418,7 +418,7 @@ describe("protected scene asset session, separation of serving format vs content
     });
 
     clock = base + 300_000;
-    await expect(session.authorizeRequest({ url })).rejects.toMatchObject({ code: "refresh-failed" });
+    await expect(session.authorizeRequest({ url })).rejects.toMatchObject({ reason: "refresh-failed" });
   });
 
   it("propagates an authorization denial from a proactive refresh", async () => {
@@ -444,7 +444,7 @@ describe("protected scene asset session, separation of serving format vs content
 
     await session.ensureAccess();
     clock = base + 180_000;
-    await expect(session.authorizeRequest({ url })).rejects.toMatchObject({ code: "forbidden" });
+    await expect(session.authorizeRequest({ url })).rejects.toMatchObject({ reason: "forbidden" });
     expect(session.snapshot().expiresAt).toBeUndefined();
   });
 
@@ -481,10 +481,10 @@ describe("protected scene asset session, separation of serving format vs content
       now: () => Date.parse("2026-08-22T00:00:00Z"),
     });
     expiresAt = "2026-08-21T23:59:59Z";
-    await expect(session.ensureAccess()).rejects.toMatchObject({ code: "refresh-failed" });
+    await expect(session.ensureAccess()).rejects.toMatchObject({ reason: "refresh-failed" });
     expiresAt = "2026-08-22T00:15:00Z";
     refreshAfter = expiresAt;
-    await expect(session.ensureAccess()).rejects.toMatchObject({ code: "refresh-failed" });
+    await expect(session.ensureAccess()).rejects.toMatchObject({ reason: "refresh-failed" });
     refreshAfter = "2026-08-22T00:07:30Z";
     expect(await session.ensureAccess()).toMatchObject({
       allowedMethods: ["HEAD"],
@@ -505,7 +505,7 @@ describe("protected scene asset session, separation of serving format vs content
           method: "HEAD",
           url: `https://maps.example.test/scenes/protected-campus/tiles/${ambiguous}private.glb`,
         }),
-      ).rejects.toMatchObject({ code: "scope-violation" });
+      ).rejects.toMatchObject({ reason: "scope-violation" });
     }
     expect(fetchFn).not.toHaveBeenCalled();
     await expect(session.fetchAsset({ url, method: "HEAD" })).resolves.toMatchObject({ status: 200 });
@@ -574,7 +574,7 @@ describe("protected scene asset session, separation of serving format vs content
 
     // 403 fails closed immediately without retry loop.
     await expect(session.fetchAsset({ url: `${srv.origin}/scenes/protected-city/forbidden` })).rejects.toMatchObject({
-      code: "forbidden",
+      reason: "forbidden",
       statusCode: 403,
     });
     expect(srv.getEnvelopeRequests()).toBe(3);
@@ -582,16 +582,16 @@ describe("protected scene asset session, separation of serving format vs content
     // Cross-origin, prefix widening, traversal, and redirects are denied.
     await expect(
       session.authorizeRequest({ url: "https://other-host.example/scenes/protected-city/tileset.json" }),
-    ).rejects.toMatchObject({ code: "cross-origin-denied" });
+    ).rejects.toMatchObject({ reason: "cross-origin-denied" });
     await expect(
       session.authorizeRequest({ url: `${srv.origin}/scenes/other-scene/tileset.json` }),
-    ).rejects.toMatchObject({ code: "scope-violation" });
+    ).rejects.toMatchObject({ reason: "scope-violation" });
     await expect(
       session.authorizeRequest({ url: `${srv.origin}/scenes/protected-city/../other-scene/tileset.json` }),
-    ).rejects.toMatchObject({ code: "scope-violation" });
+    ).rejects.toMatchObject({ reason: "scope-violation" });
     await expect(
       session.fetchAsset({ url: `${srv.origin}/scenes/protected-city/redirect-same` }),
-    ).rejects.toMatchObject({ code: "redirect-denied" });
+    ).rejects.toMatchObject({ reason: "redirect-denied" });
 
     // Cesium resource factory resolves relative tile URIs inside scope.
     const resourceFactory = session.createCesiumResourceFactory();
@@ -629,7 +629,7 @@ describe("protected scene asset session, separation of serving format vs content
 
     await expect(
       session.fetchAsset({ url: `${srv.origin}/scenes/protected-city/redirect-other` }),
-    ).rejects.toMatchObject({ code: "cross-origin-denied" });
+    ).rejects.toMatchObject({ reason: "cross-origin-denied" });
   });
 
   it("separates servingFormat from semantic contentKind and wires protected SceneView sessions + COPC range access", async () => {

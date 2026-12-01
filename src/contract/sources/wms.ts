@@ -59,7 +59,7 @@ function requireWmsFilterCompatibility<T>(descriptor: SourceDescriptor, request:
 }
 
 function requireWmsShapingCompatibility<T>(descriptor: SourceDescriptor, request: Query<T>): void {
-  if (request.outFields && request.outFields.length > 0) {
+  if (request.fields && request.fields.length > 0) {
     throw new Error(
       `wms: Query.outFields is not supported on GetFeatureInfo for source "${descriptor.id}"; the server returns the layer's full attribute schema. Project client-side after the result lands.`,
     );
@@ -74,12 +74,12 @@ function requireWmsShapingCompatibility<T>(descriptor: SourceDescriptor, request
       `wms: Query.pagination.offset is not supported on GetFeatureInfo for source "${descriptor.id}"; the request returns at most FEATURE_COUNT records and does not paginate. Drop pagination.offset.`,
     );
   }
-  if (request.returnGeometry === false) {
+  if (request.includeGeometry === false) {
     throw new Error(
       `wms: Query.returnGeometry=false is not supported on GetFeatureInfo for source "${descriptor.id}"; the server controls geometry inclusion via INFO_FORMAT and the layer template. Drop returnGeometry or strip geometry client-side.`,
     );
   }
-  if (request.outSr !== undefined) {
+  if (request.crs !== undefined) {
     throw new Error(
       `wms: Query.outSr is not supported on GetFeatureInfo for source "${descriptor.id}"; honua-server projects the response in the request CRS and has no separate output-SR knob. Stamp the spatial filter geometry's spatialReference with the desired CRS instead, or reproject the result client-side.`,
     );

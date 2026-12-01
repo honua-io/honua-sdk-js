@@ -105,7 +105,7 @@ describe("combineDeckGlDisposal", () => {
     const combined = combineDeckGlDisposal(a, b, c);
 
     expect(() => combined.dispose()).toThrowError(
-      expect.objectContaining({ code: "dispose-failed", detail: { failures: 1, total: 3 } }),
+      expect.objectContaining({ reason: "dispose-failed", detail: { failures: 1, total: 3 } }),
     );
     expect(combined.disposed).toBe(false);
     expect(disposedFlags.a).toBe(true);
@@ -115,7 +115,7 @@ describe("combineDeckGlDisposal", () => {
 
   it("rejects a value that is not a DeckGlDisposalHandle", () => {
     expect(() => combineDeckGlDisposal({} as DeckGlDisposalHandle)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
@@ -176,10 +176,10 @@ describe("bindDeckGlContextLossRecovery", () => {
 
   it("rejects a target that is not a canvas-like EventTarget", () => {
     expect(() => bindDeckGlContextLossRecovery({} as unknown as DeckGlContextLossTarget)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
     expect(() => bindDeckGlContextLossRecovery(null as unknown as DeckGlContextLossTarget)).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });

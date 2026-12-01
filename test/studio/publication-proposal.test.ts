@@ -237,7 +237,7 @@ describe("publicationRequests.get", () => {
     );
 
     expect(isHonuaStudioError(failure)).toBe(true);
-    expect((failure as HonuaStudioError).code).toBe("not-found");
+    expect((failure as HonuaStudioError).reason).toBe("not-found");
     expect((failure as HonuaStudioError).statusCode).toBe(404);
   });
 
@@ -252,7 +252,7 @@ describe("publicationRequests.get", () => {
 
     expect(isHonuaStudioError(failure)).toBe(true);
     const error = failure as HonuaStudioError;
-    expect(error.code).toBe("forbidden");
+    expect(error.reason).toBe("forbidden");
     expect(error.statusCode).toBe(403);
     expect(error.problem?.type).toBe("https://honua.io/problems/studio");
     expect(error.message).toContain("is not the owner");
@@ -502,7 +502,7 @@ describe("publicationRequests.poll", () => {
     );
 
     expect(isHonuaStudioError(failure)).toBe(true);
-    expect((failure as HonuaStudioError).code).toBe("forbidden");
+    expect((failure as HonuaStudioError).reason).toBe("forbidden");
   });
 
   it("settles a legacy synchronous proposal at Active without inventing a URL", async () => {
@@ -611,7 +611,7 @@ describe("the proposer cannot approve their own publication", () => {
         (error: unknown) => error,
       );
       expect(isHonuaStudioError(failure), JSON.stringify(smuggled)).toBe(true);
-      expect((failure as HonuaStudioError).code).toBe("validation");
+      expect((failure as HonuaStudioError).reason).toBe("validation");
       expect((failure as HonuaStudioError).message).toContain("separate principal");
     }
 
@@ -649,7 +649,7 @@ describe("the proposer cannot approve their own publication", () => {
 
     expect(isHonuaStudioError(failure)).toBe(true);
     const error = failure as HonuaStudioError;
-    expect(error.code).toBe("forbidden");
+    expect(error.reason).toBe("forbidden");
     expect(error.statusCode).toBe(403);
     expect(error.problem?.code).toBe("studio.publish-request.self-approval-forbidden");
     expect(error.message).toContain("may not approve it");

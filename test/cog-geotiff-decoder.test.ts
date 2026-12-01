@@ -120,7 +120,7 @@ test("geotiff decoder throws actionable HonuaCogError when optional peer is miss
   const first = await session.inspect().catch((err: unknown) => err);
   expect(first).toBeInstanceOf(HonuaCogError);
   expect(isHonuaError(first)).toBe(true);
-  expect((first as HonuaCogError).code).toBe("decoder-failed");
+  expect((first as HonuaCogError).reason).toBe("decoder-failed");
   expect((first as HonuaCogError).message).toContain("npm install geotiff");
   expect(attempts).toBe(1);
   await expect(session.inspect()).rejects.toThrow("npm install geotiff");
@@ -130,7 +130,7 @@ test("geotiff decoder throws actionable HonuaCogError when optional peer is miss
 
 test("geotiff decoder rejects invalid modules and out-of-bounds limits", async () => {
   await expect(loadGeoTiffCogDecoder({ importGeoTiff: async () => ({}) })).rejects.toMatchObject({
-    code: "decoder-failed",
+    reason: "decoder-failed",
   });
   expect(() => createGeoTiffCogDecoder({ maxOverviewImages: 0 })).toThrow(HonuaCogError);
   expect(() => createGeoTiffCogDecoder({ maxOverviewImages: 65 })).toThrow(HonuaCogError);
@@ -210,7 +210,7 @@ test("geotiff decoder bounds intermediate allocation before invoking readRasters
       bands: [1],
       sampling: { width: 256, height: 256, resampling: "bilinear", overviewDecimation: 1 },
     }),
-  ).rejects.toMatchObject({ code: "invalid-window" });
+  ).rejects.toMatchObject({ reason: "invalid-window" });
   expect(hugeImage.readRasters).not.toHaveBeenCalled();
   await session.dispose();
 });
@@ -221,7 +221,7 @@ test("geotiff decoder rejects non-north-up raster orientations instead of silent
     decoderFactory: createGeoTiffCogDecoder({ importGeoTiff: fakeV3Module([southUp]) }),
     fetchFn: createBoundedRangeFetch(),
   });
-  await expect(sessionA.inspect()).rejects.toMatchObject({ code: "unsupported-extent" });
+  await expect(sessionA.inspect()).rejects.toMatchObject({ reason: "unsupported-extent" });
   await sessionA.dispose();
 
   const flippedX = createFakeImage(256, 256, { resolution: [-0.001, -0.001] });
@@ -229,7 +229,7 @@ test("geotiff decoder rejects non-north-up raster orientations instead of silent
     decoderFactory: createGeoTiffCogDecoder({ importGeoTiff: fakeV3Module([flippedX]) }),
     fetchFn: createBoundedRangeFetch(),
   });
-  await expect(sessionB.inspect()).rejects.toMatchObject({ code: "unsupported-extent" });
+  await expect(sessionB.inspect()).rejects.toMatchObject({ reason: "unsupported-extent" });
   await sessionB.dispose();
 });
 
@@ -276,7 +276,7 @@ test("geotiff decoder forwards AbortSignal through loadBoundedImages and stops l
     }),
   });
   const session = openStacCogAsset(SAMPLE_CANDIDATE, { decoderFactory: factory, fetchFn: createBoundedRangeFetch() });
-  await expect(session.inspect({ signal: controller.signal })).rejects.toMatchObject({ code: "aborted" });
+  await expect(session.inspect({ signal: controller.signal })).rejects.toMatchObject({ reason: "aborted" });
   expect(loadedCount).toBe(1);
   expect(seenSignals.every((signal) => signal instanceof AbortSignal)).toBe(true);
   await session.dispose();
@@ -296,7 +296,7 @@ test("geotiff range source rejects out-of-operation fetches after inspect comple
   });
   const decoder = await factory({ assetUrl: SAMPLE_CANDIDATE.href!, signal: new AbortController().signal });
   await decoder.inspect({ signal: new AbortController().signal, readRange: vi.fn(async () => new Uint8Array(4)) });
-  await expect(capturedSource!.fetch([{ offset: 0, length: 4 }])).rejects.toMatchObject({ code: "decoder-failed" });
+  await expect(capturedSource!.fetch([{ offset: 0, length: 4 }])).rejects.toMatchObject({ reason: "decoder-failed" });
   await decoder.dispose?.();
 });
 

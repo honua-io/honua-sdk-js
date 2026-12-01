@@ -74,7 +74,7 @@ export default defineConfig(async () => {
     plugins: [selfHostDuckDb()],
     resolve: {
       alias: [
-        { find: "@honua/sdk-js/geoparquet", replacement: path.resolve(repoRoot, "src/geoparquet/index.ts") },
+        { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/geoparquet/index.ts") },
         { find: "@honua/sdk-js/contract", replacement: path.resolve(repoRoot, "src/contract/index.ts") },
         { find: "@honua/sdk-js/honua", replacement: path.resolve(repoRoot, "src/honua.ts") },
         { find: "@honua/sdk-js", replacement: path.resolve(repoRoot, "src/index.ts") },

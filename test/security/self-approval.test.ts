@@ -102,7 +102,7 @@ describe("self-approval :: Studio publication submissions", () => {
       await expect(
         studio.publicationRequests.create("item-1", "ver-1", { [key]: true, intent: { visibility: "public" } }),
       ).rejects.toSatisfy(
-        (error: unknown) => isHonuaStudioError(error) && error.code === "validation" && error.statusCode === 400,
+        (error: unknown) => isHonuaStudioError(error) && error.reason === "validation" && error.statusCode === 400,
       );
       expect(requests, `submitting ${key} must issue no request`).toHaveLength(0);
     }
@@ -115,7 +115,7 @@ describe("self-approval :: Studio publication submissions", () => {
     for (const spelling of ["APPROVED", "Approved", "aPpRoVeD", "SKIPAPPROVAL", "Force"]) {
       const { studio, requests } = studioFor();
       await expect(studio.publicationRequests.create("item-1", "ver-1", { [spelling]: true })).rejects.toSatisfy(
-        (error: unknown) => isHonuaStudioError(error) && error.code === "validation",
+        (error: unknown) => isHonuaStudioError(error) && error.reason === "validation",
       );
       expect(requests, `${spelling} must issue no request`).toHaveLength(0);
     }
@@ -201,7 +201,7 @@ describe("self-approval :: Studio publication submissions", () => {
     const studio = new HonuaStudioLifecycleClient({ client: recording.client });
     await expect(
       studio.raw({ method: "POST", path: "/content-items/item-1/publish-requests/req-1/approve" }),
-    ).rejects.toSatisfy((error: unknown) => isHonuaStudioError(error) && error.code === "forbidden");
+    ).rejects.toSatisfy((error: unknown) => isHonuaStudioError(error) && error.reason === "forbidden");
     expect(recording.requests).toHaveLength(1);
   });
 });

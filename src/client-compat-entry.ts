@@ -667,3 +667,21 @@ export type {
   GeoServicesLinearUnit,
   GeometryEngineInput,
 } from "./client-compat/geometry-engine.js";
+export {
+  createHonuaFeatureServiceLayer,
+  createHonuaMapLibreMapOptions,
+  createHonuaMapLibreStyle,
+  createHonuaMapServiceLayer,
+  createHonuaTileServiceLayer,
+} from "./map/maplibre-target.js";
+export type {
+  HonuaFeatureServiceLayerOptions,
+  HonuaMapLibreLayerDefinition,
+  HonuaMapLibreLayerOptionsBase,
+  HonuaMapLibreMapOptions,
+  HonuaMapLibreRasterSourceSpecification,
+  HonuaMapLibreStyleOptions,
+  HonuaMapServiceLayerOptions,
+  HonuaTileServiceLayerOptions,
+} from "./map/maplibre-target.js";
+export * from "./portal/index.js";

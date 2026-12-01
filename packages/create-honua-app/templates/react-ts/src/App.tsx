@@ -88,7 +88,7 @@ async function mountStarterLayer(input: {
   const { honua, map, connection, signal } = input;
   if (configuredEndpoint) {
     const preview = await connection.query(
-      { returnGeometry: true, outSr: 4326, pagination: { limit: MAX_FEATURES } },
+      { includeGeometry: true, crs: 4326, pagination: { limit: MAX_FEATURES } },
       { signal },
     );
     fitMapToData(map, preview.features);

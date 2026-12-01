@@ -11,7 +11,13 @@
  * @packageDocumentation
  */
 
-import { HonuaAbortError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
+import {
+  HonuaAbortError,
+  HonuaAuthError,
+  HonuaHttpError,
+  HonuaNetworkError,
+  HonuaTimeoutError,
+} from "../core/errors.js";
 
 /** Transport options shared by every provider adapter. @experimental */
 export interface ProviderTransportOptions {
@@ -106,7 +112,7 @@ function providerRequestFailure(err: unknown, { aborted, timedOut, init }: Provi
       : new HonuaAbortError();
   }
   if (err instanceof Error && err.name === "AbortError") return new HonuaAbortError();
-  if (err instanceof HonuaHttpError || err instanceof HonuaNetworkError) return err;
+  if (err instanceof HonuaHttpError || err instanceof HonuaAuthError || err instanceof HonuaNetworkError) return err;
   return new HonuaNetworkError(
     err instanceof Error
       ? `${init.label} request failed: ${err.message}`

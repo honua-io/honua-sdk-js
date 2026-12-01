@@ -103,7 +103,7 @@ export function pickedEntityIds(Cesium, viewer, cartesian) {
 }
 
 export function errorSummary(error) {
-  return { name: error?.name, code: error?.code, message: String(error?.message ?? error) };
+  return { name: error?.name, code: error?.code, reason: error?.reason, message: String(error?.message ?? error) };
 }
 
 /** Run `action`, returning the error summary it rejected with, or `undefined`. */

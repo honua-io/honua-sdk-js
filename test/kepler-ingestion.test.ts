@@ -388,7 +388,7 @@ describe("projectResultToKeplerDataset — capability truth", () => {
     try {
       projectResultToKeplerDataset(resultRequest({ crs: "EPSG:3857" }));
     } catch (error) {
-      expect((error as HonuaKeplerBridgeError).code).toBe("unsupported-crs");
+      expect((error as HonuaKeplerBridgeError).reason).toBe("unsupported-crs");
     }
   });
 
@@ -603,7 +603,7 @@ describe("projectRemoteSourceToKepler", () => {
       });
       throw new Error("expected a credential-leak rejection");
     } catch (error) {
-      expect((error as HonuaKeplerBridgeError).code).toBe("credential-leak");
+      expect((error as HonuaKeplerBridgeError).reason).toBe("credential-leak");
     }
   });
 });

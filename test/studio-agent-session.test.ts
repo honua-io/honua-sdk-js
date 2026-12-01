@@ -20,7 +20,7 @@ import {
   type StudioAiChatRequest,
   WORKFLOW_KNOWLEDGE,
   createStudioAgentSession,
-} from "@honua/sdk-js/studio-agent";
+} from "@honua/sdk-js/agent-tools";
 
 const TEST_CERTIFICATION = {
   candidateId: "candidate-test",

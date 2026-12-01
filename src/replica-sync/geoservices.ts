@@ -60,7 +60,7 @@
  */
 
 import { screenPersistedString } from "../connect-url-safety.js";
-import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
+import { HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
 import { encodePathSegment, encodeServiceIdPath, numericPathSegment } from "../core/path-utils.js";
 import type { HonuaRawRequest, QueryMethod } from "../core/types.js";
 import { HonuaReplicaSyncError } from "./errors.js";
@@ -729,7 +729,7 @@ export class GeoServicesReplicaSyncTransport implements ReplicaSyncTransport {
       return true;
     } catch (error) {
       // The provider retains no durable records.
-      if (error instanceof HonuaReplicaSyncError && error.code === "unsupported-conflict-review") return false;
+      if (error instanceof HonuaReplicaSyncError && error.reason === "unsupported-conflict-review") return false;
       // The `sync.offline` gate covers the admin review surface only — the
       // FeatureServer replica endpoints are not behind it. A deployment with the
       // capability disabled still creates and synchronizes replicas, so the
@@ -806,7 +806,7 @@ export class GeoServicesReplicaSyncTransport implements ReplicaSyncTransport {
     } catch (error) {
       // A provider that retains no durable records has no reviewable conflict —
       // zero is the observed count, not a fabricated one.
-      if (error instanceof HonuaReplicaSyncError && error.code === "unsupported-conflict-review") return 0;
+      if (error instanceof HonuaReplicaSyncError && error.reason === "unsupported-conflict-review") return 0;
       throw error;
     }
   }
@@ -1026,6 +1026,11 @@ export class GeoServicesReplicaSyncTransport implements ReplicaSyncTransport {
     error: unknown,
     context: { readonly replicaId?: ReplicaId; readonly conflictId?: SyncConflictId },
   ): unknown {
+    if (error instanceof HonuaAuthError && error.statusCode !== undefined) {
+      return new HonuaReplicaSyncError("permission-denied", "The replica-sync request was not authorized.", {
+        cause: error,
+      });
+    }
     if (!(error instanceof HonuaHttpError)) return error;
 
     if (isExperimentalDisabledProblem(error.body)) {

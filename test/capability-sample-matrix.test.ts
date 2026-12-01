@@ -188,8 +188,8 @@ describe("capability-to-sample matrix contract", () => {
       supportStatus: "experimental",
       coverage: { qualifyingSampleIds: [] },
     });
-    // 54 = the 23 stable and 31 experimental entrypoints in config/public-surface.json.
-    expect(matrix.packageEntrypoints).toHaveLength(54);
+    // 21 = the 16 stable and 5 experimental entrypoints in config/public-surface.json.
+    expect(matrix.packageEntrypoints).toHaveLength(21);
     expect(matrix.packageEntrypoints.find((entrypoint) => entrypoint.subpath === "./grpc-web")).toMatchObject({
       subpath: "./grpc-web",
       supportStatus: "supported",
@@ -198,8 +198,8 @@ describe("capability-to-sample matrix contract", () => {
       subpath: "./client-compat",
       supportStatus: "supported",
     });
-    expect(matrix.packageEntrypoints.find((entrypoint) => entrypoint.subpath === "./pmtiles")).toMatchObject({
-      subpath: "./pmtiles",
+    expect(matrix.packageEntrypoints.find((entrypoint) => entrypoint.subpath === "./cloud-native")).toMatchObject({
+      subpath: "./cloud-native",
       supportStatus: "experimental",
     });
     // imagery-cog-quickstart, maplibre-quickstart, migration-workbench, and

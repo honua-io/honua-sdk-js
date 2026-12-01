@@ -50,7 +50,7 @@ export async function countThroughSource(
     }
   }
 
-  const probe: Query = { ...query, returnGeometry: false, pagination: { ...query.pagination, limit: 1 } };
+  const probe: Query = { ...query, includeGeometry: false, pagination: { ...query.pagination, limit: 1 } };
   const result = await source.query(probe);
   if (typeof result.totalCount === "number" && Number.isFinite(result.totalCount)) {
     return { count: result.totalCount, strategy: "totalCount", degraded: projectDegraded(result.degraded) };

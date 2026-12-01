@@ -311,11 +311,11 @@ describe("approved agent execution", () => {
         executor: { tool: "query", effect: "read", execute },
         auditSink: { append: async () => Promise.reject() },
       }),
-    ).rejects.toMatchObject({ code: "audit-failed", phase: "start-audit" });
+    ).rejects.toMatchObject({ reason: "audit-failed", phase: "start-audit" });
     expect(execute).not.toHaveBeenCalled();
 
     await expect(run({ executor: { tool: "different", effect: "read", execute } })).rejects.toMatchObject({
-      code: "execution-failed",
+      reason: "execution-failed",
       phase: "authorization",
     });
     expect(execute).not.toHaveBeenCalled();
@@ -339,9 +339,9 @@ describe("approved agent execution", () => {
     };
     await expect(
       executeAgentPlanStep({ ...shared, executor: { tool: "different", effect: "read", execute } }),
-    ).rejects.toMatchObject({ code: "execution-failed", phase: "authorization" });
+    ).rejects.toMatchObject({ reason: "execution-failed", phase: "authorization" });
     await executeAgentPlanStep(shared);
-    await expect(executeAgentPlanStep(shared)).rejects.toMatchObject({ code: "policy-denied" });
+    await expect(executeAgentPlanStep(shared)).rejects.toMatchObject({ reason: "policy-denied" });
     expect(execute).toHaveBeenCalledTimes(1);
 
     const startFailureData = await fixture();
@@ -355,10 +355,10 @@ describe("approved agent execution", () => {
       useConsumer: startFailureStore,
       auditSink: { append: async () => Promise.reject(new Error("unavailable")) },
     };
-    await expect(executeAgentPlanStep(startFailure)).rejects.toMatchObject({ code: "audit-failed" });
+    await expect(executeAgentPlanStep(startFailure)).rejects.toMatchObject({ reason: "audit-failed" });
     await expect(
       executeAgentPlanStep({ ...startFailure, auditSink: { append: async () => undefined } }),
-    ).rejects.toMatchObject({ code: "policy-denied" });
+    ).rejects.toMatchObject({ reason: "policy-denied" });
   });
 
   it("snapshots host callbacks, operation data, and the clock before approval awaits", async () => {
@@ -426,7 +426,7 @@ describe("approved agent execution", () => {
     Object.defineProperty(executor, "execute", { enumerable: true, get: getter });
     const consume = vi.fn();
     await expect(run({ executor: executor as never, useConsumer: { consume, verify: vi.fn() } })).rejects.toMatchObject(
-      { code: "invalid-input" },
+      { reason: "invalid-input" },
     );
     expect(getter).not.toHaveBeenCalled();
     expect(consume).not.toHaveBeenCalled();
@@ -439,7 +439,7 @@ describe("approved agent execution", () => {
     const events: AgentExecutionAuditV1[] = [];
     await expect(
       run({ executor: { tool: "query", effect: "read", execute: async () => output as never } }, events),
-    ).rejects.toMatchObject({ code: "execution-failed", receipt: { outcome: "failed" } });
+    ).rejects.toMatchObject({ reason: "execution-failed", executionReceipt: { outcome: "failed" } });
     expect(events[1]).toMatchObject({ phase: "completed", outcome: "failed", rows: 0, bytes: 0 });
     expect(JSON.stringify(events)).not.toContain("x".repeat(20));
   });
@@ -450,7 +450,7 @@ describe("approved agent execution", () => {
     Object.defineProperty(output, "value", { enumerable: true, get: getter });
     await expect(
       run({ executor: { tool: "query", effect: "read", execute: async () => output as never } }),
-    ).rejects.toMatchObject({ code: "execution-failed", receipt: { outcome: "failed" } });
+    ).rejects.toMatchObject({ reason: "execution-failed", executionReceipt: { outcome: "failed" } });
     expect(getter).not.toHaveBeenCalled();
   });
 
@@ -461,7 +461,7 @@ describe("approved agent execution", () => {
     Object.defineProperty(wide, "field-128", { enumerable: true, get: excessGetter });
     await expect(
       run({ executor: { tool: "query", effect: "read", execute: async () => ({ rows: 1, value: wide }) } }),
-    ).rejects.toMatchObject({ code: "execution-failed", receipt: { outcome: "failed" } });
+    ).rejects.toMatchObject({ reason: "execution-failed", executionReceipt: { outcome: "failed" } });
     expect(excessGetter).not.toHaveBeenCalled();
 
     let lengthReads = 0;
@@ -502,7 +502,11 @@ describe("approved agent execution", () => {
         },
         events,
       ),
-    ).rejects.toMatchObject({ code: "audit-failed", phase: "terminal-audit", receipt: { outcome: "failed" } });
+    ).rejects.toMatchObject({
+      reason: "audit-failed",
+      phase: "terminal-audit",
+      executionReceipt: { outcome: "failed" },
+    });
     expect(JSON.stringify(events)).not.toMatch(/Bearer|super-secret|customer payload|sink secret/);
   });
 
@@ -513,7 +517,7 @@ describe("approved agent execution", () => {
     await expect(
       run({ signal: controller.signal, executor: { tool: "query", effect: "read", execute } }),
     ).rejects.toMatchObject({
-      code: "aborted",
+      reason: "aborted",
     });
     expect(execute).not.toHaveBeenCalled();
   });

@@ -372,8 +372,8 @@ describe("realtime feature state", () => {
     expect(malformed).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(isHonuaError(malformed)).toBe(true);
     expect(malformed).toMatchObject({
-      code: "invalid-event",
-      sdkCode: "realtime.protocol.terminal",
+      reason: "invalid-event",
+      code: "realtime.protocol.terminal",
       retryable: false,
     });
 
@@ -385,7 +385,7 @@ describe("realtime feature state", () => {
         kind: "honua.sdk.error.v1",
         name: "HonuaRealtimeResumeError",
         domain: "realtime",
-        sdkCode: "realtime.protocol.terminal",
+        code: "realtime.protocol.terminal",
         category: "protocol",
         retryable: false,
         context: { payload: "spoofed-context-secret" },
@@ -398,7 +398,7 @@ describe("realtime feature state", () => {
     expect(terminal.type).toBe("error");
     if (terminal.type !== "error") throw new Error("expected a realtime error event");
     expect(terminal.error).toBeInstanceOf(HonuaRealtimeResumeError);
-    expect(terminal.error).toMatchObject({ sdkCode: "realtime.protocol.terminal", retryable: false });
+    expect(terminal.error).toMatchObject({ code: "realtime.protocol.terminal", retryable: false });
     const serialized = JSON.stringify(terminal.error);
     for (const secret of [
       "server-header-secret",
@@ -439,8 +439,8 @@ describe("realtime feature state", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(errors[0]).toMatchObject({
-      code: "transport-gap",
-      sdkCode: "realtime.transport.reconnectable",
+      reason: "transport-gap",
+      code: "realtime.transport.reconnectable",
       retryable: true,
     });
 
@@ -508,7 +508,7 @@ describe("realtime feature state", () => {
       failure = error;
     }
     expect(failure).toBeInstanceOf(HonuaRealtimeResumeError);
-    expect(failure).toMatchObject({ sdkCode: "realtime.protocol.terminal", cause });
+    expect(failure).toMatchObject({ code: "realtime.protocol.terminal", cause });
     expect(JSON.stringify(failure)).not.toContain("factory-local-secret");
   });
 
@@ -541,8 +541,8 @@ describe("realtime feature state", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(HonuaRealtimeResumeError);
     expect(errors[0]).toMatchObject({
-      code: "consumer-failed",
-      sdkCode: "realtime.protocol.terminal",
+      reason: "consumer-failed",
+      code: "realtime.protocol.terminal",
       retryable: false,
       cause,
     });

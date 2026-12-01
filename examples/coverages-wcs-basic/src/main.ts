@@ -9,7 +9,7 @@ import {
   coverageToMapLibreImage,
   createCoverageClient,
   createWcsClient,
-} from "@honua/sdk-js/coverages";
+} from "@honua/sdk-js/cloud-native";
 import { HonuaClient } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
 

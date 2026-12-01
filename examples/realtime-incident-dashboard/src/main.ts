@@ -5,13 +5,19 @@ import "../../shared/maplibre-vite-worker.js";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 
+import type { HonuaExtent } from "@honua/sdk-js/honua";
+import {
+  type RealtimeFeatureEvent,
+  type RealtimeFeatureState,
+  createRealtimeFeatureStore,
+  reconcileRealtimeSelection,
+} from "@honua/sdk-js/realtime";
 import {
   createExplorationContext,
   isSourceQualifiedSelectionTarget,
   sourceFeatureSelectionTarget,
-} from "@honua/sdk-js/exploration";
-import type { FeatureSelectionTarget } from "@honua/sdk-js/exploration";
-import type { HonuaExtent } from "@honua/sdk-js/honua";
+} from "@honua/sdk-js/runtime";
+import type { FeatureSelectionTarget } from "@honua/sdk-js/runtime";
 import {
   bindDetailToSelection,
   bindFilterControlsToExploration,
@@ -21,14 +27,8 @@ import {
   bindTableSelectionToExploration,
   syncFeatureStateSelection,
   syncMapLayerFilterToExploration,
-} from "@honua/sdk-js/interactions";
-import type { FeatureStateMap, InteractiveMap, LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
-import {
-  type RealtimeFeatureEvent,
-  type RealtimeFeatureState,
-  createRealtimeFeatureStore,
-  reconcileRealtimeSelection,
-} from "@honua/sdk-js/realtime";
+} from "@honua/sdk-js/runtime";
+import type { FeatureStateMap, InteractiveMap, LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 import { uniqueValueRenderer } from "@honua/sdk-js/style";
 
 import {

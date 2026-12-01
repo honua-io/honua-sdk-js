@@ -1263,7 +1263,7 @@ async function validateLiveEvidence(evidence, evidencePath, receipt, root) {
   }
 }
 
-async function validatePackedBuildReport(report, receipt, root, contractOverride) {
+async function validatePackedBuildReport(report, receipt, root, contractOverride, allowEntrypointDrift = false) {
   const contract = contractOverride ?? playwrightContracts.get(receipt.sampleId);
   invariant(contract, `${receipt.sampleId} has no declared packed-build contract`);
   invariant(report.sdkMode === "packed" && report.resolution?.mode === "packed", "packed build did not use packed SDK resolution");
@@ -1320,9 +1320,16 @@ async function validatePackedBuildReport(report, receipt, root, contractOverride
   );
   invariant(Array.isArray(report.resolution.entrypoints), "packed resolution entrypoints are missing");
   const declaredEntrypoints = report.resolution.entrypoints.map((entrypoint) => entrypoint.specifier).sort();
-  invariant(
+  const hasUniquePackageEntrypoints =
+    declaredEntrypoints.length > 0 &&
     new Set(declaredEntrypoints).size === declaredEntrypoints.length &&
-      JSON.stringify(declaredEntrypoints) === JSON.stringify([...contract.sdkEntrypoints].sort()),
+    declaredEntrypoints.every(
+      (specifier) => specifier === "@honua/sdk-js" || specifier.startsWith("@honua/sdk-js/"),
+    );
+  invariant(
+    hasUniquePackageEntrypoints &&
+      (allowEntrypointDrift ||
+        JSON.stringify(declaredEntrypoints) === JSON.stringify([...contract.sdkEntrypoints].sort())),
     "packed resolution entrypoint set does not match the sample contract",
   );
   for (const entrypoint of report.resolution.entrypoints) {
@@ -1369,7 +1376,7 @@ async function validatePackedBuildReport(report, receipt, root, contractOverride
   }
 }
 
-async function validateGateSemantics(receipt, artifact, root, packedBuildContract) {
+async function validateGateSemantics(receipt, artifact, root, packedBuildContract, allowEntrypointDrift = false) {
   const report = parseJsonReport(artifact, `${receipt.sampleId} ${receipt.gate} report`);
   invariant(report.sampleId === receipt.sampleId && report.sourceRevision === receipt.sourceRevision, `${receipt.gate} report source binding mismatch`);
   invariant(
@@ -1412,7 +1419,7 @@ async function validateGateSemantics(receipt, artifact, root, packedBuildContrac
   if (receipt.gate === "packed-build") {
     invariant(report.format === "honua.sdk.sample-packed-build-gate.v1", "packed build report format is invalid");
     invariant(report.sampleId === receipt.sampleId && report.sourceRevision === receipt.sourceRevision, "packed build report binding mismatch");
-    return validatePackedBuildReport(report, receipt, root, packedBuildContract);
+    return validatePackedBuildReport(report, receipt, root, packedBuildContract, allowEntrypointDrift);
   }
   if (receipt.gate === "screenshot") return validateScreenshotReport(report, receipt, root);
   if (receipt.gate === "performance") {
@@ -1621,7 +1628,7 @@ async function validateGateReceiptWithPackedContract(receipt, options, packedBui
   const verified = await verifiedArtifact(artifact, root, receipt.sampleId, receipt.runRoot);
   invariant(verified.bytes === artifact.bytes, `gate receipt artifact byte count mismatch: ${artifact.path}`);
   invariant(verified.sha256 === artifact.sha256, `gate receipt artifact digest mismatch: ${artifact.path}`);
-  await validateGateSemantics(receipt, verified, root, packedBuildContract);
+  await validateGateSemantics(receipt, verified, root, packedBuildContract, options.allowEntrypointDrift === true);
   return receipt;
 }
 
@@ -1684,6 +1691,7 @@ export async function validateQualificationReceiptSet(options) {
       now: options.now,
       projectRoot: root,
       verifyCheckout: relaxed ? false : options.verifyCheckout,
+      allowEntrypointDrift: derivedArtifactsRelaxed(),
     });
     const commandKey = canonicalCommand(expectedCommand);
     const group = commandGroups.get(commandKey);

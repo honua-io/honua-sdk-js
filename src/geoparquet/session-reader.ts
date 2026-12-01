@@ -59,7 +59,7 @@ export function createGeoparquetSessionReader(options: GeoparquetSessionReaderOp
           { runtime },
         );
         const result = await source.query({
-          returnGeometry: true,
+          includeGeometry: true,
           pagination: { limit },
           ...(signal ? { signal } : {}),
         });

@@ -34,7 +34,7 @@ describe("artifact range reader", () => {
       lengthOnly,
     ]) {
       const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(206, headers));
-      await expect(reader.view().slice(10, 20)).rejects.toMatchObject({ code: "artifact-mismatch" });
+      await expect(reader.view().slice(10, 20)).rejects.toMatchObject({ reason: "artifact-mismatch" });
     }
   });
 
@@ -62,7 +62,7 @@ describe("artifact range reader", () => {
         FILE_BYTES,
         async () => new Response(body, { status: 206, headers }),
       );
-      await expect(reader.view().slice(10, 20)).rejects.toMatchObject({ code: "artifact-mismatch" });
+      await expect(reader.view().slice(10, 20)).rejects.toMatchObject({ reason: "artifact-mismatch" });
       expect(pulls).toBe(1);
       expect(cancelled).toBe(true);
     }
@@ -71,7 +71,7 @@ describe("artifact range reader", () => {
   it("refuses a 200 for part of the file as a host without byte ranges", async () => {
     const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(200, {}, new Uint8Array(FILE_BYTES)));
     await expect(reader.view().slice(10, 20)).rejects.toMatchObject({
-      code: "query-budget-exceeded",
+      reason: "query-budget-exceeded",
       detail: { reason: "range-not-served", fileBytes: FILE_BYTES },
     });
   });
@@ -85,12 +85,12 @@ describe("artifact range reader", () => {
     for (const status of [403, 404, 503]) {
       const reader = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(status, {}));
       await expect(reader.view().slice(10, 20)).rejects.toMatchObject({
-        code: "artifact-unavailable",
+        reason: "artifact-unavailable",
         detail: { status },
       });
     }
     const short = artifactRangeReader(URL_UNDER_TEST, FILE_BYTES, answering(416, {}));
-    await expect(short.view().slice(10, 20)).rejects.toMatchObject({ code: "artifact-mismatch" });
+    await expect(short.view().slice(10, 20)).rejects.toMatchObject({ reason: "artifact-mismatch" });
   });
 
   it("rejects cancelled cached reads while keeping the cache available to other callers", async () => {

@@ -225,7 +225,7 @@ export class HonuaMapCollaborationSession<TPayload = unknown> {
       status: "error",
       error: {
         type: "error",
-        code: collaborationError.code,
+        code: collaborationError.reason,
         message: collaborationError.message,
         retryAfterMs: collaborationError.retryAfterMs,
         resyncRequired: collaborationError.resyncRequired,

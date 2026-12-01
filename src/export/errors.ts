@@ -17,11 +17,11 @@ export class HonuaPublicationError extends HonuaSdkError {
   public readonly detail: Readonly<Record<string, unknown>> | undefined;
 
   public constructor(
-    public readonly code: HonuaPublicationErrorCode,
+    public readonly reason: HonuaPublicationErrorCode,
     message: string,
     { detail, cause }: HonuaPublicationErrorDetails = {},
   ) {
-    super(`core.publication.${code}`, message, {
+    super(`core.publication.${reason}`, message, {
       ...(cause !== undefined ? { cause } : {}),
       context: mergeHonuaErrorContext(detail),
     });

@@ -47,11 +47,11 @@ export type HonuaLegendDeriveErrorCode =
 export class HonuaLegendDeriveError extends HonuaSdkError {
   public override readonly name = "HonuaLegendDeriveError";
   /** Why derivation failed; `"layer-not-found"` is often transient (layer not added yet). */
-  public readonly code: HonuaLegendDeriveErrorCode;
+  public readonly reason: HonuaLegendDeriveErrorCode;
 
   public constructor(code: HonuaLegendDeriveErrorCode, message: string) {
     super("app.controls.legend-derive", message, { context: { reason: code } });
-    this.code = code;
+    this.reason = code;
   }
 }
 

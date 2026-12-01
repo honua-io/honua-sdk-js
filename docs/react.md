@@ -110,7 +110,7 @@ function Incidents() {
 
   const { data, isLoading, error, refetch } = useQuery(source, {
     pagination: { limit: 100 },
-    returnGeometry: true,
+    includeGeometry: true,
   });
 
   const activeError = connectError ?? error;

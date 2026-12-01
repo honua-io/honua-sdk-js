@@ -191,13 +191,13 @@ export type ColumnarTransferErrorCode =
 /** Typed failures for validation, ownership, cancellation, and transport. */
 export class HonuaColumnarTransferError extends HonuaSdkError {
   public constructor(
-    public readonly code: ColumnarTransferErrorCode,
+    public readonly reason: ColumnarTransferErrorCode,
     message: string,
     options: { readonly cause?: unknown } = {},
   ) {
-    super(code === "aborted" ? "query.columnar.transfer-cancelled" : "query.columnar.transfer", message, {
+    super(reason === "aborted" ? "query.columnar.transfer-cancelled" : "query.columnar.transfer", message, {
       ...(options.cause === undefined ? {} : { cause: options.cause }),
-      context: { reason: code },
+      context: { reason: reason },
     });
     this.name = "HonuaColumnarTransferError";
   }

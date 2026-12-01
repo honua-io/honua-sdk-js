@@ -1,7 +1,7 @@
-import type { FilterClause } from "@honua/sdk-js/exploration";
 import type { HonuaExtent } from "@honua/sdk-js/honua";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/interactions";
 import type { RealtimeFeatureState } from "@honua/sdk-js/realtime";
+import type { FilterClause } from "@honua/sdk-js/runtime";
+import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
 
 import { INCIDENT_SOURCE_ID } from "./fixtures.js";
 import type { IncidentFeature, IncidentProjectionResult, IncidentSeverity, IncidentStatus } from "./types.js";

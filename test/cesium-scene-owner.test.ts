@@ -90,12 +90,12 @@ const otherDescriptor: SourceDescriptor = { ...descriptor, id: "Hydrants" };
 const context = { sourceVersion: "snapshot-7", schemaVersion: "schema-3", authorizationScope: ["units:read"] } as const;
 const queryPlan = explainQuery({
   descriptor,
-  query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   ...context,
 });
 const otherPlan = explainQuery({
   descriptor: otherDescriptor,
-  query: { pagination: { limit: 100 }, returnGeometry: true, outSr: 4326 },
+  query: { pagination: { limit: 100 }, includeGeometry: true, crs: 4326 },
   ...context,
 });
 
@@ -179,8 +179,8 @@ describe("mountCesiumScene", () => {
 
     await expect(
       owner.mountSource(fakeSource([features]), queryPlan, { ...context, cesium: cesiumModule }),
-    ).rejects.toMatchObject({ name: "HonuaCesiumSceneOwnerError", code: "disposed" });
-    await expect(owner.applyPrimitives(PLAN)).rejects.toMatchObject({ code: "disposed" });
+    ).rejects.toMatchObject({ name: "HonuaCesiumSceneOwnerError", reason: "disposed" });
+    await expect(owner.applyPrimitives(PLAN)).rejects.toMatchObject({ reason: "disposed" });
     expect(owner.releaseSource("honua-response-units")).toBe(false);
   });
 
@@ -190,7 +190,7 @@ describe("mountCesiumScene", () => {
 
     await expect(
       owner.mountSource(fakeSource([features]), queryPlan, { ...context, cesium: cesiumModule }),
-    ).rejects.toMatchObject({ code: "entities-unavailable" });
+    ).rejects.toMatchObject({ reason: "entities-unavailable" });
     expect(owner.state).toBe("ready");
     owner.dispose();
   });
@@ -202,7 +202,7 @@ describe("mountCesiumScene", () => {
 
     await expect(
       owner.mountSource(fakeSource([noFeatures]), otherPlan, { ...context, cesium: cesiumModule }),
-    ).rejects.toMatchObject({ code: "source-limit-exceeded", detail: { sourceCount: 1, sourceLimit: 1 } });
+    ).rejects.toMatchObject({ reason: "source-limit-exceeded", detail: { sourceCount: 1, sourceLimit: 1 } });
 
     expect(owner.sources.size).toBe(1);
     expect(first.state).toBe("ready");
@@ -220,7 +220,7 @@ describe("mountCesiumScene", () => {
 
     await expect(
       owner.mountSource(fakeSource([noFeatures]), queryPlan, { ...context, cesium: cesiumModule }),
-    ).rejects.toMatchObject({ code: "source-conflict", detail: { sourceId: "honua-response-units" } });
+    ).rejects.toMatchObject({ reason: "source-conflict", detail: { sourceId: "honua-response-units" } });
 
     expect(owner.sources.size).toBe(1);
     expect(target.entities.entities.size).toBe(0);

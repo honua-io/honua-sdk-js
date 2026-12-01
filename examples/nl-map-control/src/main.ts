@@ -1,12 +1,12 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { HonuaAgentWidgetQueryRequest } from "@honua/sdk-js/agent-tools";
-import { createBrowserDuckDbDriver } from "@honua/sdk-js/geoparquet";
 import {
   type AskMapState,
   createAskMapSession,
   createNlMapControl,
   mountAskMapControl,
-} from "@honua/sdk-js/nl-map-control";
+} from "@honua/sdk-js/agent-tools";
+import { createBrowserDuckDbDriver } from "@honua/sdk-js/cloud-native";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { FIXTURE_VERSION, INCIDENTS, ORIGIN, SCHEMA, geographic, incidentsGeoJson, projected } from "./fixture.js";

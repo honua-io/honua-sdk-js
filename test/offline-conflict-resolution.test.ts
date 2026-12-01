@@ -199,7 +199,7 @@ describe("replay pass conflict policy", () => {
       const error = await attempt.catch((thrown: unknown) => thrown);
       expect(isHonuaOfflineConflictAdjudicationError(error)).toBe(true);
       const refusal = error as HonuaOfflineConflictAdjudicationError;
-      expect(refusal.code).toBe("server-adjudicated-policy");
+      expect(refusal.reason).toBe("server-adjudicated-policy");
       expect(refusal.policy).toBe(policy);
       expect(refusal.message).toContain(policy);
       expect(refusal.path).toBe("options.conflictPolicy");
@@ -281,7 +281,7 @@ describe("replay pass conflict policy", () => {
     const { conflictPolicy: _omitted, ...undeclared } = PASS_OPTIONS;
     await expect(
       replayOfflineEditPass(store, conflictingTransport(), undeclared as unknown as typeof PASS_OPTIONS),
-    ).rejects.toMatchObject({ code: "invalid-edit", path: "options.conflictPolicy" });
+    ).rejects.toMatchObject({ reason: "invalid-edit", path: "options.conflictPolicy" });
     expect((await store.list(PARTITION))[0]?.state).toBe("pending");
   });
 });
@@ -466,7 +466,7 @@ describe("recorded conflict resolutions", () => {
       });
       await expect(attempt).rejects.toBeInstanceOf(HonuaOfflineConflictAdjudicationError);
       const error = (await attempt.catch((thrown: unknown) => thrown)) as HonuaOfflineConflictAdjudicationError;
-      expect(error.code).toBe("server-adjudicated-resolution");
+      expect(error.reason).toBe("server-adjudicated-resolution");
       expect(error.choice).toBe("merge");
     }
     // Nothing was recorded, so the conflict is still open for a real review.

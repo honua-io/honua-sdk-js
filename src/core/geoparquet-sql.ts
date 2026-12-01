@@ -116,7 +116,7 @@ export type GeoParquetWhereRejectionCode =
  * the offending text.
  */
 export class GeoParquetWhereClauseError extends HonuaSdkError {
-  public readonly code: GeoParquetWhereRejectionCode;
+  public readonly reason: GeoParquetWhereRejectionCode;
   /** The denylisted keyword for `GEOPARQUET_WHERE_FORBIDDEN_KEYWORD`; never caller text otherwise. */
   public readonly keyword: string | undefined;
 
@@ -125,7 +125,7 @@ export class GeoParquetWhereClauseError extends HonuaSdkError {
       context: keyword ? { reason: code, keyword } : { reason: code },
     });
     this.name = "GeoParquetWhereClauseError";
-    this.code = code;
+    this.reason = code;
     this.keyword = keyword;
   }
 }
@@ -641,6 +641,9 @@ const DEFAULT_GEOMETRY_ALIAS = "geometry";
  * {@link GeoParquetWhereClauseError} here instead of reaching DuckDB.
  */
 function whereClause(query: Query, spatial: string | undefined, typed?: string): string {
+  if (query.ids !== undefined) {
+    throw new HonuaCapabilityNotSupportedError("query.ids", "geoparquet");
+  }
   const clauses: string[] = [];
   if (typeof query.where === "string" && query.where.trim().length > 0) {
     clauses.push(`(${validateWhereExpression(query.where)})`);
@@ -714,7 +717,7 @@ function limitOffsetClause(query: Query): string {
 function projection(query: Query, options: CompileOptions): string {
   const geom = options.geometry;
   const geomAlias = quoteIdentifier(options.geometryAlias ?? DEFAULT_GEOMETRY_ALIAS);
-  const wantGeometry = query.returnGeometry !== false && geom !== undefined;
+  const wantGeometry = query.includeGeometry !== false && geom !== undefined;
   // `geoarrow-*` columns are raw nested struct/list values, not a DuckDB
   // `GEOMETRY` — project them as-is and let the caller's native decoder
   // (built on src/columnar/geoarrow.ts) turn the materialized rows into
@@ -725,7 +728,7 @@ function projection(query: Query, options: CompileOptions): string {
       : `ST_AsGeoJSON(${geometryExpr(geom)}) AS ${geomAlias}`
     : undefined;
 
-  const outFields = query.outFields;
+  const outFields = query.fields;
   if (outFields && outFields.length > 0) {
     const cols = outFields.filter((f) => !geom || f !== geom.column).map((f) => quoteIdentifier(f));
     if (geomSelect) cols.push(geomSelect);

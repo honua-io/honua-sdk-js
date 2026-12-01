@@ -49,6 +49,8 @@ const COMPACT_CLASSIFICATIONS: Readonly<Record<HonuaErrorCode, CompactTag>> = {
   "core.auth.interaction-required": "a",
   "core.auth.refresh-failed": "A",
   "core.auth.invalid-grant": "a",
+  "core.auth.unauthorized": "a",
+  "core.auth.forbidden": "a",
   "core.capability-not-supported": "c",
   "core.attachment.limit-exceeded": "v",
   "core.attachment.authorization-lost": "a",

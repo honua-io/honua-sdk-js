@@ -535,7 +535,7 @@ describe("connect static STAC discovery", () => {
         ...base,
         clientOptions: { fetchFn: vi.fn(async () => new Response("must not fetch", { status: 500 })) },
       }),
-    ).rejects.toMatchObject({ code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ reason: "invalid-discovery-cache" });
 
     const forgedCandidate = structuredClone(snapshot) as ConnectDiscoverySnapshot & {
       stacStatic: { assetCandidates: Array<{ id: string; href?: string }> };
@@ -547,7 +547,7 @@ describe("connect static STAC discovery", () => {
         ...base,
         clientOptions: { fetchFn: vi.fn(async () => new Response("must not fetch", { status: 500 })) },
       }),
-    ).rejects.toMatchObject({ code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ reason: "invalid-discovery-cache" });
 
     const forgedSemantics = structuredClone(snapshot) as ConnectDiscoverySnapshot & {
       stacStatic: { assetCandidates: Array<{ confidence: string }> };
@@ -559,7 +559,7 @@ describe("connect static STAC discovery", () => {
         ...base,
         clientOptions: { fetchFn: vi.fn(async () => new Response("must not fetch", { status: 500 })) },
       }),
-    ).rejects.toMatchObject({ code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ reason: "invalid-discovery-cache" });
 
     const forgedBinding = structuredClone(snapshot) as ConnectDiscoverySnapshot & {
       stacStatic: { assetCandidates: Array<{ href?: string }> };
@@ -574,7 +574,7 @@ describe("connect static STAC discovery", () => {
         ...base,
         clientOptions: { fetchFn: vi.fn(async () => new Response("must not fetch", { status: 500 })) },
       }),
-    ).rejects.toMatchObject({ code: "invalid-discovery-cache" });
+    ).rejects.toMatchObject({ reason: "invalid-discovery-cache" });
   });
 
   it("partitions cache identity by the bounded traversal policy", async () => {

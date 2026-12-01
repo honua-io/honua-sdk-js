@@ -168,11 +168,11 @@ describe("conformance gate effectiveness (negative drift detection)", () => {
   it("maps the canonical request into a protocol-neutral Query", () => {
     const query = canonRequestToQuery(CANON_REQUEST);
     expect(query.where).toBe("AREA > 1000");
-    expect(query.outFields).toEqual(["OBJECTID", "NAME", "AREA"]);
+    expect(query.fields).toEqual(["OBJECTID", "NAME", "AREA"]);
     expect(query.orderBy).toEqual([{ field: "NAME", direction: "asc" }]);
     expect(query.pagination).toEqual({ limit: 10, offset: 0 });
-    expect(query.outSr).toBe(4326);
-    expect(query.returnGeometry).toBe(true);
+    expect(query.crs).toBe(4326);
+    expect(query.includeGeometry).toBe(true);
   });
 
   it("fails closed when canonical int64 pagination cannot be represented exactly", () => {

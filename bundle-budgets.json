@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "Wave 4 (1.0 breaking cleanup — subpath pruning 54 -> 21, canonical Query<T>, unified error .code/.reason/HonuaAuthError, safe client defaults, and Esri-free gRPC adapters): removed the 25 pruned subpath entries and reset ONLY the 6 consolidated barrels (/contract: 1618598 min / 363074 gzip -> 1780458 / 399382; /agent-tools: 196258 / 60048 -> 215884 / 66053; /runtime: 890788 / 243010 -> 979867 / 267311; /client-compat min: 1199262 -> 1319189 with gzip 303.8 KiB under unchanged 316885 ceiling; /style: 104850 / 28799 -> 115335 / 31679; /admin: 613010 / 160030 -> 674311 / 176033) plus the new consolidated /cloud-native barrel (791985 / 222594 -> 871184 / 244854), all at ceil(measured * 1.1). Root . (205.6 KiB gzip), /honua, browser-iife, browser-esm, /controls, /web-components, all unmodified subpaths, and ALL 12 tree-shake:* guards remain strictly under their existing ceilings with zero bumps.",
     "Wave 3 structural craft & bundle optimization (tree-shakeable protocol modules, pluggable connect() loaders, lazy query-planner/cold-path source helpers, unified MapLibre strategy engine, contract/source & web-components/elements mega-file splits, and SDK boundary severing): tightened tree-shake:root-createHonua by -44% min / -39% gzip (451600 -> 254905 min, 119501 -> 72765 gzip) while keeping root . at 210.7 KiB gzip (under unchanged 216894 ceiling); only the two non-code-split minified ceilings carrying dynamic-import chunk thunks are reset to ceil(measured * 1.1) — /honua min (1059905 -> 1165896) and browser-iife min (861057 -> 947163); all gzip ceilings and all other 55 entrypoints remain unchanged.",
     "Wave 1 native-first DX (1-call honua.mount(), pmtiles/geoparquet/cog helpers, gRPC-Web runtime registry, TC39 Symbol.dispose/asyncDispose, and lazy pbf-decoder.js in HonuaClient): root . drops to 210.1 KiB gzip (under unchanged 216894 ceiling); only the two newly exceeded metrics after Wave 2B + Wave 1 are reset to ceil(measured * 1.1) — browser-esm min (850411 -> 935453) and /pmtiles gzip (101111 -> 111223); all other 56 entrypoints remain unchanged.",
     "/honua gzip was reset to 315985 (ceil(287259 * 1.1)) after Wave 2A (StaticMapClient, PrintingClient) and Wave 2B (HonuaTemporalClient, OGC_ANALYTICS_PROCESS_IDS, lazy top-12 GP analytics) both landed on /honua; root . (216894 gzip), /geocoding, /web-components, and all other 56 entrypoint ceilings remain unchanged.",
@@ -156,60 +157,16 @@
       "gzip": 315985
     },
     "/contract": {
-      "min": 458844,
-      "gzip": 121698
-    },
-    "/source-schema": {
-      "min": 564038,
-      "gzip": 105631
-    },
-    "/source-capabilities": {
-      "min": 263724,
-      "gzip": 34010
-    },
-    "/source-capability-discovery": {
-      "min": 984868,
-      "gzip": 243301
-    },
-    "/plugin": {
-      "min": 70888,
-      "gzip": 22439
+      "min": 1780458,
+      "gzip": 399382
     },
     "/agent-tools": {
-      "min": 63671,
-      "gzip": 19076
-    },
-    "/agent-safety": {
-      "min": 74925,
-      "gzip": 20971
-    },
-    "/nl-map-control": {
-      "min": 109437,
-      "gzip": 31631
-    },
-    "/exploration": {
-      "min": 34104,
-      "gzip": 9732
-    },
-    "/interactions": {
-      "min": 29297,
-      "gzip": 9762
-    },
-    "/interactions/declarative": {
-      "min": 16157,
-      "gzip": 5662
-    },
-    "/filter-registry": {
-      "min": 47854,
-      "gzip": 13657
-    },
-    "/studio-agent": {
-      "min": 96841,
-      "gzip": 30869
+      "min": 215884,
+      "gzip": 66053
     },
     "/runtime": {
-      "min": 770607,
-      "gzip": 203374
+      "min": 979867,
+      "gzip": 267311
     },
     "/realtime": {
       "min": 88268,
@@ -219,29 +176,13 @@
       "min": 190643,
       "gzip": 50881
     },
-    "/query-planner": {
-      "min": 797370,
-      "gzip": 187293
-    },
     "/scene-workspace": {
       "min": 256888,
       "gzip": 78140
     },
     "/client-compat": {
-      "min": 1167038,
+      "min": 1319189,
       "gzip": 316885
-    },
-    "/portal": {
-      "min": 377881,
-      "gzip": 100678
-    },
-    "/expr": {
-      "min": 8651,
-      "gzip": 2717
-    },
-    "/webmap": {
-      "min": 39477,
-      "gzip": 12074
     },
     "/geocoding": {
       "min": 36798,
@@ -256,32 +197,16 @@
       "gzip": 9874
     },
     "/style": {
-      "min": 70674,
-      "gzip": 19400
+      "min": 115335,
+      "gzip": 31679
     },
     "/map": {
       "min": 223487,
       "gzip": 63596
     },
-    "/geoparquet": {
-      "min": 158603,
-      "gzip": 47676
-    },
-    "/cog": {
-      "min": 96880,
-      "gzip": 28069
-    },
-    "/raster": {
-      "min": 453732,
-      "gzip": 122924
-    },
-    "/zarr": {
-      "min": 97148,
-      "gzip": 29693
-    },
-    "/deckgl": {
-      "min": 99982,
-      "gzip": 28372
+    "/cloud-native": {
+      "min": 871184,
+      "gzip": 244854
     },
     "/controls": {
       "min": 1603674,
@@ -290,18 +215,6 @@
     "/web-components": {
       "min": 1745504,
       "gzip": 442316
-    },
-    "/kepler": {
-      "min": 86565,
-      "gzip": 25404
-    },
-    "/analytics": {
-      "min": 90318,
-      "gzip": 28114
-    },
-    "/analytics/uplot": {
-      "min": 33501,
-      "gzip": 11365
     },
     "browser-iife": {
       "min": 947163,
@@ -363,21 +276,13 @@
       "min": 26666,
       "gzip": 5844
     },
-    "/pmtiles": {
-      "min": 372930,
-      "gzip": 111223
-    },
     "tree-shake:pmtiles-lifecycle": {
       "min": 39769,
       "gzip": 11634
     },
     "/admin": {
-      "min": 160950,
-      "gzip": 27448
-    },
-    "/scenes": {
-      "min": 48612,
-      "gzip": 14381
+      "min": 674311,
+      "gzip": 176033
     }
   }
 }

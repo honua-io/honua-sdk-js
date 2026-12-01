@@ -157,7 +157,7 @@ describe("normative GeoArrow -> deck.gl direct path", () => {
       make({ kind: "point", coordinateLayout: "interleaved", dimensions: "xym", values: [[1, 2, 3]] }),
     ]) {
       expect(() => bindGeoArrowPointBatchToDeckGl({ batch, layerId: "unsupported" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
   });
@@ -184,7 +184,7 @@ describe("normative GeoArrow -> deck.gl direct path", () => {
 
     for (const batch of [make(), make("EPSG:3857"), make("EPSG:4326")]) {
       expect(() => bindGeoArrowPointBatchToDeckGl({ batch, layerId: "wrong-crs" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
 
@@ -208,13 +208,13 @@ describe("normative GeoArrow -> deck.gl direct path", () => {
       },
     };
     expect(() => bindGeoArrowPointBatchToDeckGl({ batch: forged, layerId: "forged" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
 
     const coordinates = valid.buffers.find(({ id }) => id === "geometry.coordinates")!;
     new Float64Array(coordinates.data, coordinates.byteOffset, 2)[0] = Number.NaN;
     expect(() => bindGeoArrowPointBatchToDeckGl({ batch: valid, layerId: "nan" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });
@@ -339,7 +339,7 @@ describe("normative GeoArrow LineString -> deck.gl direct path", () => {
       }),
     ]) {
       expect(() => bindGeoArrowLineBatchToDeckGl({ batch, layerId: "unsupported" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
   });
@@ -371,7 +371,7 @@ describe("normative GeoArrow LineString -> deck.gl direct path", () => {
       }).batch;
 
       expect(() => bindGeoArrowLineBatchToDeckGl({ batch, layerId: "non-planar" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data", detail: { edges, copiedBytes: 0 } }),
+        expect.objectContaining({ reason: "invalid-data", detail: { edges, copiedBytes: 0 } }),
       );
     },
   );
@@ -403,7 +403,7 @@ describe("normative GeoArrow LineString -> deck.gl direct path", () => {
 
     for (const batch of [make(), make("EPSG:3857"), make("EPSG:4326")]) {
       expect(() => bindGeoArrowLineBatchToDeckGl({ batch, layerId: "wrong-crs" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
 
@@ -431,7 +431,7 @@ describe("normative GeoArrow LineString -> deck.gl direct path", () => {
       },
     };
     expect(() => bindGeoArrowLineBatchToDeckGl({ batch: forged, layerId: "forged" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });
@@ -517,7 +517,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
       },
     }).batch;
     expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch: withHole, layerId: "holes" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
 
     const emptySchemaId = "empty@1";
@@ -537,7 +537,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
       },
     }).batch;
     expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch: empty, layerId: "empty" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 
@@ -581,7 +581,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
       }),
     ]) {
       expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch, layerId: "unsupported" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
   });
@@ -608,7 +608,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
       }).batch;
 
       expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch, layerId: "non-planar" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data", detail: { edges, copiedBytes: 0 } }),
+        expect.objectContaining({ reason: "invalid-data", detail: { edges, copiedBytes: 0 } }),
       );
     },
   );
@@ -635,7 +635,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
 
     for (const batch of [make(), make("EPSG:3857"), make("EPSG:4326")]) {
       expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch, layerId: "wrong-crs" })).toThrowError(
-        expect.objectContaining({ code: "invalid-data" }),
+        expect.objectContaining({ reason: "invalid-data" }),
       );
     }
 
@@ -672,7 +672,7 @@ describe("normative GeoArrow Polygon -> deck.gl direct path", () => {
       },
     };
     expect(() => bindGeoArrowPolygonBatchToDeckGl({ batch: forged, layerId: "forged" })).toThrowError(
-      expect.objectContaining({ code: "invalid-data" }),
+      expect.objectContaining({ reason: "invalid-data" }),
     );
   });
 });

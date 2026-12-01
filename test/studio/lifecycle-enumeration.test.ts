@@ -241,7 +241,7 @@ describe("Studio content-item enumeration (GET /content-items)", () => {
     );
 
     expect(isHonuaStudioError(failure)).toBe(true);
-    expect((failure as HonuaStudioError).code).toBe("internal");
+    expect((failure as HonuaStudioError).reason).toBe("internal");
     expect((failure as HonuaStudioError).message).toContain("stalled");
     expect(requests).toHaveLength(2);
   });
@@ -291,7 +291,7 @@ describe("Studio content-item enumeration (GET /content-items)", () => {
     expect(isHonuaStudioError(failure)).toBe(true);
     const error = failure as HonuaStudioError;
     expect(error.statusCode).toBe(403);
-    expect(error.code).toBe("forbidden");
+    expect(error.reason).toBe("forbidden");
     expect(error.problem?.type).toBe("https://honua.io/problems/studio");
     expect((error.problem as { code?: string } | undefined)?.code).toBe("studio_authorization/authentication_required");
   });
@@ -306,7 +306,7 @@ describe("Studio content-item enumeration (GET /content-items)", () => {
     );
 
     expect((failure as HonuaStudioError).statusCode).toBe(400);
-    expect((failure as HonuaStudioError).code).toBe("validation");
+    expect((failure as HonuaStudioError).reason).toBe("validation");
     expect((failure as HonuaStudioError).message).toContain("unknown value 'archived'");
   });
 
@@ -367,7 +367,7 @@ describe("Studio draft enumeration (GET /package-drafts)", () => {
     );
 
     expect((failure as HonuaStudioError).statusCode).toBe(400);
-    expect((failure as HonuaStudioError).code).toBe("validation");
+    expect((failure as HonuaStudioError).reason).toBe("validation");
     expect((failure as HonuaStudioError).message).toContain("unknown value 'chart'");
   });
 
@@ -384,7 +384,7 @@ describe("Studio draft enumeration (GET /package-drafts)", () => {
     expect((failure as HonuaStudioError).statusCode).toBe(404);
     // Classified from the status alone: an unmatched route carries no Studio
     // problem document to read a code out of.
-    expect((failure as HonuaStudioError).code).toBe("not-found");
+    expect((failure as HonuaStudioError).reason).toBe("not-found");
     expect(contract.response.body).toBeUndefined();
   });
 });

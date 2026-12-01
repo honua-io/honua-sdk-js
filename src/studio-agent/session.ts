@@ -1277,7 +1277,7 @@ function reject(
 }
 
 function mcpErrorCode(error: unknown): McpToolErrorCode | undefined {
-  return isMcpToolError(error) ? error.code : undefined;
+  return isMcpToolError(error) ? error.reason : undefined;
 }
 
 /**

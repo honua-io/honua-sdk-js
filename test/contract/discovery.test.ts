@@ -213,7 +213,7 @@ describe("contract / discovery capability truth", () => {
     expect([...inspection.descriptor.capabilities]).toEqual(["query"]);
     expect(inspection.discovery).toBe("metadata");
     expect(() => inspectDiscoveredSource({ ...inspection.descriptor, protocol: "stac" }, resolution)).toThrowError(
-      expect.objectContaining({ code: "protocol-mismatch" }),
+      expect.objectContaining({ reason: "protocol-mismatch" }),
     );
 
     expect(() => (resolution.capabilities as Set<string>).add("applyEdits")).toThrow(TypeError);
@@ -251,7 +251,7 @@ describe("contract / discovery capability truth", () => {
         },
         resolution,
       ),
-    ).toThrowError(expect.objectContaining({ code: "invalid-capability" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-capability" }));
   });
 
   it("accepts transported schema v2 envelopes and clones them immutably", () => {
@@ -290,7 +290,7 @@ describe("contract / discovery capability truth", () => {
         },
         resolution,
       ),
-    ).toThrowError(expect.objectContaining({ code: "invalid-capability" }));
+    ).toThrowError(expect.objectContaining({ reason: "invalid-capability" }));
   });
 
   it("deep-freezes diagnostic capability arrays", () => {
@@ -312,7 +312,7 @@ describe("contract / discovery capability truth", () => {
       });
       throw new Error("expected discovery validation to fail");
     } catch (error) {
-      expect(error).toEqual(expect.objectContaining({ code: "invalid-capability" }));
+      expect(error).toEqual(expect.objectContaining({ reason: "invalid-capability" }));
       expect(isHonuaError(error)).toBe(true);
     }
   });
@@ -326,7 +326,7 @@ describe("contract / discovery capability truth", () => {
     };
 
     expect(() => resolveDiscoveryCapabilities("ogc-features", evidence as never)).toThrowError(
-      expect.objectContaining({ name: "HonuaDiscoveryError", code: "invalid-capability" }),
+      expect.objectContaining({ name: "HonuaDiscoveryError", reason: "invalid-capability" }),
     );
   });
 });
@@ -555,7 +555,7 @@ describe("contract / discovery cache identity", () => {
     expect(adapterUpgrade.key).not.toBe(omitted.key);
     expect(projectionUpgrade.key).not.toBe(omitted.key);
     await expect(createDiscoveryCacheIdentity({ ...base, adapterVersion: " " })).rejects.toMatchObject({
-      code: "invalid-cache-identity",
+      reason: "invalid-cache-identity",
     });
   });
 
@@ -577,6 +577,6 @@ describe("contract / discovery cache identity", () => {
         protocol: "auto",
         authorizationScopeFingerprint: " ",
       }),
-    ).rejects.toThrowError(expect.objectContaining({ code: "invalid-cache-identity" }));
+    ).rejects.toThrowError(expect.objectContaining({ reason: "invalid-cache-identity" }));
   });
 });

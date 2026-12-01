@@ -169,7 +169,7 @@ export type OfflineConflictAdjudicationCode =
  */
 export class HonuaOfflineConflictAdjudicationError extends HonuaSdkError {
   public readonly name = "HonuaOfflineConflictAdjudicationError";
-  public readonly code: OfflineConflictAdjudicationCode;
+  public readonly reason: OfflineConflictAdjudicationCode;
   /** Present for `server-adjudicated-policy`. */
   public readonly policy?: ReplicaConflictPolicy;
   /** Present for `server-adjudicated-resolution`. */
@@ -190,7 +190,7 @@ export class HonuaOfflineConflictAdjudicationError extends HonuaSdkError {
       ...(options.cause === undefined ? {} : { cause: options.cause }),
       context: { reasonCode: code },
     });
-    this.code = code;
+    this.reason = code;
     this.policy = options.policy;
     this.choice = options.choice;
     this.path = options.path;

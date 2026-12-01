@@ -99,7 +99,7 @@ test("the discovery inventory covers every protocol and keeps static ownership f
     {
       id: "cog",
       disposition: "stac-classified",
-      owner: "@honua/sdk-js/cog",
+      owner: "@honua/sdk-js/cloud-native",
       autoClassification: "stac-evidence",
     },
   );

@@ -302,7 +302,7 @@ describe("fail-closed export without an adapter (REQ-001)", () => {
     expect(result.text).toBeUndefined();
     expect(result.filename).toBeUndefined();
     expect(result.adapterId).toBeUndefined();
-    expect(result.error?.sdkCode).toBe("core.capability-not-supported");
+    expect(result.error?.code).toBe("core.capability-not-supported");
     expect(result.message).toContain("requires an explicit export adapter");
     expect(() => assertHonuaExportReady(result)).toThrow(/not supported/i);
   });
@@ -329,7 +329,7 @@ describe("fail-closed export without an adapter (REQ-001)", () => {
     const result = await runHonuaExport({ kind: "snapshot", adapter, state: stateWithSecrets() });
     expect(result.status).toBe("unsupported");
     expect(result.message).toContain("does not implement snapshot()");
-    expect(result.error?.sdkCode).toBe("core.capability-not-supported");
+    expect(result.error?.code).toBe("core.capability-not-supported");
   });
 
   it("covers every declared export kind", () => {
@@ -504,7 +504,7 @@ describe("a hostile or buggy adapter cannot leak (REQ-002)", () => {
     expect(result.message).not.toContain("sig=");
     expect(containsCredentialMaterial(allSurfacedText({ message: result.message }))).toBe(false);
     // The structured error is the SDK envelope, whose own toJSON omits messages.
-    expect(result.error?.sdkCode).toBe("app.export-failed");
+    expect(result.error?.code).toBe("app.export-failed");
     expect(JSON.stringify(result.error?.toJSON())).not.toContain("sig=");
   });
 
@@ -611,7 +611,7 @@ describe("ownership and cancellation (REQ-001)", () => {
     });
     expect(result.status).toBe("cancelled");
     expect(exportState).not.toHaveBeenCalled();
-    expect(result.error?.sdkCode).toBe("core.cancelled");
+    expect(result.error?.code).toBe("core.cancelled");
   });
 
   it("releases and reports cancellation when the signal fires while the adapter works", async () => {

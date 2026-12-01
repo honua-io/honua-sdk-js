@@ -75,7 +75,7 @@ export function requireWfsLocator(descriptor: SourceDescriptor): WfsLocatorParts
 }
 
 export function stripWfsDrainFields<T>(request: Query<T> | undefined): Query<T> {
-  const { outFields: _outFields, pagination: _pagination, returnGeometry: _returnGeometry, ...drained } = request ?? {};
+  const { fields: _outFields, pagination: _pagination, includeGeometry: _returnGeometry, ...drained } = request ?? {};
   void _outFields;
   void _pagination;
   void _returnGeometry;
@@ -212,7 +212,7 @@ export class WfsSourceRuntime {
     try {
       return await this.compileQueryInner(request, operation);
     } catch (error) {
-      if (error instanceof HonuaQueryPlanningError && error.code === "unsupported-query") {
+      if (error instanceof HonuaQueryPlanningError && error.reason === "unsupported-query") {
         throw new HonuaCapabilityNotSupportedError(
           "query",
           this.descriptor.protocol,
@@ -227,6 +227,9 @@ export class WfsSourceRuntime {
     request: Query<T> | undefined,
     operation: "query" | "queryAll",
   ): Promise<WfsProtocolCompiledQueryV1> {
+    if (request?.ids !== undefined) {
+      throw new HonuaCapabilityNotSupportedError("query.ids", this.descriptor.protocol, this.descriptor.id);
+    }
     const normalizedRequest = normalizeWfsModuleQuery(request);
     const buildIr = (source: SourceDescriptor) =>
       normalizedRequest === undefined

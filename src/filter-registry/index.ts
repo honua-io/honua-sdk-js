@@ -333,7 +333,7 @@ export function projectFilterRegistryToQuery(
     ...(spatialFilter ? { spatialFilter } : {}),
     orderBy: (query.orderBy ?? []) as readonly SortSpec[],
     pagination: (query.pagination ?? {}) as PaginationSpec,
-    ...(query.outFields ? { outFields: query.outFields } : {}),
+    ...(query.fields ? { outFields: query.fields } : {}),
     grouping: [],
     ...(query.aggregation ? { aggregation: query.aggregation } : {}),
     selection: [] as readonly FeatureSelectionTarget[],

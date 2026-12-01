@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ANTHROPIC_MESSAGES_API_VERSION, DirectProviderTransport } from "@honua/sdk-js/studio-agent";
+import { ANTHROPIC_MESSAGES_API_VERSION, DirectProviderTransport } from "@honua/sdk-js/agent-tools";
 
 import {
   ADD_LAYER,

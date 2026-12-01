@@ -308,6 +308,13 @@ function validateVercelInvocation(
   return undefined;
 }
 
+function readToolErrorCode(error: unknown): unknown {
+  if (typeof error !== "object" || error === null) return undefined;
+  if ("reason" in error) return (error as { readonly reason?: unknown }).reason;
+  if ("code" in error) return (error as { readonly code?: unknown }).code;
+  return undefined;
+}
+
 function createBoundVercelExecutor(
   definition: HonuaAgentToolDefinitionLike,
   context: VercelAiToolBuildContext,
@@ -326,11 +333,7 @@ function createBoundVercelExecutor(
       const call = { name: definition.name as HonuaAgentToolName, args: normalizedArgs } as HonuaAgentToolCall;
       return toHonuaAgentToolEnvelope(await run(call));
     } catch (error) {
-      const code =
-        typeof error === "object" && error !== null && "code" in error
-          ? (error as { readonly code?: unknown }).code
-          : undefined;
-      if (code === "unknown-tool") {
+      if (readToolErrorCode(error) === "unknown-tool") {
         return fail({
           code: "unknown_tool",
           kind: "not_found",

@@ -126,7 +126,7 @@ export interface SceneProtectedAssetSession {
 
 /** Typed error raised by protected-scene asset sessions; never embeds tokens. */
 export class HonuaSceneAccessSessionError extends HonuaSdkError {
-  public readonly code: SceneAccessSessionErrorCode;
+  public readonly reason: SceneAccessSessionErrorCode;
   public readonly statusCode?: number;
 
   public constructor(
@@ -139,7 +139,7 @@ export class HonuaSceneAccessSessionError extends HonuaSdkError {
       context: { reason: code, ...(options.statusCode === undefined ? {} : { statusCode: options.statusCode }) },
     });
     this.name = "HonuaSceneAccessSessionError";
-    this.code = code;
+    this.reason = code;
     this.statusCode = options.statusCode;
   }
 }

@@ -26,10 +26,10 @@ it("decodes date, time, offset timestamp and decimal values as exact text", () =
     objectIdFieldName: "OBJECTID",
     globalIdFieldName: "GlobalID",
     fields: [
-      { name: "inspected_on", type: "esriFieldTypeDateOnly" },
-      { name: "opens_at", type: "esriFieldTypeTimeOnly" },
-      { name: "signed_at", type: "esriFieldTypeTimestampOffset" },
-      { name: "fee", type: "esriFieldTypeString" },
+      { name: "inspected_on", type: "date" },
+      { name: "opens_at", type: "time" },
+      { name: "signed_at", type: "timestamp-offset" },
+      { name: "fee", type: "decimal" },
     ],
     features: [
       {
@@ -208,7 +208,7 @@ it("refuses a global-ID delete that a pre-1.2 server silently ignored, keeping c
     client.applyEdits({ ...target, useGlobalIds: true, adds: [{ attributes: {} }], deletes: [GID] }),
   ).rejects.toMatchObject({
     name: "HonuaGrpcError",
-    code: 9,
+    grpcCode: 9,
     message: expect.stringContaining("may have been committed"),
     details: { addResults: [{ objectId: 3, success: true }], deleteResults: [] },
   });
@@ -271,7 +271,7 @@ it("refuses an add whose client global ID a pre-1.2 server did not echo", async 
   );
   const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
   await expect(client.applyEdits({ ...target, adds: [{ attributes: {}, globalId: GID }] })).rejects.toMatchObject({
-    code: 9,
+    grpcCode: 9,
     details: { addResults: [{ objectId: 3, success: true }] },
   });
 });

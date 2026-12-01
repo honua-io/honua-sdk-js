@@ -2,7 +2,7 @@ import {
   type AgentApprovalUseConsumer,
   verifyAgentApproval,
   verifyAgentStepAuthorization,
-} from "@honua/sdk-js/agent-safety";
+} from "@honua/sdk-js/agent-tools";
 import {
   type CreateNlMapControlOptions,
   NL_MAP_CONTROL_TOOL_DEFINITIONS,
@@ -15,8 +15,8 @@ import {
   agentEffectForNlEffect,
   createNlMapControl,
   hashNlMapPlan,
-} from "@honua/sdk-js/nl-map-control";
-import { type JsonValue, canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/query-planner";
+} from "@honua/sdk-js/agent-tools";
+import { type JsonValue, canonicalStringify, sha256, toJsonValue } from "@honua/sdk-js/contract";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -576,17 +576,19 @@ function errorResult(error: unknown, signal: AbortSignal): CallToolResult {
   };
 }
 
+function readPublicErrorCode(error: object, prop: "code" | "reason"): string | undefined {
+  const descriptor = Reflect.getOwnPropertyDescriptor(error, prop);
+  const value = descriptor && "value" in descriptor ? descriptor.value : undefined;
+  return typeof value === "string" && PUBLIC_ERROR_CODES.has(value) ? value : undefined;
+}
+
 function safeErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object") return "execution-refused";
   try {
-    if (error && typeof error === "object") {
-      const descriptor = Reflect.getOwnPropertyDescriptor(error, "code");
-      const code = descriptor && "value" in descriptor ? descriptor.value : undefined;
-      if (typeof code === "string" && PUBLIC_ERROR_CODES.has(code)) return code;
-    }
+    return readPublicErrorCode(error, "code") ?? readPublicErrorCode(error, "reason") ?? "execution-refused";
   } catch {
     return "execution-refused";
   }
-  return "execution-refused";
 }
 
 function safeErrorMessage(code: string): string {

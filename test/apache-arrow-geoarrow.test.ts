@@ -210,7 +210,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
 
     expect(() =>
       fromApacheArrowRecordBatch(decoded[0]!, { limits: { maxCopiedBytes: coordinates.byteLength - 1 } }),
-    ).toThrowError(expect.objectContaining({ code: "copy-limit-exceeded" }));
+    ).toThrowError(expect.objectContaining({ reason: "copy-limit-exceeded" }));
   });
 
   it.each([
@@ -329,7 +329,9 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
     );
     expect(decodeGeoArrowBatch(imported.batch).rows).toEqual(decodeGeoArrowBatch(created.batch).rows);
 
-    expect(() => fromApacheArrowRecordBatch(standard)).toThrowError(expect.objectContaining({ code: "invalid-input" }));
+    expect(() => fromApacheArrowRecordBatch(standard)).toThrowError(
+      expect.objectContaining({ reason: "invalid-input" }),
+    );
   });
 
   it("reports structured missing-peer failures without importing Arrow on lightweight paths", async () => {
@@ -342,13 +344,13 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
       }),
     ).rejects.toMatchObject({
       name: "HonuaGeoArrowError",
-      code: "missing-peer",
+      reason: "missing-peer",
       cause,
       detail: { package: "apache-arrow" },
     });
 
     await expect(loadApacheArrow({ importModule: async () => ({ RecordBatch: class {} }) })).rejects.toMatchObject({
-      code: "missing-peer",
+      reason: "missing-peer",
       detail: { package: "apache-arrow", export: expect.any(String) },
     });
   });
@@ -380,7 +382,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
     };
 
     expect(() => fromApacheArrowRecordBatch(foreign)).toThrowError(
-      expect.objectContaining({ code: "unsupported-layout" }),
+      expect.objectContaining({ reason: "unsupported-layout" }),
     );
   });
 
@@ -410,7 +412,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
       },
     };
     expect(() => fromApacheArrowRecordBatch(nullableCoordinate)).toThrowError(
-      expect.objectContaining({ code: "unsupported-layout" }),
+      expect.objectContaining({ reason: "unsupported-layout" }),
     );
 
     const featureIds = recordBatch.getChildAt(1)!;
@@ -423,7 +425,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
       },
     };
     expect(() => fromApacheArrowRecordBatch(nullableIds)).toThrowError(
-      expect.objectContaining({ code: "unsupported-layout" }),
+      expect.objectContaining({ reason: "unsupported-layout" }),
     );
   });
 
@@ -441,7 +443,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
     metadata.set("honua.columnar.schema.json", `{"padding":"${"x".repeat(128)}"}`);
     const foreign = { ...recordBatch, schema: { ...recordBatch.schema, metadata } };
     expect(() => fromApacheArrowRecordBatch(foreign, { limits: { maxStringBytes: 64 } })).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
   });
 
@@ -465,7 +467,9 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
       getChildAt: recordBatch.getChildAt.bind(recordBatch),
     };
 
-    expect(() => fromApacheArrowRecordBatch(foreign)).toThrowError(expect.objectContaining({ code: "invalid-batch" }));
+    expect(() => fromApacheArrowRecordBatch(foreign)).toThrowError(
+      expect.objectContaining({ reason: "invalid-batch" }),
+    );
 
     const nullableCoordinateType = new arrow.FixedSizeList(2, new arrow.Field("xy", new arrow.Float64(), true));
     const nullableCoordinateField = new arrow.Field(
@@ -483,7 +487,7 @@ describe("optional Apache Arrow / GeoArrow adapter", () => {
       getChildAt: recordBatch.getChildAt.bind(recordBatch),
     };
     expect(() => fromApacheArrowRecordBatch(forgedNestedNullability)).toThrowError(
-      expect.objectContaining({ code: "invalid-batch" }),
+      expect.objectContaining({ reason: "invalid-batch" }),
     );
   });
 });

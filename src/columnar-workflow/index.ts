@@ -206,7 +206,7 @@ export type ColumnarWorkflowErrorCode =
   | "REQUEST_FAILED";
 
 export class ColumnarWorkflowError extends HonuaSdkError {
-  readonly code: ColumnarWorkflowErrorCode;
+  readonly reason: ColumnarWorkflowErrorCode;
   readonly details?: Readonly<Record<string, unknown>>;
 
   constructor(
@@ -220,7 +220,7 @@ export class ColumnarWorkflowError extends HonuaSdkError {
       context: mergeHonuaErrorContext({ reason: code }, details),
     });
     this.name = "ColumnarWorkflowError";
-    this.code = code;
+    this.reason = code;
     this.details = details;
   }
 }
@@ -616,7 +616,7 @@ const defaultDirectOpener = async (
             spatialFilter: query.bbox ? envelope(...query.bbox) : undefined,
             pagination: { limit: query.limit, offset: query.offset },
             orderBy: query.orderBy,
-            returnGeometry: query.returnGeometry,
+            includeGeometry: query.returnGeometry,
             signal: query.signal,
           },
           identity: {
@@ -814,16 +814,7 @@ export const openColumnarSession = (
         throwIfAborted(query.signal);
         if (source.kind === "direct-geoparquet") {
           const { handle, openedByCaller } = await getDirectHandle(query.signal);
-          if (query.bbox) {
-            const description = normalizeDescription(source, await handle.describe(query.signal));
-            if (!supportsWgs84Bbox(description.crs)) {
-              throw new ColumnarWorkflowError(
-                "INVALID_QUERY",
-                "Direct GeoParquet bbox queries require an explicitly declared WGS84 longitude/latitude CRS.",
-                { crs: description.crs },
-              );
-            }
-          }
+          if (query.bbox) await assertDirectGeoparquetBbox(source, handle, query.signal);
           const admittedBytes = openedByCaller ? (handle.transferBytes ?? 0) : 0;
           if (!Number.isSafeInteger(admittedBytes) || admittedBytes < 0) {
             throw new ColumnarWorkflowError(
@@ -832,23 +823,7 @@ export const openColumnarSession = (
             );
           }
           transferBytes = admittedBytes;
-          try {
-            yield await handle.queryColumnar(query);
-          } catch (cause) {
-            if (cause instanceof GeoParquet.GeoParquetNativeGeometryError) {
-              if (cause.code === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
-                throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
-              }
-              if (
-                cause.code === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
-                cause.code === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
-                cause.code === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
-              ) {
-                throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
-              }
-            }
-            throw cause;
-          }
+          yield await queryDirectGeoparquet(handle, query);
           return;
         }
         if (!options.decodeServerResponse) {
@@ -1041,26 +1016,26 @@ export const openColumnarSession = (
 function throwArrowDecoderError(error: unknown): never {
   if (error instanceof ColumnarWorkflowError) throw error;
   if (error instanceof HonuaArrowWkbError) {
-    if (error.code === "aborted") {
+    if (error.reason === "aborted") {
       throw new ColumnarWorkflowError("ABORTED", error.message, error.details, { cause: error });
     }
-    if (error.code === "row-limit") {
+    if (error.reason === "row-limit") {
       throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", error.message, error.details, { cause: error });
     }
-    if (error.code === "backing-limit") {
+    if (error.reason === "backing-limit") {
       throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", error.message, error.details, { cause: error });
     }
     throw new ColumnarWorkflowError("INVALID_RESPONSE", error.message, error.details, { cause: error });
   }
   if (error instanceof Columnar.HonuaGeoArrowError) {
-    if (error.code === "row-limit-exceeded") {
+    if (error.reason === "row-limit-exceeded") {
       throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", error.message, error.detail, { cause: error });
     }
     if (
-      error.code === "vertex-limit-exceeded" ||
-      error.code === "ring-limit-exceeded" ||
-      error.code === "dictionary-limit-exceeded" ||
-      error.code === "copy-limit-exceeded"
+      error.reason === "vertex-limit-exceeded" ||
+      error.reason === "ring-limit-exceeded" ||
+      error.reason === "dictionary-limit-exceeded" ||
+      error.reason === "copy-limit-exceeded"
     ) {
       throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", error.message, error.detail, { cause: error });
     }
@@ -1262,6 +1237,48 @@ export const createApacheArrowResponseDecoder = (
       batchIndex += 1;
     }
   };
+
+async function assertDirectGeoparquetBbox(
+  source: DirectGeoParquetColumnarSource,
+  handle: DirectGeoParquetHandle,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const description = normalizeDescription(source, await handle.describe(signal));
+  if (!supportsWgs84Bbox(description.crs)) {
+    throw new ColumnarWorkflowError(
+      "INVALID_QUERY",
+      "Direct GeoParquet bbox queries require an explicitly declared WGS84 longitude/latitude CRS.",
+      { crs: description.crs },
+    );
+  }
+}
+
+async function queryDirectGeoparquet(
+  handle: DirectGeoParquetHandle,
+  query: ColumnarWorkflowQuery,
+): Promise<ColumnarBatchV1> {
+  try {
+    return await handle.queryColumnar(query);
+  } catch (cause) {
+    rethrowDirectGeoparquetCause(cause);
+  }
+}
+
+function rethrowDirectGeoparquetCause(cause: unknown): never {
+  if (cause instanceof GeoParquet.GeoParquetNativeGeometryError) {
+    if (cause.reason === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
+      throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
+    }
+    if (
+      cause.reason === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
+      cause.reason === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
+      cause.reason === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
+    ) {
+      throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
+    }
+  }
+  throw cause;
+}
 
 export * from "./warehouse-security.js";
 export * from "./warehouse-source.js";

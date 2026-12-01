@@ -106,7 +106,7 @@ describe("gRPC whole-set client-side aggregation", () => {
     const result = await source.queryAggregate({
       where: "VALUE > 1",
       pagination: { limit: 1, offset: 2 },
-      outFields: ["OBJECTID"],
+      fields: ["OBJECTID"],
       signal,
       aggregation: aggregate,
     });

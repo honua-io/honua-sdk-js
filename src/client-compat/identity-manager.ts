@@ -268,11 +268,13 @@ function isSameCredentialServer(left: string, right: string): boolean {
 }
 
 function isInteractionRequired(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const candidate = error as { name?: string; reason?: string; code?: string };
   return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { name?: string }).name === "HonuaAuthError" &&
-    (error as { code?: string }).code === "interaction_required"
+    candidate.name === "HonuaAuthError" &&
+    (candidate.reason === "interaction_required" ||
+      candidate.code === "core.auth.interaction-required" ||
+      candidate.code === "interaction_required")
   );
 }
 

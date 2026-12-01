@@ -587,7 +587,7 @@ function queryOptionsToRuntimeQuery<T>(
 ): Query<T> {
   const query: Query<T> = {
     ...(filter?.expression ? { where: filter.expression } : {}),
-    ...(options.fields ? { outFields: options.fields } : {}),
+    ...(options.fields ? { fields: options.fields } : {}),
     ...(options.pagination ? { pagination: options.pagination } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   };

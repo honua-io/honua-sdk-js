@@ -849,7 +849,7 @@ function waitForMapStyle(signal: AbortSignal): Promise<void> {
 }
 
 function showOperationFailure(error: unknown, fallback: string): void {
-  const code = isHonuaError(error) ? error.sdkCode : "service-explorer.operation-failed";
+  const code = isHonuaError(error) ? error.code : "service-explorer.operation-failed";
   setText("#map-status", `${code}: ${fallback}`);
   presentation.showDegradation([code]);
 }

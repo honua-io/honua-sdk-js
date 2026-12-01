@@ -948,10 +948,10 @@ function classifyLiveTransportFailure(error) {
         };
   }
   const externalCode =
-    typeof error?.code === "string" &&
-    ["cursor-expired", "delivery-failed", "resume-unsupported", "transport-gap"].includes(error.code)
-      ? error.code
-      : error?.sdkCode === "realtime.protocol.terminal"
+    typeof error?.reason === "string" &&
+    ["cursor-expired", "delivery-failed", "resume-unsupported", "transport-gap"].includes(error.reason)
+      ? error.reason
+      : error?.code === "realtime.protocol.terminal"
         ? "invalid-event"
         : undefined;
   const code =
@@ -1516,9 +1516,9 @@ function assertCheckpointTelemetryRedacted(checkpoints, checkpointSamples) {
 
 function isLiveAvailabilityFailure(error) {
   if (error instanceof LiveDegradedError) return true;
-  if (error?.code === "transport-gap" || error?.code === "cursor-expired") return true;
+  if (error?.reason === "transport-gap" || error?.reason === "cursor-expired") return true;
   return (
-    error?.code === "delivery-failed" &&
+    error?.reason === "delivery-failed" &&
     /reconnect attempts exhausted.*(?:closed unexpectedly|transport gap)/iu.test(errorMessage(error))
   );
 }
@@ -1527,7 +1527,7 @@ function isContractHistoryMissing(error) {
   if (error instanceof LiveDegradedError) return true;
   if (error instanceof LiveSemanticError && error.code === "transport-completed-before-history") return true;
   return (
-    error?.code === "delivery-failed" &&
+    error?.reason === "delivery-failed" &&
     /snapshot-required|replacement snapshot|snapshot baseline|reconnect attempts exhausted.*closed unexpectedly/i.test(
       errorMessage(error),
     )
