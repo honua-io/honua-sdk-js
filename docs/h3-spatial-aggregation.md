@@ -67,4 +67,4 @@ console.log(aggregation.cells.length, widgets);
 | `9–12` (metro) | `7–8` | ~460 m–1.2 km |
 | `13+` (neighborhood) | `9–10` | ~65–175 m |
 
-Keep `resolution` bounded to the active viewport zoom so responses stay fast and within server transfer limits. When `aggregation.metadata.partial` is true, lower the resolution or narrow the filter/extent.
+Keep `resolution` bounded to the active viewport zoom so responses stay fast and within server transfer limits. When `aggregation.metadata.progressive?.status === "partial"`, lower the resolution or narrow the filter/extent.

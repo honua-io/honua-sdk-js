@@ -53,12 +53,17 @@ interface ViewportMapLike {
   off(event: "moveend", handler: () => void): void;
 }
 
+export interface ViewportRequeryOptions {
+  readonly mapSourceId: string;
+  readonly debounceMs?: number;
+}
+
 export function attachViewportRequery(
   map: ViewportMapLike,
   source: Source,
-  mapSourceId: string,
-  debounceMs = 200,
+  options: ViewportRequeryOptions,
 ): () => void {
+  const { mapSourceId, debounceMs = 200 } = options;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let activeController: AbortController | undefined;
 
@@ -108,13 +113,13 @@ export function attachViewportRequery(
 
 ## Handle map errors and offline-safe basemaps
 
-Always attach a `map.on("error", ...)` listener so tile or style failures surface to `<honua-map-status>` (or application telemetry) instead of failing silently as a blank canvas:
+Always attach a `map.on("error", ...)` listener so tile or style failures surface visibly (for example in an accessible `[role="status"]` banner or `<honua-map-status>`'s `attribution` slot) instead of failing silently as a blank canvas:
 
 ```ts doc-test=skip reason="requires a browser MapLibre map instance"
 map.on("error", (event) => {
   const detail = event.error instanceof Error ? event.error.message : "Map rendering error";
-  statusElement.setAttribute("status", "degraded");
-  statusElement.setAttribute("message", detail);
+  statusBanner.textContent = `Map degraded: ${detail}`;
+  mapStatusElement.setAttribute("attribution", `Degraded: ${detail}`);
 });
 ```
 
