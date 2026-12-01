@@ -21,9 +21,10 @@ import { FeatureService } from "./gen/geospatial/v1/feature_service_pb.js";
 
 /**
  * Statically bound gRPC-Web runtime plugin for browser and Node bundlers.
- * Passing this as `grpcWebRuntime` (or importing `@honua/sdk-js/grpc-web`)
- * ensures `createHonuaClient()`, `createHonua()`, and `connect()` use gRPC-Web
- * without silently downgrading to REST.
+ * Pass this via `grpcWebRuntime: grpcWebRuntimePlugin` or call
+ * `registerGrpcWebRuntime(grpcWebRuntimePlugin)` explicitly so tree-shaking
+ * bundlers retain it and `createHonuaClient()`, `createHonua()`, and `connect()`
+ * use gRPC-Web without silently downgrading to REST.
  */
 export const grpcWebRuntimePlugin: GrpcWebRuntimePlugin = Object.freeze({
   createClient,

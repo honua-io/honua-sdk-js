@@ -11,7 +11,7 @@ import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import type { ConnectLocator, HonuaKernel, HonuaKernelConnectOptions, HonuaKernelConnection } from "./index.js";
-import type { MountOptions, MountedMap, RendererKind, RendererTarget } from "./renderer.js";
+import type { MountOptions, MountedMap, MountedMapRefreshOptions, RendererKind, RendererTarget } from "./renderer.js";
 
 const INVALID_ENDPOINT = "invalid-endpoint" as const;
 
@@ -180,6 +180,33 @@ async function resolveMountConnection<T>(
   return { connection: await kernel.connect<T>(source, connectOptions), createdHere: true };
 }
 
+function wrapOwnedMountConnection<TKind extends RendererKind, TRaw, T>(
+  mounted: MountedMap<TKind, TRaw>,
+  connection: HonuaKernelConnection<T>,
+): MountedMap<TKind, TRaw> {
+  let disposePromise: Promise<void> | undefined;
+  const dispose = (): Promise<void> => {
+    disposePromise ??= (async () => {
+      try {
+        await mounted.dispose();
+      } finally {
+        await connection.dispose();
+      }
+    })();
+    return disposePromise;
+  };
+  return Object.freeze({
+    id: mounted.id,
+    renderer: mounted.renderer,
+    raw: (kind: TKind) => mounted.raw(kind),
+    ready: mounted.ready,
+    diagnostics: mounted.diagnostics,
+    refresh: (refreshOptions?: MountedMapRefreshOptions) => mounted.refresh(refreshOptions),
+    dispose,
+    [Symbol.asyncDispose]: () => dispose(),
+  });
+}
+
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
 export async function mountSourceOnKernel<
   T = Record<string, unknown>,
@@ -197,6 +224,7 @@ export async function mountSourceOnKernel<
       ? { ...connectOptions, signal: mountOptions.signal }
       : connectOptions;
   const { connection, createdHere } = await resolveMountConnection(kernel, source, effectiveConnectOptions);
+  let mounted: MountedMap<TKind, TRaw> | undefined;
   try {
     const inspection = await connection.inspect(mountOptions.signal ? { signal: mountOptions.signal } : undefined);
     const sourceId: SourceId | undefined =
@@ -206,14 +234,15 @@ export async function mountSourceOnKernel<
       mountOptions.renderer.kind,
       inspection.protocol,
     );
-    const mounted = await connection.mount(target, {
+    mounted = await connection.mount(target, {
       ...mountOptions,
       ...(sourceId !== undefined ? { sourceId } : {}),
       ...(query !== undefined ? { query } : {}),
     });
     await mounted.ready;
-    return mounted;
+    return createdHere ? wrapOwnedMountConnection(mounted, connection) : mounted;
   } catch (error) {
+    if (mounted) await mounted.dispose().catch(() => undefined);
     if (createdHere) await connection.dispose().catch(() => undefined);
     throw error;
   }

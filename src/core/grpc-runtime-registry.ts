@@ -2,8 +2,9 @@
  * Process-scoped registry for statically bound gRPC-Web runtime plugins.
  *
  * Keeps zero runtime imports of optional Buf/Connect peers so REST-only
- * bundles stay peer-free, while allowing browser bundles that import
- * `@honua/sdk-js/grpc-web` (or pass `grpcWebRuntime`) to use gRPC-Web across
+ * bundles stay peer-free, while allowing browser bundles that pass
+ * `grpcWebRuntime: grpcWebRuntimePlugin` or call
+ * `registerGrpcWebRuntime(grpcWebRuntimePlugin)` to use gRPC-Web across
  * `HonuaClient`, `createHonuaClient()`, `createHonua()`, and `connect()`
  * without silently downgrading to REST.
  *

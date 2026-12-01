@@ -560,18 +560,20 @@ export async function mountSourceToMapLibre<T>(
   return handle;
 }
 
-function removeLayerSafely(map: SourceToMapLibreMap, layerId: string, failures: unknown[]): void {
+function tryRemoveLayer(map: SourceToMapLibreMap, layerId: string): unknown {
   try {
     if (map.getLayer(layerId)) map.removeLayer(layerId);
+    return undefined;
   } catch (error) {
-    failures.push(error);
+    return error;
   }
 }
 
 function removeMapLibreArtifacts(map: SourceToMapLibreMap, sourceId: string, layerIds: readonly string[]): unknown[] {
   const failures: unknown[] = [];
   for (const layerId of [...layerIds].reverse()) {
-    removeLayerSafely(map, layerId, failures);
+    const failure = tryRemoveLayer(map, layerId);
+    if (failure !== undefined) failures.push(failure);
   }
   try {
     if (map.getSource(sourceId)) map.removeSource(sourceId);

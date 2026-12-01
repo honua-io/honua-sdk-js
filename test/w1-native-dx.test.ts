@@ -89,6 +89,29 @@ function makeFakeMapLibreSource() {
   }).source("s1")!;
 }
 
+function makeFakeMapLibreRenderer(options: { readonly ready?: Promise<void>; readonly onDispose?: () => void } = {}) {
+  const mountedQueries: unknown[] = [];
+  const renderer = {
+    kind: "maplibre" as const,
+    environments: ["browser", "node"] as const,
+    peer: {},
+    defaultOwnership: () => "borrowed" as const,
+    mount: async (_target: unknown, req: { planQuery: () => Promise<{ ir: { query: unknown } }> }) => {
+      mountedQueries.push((await req.planQuery()).ir.query);
+      return {
+        kind: "maplibre" as const,
+        raw: {},
+        ownership: "borrowed" as const,
+        ready: options.ready ?? Promise.resolve(),
+        diagnostics: [],
+        refresh: async () => {},
+        dispose: () => options.onDispose?.(),
+      };
+    },
+  };
+  return { renderer, mountedQueries };
+}
+
 describe("Wave 1 native-first DX helpers", () => {
   it("resolves gRPC-first layer locators and cloud-native asset locators", () => {
     expect(buildGrpcLayerLocator("https://gis.example", "parcels", 0)).toEqual({
@@ -132,7 +155,6 @@ describe("Wave 1 native-first DX helpers", () => {
 
   it("supports 1-call honua.mount() with pending source promise and cloud-native helpers", async () => {
     const seenEndpoints: string[] = [];
-    const mountedQueries: unknown[] = [];
     const fakeConnection = makeFakeGrpcConnection();
     const kernel = createHonuaKernel(
       {
@@ -143,27 +165,10 @@ describe("Wave 1 native-first DX helpers", () => {
       },
       "https://gis.example",
     );
-    const fakeRenderer = {
-      kind: "maplibre" as const,
-      environments: ["browser", "node"] as const,
-      peer: {},
-      defaultOwnership: () => "borrowed" as const,
-      mount: async (_target: unknown, req: { planQuery: () => Promise<{ ir: { query: unknown } }> }) => {
-        mountedQueries.push((await req.planQuery()).ir.query);
-        return {
-          kind: "maplibre" as const,
-          raw: {},
-          ownership: "borrowed" as const,
-          ready: Promise.resolve(),
-          diagnostics: [],
-          refresh: async () => {},
-          dispose: () => {},
-        };
-      },
-    };
+    const { renderer, mountedQueries } = makeFakeMapLibreRenderer();
     const mounted = await kernel.mount(
       { container: true },
-      { source: kernel.layer("parcels", 0, { protocol: "grpc" }), renderer: fakeRenderer as never, limit: 250 },
+      { source: kernel.layer("parcels", 0, { protocol: "grpc" }), renderer: renderer as never, limit: 250 },
     );
     expect(mounted.renderer).toBe("maplibre");
     expect(mountedQueries[0]).toMatchObject({ outSr: 4326, returnGeometry: true, pagination: { limit: 250 } });
@@ -176,6 +181,31 @@ describe("Wave 1 native-first DX helpers", () => {
       "geoparquet:https://cdn.example/b.parquet",
       "stac:https://cdn.example/item.json",
     ]);
+    await kernel.dispose();
+  });
+
+  it("disposes internally created connections on mounted.dispose() and cleans up on ready rejection", async () => {
+    const connectionDispose = vi.fn(async () => {});
+    const fakeConnection = { ...makeFakeGrpcConnection(), dispose: connectionDispose };
+    const kernel = createHonuaKernel({ connectDelegate: async () => fakeConnection as never }, "https://gis.example");
+    const { renderer } = makeFakeMapLibreRenderer();
+    const mounted = await kernel.mount(
+      { container: true },
+      {
+        source: { url: "https://gis.example", protocol: "grpc", serviceId: "parcels", layerId: 0 },
+        renderer: renderer as never,
+      },
+    );
+    await mounted.dispose();
+    expect(connectionDispose).toHaveBeenCalledTimes(1);
+
+    const sessionDispose = vi.fn();
+    const failing = makeFakeMapLibreRenderer({ ready: Promise.reject(new Error("boom")), onDispose: sessionDispose });
+    const existingConn = await kernel.layer("parcels", 0, { protocol: "grpc" });
+    await expect(
+      kernel.mount({ container: true }, { source: existingConn, renderer: failing.renderer as never }),
+    ).rejects.toThrow("boom");
+    expect(sessionDispose).toHaveBeenCalledTimes(1);
     await kernel.dispose();
   });
 });

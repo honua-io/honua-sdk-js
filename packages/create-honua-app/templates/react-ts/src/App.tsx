@@ -1,5 +1,11 @@
 import { createHonua } from "@honua/sdk-js";
-import type { ConnectProtocolHint, HonuaKernel, HonuaKernelConnection, RendererDiagnostic } from "@honua/sdk-js";
+import type {
+  ConnectProtocolHint,
+  HonuaKernel,
+  HonuaKernelConnection,
+  MountedMap,
+  RendererDiagnostic,
+} from "@honua/sdk-js";
 import { HonuaProvider, useHonuaConnection, useHonuaKernel } from "@honua/sdk-js/react";
 import { maplibreRenderer } from "@honua/sdk-js/runtime";
 import * as maplibregl from "maplibre-gl";
@@ -78,7 +84,7 @@ async function mountStarterLayer(input: {
   readonly map: maplibregl.Map;
   readonly connection: HonuaKernelConnection;
   readonly signal: AbortSignal;
-}): Promise<readonly RendererDiagnostic[]> {
+}): Promise<MountedMap<"maplibre", unknown>> {
   const { honua, map, connection, signal } = input;
   if (configuredEndpoint) {
     const preview = await connection.query(
@@ -87,14 +93,13 @@ async function mountStarterLayer(input: {
     );
     fitMapToData(map, preview.features);
   }
-  const mounted = await honua.mount(map, {
+  return honua.mount(map, {
     source: connection,
     renderer: maplibreRenderer(maplibregl),
     rendererOptions: { sourceId: STARTER_SOURCE_ID },
     limit: MAX_FEATURES,
     signal,
   });
-  return mounted.diagnostics;
 }
 
 function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelConnection | null): MountState {
@@ -104,12 +109,17 @@ function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelCo
   useEffect(() => {
     if (!map || !connection) return;
     const cancellation = new AbortController();
+    let activeMount: MountedMap<"maplibre", unknown> | undefined;
     let stopObserving = () => {};
     void mountStarterLayer({ honua, map, connection, signal: cancellation.signal })
-      .then((diagnostics) => {
-        if (cancellation.signal.aborted) return;
+      .then((mounted) => {
+        if (cancellation.signal.aborted) {
+          void mounted.dispose();
+          return;
+        }
+        activeMount = mounted;
         stopObserving = observeRenderedFeatures(map);
-        setState({ diagnostics, mounted: true });
+        setState({ diagnostics: mounted.diagnostics, mounted: true });
       })
       .catch((error: unknown) => {
         if (!cancellation.signal.aborted) {
@@ -119,10 +129,42 @@ function useMountedStarter(map: maplibregl.Map | null, connection: HonuaKernelCo
     return () => {
       stopObserving();
       cancellation.abort();
+      void activeMount?.dispose();
     };
   }, [honua, map, connection]);
 
   return state;
+}
+
+function StarterFacts(props: {
+  readonly protocol?: string;
+  readonly sourceId?: string;
+  readonly strategy?: string;
+}) {
+  return (
+    <dl className="facts">
+      <div>
+        <dt>Data lane</dt>
+        <dd>{DATA_LANE}</dd>
+      </div>
+      <div>
+        <dt>Endpoint</dt>
+        <dd>{ENDPOINT}</dd>
+      </div>
+      <div>
+        <dt>Protocol</dt>
+        <dd>{props.protocol ?? "—"}</dd>
+      </div>
+      <div>
+        <dt>Source</dt>
+        <dd>{props.sourceId ?? "—"}</dd>
+      </div>
+      <div>
+        <dt>Strategy</dt>
+        <dd>{props.strategy ?? "—"}</dd>
+      </div>
+    </dl>
+  );
 }
 
 function StarterWorkspace() {
@@ -131,6 +173,7 @@ function StarterWorkspace() {
   const mount = useMountedStarter(map, conn.connection);
   const error = conn.error ? (conn.error instanceof Error ? conn.error.message : String(conn.error)) : mount.error;
   const sourceId = conn.inspection?.defaultSourceId ?? conn.inspection?.sources[0]?.descriptor.id;
+  const strategy = mount.diagnostics?.find((item) => item.strategy)?.strategy;
   const status = error
     ? `The workflow stopped: ${error}`
     : mount.mounted
@@ -145,28 +188,7 @@ function StarterWorkspace() {
         <output className="status" aria-live="polite">
           {status}
         </output>
-        <dl className="facts">
-          <div>
-            <dt>Data lane</dt>
-            <dd>{DATA_LANE}</dd>
-          </div>
-          <div>
-            <dt>Endpoint</dt>
-            <dd>{ENDPOINT}</dd>
-          </div>
-          <div>
-            <dt>Protocol</dt>
-            <dd>{conn.inspection?.protocol ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>Source</dt>
-            <dd>{sourceId ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>Strategy</dt>
-            <dd>{mount.diagnostics?.find((item) => item.strategy)?.strategy ?? "—"}</dd>
-          </div>
-        </dl>
+        <StarterFacts protocol={conn.inspection?.protocol} sourceId={sourceId} strategy={strategy} />
         <p className="hint">
           Edit <code>src/App.tsx</code> to change the query, or set <code>VITE_HONUA_ENDPOINT</code> to run the same
           components against a live public service.
@@ -178,17 +200,18 @@ function StarterWorkspace() {
 }
 
 export function App() {
-  const honuaRef = useRef<HonuaKernel | null>(null);
-  if (honuaRef.current === null) honuaRef.current = createHonua();
-  const honua = honuaRef.current;
+  const [honua, setHonua] = useState<HonuaKernel | null>(null);
 
-  useEffect(
-    () => () => {
-      void honua.dispose();
-    },
-    [honua],
-  );
+  useEffect(() => {
+    const created = createHonua();
+    setHonua(created);
+    return () => {
+      setHonua(null);
+      void created.dispose();
+    };
+  }, []);
 
+  if (!honua) return null;
   return (
     <HonuaProvider honua={honua}>
       <StarterWorkspace />
