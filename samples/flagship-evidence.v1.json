@@ -46,7 +46,7 @@
         "scenario": "1000-bounded-plans-under-1000ms",
         "artifact": null
       },
-      "bundle": { "entrypoints": ["/geoparquet"] }
+      "bundle": { "entrypoints": ["/cloud-native"] }
     },
     {
       "sampleId": "ai-spatial-app-builder",
@@ -56,7 +56,7 @@
         "scenario": "500-strict-dry-runs-under-1000ms",
         "artifact": null
       },
-      "bundle": { "entrypoints": ["/agent-safety"] }
+      "bundle": { "entrypoints": ["/agent-tools"] }
     }
   ]
 }

@@ -398,7 +398,7 @@
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
       "entrypoints": [
-        "@honua/sdk-js/raster",
+        "@honua/sdk-js/cloud-native",
         "HonuaClient.imageService",
         "Source.protocol()",
         "connect()",
@@ -468,8 +468,8 @@
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
       "entrypoints": [
-        "@honua/sdk-js/coverages createCoverageClient()",
-        "@honua/sdk-js/raster",
+        "@honua/sdk-js/cloud-native",
+        "@honua/sdk-js/cloud-native createCoverageClient()",
         "CoverageSource"
       ],
       "evidence": [
@@ -544,7 +544,7 @@
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
       "entrypoints": [
-        "@honua/sdk-js/stac",
+        "@honua/sdk-js/cloud-native",
         "Source with locator.layout=stac-api or stac-static",
         "connect()"
       ],
@@ -563,7 +563,7 @@
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
       "entrypoints": [
-        "@honua/sdk-js/pmtiles inspectPmtilesArchive()",
+        "@honua/sdk-js/cloud-native inspectPmtilesArchive()",
         "Source.protocol('pmtiles')",
         "connect({ protocol: 'pmtiles' })",
         "createHonuaPmtilesLifecycle()",
@@ -582,8 +582,8 @@
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
       "entrypoints": [
-        "@honua/sdk-js/coverages createWcsClient()",
-        "@honua/sdk-js/raster"
+        "@honua/sdk-js/cloud-native",
+        "@honua/sdk-js/cloud-native createWcsClient()"
       ],
       "evidence": [
         "test/coverages-wcs.test.ts",

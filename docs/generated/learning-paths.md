@@ -74,7 +74,7 @@ Labels: `fixture` · `demo-live` · `authenticated` · `degraded`
 - Provenance: Committed mock responses or configured Honua endpoint.
 - Freshness: Fixture replay or live query observation time.
 - Catalog degradation: The recipe fails explicitly when required server capabilities are absent.
-- Supported API imports: `@honua/sdk-js/honua` (`HonuaClient`, `QueryBuilder`)
+- Supported API imports: `@honua/sdk-js/honua` (`HonuaClient`)
 - honua.io journey: `query-map-style`
 - Degradation: The live endpoint may omit requested query capabilities; the sample keeps the typed capability error visible.
 
@@ -115,7 +115,7 @@ Labels: `fixture` · `experimental` · `degraded`
 - Freshness: Fixture replay uses a fixed observation; configured live execution records its observation time.
 - Catalog degradation: Remote fixtures are labeled replayed, bounded-local execution is capped, unsafe materialization is rejected, and OGC/DuckDB planner execution is a structured #389 follow-on.
 - Live sample: [demo-analyst-workbench.html](https://honua.io/demo-analyst-workbench.html) · [demo-geoprocessing.html](https://honua.io/demo-geoprocessing.html) · [sample-spatial-analytics.html](https://honua.io/sample-spatial-analytics.html)
-- Supported API imports: `@honua/sdk-js/contract` (`resolveSpatialAggregationWidgetSummary`); `@honua/sdk-js/exploration` (`createExplorationContext`)
+- Supported API imports: `@honua/sdk-js/contract` (`resolveSpatialAggregationWidgetSummary`); `@honua/sdk-js/runtime` (`createExplorationContext`)
 - honua.io journey: `linked-large-data-analysis`
 - Degradation: The shell state comes from @honua/app-platform/app-workspace, outside the supported @honua/sdk-js surface; #399 owns its supported-import migration.
 
@@ -178,7 +178,7 @@ Labels: `fixture` · `authenticated` · `experimental` · `degraded`
 - Freshness: Fixture acquisition/version metadata, configured-service response observation time, or the scheduled pinned-item observation time.
 - Catalog degradation: Credential-bearing URLs, CORS, missing or oversized range responses, unsupported CRS/format, and nodata return structured outcomes while published imagery remains usable. Public live proof covers classified COG inspection and a bounded decoded window in EPSG:32621; browser-side UTM reprojection and a georeferenced live MapLibre mount remain explicitly unclaimed.
 - Live sample: [demo-maui-3d.html](https://honua.io/demo-maui-3d.html) · [sample-raster-overlay.html](https://honua.io/sample-raster-overlay.html)
-- Supported API imports: `@honua/sdk-js/cog` (`mountStacCogAssetToMapLibre`, `openStacCogAsset`); `@honua/sdk-js/honua` (`HonuaImageService`)
+- Supported API imports: `@honua/sdk-js/cloud-native` (`mountStacCogAssetToMapLibre`, `openStacCogAsset`); `@honua/sdk-js/honua` (`HonuaImageService`)
 - honua.io journey: `imagery-terrain-3d`
 - Degradation: The default build replays pinned COG and terrain fixtures; live imagery needs a host-mediated endpoint.
 
@@ -199,7 +199,7 @@ Labels: `fixture` · `public-live` · `degraded`
 - Freshness: Versioned with the migration corpus.
 - Catalog degradation: Unsupported ArcGIS modules are reported as manual work, never silently removed.
 - Live sample: [sample-codemod.html](https://honua.io/sample-codemod.html)
-- Supported API imports: `@honua/sdk-js/migration` (`runEsriCompatCodemod`, `scanArcGisUsage`)
+- Supported API imports: `@honua/sdk-js/cli` (`runEsriCompatCodemod`, `scanArcGisUsage`)
 - honua.io journey: `migrate-arcgis`
 - Degradation: Unsupported ArcGIS modules remain manual migration work and are reported rather than removed silently.
 
@@ -219,7 +219,7 @@ Labels: `fixture` · `authenticated` · `experimental` · `degraded`
 - Provenance: Committed parcel fixture plus optional host-mediated proposal and live-data endpoints.
 - Freshness: Fixture snapshot 2026-07-10; optional live lane records its observation time.
 - Catalog degradation: Missing host endpoints produce a structured skip; mutation, realtime, and generated-app effects stay disabled without separate host policy.
-- Supported API imports: `@honua/sdk-js/agent-safety` (`dryRunAgentPlan`, `issueAgentApproval`); `@honua/sdk-js/agent-tools` (`HONUA_AGENT_TOOL_NAMES`)
+- Supported API imports: `@honua/sdk-js/agent-tools` (`HONUA_AGENT_TOOL_NAMES`, `dryRunAgentPlan`, `issueAgentApproval`)
 - honua.io journey: `safe-agent-automation`
 - Degradation: The builder dry-runs agent plans over fixtures by default, and write execution stays disabled without explicit host approval.
 
