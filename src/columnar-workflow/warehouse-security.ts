@@ -20,12 +20,12 @@ export type HonuaWarehouseErrorCode =
 /** Typed failure across governed warehouse discovery, planning, and columnar streaming. */
 export class HonuaWarehouseError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaWarehouseErrorCode,
+    public readonly reason: HonuaWarehouseErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
   ) {
     super("query.columnar.warehouse", message, {
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaWarehouseError";
   }

@@ -288,7 +288,7 @@ describe("offline region reads fail closed", () => {
       }),
     )) as HonuaOfflineRegionError;
     expect(error.code).toBe("scope-mismatch");
-    expect(error.sdkCode).toBe("offline.region.miss");
+    expect(error.code).toBe("offline.region.miss");
     expect(error.message).not.toContain("tenant:b");
   });
 

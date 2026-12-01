@@ -87,14 +87,14 @@ export type CesiumSceneOwnerErrorCode =
  */
 export class HonuaCesiumSceneOwnerError extends HonuaSdkError {
   public constructor(
-    public readonly code: CesiumSceneOwnerErrorCode,
+    public readonly reason: CesiumSceneOwnerErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("runtime.scene.cesium-owner", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaCesiumSceneOwnerError";
   }

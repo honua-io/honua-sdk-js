@@ -223,7 +223,7 @@ class ProtectedSceneAssetSessionImpl {
     } catch (cause) {
       const error = classifyAcquisitionError(cause, this.active?.token);
       if (this.status === "disposed") throw error;
-      if (error.code === "unauthorized" || error.code === "forbidden") this.active = undefined;
+      if (error.reason === "unauthorized" || error.reason === "forbidden") this.active = undefined;
       this.status = this.active && this.now() < this.active.expiresAtMs ? "active" : "expired";
       this.notifySnapshot();
       throw error;

@@ -82,10 +82,10 @@ describe("terminal error receipt matrix", () => {
         headersFor(failure),
       );
       assertReceipt(error, failure, failure.httpStatus);
-      expect(error.receipt.protocolCode).toBeUndefined();
-      expect(error.receipt.protocolMetadata.initial["set-cookie"]).toBeUndefined();
-      expect(error.receipt.protocolMetadata.initial["proxy-authorization"]).toBeUndefined();
-      expect(error.receipt.protocolMetadata.initial["x-honua-token"]).toBeUndefined();
+      expect(error.receipt?.protocolCode).toBeUndefined();
+      expect(error.receipt?.protocolMetadata.initial["set-cookie"]).toBeUndefined();
+      expect(error.receipt?.protocolMetadata.initial["proxy-authorization"]).toBeUndefined();
+      expect(error.receipt?.protocolMetadata.initial["x-honua-token"]).toBeUndefined();
       const serialized = serializeHonuaError(error);
       expect(serialized.receipt).toEqual(error.receipt);
       expect(serialized).not.toHaveProperty("body");
@@ -144,8 +144,8 @@ describe("terminal error receipt matrix", () => {
       code: authz.authenticationRequired.code,
     });
     const authorization = toHttpError(authz.httpStatus, { kind: authz.kind, code: authz.code });
-    expect(authentication.receipt.kind).toBe("authentication");
-    expect(authorization.receipt.kind).toBe("authorization");
+    expect(authentication.receipt?.kind).toBe("authentication");
+    expect(authorization.receipt?.kind).toBe("authorization");
   });
 });
 

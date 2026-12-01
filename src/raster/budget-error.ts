@@ -71,16 +71,16 @@ export class HonuaRasterBudgetError extends HonuaSdkError {
   public readonly promotion: HonuaRasterPromotionHint | undefined;
   public readonly surface: string | undefined;
   public readonly operation: string | undefined;
-  public readonly code: string | undefined;
+  public readonly reason: string | undefined;
   public readonly exceptionCode: string | undefined;
   public readonly body: unknown;
   public readonly errorCode: number | undefined;
-  public readonly receipt: HonuaTerminalFailureReceipt | undefined;
+  public override readonly receipt: HonuaTerminalFailureReceipt | undefined;
 
   public constructor(statusCode: number, message: string, options: HonuaRasterBudgetErrorOptions = {}) {
     const isConcurrency = statusCode === HTTP_TOO_MANY_REQUESTS || options.code === "RASTER_CONCURRENCY_EXCEEDED";
     const resolvedRetryAfter = resolveRetryAfterSeconds(options);
-    const receipt = options.terminalReceipt;
+    const receipt = options.receipt;
     super(isConcurrency ? "core.raster.concurrency-exceeded" : "core.raster.budget-exceeded", message, {
       ...options,
       requestId: options.requestId ?? receipt?.correlationId,
@@ -97,7 +97,7 @@ export class HonuaRasterBudgetError extends HonuaSdkError {
     this.promotion = options.promotion ? Object.freeze({ ...options.promotion }) : undefined;
     this.surface = options.surface;
     this.operation = options.operation;
-    this.code = options.code ?? (isConcurrency ? "RASTER_CONCURRENCY_EXCEEDED" : "RASTER_BUDGET_EXCEEDED");
+    this.reason = options.code ?? (isConcurrency ? "RASTER_CONCURRENCY_EXCEEDED" : "RASTER_BUDGET_EXCEEDED");
     this.exceptionCode = options.exceptionCode;
     this.body = options.body;
     this.errorCode = options.errorCode;
@@ -249,7 +249,7 @@ function parseTextRasterBudgetError(
         retryAfter,
         body: input.body,
         cause: input.cause,
-        terminalReceipt: input.receipt,
+        receipt: input.receipt,
       });
     }
   }
@@ -257,7 +257,7 @@ function parseTextRasterBudgetError(
 }
 
 function baseEnvelopeFields(input: RasterBudgetParseInput, retryAfter: number | undefined) {
-  return { retryAfter, body: input.body, cause: input.cause, terminalReceipt: input.receipt };
+  return { retryAfter, body: input.body, cause: input.cause, receipt: input.receipt };
 }
 
 function buildProblemJsonError(
@@ -438,8 +438,8 @@ function resolveRetryAfterSeconds(options: HonuaRasterBudgetErrorOptions): numbe
     return options.retryAfter;
   if (options.retryAfterMs !== undefined && Number.isFinite(options.retryAfterMs) && options.retryAfterMs >= 0)
     return options.retryAfterMs / 1_000;
-  return options.terminalReceipt?.retryAfterMs !== undefined
-    ? Math.max(0, options.terminalReceipt.retryAfterMs / 1_000)
+  return options.receipt?.retryAfterMs !== undefined
+    ? Math.max(0, options.receipt.retryAfterMs / 1_000)
     : undefined;
 }
 

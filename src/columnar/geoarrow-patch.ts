@@ -311,14 +311,14 @@ export type ColumnarPatchRejectionCode =
 /** Typed failure for patch validation and patch-state parsing. */
 export class HonuaColumnarPatchError extends HonuaSdkError {
   public constructor(
-    public readonly code: ColumnarPatchRejectionCode,
+    public readonly reason: ColumnarPatchRejectionCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("query.columnar.patch", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaColumnarPatchError";
   }
@@ -1348,7 +1348,7 @@ function planPatch(
       try {
         geometry = planGeometry(operation.geometry, layout.kind, layout.names, `append(${operation.featureId})`);
       } catch (cause) {
-        if (cause instanceof HonuaColumnarPatchError) return reject(cause.code, cause.message, batch, cause.detail);
+        if (cause instanceof HonuaColumnarPatchError) return reject(cause.reason, cause.message, batch, cause.detail);
         throw cause;
       }
       if (geometry.isNull && inspection.geometry.validity === undefined) {
@@ -1420,7 +1420,7 @@ function planPatch(
           `update(${operation.featureId})`,
         );
       } catch (cause) {
-        if (cause instanceof HonuaColumnarPatchError) return reject(cause.code, cause.message, batch, cause.detail);
+        if (cause instanceof HonuaColumnarPatchError) return reject(cause.reason, cause.message, batch, cause.detail);
         throw cause;
       }
       const span = rowVertexSpan(inspection, row);

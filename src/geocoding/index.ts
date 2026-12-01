@@ -32,7 +32,7 @@
  * @packageDocumentation
  */
 
-import { HonuaAbortError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
+import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
 import { encodeServiceIdPath, trimTrailingSlashes } from "../core/path-utils.js";
 import { assertSecureCredentialedBaseUrl } from "../core/transport-security.js";
 import {
@@ -480,7 +480,12 @@ export class HonuaGeocodingClient {
     try {
       return await run(controller.signal);
     } catch (err: unknown) {
-      if (err instanceof HonuaHttpError || err instanceof HonuaAbortError || err instanceof HonuaTimeoutError) {
+      if (
+        err instanceof HonuaHttpError ||
+        err instanceof HonuaAuthError ||
+        err instanceof HonuaAbortError ||
+        err instanceof HonuaTimeoutError
+      ) {
         throw err;
       }
       throw this.normalizeRequestError(err, callerSignal);

@@ -193,8 +193,9 @@ describe("kernel connect delegation", () => {
     expect(calls).toHaveLength(1);
     expect(Object.is(calls[0]?.clientOptions, clientOptionsTarget)).toBe(false);
     expect(Object.is(calls[0]?.clientOptions?.interceptors?.[0], interceptorTarget)).toBe(false);
-    expect(calls[0]?.clientOptions?.retry?.retryStatuses).toEqual([429, 503]);
-    expect(Object.isFrozen(calls[0]?.clientOptions?.retry?.retryStatuses)).toBe(true);
+    const retry = calls[0]?.clientOptions?.retry;
+    expect(retry && retry.retryStatuses).toEqual([429, 503]);
+    expect(retry && Object.isFrozen(retry.retryStatuses)).toBe(true);
     await lifecycle.dispose();
   });
 

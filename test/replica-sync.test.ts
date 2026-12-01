@@ -44,7 +44,7 @@ describe("disconnected replica contracts", () => {
     expect(replica.device?.platform).toBe("android");
 
     await expect(sync.getReplica("missing")).rejects.toSatisfy(
-      (error) => isHonuaError(error) && isHonuaReplicaSyncError(error) && error.code === "replica-not-found",
+      (error) => isHonuaError(error) && isHonuaReplicaSyncError(error) && error.reason === "replica-not-found",
     );
   });
 
@@ -111,7 +111,7 @@ describe("sync conflict review contracts", () => {
   it("rejects a merge resolution that omits merged data", async () => {
     const sync = client();
     await expect(sync.resolveConflict({ conflictId: "conflict-pending-1", choice: "merge" })).rejects.toSatisfy(
-      (error) => isHonuaReplicaSyncError(error) && error.code === "merge-required",
+      (error) => isHonuaReplicaSyncError(error) && error.reason === "merge-required",
     );
   });
 
@@ -119,7 +119,7 @@ describe("sync conflict review contracts", () => {
     const sync = client();
     await expect(
       sync.resolveConflict({ conflictId: "conflict-resolved-1", choice: "accept-server" }),
-    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.code === "conflict-already-resolved");
+    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.reason === "conflict-already-resolved");
   });
 
   it("resolves a batch and reports per-conflict failures", async () => {

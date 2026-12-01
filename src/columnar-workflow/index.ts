@@ -206,7 +206,7 @@ export type ColumnarWorkflowErrorCode =
   | "REQUEST_FAILED";
 
 export class ColumnarWorkflowError extends HonuaSdkError {
-  readonly code: ColumnarWorkflowErrorCode;
+  readonly reason: ColumnarWorkflowErrorCode;
   readonly details?: Readonly<Record<string, unknown>>;
 
   constructor(
@@ -220,7 +220,7 @@ export class ColumnarWorkflowError extends HonuaSdkError {
       context: mergeHonuaErrorContext({ reason: code }, details),
     });
     this.name = "ColumnarWorkflowError";
-    this.code = code;
+    this.reason = code;
     this.details = details;
   }
 }
@@ -836,13 +836,13 @@ export const openColumnarSession = (
             yield await handle.queryColumnar(query);
           } catch (cause) {
             if (cause instanceof GeoParquet.GeoParquetNativeGeometryError) {
-              if (cause.code === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
+              if (cause.reason === "GEOPARQUET_NATIVE_ROW_LIMIT_EXCEEDED") {
                 throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
               }
               if (
-                cause.code === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
-                cause.code === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
-                cause.code === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
+                cause.reason === "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED" ||
+                cause.reason === "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED" ||
+                cause.reason === "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
               ) {
                 throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", cause.message, cause.detail, { cause });
               }
@@ -1041,26 +1041,26 @@ export const openColumnarSession = (
 function throwArrowDecoderError(error: unknown): never {
   if (error instanceof ColumnarWorkflowError) throw error;
   if (error instanceof HonuaArrowWkbError) {
-    if (error.code === "aborted") {
+    if (error.reason === "aborted") {
       throw new ColumnarWorkflowError("ABORTED", error.message, error.details, { cause: error });
     }
-    if (error.code === "row-limit") {
+    if (error.reason === "row-limit") {
       throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", error.message, error.details, { cause: error });
     }
-    if (error.code === "backing-limit") {
+    if (error.reason === "backing-limit") {
       throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", error.message, error.details, { cause: error });
     }
     throw new ColumnarWorkflowError("INVALID_RESPONSE", error.message, error.details, { cause: error });
   }
   if (error instanceof Columnar.HonuaGeoArrowError) {
-    if (error.code === "row-limit-exceeded") {
+    if (error.reason === "row-limit-exceeded") {
       throw new ColumnarWorkflowError("ROW_LIMIT_EXCEEDED", error.message, error.detail, { cause: error });
     }
     if (
-      error.code === "vertex-limit-exceeded" ||
-      error.code === "ring-limit-exceeded" ||
-      error.code === "dictionary-limit-exceeded" ||
-      error.code === "copy-limit-exceeded"
+      error.reason === "vertex-limit-exceeded" ||
+      error.reason === "ring-limit-exceeded" ||
+      error.reason === "dictionary-limit-exceeded" ||
+      error.reason === "copy-limit-exceeded"
     ) {
       throw new ColumnarWorkflowError("BACKING_LIMIT_EXCEEDED", error.message, error.detail, { cause: error });
     }

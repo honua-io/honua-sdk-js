@@ -2,7 +2,7 @@ import { HonuaSdkError } from "../core/error-envelope.js";
 import type { MapCollaborationErrorCode } from "./types.js";
 
 export class HonuaCollaborationError extends HonuaSdkError {
-  public readonly code: MapCollaborationErrorCode;
+  public readonly reason: MapCollaborationErrorCode;
   public readonly details: unknown;
   public readonly retryAfterMs: number | undefined;
   public readonly resyncRequired: boolean;
@@ -27,7 +27,7 @@ export class HonuaCollaborationError extends HonuaSdkError {
       },
     });
     this.name = "HonuaCollaborationError";
-    this.code = code;
+    this.reason = code;
     this.details = options.details;
     this.retryAfterMs = options.retryAfterMs;
     this.resyncRequired = resyncRequired;

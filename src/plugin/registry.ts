@@ -268,7 +268,7 @@ function pluginReasonCode(code: unknown): KnownPluginRegistryErrorCode | "PLUGIN
  * cause. Raw causes and cleanup failures remain local to the instance.
  */
 export class HonuaPluginRegistryError extends HonuaSdkError {
-  readonly code: string;
+  readonly reason: string;
   readonly cleanupErrors: readonly unknown[];
 
   constructor(code: string, options: { cause?: unknown; cleanupErrors?: readonly unknown[] } = {}) {
@@ -278,7 +278,7 @@ export class HonuaPluginRegistryError extends HonuaSdkError {
       context: { reasonCode: pluginReasonCode(code) },
     });
     this.name = "HonuaPluginRegistryError";
-    this.code = code;
+    this.reason = code;
     this.cleanupErrors = Object.freeze([...(options.cleanupErrors ?? [])]);
   }
 }
@@ -340,7 +340,7 @@ export class HonuaPluginRegistry {
       signal = data(options, "signal")?.value as AbortSignal | undefined;
       if (signal !== undefined) isAborted(signal);
     } catch (cause) {
-      const code = cause instanceof HonuaPluginRegistryError ? cause.code : "PLUGIN_INPUT_REJECTED";
+      const code = cause instanceof HonuaPluginRegistryError ? cause.reason : "PLUGIN_INPUT_REJECTED";
       this.#event(code, "registry", "failed", null);
       return Promise.reject(cause);
     }
@@ -348,7 +348,7 @@ export class HonuaPluginRegistry {
       try {
         await this.#register(snapshots, signal);
       } catch (cause) {
-        const code = cause instanceof HonuaPluginRegistryError ? cause.code : "PLUGIN_REGISTRATION_FAILED";
+        const code = cause instanceof HonuaPluginRegistryError ? cause.reason : "PLUGIN_REGISTRATION_FAILED";
         this.#event(code, "registry", code === "PLUGIN_REGISTRATION_CANCELLED" ? "cancelled" : "failed", null);
         throw cause;
       }

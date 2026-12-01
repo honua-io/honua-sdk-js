@@ -390,7 +390,7 @@ describe("download admission against storage pressure", () => {
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
 
     expect(error.code).toBe("quota-exceeded");
-    expect(error.sdkCode).toBe("offline.region.quota");
+    expect(error.code).toBe("offline.region.quota");
     expect(error.category).toBe("validation");
     expect(error.admission).toEqual({
       logicalQuotaBytes: 3,
@@ -434,7 +434,7 @@ describe("download admission against storage pressure", () => {
     store.failWrite = new RegionError("store-failed", "IndexedDB transaction failed.", { cause: quotaExceeded() });
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
     expect(error.code).toBe("quota-exceeded");
-    expect(error.sdkCode).toBe("offline.region.quota");
+    expect(error.code).toBe("offline.region.quota");
   });
 
   it("leaves unrelated store failures in the internal store-failed class", async () => {
@@ -442,7 +442,7 @@ describe("download admission against storage pressure", () => {
     store.failWrite = new Error("disk unavailable");
     const error = await caught(async () => downloadOfflineRegion(await manifest(), downloadOptions(store)));
     expect(error.code).toBe("store-failed");
-    expect(error.sdkCode).toBe("offline.storage.failure");
+    expect(error.code).toBe("offline.storage.failure");
     expect(error.admission).toBeUndefined();
   });
 

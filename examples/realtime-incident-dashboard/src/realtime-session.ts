@@ -344,8 +344,8 @@ function cursorExpired<TFeature>(event: Extract<RealtimeFeatureEvent<TFeature>, 
 
 function transportResnapshotReason(error: unknown): RealtimeExternalResnapshotReason | undefined {
   if (!(error instanceof HonuaRealtimeResumeError)) return undefined;
-  if (error.code === "cursor-expired" || error.code === "resume-unsupported" || error.code === "transport-gap") {
-    return error.code;
+  if (error.reason === "cursor-expired" || error.reason === "resume-unsupported" || error.reason === "transport-gap") {
+    return error.reason;
   }
   return undefined;
 }

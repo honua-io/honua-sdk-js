@@ -69,12 +69,12 @@ export type MapLibreSourceAdapterErrorCode =
 /** A stable, machine-readable adapter failure. */
 export class HonuaMapLibreSourceAdapterError extends HonuaSdkError {
   public constructor(
-    public readonly code: MapLibreSourceAdapterErrorCode,
+    public readonly reason: MapLibreSourceAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(MAPLIBRE_SOURCE_ADAPTER_CODES[code], message, {
+    super(MAPLIBRE_SOURCE_ADAPTER_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

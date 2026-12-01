@@ -81,12 +81,12 @@ const SAFE_QUERY_NAMES = new Set([
 ]);
 
 export class HonuaDiagnosticSafetyError extends HonuaSdkError {
-  readonly code: string;
+  readonly reason: string;
 
   constructor(code: string, message: string) {
     super("runtime.diagnostic-safety", message, { context: { reason: code } });
     this.name = "HonuaDiagnosticSafetyError";
-    this.code = code;
+    this.reason = code;
   }
 }
 

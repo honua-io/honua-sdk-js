@@ -88,7 +88,7 @@ test("fails closed before a request when the row budget is exceeded", () => {
   const session = openColumnarSession(serverSource, { budgets: { maxRows: 5 } });
   assert.throws(
     () => session.plan({ limit: 6 }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ROW_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ROW_LIMIT_EXCEEDED",
   );
 });
 
@@ -96,11 +96,11 @@ test("rejects invalid offsets before planning either execution lane", () => {
   for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.throws(
       () => openColumnarSession(serverSource).plan({ limit: 5, offset }),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
     );
     assert.throws(
       () => openColumnarSession(directSource).plan({ limit: 5, offset }),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
     );
   }
 });
@@ -112,11 +112,11 @@ test("rejects inverted bounding boxes before planning either execution lane", ()
   ] as const) {
     assert.throws(
       () => openColumnarSession(serverSource).plan({ limit: 5, bbox }),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
     );
     assert.throws(
       () => openColumnarSession(directSource).plan({ limit: 5, bbox }),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
     );
   }
 });
@@ -125,7 +125,7 @@ test("rejects fieldless aggregations before constructing a server request", () =
   const session = openColumnarSession(serverSource);
   assert.throws(
     () => session.plan({ limit: 10, aggregations: [{ name: "total", operation: "count" }] }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
   );
 });
 
@@ -144,7 +144,7 @@ test("rejects spatial filter expressions instead of silently dropping their geom
         },
         limit: 10,
       }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
   );
 });
 
@@ -178,7 +178,7 @@ test("rejects direct spatial expressions that would widen a non-envelope geometr
         },
         limit: 2,
       }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
   );
   assert.equal(opened, false);
 });
@@ -217,7 +217,7 @@ test("requires an explicit decoder for server payloads", async () => {
         // Decoder check fails before emission.
       }
     },
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "DECODER_REQUIRED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "DECODER_REQUIRED",
   );
 });
 
@@ -250,7 +250,7 @@ test("discards server error bodies before the shared pipeline can parse them", a
         // The request fails before decode.
       }
     },
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "REQUEST_FAILED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "REQUEST_FAILED",
   );
   assert.equal(cancelled, true);
 });
@@ -293,7 +293,7 @@ test("bounds successful responses before after interceptors inspect them", async
         // Preparation rejects before after hooks or decode.
       }
     },
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "TRANSFER_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "TRANSFER_LIMIT_EXCEEDED",
   );
   assert.equal(afterCalled, false);
   assert.equal(cancelled, true);
@@ -357,7 +357,7 @@ test("honors a smaller backing ceiling while materializing a server response", a
         // Preparation rejects before decode.
       }
     },
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "BACKING_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "BACKING_LIMIT_EXCEEDED",
   );
   assert.equal(cancelled, true);
 });
@@ -415,7 +415,7 @@ test("rejects unsupported direct column projections before opening the source", 
   });
   assert.throws(
     () => session.plan({ columns: ["zone"], limit: 2 }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
   );
   assert.equal(opened, false);
 });
@@ -438,7 +438,7 @@ test("rejects a WGS84 bbox against a projected direct source before querying", a
         // CRS validation rejects before direct SQL execution.
       }
     },
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
   );
   assert.equal(queried, false);
 });
@@ -461,7 +461,7 @@ test("validates every configured budget before exposing a session", () => {
             maxBackingBytes: number;
           }>,
         }),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_QUERY",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_QUERY",
     );
   }
 });
@@ -472,7 +472,7 @@ test("rejects geometry-free queries before planning a columnar request", () => {
     () => session.plan({ limit: 1, returnGeometry: false }),
     (error: unknown) =>
       error instanceof ColumnarWorkflowError &&
-      error.code === "INVALID_QUERY" &&
+      error.reason === "INVALID_QUERY" &&
       error.message.includes("require one geometry field"),
   );
 });
@@ -497,7 +497,7 @@ test("bounds the default direct GeoParquet network read before DuckDB can scan i
 
   await assert.rejects(
     session.inspect(),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "TRANSFER_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "TRANSFER_LIMIT_EXCEEDED",
   );
   assert.equal(cancelled, true);
 });
@@ -563,7 +563,7 @@ test("keeps a shared direct opener alive when one caller cancels", async () => {
   const second = session.inspect();
   assert.notEqual(openerSignal, firstController.signal);
   firstController.abort(new Error("cancel only the first waiter"));
-  await assert.rejects(first, (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ABORTED");
+  await assert.rejects(first, (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
   assert.equal(openerSignal?.aborted, false);
 
   resolveHandle({ describe: () => ({}), queryColumnar: () => batch });
@@ -630,7 +630,7 @@ test("propagates cancellation through direct metadata inspection", async () => {
   await describeStarted;
   controller.abort(new Error("stop inspection"));
 
-  await assert.rejects(pending, (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ABORTED");
+  await assert.rejects(pending, (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
   assert.equal(receivedSignal, controller.signal);
   assert.equal(cancelled, true);
 });
@@ -668,7 +668,7 @@ test("provides explicit worker, render, and download handoffs", () => {
   assert.equal(session.worker(batch, "projection").operation, "projection");
   assert.throws(
     () => session.worker(batch, " "),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "UNSUPPORTED_HANDOFF",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "UNSUPPORTED_HANDOFF",
   );
   assert.equal(session.render(batch, "point").zeroCopyPreferred, true);
   const download = session.download({ limit: 25 });

@@ -283,7 +283,7 @@ export class CogRangeTransport {
       return bytes;
     } catch (cause) {
       const error = normalizeCaughtRangeError(cause, signal);
-      record.outcome = error instanceof HonuaCogError && error.code === "aborted" ? "aborted" : "rejected";
+      record.outcome = error instanceof HonuaCogError && error.reason === "aborted" ? "aborted" : "rejected";
       record.errorCode = error.code ?? "http-error";
       throw error;
     } finally {

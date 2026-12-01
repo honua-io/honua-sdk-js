@@ -33,7 +33,7 @@ export interface HonuaErrorMetadata {
   readonly operationId?: string;
   readonly requestId?: string;
   readonly context?: Readonly<Record<string, unknown>>;
-  readonly terminalReceipt?: HonuaTerminalFailureReceipt;
+  readonly receipt?: HonuaTerminalFailureReceipt;
 }
 
 export interface HonuaErrorOptions extends ErrorOptions, HonuaErrorMetadata {}
@@ -104,13 +104,13 @@ export interface SerializedHonuaErrorCause {
 export abstract class HonuaSdkError extends Error {
   public readonly kind = HONUA_ERROR_KIND;
   public readonly domain: HonuaErrorDomain;
-  /** Globally unique registry code. Legacy subclasses may retain a separate `.code`. */
-  public readonly sdkCode: HonuaErrorCode;
+  /** Canonical globally unique registry code for this error. */
+  public readonly code: HonuaErrorCode;
   public readonly category: HonuaErrorCategory;
   public readonly retryable: boolean;
   public readonly operationId: string | undefined;
   public readonly requestId: string | undefined;
-  public readonly terminalReceipt: HonuaTerminalFailureReceipt | undefined;
+  public readonly receipt: HonuaTerminalFailureReceipt | undefined;
   public readonly context: HonuaErrorEnvelopeContext;
 
   protected constructor(code: HonuaErrorCode, message: string, options: HonuaErrorOptions = {}) {
@@ -118,12 +118,12 @@ export abstract class HonuaSdkError extends Error {
     super(message, "cause" in options ? { cause: options.cause } : undefined);
     this.name = "HonuaSdkError";
     this.domain = domain;
-    this.sdkCode = code;
+    this.code = code;
     this.category = category;
     this.retryable = retryable;
     this.operationId = sanitizeIdentifier(options.operationId);
     this.requestId = sanitizeIdentifier(options.requestId);
-    this.terminalReceipt = options.terminalReceipt;
+    this.receipt = options.receipt;
     this.context = sanitizeHonuaErrorContext(options.context);
   }
 
@@ -138,9 +138,9 @@ export function isHonuaSdkError(error: unknown): error is HonuaSdkError {
   try {
     if (!isRecord(error) || Array.isArray(error)) return false;
     const kind = ownDataProperty(error, "kind");
-    const sdkCode = ownDataProperty(error, "sdkCode");
-    if (kind !== HONUA_ERROR_KIND || typeof sdkCode !== "string" || !isHonuaErrorCode(sdkCode)) return false;
-    const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[sdkCode];
+    const code = ownDataProperty(error, "code");
+    if (kind !== HONUA_ERROR_KIND || typeof code !== "string" || !isHonuaErrorCode(code)) return false;
+    const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
     const context = ownDataProperty(error, "context");
     const name = ownDataProperty(error, "name");
     return (
@@ -158,21 +158,21 @@ export function isHonuaSdkError(error: unknown): error is HonuaSdkError {
 
 /** Serialize a tagged SDK error without crossing its redaction boundary. */
 export function serializeHonuaError(error: HonuaSdkError): SerializedHonuaError {
-  const sdkCode = ownDataProperty(error, "sdkCode");
-  if (typeof sdkCode !== "string" || !isHonuaErrorCode(sdkCode)) {
+  const code = ownDataProperty(error, "code");
+  if (typeof code !== "string" || !isHonuaErrorCode(code)) {
     throw new TypeError("Cannot serialize an SDK error with an unregistered code");
   }
-  const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[sdkCode];
+  const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
   const cause = serializeCause(ownDataProperty(error, "cause"));
   const operationId = sanitizeIdentifier(asOptionalString(ownDataProperty(error, "operationId")));
   const requestId = sanitizeIdentifier(asOptionalString(ownDataProperty(error, "requestId")));
-  const receipt = ownDataProperty(error, "terminalReceipt");
+  const receipt = ownDataProperty(error, "receipt");
   const context = ownDataProperty(error, "context");
   return {
     kind: HONUA_ERROR_KIND,
     name: sanitizeErrorName(ownDataProperty(error, "name")),
     domain,
-    code: sdkCode,
+    code,
     category,
     retryable,
     ...(operationId ? { operationId } : {}),
@@ -234,9 +234,9 @@ export function isHonuaErrorCode(code: string): code is HonuaErrorCode {
 export function isRetryableNetworkOrTimeoutHonuaError(error: unknown): boolean {
   try {
     if (!isHonuaSdkError(error)) return false;
-    const sdkCode = ownDataProperty(error, "sdkCode");
-    if (typeof sdkCode !== "string" || !isHonuaErrorCode(sdkCode)) return false;
-    const [, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[sdkCode];
+    const code = ownDataProperty(error, "code");
+    if (typeof code !== "string" || !isHonuaErrorCode(code)) return false;
+    const [, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
     return retryable && (category === "network" || category === "timeout");
   } catch {
     return false;
@@ -358,13 +358,13 @@ function serializeCause(cause: unknown): SerializedHonuaErrorCause | undefined {
   if (cause === undefined) return undefined;
   try {
     if (isHonuaSdkError(cause)) {
-      const sdkCode = ownDataProperty(cause, "sdkCode");
-      if (typeof sdkCode !== "string" || !isHonuaErrorCode(sdkCode)) return { name: "Error" };
-      const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[sdkCode];
+      const code = ownDataProperty(cause, "code");
+      if (typeof code !== "string" || !isHonuaErrorCode(code)) return { name: "Error" };
+      const [domain, category, retryable] = HONUA_ERROR_RUNTIME_CLASSIFICATIONS[code];
       return {
         name: sanitizeErrorName(ownDataProperty(cause, "name")),
         domain,
-        code: sdkCode,
+        code,
         category,
         retryable,
       };

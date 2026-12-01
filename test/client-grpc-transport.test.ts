@@ -146,17 +146,18 @@ describe("HonuaClient gRPC-web auth + timeout wiring", () => {
     expect(issued).toBe(1);
   });
 
-  it("connectTransportOptions wires the auth interceptor and honors timeoutMs", () => {
+  it("connectTransportOptions wires the auth and default retry interceptors and honors timeoutMs", () => {
     const client = new HonuaClient({
       baseUrl: "https://example.test",
       transport: "grpc-web",
       timeoutMs: 1234,
+      retry: false,
       fetchFn: async () => new Response("{}", { status: 200 }),
     });
 
     const opts = (client as any).connectTransportOptions();
     expect(opts.baseUrl).toBe("https://example.test");
-    // No retry configured -> auth interceptor only.
+    // Retry explicitly disabled -> auth interceptor only.
     expect(opts.interceptors).toHaveLength(1);
     expect(opts.defaultTimeoutMs).toBe(1234);
   });
@@ -266,8 +267,8 @@ describe("HonuaClient gRPC-web retry interceptor", () => {
     expect(calls).toBe(1);
   });
 
-  it("is a passthrough when no retry policy is configured", async () => {
-    const interceptor = (grpcClient({ retry: undefined }) as any).buildConnectRetryInterceptor();
+  it("is a passthrough when retry is explicitly disabled", async () => {
+    const interceptor = (grpcClient({ retry: false }) as any).buildConnectRetryInterceptor();
     let calls = 0;
     const next = async () => {
       calls += 1;

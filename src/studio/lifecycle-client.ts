@@ -1154,7 +1154,7 @@ interface HonuaHttpErrorLike {
  */
 function isHonuaHttpErrorLike(error: unknown): error is HonuaHttpErrorLike {
   if (!isHonuaError(error)) return false;
-  if (error.sdkCode !== "core.http.transient" && error.sdkCode !== "core.http.rejected") return false;
+  if (error.code !== "core.http.transient" && error.code !== "core.http.rejected") return false;
   return typeof (error as unknown as { statusCode?: unknown }).statusCode === "number";
 }
 

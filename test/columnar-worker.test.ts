@@ -78,8 +78,8 @@ function input(data = new ArrayBuffer(32), id = "batch-0"): CreateColumnarBatchI
   };
 }
 
-function expectCode(error: unknown, code: HonuaColumnarWorkerError["code"]): void {
-  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", code });
+function expectCode(error: unknown, reason: HonuaColumnarWorkerError["reason"]): void {
+  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", reason });
 }
 
 function hostedFactory(

@@ -143,7 +143,7 @@ describe("cross-origin credential-leak guard extends to auth providers (REQ-003,
       fetchFn: (async () => new Response("{}", { status: 200 })) as typeof fetch,
     });
 
-    await expect(otherProvider.getCredentials()).rejects.toMatchObject({ code: "interaction_required" });
+    await expect(otherProvider.getCredentials()).rejects.toMatchObject({ reason: "interaction_required" });
   });
 });
 

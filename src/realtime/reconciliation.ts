@@ -61,12 +61,12 @@ export type RealtimeReconciliationErrorCode = "disposed" | "invalid-option";
 /** A stable, machine-readable reconciliation failure. @experimental */
 export class HonuaRealtimeReconciliationError extends HonuaSdkError {
   public constructor(
-    public readonly code: RealtimeReconciliationErrorCode,
+    public readonly reason: RealtimeReconciliationErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(REALTIME_RECONCILIATION_ERROR_CODES[code], message, {
+    super(REALTIME_RECONCILIATION_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

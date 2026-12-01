@@ -135,12 +135,12 @@ export type DataToMapBridgeErrorCode =
 /** A stable, machine-readable bridge failure. @experimental */
 export class HonuaDataToMapBridgeError extends HonuaSdkError {
   public constructor(
-    public readonly code: DataToMapBridgeErrorCode,
+    public readonly reason: DataToMapBridgeErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(DATA_TO_MAP_ERROR_CODES[code], message, {
+    super(DATA_TO_MAP_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });

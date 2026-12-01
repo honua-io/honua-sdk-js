@@ -568,7 +568,7 @@ function unsupportedFromError<T>(capability: HonuaControlPlaneCapability, error:
   // Split packages carry separate copies of the SDK error constructors.
   if (
     isHonuaError(error) &&
-    (error.sdkCode === "core.http.rejected" || error.sdkCode === "core.http.transient") &&
+    (error.code === "core.http.rejected" || error.code === "core.http.transient") &&
     "statusCode" in error &&
     (error.statusCode === 404 || error.statusCode === 501)
   ) {

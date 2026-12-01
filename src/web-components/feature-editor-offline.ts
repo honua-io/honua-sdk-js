@@ -20,10 +20,10 @@ export class HonuaFeatureEditorOfflineError extends HonuaSdkError {
   public override readonly name = "HonuaFeatureEditorOfflineError";
 
   public constructor(
-    public readonly code: HonuaFeatureEditorOfflineErrorCode,
+    public readonly reason: HonuaFeatureEditorOfflineErrorCode,
     message: string,
   ) {
-    super("offline.feature-editor", message, { context: { reason: code } });
+    super("offline.feature-editor", message, { context: { reason: reason } });
   }
 }
 

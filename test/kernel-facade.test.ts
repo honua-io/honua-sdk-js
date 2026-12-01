@@ -512,8 +512,9 @@ describe("createHonua application kernel facade", () => {
 
     expect(propertyReads).toBe(0);
     expect(calls[0]?.endpoint).toBe("https://geo.example.test/ogc");
-    expect(calls[0]?.clientOptions?.retry?.retryStatuses).toEqual([429, 503]);
-    expect(Object.isFrozen(calls[0]?.clientOptions?.retry?.retryStatuses)).toBe(true);
+    const retry = calls[0]?.clientOptions?.retry;
+    expect(retry && retry.retryStatuses).toEqual([429, 503]);
+    expect(retry && Object.isFrozen(retry.retryStatuses)).toBe(true);
     await connection.dispose();
     await honua.dispose();
   });

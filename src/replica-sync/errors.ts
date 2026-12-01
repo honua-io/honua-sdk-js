@@ -30,7 +30,7 @@ export type ReplicaSyncErrorCode =
   | "transport-failure";
 
 export class HonuaReplicaSyncError extends HonuaSdkError {
-  public readonly code: ReplicaSyncErrorCode;
+  public readonly reason: ReplicaSyncErrorCode;
   public readonly details: unknown;
 
   public constructor(
@@ -44,7 +44,7 @@ export class HonuaReplicaSyncError extends HonuaSdkError {
       context: { reasonCode: replicaSyncContextReason(code) },
     });
     this.name = "HonuaReplicaSyncError";
-    this.code = code;
+    this.reason = code;
     this.details = options.details;
   }
 }
@@ -57,9 +57,9 @@ export function isHonuaReplicaSyncError(error: unknown): error is HonuaReplicaSy
 export function isUnsupportedReplicaSyncError(error: unknown): error is HonuaReplicaSyncError {
   return (
     isHonuaReplicaSyncError(error) &&
-    (error.code === "unsupported-sync" ||
-      error.code === "unsupported-conflict-review" ||
-      error.code === "unsupported-conflict-resolution")
+    (error.reason === "unsupported-sync" ||
+      error.reason === "unsupported-conflict-review" ||
+      error.reason === "unsupported-conflict-resolution")
   );
 }
 

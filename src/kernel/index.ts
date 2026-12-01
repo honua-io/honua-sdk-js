@@ -1914,10 +1914,10 @@ function credentialSafeError(error: unknown, secrets: readonly string[]): unknow
   const unsafePayload = !message.safe || containsCredentialMaterial(error, secrets, new Set(), 0);
   if (sanitizedMessage === originalMessage && !unsafePayload) return error;
   if (error instanceof HonuaDiscoveryError) {
-    const code = stableStringProperty(error, "code");
-    if (code.safe && isDiscoveryErrorCode(code.value)) {
+    const reason = stableStringProperty(error, "reason");
+    if (reason.safe && isDiscoveryErrorCode(reason.value)) {
       return new HonuaDiscoveryError(
-        code.value,
+        reason.value,
         sanitizedMessage,
         sanitizedDiscoveryErrorDetail(error, secrets) ?? { redacted: true },
       );
@@ -1926,14 +1926,14 @@ function credentialSafeError(error: unknown, secrets: readonly string[]): unknow
   if (error instanceof HonuaAbortError) return new HonuaAbortError(sanitizedMessage);
   if (error instanceof HonuaQueryPlanExecutionError) {
     return new HonuaQueryPlanExecutionError(
-      error.code,
-      sanitizedMessage,
-      error.reason ? { context: { reason: error.reason } } : {},
       error.reason,
+      sanitizedMessage,
+      error.failureReason ? { context: { reason: error.failureReason } } : {},
+      error.failureReason,
     );
   }
   if (error instanceof HonuaQueryPlanningError) {
-    return new HonuaQueryPlanningError(error.code, sanitizedMessage);
+    return new HonuaQueryPlanningError(error.reason, sanitizedMessage);
   }
   const sanitized = new Error(sanitizedMessage);
   const name = stableStringProperty(error, "name");
@@ -1969,7 +1969,7 @@ function stableStringProperty(value: object, key: PropertyKey): { readonly safe:
   }
 }
 
-function isDiscoveryErrorCode(value: string | undefined): value is HonuaDiscoveryError["code"] {
+function isDiscoveryErrorCode(value: string | undefined): value is HonuaDiscoveryError["reason"] {
   return (
     value === "ambiguous-protocol" ||
     value === "ambiguous-source" ||

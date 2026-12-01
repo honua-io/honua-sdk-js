@@ -25,7 +25,7 @@ import {
   evaluateCompatibility,
   parseCompatibilityEnvelope,
 } from "./compatibility.js";
-import { HonuaAbortError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
+import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
 const loadGeoServices = () => import("./geoservices.js");
 const loadOgcFeatures = () => import("./ogc-features.js");
 import {
@@ -508,8 +508,8 @@ export class HonuaClient {
     this.retryOptions = normalizeRetryOptions(options.retry);
     this.preferBinary = options.preferBinary === true;
     if (this.preferBinary) void loadPbfDecoder().catch(() => undefined);
-    this.transport = options.transport ?? "rest";
     this.grpcWebRuntime = options.grpcWebRuntime;
+    this.transport = options.transport ?? (options.grpcWebRuntime || getRegisteredGrpcWebRuntime() ? "grpc-web" : "rest");
     this.protocolTransport = {
       baseUrl: this.baseUrl,
       requestJson: <T = unknown>(
@@ -2364,7 +2364,7 @@ export class HonuaClient {
         }
       };
       const settleHttpFailure = async (
-        httpError: HonuaHttpError,
+        httpError: HonuaHttpError | HonuaAuthError,
       ): Promise<{ readonly replay: true } | { readonly replay: false; readonly value: T }> => {
         const recovery = await recoverHttpFailure({
           request,
@@ -2811,6 +2811,9 @@ function createMetadataCacheState(
 
 function metadataRefreshErrorId(error: unknown): string {
   if (error instanceof HonuaHttpError) {
+    return `http-${error.statusCode}`;
+  }
+  if (error instanceof HonuaAuthError && error.statusCode !== undefined) {
     return `http-${error.statusCode}`;
   }
   if (error instanceof HonuaTimeoutError) {

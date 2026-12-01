@@ -176,12 +176,12 @@ export type AutomaticMapLibreErrorCode =
 
 export class HonuaAutomaticMapLibreStrategyError extends HonuaSdkError {
   public constructor(
-    public readonly code: AutomaticMapLibreErrorCode,
+    public readonly reason: AutomaticMapLibreErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options: HonuaErrorOptions = {},
   ) {
-    super(AUTOMATIC_MAPLIBRE_ERROR_CODES[code], message, {
+    super(AUTOMATIC_MAPLIBRE_ERROR_CODES[reason], message, {
       ...options,
       context: mergeHonuaErrorContext(detail, options.context),
     });
@@ -454,7 +454,7 @@ function evaluateCandidate<T>(
     try {
       projectRasterSourceToMapLibre(source.descriptor, options);
     } catch (error) {
-      if (error instanceof HonuaMapLibreRasterStrategyError && error.code === "invalid-option") {
+      if (error instanceof HonuaMapLibreRasterStrategyError && error.reason === "invalid-option") {
         return reject("invalid-option", error.message);
       }
       return reject("missing-metadata", `Metadata required by ${strategy} is missing or invalid.`);

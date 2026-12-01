@@ -121,14 +121,14 @@ function bytesFor(resource: OfflineRegionResourceV1): Uint8Array {
   return encoder.encode(resource.id === "metadata/source" ? "two" : "one");
 }
 
-function expectCode(value: unknown, code: HonuaOfflineRegionError["code"], path?: string): void {
+function expectCode(value: unknown, reason: HonuaOfflineRegionError["reason"], path?: string): void {
   expect(isHonuaError(value)).toBe(true);
-  expect(value).toMatchObject({ name: "HonuaOfflineRegionError", code, ...(path ? { path } : {}) });
+  expect(value).toMatchObject({ name: "HonuaOfflineRegionError", reason, ...(path ? { path } : {}) });
 }
 
 async function expectRejected(
   promise: Promise<unknown>,
-  code: HonuaOfflineRegionError["code"],
+  reason: HonuaOfflineRegionError["reason"],
   path?: string,
 ): Promise<void> {
   let caught: unknown;
@@ -140,7 +140,7 @@ async function expectRejected(
   expect(isHonuaError(caught)).toBe(true);
   expect(caught).toMatchObject({
     name: "HonuaOfflineRegionError",
-    code,
+    reason,
     ...(path ? { path } : {}),
   });
 }

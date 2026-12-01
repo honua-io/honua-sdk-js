@@ -222,7 +222,7 @@ function validLimit(value: number): number | undefined {
 }
 
 function errorCode(error: unknown, fallback: string): string {
-  return isHonuaError(error) ? error.sdkCode : fallback;
+  return isHonuaError(error) ? error.code : fallback;
 }
 
 function indent(value: string, spaces: number): string {

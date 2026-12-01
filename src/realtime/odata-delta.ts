@@ -491,7 +491,7 @@ export function createOdataDeltaTransport<TFeature = unknown>(
           schedulePoll(cycle.deltaLink);
         } catch (cause) {
           if (closed) return;
-          if (cause instanceof HonuaRealtimeResumeError && cause.code === "cursor-expired") {
+          if (cause instanceof HonuaRealtimeResumeError && cause.reason === "cursor-expired") {
             await recoverFromExpiredDeltaLink(cause);
             return;
           }
@@ -535,7 +535,7 @@ export function createOdataDeltaTransport<TFeature = unknown>(
           schedulePoll(cycle.deltaLink);
         } catch (cause) {
           if (closed) return;
-          if (cause instanceof HonuaRealtimeResumeError && cause.code === "cursor-expired") {
+          if (cause instanceof HonuaRealtimeResumeError && cause.reason === "cursor-expired") {
             await recoverFromExpiredDeltaLink(cause);
             return;
           }

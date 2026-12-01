@@ -948,10 +948,10 @@ function classifyLiveTransportFailure(error) {
         };
   }
   const externalCode =
-    typeof error?.code === "string" &&
-    ["cursor-expired", "delivery-failed", "resume-unsupported", "transport-gap"].includes(error.code)
-      ? error.code
-      : error?.sdkCode === "realtime.protocol.terminal"
+    typeof error?.reason === "string" &&
+    ["cursor-expired", "delivery-failed", "resume-unsupported", "transport-gap"].includes(error.reason)
+      ? error.reason
+      : error?.code === "realtime.protocol.terminal"
         ? "invalid-event"
         : undefined;
   const code =

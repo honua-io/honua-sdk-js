@@ -22,13 +22,13 @@ function littleEndian128(value: bigint): Uint8Array {
   return bytes;
 }
 
-function expectFailure(action: () => unknown, code: DuckDbLosslessDecodeError["code"]): DuckDbLosslessDecodeError {
+function expectFailure(action: () => unknown, reason: DuckDbLosslessDecodeError["reason"]): DuckDbLosslessDecodeError {
   try {
     action();
   } catch (error) {
     expect(error).toBeInstanceOf(DuckDbLosslessDecodeError);
     const failure = error as DuckDbLosslessDecodeError;
-    expect(failure.code).toBe(code);
+    expect(failure.reason).toBe(reason);
     return failure;
   }
   throw new Error("expected lossless decoder failure");
@@ -314,7 +314,7 @@ describe("GeoParquet lossless DuckDB value decoder", () => {
     readonly label: string;
     readonly type: string;
     readonly value: unknown;
-    readonly code: DuckDbLosslessDecodeError["code"];
+    readonly code: DuckDbLosslessDecodeError["reason"];
   }> = [
     {
       label: "unsafe integer number",

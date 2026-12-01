@@ -23,7 +23,7 @@ function input(idempotencyKey: string, overrides: Partial<EnqueueOfflineEditInpu
 
 async function expectQueueError(
   promise: Promise<unknown>,
-  code: HonuaOfflineEditQueueError["code"],
+  reason: HonuaOfflineEditQueueError["reason"],
   path?: string,
 ): Promise<HonuaOfflineEditQueueError> {
   let caught: unknown;
@@ -35,7 +35,7 @@ async function expectQueueError(
   expect(isHonuaError(caught)).toBe(true);
   expect(caught).toMatchObject({
     name: "HonuaOfflineEditQueueError",
-    code,
+    reason,
     ...(path === undefined ? {} : { path }),
   });
   return caught as HonuaOfflineEditQueueError;

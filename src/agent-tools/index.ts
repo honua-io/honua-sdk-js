@@ -991,7 +991,7 @@ function agentToolSdkCode(code: unknown): HonuaErrorCode {
  * boundary.
  */
 export class HonuaAgentToolError extends HonuaSdkError {
-  public readonly code: string;
+  public readonly reason: string;
   public readonly tool: HonuaAgentToolName | undefined;
 
   public constructor(code: string, message: string, options: { readonly tool?: HonuaAgentToolName } = {}) {
@@ -999,7 +999,7 @@ export class HonuaAgentToolError extends HonuaSdkError {
       context: mergeHonuaErrorContext(options.tool ? { tool: options.tool } : undefined),
     });
     this.name = "HonuaAgentToolError";
-    this.code = code;
+    this.reason = code;
     this.tool = options.tool;
   }
 }

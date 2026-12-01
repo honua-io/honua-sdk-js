@@ -444,10 +444,10 @@ const AGENT_SAFETY_ERROR_SDK_CODES = {
  */
 export class HonuaAgentSafetyError extends HonuaSdkError {
   public constructor(
-    public readonly code: AgentSafetyErrorCode,
+    public readonly reason: AgentSafetyErrorCode,
     message: string,
   ) {
-    super(AGENT_SAFETY_ERROR_SDK_CODES[code], message);
+    super(AGENT_SAFETY_ERROR_SDK_CODES[reason], message);
     this.name = "HonuaAgentSafetyError";
   }
 }
@@ -461,12 +461,12 @@ export class HonuaAgentSafetyError extends HonuaSdkError {
  */
 export class HonuaAgentExecutionError extends HonuaAgentSafetyError {
   public constructor(
-    code: Extract<AgentSafetyErrorCode, "aborted" | "execution-failed" | "audit-failed" | "receipt-failed">,
+    reason: Extract<AgentSafetyErrorCode, "aborted" | "execution-failed" | "audit-failed" | "receipt-failed">,
     message: string,
     public readonly phase: "authorization" | "start-audit" | "execution" | "receipt" | "terminal-audit",
-    public readonly receipt?: AgentExecutionReceiptV1,
+    public readonly executionReceipt?: AgentExecutionReceiptV1,
   ) {
-    super(code, message);
+    super(reason, message);
     this.name = "HonuaAgentExecutionError";
   }
 }

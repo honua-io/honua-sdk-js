@@ -272,7 +272,7 @@ describe("realtime checkpoint store", () => {
     expect(await store.records()).toHaveLength(0);
     expect(diagnostics.at(-1)).toMatchObject({ operation: "load", reason: "checkpoint-expired" });
     expect(diagnostics.at(-1)?.error.code).toBe("cursor-expired");
-    expect(diagnostics.at(-1)?.error.sdkCode).toBe("realtime.transport.reconnectable");
+    expect(diagnostics.at(-1)?.error.code).toBe("realtime.transport.reconnectable");
 
     // A checkpoint stamped in the future is corrupt time, not a fresh cursor.
     const skewed = createMemoryRealtimeCheckpointStore({ now: () => NOW });

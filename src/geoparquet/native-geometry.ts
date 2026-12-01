@@ -76,7 +76,7 @@ export type GeoParquetNativeGeometryErrorCode =
 
 /** A redacted, fixed-code failure decoding a GeoParquet 1.1 native geometry column. */
 export class GeoParquetNativeGeometryError extends HonuaSdkError {
-  public readonly code: GeoParquetNativeGeometryErrorCode;
+  public readonly reason: GeoParquetNativeGeometryErrorCode;
   public readonly path: string;
   public readonly detail?: Readonly<Record<string, unknown>>;
 
@@ -91,7 +91,7 @@ export class GeoParquetNativeGeometryError extends HonuaSdkError {
       context: mergeHonuaErrorContext({ reason: code }, detail),
     });
     this.name = "GeoParquetNativeGeometryError";
-    this.code = code;
+    this.reason = code;
     this.path = path;
     if (detail !== undefined) this.detail = detail;
   }
@@ -275,13 +275,13 @@ function syntheticIdentity(): ColumnarBatchIdentityV1 {
 function remapGeoArrowError(cause: unknown, rowLimitCode: GeoParquetNativeGeometryErrorCode): never {
   if (cause instanceof HonuaGeoArrowError) {
     const code: GeoParquetNativeGeometryErrorCode =
-      cause.code === "row-limit-exceeded"
+      cause.reason === "row-limit-exceeded"
         ? rowLimitCode
-        : cause.code === "vertex-limit-exceeded"
+        : cause.reason === "vertex-limit-exceeded"
           ? "GEOPARQUET_NATIVE_VERTEX_LIMIT_EXCEEDED"
-          : cause.code === "ring-limit-exceeded"
+          : cause.reason === "ring-limit-exceeded"
             ? "GEOPARQUET_NATIVE_RING_LIMIT_EXCEEDED"
-            : cause.code === "copy-limit-exceeded"
+            : cause.reason === "copy-limit-exceeded"
               ? "GEOPARQUET_NATIVE_BACKING_LIMIT_EXCEEDED"
               : "GEOPARQUET_NATIVE_INVALID_VALUE";
     throw new GeoParquetNativeGeometryError(code, "$", cause.detail, { cause });

@@ -40,6 +40,7 @@ import { OGC_CAPABILITIES_XML_LIMITS } from "./core/capabilities-xml.js";
 import type { HonuaClient } from "./core/client.js";
 import {
   HonuaAbortError,
+  HonuaAuthError,
   HonuaDiscoveryError,
   HonuaHttpError,
   HonuaNetworkError,
@@ -1369,6 +1370,7 @@ function normalizeCapabilitiesFailure(
   if (callerSignal?.aborted) return new HonuaAbortError("Request was aborted", { cause });
   if (
     cause instanceof HonuaDiscoveryError ||
+    cause instanceof HonuaAuthError ||
     cause instanceof HonuaHttpError ||
     cause instanceof HonuaNetworkError ||
     cause instanceof HonuaTimeoutError ||

@@ -59,8 +59,8 @@ describe("tagged SDK error envelope", () => {
     for (const error of errors) {
       expect(isHonuaError(error), error.name).toBe(true);
       expect(error.kind).toBe(HONUA_ERROR_KIND);
-      expect(isHonuaErrorCode(error.sdkCode)).toBe(true);
-      expect(HONUA_ERROR_CODE_REGISTRY[error.sdkCode].domain).toBe(error.domain);
+      expect(isHonuaErrorCode(error.code)).toBe(true);
+      expect(HONUA_ERROR_CODE_REGISTRY[error.code].domain).toBe(error.domain);
     }
   });
 
@@ -71,20 +71,20 @@ describe("tagged SDK error envelope", () => {
     const map = new HonuaMapLibreSourceAdapterError("disposed", "disposed");
     const realtime = new HonuaRealtimeResumeError("sequence-gap", "gap");
 
-    expect(grpc.code).toBe(14);
-    expect(grpc.sdkCode).toBe("core.grpc.transient");
+    expect(grpc.grpcCode).toBe(14);
+    expect(grpc.code).toBe("core.grpc.transient");
     expect(grpc).toBeInstanceOf(HonuaGrpcError);
-    expect(discovery.code).toBe("invalid-endpoint");
-    expect(discovery.sdkCode).toBe("discovery.invalid-endpoint");
+    expect(discovery.reason).toBe("invalid-endpoint");
+    expect(discovery.code).toBe("discovery.invalid-endpoint");
     expect(discovery).toBeInstanceOf(HonuaDiscoveryError);
-    expect(planning.code).toBe("invalid-query");
-    expect(planning.sdkCode).toBe("query.planning.invalid-query");
+    expect(planning.reason).toBe("invalid-query");
+    expect(planning.code).toBe("query.planning.invalid-query");
     expect(planning).toBeInstanceOf(HonuaQueryPlanningError);
-    expect(map.code).toBe("disposed");
-    expect(map.sdkCode).toBe("map.source-adapter.disposed");
+    expect(map.reason).toBe("disposed");
+    expect(map.code).toBe("map.source-adapter.disposed");
     expect(map).toBeInstanceOf(HonuaMapLibreSourceAdapterError);
-    expect(realtime.code).toBe("sequence-gap");
-    expect(realtime.sdkCode).toBe("realtime.sequence.gap");
+    expect(realtime.reason).toBe("sequence-gap");
+    expect(realtime.code).toBe("realtime.sequence.gap");
     expect(realtime).toBeInstanceOf(HonuaRealtimeResumeError);
   });
 
@@ -155,18 +155,18 @@ describe("tagged SDK error envelope", () => {
 
     expect((instances[0][0] as HonuaHttpError).body).toBe(body);
     expect((instances[0][0] as HonuaHttpError).cause).toBe(cause);
-    expect((instances[4][0] as HonuaGrpcError).code).toBe(14);
+    expect((instances[4][0] as HonuaGrpcError).grpcCode).toBe(14);
     expect((instances[4][0] as HonuaGrpcError).details).toBe(detail);
-    expect((instances[5][0] as HonuaAuthError).code).toBe("refresh_failed");
-    expect((instances[7][0] as HonuaDiscoveryError).code).toBe("invalid-endpoint");
+    expect((instances[5][0] as HonuaAuthError).reason).toBe("refresh_failed");
+    expect((instances[7][0] as HonuaDiscoveryError).reason).toBe("invalid-endpoint");
     expect((instances[7][0] as HonuaDiscoveryError).detail).toBe(detail);
-    expect((instances[8][0] as HonuaExplorationContextError).code).toBe("disposed");
-    expect((instances[13][0] as HonuaQueryPlanningError).code).toBe("invalid-query");
-    expect((instances[15][0] as HonuaMapLibreSourceAdapterError).code).toBe("invalid-option");
-    expect((instances[16][0] as HonuaDataToMapBridgeError).code).toBe("invalid-option");
-    expect((instances[17][0] as HonuaAutomaticMapLibreStrategyError).code).toBe("no-eligible-strategy");
-    expect((instances[18][0] as HonuaMapLibreRasterStrategyError).code).toBe("unsupported-strategy");
-    expect((instances[19][0] as HonuaAutomaticMapLibreIntegrationError).code).toBe("invalid-target");
+    expect((instances[8][0] as HonuaExplorationContextError).reason).toBe("disposed");
+    expect((instances[13][0] as HonuaQueryPlanningError).reason).toBe("invalid-query");
+    expect((instances[15][0] as HonuaMapLibreSourceAdapterError).reason).toBe("invalid-option");
+    expect((instances[16][0] as HonuaDataToMapBridgeError).reason).toBe("invalid-option");
+    expect((instances[17][0] as HonuaAutomaticMapLibreStrategyError).reason).toBe("no-eligible-strategy");
+    expect((instances[18][0] as HonuaMapLibreRasterStrategyError).reason).toBe("unsupported-strategy");
+    expect((instances[19][0] as HonuaAutomaticMapLibreIntegrationError).reason).toBe("invalid-target");
     expect((instances[21][0] as HonuaMapDocumentError).stage).toBe("load");
     expect((instances[21][0] as HonuaMapDocumentError).detail).toBe(detail);
     expect((instances[21][0] as HonuaMapDocumentError).cause).toBe(cause);
@@ -174,9 +174,9 @@ describe("tagged SDK error envelope", () => {
     expect((instances[22][0] as HonuaRuntimeDiagnosticError).cause).toBe(cause);
     expect((instances[23][0] as QueryTileServerResponseError).body).toBe(body);
     expect((instances[23][0] as QueryTileServerResponseError).status).toBe(503);
-    expect((instances[24][0] as HonuaRealtimeResumeError).code).toBe("checkpoint-load-failed");
+    expect((instances[24][0] as HonuaRealtimeResumeError).reason).toBe("checkpoint-load-failed");
     expect((instances[24][0] as HonuaRealtimeResumeError).cause).toBe(cause);
-    expect((instances[25][0] as HonuaGeometryError).code).toBe("malformed-geometry");
+    expect((instances[25][0] as HonuaGeometryError).reason).toBe("malformed-geometry");
     expect((instances[25][0] as HonuaGeometryError).detail).toBe(detail);
     expect((instances[25][0] as HonuaGeometryError).cause).toBe(cause);
     expect(Object.hasOwn(new HonuaMapLibreSourceAdapterError("disposed", "disposed"), "cause")).toBe(false);
@@ -190,17 +190,17 @@ describe("tagged SDK error envelope", () => {
       ["malformed-geometry", "core.geometry.malformed-geometry"],
     ] as const;
 
-    for (const [code, sdkCode] of cases) {
+    for (const [reason, code] of cases) {
       const error = new HonuaGeometryError(
-        code,
+        reason,
         "invalid geometry with message-secret",
         { coordinateCount: 7, authorization: "Bearer detail-secret" },
         { cause, context: { requestStage: "classify" } },
       );
 
       expect(error).toMatchObject({
+        reason,
         code,
-        sdkCode,
         domain: "core",
         category: "validation",
         retryable: false,
@@ -212,7 +212,7 @@ describe("tagged SDK error envelope", () => {
       });
       expect(error.cause).toBe(cause);
       expect(serializeHonuaError(error)).toMatchObject({
-        code: sdkCode,
+        code,
         domain: "core",
         category: "validation",
         retryable: false,
@@ -237,8 +237,8 @@ describe("tagged SDK error envelope", () => {
     expect([capability.category, capability.retryable]).toEqual(["capability", false]);
     expect([validation.category, validation.retryable]).toEqual(["validation", false]);
     expect([internal.category, internal.retryable]).toEqual(["internal", false]);
-    expect([retryableHttp.sdkCode, retryableHttp.retryable]).toEqual(["core.http.transient", true]);
-    expect([rejectedHttp.sdkCode, rejectedHttp.retryable]).toEqual(["core.http.rejected", false]);
+    expect([retryableHttp.code, retryableHttp.retryable]).toEqual(["core.http.transient", true]);
+    expect([rejectedHttp.code, rejectedHttp.retryable]).toEqual(["core.http.rejected", false]);
   });
 
   it("keeps gRPC envelope retryability aligned with the request pipeline", () => {
@@ -246,7 +246,7 @@ describe("tagged SDK error envelope", () => {
       const error = new HonuaGrpcError(code, `gRPC status ${code}`);
       const retryable = DEFAULT_RETRYABLE_GRPC_CODES.has(code);
       expect(error.retryable, `gRPC status ${code}`).toBe(retryable);
-      expect(error.sdkCode, `gRPC status ${code}`).toBe(retryable ? "core.grpc.transient" : "core.grpc.rejected");
+      expect(error.code, `gRPC status ${code}`).toBe(retryable ? "core.grpc.transient" : "core.grpc.rejected");
     }
   });
 
@@ -261,8 +261,8 @@ describe("tagged SDK error envelope", () => {
 
     for (const [reason, sdkCode, category, retryable] of cases) {
       const error = new HonuaRealtimeResumeError(reason, `local ${reason} detail`);
-      expect(error.code).toBe(reason);
-      expect(error.sdkCode).toBe(sdkCode);
+      expect(error.reason).toBe(reason);
+      expect(error.code).toBe(sdkCode);
       expect(error.domain).toBe("realtime");
       expect(error.category).toBe(category);
       expect(error.retryable).toBe(retryable);
@@ -325,12 +325,12 @@ describe("tagged SDK error envelope", () => {
       "local failure",
     );
 
-    expect(stringError.code).toBe(rawString);
-    expect(objectError.code).toBe(rawObject);
+    expect(stringError.reason).toBe(rawString);
+    expect(objectError.reason).toBe(rawObject);
     expect(coercionAttempted).toBe(false);
     for (const error of [stringError, objectError]) {
       expect(error).toMatchObject({
-        sdkCode: "realtime.protocol.terminal",
+        code: "realtime.protocol.terminal",
         context: { reasonCode: "invalid-event" },
       });
       const json = JSON.stringify(error);
@@ -459,15 +459,13 @@ describe("tagged SDK error envelope", () => {
     const serialized = serializeHonuaError(new HonuaAbortError());
     const tagged = {
       ...serialized,
-      sdkCode: serialized.code,
       context: Object.create(null),
     };
-    delete (tagged as { code?: string }).code;
 
     expect(isHonuaError(tagged)).toBe(true);
     expect(isHonuaError({ ...tagged, retryable: true })).toBe(false);
     expect(isHonuaError({ ...tagged, category: "internal" })).toBe(false);
-    expect(isHonuaError({ ...tagged, sdkCode: "unknown.code" })).toBe(false);
+    expect(isHonuaError({ ...tagged, code: "unknown.code" })).toBe(false);
     expect(isHonuaError({ ...tagged, context: [] })).toBe(false);
   });
 
@@ -493,7 +491,7 @@ describe("tagged SDK error envelope", () => {
       kind: HONUA_ERROR_KIND,
       name: "HonuaAbortError",
       domain: "core",
-      sdkCode: "core.cancelled",
+      code: "core.cancelled",
       category: "cancellation",
       retryable: false,
       context: Object.create(null),

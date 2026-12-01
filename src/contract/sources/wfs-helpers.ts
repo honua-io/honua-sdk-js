@@ -212,7 +212,7 @@ export class WfsSourceRuntime {
     try {
       return await this.compileQueryInner(request, operation);
     } catch (error) {
-      if (error instanceof HonuaQueryPlanningError && error.code === "unsupported-query") {
+      if (error instanceof HonuaQueryPlanningError && error.reason === "unsupported-query") {
         throw new HonuaCapabilityNotSupportedError(
           "query",
           this.descriptor.protocol,

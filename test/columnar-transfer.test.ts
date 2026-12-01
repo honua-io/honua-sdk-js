@@ -44,8 +44,8 @@ function input(data = new ArrayBuffer(32)): CreateColumnarBatchInput {
   };
 }
 
-function expectCode(action: () => unknown, code: HonuaColumnarTransferError["code"]): void {
-  expect(action).toThrowError(expect.objectContaining({ name: "HonuaColumnarTransferError", code }));
+function expectCode(action: () => unknown, reason: HonuaColumnarTransferError["reason"]): void {
+  expect(action).toThrowError(expect.objectContaining({ name: "HonuaColumnarTransferError", reason }));
 }
 
 describe("columnar batch contract", () => {

@@ -200,7 +200,7 @@ class NativeAttachmentApi implements AttachmentApi {
       return { parentId, attachmentId: result.attachmentId.toString(), success: true };
     } catch (error) {
       if (request.signal?.aborted || !(error instanceof HonuaGrpcError)) throw error;
-      const failure = { code: grpcOutcomeCode(error.code), description: error.message };
+      const failure = { code: grpcOutcomeCode(error.grpcCode), description: error.message };
       return { parentId, attachmentId: attachmentId.toString(), success: false, error: failure };
     }
   }

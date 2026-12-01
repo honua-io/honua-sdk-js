@@ -118,7 +118,7 @@ export async function applyServiceEditsOverGrpc(
 }
 
 function asCapabilityGap(error: Error, capability: string, target: { serviceId: string; layerId?: number }): Error {
-  if (!(error instanceof HonuaGrpcError) || error.code !== GRPC_UNIMPLEMENTED) return error;
+  if (!(error instanceof HonuaGrpcError) || error.grpcCode !== GRPC_UNIMPLEMENTED) return error;
   const scope = target.layerId === undefined ? target.serviceId : `${target.serviceId}/${target.layerId}`;
   return new HonuaCapabilityNotSupportedError(capability, "grpc", scope, { cause: error });
 }

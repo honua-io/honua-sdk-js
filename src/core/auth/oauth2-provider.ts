@@ -283,7 +283,7 @@ export class OAuth2Provider {
     } catch (error) {
       if (error instanceof HonuaAuthError) {
         this.emit({ type: "refresh-failed", error });
-        if (error.code === "invalid_grant") {
+        if (error.reason === "invalid_grant") {
           // The refresh token is dead; drop it so the next call surfaces
           // interaction_required instead of looping on a doomed refresh.
           await this.store.delete(this.serviceKey);

@@ -3,7 +3,13 @@
 import { honuaMetadataRequestHeaders } from "./core/cache-state.js";
 import type { HonuaCacheReadMode } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
-import { HonuaAbortError, HonuaDiscoveryError, HonuaHttpError, HonuaNetworkError } from "./core/errors.js";
+import {
+  HonuaAbortError,
+  HonuaAuthError,
+  HonuaDiscoveryError,
+  HonuaHttpError,
+  HonuaNetworkError,
+} from "./core/errors.js";
 
 export interface GeoServicesMetadataAvailable {
   readonly kind: "available";
@@ -95,6 +101,9 @@ export async function getGeoServicesMetadata(
     if (options.signal?.aborted || error instanceof HonuaAbortError) throw error;
     if (error instanceof HonuaNetworkError && error.message.includes("opaque")) {
       throw new HonuaDiscoveryError("invalid-endpoint", "GeoServices metadata redirects are not allowed.");
+    }
+    if (error instanceof HonuaAuthError && error.statusCode !== undefined) {
+      return Object.freeze({ kind: "secured" as const, statusCode: error.statusCode, source: endpoint });
     }
     if (error instanceof HonuaHttpError && [401, 403, 498, 499].includes(error.statusCode)) {
       return Object.freeze({ kind: "secured" as const, statusCode: error.statusCode, source: endpoint });

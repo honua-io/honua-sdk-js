@@ -42,14 +42,14 @@ export type HonuaArrowWkbErrorCode =
 
 export class HonuaArrowWkbError extends HonuaSdkError {
   constructor(
-    readonly code: HonuaArrowWkbErrorCode,
+    readonly reason: HonuaArrowWkbErrorCode,
     message: string,
     readonly details?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("query.columnar.wkb", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, details),
+      context: mergeHonuaErrorContext({ reason: reason }, details),
     });
     this.name = "HonuaArrowWkbError";
   }

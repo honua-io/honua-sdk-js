@@ -103,10 +103,10 @@ function classifyFailure(error: unknown): Model.FirstMapFailure {
   if (
     error instanceof HonuaCapabilityNotSupportedError ||
     (isHonuaError(error) &&
-      (error.sdkCode.endsWith("capability-not-supported") ||
-        error.sdkCode === "map.automatic-strategy.no-eligible-strategy"))
+      (error.code.endsWith("capability-not-supported") ||
+        error.code === "map.automatic-strategy.no-eligible-strategy"))
   )
-    return unsupported(error.sdkCode, error.message);
+    return unsupported(error.code, error.message);
   if (
     (isHonuaError(error) && error.category === "authentication") ||
     [401, 403, 498, 499].includes(httpStatus(error) ?? 0)
@@ -118,7 +118,7 @@ function classifyFailure(error: unknown): Model.FirstMapFailure {
 function errorView(error: unknown): Model.FirstMapFailure["error"] {
   const status = httpStatus(error);
   return {
-    code: isHonuaError(error) ? error.sdkCode : status ? "core.http.rejected" : "first-map.unexpected",
+    code: isHonuaError(error) ? error.code : status ? "core.http.rejected" : "first-map.unexpected",
     message: error instanceof Error ? error.message : "The endpoint could not be inspected.",
     retryable: isHonuaError(error) ? error.retryable : false,
   };

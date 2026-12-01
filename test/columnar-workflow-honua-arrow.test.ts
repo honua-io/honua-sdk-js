@@ -501,7 +501,7 @@ test("bounds XYZ WKB coordinate arrays before materializing them", async () => {
   const positions = Array.from({ length: 8 }, (_, index) => [index, index + 1, index + 2] as const);
   await assert.rejects(
     () => decodeSynthetic([lineStringWkb(positions, { dimensions: "xyz" })], { maxBackingBytes: 512 }),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "BACKING_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "BACKING_LIMIT_EXCEEDED",
   );
 });
 
@@ -573,7 +573,7 @@ test("rejects malformed metadata and intentionally unsupported WKB layouts", asy
   for (const item of cases) {
     await assert.rejects(
       () => decodeSynthetic(item.geometries, item.options),
-      (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "INVALID_RESPONSE",
+      (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "INVALID_RESPONSE",
       item.name,
     );
   }
@@ -607,7 +607,7 @@ test("reports BinaryView as an explicit Apache Arrow JS runtime limitation", () 
       }),
     (error: unknown) =>
       error instanceof HonuaArrowWkbError &&
-      error.code === "unsupported-layout" &&
+      error.reason === "unsupported-layout" &&
       error.message.includes("BinaryView"),
   );
 });
@@ -615,21 +615,21 @@ test("reports BinaryView as an explicit Apache Arrow JS runtime limitation", () 
 test("applies transfer, row, backing, and cancellation ceilings before emitting a batch", async () => {
   await assert.rejects(
     async () => decode(context({ budgets: { ...budgets, maxTransferBytes: fixture.byteLength - 1 } })),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "TRANSFER_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "TRANSFER_LIMIT_EXCEEDED",
   );
   await assert.rejects(
     async () => decode(context({ budgets: { ...budgets, maxRows: 0 } })),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ROW_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ROW_LIMIT_EXCEEDED",
   );
   await assert.rejects(
     async () => decode(context({ budgets: { ...budgets, maxBackingBytes: 8 } })),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "BACKING_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "BACKING_LIMIT_EXCEEDED",
   );
   const controller = new AbortController();
   controller.abort("test cancellation");
   await assert.rejects(
     async () => decode(context({ signal: controller.signal })),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ABORTED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED",
   );
 });
 
@@ -654,7 +654,7 @@ test("cancels an unbounded response stream as soon as the transfer ceiling is cr
           budgets: { ...budgets, maxTransferBytes: 5 },
         }),
       ),
-    (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "TRANSFER_LIMIT_EXCEEDED",
+    (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "TRANSFER_LIMIT_EXCEEDED",
   );
   assert.equal(cancelled, true);
   assert.ok(pulls < 10);

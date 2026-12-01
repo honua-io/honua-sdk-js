@@ -1,4 +1,4 @@
-import type { HonuaHttpError } from "./errors.js";
+import type { HonuaAuthError, HonuaHttpError } from "./errors.js";
 import {
   DEFAULT_RETRY_METHODS,
   type NormalizedRetryOptions,
@@ -9,7 +9,7 @@ import type { HonuaRequestContext } from "./types.js";
 
 /** Internal signal thrown from a JSON finalizer when an HTTP 200 carries a GeoServices error envelope. */
 export class GeoServicesEnvelopeFailure {
-  public constructor(public readonly error: HonuaHttpError) {}
+  public constructor(public readonly error: HonuaHttpError | HonuaAuthError) {}
 }
 
 export type HttpFailureRecovery =
@@ -20,7 +20,7 @@ export type HttpFailureRecovery =
 export interface HttpFailureRecoveryContext {
   readonly request: HonuaRequestContext;
   readonly response: Response;
-  readonly httpError: HonuaHttpError;
+  readonly httpError: HonuaHttpError | HonuaAuthError;
   readonly attempt: number;
   readonly refreshedAuth: boolean;
   readonly readOnlyQuery: boolean;
@@ -44,7 +44,7 @@ export interface HttpFailureRecoveryContext {
 /** Decide whether a failed HTTP or GeoServices envelope response should refresh auth, retry, or terminate. */
 export async function recoverHttpFailure(context: HttpFailureRecoveryContext): Promise<HttpFailureRecovery> {
   const { request, response, httpError, attempt, refreshedAuth, readOnlyQuery, beforeReplay } = context;
-  const statusCode = httpError.statusCode;
+  const statusCode = httpError.statusCode ?? response.status;
   const canReplay = DEFAULT_RETRY_METHODS.has(request.method) || readOnlyQuery;
 
   if (!refreshedAuth && isAuthRefreshStatus(statusCode) && context.hasAuthProvider && canReplay) {

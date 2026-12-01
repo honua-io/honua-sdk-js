@@ -81,14 +81,14 @@ export type CesiumEntityAdapterErrorCode =
 
 export class HonuaCesiumEntityAdapterError extends HonuaSdkError {
   public constructor(
-    public readonly code: CesiumEntityAdapterErrorCode,
+    public readonly reason: CesiumEntityAdapterErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("runtime.scene.cesium-entity", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaCesiumEntityAdapterError";
   }

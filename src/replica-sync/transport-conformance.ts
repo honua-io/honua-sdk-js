@@ -156,7 +156,7 @@ const CASES: Readonly<Record<string, ConformanceCase>> = {
     }
     assert(caught !== undefined, "an unknown replica must be refused, not answered");
     assert(
-      isHonuaReplicaSyncError(caught) && caught.code === "replica-not-found",
+      isHonuaReplicaSyncError(caught) && caught.reason === "replica-not-found",
       'an unknown replica must raise code "replica-not-found"',
     );
   },
@@ -203,7 +203,7 @@ const CASES: Readonly<Record<string, ConformanceCase>> = {
     }
     assert(caught !== undefined, "an unknown conflict must be refused, not answered");
     assert(
-      isHonuaReplicaSyncError(caught) && caught.code === "conflict-not-found",
+      isHonuaReplicaSyncError(caught) && caught.reason === "conflict-not-found",
       'an unknown conflict must raise code "conflict-not-found"',
     );
   },
@@ -316,7 +316,7 @@ async function conflictPage(
     const page = await transport.listConflicts({ datasetId: options.datasetId });
     return page.items;
   } catch (error) {
-    if (isHonuaReplicaSyncError(error) && error.code === "unsupported-conflict-review") return undefined;
+    if (isHonuaReplicaSyncError(error) && error.reason === "unsupported-conflict-review") return undefined;
     throw error;
   }
 }

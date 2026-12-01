@@ -156,7 +156,7 @@ it("@honua/sdk-js/scenes opens a public scene and fetches scoped JSON assets", a
   opened.close();
   expect(opened.isClosed).toBe(true);
   await expect(opened.fetchAsset("tileset.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "disposed",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "disposed",
   );
 });
 
@@ -203,7 +203,7 @@ it("@honua/sdk-js/scenes opens a protected scene, rotates on 401, and never leak
   expect(seenTokens).toEqual(["secret-scene-token-1", "secret-scene-token-2"]);
 
   await expect(opened.fetchAsset("https://evil.example.test/scenes/campus-3d/tileset.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "cross-origin-denied",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "cross-origin-denied",
   );
 
   opened.close();
@@ -228,7 +228,7 @@ it("@honua/sdk-js/scenes fails closed when a protected scene omits its access af
   });
 
   await expect(openScene(client, "locked-scene")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "invalid-affordance",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "invalid-affordance",
   );
 });
 
@@ -276,20 +276,20 @@ it("@honua/sdk-js/scenes enforces public scope, rejects credentials and redirect
 
   const opened = await openScene(client, "public-harbor", { fetchFn: assetFetch });
   await expect(opened.fetchAsset("https://evil.example.test/scenes/public-harbor/tileset.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   await expect(opened.fetchAsset("https://cdn.example.test/other-scene/tileset.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   await expect(
     opened.fetchAsset("https://user:pass@cdn.example.test/scenes/public-harbor/tileset.json"),
   ).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   expect(assetFetch).not.toHaveBeenCalled();
 
   await expect(opened.fetchAsset("redirect.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "redirect-denied",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "redirect-denied",
   );
   expect(observedInits[0]?.redirect).toBe("manual");
   await expect(opened.fetchJson("missing.json")).rejects.toSatisfy(
@@ -307,7 +307,7 @@ it("@honua/sdk-js/scenes refuses opaqueredirect responses on public scene asset 
 
   const opened = await openScene(client, "public-harbor", { fetchFn: assetFetch });
   await expect(opened.fetchAsset("tileset.json")).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "redirect-denied",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "redirect-denied",
   );
   opened.close();
 });
@@ -343,12 +343,12 @@ it("@honua/sdk-js/scenes rejects embedded userinfo/raw @, strips ambient headers
   await expect(
     session.authorizeRequest({ url: "https://u:p@assets.example.test/scenes/campus-3d/tileset.json" }),
   ).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   await expect(
     session.authorizeRequest({ url: "https://@assets.example.test/scenes/campus-3d/tileset.json" }),
   ).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   const descriptor = await session.authorizeRequest({
     url: "https://assets.example.test/scenes/campus-3d/tileset.json?Token=leak&API_KEY=leak2&v=1",
@@ -373,7 +373,7 @@ it("@honua/sdk-js/scenes rejects CR/LF valueTemplate in access envelope", async 
     ],
   });
   await expect(badSession.ensureAccess()).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "refresh-failed",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "refresh-failed",
   );
   badSession.dispose();
 });
@@ -393,12 +393,12 @@ it("@honua/sdk-js/scenes cancels response bodies on redirect and 403 error paths
   await expect(
     goodSession.fetchAsset({ url: "https://assets.example.test/scenes/campus-3d/a.json" }),
   ).rejects.toSatisfy(
-    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "scope-violation",
+    (error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "scope-violation",
   );
   mode = "forbidden";
   await expect(
     goodSession.fetchAsset({ url: "https://assets.example.test/scenes/campus-3d/a.json" }),
-  ).rejects.toSatisfy((error: unknown) => error instanceof HonuaSceneAccessSessionError && error.code === "forbidden");
+  ).rejects.toSatisfy((error: unknown) => error instanceof HonuaSceneAccessSessionError && error.reason === "forbidden");
   expect(cancelSpy).toHaveBeenCalledTimes(2);
   goodSession.dispose();
 });

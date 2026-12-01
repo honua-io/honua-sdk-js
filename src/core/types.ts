@@ -643,10 +643,11 @@ export interface HonuaClientOptions {
   fetchFn?: typeof fetch;
   /** Per-request `before` / `after` / `error` hooks invoked on every HTTP call. */
   interceptors?: readonly HonuaRequestInterceptor[];
-  /** Per-request hard timeout in milliseconds. Independent of any caller-supplied `AbortSignal`. */
+  /** Per-request hard timeout in milliseconds. Defaults to `30_000`; pass `0` to disable. Independent of any caller-supplied `AbortSignal`. */
   timeoutMs?: number;
   /**
-   * Retry strategy for transient failures.
+   * Retry strategy for transient failures. Defaults to `{ maxRetries: 2 }`;
+   * pass `false` or `{ maxRetries: 0 }` to opt out.
    *
    * Applies to both the REST and `"grpc-web"` transports. On gRPC-web the same
    * policy is applied to replay-safe **unary** calls only: transient gRPC
@@ -656,7 +657,7 @@ export interface HonuaClientOptions {
    * deadline. Server-streaming calls are not retried (they cannot be safely
    * replayed mid-iteration).
    */
-  retry?: HonuaRetryOptions;
+  retry?: HonuaRetryOptions | false;
   /**
    * When `true`, query methods use `f=pbf` for binary protobuf responses
    * and decode them transparently into the same JSON-compatible shape.
@@ -664,10 +665,9 @@ export interface HonuaClientOptions {
    */
   preferBinary?: boolean;
   /**
-   * Transport protocol for this constructor. `"rest"` uses GeoServices JSON/PBF over HTTP
-   * (the constructor default). `"grpc-web"` uses the native typed RPC contract via the
-   * Connect gRPC-Web transport. Prefer `createHonuaClient`, which selects gRPC-Web where
-   * the server offers it and REST otherwise.
+   * Transport protocol for this constructor. Defaults to `"grpc-web"` when
+   * `grpcWebRuntime` is supplied or a gRPC-Web runtime plugin is registered via
+   * `@honua/sdk-js/grpc-web`, falling back to `"rest"` otherwise.
    */
   transport?: HonuaTransport;
   /**

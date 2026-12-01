@@ -86,9 +86,9 @@ function assertMigratedCases(cases: readonly ErrorCase[]): void {
     expect(error.name).toBe(expectedName);
     expect(error.kind).toBe(HONUA_ERROR_KIND);
     expect(isHonuaError(error), expectedName).toBe(true);
-    expect(isHonuaErrorCode(error.sdkCode), expectedName).toBe(true);
+    expect(isHonuaErrorCode(error.code), expectedName).toBe(true);
     const serialized = serializeHonuaError(error);
-    expect(serialized).toMatchObject({ kind: HONUA_ERROR_KIND, name: expectedName, code: error.sdkCode });
+    expect(serialized).toMatchObject({ kind: HONUA_ERROR_KIND, name: expectedName, code: error.code });
     expect(JSON.stringify(error)).toBe(JSON.stringify(serialized));
   }
 }
@@ -277,7 +277,7 @@ const SCENE_AND_APP_CASES: readonly ErrorCase[] = [
 
 test("migrates core, portal, cog, raster, geoparquet, and columnar error classes onto HonuaSdkError", () => {
   assertMigratedCases(CORE_CASES);
-  expect(new HonuaJobPollTimeoutError("aborted", "aborted", "job-2", "running").sdkCode).toBe("core.job-poll-aborted");
+  expect(new HonuaJobPollTimeoutError("aborted", "aborted", "job-2", "running").code).toBe("core.job-poll-aborted");
 });
 
 test("migrates adapter, agent, operator, and admin error classes onto HonuaSdkError", () => {

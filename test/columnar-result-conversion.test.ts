@@ -36,7 +36,7 @@ function identity(schemaVersion: string, overrides: Partial<ColumnarBatchIdentit
   };
 }
 
-function expectCode(action: () => unknown, code: HonuaGeoArrowError["code"]): HonuaGeoArrowError {
+function expectCode(action: () => unknown, reason: HonuaGeoArrowError["reason"]): HonuaGeoArrowError {
   let thrown: unknown;
   expect(() => {
     try {
@@ -45,7 +45,7 @@ function expectCode(action: () => unknown, code: HonuaGeoArrowError["code"]): Ho
       thrown = error;
       throw error;
     }
-  }).toThrowError(expect.objectContaining({ name: "HonuaGeoArrowError", code }));
+  }).toThrowError(expect.objectContaining({ name: "HonuaGeoArrowError", reason }));
   return thrown as HonuaGeoArrowError;
 }
 

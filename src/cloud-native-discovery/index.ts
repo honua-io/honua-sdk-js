@@ -175,12 +175,12 @@ export type CloudNativeDiscoveryErrorCode =
 /** Typed validation and local capability-gate failure. */
 export class HonuaCloudNativeDiscoveryError extends HonuaDiscoveryError {
   public constructor(
-    public override readonly code: CloudNativeDiscoveryErrorCode,
+    public readonly reason: CloudNativeDiscoveryErrorCode,
     message: string,
     detail?: Readonly<Record<string, unknown>>,
     options: { cause?: unknown } = {},
   ) {
-    super(code, message, detail, options);
+    super(reason, message, detail, options);
     this.name = "HonuaCloudNativeDiscoveryError";
   }
 }

@@ -76,7 +76,7 @@ describe("columnar query quickstart", () => {
     controller.abort(new DOMException("test cancellation", "AbortError"));
     try {
       await expect(pending).rejects.toSatisfy(
-        (error: unknown) => error instanceof ColumnarWorkflowError && error.code === "ABORTED",
+        (error: unknown) => error instanceof ColumnarWorkflowError && error.reason === "ABORTED",
       );
     } finally {
       await workflow.session.dispose();

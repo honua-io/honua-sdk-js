@@ -327,7 +327,7 @@ export type NlMapControlErrorCode =
   | "fixture-mismatch";
 
 export class HonuaNlMapControlError extends HonuaSdkError {
-  public readonly code: NlMapControlErrorCode;
+  public readonly reason: NlMapControlErrorCode;
   public readonly issues: readonly NlPlanIssue[];
 
   public constructor(
@@ -340,7 +340,7 @@ export class HonuaNlMapControlError extends HonuaSdkError {
       context: { reason: code, issueCount: options.issues?.length ?? 0 },
     });
     this.name = "HonuaNlMapControlError";
-    this.code = code;
+    this.reason = code;
     this.issues = options.issues ?? [];
   }
 }

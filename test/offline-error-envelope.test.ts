@@ -57,7 +57,7 @@ describe("offline tagged SDK errors", () => {
       const error = new HonuaOfflineRegionError(code, `local ${code} detail`);
 
       expect(error.code).toBe(code);
-      expect(error.sdkCode).toBe(sdkCode);
+      expect(error.code).toBe(sdkCode);
       expect(error.domain).toBe("offline");
       expect(error.category).toBe(category);
       expect(error.retryable).toBe(retryable);
@@ -111,7 +111,7 @@ describe("offline tagged SDK errors", () => {
       const error = new HonuaReplicaSyncError(code, `local ${code} detail`);
 
       expect(error.code).toBe(code);
-      expect(error.sdkCode).toBe(sdkCode);
+      expect(error.code).toBe(sdkCode);
       expect(error.domain).toBe("offline");
       expect(error.category).toBe(category);
       expect(error.retryable).toBe(retryable);
@@ -326,7 +326,7 @@ describe("offline tagged SDK errors", () => {
     expect(errors[2]?.code).toBe(rawString);
     expect(errors[3]?.code).toBe(rawObject);
     expect(coercionAttempted).toBe(false);
-    expect(errors.map((error) => error.sdkCode)).toEqual([
+    expect(errors.map((error) => error.code)).toEqual([
       "offline.region.validation",
       "offline.region.validation",
       "offline.replica-sync.validation",

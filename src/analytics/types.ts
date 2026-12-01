@@ -615,14 +615,14 @@ export type HonuaAnalyticsErrorCode =
  */
 export class HonuaAnalyticsError extends HonuaSdkError {
   public constructor(
-    public readonly code: HonuaAnalyticsErrorCode,
+    public readonly reason: HonuaAnalyticsErrorCode,
     message: string,
     public readonly detail?: Readonly<Record<string, unknown>>,
     options?: ErrorOptions,
   ) {
     super("runtime.analytics", message, {
       ...options,
-      context: mergeHonuaErrorContext({ reason: code }, detail),
+      context: mergeHonuaErrorContext({ reason: reason }, detail),
     });
     this.name = "HonuaAnalyticsError";
   }

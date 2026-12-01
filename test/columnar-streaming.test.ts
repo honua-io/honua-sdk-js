@@ -151,8 +151,8 @@ function input(data: ArrayBuffer, overrides: Partial<CreateColumnarBatchInput> =
   };
 }
 
-function expectCode(error: unknown, code: HonuaColumnarWorkerError["code"]): void {
-  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", code });
+function expectCode(error: unknown, reason: HonuaColumnarWorkerError["reason"]): void {
+  expect(error).toMatchObject({ name: "HonuaColumnarWorkerError", reason });
 }
 
 async function rejection(promise: Promise<unknown>): Promise<HonuaColumnarWorkerError> {

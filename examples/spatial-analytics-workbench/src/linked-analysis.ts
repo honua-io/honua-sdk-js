@@ -125,7 +125,7 @@ export function createLinkedAnalysisController(
           provenance,
           estimatedRows,
           estimatedBytes: estimateBytes,
-          code: error.code,
+          code: error.reason,
           reason: error.message,
         });
       }

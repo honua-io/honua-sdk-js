@@ -1880,7 +1880,7 @@ test("IndexedDB region store refuses an unsupported schema version instead of de
       try {
         await store.inventory();
       } catch (error) {
-        failure = { name: error.name, code: error.code, sdkCode: error.sdkCode, message: error.message };
+        failure = { name: error.name, code: error.code, sdkCode: error.code, message: error.message };
       }
       const counts = await new Promise((resolve, reject) => {
         const open = indexedDB.open(name);
@@ -2133,7 +2133,7 @@ test("real IndexedDB quota pressure is typed as a quota failure with its admissi
           estimate,
           name: error?.name,
           code: error?.code,
-          sdkCode: error?.sdkCode,
+          sdkCode: error?.code,
           category: error?.category,
           retryable: error?.retryable,
           admission: error?.admission,
@@ -2148,7 +2148,7 @@ test("real IndexedDB quota pressure is typed as a quota failure with its admissi
     expect(result.outcome).toBe("rejected");
     expect(result.name).toBe("HonuaOfflineRegionError");
     expect(result.code).toBe("quota-exceeded");
-    expect(result.sdkCode).toBe("offline.region.quota");
+    expect(result.code).toBe("offline.region.quota");
     expect(result.category).toBe("validation");
     expect(result.retryable).toBe(false);
     // The browser's own failure, not a synthetic stand-in.

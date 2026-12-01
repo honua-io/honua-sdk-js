@@ -907,7 +907,7 @@ export function classifyLiveConformanceFailure(error) {
   const typed = findTypedReason(error);
   if (typed !== null) return typed;
   const name = error?.name ?? "";
-  const sdkCode = typeof error?.sdkCode === "string" ? error.sdkCode : null;
+  const sdkCode = typeof error?.code === "string" ? error.code : null;
   const status = Number.isSafeInteger(error?.status) ? error.status : null;
   if (name === "HonuaTimeoutError" || name === "TimeoutError") {
     return { code: "endpoint-timeout", message: errorMessage(error) };
@@ -1055,7 +1055,7 @@ async function runCapabilityGuard(source, capability) {
     return {
       capability,
       errorName: error?.name ?? "UnknownError",
-      sdkCode: typeof error?.sdkCode === "string" ? error.sdkCode : "unknown",
+      sdkCode: typeof error?.code === "string" ? error.code : "unknown",
     };
   }
   return null;
@@ -1446,7 +1446,7 @@ async function runProcessDiscoveryJourney(context) {
   } catch (error) {
     sourceBoundary = {
       errorName: error?.name ?? "UnknownError",
-      sdkCode: typeof error?.sdkCode === "string" ? error.sdkCode : "unknown",
+      sdkCode: typeof error?.code === "string" ? error.code : "unknown",
       requestDelta: state.requests - requestCountBeforeBoundaryProbe,
     };
   }

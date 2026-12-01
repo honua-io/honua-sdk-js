@@ -756,11 +756,11 @@ export type QueryPlanningErrorCode =
 
 export class HonuaQueryPlanningError extends HonuaSdkError {
   public constructor(
-    public readonly code: QueryPlanningErrorCode,
+    public readonly reason: QueryPlanningErrorCode,
     message: string,
     options: HonuaErrorOptions = {},
   ) {
-    super(QUERY_PLANNING_CODES[code], message, options);
+    super(QUERY_PLANNING_CODES[reason], message, options);
     this.name = "HonuaQueryPlanningError";
   }
 }
@@ -779,12 +779,12 @@ export type QueryPlanExecutionErrorCode =
 
 export class HonuaQueryPlanExecutionError extends HonuaSdkError {
   public constructor(
-    public readonly code: QueryPlanExecutionErrorCode,
+    public readonly reason: QueryPlanExecutionErrorCode,
     message: string,
     options: HonuaErrorOptions = {},
-    public readonly reason?: QueryPlanExecutionFailureReason,
+    public readonly failureReason?: QueryPlanExecutionFailureReason,
   ) {
-    super(QUERY_EXECUTION_CODES[code], message, options);
+    super(QUERY_EXECUTION_CODES[reason], message, options);
     this.name = "HonuaQueryPlanExecutionError";
   }
 }

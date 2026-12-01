@@ -87,7 +87,7 @@ function exportDetailFromResult(result: HonuaExportResult, title: string | undef
     ...(result.filename ? { filename: result.filename } : {}),
     ...(result.mediaType ? { mediaType: result.mediaType } : {}),
     ...(result.bytes ? { byteLength: result.bytes.byteLength } : {}),
-    ...(result.error ? { errorCode: result.error.sdkCode } : {}),
+    ...(result.error ? { errorCode: result.error.code } : {}),
   };
 }
 

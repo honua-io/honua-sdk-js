@@ -118,7 +118,7 @@ describe("unbounded actions :: pagination caps", () => {
     const studio = new HonuaStudioLifecycleClient({ client });
 
     await expect(studio.content.collect({ cursor: "stuck" })).rejects.toSatisfy(
-      (error: unknown) => isHonuaStudioError(error) && error.code === "internal",
+      (error: unknown) => isHonuaStudioError(error) && error.reason === "internal",
     );
     expect(requests, "the stall must be caught on the second observation, not at the cap").toHaveLength(1);
   });

@@ -157,7 +157,7 @@ describe("capability gating", () => {
     expect(capabilities.conflictPolicies).toEqual(["last-writer-wins"]);
 
     await expect(transport.listConflicts({ replicaId: ACTIVE_REPLICA_ID })).rejects.toSatisfy(
-      (error) => isHonuaReplicaSyncError(error) && error.code === "unsupported-conflict-review",
+      (error) => isHonuaReplicaSyncError(error) && error.reason === "unsupported-conflict-review",
     );
   });
 
@@ -288,14 +288,14 @@ describe("conflict resolution", () => {
         choice: "merge",
         mergedAttributes: { name: "merged" },
       }),
-    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.code === "unsupported-conflict-resolution");
+    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.reason === "unsupported-conflict-resolution");
   });
 
   it("reports an already-resolved conflict as conflict-already-resolved", async () => {
     const { transport } = await transportFor();
     await expect(
       transport.resolveConflict({ conflictId: RESOLVED_CONFLICT_ID, choice: "accept-server" }),
-    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.code === "conflict-already-resolved");
+    ).rejects.toSatisfy((error) => isHonuaReplicaSyncError(error) && error.reason === "conflict-already-resolved");
   });
 
   it("partitions a batch into records and per-conflict failures", async () => {

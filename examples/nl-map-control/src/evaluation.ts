@@ -153,7 +153,7 @@ export async function evaluateRecordedQueries(
       const outcome =
         error instanceof HonuaAskMapClarification
           ? "clarification"
-          : error instanceof HonuaNlMapControlError && error.code === "refusal"
+          : error instanceof HonuaNlMapControlError && error.reason === "refusal"
             ? "refused"
             : "failed";
       results.push({

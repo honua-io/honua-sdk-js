@@ -40,13 +40,13 @@ export class McpTransportError extends HonuaSdkError {
 
 /** A JSON-RPC-level error (`response.error`) — the request was rejected before any tool logic ran. */
 export class McpProtocolError extends HonuaSdkError {
-  public readonly code: number;
+  public readonly reason: number;
   public readonly data: unknown;
 
   public constructor(message: string, code: number, data?: unknown) {
     super("agent.mcp.protocol", message, { context: { rpcCode: code } });
     this.name = "McpProtocolError";
-    this.code = code;
+    this.reason = code;
     this.data = data;
   }
 }
@@ -58,14 +58,14 @@ export class McpProtocolError extends HonuaSdkError {
  * structured error (see `./mcp-client.ts`'s `parseToolError`).
  */
 export class McpToolError extends HonuaSdkError {
-  public readonly code: McpToolErrorCode;
+  public readonly reason: McpToolErrorCode;
   public readonly toolName: string;
   public readonly data: unknown;
 
   public constructor(message: string, code: McpToolErrorCode, toolName: string, data?: unknown) {
     super("agent.mcp.tool", message, { context: { reason: code, toolName } });
     this.name = "McpToolError";
-    this.code = code;
+    this.reason = code;
     this.toolName = toolName;
     this.data = data;
   }
@@ -73,11 +73,11 @@ export class McpToolError extends HonuaSdkError {
 
 /** True only for the optimistic-concurrency discriminant (`failed_precondition` from a Studio draft generation check). */
 export function isMcpGenerationConflict(error: unknown): error is McpToolError {
-  return error instanceof McpToolError && error.code === "failed_precondition";
+  return error instanceof McpToolError && error.reason === "failed_precondition";
 }
 
 export function isMcpNotFound(error: unknown): error is McpToolError {
-  return error instanceof McpToolError && error.code === "not_found";
+  return error instanceof McpToolError && error.reason === "not_found";
 }
 
 export function isMcpToolError(error: unknown): error is McpToolError {

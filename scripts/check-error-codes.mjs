@@ -166,7 +166,7 @@ const documentedRetryMethods = [...DEFAULT_RETRY_METHODS].map((method) => `\`${m
 const documentedGrpcCodes = [...DEFAULT_RETRYABLE_GRPC_CODES].map((code) => `\`${code}\``).join(" / ");
 const documentedTransientStatuses = [];
 for (let status = 400; status <= 599; status += 1) {
-  if (new HonuaHttpError(status, "probe", undefined).sdkCode === "core.http.transient") {
+  if (new HonuaHttpError(status, "probe", undefined).code === "core.http.transient") {
     documentedTransientStatuses.push(status);
   }
 }

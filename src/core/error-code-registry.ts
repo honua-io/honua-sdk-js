@@ -118,6 +118,18 @@ export const HONUA_ERROR_CODE_REGISTRY = Object.freeze({
     false,
     "Authorization grant is invalid or expired",
   ),
+  "core.auth.unauthorized": classification(
+    "core",
+    "authentication",
+    false,
+    "Server rejected authentication credentials (HTTP 401)",
+  ),
+  "core.auth.forbidden": classification(
+    "core",
+    "authentication",
+    false,
+    "Server denied access to the requested resource (HTTP 403)",
+  ),
   "core.capability-not-supported": classification(
     "core",
     "capability",
