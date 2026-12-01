@@ -188,9 +188,13 @@ export function compileDuckDbQuery(source: QueryIrSourceIdentity, query: Canonic
  */
 function rethrowRejectedWhere(error: unknown): void {
   if (error instanceof GeoParquetWhereClauseError) {
-    throw new HonuaQueryPlanningError("invalid-query", `Query.where was rejected before SQL assembly: ${error.code}`, {
-      cause: error,
-    });
+    throw new HonuaQueryPlanningError(
+      "invalid-query",
+      `Query.where was rejected before SQL assembly: ${error.reason}`,
+      {
+        cause: error,
+      },
+    );
   }
 }
 

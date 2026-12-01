@@ -2214,7 +2214,7 @@ export function applyColumnarPatch(
     span?.finish(patchOutcomeDetail(outcome));
     return outcome;
   } catch (error) {
-    span?.fail(error, error instanceof HonuaColumnarPatchError ? { code: error.code } : undefined);
+    span?.fail(error, error instanceof HonuaColumnarPatchError ? { code: error.reason } : undefined);
     throw error;
   }
 }

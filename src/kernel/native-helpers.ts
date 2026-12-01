@@ -159,8 +159,8 @@ export function buildQuickMountQuery<T>(
       : baseQuery.pagination;
   return {
     ...baseQuery,
-    ...(baseQuery.includeGeometry === undefined ? { returnGeometry: true } : {}),
-    ...(needsAuto4326 ? { outSr: 4326 } : {}),
+    ...(baseQuery.includeGeometry === undefined ? { includeGeometry: true } : {}),
+    ...(needsAuto4326 ? { crs: 4326 } : {}),
     ...(pagination !== undefined ? { pagination } : {}),
   };
 }

@@ -1704,9 +1704,18 @@ function codemodFile(
   }
   const honuaMapLibreSymbols = Array.from(requiredHonuaMapLibreSymbols).sort();
   if (honuaMapLibreSymbols.length > 0) {
-    const honuaImportResult = ensureCompatNamedImports(file, transformed, honuaMapLibreSymbols, HONUA_MAP_IMPORT_PATH);
-    transformed = honuaImportResult.nextSource;
-    addedCompatImport = addedCompatImport || honuaImportResult.changed;
+    const mapSymbols = honuaMapLibreSymbols.filter((symbol) => symbol === "webmapJsonToMapLibreStyle");
+    const compatMapSymbols = honuaMapLibreSymbols.filter((symbol) => symbol !== "webmapJsonToMapLibreStyle");
+    if (mapSymbols.length > 0) {
+      const mapImportResult = ensureCompatNamedImports(file, transformed, mapSymbols, "@honua/sdk-js/map");
+      transformed = mapImportResult.nextSource;
+      addedCompatImport = addedCompatImport || mapImportResult.changed;
+    }
+    if (compatMapSymbols.length > 0) {
+      const honuaImportResult = ensureCompatNamedImports(file, transformed, compatMapSymbols, HONUA_MAP_IMPORT_PATH);
+      transformed = honuaImportResult.nextSource;
+      addedCompatImport = addedCompatImport || honuaImportResult.changed;
+    }
   }
   if (target === "honua-maplibre" && requiresMapLibreImport.value) {
     const mapLibreImportResult = ensureNamespaceImport(file, transformed, MAPLIBRE_IMPORT_PATH, mapLibreNamespaceAlias);

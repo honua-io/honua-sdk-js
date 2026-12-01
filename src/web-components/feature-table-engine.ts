@@ -920,7 +920,7 @@ export function createHonuaFeatureTable<T = Record<string, unknown>>(
       ...(projected.where !== undefined ? { where: projected.where } : {}),
       ...(projected.query.filter ? { filter: projected.query.filter } : {}),
       ...(spatialFilter ? { spatialFilter } : {}),
-      ...(outFields ? { outFields } : {}),
+      ...(outFields ? { fields: outFields } : {}),
       ...(tableQueryOrder(sort, identityField).length > 0 ? { orderBy: tableQueryOrder(sort, identityField) } : {}),
       pagination: { ...(page.offset === undefined ? {} : { offset: page.offset }), limit: page.limit },
       includeGeometry: returnGeometry,

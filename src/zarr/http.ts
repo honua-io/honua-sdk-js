@@ -1,4 +1,4 @@
-import { HonuaHttpError } from "../core/errors.js";
+import { HonuaAuthError, HonuaHttpError } from "../core/errors.js";
 import { HonuaZarrError, HonuaZarrServiceError } from "./errors.js";
 import type {
   RegisterZarrStoreRequest,
@@ -202,6 +202,9 @@ function hasAsciiControl(value: string): boolean {
 
 export function translateZarrError(error: unknown): unknown {
   if (error instanceof HonuaZarrError) return error;
+  if (error instanceof HonuaAuthError && error.statusCode !== undefined) {
+    return new HonuaZarrServiceError(error.statusCode, error.message, error.responseBody, { cause: error });
+  }
   if (error instanceof HonuaHttpError) {
     return new HonuaZarrServiceError(error.statusCode, error.message, error.body, { cause: error });
   }

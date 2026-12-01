@@ -11,7 +11,13 @@
  * @packageDocumentation
  */
 
-import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
+import {
+  HonuaAbortError,
+  HonuaAuthError,
+  HonuaHttpError,
+  HonuaNetworkError,
+  HonuaTimeoutError,
+} from "../core/errors.js";
 
 /** Transport options shared by every provider adapter. @experimental */
 export interface ProviderTransportOptions {

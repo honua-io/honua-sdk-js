@@ -609,9 +609,7 @@ function projectedLosslessFields(
     byName.set(field.name, field);
   }
   const requested =
-    request?.fields && request.fields.length > 0
-      ? request.fields.filter((name) => name !== geometryColumn)
-      : columns;
+    request?.fields && request.fields.length > 0 ? request.fields.filter((name) => name !== geometryColumn) : columns;
   const output = requested.map((name, index) => {
     const field = byName.get(name);
     if (!field) losslessProjectionFailure(`$.outFields[${index}]`);

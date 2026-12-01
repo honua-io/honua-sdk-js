@@ -60,7 +60,7 @@
  */
 
 import { screenPersistedString } from "../connect-url-safety.js";
-import { HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
+import { HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
 import { encodePathSegment, encodeServiceIdPath, numericPathSegment } from "../core/path-utils.js";
 import type { HonuaRawRequest, QueryMethod } from "../core/types.js";
 import { HonuaReplicaSyncError } from "./errors.js";
@@ -1026,6 +1026,11 @@ export class GeoServicesReplicaSyncTransport implements ReplicaSyncTransport {
     error: unknown,
     context: { readonly replicaId?: ReplicaId; readonly conflictId?: SyncConflictId },
   ): unknown {
+    if (error instanceof HonuaAuthError && error.statusCode !== undefined) {
+      return new HonuaReplicaSyncError("permission-denied", "The replica-sync request was not authorized.", {
+        cause: error,
+      });
+    }
     if (!(error instanceof HonuaHttpError)) return error;
 
     if (isExperimentalDisabledProblem(error.body)) {

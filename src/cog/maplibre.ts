@@ -470,7 +470,7 @@ class StacCogMapLibreMount implements MountedStacCogAssetToMapLibre {
           severity: "error",
           stage: failureStage(error.reason),
           message: error.message,
-          detail: Object.freeze({ code: error.code, ...(error.detail ?? {}) }),
+          detail: Object.freeze({ code: error.reason, ...(error.detail ?? {}) }),
         });
       }
       throw error;
@@ -653,9 +653,9 @@ class StacCogMapLibreMount implements MountedStacCogAssetToMapLibre {
     if (cause instanceof HonuaCogMapLibreError) return cause;
     if (cause instanceof HonuaCogError) {
       if (cause.reason === "aborted" || cause.reason === "obsolete-read") {
-        return renderError("aborted", "The bounded COG render read was aborted.", { causeCode: cause.code }, cause);
+        return renderError("aborted", "The bounded COG render read was aborted.", { causeCode: cause.reason }, cause);
       }
-      return renderError("render-unavailable", cause.message, { causeCode: cause.code }, cause);
+      return renderError("render-unavailable", cause.message, { causeCode: cause.reason }, cause);
     }
     return renderError("render-unavailable", "The COG MapLibre refresh failed.", undefined, cause);
   }

@@ -353,9 +353,11 @@ export function bindGeoArrowPointBatchToDeckGl(
     inspection = inspectGeoArrowBatch(input.batch);
   } catch (cause) {
     const code =
-      typeof cause === "object" && cause !== null && "code" in cause
-        ? String((cause as { code: unknown }).code)
-        : undefined;
+      typeof cause === "object" && cause !== null && "reason" in cause
+        ? String((cause as { reason: unknown }).reason)
+        : typeof cause === "object" && cause !== null && "code" in cause
+          ? String((cause as { code: unknown }).code)
+          : undefined;
     throw new HonuaDeckGlAdapterError(
       "invalid-data",
       "Direct deck.gl binding requires an exactly validated normative GeoArrow batch.",
@@ -560,9 +562,11 @@ export function bindGeoArrowLineBatchToDeckGl(input: GeoArrowLineDeckGlProjectio
     inspection = inspectGeoArrowBatch(input.batch);
   } catch (cause) {
     const code =
-      typeof cause === "object" && cause !== null && "code" in cause
-        ? String((cause as { code: unknown }).code)
-        : undefined;
+      typeof cause === "object" && cause !== null && "reason" in cause
+        ? String((cause as { reason: unknown }).reason)
+        : typeof cause === "object" && cause !== null && "code" in cause
+          ? String((cause as { code: unknown }).code)
+          : undefined;
     throw new HonuaDeckGlAdapterError(
       "invalid-data",
       "Direct deck.gl binding requires an exactly validated normative GeoArrow batch.",
@@ -755,9 +759,11 @@ export function bindGeoArrowPolygonBatchToDeckGl(
     inspection = inspectGeoArrowBatch(input.batch);
   } catch (cause) {
     const code =
-      typeof cause === "object" && cause !== null && "code" in cause
-        ? String((cause as { code: unknown }).code)
-        : undefined;
+      typeof cause === "object" && cause !== null && "reason" in cause
+        ? String((cause as { reason: unknown }).reason)
+        : typeof cause === "object" && cause !== null && "code" in cause
+          ? String((cause as { code: unknown }).code)
+          : undefined;
     throw new HonuaDeckGlAdapterError(
       "invalid-data",
       "Direct deck.gl binding requires an exactly validated normative GeoArrow batch.",

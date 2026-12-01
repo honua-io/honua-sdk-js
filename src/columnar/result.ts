@@ -822,7 +822,7 @@ export function columnarBatchToResult<T extends Record<string, unknown> = Record
     span?.finish(conversionSpanDetail(result));
     return result;
   } catch (error) {
-    span?.fail(error, error instanceof HonuaGeoArrowError ? { code: error.code } : undefined);
+    span?.fail(error, error instanceof HonuaGeoArrowError ? { code: error.reason } : undefined);
     throw error;
   }
 }
@@ -934,7 +934,7 @@ export async function* columnarBatchToResultPages<T extends Record<string, unkno
       const features = await convertRowsCooperatively<T>(prepared, window.offset, window.count, options.signal);
       page = buildResult(prepared, features, window, maxFeatures);
     } catch (error) {
-      span?.fail(error, error instanceof HonuaGeoArrowError ? { code: error.code } : undefined);
+      span?.fail(error, error instanceof HonuaGeoArrowError ? { code: error.reason } : undefined);
       throw error;
     }
     span?.finish(conversionSpanDetail(page));

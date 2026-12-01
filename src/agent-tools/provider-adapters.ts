@@ -327,9 +327,11 @@ function createBoundVercelExecutor(
       return toHonuaAgentToolEnvelope(await run(call));
     } catch (error) {
       const code =
-        typeof error === "object" && error !== null && "code" in error
-          ? (error as { readonly code?: unknown }).code
-          : undefined;
+        typeof error === "object" && error !== null && "reason" in error
+          ? (error as { readonly reason?: unknown }).reason
+          : typeof error === "object" && error !== null && "code" in error
+            ? (error as { readonly code?: unknown }).code
+            : undefined;
       if (code === "unknown-tool") {
         return fail({
           code: "unknown_tool",

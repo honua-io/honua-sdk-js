@@ -1,6 +1,6 @@
 import {
   HonuaAbortError,
-  HonuaAuthError,
+  type HonuaAuthError,
   HonuaHttpError,
   HonuaNetworkError,
   HonuaTimeoutError,

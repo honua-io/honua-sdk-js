@@ -32,7 +32,13 @@
  * @packageDocumentation
  */
 
-import { HonuaAbortError, HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "../core/errors.js";
+import {
+  HonuaAbortError,
+  HonuaAuthError,
+  HonuaHttpError,
+  HonuaNetworkError,
+  HonuaTimeoutError,
+} from "../core/errors.js";
 import { encodeServiceIdPath, trimTrailingSlashes } from "../core/path-utils.js";
 import { assertSecureCredentialedBaseUrl } from "../core/transport-security.js";
 import {

@@ -290,8 +290,8 @@ export function createResumableRealtimeTransport<TFeature = unknown>(
           failClosed(error);
           return;
         }
-        if (isExternalResnapshotReason(resumeError.code)) {
-          gate?.requireResnapshot(resumeError.code, resumeError.message);
+        if (isExternalResnapshotReason(resumeError.reason)) {
+          gate?.requireResnapshot(resumeError.reason, resumeError.message);
         }
         scheduleReconnect(resumeError.message);
       }

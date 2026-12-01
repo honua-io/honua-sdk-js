@@ -85,7 +85,7 @@ async function exportPublicFeatures<T>(
   const { format, query } = request;
   if (format !== "csv" && format !== "geojson") throw new TypeError(`Unsupported export format ${String(format)}`);
   const result = guard.result(
-    await source.queryAll(guard.query({ ...(query ?? {}), returnGeometry: format === "geojson" })),
+    await source.queryAll(guard.query({ ...(query ?? {}), includeGeometry: format === "geojson" })),
   );
   const columns = (query?.fields?.length ? query.fields : guard.names).filter((name) => guard.has(name));
   return format === "geojson"

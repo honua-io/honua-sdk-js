@@ -65,7 +65,8 @@ export function memoizedGrpcEditSchema(
       pending = client.describeLayer({ serviceId, layerId, signal: timeout }).then(
         (response) => grpcEditSchema(response.layer),
         (error: unknown) => {
-          if (error instanceof HonuaGrpcError && error.grpcCode === GRPC_UNIMPLEMENTED) return grpcEditSchema(undefined);
+          if (error instanceof HonuaGrpcError && error.grpcCode === GRPC_UNIMPLEMENTED)
+            return grpcEditSchema(undefined);
           pending = undefined;
           if (timeout.aborted && isDescribeTimeout(error)) throw new HonuaTimeoutError(DESCRIBE_TIMEOUT_MS);
           throw error;

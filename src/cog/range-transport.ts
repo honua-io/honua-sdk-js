@@ -284,7 +284,7 @@ export class CogRangeTransport {
     } catch (cause) {
       const error = normalizeCaughtRangeError(cause, signal);
       record.outcome = error instanceof HonuaCogError && error.reason === "aborted" ? "aborted" : "rejected";
-      record.errorCode = error.code ?? "http-error";
+      record.errorCode = error instanceof HonuaCogError ? error.reason : (error.code ?? "http-error");
       throw error;
     } finally {
       this.releaseReservation(purpose, length);

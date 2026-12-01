@@ -504,7 +504,8 @@ export class HonuaClient {
     this.preferBinary = options.preferBinary === true;
     if (this.preferBinary) void loadPbfDecoder().catch(() => undefined);
     this.grpcWebRuntime = options.grpcWebRuntime;
-    this.transport = options.transport ?? (options.grpcWebRuntime || getRegisteredGrpcWebRuntime() ? "grpc-web" : "rest");
+    this.transport =
+      options.transport ?? (options.grpcWebRuntime || getRegisteredGrpcWebRuntime() ? "grpc-web" : "rest");
     this.protocolTransport = {
       baseUrl: this.baseUrl,
       requestJson: <T = unknown>(

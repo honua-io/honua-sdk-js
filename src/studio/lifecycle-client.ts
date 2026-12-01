@@ -1154,14 +1154,22 @@ interface HonuaHttpErrorLike {
  */
 function isHonuaHttpErrorLike(error: unknown): error is HonuaHttpErrorLike {
   if (!isHonuaError(error)) return false;
-  if (error.code !== "core.http.transient" && error.code !== "core.http.rejected") return false;
+  if (
+    error.code !== "core.http.transient" &&
+    error.code !== "core.http.rejected" &&
+    error.code !== "core.auth.unauthorized" &&
+    error.code !== "core.auth.forbidden"
+  ) {
+    return false;
+  }
   return typeof (error as unknown as { statusCode?: unknown }).statusCode === "number";
 }
 
 /** Convert a thrown `HonuaHttpError`-shaped rejection into a typed {@link HonuaStudioError}; pass through anything else. */
 function toStudioError(error: unknown): unknown {
   if (!isHonuaHttpErrorLike(error)) return error;
-  const problem = toProblemDetails(error.body);
+  const rawBody = "responseBody" in error ? (error as { responseBody?: unknown }).responseBody : error.body;
+  const problem = toProblemDetails(rawBody);
   const code = classifyStudioProblemStatus(error.statusCode);
   const message = problem?.detail ?? problem?.title ?? error.message;
   return new HonuaStudioError(code, error.statusCode, message, problem, { cause: error });

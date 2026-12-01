@@ -18,7 +18,6 @@ import {
   HonuaQueryPlanExecutionError,
   type QueryExecutionPlanV1,
 } from "../query-planner/types.js";
-import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,
@@ -30,6 +29,7 @@ import {
   removeUndefined,
   safeId,
 } from "./geojson-projection.js";
+import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
 
 export type MapLibreSourceStrategy = "geojson-query";

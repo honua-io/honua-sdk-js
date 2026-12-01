@@ -464,7 +464,7 @@ export class HonuaPluginRegistry {
       for (const id of order) this.#plugins.set(id, pending.get(id)!);
     } catch (cause) {
       const cleanupErrors = await this.#rollback(initialized);
-      const code = cause instanceof HonuaPluginRegistryError ? cause.code : "PLUGIN_REGISTRATION_FAILED";
+      const code = cause instanceof HonuaPluginRegistryError ? cause.reason : "PLUGIN_REGISTRATION_FAILED";
       throw new HonuaPluginRegistryError(code, { cause, cleanupErrors });
     }
   }

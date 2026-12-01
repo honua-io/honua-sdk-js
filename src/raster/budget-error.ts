@@ -438,9 +438,7 @@ function resolveRetryAfterSeconds(options: HonuaRasterBudgetErrorOptions): numbe
     return options.retryAfter;
   if (options.retryAfterMs !== undefined && Number.isFinite(options.retryAfterMs) && options.retryAfterMs >= 0)
     return options.retryAfterMs / 1_000;
-  return options.receipt?.retryAfterMs !== undefined
-    ? Math.max(0, options.receipt.retryAfterMs / 1_000)
-    : undefined;
+  return options.receipt?.retryAfterMs !== undefined ? Math.max(0, options.receipt.retryAfterMs / 1_000) : undefined;
 }
 
 const optionalString = (v: unknown): string | undefined =>

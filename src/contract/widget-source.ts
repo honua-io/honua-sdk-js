@@ -986,7 +986,7 @@ export function resolveWidgetQuery<T>(
     ...(filter ? { filter } : {}),
     ...(spatialFilter ? { spatialFilter } : {}),
     ...((query.orderBy ?? projection?.orderBy) ? { orderBy: query.orderBy ?? projection?.orderBy } : {}),
-    ...((query.fields ?? projection?.outFields) ? { outFields: query.fields ?? projection?.outFields } : {}),
+    ...((query.fields ?? projection?.outFields) ? { fields: query.fields ?? projection?.outFields } : {}),
     includeGeometry: false,
     ...((request.signal ?? query.signal) ? { signal: request.signal ?? query.signal } : {}),
   };

@@ -26,12 +26,13 @@ const SUPPORTED_QUERY_KEYS = new Set([
   "temporalFilter",
   "where",
   "spatialFilter",
-  "outFields",
+  "ids",
+  "fields",
   "orderBy",
   "pagination",
   "aggregation",
-  "returnGeometry",
-  "outSr",
+  "includeGeometry",
+  "crs",
   "signal",
 ]);
 
@@ -61,10 +62,11 @@ export interface OfflineRegionCanonicalQueryV1 {
   readonly temporalFilter: unknown;
   readonly where: string | null;
   readonly spatialFilter: unknown;
-  readonly outFields: readonly string[] | null;
+  readonly ids?: readonly (string | number)[] | null;
+  readonly fields: readonly string[] | null;
   readonly orderBy: readonly { readonly field: string; readonly direction: "asc" | "desc" }[] | null;
-  readonly returnGeometry: boolean | null;
-  readonly outSr: string | number | null;
+  readonly includeGeometry: boolean | null;
+  readonly crs: string | number | null;
 }
 
 /** A canonical query plus the pagination window the caller asked for. */
@@ -116,11 +118,12 @@ export function canonicalizeOfflineRegionQuery(query?: Query, sourceId?: string)
     temporalFilter: jsonValue(record.temporalFilter, "query.temporalFilter"),
     where: optionalText(record.where, "query.where"),
     spatialFilter: jsonValue(record.spatialFilter, "query.spatialFilter"),
-    outFields: normalizeOutFields(record.outFields),
+    ...(record.ids !== undefined ? { ids: normalizeIds(record.ids) } : {}),
+    fields: normalizeFields(record.fields),
     orderBy: normalizeOrderBy(record.orderBy),
-    returnGeometry:
-      record.returnGeometry === undefined ? null : requireBoolean(record.returnGeometry, "query.returnGeometry"),
-    outSr: normalizeOutSr(record.outSr),
+    includeGeometry:
+      record.includeGeometry === undefined ? null : requireBoolean(record.includeGeometry, "query.includeGeometry"),
+    crs: normalizeCrs(record.crs),
   };
   const encoded = canonicalJson(canonical);
   if (encoded.length > MAX_CANONICAL_QUERY_BYTES) {
@@ -358,10 +361,10 @@ function emptyCanonicalQuery(): OfflineRegionCanonicalQueryV1 {
     temporalFilter: null,
     where: null,
     spatialFilter: null,
-    outFields: null,
+    fields: null,
     orderBy: null,
-    returnGeometry: null,
-    outSr: null,
+    includeGeometry: null,
+    crs: null,
   };
 }
 
@@ -378,14 +381,30 @@ function normalizePagination(value: unknown): { readonly offset: number; readonl
   return { offset, limit: nonNegativeInteger(record.limit, "query.pagination.limit") };
 }
 
-function normalizeOutFields(value: unknown): readonly string[] | null {
+function normalizeIds(value: unknown): readonly (string | number)[] {
+  if (!Array.isArray(value)) throw invalid("query.ids must be an array.", "query.ids");
+  const out: (string | number)[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const id = value[index];
+    if (typeof id === "number" && Number.isSafeInteger(id)) {
+      out.push(id);
+    } else if (typeof id === "string" && id.trim().length > 0) {
+      out.push(id.trim());
+    } else {
+      throw invalid(`query.ids[${index}] must be a safe integer or non-empty string.`, `query.ids[${index}]`);
+    }
+  }
+  return out;
+}
+
+function normalizeFields(value: unknown): readonly string[] | null {
   if (value === undefined) return null;
-  if (!Array.isArray(value)) throw invalid("query.outFields must be an array.", "query.outFields");
+  if (!Array.isArray(value)) throw invalid("query.fields must be an array.", "query.fields");
   const seen = new Set<string>();
   for (let index = 0; index < value.length; index += 1) {
     const field = value[index];
     if (typeof field !== "string" || field.trim().length === 0) {
-      throw invalid(`query.outFields[${index}] must be a non-empty string.`, `query.outFields[${index}]`);
+      throw invalid(`query.fields[${index}] must be a non-empty string.`, `query.fields[${index}]`);
     }
     seen.add(field.trim());
   }
@@ -417,14 +436,14 @@ function normalizeOrderBy(
   });
 }
 
-function normalizeOutSr(value: unknown): string | number | null {
+function normalizeCrs(value: unknown): string | number | null {
   if (value === undefined) return null;
   if (typeof value === "number") {
-    if (!Number.isSafeInteger(value)) throw invalid("query.outSr must be a safe integer or string.", "query.outSr");
+    if (!Number.isSafeInteger(value)) throw invalid("query.crs must be a safe integer or string.", "query.crs");
     return value;
   }
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw invalid("query.outSr must be a safe integer or non-empty string.", "query.outSr");
+    throw invalid("query.crs must be a safe integer or non-empty string.", "query.crs");
   }
   return value.trim();
 }

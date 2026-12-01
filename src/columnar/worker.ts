@@ -711,7 +711,7 @@ export function createColumnarWorkerSession(options: CreateColumnarWorkerSession
           return result;
         },
         (error: unknown) => {
-          span.fail(error, error instanceof HonuaColumnarWorkerError ? { code: error.code } : undefined);
+          span.fail(error, error instanceof HonuaColumnarWorkerError ? { code: error.reason } : undefined);
           throw error;
         },
       );

@@ -30,7 +30,12 @@ const ACCEPTED_TERRAIN_FORMAT = "quantized-mesh-1.0";
 
 /** Typed error for quantized-mesh manifest, transport, or binary decode failures. */
 export class HonuaQuantizedMeshError extends HonuaSdkError {
-  public readonly reason: "invalid-manifest" | "unsupported-format" | "tile-unavailable" | "invalid-tile" | "http-error";
+  public readonly reason:
+    | "invalid-manifest"
+    | "unsupported-format"
+    | "tile-unavailable"
+    | "invalid-tile"
+    | "http-error";
   public readonly statusCode?: number;
 
   public constructor(
