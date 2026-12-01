@@ -8,12 +8,12 @@
 
 import type { HonuaTypedFeature } from "../core/types.js";
 import { type MapLibreGeometryKind, defaultPaint, defaultPolygonOutlinePaint } from "./default-paint.js";
-import { featureServiceGeometryToGeoJson } from "./feature-service-adapter.js";
+import { featureServiceGeometryToGeoJson } from "./geoservices-geometry-geojson.js";
 import type {
   AdapterGeoJsonFeature,
   AdapterGeoJsonFeatureCollection,
   AdapterGeoJsonGeometry,
-} from "./feature-service-adapter.js";
+} from "./geoservices-geometry-geojson.js";
 
 export { type MapLibreGeometryKind, defaultPaint, defaultPolygonOutlinePaint };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { QueryBuilder, bufferEnvelope as bufferEnvelopeHonua } from "@honua/sdk-js/honua";
+import { bufferEnvelope as bufferEnvelopeHonua } from "@honua/sdk-js/honua";
 import type { QueryFeaturesRequest } from "@honua/sdk-js/honua";
 import { buffer as geometryBuffer } from "../src/geometry/index.js";
 import * as rootSurface from "../src/index.js";
@@ -539,53 +539,6 @@ describe("SpatialFilter builders", () => {
       };
       expect(req.spatialRel).toBe("esriSpatialRelContains");
       expect(req.geometryType).toBe("esriGeometryPolygon");
-    });
-  });
-
-  describe("integration with QueryBuilder", () => {
-    it("works with QueryBuilder.from().geometry() and related methods", () => {
-      const f = envelope(-118.5, 33.7, -117.5, 34.2);
-      const req = QueryBuilder.from("cities", 0)
-        .where("POP > 1000")
-        .geometry(f.geometry)
-        .geometryType(f.geometryType)
-        .spatialRel(f.spatialRel!)
-        .build();
-
-      expect(req.geometry).toEqual({
-        xmin: -118.5,
-        ymin: 33.7,
-        xmax: -117.5,
-        ymax: 34.2,
-        spatialReference: { wkid: 4326 },
-      });
-      expect(req.geometryType).toBe("esriGeometryEnvelope");
-      expect(req.spatialRel).toBe("esriSpatialRelIntersects");
-      expect(req.where).toBe("POP > 1000");
-    });
-
-    it("works with point filter and QueryBuilder", () => {
-      const f = point(-118.24, 34.05, { wkid: 4326 });
-      const req = QueryBuilder.from("svc", 0)
-        .geometry(f.geometry)
-        .geometryType(f.geometryType)
-        .spatialRel(f.spatialRel!)
-        .build();
-
-      expect(req.geometry).toEqual({ x: -118.24, y: 34.05, spatialReference: { wkid: 4326 } });
-      expect(req.geometryType).toBe("esriGeometryPoint");
-    });
-
-    it("works with spatialWithin wrapper and QueryBuilder", () => {
-      const f = spatialWithin({ xmin: 0, ymin: 0, xmax: 100, ymax: 100 });
-      const req = QueryBuilder.from("svc", 0)
-        .geometry(f.geometry)
-        .geometryType(f.geometryType)
-        .spatialRel(f.spatialRel!)
-        .build();
-
-      expect(req.spatialRel).toBe("esriSpatialRelWithin");
-      expect(req.geometryType).toBe("esriGeometryEnvelope");
     });
   });
 

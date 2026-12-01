@@ -349,7 +349,7 @@ import {
   mountScenePrimitivesToCesium,
   sceneStoreIntentFromAdapterEvent,
 } from "@honua/app-platform/scene-workspace";
-import { HonuaMap, mountSourceToMapLibre } from "@honua/sdk/map";
+import { HonuaMap, mountSource } from "@honua/sdk/map";
 import { HONUA_OFFLINE_REGION_VERSION, planOfflineRegionAdmission } from "@honua/sdk/offline";
 import {
   HONUA_GEOARROW_LAYOUT_VERSION,
@@ -952,8 +952,8 @@ if (typeof DEFAULT_OPERATOR_TOKENS !== "object" || DEFAULT_OPERATOR_TOKENS === n
   throw new Error("DEFAULT_OPERATOR_TOKENS export missing from @honua/sdk/operator/theming");
 if (typeof DEFAULT_MESSAGES !== "object" || DEFAULT_MESSAGES === null)
   throw new Error("DEFAULT_MESSAGES export missing from @honua/sdk/operator/i18n");
-if (typeof mountSourceToMapLibre !== "function")
-  throw new Error("mountSourceToMapLibre export missing from @honua/sdk/map");
+if (typeof mountSource !== "function")
+  throw new Error("mountSource export missing from @honua/sdk/map");
 if (typeof explainQuery !== "function")
   throw new Error("explainQuery export missing from @honua/sdk/query-planner");
 if (typeof createColumnarBatch !== "function" || typeof inspectColumnarBatch !== "function")

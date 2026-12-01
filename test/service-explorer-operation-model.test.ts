@@ -97,7 +97,7 @@ describe("Service Explorer accepted-operation projection", () => {
     expect(renderCode).toContain("explainAutomaticSourceToMapLibre(source, { queryPlan })");
     expect(renderCode).toContain('maplibre-gl-worker.mjs?worker&url"');
     expect(renderCode).toContain("maplibregl.setWorkerUrl(maplibreWorkerUrl)");
-    expect(renderCode).toContain("mountAutomaticSourceToMapLibre(map, source, renderPlan, { queryPlan, signal })");
+    expect(renderCode).toContain("mountSource(map, source, { query, signal })");
     expect(renderCode).toContain("mounted.dispose()");
     expect(renderCode).toContain("map.remove()");
     expect(`${queryCode}${renderCode}`).not.toMatch(/secret|token|authorizationScopeFingerprint/i);

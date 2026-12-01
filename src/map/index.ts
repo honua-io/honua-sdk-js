@@ -38,7 +38,6 @@ export {
   HonuaAutomaticMapLibreStrategyError,
   MAX_AUTOMATIC_GEOJSON_FEATURES,
   explainAutomaticSourceToMapLibre,
-  mountAutomaticSourceToMapLibre,
 } from "./automatic-source-strategy.js";
 export type {
   AutomaticMapLibreCandidate,
@@ -56,6 +55,7 @@ export {
   HonuaAutomaticMapLibreIntegrationError,
   attachAutomaticMapLibreInteractions,
 } from "./automatic-mount-integration.js";
+export { HonuaMapLibreSourceAdapterError, projectSourceToMapLibre } from "./source-to-maplibre.js";
 export type {
   AutomaticMapLibreIntegration,
   AutomaticMapLibreIntegrationDiagnostic,
@@ -73,43 +73,6 @@ export type {
   LayerSnapshot,
   ResolvedMapSource,
 } from "./honua-map.js";
-export {
-  createHonuaFeatureServiceLayer,
-  createHonuaMapLibreMapOptions,
-  createHonuaMapLibreStyle,
-  createHonuaMapServiceLayer,
-  createHonuaTileServiceLayer,
-} from "./maplibre-target.js";
-export type {
-  HonuaFeatureServiceLayerOptions,
-  HonuaMapLibreLayerDefinition,
-  HonuaMapLibreLayerOptionsBase,
-  HonuaMapLibreMapOptions,
-  HonuaMapLibreRasterSourceSpecification,
-  HonuaMapLibreStyleOptions,
-  HonuaMapServiceLayerOptions,
-  HonuaTileServiceLayerOptions,
-} from "./maplibre-target.js";
-export {
-  featuresToGeoJson,
-  featureServiceGeometryToGeoJson,
-  loadHonuaFeatureServiceGeoJson,
-  registerHonuaFeatureServiceSources,
-} from "./feature-service-adapter.js";
-export type {
-  AdapterGeoJsonFeature,
-  AdapterGeoJsonFeatureCollection,
-  AdapterGeoJsonGeometry,
-  FeatureServiceAdapterMap,
-  LoadHonuaFeatureServiceGeoJsonOptions,
-  MapLibreGeoJsonSourceSpecification,
-  RegisterHonuaFeatureServiceSourcesResult,
-} from "./feature-service-adapter.js";
-export {
-  HonuaMapLibreSourceAdapterError,
-  mountSourceToMapLibre,
-  projectSourceToMapLibre,
-} from "./source-to-maplibre.js";
 export { buildWmsRasterSourceSpec, buildWmtsRasterSourceSpec } from "./raster-source-spec.js";
 export type {
   MapLibreRasterSourceSpec,

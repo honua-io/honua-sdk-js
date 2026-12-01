@@ -18,7 +18,7 @@ import {
   HonuaQueryPlanExecutionError,
   type QueryExecutionPlanV1,
 } from "../query-planner/types.js";
-import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./feature-service-adapter.js";
+import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,

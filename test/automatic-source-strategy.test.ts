@@ -5,10 +5,10 @@ import { PROTOCOL_DEFAULT_CAPABILITIES, capabilities } from "../src/contract/typ
 import {
   AUTOMATIC_MAPLIBRE_PLAN_KIND,
   HonuaAutomaticMapLibreStrategyError,
-  type SourceToMapLibreMap,
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
-} from "../src/map/index.js";
+} from "../src/map/automatic-source-strategy.js";
+import type { SourceToMapLibreMap } from "../src/map/source-to-maplibre.js";
 import { explainQuery } from "../src/query-planner/index.js";
 
 class FakeMap implements SourceToMapLibreMap {

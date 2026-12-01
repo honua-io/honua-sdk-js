@@ -216,16 +216,18 @@ export type {
   RemoteQueryPlanStep,
 } from "./query-planner/types.js";
 
-export { HonuaMapLibreSourceAdapterError, mountSourceToMapLibre } from "./map/source-to-maplibre.js";
+export { HonuaDataToMapBridgeError, explainDataToMapStrategy, mountSource } from "./map/data-to-map-bridge.js";
 export type {
-  MapLibreGeometryKind,
-  MapLibreSourceAdapterErrorCode,
-  MapLibreSourceDiagnostic,
-  MapLibreSourceDiagnosticCode,
-  MapLibreSourceProjection,
-  MapLibreSourceStrategy,
-  MapLibreSourceWorkflowState,
-  MountedMapLibreSource,
-  MountSourceToMapLibreOptions,
-  SourceToMapLibreMap,
-} from "./map/source-to-maplibre.js";
+  DataToMapBridgeErrorCode,
+  DataToMapDiagnostic,
+  DataToMapDiagnosticCode,
+  DataToMapLibreMap,
+  DataToMapOverflow,
+  DataToMapStrategy,
+  DataToMapStrategyExplanation,
+  MountedSource,
+  MountedSourceDiagnostics,
+  MountSourceOptions,
+  MountSourcePopupContext,
+  MountSourcePopupOptions,
+} from "./map/data-to-map-bridge.js";

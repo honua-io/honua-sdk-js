@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  type DataToMapLibreMap,
   type Query,
   type Result,
   type Source,
   type SourceDescriptor,
-  type SourceToMapLibreMap,
   capabilities,
   createHonua,
   explainQuery,
-  mountSourceToMapLibre,
+  mountSource,
 } from "../../src/index.js";
 
 interface Incident {
@@ -58,15 +58,16 @@ describe("final root golden workflow", () => {
     const plan = explainQuery({ descriptor, query });
     const map = inMemoryMap();
 
-    const mounted = await mountSourceToMapLibre(map, source, plan);
+    const mounted = await mountSource(map, source, { query });
 
     expect(queryOnce).toHaveBeenCalledOnce();
     expect(map.getSource("honua-incidents")).toBeDefined();
+    expect(plan.id).toBeTruthy();
     mounted.dispose();
   });
 });
 
-function inMemoryMap(): SourceToMapLibreMap {
+function inMemoryMap(): DataToMapLibreMap {
   const sources = new Map<string, unknown>();
   const layers = new Map<string, unknown>();
   return {

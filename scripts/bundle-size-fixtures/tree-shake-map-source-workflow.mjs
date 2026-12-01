@@ -5,6 +5,6 @@
  * Its budget measures the deliberate query-plan validation, feature execution,
  * GeoJSON projection, and lifecycle implementation consumers actually pay for.
  */
-import { mountSourceToMapLibre } from "../../dist/src/map/index.js";
+import { mountSource } from "../../dist/src/map/index.js";
 
-export { mountSourceToMapLibre };
+export { mountSource };

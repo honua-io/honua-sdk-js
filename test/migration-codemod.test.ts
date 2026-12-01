@@ -1995,7 +1995,7 @@ describe("runClientMigrationCodemod", () => {
     const nextSource = fs.readFileSync(file, "utf8");
     expect(nextSource).toContain('import * as maplibregl from "maplibre-gl";');
     expect(nextSource).toContain(
-      'import { createHonuaFeatureServiceLayer, createHonuaMapLibreMapOptions, createHonuaMapLibreStyle, createHonuaMapServiceLayer, createHonuaTileServiceLayer } from "@honua/sdk-js/map";',
+      'import { createHonuaFeatureServiceLayer, createHonuaMapLibreMapOptions, createHonuaMapLibreStyle, createHonuaMapServiceLayer, createHonuaTileServiceLayer } from "@honua/sdk-js/client-compat";',
     );
     expect(nextSource).toContain(
       "const incidents = createHonuaFeatureServiceLayer({ id: \"incidents\", url: serviceUrl, outFields: ['*'] });",

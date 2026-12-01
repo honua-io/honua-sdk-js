@@ -394,7 +394,6 @@ export type {
   HonuaErrorCodeDescriptor,
   HonuaErrorDomain,
 } from "./core/error-code-registry.js";
-export { QueryBuilder, MapLayerQueryBuilder, OgcQueryBuilder } from "./core/query-builder.js";
 export {
   envelope,
   point,

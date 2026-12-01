@@ -22,7 +22,7 @@ import type { PopupBindingHandle, PopupFactory, PopupFeature } from "../runtime/
 import { bindPopup } from "../runtime/popups.js";
 import { buildMapLibreQueryTileSourceSpec, diagnoseQueryTileSourceSupport } from "../runtime/query-tiles.js";
 import type { Renderer } from "../style/renderers.js";
-import type { AdapterGeoJsonFeatureCollection } from "./feature-service-adapter.js";
+import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,

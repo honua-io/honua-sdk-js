@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { HonuaClient } from "../src/index.js";
-import { featureServiceGeometryToGeoJson, loadHonuaFeatureServiceGeoJson } from "../src/map/index.js";
+import { describe, expect, it } from "vitest";
+import { featureServiceGeometryToGeoJson } from "../src/map/geoservices-geometry-geojson.js";
 
 const ring = [
   [0, 0],
@@ -104,26 +103,6 @@ describe.each([undefined, "esriGeometryNull"])("feature geometry with metadata %
 
 it("keeps unsupported explicitly declared geometry unsupported", () => {
   expect(featureServiceGeometryToGeoJson({ rings: [ring] }, "esriGeometryMultipatch")).toBeNull();
-});
-
-it("preserves the polygon and attributes through the canonical feature-service loader with generic metadata", async () => {
-  const client = new HonuaClient({ baseUrl: "https://gis.example.com" });
-  vi.spyOn(client, "getLayerMetadata").mockResolvedValue({ id: 1, geometryType: "esriGeometryNull" } as never);
-  vi.spyOn(client, "queryFeatures").mockResolvedValue({
-    features: [{ attributes: { OBJECTID: 7, name: "buffer" }, geometry: { rings: [ring] } }],
-    exceededTransferLimit: false,
-  } as never);
-  const result = await loadHonuaFeatureServiceGeoJson(
-    client,
-    "https://gis.example.com/rest/services/buffer/FeatureServer/1",
-  );
-  expect(result.data.features).toEqual([
-    {
-      type: "Feature",
-      properties: { OBJECTID: 7, name: "buffer" },
-      geometry: { type: "Polygon", coordinates: [ring] },
-    },
-  ]);
 });
 
 describe.each([undefined, "esriGeometryNull"])("inferred multipart polygons with metadata %s", (metadata) => {
@@ -318,29 +297,6 @@ it("does not interpret an M-only position as altitude", () => {
   expect(featureServiceGeometryToGeoJson({ points: [[1, 2, 99]], hasM: true }, "esriGeometryMultipoint")).toEqual({
     type: "MultiPoint",
     coordinates: [[1, 2]],
-  });
-});
-
-it("passes the actual layer dimension context through authenticated feature loading", async () => {
-  const client = new HonuaClient({ baseUrl: "https://gis.example.com" });
-  vi.spyOn(client, "getLayerMetadata").mockResolvedValue({
-    id: 1,
-    geometryType: "esriGeometryNull",
-    hasZ: true,
-    hasM: true,
-  } as never);
-  vi.spyOn(client, "queryFeatures").mockResolvedValue({
-    features: [{ attributes: { OBJECTID: 7 }, geometry: { points: [[1, 2, 3, null]] } }],
-    exceededTransferLimit: false,
-  } as never);
-  const result = await loadHonuaFeatureServiceGeoJson(
-    client,
-    "https://gis.example.com/rest/services/measured/FeatureServer/1",
-  );
-  expect(result.data.features[0]).toEqual({
-    type: "Feature",
-    properties: { OBJECTID: 7 },
-    geometry: { type: "MultiPoint", coordinates: [[1, 2, 3]] },
   });
 });
 

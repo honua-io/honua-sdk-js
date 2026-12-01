@@ -46,7 +46,7 @@ export function projectServiceExplorerOperations(
   const limit = validLimit(requestedLimit);
   const query: Readonly<Query<Record<string, unknown>>> = deepFreeze({
     pagination: { limit: limit ?? SERVICE_EXPLORER_DEFAULT_LIMIT },
-    returnGeometry: true,
+    includeGeometry: true,
   });
   const selected = selectedSource(state);
   if (!selected) {
@@ -158,14 +158,14 @@ export function generateServiceExplorerCode(
   const operationBody =
     operation === "query"
       ? `const signal = AbortSignal.timeout(${SERVICE_EXPLORER_OPERATION_TIMEOUT_MS});\n${acceptedQuery}\nconst execution = await executeQueryPlan(queryPlan, source, { signal });\nconsole.log(execution.result.features);`
-      : `const signal = AbortSignal.timeout(${SERVICE_EXPLORER_OPERATION_TIMEOUT_MS});\nconst map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] } });\ntry {\n  await new Promise<void>((resolve) => map.once("load", () => resolve()));\n${usesQueryPlan ? `${indent(acceptedQuery, 2)}\n` : ""}  const renderPlan = explainAutomaticSourceToMapLibre(source, {${usesQueryPlan ? " queryPlan" : ""} });\n  if (!renderPlan.selected) throw new Error("No exact MapLibre strategy was accepted");\n  const mounted = await mountAutomaticSourceToMapLibre(map, source, renderPlan, {${usesQueryPlan ? " queryPlan," : ""} signal });\n  try {\n    await mounted.ready;\n    console.log(renderPlan.selected.strategy);\n  } finally {\n    mounted.dispose();\n  }\n} finally {\n  map.remove();\n}`;
+      : `const signal = AbortSignal.timeout(${SERVICE_EXPLORER_OPERATION_TIMEOUT_MS});\nconst map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] } });\ntry {\n  await new Promise<void>((resolve) => map.once("load", () => resolve()));\n${usesQueryPlan ? `${indent(acceptedQuery, 2)}\n` : ""}  const renderPlan = explainAutomaticSourceToMapLibre(source, {${usesQueryPlan ? " queryPlan" : ""} });\n  if (!renderPlan.selected) throw new Error("No exact MapLibre strategy was accepted");\n  const mounted = await mountSource(map, source, {${usesQueryPlan ? " query," : ""} signal });\n  try {\n    console.log(renderPlan.selected.strategy);\n  } finally {\n    mounted.dispose();\n  }\n} finally {\n  map.remove();\n}`;
   const rootImports = ["createHonua"];
   if (operation === "query") rootImports.push("executeQueryPlan");
   if (usesQueryPlan) rootImports.push("explainQuery");
   const imports =
     operation === "query"
       ? `import { ${rootImports.join(", ")} } from "@honua/sdk-js";`
-      : `import "maplibre-gl/dist/maplibre-gl.css";\nimport { ${rootImports.join(", ")} } from "@honua/sdk-js";\nimport { explainAutomaticSourceToMapLibre, mountAutomaticSourceToMapLibre } from "@honua/sdk-js/map";\nimport * as maplibregl from "maplibre-gl";\nimport maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";\n\nmaplibregl.setWorkerUrl(maplibreWorkerUrl);`;
+      : `import "maplibre-gl/dist/maplibre-gl.css";\nimport { ${rootImports.join(", ")} } from "@honua/sdk-js";\nimport { explainAutomaticSourceToMapLibre, mountSource } from "@honua/sdk-js/map";\nimport * as maplibregl from "maplibre-gl";\nimport maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";\n\nmaplibregl.setWorkerUrl(maplibreWorkerUrl);`;
 
   return `${imports}\n\nconst honua = createHonua();\ntry {\n  const connection = await honua.connect({ url: ${endpoint}, protocol: ${protocol}, sourceId: ${source} });\n  try {\n    const source = connection.source(${source});\n${indent(operationBody, 4)}\n  } finally {\n    await connection.dispose();\n  }\n} finally {\n  await honua.dispose();\n}\n`;
 }

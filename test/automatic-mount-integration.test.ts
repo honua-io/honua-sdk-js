@@ -6,7 +6,7 @@ import {
   HonuaAutomaticMapLibreIntegrationError,
   attachAutomaticMapLibreInteractions,
 } from "../src/map/index.js";
-import type { AutomaticMapLibrePlan, MountedAutomaticMapLibreSource } from "../src/map/index.js";
+import type { AutomaticMapLibrePlan, MountedAutomaticMapLibreSource } from "../src/map/automatic-source-strategy.js";
 
 interface Handler {
   event: string;
