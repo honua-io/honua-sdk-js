@@ -34,6 +34,8 @@ function headersFor(failure: FixtureFailure): Headers {
     "X-Correlation-ID": `corr-${failure.id}`,
     "X-Test-Metadata": failure.id,
     "Set-Cookie": "secret=must-not-surface",
+    "Proxy-Authorization": "Basic c2VjcmV0OnBhc3M=",
+    "X-Honua-Token": "tok-must-not-surface",
   });
   if (failure.retryAfterSeconds !== undefined) headers.set("Retry-After", String(failure.retryAfterSeconds));
   return headers;
@@ -82,6 +84,8 @@ describe("terminal error receipt matrix", () => {
       assertReceipt(error, failure, failure.httpStatus);
       expect(error.receipt.protocolCode).toBeUndefined();
       expect(error.receipt.protocolMetadata.initial["set-cookie"]).toBeUndefined();
+      expect(error.receipt.protocolMetadata.initial["proxy-authorization"]).toBeUndefined();
+      expect(error.receipt.protocolMetadata.initial["x-honua-token"]).toBeUndefined();
       const serialized = serializeHonuaError(error);
       expect(serialized.receipt).toEqual(error.receipt);
       expect(serialized).not.toHaveProperty("body");
@@ -131,6 +135,34 @@ describe("terminal error receipt matrix", () => {
       });
     });
   }
+
+  it("redacts all six sensitive metadata headers in gRPC receipts", () => {
+    const raw = Object.assign(new Error("denied"), {
+      code: 7,
+      rawMessage: "denied",
+      headers: new Headers({
+        Authorization: "Bearer secret",
+        Cookie: "sid=secret",
+        "Proxy-Authorization": "Basic secret",
+        "Set-Cookie": "sid=secret",
+        "X-Api-Key": "key-secret",
+        "X-Honua-Token": "tok-secret",
+        "X-Safe": "visible",
+      }),
+      metadata: new Headers({
+        "Proxy-Authorization": "Basic trailing-secret",
+        "X-Honua-Token": "trailing-token-secret",
+        "Honua-Error-Kind": "authorization",
+      }),
+    });
+    const wrapped = wrapConnectError(raw);
+    if (!(wrapped instanceof HonuaGrpcError)) throw new Error("Connect error was not normalized");
+    for (const key of ["authorization", "cookie", "proxy-authorization", "set-cookie", "x-api-key", "x-honua-token"]) {
+      expect(wrapped.receipt.protocolMetadata.initial[key]).toBeUndefined();
+      expect(wrapped.receipt.protocolMetadata.trailing[key]).toBeUndefined();
+    }
+    expect(wrapped.receipt.protocolMetadata.initial["x-safe"]).toEqual(["visible"]);
+  });
 
   it("keeps authentication required distinct from authorization denied", () => {
     const authz = fixture.failureClasses[0];

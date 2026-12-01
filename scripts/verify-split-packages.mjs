@@ -78,6 +78,23 @@ for (const [name, directory] of Object.entries(packageDirs)) {
     process.stderr.write("Split @honua/sdk must declare sideEffects=false for named-import tree shaking.\n");
     process.exit(1);
   }
+  if (name === "@honua/sdk") {
+    const leakedInternalExports = Object.keys(packageJson.exports ?? {}).filter((key) =>
+      key.startsWith("./internal/"),
+    );
+    if (leakedInternalExports.length > 0) {
+      process.stderr.write(`Split @honua/sdk must not leak internal exports: ${leakedInternalExports.join(", ")}\n`);
+      process.exit(1);
+    }
+  }
+  if (name === "@honua/react") {
+    for (const duplicatedDir of ["client-compat", "studio", "control-plane", "query-planner", "columnar"]) {
+      if (fs.existsSync(path.join(directory, duplicatedDir))) {
+        process.stderr.write(`Split @honua/react must not duplicate @honua/sdk directory: ${duplicatedDir}\n`);
+        process.exit(1);
+      }
+    }
+  }
 
   if (name === "@honua/sdk-client-compat") {
     const maplibrePeer = "maplibre-gl";
@@ -219,12 +236,15 @@ try {
 import { wireResponse } from "./grpc-wire.mjs";
 import {
   HonuaClient,
+  connect,
+  createHonua,
+} from "@honua/sdk";
+import {
   HonuaGeometryService,
   HonuaGeoprocessingService,
   HonuaImageService,
   HonuaMapLayer,
-  connect,
-} from "@honua/sdk";
+} from "@honua/sdk/honua";
 import { HonuaGeocodingClient, nominatimGeocodingProvider } from "@honua/sdk/geocoding";
 import { osrmRoutingProvider, valhallaRoutingProvider } from "@honua/sdk/routing";
 import { oauth2, clientCredentials, apiKeyAuth, InMemoryCredentialStore } from "@honua/sdk/auth";
@@ -264,7 +284,6 @@ import {
 } from "@honua/sdk/contract";
 import { createDataset as createReactContractDataset } from "./node_modules/@honua/react/contract/index.js";
 import { createDataset as createAppPlatformContractDataset } from "./node_modules/@honua/app-platform/contract/index.js";
-import * as reactCapabilityRegistry from "./node_modules/@honua/react/source-capability-registry.js";
 import {
   HONUA_AGENT_TOOL_NAMES,
   explainHonuaCapabilityGap,
@@ -575,13 +594,12 @@ const capabilityProfile = evaluateCapabilityProfile(
   ),
   { evaluatedAt: "2026-07-14T12:00:01Z" },
 );
+if (typeof createHonua !== "function")
+  throw new Error("createHonua export missing from @honua/sdk root");
 if (capabilityProfile.entries[0]?.effective !== "supported")
   throw new Error("evaluateCapabilityProfile export missing from @honua/sdk/source-capabilities");
-if (
-  Object.keys(reactCapabilityRegistry).join(",") !==
-  "isRegisteredCapabilityProfile,matchesRegisteredCapabilityProfileSource"
-)
-  throw new Error("split companion exposes a capability-profile registration escape hatch");
+if (createReactContractDataset !== createDataset || createAppPlatformContractDataset !== createDataset)
+  throw new Error("split companions must forward contract dataset creation to @honua/sdk/contract");
 {
   const capabilitySource = createDataset({
     id: "split-package-capabilities",

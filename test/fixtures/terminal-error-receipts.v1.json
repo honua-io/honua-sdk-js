@@ -140,8 +140,10 @@
     "sensitiveMetadataKeys": [
       "authorization",
       "cookie",
+      "proxy-authorization",
       "set-cookie",
-      "x-api-key"
+      "x-api-key",
+      "x-honua-token"
     ]
   }
 }

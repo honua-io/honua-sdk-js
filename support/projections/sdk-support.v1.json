@@ -2740,7 +2740,7 @@
   ],
   "packageLifecycle": {
     "ceilings": {
-      "stableEntrypoints": 22,
+      "stableEntrypoints": 23,
       "rootRuntimeExports": 47,
       "rootTypeExports": 181,
       "rootGzipBytes": 216894
@@ -3336,7 +3336,7 @@
       },
       {
         "subpath": "./grpc-web",
-        "status": "experimental"
+        "status": "supported"
       },
       {
         "subpath": "./cog",

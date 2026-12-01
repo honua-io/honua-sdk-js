@@ -30,7 +30,7 @@ Outside a browser, `connect()` on a GeoServices FeatureServer URL makes the same
 default client and records it in the discovery cache; in a browser pass it a `client` from
 `@honua/sdk-js/grpc-web`.
 Follow the [native data guide](docs/native-data-paths.md) for the complete browser
-setup, current edit gap, and PMTiles / GeoParquet / COG file examples.
+setup, live gRPC-Web queries and edits, and PMTiles / GeoParquet / COG file examples.
 
 ## Which import
 
@@ -103,8 +103,8 @@ than one source require an explicit `sourceId` in the locator/options or in
 `source(id)`—the kernel never chooses the first advertised source silently.
 
 <!-- support-manifest:release:start -->
-**Release status: beta** (`0.6.0`). The 22-entrypoint stable tier is guarded <!-- x-release-please-version -->
-by an API-surface gate; 32 experimental subpaths may change before 1.0, and
+**Release status: beta** (`0.6.0`). The 23-entrypoint stable tier is guarded <!-- x-release-please-version -->
+by an API-surface gate; 31 experimental subpaths may change before 1.0, and
 0 deprecated compatibility subpaths have explicit removal versions. See
 [`config/support-manifest.v1.json`](./config/support-manifest.v1.json) for the versioned support truth,
 [`config/public-surface.json`](./config/public-surface.json) for its generated package projection,

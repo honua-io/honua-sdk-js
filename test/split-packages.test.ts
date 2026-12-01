@@ -113,17 +113,36 @@ describe("split package manifests", () => {
     expect(verifier).toContain("scene-primitive-model-credentials-forbidden");
   });
 
-  it("ships the query planner imported by the React map runtime closure", () => {
+  it("publishes the lean root on @honua/sdk without internal export leaks", () => {
+    const prepareScript = fs.readFileSync(path.join(process.cwd(), "scripts/prepare-split-packages.mjs"), "utf8");
+    const sdkFactory = prepareScript.slice(
+      prepareScript.indexOf("function createSdkPackage()"),
+      prepareScript.indexOf("function createCompatPackage()"),
+    );
+
+    expect(sdkFactory).toContain('DIST_SRC_ROOT, "index.js"');
+    expect(sdkFactory).toContain('DIST_SRC_ROOT, "honua.js"');
+    expect(sdkFactory).toContain('"./honua"');
+    expect(sdkFactory).not.toContain("./internal/");
+    expect(sdkFactory).toContain("grpc-web");
+    expect(sdkFactory).toContain("pmtiles");
+    expect(sdkFactory).toContain("geoparquet");
+    expect(sdkFactory).toContain("cog");
+  });
+
+  it("forwards @honua/react core SDK imports to its @honua/sdk peer instead of duplicating directories", () => {
     const prepareScript = fs.readFileSync(path.join(process.cwd(), "scripts/prepare-split-packages.mjs"), "utf8");
     const reactPackageFactory = prepareScript.slice(
       prepareScript.indexOf("function createReactPackage()"),
       prepareScript.indexOf("function createAppPlatformPackage()"),
     );
 
-    expect(reactPackageFactory).toContain('"map",');
-    expect(reactPackageFactory).toContain('"query-planner",');
-    expect(reactPackageFactory).toContain('"filter-registry",');
-    expect(reactPackageFactory).toContain('"runtime",');
+    expect(reactPackageFactory).toContain("forwardReactImportsToSdkPeer(packageRoot)");
+    expect(reactPackageFactory).toContain('copyEmittedModule(packageRoot, "map/default-paint")');
+    expect(reactPackageFactory).not.toContain('"client-compat"');
+    expect(reactPackageFactory).not.toContain('"studio"');
+    expect(reactPackageFactory).not.toContain('"control-plane"');
+    expect(reactPackageFactory).not.toContain('"query-planner"');
   });
 
   it("copies the relative-import closure each split package reaches", () => {
@@ -133,7 +152,6 @@ describe("split package manifests", () => {
     const sdk = between("function createSdkPackage()", "function createCompatPackage()");
     const compat = between("function createCompatPackage()", "function createGeometryPackage()");
     const geometry = between("function createGeometryPackage()", "function createReactPackage()");
-    const react = between("function createReactPackage()", "function createAppPlatformPackage()");
     const appPlatform = prepareScript.slice(prepareScript.indexOf("function createAppPlatformPackage()"));
 
     expect(sdk).toContain('DIST_SRC_ROOT, "geometry"');
@@ -141,11 +159,6 @@ describe("split package manifests", () => {
     expect(sdk).toContain('copyEmittedModule(packageRoot, "replica-sync/types")');
     expect(compat).toContain("copyContractRuntimeClosure(packageRoot)");
     expect(geometry).toContain("copyContractRuntimeClosure(packageRoot)");
-    expect(react).toContain("copyColumnarRuntimeClosure(packageRoot)");
-    expect(react).toContain('"geocoding",');
-    expect(react).toContain('"geometry",');
-    expect(react).toContain('copyEmittedModule(packageRoot, "widget-capabilities")');
-    expect(react).toContain('copyEmittedModule(packageRoot, "kernel/renderer")');
     expect(appPlatform).toContain('"columnar",');
     expect(appPlatform).toContain('"offline",');
     expect(appPlatform).toContain('copyEmittedModule(packageRoot, "kernel/renderer")');
