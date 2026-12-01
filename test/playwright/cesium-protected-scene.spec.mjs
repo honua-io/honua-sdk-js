@@ -109,11 +109,25 @@ function expectRefreshLifecycle(report, evidence) {
     report.refreshAfter.forcedGeneration + 1,
   );
   expect(report.expiry.statusAfterExpiry).toBe("expired");
-  expect(report.expiry.rejection).toMatchObject({ name: "HonuaSceneAccessSessionError", code: "refresh-failed" });
+  expect(report.expiry.rejection).toMatchObject({
+    name: "HonuaSceneAccessSessionError",
+    code: "runtime.scene.access-session",
+    reason: "refresh-failed",
+  });
   expect(report.expiry.statusAfterRecovery).toBe("active");
-  expect(report.terminal.forbidden).toMatchObject({ name: "HonuaSceneAccessSessionError", code: "forbidden" });
-  expect(report.terminal.crossOrigin).toMatchObject({ code: "cross-origin-denied" });
-  expect(report.terminal.disposed).toMatchObject({ code: "disposed" });
+  expect(report.terminal.forbidden).toMatchObject({
+    name: "HonuaSceneAccessSessionError",
+    code: "runtime.scene.access-session",
+    reason: "forbidden",
+  });
+  expect(report.terminal.crossOrigin).toMatchObject({
+    code: "runtime.scene.access-session",
+    reason: "cross-origin-denied",
+  });
+  expect(report.terminal.disposed).toMatchObject({
+    code: "runtime.scene.access-session",
+    reason: "disposed",
+  });
   expect(report.terminal.statusAfterDispose).toBe("disposed");
 }
 

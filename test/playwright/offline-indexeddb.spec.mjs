@@ -2132,8 +2132,8 @@ test("real IndexedDB quota pressure is typed as a quota failure with its admissi
           outcome: "rejected",
           estimate,
           name: error?.name,
-          code: error?.reason ?? error?.code,
-          sdkCode: error?.code,
+          reason: error?.reason,
+          code: error?.code,
           category: error?.category,
           retryable: error?.retryable,
           admission: error?.admission,
@@ -2147,7 +2147,7 @@ test("real IndexedDB quota pressure is typed as a quota failure with its admissi
     expect(result.estimate.quota).toBeLessThanOrEqual(512 * 1024);
     expect(result.outcome).toBe("rejected");
     expect(result.name).toBe("HonuaOfflineRegionError");
-    expect(result.code).toBe("quota-exceeded");
+    expect(result.reason).toBe("quota-exceeded");
     expect(result.code).toBe("offline.region.quota");
     expect(result.category).toBe("validation");
     expect(result.retryable).toBe(false);
@@ -2628,7 +2628,7 @@ test("offline region read answers a query from IndexedDB with browser networking
     expect(read.scopeMismatch).toBe("scope-mismatch");
     expect(read.cacheMiss).toBe("cache-miss");
     expect(read.outOfRegion).toBe("out-of-region");
-    expect(read.aggregation).toBe("HonuaCapabilityNotSupportedError");
+    expect(read.aggregation).toBe("core.capability-not-supported");
   } finally {
     await context.setOffline(false).catch(() => undefined);
     await page.close().catch(() => undefined);
