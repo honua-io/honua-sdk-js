@@ -733,3 +733,10 @@ export type {
   HonuaPrintOverrides,
   HonuaPrintStatus,
 } from "./print.js";
+export { bindTemporalHistoryToTimeSlider } from "./time-slider-temporal.js";
+export type {
+  TemporalHistoryReader,
+  TemporalHistorySliderBinding,
+  TemporalHistorySliderBindingOptions,
+  TemporalHistorySliderHost,
+} from "./time-slider-temporal.js";
