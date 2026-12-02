@@ -8,8 +8,7 @@ on:
   pull_request_target:
     types: [opened, reopened]
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 jobs:
   close:
@@ -17,6 +16,8 @@ jobs:
       github.event.pull_request.user.type != 'Bot' &&
       !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - name: Close with explanation
         env:
