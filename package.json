@@ -1,6 +1,6 @@
 {
   "name": "@honua/sdk-js",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Native-first open GIS SDK for MapLibre — gRPC-Web live data and edits, PMTiles, GeoParquet, and COG, plus typed clients for OGC API, GeoServices REST, STAC, WFS, WMS, and OData",
   "license": "Apache-2.0",
   "author": "Honua",
