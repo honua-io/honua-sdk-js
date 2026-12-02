@@ -14,7 +14,7 @@ import {
 import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 
-import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { bindLayerListToMap, mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
 import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
@@ -123,17 +123,11 @@ function mountLayerListControl(map: maplibregl.Map): void {
   if (!host) return;
   const list = document.createElement("honua-layer-list") as HonuaLayerListElement;
   list.setAttribute("label", "Map layers");
-  list.layers = [
+  bindLayerListToMap(list, map, [
     { id: "basemap-raster", title: "PMTiles Archive (z0–z6)", visible: true },
     { id: "honua-offline-land-fill", title: "Cartographic Landmass", visible: true },
     { id: "honua-offline-corridors-line", title: "Regional Corridors", visible: true },
-  ];
-  list.addEventListener("honua-layer-visibility", (event) => {
-    const detail = (event as CustomEvent<{ id?: string; visible?: boolean }>).detail;
-    if (detail?.id && map.getLayer(detail.id)) {
-      map.setLayoutProperty(detail.id, "visibility", detail.visible ? "visible" : "none");
-    }
-  });
+  ]);
   host.append(list);
 }
 

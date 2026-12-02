@@ -17,7 +17,7 @@ import type { TemporalPlayback, TemporalPlaybackTick } from "@honua/sdk-js/map";
 import { classBreaksRenderer } from "@honua/sdk-js/style";
 import * as maplibregl from "maplibre-gl";
 
-import { mountHonuaMapControls } from "./honua-controls.js";
+import { bindLayerListToMap, mountHonuaMapControls } from "./honua-controls.js";
 import { attachMapErrorStatus } from "./map-error-status.js";
 import { createOfflineBasemapStyle } from "./offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "./viewport-query.js";
@@ -209,17 +209,11 @@ function setupLayerList(map: maplibregl.Map): void {
   setupImageryBasemapControl(map);
   const layerList = byId<HonuaLayerListElement>("story-layer-list");
   if (!layerList) return;
-  layerList.layers = [
+  bindLayerListToMap(layerList, map, [
     { id: IMAGERY_LAYER_ID, title: "Satellite Imagery Scene", visible: true },
     { id: OBS_LAYER_ID, title: "NDVI Corridor Observations", visible: true },
     { id: "honua-offline-corridors-line", title: "West Maui Roads", visible: true },
-  ];
-  layerList.addEventListener("honua-layer-visibility", (event) => {
-    const detail = (event as CustomEvent<{ id?: string; visible?: boolean }>).detail;
-    if (detail?.id && map.getLayer(detail.id)) {
-      map.setLayoutProperty(detail.id, "visibility", detail.visible ? "visible" : "none");
-    }
-  });
+  ]);
 }
 
 function setupMetricsWidgets(map: maplibregl.Map): { readonly updateMilestone: (milestone: LahainaMilestone) => void } {
@@ -251,7 +245,17 @@ function setupMetricsWidgets(map: maplibregl.Map): { readonly updateMilestone: (
 type SwipeMode = "open" | "closed";
 type DrawerMode = "open" | "closed";
 
-function setupSwipeOverlay(): { readonly setMode: (mode: SwipeMode) => void } {
+function syncBaselineFrame(map: maplibregl.Map, img: HTMLImageElement | null): void {
+  if (!img) return;
+  const nw = map.project(LAHAINA_IMAGE_COORDS[0]);
+  const se = map.project(LAHAINA_IMAGE_COORDS[2]);
+  img.style.left = `${nw.x}px`;
+  img.style.top = `${nw.y}px`;
+  img.style.width = `${Math.max(1, se.x - nw.x)}px`;
+  img.style.height = `${Math.max(1, se.y - nw.y)}px`;
+}
+
+function setupSwipeOverlay(map: maplibregl.Map): { readonly setMode: (mode: SwipeMode) => void } {
   const overlay = byId("swipe-overlay");
   const curtain = byId("swipe-curtain");
   const divider = byId("swipe-divider");
@@ -259,6 +263,9 @@ function setupSwipeOverlay(): { readonly setMode: (mode: SwipeMode) => void } {
   const toggleBtn = byId<HTMLButtonElement>("toggle-swipe");
   const baselineImg = byId<HTMLImageElement>("swipe-baseline-img");
   if (baselineImg && LAHAINA_MILESTONES[0]) baselineImg.src = renderLahainaSceneDataUrl(LAHAINA_MILESTONES[0]);
+  const syncFrame = () => syncBaselineFrame(map, baselineImg);
+  map.on("move", syncFrame);
+  map.on("resize", syncFrame);
   const applySplit = (pct: number) => {
     if (curtain) curtain.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
     if (divider) divider.style.left = `${pct}%`;
@@ -270,10 +277,12 @@ function setupSwipeOverlay(): { readonly setMode: (mode: SwipeMode) => void } {
     const active = next === "open";
     if (overlay) overlay.hidden = !active;
     toggleBtn?.setAttribute("aria-pressed", String(active));
+    if (active) syncFrame();
     patchState({ swipeActive: active });
   };
   toggleBtn?.addEventListener("click", () => setMode(mode === "open" ? "closed" : "open"));
   applySplit(50);
+  syncFrame();
   return { setMode };
 }
 
@@ -451,7 +460,7 @@ async function main(): Promise<void> {
   const { setScene } = addLahainaLayers(map);
   renderLegend();
   const { updateMilestone } = setupMetricsWidgets(map);
-  const { setMode: setSwipe } = setupSwipeOverlay();
+  const { setMode: setSwipe } = setupSwipeOverlay(map);
   const { setDrawer } = wireStoryPanels();
   const playback = createTemporalPlayback({
     layer: { map, layerIds: [OBS_LAYER_ID] },

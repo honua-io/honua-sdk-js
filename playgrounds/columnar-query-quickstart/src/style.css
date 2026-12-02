@@ -31,7 +31,7 @@ button, summary, a { font: inherit; }
   z-index: 4;
   top: clamp(18px, 4vw, 48px);
   left: clamp(18px, 4vw, 52px);
-  right: 112px;
+  right: 156px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -188,7 +188,8 @@ pre { max-width: 100%; overflow: auto; margin: 8px 0 0; padding: 14px; backgroun
 
 @media (max-width: 520px) {
   .map-panel { min-height: 74vh; }
-  .map-heading { flex-direction: column; }
+  .map-heading { top: 82px; right: 16px; flex-direction: column; gap: 10px; }
+  .map-caption { bottom: 44px; }
   .map-caption span:last-child { display: none; }
   .metrics, .plan-grid, .project-links, .result-card { grid-template-columns: 1fr; }
   .result-card { gap: 10px; }

@@ -70,7 +70,7 @@ function createStageLayout(container: HTMLElement): { readonly mapHost: HTMLElem
   const caption = document.createElement("div");
   caption.className = "map-caption";
   caption.style.cssText =
-    "position:absolute;top:10px;left:10px;right:108px;z-index:3;pointer-events:none;background:rgba(11,25,40,0.88);color:#f1f5f9;border:1px solid rgba(148,210,224,0.3);border-radius:10px;padding:6px 10px;";
+    "position:absolute;top:10px;left:10px;bottom:auto;height:auto;width:fit-content;max-width:calc(100% - 160px);z-index:3;pointer-events:none;background:rgba(11,25,40,0.88);color:#f1f5f9;border:1px solid rgba(148,210,224,0.3);border-radius:10px;padding:6px 10px;";
   container.append(mapHost, caption);
   return { mapHost, caption };
 }

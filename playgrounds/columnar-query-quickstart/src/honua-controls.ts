@@ -1,6 +1,8 @@
 import "@honua/app-platform/web-components";
 import type {
   HonuaHomeElement,
+  HonuaLayerListElement,
+  HonuaLayerVisibilityChangeDetail,
   HonuaMapStatusElement,
   HonuaScaleBarElement,
   HonuaZoomElement,
@@ -158,6 +160,24 @@ const CHROME_SHADOW_CSS = `
   font: 600 11px/1.2 system-ui, -apple-system, sans-serif !important;
   cursor: pointer;
 }
+@media (max-width: 640px) {
+  .map-status {
+    padding: 4px 8px !important;
+    font-size: 10.5px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+  .map-status span {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .map-status button[data-fullscreen] {
+    display: none !important;
+  }
+}
 `;
 
 let sharedChromeSheet: CSSStyleSheet | undefined;
@@ -265,6 +285,31 @@ function applyChromeTheme(elements: readonly HTMLElement[], theme: "dark" | "lig
       element.style.setProperty(token, value);
     }
   }
+}
+
+export interface MapLayerToggleItem {
+  readonly id: string;
+  readonly title: string;
+  readonly visible: boolean;
+}
+
+/** Bind a `<honua-layer-list>` to MapLibre layer visibility using the canonical `honua-layer-visibility-change` event. */
+export function bindLayerListToMap(
+  layerList: HonuaLayerListElement,
+  map: maplibregl.Map,
+  layers: readonly MapLayerToggleItem[],
+): () => void {
+  layerList.layers = [...layers];
+  const onVisibilityChange = (event: Event): void => {
+    const detail = (event as CustomEvent<HonuaLayerVisibilityChangeDetail>).detail;
+    if (detail?.layerId && map.getLayer(detail.layerId)) {
+      map.setLayoutProperty(detail.layerId, "visibility", detail.visible ? "visible" : "none");
+    }
+  };
+  layerList.addEventListener("honua-layer-visibility-change", onVisibilityChange);
+  return () => {
+    layerList.removeEventListener("honua-layer-visibility-change", onVisibilityChange);
+  };
 }
 
 /** Mount real Honua Web Components chrome (`<honua-zoom>`, `<honua-home>`, `<honua-scale-bar>`, `<honua-map-status>`). */

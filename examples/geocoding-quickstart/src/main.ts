@@ -103,6 +103,14 @@ const map = new maplibregl.Map({
   style: createOfflineBasemapStyle({ backgroundColor: "#bedbd9" }),
 });
 const geocodingWidgets = mountGeocodingWidgets(map, GEOCODING_FIXTURE_CENTER, GEOCODING_FIXTURE_ZOOM);
+geocodingWidgets.bindGeocoder(client, (detail) => {
+  const matchIdx = results.findIndex((item) => item.address === detail.address);
+  if (matchIdx >= 0) {
+    selectResult(matchIdx);
+  } else if (detail.location) {
+    map.easeTo({ center: [detail.location.longitude, detail.location.latitude], zoom: 14, duration: 450 });
+  }
+});
 
 function getElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);

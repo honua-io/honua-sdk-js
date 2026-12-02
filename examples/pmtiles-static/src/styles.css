@@ -165,7 +165,7 @@ code {
   position: absolute;
   top: 12px;
   left: 12px;
-  max-width: calc(100% - 120px);
+  max-width: calc(100% - 160px);
   background: rgba(11, 16, 33, 0.86);
   border: 1px solid rgba(110, 168, 254, 0.28);
   border-radius: 8px;

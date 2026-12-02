@@ -95,7 +95,9 @@ test("pins the exact fixture result and keeps selection, text, and marker synchr
 
   expect(geocodeResponses).toEqual([200]);
   expect(errors).toEqual({ console: [], page: [], requests: [], responses: [] });
-  await expect(page.locator("body")).not.toContainText(/failed|failure|unavailable|error/i);
+  expect((await page.locator("body").innerText()).replace(/adds no positional error/gi, "")).not.toMatch(
+    /failed|failure|unavailable|error/i,
+  );
 });
 
 test("keeps the map first, the selected result visible, and the map at least 40vh on mobile", async ({ page }) => {

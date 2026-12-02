@@ -1,5 +1,10 @@
 import "@honua/app-platform/web-components";
-import type { HonuaCoordinateConversionElement, HonuaSearchElement } from "@honua/app-platform/web-components";
+import type {
+  HonuaCoordinateConversionElement,
+  HonuaGeocodeSelectDetail,
+  HonuaSearchElement,
+  HonuaSearchGeocoderLike,
+} from "@honua/app-platform/web-components";
 import type * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
@@ -8,6 +13,10 @@ import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../sha
 
 export interface GeocodingWidgetsHandle {
   readonly syncSelection: (lng: number, lat: number) => void;
+  readonly bindGeocoder: (
+    geocoder: HonuaSearchGeocoderLike,
+    onSelect: (detail: HonuaGeocodeSelectDetail) => void,
+  ) => void;
   readonly viewportQueryCount: () => number;
   readonly getCamera: () => MapCameraSnapshot;
   readonly dispose: () => void;
@@ -15,6 +24,7 @@ export interface GeocodingWidgetsHandle {
 
 function createGeocodingToolsSection(): {
   readonly container: HTMLElement;
+  readonly search: HonuaSearchElement;
   readonly conversion: HonuaCoordinateConversionElement;
 } {
   const container = document.createElement("section");
@@ -24,17 +34,19 @@ function createGeocodingToolsSection(): {
 
   const search = document.createElement("honua-search") as HonuaSearchElement;
   search.setAttribute("label", "Find address");
+  search.setAttribute("placeholder", "Search Honolulu addresses...");
 
   const conversion = document.createElement("honua-coordinate-conversion") as HonuaCoordinateConversionElement;
   conversion.setAttribute("label", "Coordinate conversion");
-  conversion.setAttribute("source-crs", "EPSG:4326");
+  conversion.setAttribute("source-crs", "CRS:84");
   conversion.setAttribute("target-crs", "EPSG:3857");
+  conversion.setAttribute("precision", "2");
 
   container.append(search, conversion);
   const anchor =
     document.querySelector<HTMLElement>(".result-panel") ?? document.querySelector<HTMLElement>(".implementation");
   anchor?.append(container);
-  return { container, conversion };
+  return { container, search, conversion };
 }
 
 /** Mount Honua map chrome, `<honua-search>`, `<honua-coordinate-conversion>`, and moveend tracking. */
@@ -49,20 +61,27 @@ export function mountGeocodingWidgets(
     initialCenter,
     initialZoom,
     theme: "light",
-    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+    onMapError: attachMapErrorStatus,
   });
-  const { container, conversion } = createGeocodingToolsSection();
+  const { container, search, conversion } = createGeocodingToolsSection();
+  const convertLngLat = (lng: number, lat: number) => {
+    conversion.convertPosition({ position: { x: lng, y: lat }, crs: "CRS:84" });
+  };
   const viewport = bindViewportQuery(map, {
     debounceMs: 200,
     onViewport: () => {
       const center = map.getCenter();
-      conversion.setAttribute("value", `${center.lng.toFixed(5)}, ${center.lat.toFixed(5)}`);
+      convertLngLat(center.lng, center.lat);
     },
   });
-
+  convertLngLat(initialCenter[0], initialCenter[1]);
   return {
-    syncSelection: (lng, lat) => {
-      conversion.setAttribute("value", `${lng.toFixed(5)}, ${lat.toFixed(5)}`);
+    syncSelection: convertLngLat,
+    bindGeocoder: (geocoder, onSelect) => {
+      search.geocoder = geocoder;
+      search.addEventListener("honua-geocode-select", (event) => {
+        onSelect((event as CustomEvent<HonuaGeocodeSelectDetail>).detail);
+      });
     },
     viewportQueryCount: () => viewport.queryCount(),
     getCamera: () => readCamera(map),

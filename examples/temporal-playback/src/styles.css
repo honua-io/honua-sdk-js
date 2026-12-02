@@ -160,11 +160,11 @@ body {
 
 .metrics-drawer {
   position: absolute;
-  top: 58px;
+  top: 88px;
   right: 16px;
   z-index: 6;
   width: min(328px, calc(100vw - 32px));
-  max-height: calc(100dvh - 160px);
+  max-height: calc(100dvh - 180px);
   overflow-y: auto;
   display: grid;
   gap: 12px;
@@ -256,15 +256,19 @@ body {
 .swipe-curtain {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   clip-path: inset(0 50% 0 0);
 }
 
 .swipe-curtain img {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  opacity: 0.42;
+  opacity: 0.92;
   mix-blend-mode: normal;
+  pointer-events: none;
 }
 
 .swipe-divider {
@@ -325,9 +329,9 @@ body {
 
 @media (max-width: 720px) {
   .story-card {
-    top: 10px;
-    left: 10px;
-    right: 92px;
+    top: 86px;
+    left: 8px;
+    right: 8px;
     width: auto;
     padding: 10px 12px;
   }
@@ -343,19 +347,19 @@ body {
   }
 
   .timeline-dock {
-    left: 10px;
-    right: 10px;
-    bottom: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 42px;
     transform: none;
     width: auto;
     padding: 8px 10px;
   }
 
   .metrics-drawer {
-    top: 56px;
-    right: 10px;
-    left: 10px;
+    top: 86px;
+    right: 8px;
+    left: 8px;
     width: auto;
-    max-height: 52dvh;
+    max-height: 48dvh;
   }
 }
