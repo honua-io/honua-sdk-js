@@ -651,6 +651,10 @@
 }
 
 /* -- Map furniture: Honua <honua-map-status> owns attribution --------------- */
+.maplibregl-popup {
+  z-index: 6;
+}
+
 .hn-app .maplibregl-ctrl-attrib {
   display: none !important;
 }

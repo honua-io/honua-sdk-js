@@ -21,7 +21,7 @@ test("Waikiki and Diamond Head 3D scene renders solar shadows, bookmarks, studio
   const { server, url } = await startWaikikiServer();
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(url);
+    await page.goto(`${url}?offline=1`);
     await expect
       .poll(() => page.evaluate(() => window.__HONUA_WAIKIKI_3D__?.ready === true), { timeout: 30_000 })
       .toBe(true);

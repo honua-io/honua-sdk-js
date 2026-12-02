@@ -32,7 +32,7 @@ test("react quickstart renders external-map interop, Honua controls, shared sele
   const fixtureServer = await startReactQuickstartFixtureServer();
 
   try {
-    await page.goto(fixtureServer.url);
+    await page.goto(`${fixtureServer.url}?offline=1`);
     await expect
       .poll(async () => page.evaluate(() => window.__HONUA_REACT_QUICKSTART__?.mapReady === true))
       .toBe(true);

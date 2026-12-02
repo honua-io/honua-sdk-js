@@ -5,8 +5,12 @@ import type { HonuaDirectionsElement, HonuaNearbyElement } from "@honua/app-plat
 import type { RoutingProvider } from "@honua/sdk-js/routing";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  installOfflineFallbackOnStyleError,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 
 interface RoutingDemoState {
@@ -168,16 +172,21 @@ function bindRoutingWidgets(map: maplibregl.Map): void {
 async function main(): Promise<void> {
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#071725" }),
+    style: resolveDemoMapStyle({ theme: "dark", fallbackBackground: "#071725" }),
     center: ORIGIN,
-    zoom: 12.1,
+    zoom: 12.3,
     attributionControl: false,
+  });
+  installOfflineFallbackOnStyleError(map, "dark", () => {
+    if (!map.getSource("iso-rings")) addRoutingLayers(map);
+    syncIsochroneLayers(map, ORIGIN[0], ORIGIN[1]);
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "OpenStreetMap · Illustrative Oʻahu Routing Fixture",
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · Honua Routing`,
     initialCenter: ORIGIN,
-    initialZoom: 12.1,
+    initialZoom: 12.3,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const viewport = bindViewportQuery(map, {

@@ -11,10 +11,11 @@
 
       <div id="swipe-overlay" class="swipe-overlay" hidden>
         <div id="swipe-curtain" class="swipe-curtain">
-          <img id="swipe-baseline-img" alt="July 2023 baseline satellite scene" />
-          <span class="swipe-tag swipe-tag--left">Jul 2023 · Baseline</span>
+          <div id="swipe-before-map" class="swipe-before-map" aria-hidden="true"></div>
+          <img id="swipe-baseline-img" alt="2021 Sentinel-2 baseline satellite scene" />
+          <span class="swipe-tag swipe-tag--left">Sentinel-2 · 2021 Baseline</span>
         </div>
-        <span id="swipe-after-tag" class="swipe-tag swipe-tag--right">Aug 2025 · Recovery</span>
+        <span id="swipe-after-tag" class="swipe-tag swipe-tag--right">Sentinel-2 · 2024 Imagery</span>
         <div id="swipe-divider" class="swipe-divider" aria-hidden="true"></div>
         <input
           id="swipe-range"
@@ -26,6 +27,7 @@
           aria-label="Compare baseline and recovery satellite imagery"
         />
       </div>
+      <div id="landmark-overlay" class="landmark-overlay" aria-hidden="true"></div>
 
       <section id="story-card" class="story-card" aria-label="Story map chapters">
         <div class="story-card__top">
@@ -36,7 +38,7 @@
         </div>
         <div id="story-card-body" class="story-card__body">
           <p id="chapter-copy" class="story-copy"></p>
-          <p class="story-note">Illustrative multi-date satellite synthesis for planning &amp; temporal GIS demonstration.</p>
+          <p class="story-note">Copernicus Sentinel-2 Cloudless (EOX · CC BY 4.0) &amp; Open Terrain Tiles (USGS 3DEP).</p>
           <div class="story-nav">
             <button id="chapter-prev" class="nav-btn" type="button">Previous</button>
             <div id="chapter-dots" class="chapter-dots" role="tablist" aria-label="Story chapters"></div>

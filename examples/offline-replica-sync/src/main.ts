@@ -5,8 +5,12 @@ import type { HonuaIndicatorElement, HonuaIndicatorStatistic } from "@honua/app-
 import { createOfflineRegionManifest } from "@honua/sdk-js/offline";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  installOfflineFallbackOnStyleError,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 
 interface OfflineSyncDemoState {
@@ -154,19 +158,34 @@ function renderSyncState(state: SyncSnapshot, setCount: (count: number) => void,
   };
 }
 
+function patchOfflineDemo(patch: Partial<OfflineSyncDemoState>): void {
+  window.__HONUA_OFFLINE_SYNC_DEMO__ = {
+    ready: true,
+    offline: false,
+    downloaded: false,
+    queuedEdits: 0,
+    conflictPending: false,
+    viewportQueryCount: 0,
+    ...(window.__HONUA_OFFLINE_SYNC_DEMO__ ?? {}),
+    ...patch,
+  };
+}
+
+function buildHonoluluManifest(): unknown {
+  return createOfflineRegionManifest({
+    regionId: "honolulu-field-replica",
+    bounds: { west: AOI_BOUNDS[0], south: AOI_BOUNDS[1], east: AOI_BOUNDS[2], north: AOI_BOUNDS[3] },
+    minZoom: 11,
+    maxZoom: 14,
+    resources: [],
+  } as never);
+}
+
 function wireSyncWorkflow(map: maplibregl.Map, stat: { readonly setCount: (count: number) => void }): void {
   const state: SyncSnapshot = { offline: false, downloaded: false, queuedEdits: 0, conflictPending: false };
   const update = (extra?: string) => renderSyncState(state, stat.setCount, extra);
   document.getElementById("download-region")?.addEventListener("click", () => {
-    state.downloaded = Boolean(
-      createOfflineRegionManifest({
-        regionId: "honolulu-field-replica",
-        bounds: { west: AOI_BOUNDS[0], south: AOI_BOUNDS[1], east: AOI_BOUNDS[2], north: AOI_BOUNDS[3] },
-        minZoom: 11,
-        maxZoom: 14,
-        resources: [],
-      } as never),
-    );
+    state.downloaded = Boolean(buildHonoluluManifest());
     if (map.getLayer("offline-aoi-fill")) map.setPaintProperty("offline-aoi-fill", "fill-color", "#22c55e");
     update("AOI downloaded");
   });
@@ -199,16 +218,20 @@ function wireSyncWorkflow(map: maplibregl.Map, stat: { readonly setCount: (count
 async function main(): Promise<void> {
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#071725" }),
+    style: resolveDemoMapStyle({ theme: "dark", fallbackBackground: "#071725" }),
     center: CENTER,
-    zoom: 12.1,
+    zoom: 12.4,
     attributionControl: false,
+  });
+  installOfflineFallbackOnStyleError(map, "dark", () => {
+    if (!map.getSource("offline-aoi")) addOfflineLayers(map);
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "OpenStreetMap · Hawaii Statewide GIS · Honua Offline Replica",
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · Honua Offline Replica`,
     initialCenter: CENTER,
-    initialZoom: 12.1,
+    initialZoom: 12.4,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const stat = createQueueStatistic();
@@ -216,35 +239,12 @@ async function main(): Promise<void> {
   if (indicator) indicator.statistic = stat.statistic;
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
-    onViewport: () => {
-      window.__HONUA_OFFLINE_SYNC_DEMO__ = {
-        ...(window.__HONUA_OFFLINE_SYNC_DEMO__ ?? {
-          ready: true,
-          offline: false,
-          downloaded: false,
-          queuedEdits: 0,
-          conflictPending: false,
-          viewportQueryCount: 0,
-        }),
-        viewportQueryCount: viewport.queryCount(),
-      };
-    },
+    onViewport: () => patchOfflineDemo({ viewportQueryCount: viewport.queryCount() }),
   });
   await map.once("load");
   addOfflineLayers(map);
   wireSyncWorkflow(map, stat);
-  window.__HONUA_OFFLINE_SYNC_DEMO__ = {
-    ...(window.__HONUA_OFFLINE_SYNC_DEMO__ ?? {
-      ready: true,
-      offline: false,
-      downloaded: false,
-      queuedEdits: 0,
-      conflictPending: false,
-      viewportQueryCount: 0,
-    }),
-    ready: true,
-    getCamera: () => readCamera(map),
-  };
+  patchOfflineDemo({ ready: true, getCamera: () => readCamera(map) });
 }
 
 void main();

@@ -6,8 +6,12 @@ import { HonuaClient, VersionManagementClient } from "@honua/sdk-js/honua";
 import { createTemporalPlayback } from "@honua/sdk-js/map";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  installOfflineFallbackOnStyleError,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import {
   OAHU_HEX_CELLS,
@@ -90,6 +94,17 @@ function wireTransportButtons(onChange: (transport: "grpc-web" | "rest") => void
   });
 }
 
+function wireCsvBuoyToggle(map: maplibregl.Map): void {
+  const csvBtn = document.getElementById("csv-import");
+  csvBtn?.addEventListener("click", () => {
+    const nextVisible = csvBtn.getAttribute("aria-pressed") !== "true";
+    csvBtn.setAttribute("aria-pressed", String(nextVisible));
+    if (map.getLayer("oahu-buoys-circle")) {
+      map.setLayoutProperty("oahu-buoys-circle", "visibility", nextVisible ? "visible" : "none");
+    }
+  });
+}
+
 function wireShowcaseControls(
   map: maplibregl.Map,
   buoyCount: number,
@@ -104,8 +119,9 @@ function wireShowcaseControls(
     const line = document.getElementById("telemetry-line");
     const metrics = transport === "grpc-web" ? "gRPC-Web · 14 ms · 3.8 KB" : "REST JSON · 38 ms · 16.4 KB";
     const versionLabel = branch === "coastal" ? "coastal-2026-q4" : "sde.DEFAULT";
-    if (line)
+    if (line) {
       line.textContent = `${metrics} · ${OAHU_HEX_CELLS.length} H3 cells · ${buoyCount} Geo-CSV buoys · ${versionLabel}`;
+    }
     patchState({ transport, branch });
   };
   wireTransportButtons((next) => {
@@ -123,13 +139,7 @@ function wireShowcaseControls(
     onBranchChange(branch);
     updateTelemetry();
   });
-  const csvBtn = document.getElementById("csv-import");
-  csvBtn?.addEventListener("click", () => {
-    const nextVisible = csvBtn.getAttribute("aria-pressed") !== "true";
-    csvBtn.setAttribute("aria-pressed", String(nextVisible));
-    if (map.getLayer("oahu-buoys-circle"))
-      map.setLayoutProperty("oahu-buoys-circle", "visibility", nextVisible ? "visible" : "none");
-  });
+  wireCsvBuoyToggle(map);
   updateTelemetry();
 }
 
@@ -162,19 +172,25 @@ function mountShowcasePlayback(map: maplibregl.Map): void {
 async function main(): Promise<void> {
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#071725" }),
+    style: resolveDemoMapStyle({ theme: "dark", fallbackBackground: "#071725" }),
     center: OAHU_CENTER,
-    zoom: 11.1,
+    zoom: 11.4,
     attributionControl: false,
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "OpenStreetMap · Hawaii Statewide GIS · Illustrative Open Civic Fixture",
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · Hawaii Statewide GIS`,
     initialCenter: OAHU_CENTER,
-    initialZoom: 11.1,
+    initialZoom: 11.4,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
-  const widgets = bindShowcaseWidgets(map);
+  const buoys = parseOahuBuoyCsv();
+  const reapply = () => {
+    if (!map.getSource("oahu-h3")) addShowcaseLayers(map, buoys);
+  };
+  installOfflineFallbackOnStyleError(map, "dark", reapply);
+  const widgets = bindShowcaseWidgets(map, reapply);
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
     onViewport: () => {
@@ -183,8 +199,7 @@ async function main(): Promise<void> {
     },
   });
   await map.once("load");
-  const buoys = parseOahuBuoyCsv();
-  addShowcaseLayers(map, buoys);
+  reapply();
   wireWorkspaceDrawer();
   widgets.syncBranchData("default");
   widgets.refreshStaticUrl();

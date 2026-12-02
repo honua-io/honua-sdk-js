@@ -13,6 +13,8 @@ import type {
 } from "@honua/app-platform/web-components";
 import { StaticMapClient } from "@honua/sdk-js/honua";
 import type * as maplibregl from "maplibre-gl";
+import { bindLayerListToMap } from "../../shared/honua-controls.js";
+import { OPEN_BASEMAP_STYLES, createSentinel2ImageryStyle, isOfflineDemoMode } from "../../shared/live-open-basemap.js";
 import { OAHU_HEX_CELLS } from "./showcase-data.js";
 
 function createCountStatistic(): {
@@ -76,60 +78,71 @@ function createExportAdapter(map: maplibregl.Map): HonuaExportAdapter {
   };
 }
 
-function createBasemapController(map: maplibregl.Map): HonuaWebComponentController<Record<string, unknown>> {
-  const listeners = new Set<() => void>();
-  let active: "ocean" | "slate" = "ocean";
+type PlatformBasemapId = "dark" | "positron" | "satellite";
+
+function buildPlatformBasemapState(active: PlatformBasemapId): Record<string, unknown> {
   return {
-    getState: () => ({
-      status: "ready",
-      layers: [
-        {
-          id: "ocean",
-          title: "Pacific Dark",
-          type: "background",
-          visible: active === "ocean",
-          metadata: { basemap: true },
-        },
-        {
-          id: "slate",
-          title: "Slate Harbor",
-          type: "background",
-          visible: active === "slate",
-          metadata: { basemap: true },
-        },
-      ],
-      filters: {},
-      bookmarks: [],
-    }),
+    status: "ready",
+    layers: [
+      { id: "dark", title: "Dark Matter", type: "background", visible: active === "dark", metadata: { basemap: true } },
+      {
+        id: "positron",
+        title: "Positron Light",
+        type: "background",
+        visible: active === "positron",
+        metadata: { basemap: true },
+      },
+      {
+        id: "satellite",
+        title: "Sentinel-2",
+        type: "background",
+        visible: active === "satellite",
+        metadata: { basemap: true },
+      },
+    ],
+    filters: {},
+    bookmarks: [],
+  };
+}
+
+function createBasemapController(
+  map: maplibregl.Map,
+  reapplyOverlays: () => void,
+): HonuaWebComponentController<Record<string, unknown>> {
+  const listeners = new Set<() => void>();
+  let active: PlatformBasemapId = "dark";
+  return {
+    getState: () => buildPlatformBasemapState(active),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     setLayerVisibility: (id: string, visible: unknown) => {
-      if (visible !== true || (id !== "ocean" && id !== "slate")) return;
+      if (visible !== true || (id !== "dark" && id !== "positron" && id !== "satellite")) return;
       active = id;
-      if (map.getLayer("background"))
-        map.setPaintProperty("background", "background-color", id === "ocean" ? "#071725" : "#111b2a");
+      if (isOfflineDemoMode()) {
+        if (map.getLayer("background")) {
+          map.setPaintProperty("background", "background-color", id === "positron" ? "#e2e8f0" : "#071725");
+        }
+      } else {
+        const nextStyle = id === "satellite" ? createSentinel2ImageryStyle("2024") : OPEN_BASEMAP_STYLES[id];
+        map.once("style.load", reapplyOverlays);
+        map.setStyle(nextStyle);
+      }
       for (const listener of listeners) listener();
     },
   } as unknown as HonuaWebComponentController<Record<string, unknown>>;
 }
 
-function bindBasemapAndLayers(map: maplibregl.Map): void {
+function bindBasemapAndLayers(map: maplibregl.Map, reapplyOverlays: () => void): void {
   const basemap = document.getElementById("platform-basemap") as HonuaBasemapControlElement | null;
-  if (basemap) basemap.controller = createBasemapController(map);
+  if (basemap) basemap.controller = createBasemapController(map, reapplyOverlays);
   const layerList = document.getElementById("platform-layers") as HonuaLayerListElement | null;
   if (layerList) {
-    layerList.layers = [
+    bindLayerListToMap(layerList, map, [
       { id: "oahu-h3-fill", title: "OGC /h3 Density Grid", visible: true },
       { id: "oahu-buoys-circle", title: "Geo-CSV Coastal Buoys", visible: true },
-    ];
-    layerList.addEventListener("honua-layer-visibility-change", (event) => {
-      const detail = (event as CustomEvent<{ layerId?: string; visible?: boolean }>).detail;
-      if (detail?.layerId && map.getLayer(detail.layerId)) {
-        map.setLayoutProperty(detail.layerId, "visibility", detail.visible ? "visible" : "none");
-      }
-    });
+    ]);
   }
 }
 
@@ -192,7 +205,10 @@ function createBranchSyncer(setTotal: (value: number) => void): (branch: "defaul
   };
 }
 
-export function bindShowcaseWidgets(map: maplibregl.Map): {
+export function bindShowcaseWidgets(
+  map: maplibregl.Map,
+  reapplyOverlays: () => void = () => {},
+): {
   readonly syncBranchData: (branch: "default" | "coastal") => void;
   readonly refreshStaticUrl: () => void;
 } {
@@ -202,7 +218,7 @@ export function bindShowcaseWidgets(map: maplibregl.Map): {
   const printEl = document.getElementById("platform-print") as HonuaPrintExportElement | null;
   if (printEl) printEl.exportAdapter = createExportAdapter(map);
   bindSearchAndLegend(map);
-  bindBasemapAndLayers(map);
+  bindBasemapAndLayers(map, reapplyOverlays);
   return {
     syncBranchData: createBranchSyncer(stat.setTotal),
     refreshStaticUrl: createStaticUrlRefresher(map),

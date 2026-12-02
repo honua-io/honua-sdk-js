@@ -21,7 +21,7 @@ async function verifyDemoPanZoom(page, spec) {
   const { server, url } = await startDemoServer(spec.configFile);
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(url);
+    await page.goto(`${url}?offline=1`);
     await expect.poll(() => page.evaluate((k) => window[k]?.ready === true, spec.stateKey), { timeout: 30_000 }).toBe(true);
     for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status"]) {
       await expect(page.locator(tag)).toBeVisible();

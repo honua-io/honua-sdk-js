@@ -15,7 +15,7 @@ test("PMTiles Static Quickstart renders a PMTiles source with no server and no m
 
   const server = await startPmtilesStaticFixtureServer();
   try {
-    await page.goto(server.url);
+    await page.goto(`${server.url}?offline=1`);
     await expect
       .poll(async () => page.evaluate(() => window.__HONUA_PMTILES_STATIC_DEMO__?.ready === true), { timeout: 30_000 })
       .toBe(true);
@@ -48,7 +48,7 @@ test("PMTiles Static Quickstart renders a PMTiles source with no server and no m
 test("PMTiles Static Quickstart mounts Honua controls and handles multi-zoom pan/zoom", async ({ page }) => {
   const server = await startPmtilesStaticFixtureServer();
   try {
-    await page.goto(server.url);
+    await page.goto(`${server.url}?offline=1`);
     await expect
       .poll(async () => page.evaluate(() => window.__HONUA_PMTILES_STATIC_DEMO__?.ready === true), { timeout: 30_000 })
       .toBe(true);

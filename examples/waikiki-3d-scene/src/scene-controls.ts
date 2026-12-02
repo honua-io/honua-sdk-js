@@ -9,53 +9,67 @@ import type {
   HonuaWebComponentController,
 } from "@honua/app-platform/web-components";
 import type * as maplibregl from "maplibre-gl";
-import { type SceneAtmosphereId, WAIKIKI_BOOKMARKS, WAIKIKI_VIEWS, applyAtmosphere } from "./waikiki-scene-data.js";
+import { bindLayerListToMap } from "../../shared/honua-controls.js";
+import { OPEN_BASEMAP_STYLES, createSentinel2ImageryStyle, isOfflineDemoMode } from "../../shared/live-open-basemap.js";
+import { WAIKIKI_BOOKMARKS, WAIKIKI_VIEWS, applyAtmosphere } from "./waikiki-scene-data.js";
 
-function createAtmosphereController(map: maplibregl.Map): HonuaWebComponentController<Record<string, unknown>> {
-  const listeners = new Set<(state: Record<string, unknown>) => void>();
-  let active: SceneAtmosphereId = "twilight";
-  const buildState = () => ({
+export type WaikikiBasemapId = "liberty" | "satellite" | "dark";
+
+function buildWaikikiBasemapState(active: WaikikiBasemapId): Record<string, unknown> {
+  return {
     status: "ready",
     layers: [
       {
-        id: "twilight",
-        title: "Pacific Twilight",
+        id: "liberty",
+        title: "3D Streets",
         type: "background",
-        visible: active === "twilight",
+        visible: active === "liberty",
         metadata: { basemap: true },
       },
       {
-        id: "daylight",
-        title: "Sunlit Reef",
+        id: "satellite",
+        title: "Sentinel-2 3D",
         type: "background",
-        visible: active === "daylight",
+        visible: active === "satellite",
         metadata: { basemap: true },
       },
       {
-        id: "topo",
-        title: "Coastal Topo",
+        id: "dark",
+        title: "Dark Matter 3D",
         type: "background",
-        visible: active === "topo",
+        visible: active === "dark",
         metadata: { basemap: true },
       },
     ],
     filters: {},
     bookmarks: [],
-  });
+  };
+}
+
+function createBasemapController(
+  map: maplibregl.Map,
+  reapplyOverlays: () => void,
+): HonuaWebComponentController<Record<string, unknown>> {
+  const listeners = new Set<(state: Record<string, unknown>) => void>();
+  let active: WaikikiBasemapId = "liberty";
   return {
-    getState: buildState,
+    getState: () => buildWaikikiBasemapState(active),
     subscribe: (listener: (state: Record<string, unknown>) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     setLayerVisibility: (id: string, visible: unknown) => {
-      if (visible !== true) return;
-      if (id === "twilight" || id === "daylight" || id === "topo") {
-        active = id;
-        applyAtmosphere(map, id);
-        const next = buildState();
-        for (const listener of listeners) listener(next);
+      if (visible !== true || (id !== "liberty" && id !== "satellite" && id !== "dark")) return;
+      active = id;
+      if (isOfflineDemoMode()) {
+        applyAtmosphere(map, id === "dark" ? "twilight" : id === "satellite" ? "topo" : "daylight");
+      } else {
+        const nextStyle = id === "satellite" ? createSentinel2ImageryStyle("2024") : OPEN_BASEMAP_STYLES[id];
+        map.once("style.load", reapplyOverlays);
+        map.setStyle(nextStyle);
       }
+      const next = buildWaikikiBasemapState(active);
+      for (const listener of listeners) listener(next);
     },
   } as unknown as HonuaWebComponentController<Record<string, unknown>>;
 }
@@ -87,43 +101,15 @@ function bindBookmarksWidget(map: maplibregl.Map): (viewId: string) => void {
   return flyToView;
 }
 
-export function bindWaikikiStudioWidgets(
-  map: maplibregl.Map,
-  buildings: GeoJSON.FeatureCollection<GeoJSON.Polygon>,
-  onSunChange: (detail: HonuaSunChangeDetail) => void,
-): { readonly flyToView: (viewId: string) => void; readonly setSunTime: (time: string) => void } {
-  const sunStudy = document.getElementById("waikiki-sun-study") as HonuaSunStudyElement | null;
-  if (sunStudy) {
-    sunStudy.beforeLayerId = "waikiki-buildings-3d";
-    sunStudy.buildings = buildings as never;
-    sunStudy.map = map as never;
-    sunStudy.addEventListener("honua-sun-change", (event) => {
-      onSunChange((event as CustomEvent<HonuaSunChangeDetail>).detail);
-    });
-  }
-  const flyToView = bindBookmarksWidget(map);
-  const basemapEl = document.getElementById("waikiki-basemap") as HonuaBasemapControlElement | null;
-  if (basemapEl) basemapEl.controller = createAtmosphereController(map);
-  bindSceneLayersAndLegend(map);
-  return { flyToView, setSunTime: (time) => sunStudy?.setAttribute("time", time) };
-}
-
 function bindSceneLayersAndLegend(map: maplibregl.Map): void {
   const layerList = document.getElementById("waikiki-layers") as HonuaLayerListElement | null;
   if (layerList) {
-    layerList.layers = [
-      { id: "waikiki-buildings-3d", title: "3D Waikīkī Skyline (46 towers)", visible: true },
-      { id: "diamond-head-3d", title: "Diamond Head (Lēʻahi) Relief", visible: true },
-      { id: "waikiki-reef-fill", title: "Coral Reef & Beach Shelf", visible: true },
+    const offline = isOfflineDemoMode();
+    bindLayerListToMap(layerList, map, [
+      { id: "waikiki-buildings-3d", title: "3D Waikīkī Landmark Towers", visible: true },
+      ...(offline ? [{ id: "diamond-head-3d", title: "Diamond Head (Lēʻahi) Relief", visible: true }] : []),
       { id: "waikiki-flood-fill", title: "1m King-Tide Surge Envelope", visible: false },
-      { id: "waikiki-roads-line", title: "Kalākaua & Kūhiō Avenues", visible: true },
-    ];
-    layerList.addEventListener("honua-layer-visibility-change", (event) => {
-      const detail = (event as CustomEvent<{ layerId?: string; visible?: boolean }>).detail;
-      if (detail?.layerId && map.getLayer(detail.layerId)) {
-        map.setLayoutProperty(detail.layerId, "visibility", detail.visible ? "visible" : "none");
-      }
-    });
+    ]);
   }
   const legend = document.getElementById("waikiki-legend") as HonuaLegendElement | null;
   if (legend) {
@@ -131,8 +117,34 @@ function bindSceneLayersAndLegend(map: maplibregl.Map): void {
       { id: "highrise", label: "High-rise towers (90–122 m)", color: "#f6c98e" },
       { id: "midrise", label: "Mid-rise beachfront (45–89 m)", color: "#7dd3fc" },
       { id: "pavilion", label: "Coastal pavilions (14–44 m)", color: "#38bdf8" },
-      { id: "leahi", label: "Lēʻahi volcanic rim (232 m)", color: "#a49a74" },
-      { id: "reef", label: "Shallow coral reef shelf", color: "#14b8a6" },
+      { id: "leahi", label: "Lēʻahi 3D Terrain DEM (232 m)", color: "#8ca16c" },
+      { id: "surge", label: "1m King-tide surge zone", color: "#0ea5e9" },
     ];
   }
+}
+
+export interface WaikikiStudioOptions {
+  readonly buildings: GeoJSON.FeatureCollection<GeoJSON.Polygon>;
+  readonly onSunChange: (detail: HonuaSunChangeDetail) => void;
+  readonly reapplyOverlays: () => void;
+}
+
+export function bindWaikikiStudioWidgets(
+  map: maplibregl.Map,
+  options: WaikikiStudioOptions,
+): { readonly flyToView: (viewId: string) => void; readonly setSunTime: (time: string) => void } {
+  const sunStudy = document.getElementById("waikiki-sun-study") as HonuaSunStudyElement | null;
+  if (sunStudy) {
+    sunStudy.beforeLayerId = "waikiki-buildings-3d";
+    sunStudy.buildings = options.buildings as never;
+    sunStudy.map = map as never;
+    sunStudy.addEventListener("honua-sun-change", (event) => {
+      options.onSunChange((event as CustomEvent<HonuaSunChangeDetail>).detail);
+    });
+  }
+  const flyToView = bindBookmarksWidget(map);
+  const basemapEl = document.getElementById("waikiki-basemap") as HonuaBasemapControlElement | null;
+  if (basemapEl) basemapEl.controller = createBasemapController(map, options.reapplyOverlays);
+  bindSceneLayersAndLegend(map);
+  return { flyToView, setSunTime: (time) => sunStudy?.setAttribute("time", time) };
 }

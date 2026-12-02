@@ -62,16 +62,19 @@ export function App() {
 }
 
 function attachQuickstartControls(created: maplibregl.Map, container: HTMLElement): () => void {
-  const disposeBasemap = config.baseUrl
+  const isOffline = new URLSearchParams(window.location.search).get("offline") === "1";
+  if (!isOffline) document.documentElement.dataset.theme = "dark";
+  const disposeBasemap = !isOffline
     ? mountSampleOnlineBasemap(created, {
         styleUrl: import.meta.env.VITE_HONUA_BASEMAP_STYLE?.trim() || undefined,
       })
     : () => {};
   const controls = mountHonuaMapControls(created, {
     container,
-    attribution: "Honua React",
+    attribution: "OpenStreetMap · Hawaii Statewide GIS · Honua React",
     initialCenter: INITIAL_VIEW.center,
     initialZoom: INITIAL_VIEW.zoom,
+    theme: "dark",
     onMapError: (targetMap) =>
       attachMapErrorStatus(targetMap, { onError: (message) => patchStatus({ error: message }) }),
   });

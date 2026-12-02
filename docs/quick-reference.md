@@ -37,7 +37,7 @@ Mounts a queried or live source onto a MapLibre map with optional viewport re-qu
 | `query` | `Query \| QueryPlan` | Canonical query (`where`, `fields`, `bbox`, `limit`, `spatialFilter`, `crs`). |
 | `viewportQuery` | `boolean \| ViewportQueryOptions` | Automatically re-queries on `moveend` with debouncing, abort-previous, and zoom gating. |
 | `visualization` | `"cluster" \| "heatmap" \| "choropleth" \| object` | Declarative one-line MapLibre layer preset. |
-| `popup` | `(feature) => string \| Node \| { title?, fields? } \| null` | Declarative click popup rendered with safe DOM text APIs and auto-disposal. |
+| `featurePopup` / `popup` | `(feature) => string \| Node \| { title?, fields? } \| null` | Declarative click popup rendered with safe DOM text APIs and auto-disposal. |
 | `tooltip` | `(feature) => string \| null` | Declarative hover callout tooltip with pointer cursor and auto-disposal. |
 | `fitBounds` | `boolean \| { padding?: number; maxZoom?: number }` | Fits camera to the initial feature extent. |
 

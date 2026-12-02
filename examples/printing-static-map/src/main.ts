@@ -5,8 +5,12 @@ import type { HonuaExportAdapter, HonuaPrintExportElement } from "@honua/app-pla
 import { HonuaClient, PrintingClient, StaticMapClient } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  installOfflineFallbackOnStyleError,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 
 interface PrintDemoState {
@@ -130,16 +134,18 @@ function wirePrintActions(map: maplibregl.Map, staticClient: StaticMapClient, pr
 async function main(): Promise<void> {
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#071725" }),
+    style: resolveDemoMapStyle({ theme: "positron", fallbackBackground: "#071725" }),
     center: CENTER,
-    zoom: 12.0,
+    zoom: 12.6,
     attributionControl: false,
   });
+  installOfflineFallbackOnStyleError(map, "light");
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "OpenStreetMap · Hawaii Statewide GIS · Honua Printing Studio",
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · Honua Printing Studio`,
     initialCenter: CENTER,
-    initialZoom: 12.0,
+    initialZoom: 12.6,
+    theme: "light",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const staticClient = new StaticMapClient({ baseUrl: "https://demo.honua.io" });

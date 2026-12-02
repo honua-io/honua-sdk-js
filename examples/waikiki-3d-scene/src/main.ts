@@ -3,8 +3,14 @@ import "../../shared/maplibre-vite-worker.js";
 import "@honua/app-platform/web-components";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  attachOpenTerrain,
+  installOfflineFallbackOnStyleError,
+  isOfflineDemoMode,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import { bindWaikikiStudioWidgets } from "./scene-controls.js";
 import {
@@ -44,59 +50,34 @@ function patchState(next: Partial<WaikikiSceneState>): void {
   };
 }
 
-function addLandscapeLayers(map: maplibregl.Map): void {
+function addOfflinePolygons(map: maplibregl.Map): void {
   const land = buildWaikikiLandscape();
+  if (map.getSource("waikiki-reef")) return;
   map.addSource("waikiki-reef", { type: "geojson", data: land.reef });
   map.addSource("waikiki-beach", { type: "geojson", data: land.beach });
   map.addSource("waikiki-canal", { type: "geojson", data: land.canal });
   map.addSource("waikiki-parks", { type: "geojson", data: land.parks });
   map.addSource("waikiki-roads", { type: "geojson", data: land.roads });
-  map.addSource("waikiki-flood", { type: "geojson", data: land.flood });
-
-  map.addLayer({
-    id: "waikiki-reef-fill",
-    type: "fill",
-    source: "waikiki-reef",
-    paint: { "fill-color": "#14b8a6", "fill-opacity": 0.42 },
-  });
-  map.addLayer({
-    id: "waikiki-beach-fill",
-    type: "fill",
-    source: "waikiki-beach",
-    paint: { "fill-color": "#f3d5a5", "fill-opacity": 0.92 },
-  });
-  map.addLayer({
-    id: "waikiki-parks-fill",
-    type: "fill",
-    source: "waikiki-parks",
-    paint: { "fill-color": "#1f6f50", "fill-opacity": 0.85 },
-  });
-  map.addLayer({
-    id: "waikiki-canal-fill",
-    type: "fill",
-    source: "waikiki-canal",
-    paint: { "fill-color": "#0ea5e9", "fill-opacity": 0.88 },
-  });
-  map.addLayer({
-    id: "waikiki-flood-fill",
-    type: "fill",
-    source: "waikiki-flood",
-    layout: { visibility: "none" },
-    paint: { "fill-color": "#38bdf8", "fill-opacity": 0.48, "fill-outline-color": "#e0f2fe" },
-  });
+  const fills: readonly [string, string, string, number][] = [
+    ["waikiki-reef-fill", "waikiki-reef", "#14b8a6", 0.42],
+    ["waikiki-beach-fill", "waikiki-beach", "#f3d5a5", 0.92],
+    ["waikiki-parks-fill", "waikiki-parks", "#1f6f50", 0.85],
+    ["waikiki-canal-fill", "waikiki-canal", "#0ea5e9", 0.88],
+  ];
+  for (const [id, source, color, opacity] of fills) {
+    map.addLayer({ id, type: "fill", source, paint: { "fill-color": color, "fill-opacity": opacity } });
+  }
   map.addLayer({
     id: "waikiki-roads-line",
     type: "line",
     source: "waikiki-roads",
-    paint: {
-      "line-color": "#94a3b8",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.5, 16, 4],
-      "line-opacity": 0.82,
-    },
+    paint: { "line-color": "#94a3b8", "line-width": 2.5, "line-opacity": 0.82 },
   });
 }
 
-function add3dExtrusionLayers(map: maplibregl.Map, buildings: GeoJSON.FeatureCollection<GeoJSON.Polygon>): void {
+function addOfflineContextLayers(map: maplibregl.Map): void {
+  addOfflinePolygons(map);
+  if (map.getSource("diamond-head-relief")) return;
   map.addSource("diamond-head-relief", { type: "geojson", data: buildDiamondHeadRelief() });
   map.addLayer({
     id: "diamond-head-3d",
@@ -109,7 +90,10 @@ function add3dExtrusionLayers(map: maplibregl.Map, buildings: GeoJSON.FeatureCol
       "fill-extrusion-opacity": 0.96,
     },
   });
+}
 
+function addBuildingsExtrusion(map: maplibregl.Map, buildings: GeoJSON.FeatureCollection<GeoJSON.Polygon>): void {
+  if (map.getSource("waikiki-buildings")) return;
   map.addSource("waikiki-buildings", { type: "geojson", data: buildings });
   map.addLayer({
     id: "waikiki-buildings-3d",
@@ -125,15 +109,69 @@ function add3dExtrusionLayers(map: maplibregl.Map, buildings: GeoJSON.FeatureCol
         55,
         "#7dd3fc",
         85,
-        "#dbeafe",
+        "#e0f2fe",
         118,
         "#f6c98e",
       ],
       "fill-extrusion-height": ["get", "height"],
       "fill-extrusion-base": ["get", "min_height"],
-      "fill-extrusion-opacity": 0.94,
+      "fill-extrusion-opacity": 0.92,
     },
   });
+}
+
+function hideBusStopClutter(map: maplibregl.Map): void {
+  const layers = map.getStyle()?.layers ?? [];
+  for (const layer of layers) {
+    if (layer.id.startsWith("poi_transit") || layer.id === "poi_r20") {
+      map.setLayoutProperty(layer.id, "visibility", "none");
+    }
+  }
+}
+
+function addWaikiki3dOverlays(map: maplibregl.Map, buildings: GeoJSON.FeatureCollection<GeoJSON.Polygon>): void {
+  if (isOfflineDemoMode()) {
+    addOfflineContextLayers(map);
+  } else {
+    hideBusStopClutter(map);
+    attachOpenTerrain(map, { exaggeration: 1.5, skyColor: "#0e4d82", horizonColor: "#f3c78d" });
+  }
+  if (!map.getSource("waikiki-flood")) {
+    map.addSource("waikiki-flood", { type: "geojson", data: buildWaikikiLandscape().flood });
+    map.addLayer({
+      id: "waikiki-flood-fill",
+      type: "fill",
+      source: "waikiki-flood",
+      layout: { visibility: "none" },
+      paint: { "fill-color": "#38bdf8", "fill-opacity": 0.48, "fill-outline-color": "#e0f2fe" },
+    });
+  }
+  addBuildingsExtrusion(map, buildings);
+}
+
+function applySolarLighting(map: maplibregl.Map, minutes: number): void {
+  const hour = minutes / 60;
+  const isEvening = hour >= 16.5;
+  const isMorning = hour <= 9.5;
+  const skyColor = isEvening ? "#1b365d" : isMorning ? "#2563a6" : "#0b66b2";
+  const horizonColor = isEvening ? "#f4b179" : isMorning ? "#fde6c4" : "#d9eefc";
+  if (typeof map.setSky === "function" && !isOfflineDemoMode()) {
+    map.setSky({
+      "sky-color": skyColor,
+      "sky-horizon-blend": 0.45,
+      "horizon-color": horizonColor,
+      "horizon-fog-blend": 0.5,
+    });
+  }
+  if (typeof map.setLight === "function") {
+    const azimuth = 90 + ((minutes - 360) / 720) * 180;
+    map.setLight({
+      anchor: "map",
+      color: isEvening ? "#ffd8a8" : "#ffffff",
+      intensity: isEvening ? 0.55 : 0.4,
+      position: [1.5, Math.max(0, Math.min(359, azimuth)), isEvening ? 68 : 38],
+    });
+  }
 }
 
 function createBuildingPopupNode(name: string, district: string, height: number): HTMLElement {
@@ -210,19 +248,20 @@ function createWaikikiMap(): maplibregl.Map {
   const initial = WAIKIKI_VIEWS[0]!;
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#082035" }),
+    style: resolveDemoMapStyle({ theme: "liberty", fallbackBackground: "#082035" }),
     center: [initial.center[0], initial.center[1]],
     zoom: initial.zoom,
     pitch: initial.pitch,
     bearing: initial.bearing,
-    maxPitch: 75,
+    maxPitch: 78,
     attributionControl: false,
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "OpenStreetMap · Hawaii Statewide GIS · USGS 3DEP · Illustrative 3D Scene",
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · ${OPEN_DATA_ATTRIBUTION.terrain}`,
     initialCenter: initial.center,
     initialZoom: initial.zoom,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const viewport = bindViewportQuery(map, {
@@ -234,20 +273,27 @@ function createWaikikiMap(): maplibregl.Map {
 
 async function main(): Promise<void> {
   const initial = WAIKIKI_VIEWS[0]!;
-  const map = createWaikikiMap();
-  await map.once("load");
   const buildings = buildWaikikiBuildings();
-  addLandscapeLayers(map);
-  add3dExtrusionLayers(map, buildings);
+  const map = createWaikikiMap();
+  const reapply = () => addWaikiki3dOverlays(map, buildings);
+  installOfflineFallbackOnStyleError(map, "dark", reapply);
+  await map.once("load");
+  reapply();
   wireBuildingPick(map);
   wireStudioDrawer();
-  const studio = bindWaikikiStudioWidgets(map, buildings, (detail) => {
-    const label = `${String(Math.floor(detail.minutes / 60)).padStart(2, "0")}:${String(detail.minutes % 60).padStart(2, "0")}`;
-    const readout = document.getElementById("sun-readout");
-    if (readout) readout.textContent = `${label} HST · ${detail.shadowCount} shadows · Lēʻahi 232m`;
-    patchState({ sunTime: label });
+  const studio = bindWaikikiStudioWidgets(map, {
+    buildings,
+    reapplyOverlays: reapply,
+    onSunChange: (detail) => {
+      const label = `${String(Math.floor(detail.minutes / 60)).padStart(2, "0")}:${String(detail.minutes % 60).padStart(2, "0")}`;
+      const readout = document.getElementById("sun-readout");
+      if (readout) readout.textContent = `${label} HST · ${detail.shadowCount} shadows · Lēʻahi 232m`;
+      applySolarLighting(map, detail.minutes);
+      patchState({ sunTime: label });
+    },
   });
   wireQuickButtons(studio, initial.id);
+  applySolarLighting(map, 16 * 60 + 45);
   patchState({
     ready: true,
     buildingCount: buildings.features.length,

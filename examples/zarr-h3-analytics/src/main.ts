@@ -8,8 +8,12 @@ import type {
 } from "@honua/app-platform/web-components";
 import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import {
+  OPEN_DATA_ATTRIBUTION,
+  installOfflineFallbackOnStyleError,
+  resolveDemoMapStyle,
+} from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 
 type DepthSlice = "surface" | "thermocline" | "deep";
@@ -107,13 +111,11 @@ function updateVisuals(
       title: `Zarr ${state.depth} (${state.gpOp})`,
       kind: "bar",
       status: "ready",
-      data: grid.features
-        .slice(0, 6)
-        .map((f) => ({
-          key: String(f.properties?.h3),
-          label: String(f.properties?.sector),
-          value: Number(f.properties?.tempC),
-        })),
+      data: grid.features.slice(0, 6).map((f) => ({
+        key: String(f.properties?.h3),
+        label: String(f.properties?.sector),
+        value: Number(f.properties?.tempC),
+      })),
     };
   }
   const summary = document.getElementById("zarr-summary");
@@ -153,37 +155,7 @@ function wireZarrControls(
   });
 }
 
-async function main(): Promise<void> {
-  const map = new maplibregl.Map({
-    container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#071725" }),
-    center: CENTER,
-    zoom: 10.6,
-    attributionControl: false,
-  });
-  mountHonuaMapControls(map, {
-    container: map.getContainer(),
-    attribution: "OpenStreetMap · NOAA / Copernicus Open Zarr Fixture · Honua H3",
-    initialCenter: CENTER,
-    initialZoom: 10.6,
-    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
-  });
-  const viewport = bindViewportQuery(map, {
-    debounceMs: 220,
-    onViewport: () => {
-      window.__HONUA_ZARR_H3_DEMO__ = {
-        ...(window.__HONUA_ZARR_H3_DEMO__ ?? {
-          ready: true,
-          depth: "surface",
-          gpOp: "aggregate",
-          transport: "grpc-web",
-          viewportQueryCount: 0,
-        }),
-        viewportQueryCount: viewport.queryCount(),
-      };
-    },
-  });
-  await map.once("load");
+function addZarrH3Layer(map: maplibregl.Map): void {
   map.addSource("zarr-h3", { type: "geojson", data: buildZarrH3Grid("surface", "aggregate") });
   map.addLayer({
     id: "zarr-h3-fill",
@@ -207,6 +179,45 @@ async function main(): Promise<void> {
       "fill-outline-color": "#e0f2fe",
     },
   });
+}
+
+function patchZarrState(patch: Partial<ZarrH3State>): void {
+  window.__HONUA_ZARR_H3_DEMO__ = {
+    ready: true,
+    depth: "surface",
+    gpOp: "aggregate",
+    transport: "grpc-web",
+    viewportQueryCount: 0,
+    ...(window.__HONUA_ZARR_H3_DEMO__ ?? {}),
+    ...patch,
+  };
+}
+
+async function main(): Promise<void> {
+  const map = new maplibregl.Map({
+    container: "map",
+    style: resolveDemoMapStyle({ theme: "dark", fallbackBackground: "#071725" }),
+    center: CENTER,
+    zoom: 10.8,
+    attributionControl: false,
+  });
+  installOfflineFallbackOnStyleError(map, "dark", () => {
+    if (!map.getSource("zarr-h3")) addZarrH3Layer(map);
+  });
+  mountHonuaMapControls(map, {
+    container: map.getContainer(),
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · NOAA / Copernicus Open Zarr`,
+    initialCenter: CENTER,
+    initialZoom: 10.8,
+    theme: "dark",
+    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+  });
+  const viewport = bindViewportQuery(map, {
+    debounceMs: 220,
+    onViewport: () => patchZarrState({ viewportQueryCount: viewport.queryCount() }),
+  });
+  await map.once("load");
+  addZarrH3Layer(map);
   const stat = createTempStatistic();
   const indicator = document.getElementById("sst-indicator") as HonuaIndicatorElement | null;
   if (indicator) indicator.statistic = stat.statistic;
@@ -219,7 +230,7 @@ async function main(): Promise<void> {
   const refresh = () => updateVisuals(map, state, { setTemp: stat.setTemp, chart });
   wireZarrControls(state, refresh);
   refresh();
-  window.__HONUA_ZARR_H3_DEMO__ = { ready: true, ...state, viewportQueryCount: 0, getCamera: () => readCamera(map) };
+  patchZarrState({ ready: true, ...state, viewportQueryCount: 0, getCamera: () => readCamera(map) });
 }
 
 void main();

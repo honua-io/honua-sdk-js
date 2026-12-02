@@ -158,7 +158,7 @@ body {
 .camera-dock {
   position: absolute;
   left: 50%;
-  bottom: 42px;
+  bottom: 54px;
   transform: translateX(-50%);
   z-index: 6;
   display: flex;
