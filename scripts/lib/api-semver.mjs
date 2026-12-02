@@ -1,6 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import {
+  compareClassDeclarations,
+  compareEnumDeclarations,
+  compareFunctionDeclarations,
+  compareInterfaceDeclarations,
+  compareTypeAliasDeclarations,
+} from "./api-semver-types.mjs";
 
 /**
  * Parse a `stable-api.json` export line (`"SymbolName — kind"`) into `{ name, kind }`.
@@ -12,9 +19,6 @@ export function parseExportEntry(entry) {
   return { name: entry.slice(0, index), kind: entry.slice(index + separator.length) };
 }
 
-/**
- * Map a single `stableEntrypoints` item's export strings into a `Map<name, kind>`.
- */
 function exportMapFor(entrypoint) {
   const map = new Map();
   for (const raw of entrypoint.exports ?? []) {
@@ -26,10 +30,6 @@ function exportMapFor(entrypoint) {
 
 /**
  * Compare a baseline `stable-api.json` report against a current built report.
- *
- * Additive changes (new entrypoints, new exports) pass cleanly. Breaking changes
- * (removed entrypoints, removed/renamed exports, changed declaration kinds) are
- * returned as structured findings so callers can block non-breaking PRs.
  */
 export function compareStableApiSurfaces(baseline, current) {
   const findings = [];
@@ -76,7 +76,8 @@ function compareEntrypointExports(baseEntry, curEntry) {
   return findings;
 }
 
-function symbolKind(symbol, checker) {
+/** Shared TypeScript declaration-kind classifier used by API report and SemVer gates. */
+export function symbolKind(symbol, checker) {
   const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
   const f = target.flags;
   if (f & ts.SymbolFlags.Class) return "class";
@@ -104,8 +105,7 @@ function createDtsProgram(filePaths) {
  * list of `{ subpath, typesPath }` `.d.ts` files.
  */
 export function inspectDeclarationSurface(entryFiles) {
-  const absPaths = entryFiles.map((entry) => entry.typesPath);
-  const program = createDtsProgram(absPaths);
+  const program = createDtsProgram(entryFiles.map((entry) => entry.typesPath));
   const checker = program.getTypeChecker();
   const stableEntrypoints = [];
   const declarationsByPath = new Map();
@@ -157,111 +157,10 @@ export function compareDeclarationSurfaces(baselineDeclsByPath, currentDeclsByPa
 function compareSymbolDeclarations(subpath, name, pair) {
   if (pair.base.kind === "function") return compareFunctionDeclarations(subpath, name, pair);
   if (pair.base.kind === "interface") return compareInterfaceDeclarations(subpath, name, pair);
+  if (pair.base.kind === "class") return compareClassDeclarations(subpath, name, pair);
+  if (pair.base.kind === "type") return compareTypeAliasDeclarations(subpath, name, pair);
   if (pair.base.kind === "enum") return compareEnumDeclarations(subpath, name, pair);
   return [];
-}
-
-function requiredParamCount(decl) {
-  let count = 0;
-  for (const param of decl.parameters ?? []) {
-    if (param.questionToken || param.initializer || param.dotDotDotToken) break;
-    count += 1;
-  }
-  return count;
-}
-
-function compareFunctionDeclarations(subpath, name, pair) {
-  const baseFns = pair.base.declarations.filter((decl) => ts.isFunctionDeclaration(decl));
-  const curFns = pair.current.declarations.filter((decl) => ts.isFunctionDeclaration(decl));
-  if (baseFns.length === 0 || curFns.length === 0) return [];
-  const baseMinRequired = Math.min(...baseFns.map(requiredParamCount));
-  const curMinRequired = Math.min(...curFns.map(requiredParamCount));
-  if (curMinRequired > baseMinRequired) {
-    return [
-      {
-        code: "narrowed-function-signature",
-        subpath,
-        symbol: name,
-        message: `Function "${name}" in "${subpath}" increased minimum required parameters (${baseMinRequired} -> ${curMinRequired}).`,
-      },
-    ];
-  }
-  return [];
-}
-
-function collectInterfaceMembers(declarations) {
-  const members = new Map();
-  for (const decl of declarations) {
-    if (!ts.isInterfaceDeclaration(decl)) continue;
-    for (const member of decl.members) {
-      if (!member.name) continue;
-      const memberName = member.name.getText();
-      const optional = Boolean(member.questionToken);
-      members.set(memberName, { optional });
-    }
-  }
-  return members;
-}
-
-function compareInterfaceDeclarations(subpath, name, pair) {
-  const findings = [];
-  const baseMembers = collectInterfaceMembers(pair.base.declarations);
-  const curMembers = collectInterfaceMembers(pair.current.declarations);
-  for (const [memberName] of baseMembers) {
-    if (!curMembers.has(memberName)) {
-      findings.push({
-        code: "removed-interface-member",
-        subpath,
-        symbol: name,
-        message: `Interface "${name}" in "${subpath}" removed member "${memberName}".`,
-      });
-    }
-  }
-  for (const [memberName, info] of curMembers) {
-    const baseInfo = baseMembers.get(memberName);
-    if (!baseInfo && !info.optional) {
-      findings.push({
-        code: "added-required-interface-member",
-        subpath,
-        symbol: name,
-        message: `Interface "${name}" in "${subpath}" added new required member "${memberName}".`,
-      });
-    } else if (baseInfo?.optional && !info.optional) {
-      findings.push({
-        code: "tightened-interface-member",
-        subpath,
-        symbol: name,
-        message: `Interface "${name}" in "${subpath}" changed optional member "${memberName}" to required.`,
-      });
-    }
-  }
-  return findings;
-}
-
-function collectEnumMembers(declarations) {
-  const members = new Set();
-  for (const decl of declarations) {
-    if (!ts.isEnumDeclaration(decl)) continue;
-    for (const member of decl.members) members.add(member.name.getText());
-  }
-  return members;
-}
-
-function compareEnumDeclarations(subpath, name, pair) {
-  const findings = [];
-  const baseMembers = collectEnumMembers(pair.base.declarations);
-  const curMembers = collectEnumMembers(pair.current.declarations);
-  for (const memberName of baseMembers) {
-    if (!curMembers.has(memberName)) {
-      findings.push({
-        code: "removed-enum-member",
-        subpath,
-        symbol: name,
-        message: `Enum "${name}" in "${subpath}" removed member "${memberName}".`,
-      });
-    }
-  }
-  return findings;
 }
 
 const BREAKING_TITLE_PATTERN = /^[a-z]+(\([^)]+\))?!:/i;

@@ -6,7 +6,7 @@ import { compareDeclarationSurfaces, compareStableApiSurfaces, inspectDeclaratio
 import { entrypointsInTier, loadPublicSurface } from "./public-surface.mjs";
 
 const API_TRIGGER_PATHS = ["src", "config/public-surface.json", "package.json"];
-const SAFE_GIT_REF_PATTERN = /^[A-Za-z0-9._/@~^-]+$/;
+const SAFE_GIT_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/@~^-]*$/;
 
 function runGit(rootDir, args) {
   return execFileSync("git", args, { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -28,7 +28,7 @@ export function listChangedApiFiles(rootDir, baseCommit) {
   return output.length === 0 ? [] : output.split("\n").filter(Boolean);
 }
 
-function loadStableEntryFiles(rootDir) {
+export function loadStableEntryFiles(rootDir) {
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
   const surfacePath = path.join(rootDir, "config", "public-surface.json");
   const surface = loadPublicSurface(surfacePath);

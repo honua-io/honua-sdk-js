@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const PUBLIC_SURFACE_FILE = path.join(PROJECT_ROOT, "config", "public-surface.json");
 
-export function loadPublicSurface() {
-  return JSON.parse(fs.readFileSync(PUBLIC_SURFACE_FILE, "utf8"));
+export function loadPublicSurface(filePath = PUBLIC_SURFACE_FILE) {
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
 export function packageSubpath(specifier) {

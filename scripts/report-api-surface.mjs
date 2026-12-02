@@ -25,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { symbolKind } from "./lib/api-semver.mjs";
 import { entrypointsInTier, loadPublicSurface } from "./lib/public-surface.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,19 +59,6 @@ function declarationText(symbol, checker) {
     })
     .sort();
   return rendered.join("\n");
-}
-
-function symbolKind(symbol, checker) {
-  const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  const f = target.flags;
-  if (f & ts.SymbolFlags.Class) return "class";
-  if (f & ts.SymbolFlags.Enum) return "enum";
-  if (f & ts.SymbolFlags.Interface) return "interface";
-  if (f & ts.SymbolFlags.TypeAlias) return "type";
-  if (f & ts.SymbolFlags.Function) return "function";
-  if (f & ts.SymbolFlags.Namespace || f & ts.SymbolFlags.Module) return "namespace";
-  if (f & ts.SymbolFlags.Variable || f & ts.SymbolFlags.BlockScopedVariable) return "const";
-  return "value";
 }
 
 function buildReport() {

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const CLI_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/verify-api-semver.mjs");
 
+import { loadStableEntryFiles } from "../../scripts/lib/api-semver-base.mjs";
 import {
   compareDeclarationSurfaces,
   compareStableApiSurfaces,
@@ -209,4 +210,56 @@ test("CLI blocks breaking snapshot diffs unless --allow-breaking is passed", (t)
   });
   assert.equal(allowed.status, 0);
   assert.match(allowed.stdout, /apiSemver=breaking-allowed/);
+});
+
+test("detects parameter narrowing, property type changes, class method removal, and type alias narrowing", (t) => {
+  const dir = makeTempDir(t);
+  const baseEntries = writeDtsFixture(
+    dir,
+    "base/types.d.ts",
+    `export declare function parse(input: string | number): string;
+export declare function widen(input: string): string | number;
+export interface Config { readonly retries: number; }
+export declare class Client { query(sql: string): Promise<void>; close(): void; }
+export type Mode = "fast" | "safe";
+export type Widened = "a";
+`,
+  );
+  const curEntries = writeDtsFixture(
+    dir,
+    "cur/types.d.ts",
+    `export declare function parse(input: string): string;
+export declare function widen(input: string | number): string;
+export interface Config { readonly retries: string; }
+export declare class Client { query(sql: string): Promise<void>; ping(): void; }
+export type Mode = "fast";
+export type Widened = "a" | "b";
+`,
+  );
+  const base = inspectDeclarationSurface(baseEntries);
+  const cur = inspectDeclarationSurface(curEntries);
+  const codes = compareDeclarationSurfaces(base.declarationsByPath, cur.declarationsByPath).map((f) => f.code);
+  assert.deepEqual(codes.sort(), [
+    "incompatible-interface-member-type",
+    "incompatible-parameter-type",
+    "incompatible-type-alias",
+    "removed-class-member",
+  ]);
+});
+
+test("loads baseline public-surface.json from the extracted baseline root directory", (t) => {
+  const dir = makeTempDir(t);
+  fs.mkdirSync(path.join(dir, "config"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "@honua/sdk-js", exports: { ".": { types: "./dist/index.d.ts" } } }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "config", "public-surface.json"),
+    JSON.stringify({ entrypoints: [{ subpath: ".", tier: "stable" }] }),
+  );
+  const entries = loadStableEntryFiles(dir);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].subpath, "@honua/sdk-js");
+  assert.equal(entries[0].typesPath, path.join(dir, "dist", "index.d.ts"));
 });
