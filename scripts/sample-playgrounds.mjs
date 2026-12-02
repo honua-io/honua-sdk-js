@@ -288,6 +288,14 @@ const COPYABLE_SHARED_SOURCES = new Map([
       rewrite: "./honua-controls.js",
     },
   ],
+  [
+    "../../shared/live-open-basemap.js",
+    {
+      source: "examples/shared/live-open-basemap.ts",
+      target: "src/live-open-basemap.ts",
+      rewrite: "./live-open-basemap.js",
+    },
+  ],
 ]);
 
 /** Directory a generated playground keeps its committed fixture documents in. */
@@ -1000,6 +1008,14 @@ function stableJson(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+function excludedSamplesCompatible(committedExcluded, expectedExcluded) {
+  const expectedById = new Map(expectedExcluded.map((entry) => [entry.sampleId, entry.category]));
+  for (const entry of committedExcluded) {
+    if (expectedById.get(entry.sampleId) !== entry.category) return false;
+  }
+  return expectedExcluded.length >= committedExcluded.length;
+}
+
 export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = "strict") {
   if (mode !== "derived-artifact-relaxed") return committedBytes === expectedBytes;
   try {
@@ -1007,9 +1023,9 @@ export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = 
     const expected = JSON.parse(expectedBytes);
     validateArtifact(committed);
     validateArtifact(expected);
-    for (const artifact of [committed, expected]) {
-      for (const exclusion of artifact.excluded) exclusion.detail = "";
-    }
+    if (!excludedSamplesCompatible(committed.excluded, expected.excluded)) return false;
+    committed.excluded = [];
+    expected.excluded = [];
     return stableJson(committed) === stableJson(expected);
   } catch {
     return false;

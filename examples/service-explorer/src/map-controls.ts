@@ -135,6 +135,10 @@ export function fitServiceExplorerBounds(map: maplibregl.Map, result: Result<Rec
   return true;
 }
 
+function formatBboxKey(bbox: ViewportBbox): string {
+  return bbox.map((v) => v.toFixed(4)).join(",");
+}
+
 /** Mount Honua Web Components controls, error status, and debounced moveend refresh. */
 export function mountServiceExplorerControls(
   map: maplibregl.Map,
@@ -142,34 +146,30 @@ export function mountServiceExplorerControls(
 ): ServiceExplorerControlsHandle {
   const controls = mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "Honua Service Explorer",
+    attribution: "OpenStreetMap · Hawaii Statewide GIS · Honua Service Explorer",
     initialCenter: [-157.8583, 21.3069],
     initialZoom: 10,
+    theme: "light",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap, { onError: options.onError }),
   });
-
   let fittedBboxKey: string | undefined;
   let userViewportQueries = 0;
-  const bboxKey = (bbox: ViewportBbox) => bbox.map((v) => v.toFixed(4)).join(",");
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
     onViewport: async ({ bbox, signal }) => {
-      if (fittedBboxKey && bboxKey(bbox) === fittedBboxKey) {
-        fittedBboxKey = undefined;
-        return;
-      }
+      const skip = fittedBboxKey !== undefined && formatBboxKey(bbox) === fittedBboxKey;
       fittedBboxKey = undefined;
+      if (skip) return;
       userViewportQueries += 1;
       await options.onViewportRefresh(bbox, signal);
     },
     onError: (error) => options.onError(error instanceof Error ? error.message : String(error)),
   });
-
   return {
     fitResults: (result) => {
       if (!fitServiceExplorerBounds(map, result)) return;
       const b = map.getBounds();
-      fittedBboxKey = bboxKey([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+      fittedBboxKey = formatBboxKey([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
     },
     viewportQueryCount: () => userViewportQueries,
     getCamera: () => readCamera(map),

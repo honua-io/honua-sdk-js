@@ -15,19 +15,19 @@
 
 .masthead-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 0.7fr);
-  align-items: end;
-  gap: var(--hn-space-6);
-  width: min(calc(100% - 2 * var(--hn-space-5)), 84rem);
+  grid-template-columns: minmax(0, 1.8fr) minmax(15rem, 0.7fr);
+  align-items: center;
+  gap: var(--hn-space-2) var(--hn-space-4);
+  width: min(calc(100% - 2 * var(--hn-space-4)), 92rem);
   margin: 0 auto;
-  padding: var(--hn-space-6) 0 var(--hn-space-5);
+  padding: var(--hn-space-2) 0;
 }
 
 .masthead-topline {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--hn-space-3);
+  gap: var(--hn-space-2);
   grid-column: 1 / -1;
 }
 
@@ -36,13 +36,13 @@
 }
 
 .masthead-title {
-  max-width: 34ch;
-  margin: 0 0 var(--hn-space-3);
+  max-width: 40ch;
+  margin: 0;
+  font-size: clamp(1.2rem, 1.8vw, 1.55rem);
 }
 
 .masthead-copy {
-  max-width: 62ch;
-  font-size: var(--hn-text-sm);
+  display: none;
 }
 
 .masthead-aside {
@@ -50,11 +50,14 @@
   justify-items: stretch;
 }
 
-/* Connection readout: the instrument panel's own status line. */
+/* Connection readout: compact instrument pill. */
 .state-readout {
-  display: grid;
-  gap: var(--hn-space-1);
-  padding: var(--hn-space-3) var(--hn-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hn-space-1) var(--hn-space-3);
+  padding: var(--hn-space-2) var(--hn-space-3);
 }
 
 .state-readout-label {
@@ -128,16 +131,16 @@
 }
 
 .connection-inner {
-  width: min(calc(100% - 2 * var(--hn-space-5)), 84rem);
+  width: min(calc(100% - 2 * var(--hn-space-4)), 92rem);
   margin: 0 auto;
-  padding: var(--hn-space-3) 0;
+  padding: var(--hn-space-2) 0;
 }
 
 .connect-form {
   display: grid;
   grid-template-columns: minmax(0, 2.4fr) minmax(11rem, 1fr) minmax(9rem, 0.8fr) auto;
   align-items: end;
-  gap: var(--hn-space-3);
+  gap: var(--hn-space-2);
 }
 
 /* --hn-ink-faint is a non-text token, so the optional marker stays on the
@@ -155,21 +158,25 @@
 }
 
 .inline-message {
-  min-height: 1.25rem;
-  margin: var(--hn-space-2) 0 0;
+  min-height: 0;
+  margin: 0;
   font-size: var(--hn-text-xs);
   color: var(--hn-ink-muted);
+}
+
+.inline-message:not(:empty) {
+  margin-top: var(--hn-space-1);
 }
 
 /* -- Workspace: evidence rail beside the map-led operations column ---------- */
 .workspace {
   display: grid;
-  grid-template-columns: minmax(19rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(18rem, 21rem) minmax(0, 1fr);
   align-items: start;
-  gap: var(--hn-space-4);
-  width: min(calc(100% - 2 * var(--hn-space-5)), 84rem);
+  gap: var(--hn-space-3);
+  width: min(calc(100% - 2 * var(--hn-space-4)), 92rem);
   margin: 0 auto;
-  padding: var(--hn-space-4) 0 var(--hn-space-7);
+  padding: var(--hn-space-3) 0 var(--hn-space-5);
 }
 
 .evidence-rail,
@@ -381,7 +388,7 @@
 
 /* -- Map stage: the hero surface ------------------------------------------- */
 .map-stage {
-  height: clamp(20rem, 46vh, 30rem);
+  height: clamp(24rem, 54vh, 34rem);
 }
 
 .map-canvas {
@@ -626,6 +633,16 @@
 }
 
 /* -- Responsive ------------------------------------------------------------ */
+.maplibregl-ctrl-attrib {
+  display: none !important;
+}
+
+.map-readout {
+  top: 0.75rem !important;
+  left: 0.75rem !important;
+  bottom: auto !important;
+  padding: 0.45rem 0.75rem;
+}
 @media (max-width: 74rem) {
   .masthead-inner {
     grid-template-columns: minmax(0, 1fr);
@@ -640,6 +657,10 @@
 
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operations {
+    order: -1;
   }
 
   .connect-form {
@@ -687,7 +708,7 @@
   }
 
   .map-stage {
-    height: 20rem;
+    height: 24rem;
   }
 
   .capability-list,

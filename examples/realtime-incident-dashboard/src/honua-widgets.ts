@@ -99,9 +99,10 @@ function updateChartModel(chart: HonuaChartElement, summary: IncidentSummary, vi
 export function mountIncidentWidgets(map: maplibregl.Map, options: IncidentWidgetsOptions): IncidentWidgetsHandle {
   const controls = mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "Honua Incident Command",
+    attribution: "OpenStreetMap · Hawaii Statewide GIS · Honua Incident Command",
     initialCenter: HONOLULU_CENTER,
     initialZoom: 11,
+    theme: "light",
     onMapError: (targetMap) =>
       attachMapErrorStatus(targetMap, {
         onError: options.onError,

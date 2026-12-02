@@ -7,6 +7,7 @@ import * as maplibregl from "maplibre-gl";
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
 import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import { mountSampleOnlineBasemap } from "../../shared/online-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import type { AnalyticsAoi, AnalyticsFeature } from "./types.js";
 
@@ -208,9 +209,14 @@ class AnalyticsMapStage implements AnalyticsMapStageHandle {
       zoom: 12.2,
       attributionControl: false,
     });
+    const isOffline = new URLSearchParams(window.location.search).get("offline") === "1";
+    if (!isOffline) {
+      document.documentElement.dataset.theme = "dark";
+      mountSampleOnlineBasemap(this.#map);
+    }
     this.#controls = mountHonuaMapControls(this.#map, {
       container: mapHost,
-      attribution: "Honua Spatial Analytics",
+      attribution: "OpenFreeMap © OpenMapTiles · OpenStreetMap · Honua Spatial Analytics",
       initialCenter,
       initialZoom: 12.2,
       theme: "dark",

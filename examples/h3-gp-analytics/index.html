@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OGC /h3 &amp; Fluent GP Ocean Analytics — Honua SDK</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main class="analytics-app" aria-label="OGC H3 and fluent GP ocean analytics explorer">
+      <div id="map" class="map-canvas" role="region" aria-label="Interactive Mamala Bay H3 thermal map"></div>
+
+      <section class="analytics-card" aria-label="Ocean depth slice and H3 analytics controls">
+        <h1>H3 &amp; Ocean Analytics Explorer</h1>
+        <p class="lede">Synthetic Mamala Bay hex-grid depth slices, GP mode presets, and simulated transport metrics.</p>
+
+        <div class="field-grid">
+          <label>
+            Ocean Depth
+            <select id="depth-select">
+              <option value="surface">Surface (0 m)</option>
+              <option value="thermocline">Thermocline (50 m)</option>
+              <option value="deep">Deep Reef (150 m)</option>
+            </select>
+          </label>
+          <label>
+            GP Pipeline
+            <select id="gp-select">
+              <option value="aggregate">H3 Aggregate</option>
+              <option value="hotspot">Thermal Hotspot</option>
+              <option value="buffer">5 km Reef Buffer</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="chip-row" role="group" aria-label="Transport toggle">
+          <button id="transport-grpc" class="pill-btn" type="button" aria-pressed="true">gRPC-Web</button>
+          <button id="transport-rest" class="pill-btn" type="button" aria-pressed="false">REST JSON</button>
+        </div>
+
+        <p id="h3-summary" class="summary-line" aria-live="polite">Surface (0 m) · simulated gRPC-Web (11 ms) · 20 cells</p>
+        <honua-indicator id="sst-indicator" label="Mean Sea Surface Temp (°C)"></honua-indicator>
+        <honua-chart id="h3-chart" label="H3 Hex Thermal Distribution"></honua-chart>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

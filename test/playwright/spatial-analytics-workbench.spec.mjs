@@ -10,7 +10,7 @@ test("one accepted plan drives linked map, table, chart, evidence, and output", 
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const server = await startSpatialAnalyticsWorkbenchFixtureServer();
   try {
-    await page.goto(server.url);
+    await page.goto(`${server.url}?offline=1`);
     await expect.poll(async () => page.evaluate(() => window.__HONUA_SPATIAL_ANALYTICS_WORKBENCH__?.ready)).toBe(true);
 
     await expect(page.locator("#data-mode")).toHaveText("Fixture replay");
@@ -245,7 +245,7 @@ test("workbench remains keyboard-operable and responsive at a narrow viewport", 
   await page.setViewportSize({ width: 390, height: 844 });
   const server = await startSpatialAnalyticsWorkbenchFixtureServer();
   try {
-    await page.goto(server.url);
+    await page.goto(`${server.url}?offline=1`);
     await page.keyboard.press("Tab");
     await expect(page.locator(".skip-link")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -264,7 +264,7 @@ test("workbench remains keyboard-operable and responsive at a narrow viewport", 
 test("workbench renders a real interactive MapLibre map with Honua controls and pan/zoom", async ({ page }) => {
   const server = await startSpatialAnalyticsWorkbenchFixtureServer();
   try {
-    await page.goto(server.url);
+    await page.goto(`${server.url}?offline=1`);
     await expect.poll(async () => page.evaluate(() => window.__HONUA_SPATIAL_ANALYTICS_WORKBENCH__?.ready)).toBe(true);
     for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status"]) {
       await expect(page.locator(tag)).toBeVisible();

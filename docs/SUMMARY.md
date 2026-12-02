@@ -94,6 +94,7 @@
 * [Protocol × Capability Matrix](protocol-capability-matrix.md)
 * [Public catalog](public-catalog.md)
 * [Deterministic query planner](query-planner.md)
+* [Honua JS SDK Quick Reference](quick-reference.md)
 * [Unified raster capability matrix](raster-capability-matrix.md)
 * [React bindings](react.md)
 * [Resumable realtime delivery](realtime-resume.md)

@@ -45,6 +45,7 @@
         "publication-lookup.spec.mjs",
         "spatial-analytics-workbench.spec.mjs",
         "stac-imagery-browser.spec.mjs",
+        "waikiki-3d-scene.spec.mjs",
         "webmap-visual-variables.spec.mjs",
         "zarr-direct-reader.spec.mjs",
         "zarr-server-facade-packed.spec.mjs"
@@ -68,6 +69,7 @@
         "analytics-uplot.spec.mjs",
         "app-workbench-journey.spec.mjs",
         "automatic-source-workflow.spec.mjs",
+        "capability-showcases.spec.mjs",
         "catalog-picker.spec.mjs",
         "columnar-query-quickstart.spec.mjs",
         "data-export.spec.mjs",

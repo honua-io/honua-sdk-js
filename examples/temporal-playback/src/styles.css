@@ -41,6 +41,28 @@ body {
   height: 100%;
 }
 
+.swipe-before-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.landmark-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.landmark-tag--overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
 .story-card {
   position: absolute;
   top: 16px;
@@ -218,11 +240,12 @@ body {
 
 .timeline-dock {
   position: absolute;
-  left: 50%;
-  bottom: 48px;
-  transform: translateX(-50%);
+  left: 16px;
+  bottom: 54px;
+  right: auto;
+  transform: none;
   z-index: 6;
-  width: min(560px, calc(100vw - 32px));
+  width: min(520px, calc(100vw - 32px));
   background: var(--honua-ui-surface);
   border: 1px solid var(--honua-ui-border);
   border-radius: 14px;
@@ -249,8 +272,14 @@ body {
 .swipe-overlay {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 2;
   pointer-events: none;
+}
+
+#map .honua-controls-dock,
+#map honua-scale-bar,
+#map honua-map-status {
+  z-index: 7 !important;
 }
 
 .swipe-curtain {

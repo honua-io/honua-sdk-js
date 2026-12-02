@@ -18,18 +18,27 @@ import { classBreaksRenderer } from "@honua/sdk-js/style";
 import * as maplibregl from "maplibre-gl";
 
 import { bindLayerListToMap, mountHonuaMapControls } from "./honua-controls.js";
+import { isOfflineDemoMode } from "./live-open-basemap.js";
 import { attachMapErrorStatus } from "./map-error-status.js";
 import { createOfflineBasemapStyle } from "./offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "./viewport-query.js";
 import {
   LAHAINA_CENTER,
   LAHAINA_IMAGE_COORDS,
-  LAHAINA_LANDMARKS,
   LAHAINA_MILESTONES,
   type LahainaMilestone,
   buildLahainaMonitoringFixture,
   renderLahainaSceneDataUrl,
 } from "./lahaina-imagery.js";
+import {
+  SENTINEL2_ATTRIBUTION,
+  attachWestMauiTerrain,
+  bindOverlayLandmarks,
+  createLahainaLiveSentinel2Style,
+  createSyncedBeforeMap,
+  milestoneToSentinel2Year,
+  setActiveSentinel2Year,
+} from "./live-imagery.js";
 import { LAHAINA_STORY_CHAPTERS, type StoryChapter } from "./story-chapters.js";
 import "./styles.css";
 
@@ -255,17 +264,34 @@ function syncBaselineFrame(map: maplibregl.Map, img: HTMLImageElement | null): v
   img.style.height = `${Math.max(1, se.y - nw.y)}px`;
 }
 
+function bindSwipeSync(map: maplibregl.Map): () => void {
+  const baselineImg = byId<HTMLImageElement>("swipe-baseline-img");
+  const beforeHost = byId("swipe-before-map");
+  const syncedBefore = beforeHost ? createSyncedBeforeMap(map, beforeHost) : undefined;
+  if (baselineImg) {
+    baselineImg.hidden = Boolean(syncedBefore);
+    if (!syncedBefore && LAHAINA_MILESTONES[0]) baselineImg.src = renderLahainaSceneDataUrl(LAHAINA_MILESTONES[0]);
+  }
+  const syncFrame = () => {
+    if (syncedBefore) {
+      syncedBefore.resize();
+      syncedBefore.sync();
+    } else {
+      syncBaselineFrame(map, baselineImg);
+    }
+  };
+  map.on("move", syncFrame);
+  map.on("resize", syncFrame);
+  return syncFrame;
+}
+
 function setupSwipeOverlay(map: maplibregl.Map): { readonly setMode: (mode: SwipeMode) => void } {
   const overlay = byId("swipe-overlay");
   const curtain = byId("swipe-curtain");
   const divider = byId("swipe-divider");
   const range = byId<HTMLInputElement>("swipe-range");
   const toggleBtn = byId<HTMLButtonElement>("toggle-swipe");
-  const baselineImg = byId<HTMLImageElement>("swipe-baseline-img");
-  if (baselineImg && LAHAINA_MILESTONES[0]) baselineImg.src = renderLahainaSceneDataUrl(LAHAINA_MILESTONES[0]);
-  const syncFrame = () => syncBaselineFrame(map, baselineImg);
-  map.on("move", syncFrame);
-  map.on("resize", syncFrame);
+  const syncFrame = bindSwipeSync(map);
   const applySplit = (pct: number) => {
     if (curtain) curtain.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
     if (divider) divider.style.left = `${pct}%`;
@@ -286,30 +312,10 @@ function setupSwipeOverlay(map: maplibregl.Map): { readonly setMode: (mode: Swip
   return { setMode };
 }
 
-function addLandmarkLabels(map: maplibregl.Map): void {
-  for (const landmark of LAHAINA_LANDMARKS) {
-    const tag = document.createElement("span");
-    tag.className = "landmark-tag";
-    tag.textContent = landmark.name;
-    new maplibregl.Marker({ element: tag, anchor: "center" }).setLngLat([landmark.lon, landmark.lat]).addTo(map);
-  }
-}
-
-function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone: LahainaMilestone) => void } {
-  const initialMilestone = LAHAINA_MILESTONES[0]!;
-  map.addSource(IMAGERY_SOURCE_ID, {
-    type: "image",
-    url: renderLahainaSceneDataUrl(initialMilestone),
-    coordinates: LAHAINA_IMAGE_COORDS,
-  });
-  map.addLayer({
-    id: IMAGERY_LAYER_ID,
-    type: "raster",
-    source: IMAGERY_SOURCE_ID,
-    paint: { "raster-opacity": 0.92, "raster-fade-duration": 0 },
-  });
+function addObservationLayer(map: maplibregl.Map): void {
   map.addSource(OBS_SOURCE_ID, { type: "geojson", data: LAHAINA_OBS_FIXTURE as never });
-  addLandmarkLabels(map);
+  const landmarkHost = byId("landmark-overlay");
+  if (landmarkHost) bindOverlayLandmarks(map, landmarkHost);
   const [fragment] = ndviRenderer.toMapLibre("point");
   map.addLayer({
     id: OBS_LAYER_ID,
@@ -323,11 +329,34 @@ function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone:
       "circle-opacity": 0.9,
     } as never,
   });
+}
 
+function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone: LahainaMilestone) => void } {
+  const offline = isOfflineDemoMode();
+  if (offline) {
+    map.addSource(IMAGERY_SOURCE_ID, {
+      type: "image",
+      url: renderLahainaSceneDataUrl(LAHAINA_MILESTONES[0]!),
+      coordinates: LAHAINA_IMAGE_COORDS,
+    });
+    map.addLayer({
+      id: IMAGERY_LAYER_ID,
+      type: "raster",
+      source: IMAGERY_SOURCE_ID,
+      paint: { "raster-opacity": 0.92, "raster-fade-duration": 0 },
+    });
+  } else {
+    attachWestMauiTerrain(map);
+  }
+  addObservationLayer(map);
   return {
     setScene: (milestone) => {
-      const source = map.getSource(IMAGERY_SOURCE_ID) as maplibregl.ImageSource | undefined;
-      source?.updateImage({ url: renderLahainaSceneDataUrl(milestone), coordinates: LAHAINA_IMAGE_COORDS });
+      if (offline) {
+        const source = map.getSource(IMAGERY_SOURCE_ID) as maplibregl.ImageSource | undefined;
+        source?.updateImage({ url: renderLahainaSceneDataUrl(milestone), coordinates: LAHAINA_IMAGE_COORDS });
+      } else {
+        setActiveSentinel2Year(map, milestoneToSentinel2Year(milestone.dateIso), 1);
+      }
     },
   };
 }
@@ -433,7 +462,7 @@ function wirePlaybackTicks(playback: TemporalPlayback, onMilestone: (milestone: 
 function attachStoryControls(map: maplibregl.Map): ReturnType<typeof bindViewportQuery> {
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "Illustrative Sentinel-2 L2A · Hawaii Statewide GIS · OpenStreetMap",
+    attribution: SENTINEL2_ATTRIBUTION,
     initialCenter: LAHAINA_CENTER,
     initialZoom: 13.0,
     theme: "dark",
@@ -448,11 +477,16 @@ function attachStoryControls(map: maplibregl.Map): ReturnType<typeof bindViewpor
 let viewport: ReturnType<typeof bindViewportQuery>;
 
 async function main(): Promise<void> {
+  const offline = isOfflineDemoMode();
   const map = new maplibregl.Map({
     container: "map",
-    style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#081826" }),
+    style: offline
+      ? createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#081826" })
+      : createLahainaLiveSentinel2Style(),
     center: LAHAINA_CENTER,
     zoom: 13.0,
+    pitch: offline ? 0 : 28,
+    bearing: offline ? 0 : -14,
     attributionControl: false,
   });
   viewport = attachStoryControls(map);

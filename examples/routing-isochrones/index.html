@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Routing &amp; Isochrones — Honua SDK</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main class="routing-app" aria-label="Honolulu emergency reachability and routing explorer">
+      <div id="map" class="map-canvas" role="region" aria-label="Interactive isochrone and routing map"></div>
+
+      <section class="routing-card" aria-label="Routing and travel-time controls">
+        <h1>Routing &amp; Service-Area Isochrones</h1>
+        <p class="lede">Click anywhere on the map to recompute 5, 10, and 15-minute reachability contours and routes.</p>
+        <p id="origin-readout" class="meta-line">Origin: Honolulu Civic Center (21.305, -157.858)</p>
+        <honua-nearby id="nearby-widget" label="Nearby Emergency Stations" isochrone-minutes="5,10,15"></honua-nearby>
+        <honua-directions id="directions-widget" label="Active Route Directions"></honua-directions>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

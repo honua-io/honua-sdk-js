@@ -17,6 +17,7 @@ import { PMTiles } from "pmtiles";
 import { bindLayerListToMap, mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
 import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import { mountSampleOnlineBasemap } from "../../shared/online-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import "./styles.css";
 
@@ -157,6 +158,15 @@ function publishRuntime(
   };
 }
 
+async function loadArchiveMetadata(): Promise<void> {
+  try {
+    state.archive = await describePmtilesArchive(archiveUrl, { PMTiles: PMTiles as unknown as PmtilesModuleLike });
+    renderArchive(state.archive);
+  } catch (error) {
+    text("archive-name", `describe() failed: ${(error as Error).message}`);
+  }
+}
+
 async function main(): Promise<void> {
   const map = new maplibregl.Map({
     container: "map",
@@ -167,7 +177,7 @@ async function main(): Promise<void> {
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: "Honua PMTiles Static",
+    attribution: "OpenFreeMap © OpenMapTiles · OpenStreetMap · Honua PMTiles",
     initialCenter: INITIAL_CENTER,
     initialZoom: INITIAL_ZOOM,
     theme: "dark",
@@ -177,22 +187,19 @@ async function main(): Promise<void> {
     debounceMs: 200,
     onViewport: ({ zoom }) => text("endpoint-state", `z${zoom.toFixed(1)} · ${archiveUrl}`),
   });
-
   const client = new HonuaClient({ baseUrl: window.location.origin });
   await new Promise<void>((resolve) => map.on("load", () => resolve()));
-
   const runtime = await loadMapDocument(buildPackage(), map, { client, skipCompatibilityCheck: true });
+  const isOffline = new URLSearchParams(window.location.search).get("offline") === "1";
+  if (!isOffline) {
+    document.documentElement.dataset.theme = "dark";
+    mountSampleOnlineBasemap(map);
+  }
   mountLayerListControl(map);
   text("protocol-state", isPmtilesProtocolRegistered() ? "pmtiles:// registered" : "not registered");
   text("source-state", runtime.honuaMap.hasSource("basemap") ? "basemap ready" : "missing");
   text("endpoint-state", `Serving ${archiveUrl}`);
-
-  try {
-    state.archive = await describePmtilesArchive(archiveUrl, { PMTiles: PMTiles as unknown as PmtilesModuleLike });
-    renderArchive(state.archive);
-  } catch (error) {
-    text("archive-name", `describe() failed: ${(error as Error).message}`);
-  }
+  await loadArchiveMetadata();
   publishRuntime(runtime, map, viewport);
 }
 

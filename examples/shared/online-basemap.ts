@@ -2,6 +2,15 @@ import { HonuaOnlineBasemapBinding } from "@honua/sdk-js/runtime";
 import type { HonuaOnlineBasemapTheme } from "@honua/sdk-js/runtime";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
+function hideOfflineBasemapLayers(map: MapLibreMap): void {
+  for (const layer of map.getStyle()?.layers ?? []) {
+    const isOfflineLayer = layer.id.startsWith("honua-offline-") || layer.id === "background";
+    if (isOfflineLayer && map.getLayer(layer.id)) {
+      map.setLayoutProperty(layer.id, "visibility", "none");
+    }
+  }
+}
+
 /** Explicit live-lane enhancement. Local fixture lanes never call this helper. */
 export function mountSampleOnlineBasemap(
   map: MapLibreMap,
@@ -24,6 +33,7 @@ export function mountSampleOnlineBasemap(
       notice.style.display = "block";
     },
     onReady: () => {
+      hideOfflineBasemapLayers(map);
       notice.textContent = "";
       notice.dataset.basemapStatus = "ready";
       notice.style.display = "none";

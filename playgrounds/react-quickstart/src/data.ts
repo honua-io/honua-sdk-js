@@ -50,11 +50,11 @@ export const QUICKSTART_RENDERER = {
         "#38bdf8",
         "#2dd4bf",
       ],
-      "fill-opacity": 0.45,
+      "fill-opacity": 0.36,
     },
     polygonOutline: {
-      "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#fbbf24", "#0e7490"],
-      "line-width": 2,
+      "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#fbbf24", "#38bdf8"],
+      "line-width": 2.2,
     },
     point: {
       "circle-radius": 7,

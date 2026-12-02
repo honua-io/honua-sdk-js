@@ -389,6 +389,48 @@ export const SAMPLE_BUNDLE_AUDIT = [
     auditedVia:
       "examples/temporal-playback/src/main.ts mounts an inline MapLibre style over in-module fixture frames; the sample issues no fetch.",
   },
+  {
+    id: "h3-gp-analytics",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:h3-gp-analytics:build",
+    auditedVia:
+      "examples/h3-gp-analytics/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback).",
+  },
+  {
+    id: "honua-platform-showcase",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:platform-showcase:build",
+    auditedVia:
+      "examples/honua-platform-showcase/src/main.ts resolves OpenFreeMap dark vector tiles and Sentinel-2 imagery by default via resolveDemoMapStyle (with ?offline=1 local vector fallback).",
+  },
+  {
+    id: "offline-replica-sync",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:offline-replica-sync:build",
+    auditedVia:
+      "examples/offline-replica-sync/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback).",
+  },
+  {
+    id: "printing-static-map",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:printing-static-map:build",
+    auditedVia:
+      "examples/printing-static-map/src/main.ts resolves OpenFreeMap Positron vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback).",
+  },
+  {
+    id: "routing-isochrones",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:routing-isochrones:build",
+    auditedVia:
+      "examples/routing-isochrones/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback).",
+  },
+  {
+    id: "waikiki-3d-scene",
+    runtimeHosting: "external-live-endpoint",
+    buildScript: "demo:waikiki-3d:build",
+    auditedVia:
+      "examples/waikiki-3d-scene/src/main.ts resolves OpenFreeMap Liberty 3D tiles and AWS Open Terrain Terrarium DEM by default (with ?offline=1 local 3D scene fallback).",
+  },
 ];
 
 /**

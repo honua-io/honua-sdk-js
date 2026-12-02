@@ -19,7 +19,7 @@ test("Lahaina Satellite Imagery Story Map steps through chapters, swipe, metrics
   const { server, url } = await startTemporalServer();
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(url);
+    await page.goto(`${url}?offline=1`);
     await expect
       .poll(() => page.evaluate(() => window.__temporalPlaybackState?.ready === true), { timeout: 30_000 })
       .toBe(true);

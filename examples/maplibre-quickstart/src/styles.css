@@ -217,8 +217,9 @@
 .explorer-panel {
   display: flex;
   flex-direction: column;
+  top: 5.5rem !important;
   width: min(24rem, calc(100vw - 2 * var(--hn-space-3)));
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 8.5rem);
 }
 
 .explorer-header {
@@ -409,9 +410,9 @@
 }
 
 .feature-inspect-button[data-selected="true"] {
-  border-color: var(--hn-accent);
-  background: var(--hn-accent);
-  color: var(--hn-accent-ink);
+  border-color: #0b4f5a;
+  background: #0b4f5a;
+  color: #ffffff;
 }
 
 /* -- Feature popup (hn-popup card mounted into the MapLibre popup) ---------- */
@@ -434,6 +435,7 @@
 
 /* -- Map status overlay (bottom-left) -------------------------------------- */
 .map-overlay {
+  bottom: 3.5rem !important;
   max-width: min(22rem, calc(100vw - 2 * var(--hn-space-3)));
   padding: var(--hn-space-3) var(--hn-space-4);
 }
@@ -648,14 +650,13 @@
   display: none;
 }
 
-/* -- Map furniture: quiet attribution pill over the canvas ------------------ */
+/* -- Map furniture: Honua <honua-map-status> owns attribution --------------- */
+.maplibregl-popup {
+  z-index: 6;
+}
+
 .hn-app .maplibregl-ctrl-attrib {
-  padding: var(--hn-space-0) var(--hn-space-2);
-  background: var(--hn-surface-float);
-  border-radius: var(--hn-radius-pill);
-  font-size: var(--hn-text-register);
-  font-family: var(--hn-font-ui);
-  color: var(--hn-ink-muted);
+  display: none !important;
 }
 
 .hn-app .maplibregl-ctrl-attrib a {

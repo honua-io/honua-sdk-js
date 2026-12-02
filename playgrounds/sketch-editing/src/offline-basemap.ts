@@ -201,10 +201,20 @@ function polygonFeature(ring: readonly LngLat[]) {
 function buildWorldGraticule() {
   const features = [];
   for (let lon = -180; lon <= 180; lon += 10) {
-    features.push(lineFeature([[lon, -80], [lon, 80]]));
+    features.push(
+      lineFeature([
+        [lon, -80],
+        [lon, 80],
+      ]),
+    );
   }
   for (let lat = -70; lat <= 70; lat += 10) {
-    features.push(lineFeature([[-180, lat], [180, lat]]));
+    features.push(
+      lineFeature([
+        [-180, lat],
+        [180, lat],
+      ]),
+    );
   }
   return features;
 }
@@ -212,16 +222,36 @@ function buildWorldGraticule() {
 function buildRegionalGraticule() {
   const features = [];
   for (let lon = -161; lon <= -154; lon += 0.25) {
-    features.push(lineFeature([[lon, 18.5], [lon, 22.5]]));
+    features.push(
+      lineFeature([
+        [lon, 18.5],
+        [lon, 22.5],
+      ]),
+    );
   }
   for (let lat = 18.5; lat <= 22.5; lat += 0.25) {
-    features.push(lineFeature([[-161, lat], [-154, lat]]));
+    features.push(
+      lineFeature([
+        [-161, lat],
+        [-154, lat],
+      ]),
+    );
   }
   for (let lon = -123.5; lon <= -121.0; lon += 0.25) {
-    features.push(lineFeature([[lon, 36.8], [lon, 38.4]]));
+    features.push(
+      lineFeature([
+        [lon, 36.8],
+        [lon, 38.4],
+      ]),
+    );
   }
   for (let lat = 36.8; lat <= 38.4; lat += 0.25) {
-    features.push(lineFeature([[-123.5, lat], [-121.0, lat]]));
+    features.push(
+      lineFeature([
+        [-123.5, lat],
+        [-121.0, lat],
+      ]),
+    );
   }
   return features;
 }
@@ -296,7 +326,11 @@ function buildBasemapLayers(palette: BasemapPalette): maplibregl.LayerSpecificat
       type: "line",
       source: "honua-offline-corridors",
       minzoom: 8.5,
-      paint: { "line-color": palette.arterial, "line-width": ["interpolate", ["linear"], ["zoom"], 8.5, 1, 13, 2.5], "line-opacity": 0.85 },
+      paint: {
+        "line-color": palette.arterial,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8.5, 1, 13, 2.5],
+        "line-opacity": 0.85,
+      },
     },
     {
       id: "honua-offline-land-outline",

@@ -537,6 +537,30 @@
           }
         ]
       }
+    },
+    "h3-gp-analytics": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
+    },
+    "honua-platform-showcase": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
+    },
+    "offline-replica-sync": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
+    },
+    "printing-static-map": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
+    },
+    "routing-isochrones": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
+    },
+    "waikiki-3d-scene": {
+      "track": "fixture",
+      "validationProfile": "browser-fixture"
     }
   },
   "siteMappingOverrides": {},

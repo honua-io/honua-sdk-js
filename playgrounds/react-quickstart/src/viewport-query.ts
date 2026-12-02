@@ -47,10 +47,7 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-async function runViewportCallback(
-  context: ViewportQueryContext,
-  options: BindViewportQueryOptions,
-): Promise<void> {
+async function runViewportCallback(context: ViewportQueryContext, options: BindViewportQueryOptions): Promise<void> {
   try {
     await options.onViewport(context);
   } catch (error) {
