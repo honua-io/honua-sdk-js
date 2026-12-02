@@ -8,6 +8,10 @@ import type { PmtilesModuleLike } from "@honua/sdk-js/contract";
 import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 
+import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { attachMapErrorStatus } from "../../shared/map-error-status.js";
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import { MAUI_BOUNDS, MAUI_DATETIME, mauiSearchRequest } from "./dynamic-stac-example.js";
 import {
   PMTILES_AUTHORIZATION_SCOPE,
@@ -35,6 +39,8 @@ declare global {
       readonly mappedItemId?: string;
       readonly mappedCoordinates?: readonly (readonly [number, number])[];
       readonly pmtilesInspection?: PmtilesArchiveInspection;
+      readonly viewportQueryCount: number;
+      getCamera(): MapCameraSnapshot;
       readonly trace: readonly StacFixtureTrace[];
       search(method: "GET" | "POST"): Promise<void>;
       loadNext(): Promise<void>;
@@ -60,10 +66,20 @@ const map = new maplibregl.Map({
   attributionControl: false,
   center: [-156.3, 20.8],
   zoom: 8,
-  style: {
-    version: 8,
-    sources: {},
-    layers: [{ id: "ocean-background", type: "background", paint: { "background-color": "#073b4c" } }],
+  style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#073b4c" }),
+});
+const stacMapControls = mountHonuaMapControls(map, {
+  container: map.getContainer(),
+  attribution: "Honua STAC Browser",
+  initialCenter: [-156.3, 20.8],
+  initialZoom: 8,
+  onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+});
+const stacViewport = bindViewportQuery(map, {
+  debounceMs: 200,
+  onViewport: ({ bbox }) => {
+    const target = document.querySelector<HTMLElement>("#query-bounds");
+    if (target) target.textContent = bbox.map((v) => v.toFixed(3)).join(", ");
   },
 });
 let searchMethod: StacSearchMethod = "POST";
@@ -531,6 +547,8 @@ function dispose(): void {
   abortCurrentAssetSelection();
   if (pageIterator) void pageIterator.return(undefined);
   pageIterator = undefined;
+  stacViewport.dispose();
+  stacMapControls.dispose();
   map.remove();
 }
 
@@ -598,6 +616,10 @@ window.__HONUA_STAC_BROWSER__ = {
   get pmtilesInspection() {
     return pmtilesInspection;
   },
+  get viewportQueryCount() {
+    return stacViewport.queryCount();
+  },
+  getCamera: () => readCamera(map),
   get trace() {
     return environment.traceForScope(searchGeneration, assetSelectionEpoch);
   },

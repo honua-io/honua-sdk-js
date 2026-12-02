@@ -5,7 +5,8 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@honua/sdk-js/geoparquet": ["../../src/geoparquet/index.ts"],
+      "@honua/app-platform/web-components": ["../../src/web-components/index.ts"],
+      "@honua/sdk-js/cloud-native": ["../../src/geoparquet/index.ts"],
       "@honua/sdk-js/contract": ["../../src/contract/index.ts"],
       "@honua/sdk-js/honua": ["../../src/honua.ts"],
       "@honua/sdk-js": ["../../src/index.ts"]

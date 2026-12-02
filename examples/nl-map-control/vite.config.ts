@@ -15,6 +15,10 @@ export default defineConfig(async () => ({
   resolve: {
     alias: [
       {
+        find: "@honua/app-platform/web-components",
+        replacement: path.resolve(repoRoot, "src/web-components/index.ts"),
+      },
+      {
         find: "@honua/sdk-js/agent-tools",
         replacement: path.resolve(repoRoot, "src/agent-tools/index.ts"),
       },

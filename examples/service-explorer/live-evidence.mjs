@@ -16,7 +16,7 @@ const SAMPLE_ID = "service-explorer";
 const PRODUCER_PATH = "examples/service-explorer/live-evidence.mjs";
 const DEFAULT_OUTPUT = "test-results/service-explorer-live-evidence.json";
 const SOURCE_IDENTITY = "canonical-anonymous-geoservices+canonical-anonymous-ogc-features";
-const SOURCE_PROVIDER = "esri-sampleserver6-and-pygeoapi-demo";
+const SOURCE_PROVIDER = "honua-demo-and-pygeoapi-demo";
 const ATTRIBUTION = "Esri sample services and the pygeoapi development team.";
 const ALLOWED_REQUEST_HEADERS = new Set(["accept"]);
 const FORBIDDEN_REQUEST_HEADERS = new Set([
@@ -65,8 +65,7 @@ export const SERVICE_EXPLORER_LIVE_BUDGETS = Object.freeze({
 });
 
 export const CANONICAL_SERVICE_EXPLORER_LIVE_ENDPOINTS = Object.freeze({
-  geoservices:
-    "https://sampleserver6.arcgisonline.com/arcgis/rest/services/LocalGovernment/CitizenRequests/FeatureServer/0",
+  geoservices: "https://demo.honua.io/rest/services/natural-earth/FeatureServer/0",
   ogc: "https://demo.pygeoapi.io/master",
 });
 

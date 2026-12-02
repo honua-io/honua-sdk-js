@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { startGeocodingFixtureServer } from "../../examples/geocoding-quickstart/mock-server.mjs";
+import { assertPanZoomReliability } from "./pan-zoom-reliability.mjs";
 
 test.setTimeout(90_000);
 
@@ -158,4 +159,18 @@ test("clears placeholder result data when the fixture request fails", async ({ p
       };
     }),
   ).toEqual({ address: null, coordinates: null, results: 0, markers: 0 });
+});
+
+test("mounts Honua search/coordinate controls and handles pan/zoom cleanly", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(server.url);
+  await expect
+    .poll(async () => page.evaluate(() => window.__HONUA_GEOCODING_DEMO__?.ready === true), { timeout: 5_000 })
+    .toBe(true);
+  for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status", "honua-search", "honua-coordinate-conversion"]) {
+    await expect(page.locator(tag)).toBeVisible();
+  }
+  await assertPanZoomReliability(page, {
+    getCamera: (currentPage) => currentPage.evaluate(() => window.__HONUA_GEOCODING_DEMO__?.getCamera?.()),
+  });
 });

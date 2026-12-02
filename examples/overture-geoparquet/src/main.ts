@@ -3,6 +3,7 @@ import { PROTOCOL_DEFAULT_CAPABILITIES, createDataset } from "@honua/sdk-js/cont
 import type { Query } from "@honua/sdk-js/contract";
 
 import { normalizeFeature } from "./feature-row.js";
+import { type OvertureMapHandle, createOvertureMap } from "./map-view.js";
 import { OverturePlanRejectedError, parseAoi, planOvertureQuery } from "./planner.js";
 import { fixtureRangeEvidence, probeAwsRanges } from "./range-evidence.js";
 import { FIXTURE_MANIFEST, OVERTURE_POLICY, SOURCE_MANIFESTS } from "./source-manifests.js";
@@ -37,6 +38,8 @@ interface ExplorerApi {
   status: string;
   lastCount: number;
   engineStartCount: number;
+  viewportQueryCount: number;
+  getCamera(): { lng: number; lat: number; zoom: number };
   parquetRuntime?: ParquetRuntimeProof;
   lastEvidence?: OvertureExecutionEvidence;
   runQuery(lane?: OvertureLane, aoi?: Bbox): Promise<void>;
@@ -65,6 +68,7 @@ const resultCache = new Map<string, CachedResult>();
 let fixtureBytesPromise: Promise<Uint8Array> | undefined;
 let activeAbort: AbortController | undefined;
 let activeRuntime: GeoparquetRuntime | undefined;
+let overtureMap: OvertureMapHandle | undefined;
 let executionGeneration = 0;
 
 function element<T extends Element>(selector: string): T {
@@ -217,6 +221,7 @@ async function renderRows(rows: readonly OverturePlaceRow[], aoi: Bbox, generati
     text("#result-summary", `${rendered} / ${rows.length} rows · GERS ids preserved`);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   }
+  overtureMap?.updatePlaces(rows, aoi);
   if (generation !== executionGeneration) throw new DOMException("Rendering was cancelled.", "AbortError");
   return performance.now() - started;
 }
@@ -370,6 +375,17 @@ async function executePlan(
   }
 }
 
+function mountOvertureMap(aoiInput: HTMLInputElement): OvertureMapHandle {
+  const initialAoi = parseAoi(aoiInput.value);
+  return createOvertureMap({
+    container: element<HTMLElement>("#overture-map"),
+    initialAoi,
+    onViewportBbox: (bbox) => {
+      aoiInput.value = bbox.map((v) => v.toFixed(4)).join(",");
+    },
+  });
+}
+
 async function bootstrap(): Promise<void> {
   const form = element<HTMLFormElement>("#query-form");
   const laneSelect = element<HTMLSelectElement>("#lane");
@@ -381,6 +397,7 @@ async function bootstrap(): Promise<void> {
   const initialLane = new URLSearchParams(location.search).get("lane") === "live" ? "live" : "fixture";
   laneSelect.value = initialLane;
   renderLane(initialLane);
+  overtureMap = mountOvertureMap(aoiInput);
 
   const api: ExplorerApi = {
     ready: false,
@@ -388,6 +405,12 @@ async function bootstrap(): Promise<void> {
     status: "ready",
     lastCount: 0,
     engineStartCount: 0,
+    get viewportQueryCount() {
+      return overtureMap?.viewportQueryCount() ?? 0;
+    },
+    getCamera() {
+      return overtureMap?.getCamera() ?? { lng: 0, lat: 0, zoom: 0 };
+    },
     async runQuery(laneOverride, aoiOverride) {
       executionGeneration += 1;
       const generation = executionGeneration;

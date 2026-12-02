@@ -1,15 +1,14 @@
 import { resolveSpatialAggregationWidgetSummary } from "@honua/sdk-js/contract";
 import type {
-  SpatialAggregationCell,
   SpatialAggregationHistogramValue,
   SpatialAggregationRangeValue,
   SpatialAggregationSummaryValue,
 } from "@honua/sdk-js/contract";
 import { createAnalysisExecutionCoordinator } from "./execution-coordinator.js";
 import { createLinkedAnalysisController, linkedAnalysisConfigFromLocation } from "./linked-analysis.js";
+import { createAnalyticsMapStage } from "./map-stage.js";
 import { createSpatialAnalyticsWorkbenchSession, selectAnalyticsUiModels } from "./model.js";
 import type {
-  AnalyticsFeature,
   AnalyticsRisk,
   LinkedAnalysisContext,
   LinkedAnalysisLane,
@@ -23,6 +22,8 @@ interface SpatialAnalyticsWorkbenchRuntime {
   readonly disposed: boolean;
   readonly visibleResultCount: number;
   readonly linkedAnalysisState: string;
+  readonly viewportQueryCount: number;
+  getCamera(): { lng: number; lat: number; zoom: number };
   explain(lane?: LinkedAnalysisLane): string;
   accept(): string;
   execute(): Promise<string>;
@@ -57,6 +58,17 @@ let retryContext: LinkedAnalysisContext | undefined;
 const executionCoordinator = createAnalysisExecutionCoordinator<LinkedAnalysisContext>();
 const uiEvents = new AbortController();
 const uiEventOptions = { signal: uiEvents.signal };
+const mapStage = createAnalyticsMapStage({
+  container: getElement<HTMLElement>("#map-surface"),
+  initialAoi: session.activeAoi,
+  onSelectFeature: (featureId) => {
+    session.selectFeature(featureId);
+    render();
+  },
+  onViewportMove: (bboxLabel) => {
+    if (!disposed) setText("#map-context", `Viewport [${bboxLabel}] · ${titleCase(linkedContext.state)}`);
+  },
+});
 
 function getElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -193,91 +205,19 @@ function renderMap(): void {
   );
   const aggregation = session.latestAggregation();
   if (aggregation && session.activePlan.id === "indexed-aggregation") {
-    renderAggregationMap(aggregation.cells);
+    mapStage.renderAggregation(
+      session.activeAoi,
+      aggregation.cells,
+      aggregation.page?.totalCellCount ?? aggregation.cells.length,
+    );
+    setText("#result-count", String(aggregation.cells.length));
     return;
   }
 
   const visible = session.visibleFeatures();
   const selectedId = selectAnalyticsUiModels(session).detail.selectedRecords[0]?.feature.id;
-  const map = getElement<HTMLElement>("#map-surface");
-  const markers = visible
-    .map((feature) => {
-      const position = featurePosition(feature);
-      return `
-        <button
-          type="button"
-          class="map-marker"
-          data-risk="${escapeHtml(feature.risk)}"
-          data-feature-id="${escapeHtml(feature.id)}"
-          data-selected="${feature.id === selectedId}"
-          style="left:${position.x}%; top:${position.y}%"
-          aria-label="Open ${escapeHtml(feature.title)}"
-          aria-pressed="${feature.id === selectedId}"
-        >
-          <span>${escapeHtml(feature.score)}</span>
-        </button>
-      `;
-    })
-    .join("");
-  map.innerHTML = `
-    <div class="aoi-frame"></div>
-    <div class="grid-lines"></div>
-    ${markers}
-    <div class="map-caption">
-      <strong>${escapeHtml(session.activeAoi.title)}</strong>
-      <span>${escapeHtml(String(visible.length))} linked result(s)</span>
-    </div>
-  `;
-
-  for (const button of Array.from(map.querySelectorAll<HTMLButtonElement>(".map-marker"))) {
-    button.addEventListener(
-      "click",
-      () => {
-        const featureId = button.dataset.featureId;
-        if (!featureId) return;
-        session.selectFeature(featureId);
-        render();
-      },
-      uiEventOptions,
-    );
-  }
+  mapStage.renderFeatures(session.activeAoi, visible, selectedId);
   setText("#result-count", String(visible.length));
-}
-
-function renderAggregationMap(cells: readonly SpatialAggregationCell[]): void {
-  const map = getElement<HTMLElement>("#map-surface");
-  const maxCount = Math.max(1, ...cells.map((cell) => countValue(cell.summaries.totalIncidents)));
-  map.innerHTML = `
-    <div class="aoi-frame"></div>
-    <div class="grid-lines"></div>
-    ${cells.map((cell) => renderAggregationCell(cell, maxCount)).join("")}
-    <div class="map-caption">
-      <strong>${escapeHtml(session.activeAoi.title)}</strong>
-      <span>${escapeHtml(String(cells.length))} indexed cell(s) loaded; ${escapeHtml(String(session.latestAggregation()?.page?.totalCellCount ?? cells.length))} available</span>
-    </div>
-  `;
-  setText("#result-count", String(cells.length));
-}
-
-function renderAggregationCell(cell: SpatialAggregationCell, maxCount: number): string {
-  const extent = cell.extent;
-  const aoi = session.activeAoi.extent;
-  const count = countValue(cell.summaries.totalIncidents);
-  const opacity = 0.28 + Math.min(0.62, count / maxCount / 1.6);
-  if (!extent) return "";
-  const left = ((extent.xmin - aoi.xmin) / (aoi.xmax - aoi.xmin)) * 100;
-  const top = (1 - (extent.ymax - aoi.ymin) / (aoi.ymax - aoi.ymin)) * 100;
-  const width = ((extent.xmax - extent.xmin) / (aoi.xmax - aoi.xmin)) * 100;
-  const height = ((extent.ymax - extent.ymin) / (aoi.ymax - aoi.ymin)) * 100;
-  return `
-    <article
-      class="aggregation-cell"
-      style="left:${clamp(left, 0, 100)}%; top:${clamp(top, 0, 100)}%; width:${clamp(width, 4, 100)}%; height:${clamp(height, 4, 100)}%; --cell-opacity:${opacity}"
-    >
-      <strong>${escapeHtml(count)}</strong>
-      <span>${escapeHtml(cell.id)}</span>
-    </article>
-  `;
 }
 
 function renderTable(): void {
@@ -629,20 +569,6 @@ function renderReport(): void {
     workspaceExport || JSON.stringify(session.createReport(), null, 2);
 }
 
-function featurePosition(feature: AnalyticsFeature): { x: number; y: number } {
-  const extent = session.activeAoi.extent;
-  const width = Math.max(0.0001, extent.xmax - extent.xmin);
-  const height = Math.max(0.0001, extent.ymax - extent.ymin);
-  return {
-    x: clamp(((feature.x - extent.xmin) / width) * 100, 4, 96),
-    y: clamp(100 - ((feature.y - extent.ymin) / height) * 100, 4, 96),
-  };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
 function wireEvents(activeSession: SpatialAnalyticsWorkbenchSession): void {
   getElement<HTMLSelectElement>("#aoi-select").addEventListener(
     "change",
@@ -794,6 +720,7 @@ function dispose(): void {
   disposed = true;
   executionCoordinator.invalidate();
   uiEvents.abort();
+  mapStage.dispose();
   session.dispose();
 }
 
@@ -812,6 +739,12 @@ window.__HONUA_SPATIAL_ANALYTICS_WORKBENCH__ = {
   },
   get linkedAnalysisState() {
     return disposed ? "disposed" : linkedContext.state;
+  },
+  get viewportQueryCount() {
+    return disposed ? 0 : mapStage.viewportQueryCount();
+  },
+  getCamera() {
+    return mapStage.getCamera();
   },
   explain(lane = selectedLane): string {
     if (disposed) return "disposed";

@@ -10,6 +10,8 @@ export default defineConfig({
   root: exampleRoot,
   resolve: {
     alias: [
+      { find: "@honua/app-platform/web-components", replacement: path.resolve(repoRoot, "src/web-components/index.ts") },
+      { find: "@honua/sdk-js/contract", replacement: path.resolve(repoRoot, "src/contract/index.ts") },
       { find: "@honua/sdk-js/honua", replacement: path.resolve(repoRoot, "src/honua.ts") },
       { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/cloud-native/index.ts") },
     ],

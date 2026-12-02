@@ -16,7 +16,10 @@ import {
   terraDrawSketchToolCapabilities,
 } from "@honua/sdk-js/runtime";
 
+import { createOfflineBasemapStyle } from "./offline-basemap.js";
+import type { MapCameraSnapshot } from "./viewport-query.js";
 import { FIXTURE_PARCELS, type ParcelAttributes, createFixtureParcelSource } from "./fixture-source.js";
+import { mountSketchHonuaWidgets } from "./honua-widgets.js";
 
 import "./styles.css";
 
@@ -36,6 +39,8 @@ interface SketchEditingDemoSnapshot {
 
 interface SketchEditingDemoRuntime {
   readonly ready: boolean;
+  readonly viewportQueryCount: number;
+  getCamera(): MapCameraSnapshot;
   snapshot(): SketchEditingDemoSnapshot;
   setTool(tool: EditSketchTool): string;
   undo(): boolean;
@@ -205,6 +210,7 @@ function wireToolbar(): void {
   });
 }
 
+const offlineBase = createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#0b1d26" });
 const map = new maplibregl.Map({
   container: "map",
   center: MAP_CENTER,
@@ -213,10 +219,11 @@ const map = new maplibregl.Map({
   style: {
     version: 8,
     sources: {
+      ...offlineBase.sources,
       "harbor-parcels": { type: "geojson", data: FIXTURE_PARCELS as never },
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#0b1d26" } },
+      ...offlineBase.layers,
       {
         id: "parcel-fill",
         type: "fill",
@@ -233,6 +240,7 @@ const map = new maplibregl.Map({
     ],
   },
 });
+const sketchWidgets = mountSketchHonuaWidgets(map, MAP_CENTER, 15.5);
 
 map.on("load", () => {
   void (async () => {
@@ -274,6 +282,10 @@ window.__HONUA_SKETCH_EDITING_DEMO__ = {
   get ready() {
     return ready;
   },
+  get viewportQueryCount() {
+    return sketchWidgets.viewportQueryCount();
+  },
+  getCamera: () => sketchWidgets.getCamera(),
   snapshot: demoSnapshot,
   setTool,
   undo() {

@@ -12,6 +12,7 @@ export default defineConfig({
   base: "./",
   resolve: {
     alias: [
+      { find: "@honua/app-platform/web-components", replacement: path.resolve(repoRoot, "src/web-components/index.ts") },
       { find: "@honua/sdk-js/geocoding", replacement: path.resolve(repoRoot, "src/geocoding/index.ts") },
       { find: "@honua/sdk-js", replacement: path.resolve(repoRoot, "src/index.ts") },
     ],
