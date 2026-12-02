@@ -3,8 +3,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { getComponentCatalogEntry, registerComponent } from "../src/controls/index.js";
-import type { BoxSelectMap } from "../src/map/box-select.js";
-import type { SyncableMap } from "../src/map/sync-maps.js";
+import { type BoxSelectMap, createBoxSelectInteraction } from "../src/map/box-select.js";
+import { type SyncableMap, syncMaps } from "../src/map/sync-maps.js";
 import {
   type HonuaBoxSelectElement,
   type HonuaOverviewMapElement,
@@ -322,4 +322,50 @@ it("<honua-box-select> stores feature source and sourceLayer instead of layer id
     featureId: 77,
   });
   el[Symbol.dispose]();
+});
+
+it("createBoxSelectInteraction cancels and restores dragPan on pointercancel", () => {
+  const { container, map } = createBoxSelectStub();
+  const enable = vi.fn();
+  const disable = vi.fn();
+  const onCancel = vi.fn();
+  const handle = createBoxSelectInteraction(
+    { ...map, dragPan: { isEnabled: () => true, enable, disable } },
+    { onCancel },
+  );
+  handle.activate();
+
+  container.dispatchEvent(new MouseEvent("pointerdown", { clientX: 5, clientY: 5, button: 0, bubbles: true }));
+  expect(handle.dragging).toBe(true);
+  expect(disable).toHaveBeenCalledTimes(1);
+
+  document.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+  expect(handle.dragging).toBe(false);
+  expect(enable).toHaveBeenCalledTimes(1);
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  handle[Symbol.dispose]();
+});
+
+it("syncMaps suppresses async echoes from a zoom-clamped follower without looping", () => {
+  const leader = createSplitMapStub(18);
+  let clampedZoom = 10;
+  const listeners = new Set<() => void>();
+  const followerJump = vi.fn((opts: { zoom?: number }) => {
+    if (opts.zoom !== undefined) clampedZoom = Math.min(14, opts.zoom);
+  });
+  const follower: SyncableMap = {
+    getCenter: () => ({ lng: -157.85, lat: 21.3 }),
+    getZoom: () => clampedZoom,
+    getBearing: () => 0,
+    getPitch: () => 0,
+    jumpTo: followerJump,
+    on: (_ev, fn) => listeners.add(fn),
+    off: (_ev, fn) => listeners.delete(fn),
+  };
+  const handle = syncMaps([leader, follower]);
+  expect(clampedZoom).toBe(14);
+  for (const fn of listeners) fn();
+  expect(leader.getZoom()).toBe(18);
+  expect(followerJump).toHaveBeenCalledTimes(1);
+  handle[Symbol.dispose]();
 });

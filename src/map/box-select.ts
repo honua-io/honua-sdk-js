@@ -163,6 +163,7 @@ class BoxSelectSession implements BoxSelectInteractionHandle {
     this.#container.removeEventListener("pointerdown", this.#onPointerDown);
     this.#doc?.removeEventListener("pointermove", this.#onPointerMove);
     this.#doc?.removeEventListener("pointerup", this.#onPointerUp);
+    this.#doc?.removeEventListener("pointercancel", this.#onPointerCancel);
     this.#doc?.removeEventListener("keydown", this.#onKeyDown);
   }
 
@@ -174,6 +175,7 @@ class BoxSelectSession implements BoxSelectInteractionHandle {
     this.#container.addEventListener("pointerdown", this.#onPointerDown);
     this.#doc?.addEventListener("pointermove", this.#onPointerMove);
     this.#doc?.addEventListener("pointerup", this.#onPointerUp);
+    this.#doc?.addEventListener("pointercancel", this.#onPointerCancel);
     this.#doc?.addEventListener("keydown", this.#onKeyDown);
   }
 
@@ -219,6 +221,10 @@ class BoxSelectSession implements BoxSelectInteractionHandle {
       padding: this.#padding,
       options: this.#options,
     });
+  };
+
+  readonly #onPointerCancel = (): void => {
+    if (!this.#disposed && this.#drag) this.cancel();
   };
 
   readonly #onKeyDown = (event: KeyboardEvent): void => {

@@ -65,6 +65,7 @@ class MapSyncSession implements SyncMapsHandle {
   readonly #maps: readonly SyncableMap[];
   readonly #fields: ReadonlySet<SyncMapField>;
   readonly #listeners: Array<{ readonly map: SyncableMap; readonly handler: () => void }> = [];
+  readonly #lastApplied = new WeakMap<SyncableMap, SyncMapCamera>();
   #active: boolean;
   #disposed = false;
   #syncing = false;
@@ -131,9 +132,15 @@ class MapSyncSession implements SyncMapsHandle {
     if (this.#disposed || !this.#active || this.#syncing) return;
     const camera = readCamera(leader);
     if (!camera) return;
+    const echoed = this.#lastApplied.get(leader);
+    if (echoed && camerasEqual(camera, echoed, this.#fields)) {
+      this.#lastApplied.delete(leader);
+      return;
+    }
+    this.#lastApplied.delete(leader);
     this.#syncing = true;
     try {
-      propagateCamera(this.#maps, { leader, camera, fields: this.#fields });
+      propagateCamera(this.#maps, { leader, camera, fields: this.#fields, lastApplied: this.#lastApplied });
     } finally {
       this.#syncing = false;
     }
@@ -142,10 +149,19 @@ class MapSyncSession implements SyncMapsHandle {
 
 function propagateCamera(
   maps: readonly SyncableMap[],
-  input: { readonly leader: SyncableMap; readonly camera: SyncMapCamera; readonly fields: ReadonlySet<SyncMapField> },
+  input: {
+    readonly leader: SyncableMap;
+    readonly camera: SyncMapCamera;
+    readonly fields: ReadonlySet<SyncMapField>;
+    readonly lastApplied: WeakMap<SyncableMap, SyncMapCamera>;
+  },
 ): void {
   for (const target of maps) {
-    if (target !== input.leader) applyCamera(target, input.camera, input.fields);
+    if (target === input.leader) continue;
+    if (applyCamera(target, input.camera, input.fields)) {
+      const settled = readCamera(target);
+      if (settled) input.lastApplied.set(target, settled);
+    }
   }
 }
 
@@ -190,7 +206,20 @@ function readCamera(map: SyncableMap): SyncMapCamera | undefined {
   };
 }
 
-function applyCamera(target: SyncableMap, source: SyncMapCamera, fields: ReadonlySet<SyncMapField>): void {
+function camerasEqual(a: SyncMapCamera, b: SyncMapCamera, fields: ReadonlySet<SyncMapField>): boolean {
+  if (
+    fields.has("center") &&
+    (Math.abs(a.center[0] - b.center[0]) > EPSILON || Math.abs(a.center[1] - b.center[1]) > EPSILON)
+  ) {
+    return false;
+  }
+  if (fields.has("zoom") && Math.abs(a.zoom - b.zoom) > EPSILON) return false;
+  if (fields.has("bearing") && Math.abs(a.bearing - b.bearing) > EPSILON) return false;
+  if (fields.has("pitch") && Math.abs(a.pitch - b.pitch) > EPSILON) return false;
+  return true;
+}
+
+function applyCamera(target: SyncableMap, source: SyncMapCamera, fields: ReadonlySet<SyncMapField>): boolean {
   const current = readCamera(target);
   const patch: { center?: [number, number]; zoom?: number; bearing?: number; pitch?: number } = {};
   let changed = false;
@@ -216,4 +245,5 @@ function applyCamera(target: SyncableMap, source: SyncMapCamera, fields: Readonl
     changed = true;
   }
   if (changed) target.jumpTo(patch);
+  return changed;
 }

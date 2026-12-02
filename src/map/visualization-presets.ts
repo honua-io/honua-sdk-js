@@ -36,48 +36,68 @@ const CHOROPLETH_BREAKS = [0, 25, 50, 75, 100];
 const CHOROPLETH_PALETTE = ["#eff6ff", "#bfdbfe", "#60a5fa", "#2563eb", "#1e3a8a"];
 
 /** Build a ready-to-mount MapLibre visualization preset (`cluster`, `heatmap`, or `choropleth`). */
-export function buildVisualizationPreset(o: VisualizationPresetOptions): VisualizationPresetResult {
-  if (o.kind === "cluster") return buildCluster(o);
-  if (o.kind === "heatmap") return buildHeatmap(o);
-  if (o.kind === "choropleth") return buildChoropleth(o);
-  throw new TypeError(`Unsupported preset "${String((o as { kind?: unknown }).kind)}".`);
+export function buildVisualizationPreset(options: VisualizationPresetOptions): VisualizationPresetResult {
+  if (options.kind === "cluster") return buildCluster(options);
+  if (options.kind === "heatmap") return buildHeatmap(options);
+  if (options.kind === "choropleth") return buildChoropleth(options);
+  throw new TypeError(`Unsupported preset "${String((options as { kind?: unknown }).kind)}".`);
 }
 
-function num(v: number | undefined, fb: number, mode: "pos" | "nonneg" | "unit"): number {
-  if (v === undefined) return fb;
-  const ok = Number.isFinite(v) && (mode === "pos" ? v > 0 : mode === "nonneg" ? v >= 0 : v >= 0 && v <= 1);
-  if (!ok) throw new RangeError(`Invalid preset number: ${String(v)}.`);
-  return v;
+function positiveNumber(value: number | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`Invalid positive preset number: ${String(value)}.`);
+  return value;
 }
 
-function assertAsc(vals: readonly number[]): void {
-  for (let i = 0; i < vals.length; i += 1) {
-    if (!Number.isFinite(vals[i]) || (i > 0 && vals[i] <= vals[i - 1])) {
+function nonNegativeNumber(value: number | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value < 0)
+    throw new RangeError(`Invalid non-negative preset number: ${String(value)}.`);
+  return value;
+}
+
+function unitNumber(value: number | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new RangeError(`Invalid unit preset number: ${String(value)}.`);
+  }
+  return value;
+}
+
+function assertAscending(values: readonly number[]): void {
+  for (let index = 0; index < values.length; index += 1) {
+    if (!Number.isFinite(values[index]) || (index > 0 && values[index] <= values[index - 1])) {
       throw new RangeError("Preset thresholds must be strictly ascending.");
     }
   }
 }
 
-function buildCluster(o: ClusterVisualizationPreset): VisualizationPresetResult {
-  const steps: ClusterStep[] = o.steps?.length
-    ? o.steps.map((e, i) => ({
-        ...e,
-        color: e.color || o.colors?.[i] || CLUSTER_COLORS[i % 4],
-        radius: e.radius ?? 16 + i * 6,
-      }))
-    : CLUSTER_THRESHOLDS.map((threshold, i) => ({
-        threshold,
-        color: o.colors?.[i] || CLUSTER_COLORS[i],
-        radius: 16 + i * 6,
-      }));
-  assertAsc(steps.map((e) => e.threshold));
+function resolveClusterSteps(options: ClusterVisualizationPreset): ClusterStep[] {
+  const paletteLength = CLUSTER_COLORS.length;
+  if (options.steps?.length) {
+    return options.steps.map((step, index) => ({
+      ...step,
+      color: step.color || options.colors?.[index] || CLUSTER_COLORS[index % paletteLength],
+      radius: step.radius ?? 16 + index * 6,
+    }));
+  }
+  return CLUSTER_THRESHOLDS.map((threshold, index) => ({
+    threshold,
+    color: options.colors?.[index] || CLUSTER_COLORS[index % paletteLength],
+    radius: 16 + index * 6,
+  }));
+}
+
+function buildCluster(options: ClusterVisualizationPreset): VisualizationPresetResult {
+  const steps = resolveClusterSteps(options);
+  assertAscending(steps.map((step) => step.threshold));
   const renderer = clusterRenderer({
-    radius: num(o.radius, 50, "pos"),
-    maxZoom: num(o.maxZoom, 14, "nonneg"),
+    radius: positiveNumber(options.radius, 50),
+    maxZoom: nonNegativeNumber(options.maxZoom, 14),
     steps,
-    unclusteredColor: o.unclusteredColor ?? "#0f766e",
-    unclusteredRadius: num(o.unclusteredRadius, 6, "pos"),
-    ...(o.countField ? { countField: o.countField } : {}),
+    unclusteredColor: options.unclusteredColor ?? "#0f766e",
+    unclusteredRadius: positiveNumber(options.unclusteredRadius, 6),
+    ...(options.countField ? { countField: options.countField } : {}),
   });
   return freeze({
     kind: "cluster",
@@ -88,14 +108,16 @@ function buildCluster(o: ClusterVisualizationPreset): VisualizationPresetResult 
   });
 }
 
-function buildHeatmap(o: HeatmapVisualizationPreset): VisualizationPresetResult {
+function buildHeatmap(options: HeatmapVisualizationPreset): VisualizationPresetResult {
   const renderer = heatmapRenderer({
-    intensity: num(o.intensity, 1.2, "pos"),
-    radius: num(o.radius, 24, "pos"),
-    opacity: num(o.opacity, 0.85, "unit"),
-    maxZoom: num(o.maxZoom, 15, "nonneg"),
-    ...(o.colorRamp?.length ? { colorRamp: o.colorRamp } : {}),
-    ...(o.weightField ? { weightField: o.weightField, weightMax: num(o.weightMax, 10, "pos") } : {}),
+    intensity: positiveNumber(options.intensity, 1.2),
+    radius: positiveNumber(options.radius, 24),
+    opacity: unitNumber(options.opacity, 0.85),
+    maxZoom: nonNegativeNumber(options.maxZoom, 15),
+    ...(options.colorRamp?.length ? { colorRamp: options.colorRamp } : {}),
+    ...(options.weightField
+      ? { weightField: options.weightField, weightMax: positiveNumber(options.weightMax, 10) }
+      : {}),
   });
   return freeze({
     kind: "heatmap",
@@ -106,32 +128,39 @@ function buildHeatmap(o: HeatmapVisualizationPreset): VisualizationPresetResult 
   });
 }
 
-function buildChoropleth(o: ChoroplethVisualizationPreset): VisualizationPresetResult {
-  const field = o.field.trim();
+function resolveChoroplethBreaks(
+  rawBreaks: ChoroplethVisualizationPreset["breaks"],
+  palette: readonly string[],
+): ClassBreakEntry[] {
+  const source = rawBreaks?.length ? rawBreaks : CHOROPLETH_BREAKS;
+  if (typeof source[0] === "number") {
+    return (source as readonly number[]).map((min, index, values) => ({
+      min,
+      ...(values[index + 1] !== undefined ? { max: values[index + 1] } : {}),
+      color: palette[Math.min(index, palette.length - 1)],
+    }));
+  }
+  return (source as readonly ClassBreakEntry[]).map((entry, index) => ({
+    ...entry,
+    color: entry.color ?? palette[Math.min(index, palette.length - 1)],
+  }));
+}
+
+function buildChoropleth(options: ChoroplethVisualizationPreset): VisualizationPresetResult {
+  const field = options.field.trim();
   if (!field) throw new TypeError("choropleth preset requires a non-empty field.");
-  const palette = o.colors?.length ? o.colors : CHOROPLETH_PALETTE;
-  const src = o.breaks?.length ? o.breaks : CHOROPLETH_BREAKS;
-  const breaks: ClassBreakEntry[] =
-    typeof src[0] === "number"
-      ? (src as readonly number[]).map((min, i, a) => ({
-          min,
-          ...(a[i + 1] !== undefined ? { max: a[i + 1] } : {}),
-          color: palette[Math.min(i, palette.length - 1)],
-        }))
-      : (src as readonly ClassBreakEntry[]).map((e, i) => ({
-          ...e,
-          color: e.color ?? palette[Math.min(i, palette.length - 1)],
-        }));
-  assertAsc(breaks.map((e) => e.min ?? e.max ?? Number.NaN));
+  const palette = options.colors?.length ? options.colors : CHOROPLETH_PALETTE;
+  const breaks = resolveChoroplethBreaks(options.breaks, palette);
+  assertAscending(breaks.map((entry) => entry.min ?? entry.max ?? Number.NaN));
   const renderer = classBreaksRenderer({
     field,
     breaks,
     colors: [...palette],
-    defaultColor: o.defaultColor ?? palette[0],
-    ...(o.defaultLabel ? { defaultLabel: o.defaultLabel } : {}),
-    opacity: num(o.opacity, 0.78, "unit"),
-    outlineColor: o.outlineColor ?? "#1e293b",
-    outlineWidth: num(o.outlineWidth, 1, "nonneg"),
+    defaultColor: options.defaultColor ?? palette[0],
+    ...(options.defaultLabel ? { defaultLabel: options.defaultLabel } : {}),
+    opacity: unitNumber(options.opacity, 0.78),
+    outlineColor: options.outlineColor ?? "#1e293b",
+    outlineWidth: nonNegativeNumber(options.outlineWidth, 1),
   });
   return freeze({
     kind: "choropleth",

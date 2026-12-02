@@ -8,6 +8,8 @@
 
 import type { VisualizationPresetResult } from "./visualization-preset-types.js";
 
+const PRIMARY_PRESET_ROLES = new Set(["symbolizer", "clusters", "heatmap"]);
+
 /** Project a compiled visualization preset's layer fragments into frozen MapLibre layer specs. */
 export function projectPresetLayers(
   preset: VisualizationPresetResult,
@@ -25,8 +27,11 @@ export function projectPresetLayers(
 ): readonly Readonly<Record<string, unknown>>[] {
   const fragments = input.geometry ? preset.renderer.toMapLibre(input.geometry) : preset.layers;
   return Object.freeze(
-    fragments.map((fragment) =>
-      Object.freeze({
+    fragments.map((fragment) => {
+      const applyOverrides = PRIMARY_PRESET_ROLES.has(fragment.role);
+      const paintOverrides = applyOverrides ? input.paint : undefined;
+      const layoutOverrides = applyOverrides ? input.layout : undefined;
+      return Object.freeze({
         id: fragment.role === "symbolizer" ? input.layerId : `${input.layerId}-${fragment.role}`,
         type: fragment.type,
         source: input.sourceId,
@@ -34,12 +39,12 @@ export function projectPresetLayers(
         ...(input.minzoom !== undefined ? { minzoom: input.minzoom } : {}),
         ...(input.maxzoom !== undefined ? { maxzoom: input.maxzoom } : {}),
         ...(fragment.filter !== undefined ? { filter: fragment.filter } : {}),
-        paint: { ...fragment.paint, ...(input.paint ?? {}) },
-        ...(Object.keys(fragment.layout).length > 0 || input.layout
-          ? { layout: { ...fragment.layout, ...(input.layout ?? {}) } }
+        paint: { ...fragment.paint, ...(paintOverrides ?? {}) },
+        ...(Object.keys(fragment.layout).length > 0 || layoutOverrides
+          ? { layout: { ...fragment.layout, ...(layoutOverrides ?? {}) } }
           : {}),
         metadata: input.metadata,
-      }),
-    ),
+      });
+    }),
   );
 }

@@ -311,4 +311,13 @@ it("validates heatmap geometry and projects choropleth geometry on native vector
   });
   expect(pointChoro.selected?.strategy).toBe("vector-tiles");
   expect(pointChoro.layers[0]).toMatchObject({ type: "circle", "source-layer": "stations" });
+
+  const styledChoro = explainAutomaticSourceToMapLibre(vectorTileSource, {
+    sourceLayer: "parcels",
+    geometry: "polygon",
+    visualization: choro,
+    paint: { "fill-opacity": 0.5 },
+  });
+  expect((styledChoro.layers[0]?.paint as Record<string, unknown>)?.["fill-opacity"]).toBe(0.5);
+  expect((styledChoro.layers[1]?.paint as Record<string, unknown>)?.["fill-opacity"]).toBeUndefined();
 });

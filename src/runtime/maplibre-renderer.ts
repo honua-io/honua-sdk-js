@@ -14,12 +14,7 @@ import {
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
 } from "../map/automatic-source-strategy.js";
-import {
-  type FeatureOverlaysMap,
-  type FeaturePopupRenderer,
-  type FeatureTooltipRenderer,
-  attachFeatureOverlays,
-} from "../map/feature-overlays.js";
+import type { FeatureOverlaysMap, FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
 import {
   type MountViewportQueryOption,
@@ -183,7 +178,7 @@ export function maplibreRenderer(
           ...request.execution,
           signal: request.signal,
         });
-        const overlays = attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
+        const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
         const viewportHandle =
           mounted.strategy === "geojson-query"
             ? attachOptionalViewportQuery(map, request.source, {
@@ -295,12 +290,13 @@ function resolveAutomaticOptions(options: MapLibreRendererOptions): ExplainAutom
   return { ...automatic, visualization };
 }
 
-function attachOptionalOverlays(
+async function attachOptionalOverlays(
   map: MapLibreRendererMap,
   layerIds: readonly string[],
   options: MapLibreRendererOptions,
-): { dispose(): void } | undefined {
+): Promise<{ dispose(): void } | undefined> {
   if (!options.popup && !options.tooltip) return undefined;
+  const { attachFeatureOverlays } = await import("../map/feature-overlays.js");
   return attachFeatureOverlays(map as unknown as FeatureOverlaysMap, layerIds, {
     popup: options.popup,
     tooltip: options.tooltip,
