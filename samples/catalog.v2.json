@@ -628,7 +628,7 @@
       "title": "OGC /h3 & fluent GP ocean analytics",
       "summary": "Mamala Bay ocean depth slices, OGC /h3 hexagonal aggregation, fluent GP pipelines, and simulated gRPC-Web vs REST toggle.",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -675,7 +675,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:h3-gp-analytics:typecheck",
         "npm run demo:h3-gp-analytics:build"
@@ -686,7 +686,7 @@
       "title": "Honua platform showcase",
       "summary": "Oahu coastal operations showcase uniting OGC /h3 hex aggregation, Geo-CSV buoys, branch versioning, temporal playback, and Honua Web Components.",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -734,7 +734,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:platform-showcase:typecheck",
         "npm run demo:platform-showcase:build"
@@ -1405,7 +1405,7 @@
       "title": "Offline replica & sync",
       "summary": "Honolulu field-inspection AOI replica download, queued offline edits, and three-way conflict resolution UI.",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -1452,7 +1452,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:offline-replica-sync:typecheck",
         "npm run demo:offline-replica-sync:build"
@@ -1585,7 +1585,7 @@
       "title": "Printing & static map studio",
       "summary": "Cartographic print studio combining PrintingClient.exportMap, <honua-print-export>, and viewport-synced StaticMapClient URLs.",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -1627,7 +1627,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:printing-static-map:typecheck",
         "npm run demo:printing-static-map:build"
@@ -1858,7 +1858,7 @@
       "title": "Routing & service-area isochrones",
       "summary": "Interactive Oahu emergency station ranking (<honua-nearby>), turn-by-turn itinerary (<honua-directions>), and 5/10/15-minute isochrone contours.",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -1901,7 +1901,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:routing-isochrones:typecheck",
         "npm run demo:routing-isochrones:build"
@@ -2486,7 +2486,7 @@
       "title": "Waikiki 3D coastal scene",
       "summary": "3D Waikiki skyline and Diamond Head crater terrain with solar shadow study (<honua-sun-study>) and camera bookmarks (<honua-scene-bookmarks>).",
       "sourceKind": "root-example",
-      "track": "recipe",
+      "track": "fixture",
       "supportTier": "experimental",
       "lifecycle": {
         "state": "active",
@@ -2535,7 +2535,7 @@
         }
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local Waikiki 3D scene.",
-      "validationProfile": "browser-recipe",
+      "validationProfile": "browser-fixture",
       "validation": [
         "npm run demo:waikiki-3d:typecheck",
         "npm run demo:waikiki-3d:build"

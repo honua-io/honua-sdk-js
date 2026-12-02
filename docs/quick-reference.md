@@ -1,3 +1,8 @@
+---
+type: reference
+title: "Honua JS SDK Quick Reference"
+description: "Single-page quick reference for @honua/sdk-js core client, data-to-map mounting, cloud-native, printing, routing, offline, and Web Components APIs."
+---
 # Honua JS SDK Quick Reference
 
 Single-page scannable reference for the core `@honua/sdk-js` APIs and the `@honua/app-platform/web-components` control catalog. Every snippet uses canonical 1.0 subpaths and runs against any open-standards or GeoServices endpoint.

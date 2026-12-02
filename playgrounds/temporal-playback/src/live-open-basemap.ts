@@ -116,14 +116,15 @@ export function installOfflineFallbackOnStyleError(
 ): () => void {
   if (isOfflineDemoMode()) return () => {};
   let applied = false;
-  const onError = (event: { error?: unknown; sourceId?: string }) => {
-    if (applied || event.sourceId || map.isStyleLoaded()) return;
+  const onError = (event: maplibregl.ErrorEvent) => {
+    const sourceId = "sourceId" in event ? (event as { sourceId?: string }).sourceId : undefined;
+    if (applied || sourceId || map.isStyleLoaded()) return;
     applied = true;
     map.setStyle(createOfflineBasemapStyle({ theme }));
     if (onFallbackApplied) map.once("style.load", onFallbackApplied);
   };
-  map.on("error", onError as never);
+  map.on("error", onError);
   return () => {
-    map.off("error", onError as never);
+    map.off("error", onError);
   };
 }

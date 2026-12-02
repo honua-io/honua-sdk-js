@@ -58,7 +58,7 @@ For public data, run [PMTiles](pmtiles-static/README.md),
 | [printing-static-map](./printing-static-map/README.md) | `PrintingClient.exportMap()`, `StaticMapClient`, and `<honua-print-export>` paper-frame studio. | Fixture |
 | [routing-isochrones](./routing-isochrones/README.md) | `<honua-nearby>` travel-time isochrones (5/10/15 min) and `<honua-directions>` routing. | Fixture |
 | [offline-replica-sync](./offline-replica-sync/README.md) | Offline AOI replica download, queued field edits, and three-way conflict resolution. | Fixture |
-| [h3-gp-analytics](./h3-gp-analytics/README.md) | Mamala Bay ocean depth slices, OGC `/h3` hex aggregation, fluent GP pipelines, and gRPC-Web toggle. | Fixture |
+| [h3-gp-analytics](./h3-gp-analytics/README.md) | Synthetic Mamala Bay hex-grid depth slices, GP mode presets, `<honua-indicator>`/`<honua-chart>`, and simulated transport toggle. | Fixture |
 
 ## Imagery and coverages
 

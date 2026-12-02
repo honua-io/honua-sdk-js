@@ -95,12 +95,12 @@ test("Offline Replica & Sync downloads AOI, queues edits, and resolves conflict"
 test("OGC H3 & GP Analytics switches depth slices, GP ops, and transport", async ({ page }) => {
   await verifyDemoPanZoom(page, {
     configFile: "examples/h3-gp-analytics/vite.config.ts",
-    stateKey: "__HONUA_ZARR_H3_DEMO__",
+    stateKey: "__HONUA_H3_ANALYTICS_DEMO__",
     checkUi: async (p) => {
       await p.locator("#depth-select").selectOption("deep");
       await p.locator("#transport-rest").click();
-      await expect(p.locator("#zarr-summary")).toContainText("deep");
-      await expect(p.locator("#zarr-summary")).toContainText("REST JSON");
+      await expect(p.locator("#h3-summary")).toContainText("deep");
+      await expect(p.locator("#h3-summary")).toContainText("REST JSON");
       await expect(p.locator("honua-chart")).toBeVisible();
     },
   });

@@ -1,10 +1,10 @@
-# OGC /h3 & Fluent GP Ocean Analytics
+# H3 & Ocean Analytics Explorer
 
-Interactive Mamala Bay ocean thermal analytics showcase:
+Interactive synthetic Mamala Bay hex-grid thermal visualization dogfooding Honua analytics widgets:
 
-- Contiguous 20-cell H3 hexagonal aggregation grid offshore of Waikīkī and Honolulu.
-- Ocean depth-slice selector (`Surface`, `Thermocline`, `Deep Reef`), fluent GP pipeline selector, and simulated gRPC-Web vs REST transport toggle.
-- Live telemetry linked to `<honua-indicator>` and `<honua-chart>`.
+- Contiguous 20-cell synthetic hexagonal grid offshore of Waikīkī and Honolulu over OpenFreeMap dark tiles.
+- Interactive ocean depth-slice selector (`Surface`, `Thermocline`, `Deep Reef`), GP visualization preset selector, and simulated gRPC-Web vs REST latency comparison toggle.
+- Live summary state synced to `<honua-indicator>` and `<honua-chart>`.
 
 ## Run locally
 
