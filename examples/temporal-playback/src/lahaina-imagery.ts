@@ -11,12 +11,27 @@ export interface LahainaMilestone {
 
 export const LAHAINA_CENTER: [number, number] = [-156.6825, 20.8783];
 
-/** West Maui / Lahaina satellite orthophoto corner coordinates [TL, TR, BR, BL]. */
+/** West Maui / Lahaina satellite orthophoto corner coordinates [TL, TR, BR, BL] filling the entire channel-to-ridge viewport. */
 export const LAHAINA_IMAGE_COORDS: [[number, number], [number, number], [number, number], [number, number]] = [
-  [-156.715, 20.915],
-  [-156.645, 20.915],
-  [-156.645, 20.845],
-  [-156.715, 20.845],
+  [-156.785, 20.965],
+  [-156.575, 20.965],
+  [-156.575, 20.795],
+  [-156.785, 20.795],
+];
+
+export interface LahainaLandmark {
+  readonly name: string;
+  readonly lon: number;
+  readonly lat: number;
+  readonly kind: "coastal" | "corridor" | "upland";
+}
+
+export const LAHAINA_LANDMARKS: readonly LahainaLandmark[] = [
+  { name: "Lahaina Harbor", lon: -156.6788, lat: 20.8719, kind: "coastal" },
+  { name: "Front Street", lon: -156.6822, lat: 20.8808, kind: "corridor" },
+  { name: "Kahoma Stream", lon: -156.6865, lat: 20.8884, kind: "corridor" },
+  { name: "Puʻu Kukui Slopes", lon: -156.632, lat: 20.892, kind: "upland" },
+  { name: "Auʻau Channel", lon: -156.718, lat: 20.869, kind: "coastal" },
 ];
 
 export const LAHAINA_MILESTONES: readonly LahainaMilestone[] = [

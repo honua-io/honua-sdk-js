@@ -108,19 +108,17 @@ export function createOvertureMap(options: OvertureMapOptions): OvertureMapHandl
     style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#0c1722" }),
     center,
     zoom: 9.8,
-    attributionControl: { compact: true },
+    attributionControl: false,
   });
   const controls = mountHonuaMapControls(map, {
     container: options.container,
     attribution: "Honua Overture GeoParquet",
     initialCenter: center,
     initialZoom: 9.8,
-    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+    theme: "dark",
+    onMapError: attachMapErrorStatus,
   });
-  const viewport = bindViewportQuery(map, {
-    debounceMs: 220,
-    onViewport: ({ bbox }) => options.onViewportBbox(bbox),
-  });
+  const viewport = bindViewportQuery(map, { debounceMs: 220, onViewport: ({ bbox }) => options.onViewportBbox(bbox) });
   let loaded = false;
   let pending: PendingPlaces = { rows: [], aoi: options.initialAoi };
   map.on("load", () => {

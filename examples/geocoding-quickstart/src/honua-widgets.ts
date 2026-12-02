@@ -31,7 +31,8 @@ function createGeocodingToolsSection(): {
   conversion.setAttribute("target-crs", "EPSG:3857");
 
   container.append(search, conversion);
-  const anchor = document.querySelector<HTMLElement>(".implementation");
+  const anchor =
+    document.querySelector<HTMLElement>(".result-panel") ?? document.querySelector<HTMLElement>(".implementation");
   anchor?.append(container);
   return { container, conversion };
 }
@@ -47,6 +48,7 @@ export function mountGeocodingWidgets(
     attribution: "Honua Geocoding",
     initialCenter,
     initialZoom,
+    theme: "light",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const { container, conversion } = createGeocodingToolsSection();

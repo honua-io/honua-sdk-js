@@ -486,7 +486,14 @@ function renderPlan(): void {
     ["Fingerprint", plan?.fingerprint ?? "rejected before plan creation"],
     ["Estimate", `${linkedContext.estimatedRows} rows · ${linkedContext.estimatedBytes.toLocaleString()} bytes`],
     ["Pushdown", plan?.pushdown ?? "none"],
-    ["Cache", plan?.cache ?? linkedContext.provenance.cacheDecision],
+    [
+      "Cache",
+      typeof plan?.cache === "string"
+        ? plan.cache
+        : plan?.cache && typeof plan.cache === "object" && "status" in plan.cache
+          ? `${String((plan.cache as { status: unknown }).status)} (${String((plan.cache as { scope?: unknown }).scope ?? "metadata")})`
+          : linkedContext.provenance.cacheDecision,
+    ],
   ]
     .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`)
     .join("");

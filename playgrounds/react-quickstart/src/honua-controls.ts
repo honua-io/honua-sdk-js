@@ -12,6 +12,7 @@ export interface HonuaMapControlsOptions {
   readonly attribution?: string;
   readonly initialCenter?: readonly [number, number];
   readonly initialZoom?: number;
+  readonly theme?: "dark" | "light";
   readonly onMapError?: (map: maplibregl.Map, statusElement: HTMLElement) => () => void;
 }
 
@@ -57,7 +58,7 @@ const CHROME_SHADOW_CSS = `
 .maplibregl-ctrl-group {
   display: flex;
   flex-direction: column;
-  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
+  background: var(--honua-ui-bg, var(--hn-surface-elevated, #0f172a));
   border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.45)));
   border-radius: 10px;
   overflow: hidden;
@@ -66,8 +67,8 @@ const CHROME_SHADOW_CSS = `
 .maplibregl-ctrl-group button,
 .maplibregl-ctrl-home {
   appearance: none;
-  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
-  color: var(--honua-ui-text, var(--hn-ink, #f8fafc));
+  background: var(--honua-ui-bg, var(--hn-surface-elevated, #0f172a));
+  color: var(--honua-ui-fg, var(--hn-ink, #f8fafc));
   border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.45)));
   border-radius: 10px;
   min-width: 34px;
@@ -92,7 +93,7 @@ const CHROME_SHADOW_CSS = `
 }
 .maplibregl-ctrl-group button:hover,
 .maplibregl-ctrl-home:hover {
-  background: var(--honua-ui-surface-hover, var(--hn-surface, #1e293b));
+  background: var(--honua-ui-surface, var(--hn-surface, #1e293b));
 }
 .maplibregl-ctrl-group button:focus-visible,
 .maplibregl-ctrl-home:focus-visible {
@@ -122,8 +123,8 @@ const CHROME_SHADOW_CSS = `
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' d='M3 8h10'/%3E%3C/svg%3E");
 }
 .maplibregl-ctrl-scale {
-  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
-  color: var(--honua-ui-text, var(--hn-ink, #f8fafc));
+  background: var(--honua-ui-bg, var(--hn-surface-elevated, #0f172a));
+  color: var(--honua-ui-fg, var(--hn-ink, #f8fafc));
   border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.55)));
   border-top: 0;
   padding: 3px 8px;
@@ -132,9 +133,9 @@ const CHROME_SHADOW_CSS = `
   border-radius: 0 0 6px 6px;
 }
 .map-status {
-  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, rgba(15, 23, 42, 0.92)))) !important;
-  color: var(--honua-ui-text, var(--hn-ink, #f1f5f9)) !important;
-  border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.4))) !important;
+  background: var(--honua-ui-bg, var(--hn-surface-elevated, rgba(15, 23, 42, 0.92))) !important;
+  color: var(--honua-ui-fg, var(--hn-ink, #f1f5f9)) !important;
+  border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.45))) !important;
   border-radius: 10px !important;
   padding: 5px 10px !important;
   font: 500 11.5px/1.3 system-ui, -apple-system, sans-serif !important;
@@ -143,9 +144,14 @@ const CHROME_SHADOW_CSS = `
   gap: 10px !important;
   align-items: center;
 }
+.map-status span,
+.map-status [part] {
+  color: var(--honua-ui-fg, var(--hn-ink, #f1f5f9)) !important;
+  opacity: 1 !important;
+}
 .map-status button[data-fullscreen] {
   background: transparent !important;
-  color: var(--honua-ui-text, var(--hn-ink, #f1f5f9)) !important;
+  color: var(--honua-ui-fg, var(--hn-ink, #f1f5f9)) !important;
   border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.45))) !important;
   border-radius: 6px !important;
   padding: 2px 8px !important;
@@ -237,11 +243,32 @@ function bindStatusViewport(statusElement: HonuaMapStatusElement, map: maplibreg
   };
 }
 
+function applyChromeTheme(elements: readonly HTMLElement[], theme: "dark" | "light"): void {
+  const vars: Readonly<Record<string, string>> =
+    theme === "light"
+      ? {
+          "--honua-ui-bg": "rgba(255, 255, 255, 0.94)",
+          "--honua-ui-surface": "#f1f5f9",
+          "--honua-ui-fg": "#0f172a",
+          "--honua-ui-muted": "#334155",
+          "--honua-ui-border": "rgba(15, 23, 42, 0.18)",
+        }
+      : {
+          "--honua-ui-bg": "rgba(11, 28, 44, 0.92)",
+          "--honua-ui-surface": "#163550",
+          "--honua-ui-fg": "#f1f5f9",
+          "--honua-ui-muted": "#cbd5e1",
+          "--honua-ui-border": "rgba(148, 210, 224, 0.34)",
+        };
+  for (const element of elements) {
+    for (const [token, value] of Object.entries(vars)) {
+      element.style.setProperty(token, value);
+    }
+  }
+}
+
 /** Mount real Honua Web Components chrome (`<honua-zoom>`, `<honua-home>`, `<honua-scale-bar>`, `<honua-map-status>`). */
-export function mountHonuaMapControls(
-  map: maplibregl.Map,
-  options: HonuaMapControlsOptions,
-): HonuaMapControlsHandle {
+export function mountHonuaMapControls(map: maplibregl.Map, options: HonuaMapControlsOptions): HonuaMapControlsHandle {
   const attribution = options.attribution ?? "Honua SDK";
   const initialCenter = options.initialCenter ?? [map.getCenter().lng, map.getCenter().lat];
   const initialZoom = options.initialZoom ?? map.getZoom();
@@ -249,8 +276,10 @@ export function mountHonuaMapControls(
   const { dock, zoom, home, scaleBar } = createChromeElements(map, initialCenter, initialZoom);
   const statusElement = createStatusFooter(attribution);
   options.container.append(dock, scaleBar, statusElement);
+  const chromeNodes = [zoom, home, scaleBar, statusElement];
+  if (options.theme) applyChromeTheme(chromeNodes, options.theme);
   const detachViewport = bindStatusViewport(statusElement, map);
-  installChromeShadowStyles([zoom, home, scaleBar, statusElement]);
+  installChromeShadowStyles(chromeNodes);
 
   const detachErrors = options.onMapError ? options.onMapError(map, statusElement) : () => {};
 

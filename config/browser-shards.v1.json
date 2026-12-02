@@ -77,7 +77,8 @@
         "quickstart-map.spec.mjs",
         "react-quickstart.spec.mjs",
         "sample-console-teardown.spec.mjs",
-        "service-explorer.spec.mjs"
+        "service-explorer.spec.mjs",
+        "temporal-playback.spec.mjs"
       ]
     },
     {

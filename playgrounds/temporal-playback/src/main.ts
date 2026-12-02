@@ -3,11 +3,14 @@ import "./maplibre-vite-worker.js";
 import "@honua/app-platform/web-components";
 
 import type {
+  HonuaBasemapControlElement,
   HonuaChartElement,
   HonuaIndicatorElement,
   HonuaIndicatorStatistic,
   HonuaLayerListElement,
+  HonuaLegendElement,
   HonuaTimeSliderElement,
+  HonuaWebComponentController,
 } from "@honua/app-platform/web-components";
 import { createTemporalPlayback } from "@honua/sdk-js/map";
 import type { TemporalPlayback, TemporalPlaybackTick } from "@honua/sdk-js/map";
@@ -21,6 +24,7 @@ import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "./viewpor
 import {
   LAHAINA_CENTER,
   LAHAINA_IMAGE_COORDS,
+  LAHAINA_LANDMARKS,
   LAHAINA_MILESTONES,
   type LahainaMilestone,
   buildLahainaMonitoringFixture,
@@ -30,12 +34,13 @@ import { LAHAINA_STORY_CHAPTERS, type StoryChapter } from "./story-chapters.js";
 import "./styles.css";
 
 const DAY = 24 * 60 * 60 * 1000;
-const EXTENT_START = Date.parse(`${LAHAINA_MILESTONES[0]?.dateIso}T00:00:00Z`);
-const EXTENT_END = Date.parse(`${LAHAINA_MILESTONES[LAHAINA_MILESTONES.length - 1]?.dateIso}T23:59:59Z`);
+const EXTENT_START = Date.parse(`${LAHAINA_MILESTONES[0]?.dateIso}T00:00:00Z`) - 30 * DAY;
+const EXTENT_END = Date.parse(`${LAHAINA_MILESTONES[LAHAINA_MILESTONES.length - 1]?.dateIso}T23:59:59Z`) + 30 * DAY;
 const IMAGERY_SOURCE_ID = "lahaina-satellite-scene";
 const IMAGERY_LAYER_ID = "lahaina-satellite-raster";
 const OBS_SOURCE_ID = "lahaina-observations";
 const OBS_LAYER_ID = "lahaina-observations-circles";
+const LAHAINA_OBS_FIXTURE = buildLahainaMonitoringFixture();
 
 const ndviRenderer = classBreaksRenderer({
   field: "ndvi",
@@ -126,22 +131,82 @@ function createNdviStatistic(): {
 }
 
 function renderLegend(): void {
-  const list = byId<HTMLUListElement>("legend");
-  if (!list) return;
-  list.replaceChildren();
-  for (const item of ndviRenderer.legendItems()) {
-    const entry = document.createElement("li");
-    const swatch = document.createElement("span");
-    swatch.className = "swatch";
-    swatch.style.backgroundColor = item.color;
-    const label = document.createElement("span");
-    label.textContent = item.label;
-    entry.append(swatch, label);
-    list.append(entry);
-  }
+  const legend = byId<HonuaLegendElement>("story-legend");
+  if (!legend) return;
+  legend.items = ndviRenderer.legendItems().map((item, idx) => ({
+    id: `ndvi-${idx}`,
+    label: item.label,
+    color: item.color,
+  }));
+}
+
+type ImageryMode = "orthophoto" | "relief" | "bathymetry";
+
+function buildBasemapState(active: ImageryMode): Record<string, unknown> {
+  return {
+    status: "ready",
+    layers: [
+      {
+        id: "orthophoto",
+        title: "Sentinel-2",
+        type: "background",
+        visible: active === "orthophoto",
+        metadata: { basemap: true },
+      },
+      {
+        id: "relief",
+        title: "Relief Mix",
+        type: "background",
+        visible: active === "relief",
+        metadata: { basemap: true },
+      },
+      {
+        id: "bathymetry",
+        title: "Coastal",
+        type: "background",
+        visible: active === "bathymetry",
+        metadata: { basemap: true },
+      },
+    ],
+    selection: [],
+    filters: [],
+    bookmarks: [],
+  };
+}
+
+function setupImageryBasemapControl(map: maplibregl.Map): void {
+  const control = byId<HonuaBasemapControlElement>("story-basemap");
+  if (!control) return;
+  const listeners = new Set<() => void>();
+  let active: ImageryMode = "orthophoto";
+  const applyMode = (id: ImageryMode) => {
+    active = id;
+    if (map.getLayer(IMAGERY_LAYER_ID)) {
+      map.setPaintProperty(
+        IMAGERY_LAYER_ID,
+        "raster-opacity",
+        id === "bathymetry" ? 0.35 : id === "relief" ? 0.68 : 0.94,
+      );
+    }
+    if (map.getLayer("background")) {
+      map.setPaintProperty("background", "background-color", id === "relief" ? "#0e3144" : "#081826");
+    }
+    for (const listener of listeners) listener();
+  };
+  control.controller = {
+    getState: () => buildBasemapState(active),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setLayerVisibility: (id: string, visible: unknown) => {
+      if (visible === true && (id === "orthophoto" || id === "relief" || id === "bathymetry")) applyMode(id);
+    },
+  } as unknown as HonuaWebComponentController<Record<string, unknown>>;
 }
 
 function setupLayerList(map: maplibregl.Map): void {
+  setupImageryBasemapControl(map);
   const layerList = byId<HonuaLayerListElement>("story-layer-list");
   if (!layerList) return;
   layerList.layers = [
@@ -212,6 +277,15 @@ function setupSwipeOverlay(): { readonly setMode: (mode: SwipeMode) => void } {
   return { setMode };
 }
 
+function addLandmarkLabels(map: maplibregl.Map): void {
+  for (const landmark of LAHAINA_LANDMARKS) {
+    const tag = document.createElement("span");
+    tag.className = "landmark-tag";
+    tag.textContent = landmark.name;
+    new maplibregl.Marker({ element: tag, anchor: "center" }).setLngLat([landmark.lon, landmark.lat]).addTo(map);
+  }
+}
+
 function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone: LahainaMilestone) => void } {
   const initialMilestone = LAHAINA_MILESTONES[0]!;
   map.addSource(IMAGERY_SOURCE_ID, {
@@ -225,8 +299,8 @@ function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone:
     source: IMAGERY_SOURCE_ID,
     paint: { "raster-opacity": 0.92, "raster-fade-duration": 0 },
   });
-
-  map.addSource(OBS_SOURCE_ID, { type: "geojson", data: buildLahainaMonitoringFixture() as never });
+  map.addSource(OBS_SOURCE_ID, { type: "geojson", data: LAHAINA_OBS_FIXTURE as never });
+  addLandmarkLabels(map);
   const [fragment] = ndviRenderer.toMapLibre("point");
   map.addLayer({
     id: OBS_LAYER_ID,
@@ -313,11 +387,7 @@ function wireStoryPanels(): { readonly setDrawer: (mode: DrawerMode) => void } {
   return { setDrawer };
 }
 
-function wirePlaybackTicks(
-  playback: TemporalPlayback,
-  map: maplibregl.Map,
-  onMilestone: (milestone: LahainaMilestone) => void,
-): void {
+function wirePlaybackTicks(playback: TemporalPlayback, onMilestone: (milestone: LahainaMilestone) => void): void {
   const slider = byId<HonuaTimeSliderElement>("time-slider");
   if (slider) slider.playback = playback;
   let ticks = 0;
@@ -335,17 +405,16 @@ function wirePlaybackTicks(
     }
     const windowEl = byId("window-readout");
     if (windowEl) windowEl.textContent = milestone.dateIso;
-    const visibleIds = new Set<number>();
-    for (const feature of map.querySourceFeatures(OBS_SOURCE_ID)) {
+    const visibleCount = LAHAINA_OBS_FIXTURE.features.filter((feature) => {
       const time = Number(feature.properties?.time);
-      if (time >= tick.window.start && time < tick.window.end) visibleIds.add(Number(feature.properties?.id));
-    }
+      return time >= tick.window.start && time < tick.window.end;
+    }).length;
     const countEl = byId("count-readout");
-    if (countEl) countEl.textContent = String(visibleIds.size);
+    if (countEl) countEl.textContent = String(visibleCount);
     patchState({
       windowStart: tick.window.start,
       windowEnd: tick.window.end,
-      visibleCount: visibleIds.size,
+      visibleCount,
       activeMilestone: milestone.id,
       ticks,
     });
@@ -358,6 +427,7 @@ function attachStoryControls(map: maplibregl.Map): ReturnType<typeof bindViewpor
     attribution: "Illustrative Sentinel-2 L2A · Hawaii Statewide GIS · OpenStreetMap",
     initialCenter: LAHAINA_CENTER,
     initialZoom: 13.0,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   return bindViewportQuery(map, {
@@ -392,7 +462,7 @@ async function main(): Promise<void> {
     frameIntervalMs: 700,
     loop: true,
   });
-  wirePlaybackTicks(playback, map, (milestone) => {
+  wirePlaybackTicks(playback, (milestone) => {
     setScene(milestone);
     updateMilestone(milestone);
   });

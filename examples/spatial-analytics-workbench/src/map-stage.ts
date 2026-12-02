@@ -69,7 +69,8 @@ function createStageLayout(container: HTMLElement): { readonly mapHost: HTMLElem
   mapHost.style.cssText = "position:absolute;inset:0;width:100%;height:100%;";
   const caption = document.createElement("div");
   caption.className = "map-caption";
-  caption.style.cssText = "position:relative;z-index:3;pointer-events:none;";
+  caption.style.cssText =
+    "position:absolute;top:10px;left:10px;right:108px;z-index:3;pointer-events:none;background:rgba(11,25,40,0.88);color:#f1f5f9;border:1px solid rgba(148,210,224,0.3);border-radius:10px;padding:6px 10px;";
   container.append(mapHost, caption);
   return { mapHost, caption };
 }
@@ -205,13 +206,14 @@ class AnalyticsMapStage implements AnalyticsMapStageHandle {
       style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#0e1a24" }),
       center: initialCenter,
       zoom: 12.2,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
     this.#controls = mountHonuaMapControls(this.#map, {
       container: mapHost,
       attribution: "Honua Spatial Analytics",
       initialCenter,
       initialZoom: 12.2,
+      theme: "dark",
       onMapError: (targetMap) => attachMapErrorStatus(targetMap),
     });
     this.#viewport = bindViewportQuery(this.#map, {

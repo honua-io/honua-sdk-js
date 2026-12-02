@@ -35,8 +35,8 @@ declare global {
   }
 }
 
-const INITIAL_CENTER: [number, number] = [-122.35, 37.6];
-const INITIAL_ZOOM = 4;
+const INITIAL_CENTER: [number, number] = [-122.42, 37.78];
+const INITIAL_ZOOM = 9.5;
 const archiveUrl = new URL("basemap.pmtiles", window.location.href).toString();
 const pmtilesUrl = `pmtiles://${archiveUrl}`;
 
@@ -99,7 +99,7 @@ function buildPackage(): HonuaMapDocument {
     sources: baseStyle.sources,
     layers: [
       ...baseStyle.layers,
-      { id: "basemap-raster", type: "raster", source: "basemap", paint: { "raster-opacity": 0.9 } },
+      { id: "basemap-raster", type: "raster", source: "basemap", paint: { "raster-opacity": 0.35 } },
     ],
   } as unknown as HonuaMapDocument["mapSpec"];
   return {
@@ -169,13 +169,14 @@ async function main(): Promise<void> {
     style: createOfflineBasemapStyle({ theme: "dark" }),
     center: INITIAL_CENTER,
     zoom: INITIAL_ZOOM,
-    attributionControl: { compact: true },
+    attributionControl: false,
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
     attribution: "Honua PMTiles Static",
     initialCenter: INITIAL_CENTER,
     initialZoom: INITIAL_ZOOM,
+    theme: "dark",
     onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const viewport = bindViewportQuery(map, {

@@ -31,7 +31,7 @@ button, summary, a { font: inherit; }
   z-index: 4;
   top: clamp(18px, 4vw, 48px);
   left: clamp(18px, 4vw, 52px);
-  right: clamp(18px, 4vw, 52px);
+  right: 112px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -93,7 +93,7 @@ h1 {
   z-index: 4;
   left: clamp(18px, 4vw, 52px);
   right: clamp(18px, 4vw, 52px);
-  bottom: 28px;
+  bottom: 54px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px 22px;

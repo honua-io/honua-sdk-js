@@ -1,8 +1,14 @@
 :root {
-  --honua-ui-surface: rgba(11, 21, 34, 0.92);
-  --honua-ui-surface-hover: rgba(22, 38, 58, 0.96);
-  --honua-ui-text: #f1f5f9;
-  --honua-ui-border: rgba(148, 163, 184, 0.34);
+  color-scheme: dark;
+  --honua-ui-bg: rgba(11, 25, 40, 0.94);
+  --honua-ui-surface: rgba(18, 39, 60, 0.96);
+  --honua-ui-fg: #f1f7fb;
+  --honua-ui-muted: #b8c9dc;
+  --honua-ui-border: rgba(148, 210, 224, 0.34);
+  --honua-ui-accent: #38bdf8;
+  --honua-ui-accent-fg: #06131f;
+  --honua-ui-danger: #f87171;
+  --honua-ui-text: #f1f7fb;
   --story-muted: #b8c9dc;
   --story-accent: #38bdf8;
 }
@@ -154,20 +160,20 @@ body {
 
 .metrics-drawer {
   position: absolute;
-  top: 16px;
-  right: 112px;
+  top: 58px;
+  right: 16px;
   z-index: 6;
-  width: min(320px, calc(100vw - 32px));
-  max-height: calc(100dvh - 140px);
+  width: min(328px, calc(100vw - 32px));
+  max-height: calc(100dvh - 160px);
   overflow-y: auto;
   display: grid;
   gap: 12px;
-  background: var(--honua-ui-surface);
+  background: var(--honua-ui-bg);
   border: 1px solid var(--honua-ui-border);
   border-radius: 14px;
   padding: 14px 16px;
-  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.42);
-  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 34px rgba(2, 6, 23, 0.48);
+  backdrop-filter: blur(12px);
 }
 
 .metrics-drawer[hidden] {
@@ -303,26 +309,52 @@ body {
   cursor: ew-resize;
 }
 
+.landmark-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(7, 22, 36, 0.72);
+  border: 1px solid rgba(148, 210, 224, 0.28);
+  color: #e2f1fa;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
 @media (max-width: 720px) {
   .story-card {
-    top: auto;
-    bottom: 132px;
-    left: 12px;
-    right: 12px;
+    top: 10px;
+    left: 10px;
+    right: 92px;
     width: auto;
-    padding: 12px 14px;
+    padding: 10px 12px;
+  }
+
+  .story-copy {
+    margin: 6px 0 8px;
+    font-size: 0.78rem;
+    line-height: 1.38;
+  }
+
+  .story-note {
+    display: none;
   }
 
   .timeline-dock {
-    bottom: 44px;
-    width: calc(100vw - 24px);
+    left: 10px;
+    right: 10px;
+    bottom: 46px;
+    transform: none;
+    width: auto;
     padding: 8px 10px;
   }
 
   .metrics-drawer {
-    top: 12px;
-    right: 12px;
-    left: 12px;
+    top: 56px;
+    right: 10px;
+    left: 10px;
     width: auto;
     max-height: 52dvh;
   }

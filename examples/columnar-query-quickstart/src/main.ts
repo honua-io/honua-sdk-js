@@ -81,6 +81,7 @@ const columnarControls = mountHonuaMapControls(map, {
   attribution: "Honua Arrow Columnar",
   initialCenter: [-157.8583, 21.3069],
   initialZoom: 11.8,
+  theme: "dark",
   onMapError: (targetMap) => attachMapErrorStatus(targetMap),
 });
 const columnarViewport = bindViewportQuery(map, {
@@ -322,7 +323,8 @@ async function run(): Promise<RunOutcome> {
     stateChip.textContent = "Budget passed";
     return { status: "ready", rows: rows.length };
   } catch (error) {
-    const cancelled = controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
+    const cancelled =
+      controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
     if (cancelled) {
       if (currentGeneration === generation) {
         runtime.status = "cancelled";
