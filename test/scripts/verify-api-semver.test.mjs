@@ -294,3 +294,37 @@ test("detects class constructor narrowing and distinguishes static from instance
     "removed-class-member",
   ]);
 });
+
+test("detects removed trailing params, interface method breaks, removed overloads, and object-alias changes", (t) => {
+  const dir = makeTempDir(t);
+  const baseEntries = writeDtsFixture(
+    dir,
+    "base/overloads.d.ts",
+    `export declare function fetchItem(id: string, timeoutMs: number): Promise<void>;
+export declare function overload(a: string): string;
+export declare function overload(a: number): number;
+export interface Store { get(key: string): string; }
+export type AdditiveAlias = { readonly a: string };
+export type BrokenAlias = { readonly a: string; readonly b: number };
+`,
+  );
+  const curEntries = writeDtsFixture(
+    dir,
+    "cur/overloads.d.ts",
+    `export declare function fetchItem(id: string): Promise<void>;
+export declare function overload(a: string): string;
+export interface Store { get(key: number): string; }
+export type AdditiveAlias = { readonly a: string; readonly b?: number };
+export type BrokenAlias = { readonly a: string };
+`,
+  );
+  const base = inspectDeclarationSurface(baseEntries);
+  const cur = inspectDeclarationSurface(curEntries);
+  const codes = compareDeclarationSurfaces(base.declarationsByPath, cur.declarationsByPath).map((f) => f.code);
+  assert.deepEqual(codes.sort(), [
+    "incompatible-interface-method-parameter-type",
+    "narrowed-function-signature",
+    "removed-function-overload",
+    "removed-interface-member",
+  ]);
+});

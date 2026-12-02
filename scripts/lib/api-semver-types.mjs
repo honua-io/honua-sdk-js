@@ -52,38 +52,37 @@ function requiredParamCount(decl) {
   return count;
 }
 
+function hasTrailingRestParam(decl) {
+  const last = decl.parameters?.[decl.parameters.length - 1];
+  return Boolean(last?.dotDotDotToken);
+}
+
 function compareCallableSignatures(meta, baseDecl, curDecl) {
   const findings = [];
   const baseReq = requiredParamCount(baseDecl);
   const curReq = requiredParamCount(curDecl);
   if (curReq > baseReq) {
-    findings.push({
-      code: meta.narrowCode,
-      subpath: meta.subpath,
-      symbol: meta.symbol,
-      message: `${meta.label} in "${meta.subpath}" increased minimum required parameters (${baseReq} -> ${curReq}).`,
-    });
+    findings.push({ code: meta.narrowCode, subpath: meta.subpath, symbol: meta.symbol, message: `${meta.label} in "${meta.subpath}" increased minimum required parameters (${baseReq} -> ${curReq}).` });
   }
+  if (curDecl.parameters.length < baseDecl.parameters.length && !hasTrailingRestParam(curDecl)) {
+    findings.push({ code: meta.narrowCode, subpath: meta.subpath, symbol: meta.symbol, message: `${meta.label} in "${meta.subpath}" removed parameter(s) (${baseDecl.parameters.length} -> ${curDecl.parameters.length}).` });
+  }
+  findings.push(...compareCallableTypes(meta, baseDecl, curDecl));
+  return findings;
+}
+
+function compareCallableTypes(meta, baseDecl, curDecl) {
+  const findings = [];
   const sharedCount = Math.min(baseDecl.parameters.length, curDecl.parameters.length);
   for (let i = 0; i < sharedCount; i += 1) {
     const baseParam = baseDecl.parameters[i];
     const curParam = curDecl.parameters[i];
     if (!acceptsAllBaseTypes(baseParam.type, curParam.type)) {
-      findings.push({
-        code: meta.paramCode,
-        subpath: meta.subpath,
-        symbol: meta.symbol,
-        message: `${meta.label} in "${meta.subpath}" narrowed parameter ${i + 1} from "${printNodeText(baseParam.type)}" to "${printNodeText(curParam.type)}".`,
-      });
+      findings.push({ code: meta.paramCode, subpath: meta.subpath, symbol: meta.symbol, message: `${meta.label} in "${meta.subpath}" narrowed parameter ${i + 1} from "${printNodeText(baseParam.type)}" to "${printNodeText(curParam.type)}".` });
     }
   }
   if (baseDecl.type && curDecl.type && !producesSubsetOfBase(baseDecl.type, curDecl.type)) {
-    findings.push({
-      code: meta.returnCode,
-      subpath: meta.subpath,
-      symbol: meta.symbol,
-      message: `${meta.label} in "${meta.subpath}" changed return type from "${printNodeText(baseDecl.type)}" to "${printNodeText(curDecl.type)}".`,
-    });
+    findings.push({ code: meta.returnCode, subpath: meta.subpath, symbol: meta.symbol, message: `${meta.label} in "${meta.subpath}" changed return type from "${printNodeText(baseDecl.type)}" to "${printNodeText(curDecl.type)}".` });
   }
   return findings;
 }
@@ -92,44 +91,69 @@ export function compareFunctionDeclarations(subpath, name, pair) {
   const baseFns = pair.base.declarations.filter((decl) => ts.isFunctionDeclaration(decl));
   const curFns = pair.current.declarations.filter((decl) => ts.isFunctionDeclaration(decl));
   if (baseFns.length === 0 || curFns.length === 0) return [];
-  const meta = {
-    subpath,
-    symbol: name,
-    label: `Function "${name}"`,
-    narrowCode: "narrowed-function-signature",
-    paramCode: "incompatible-parameter-type",
-    returnCode: "incompatible-return-type",
-  };
+  const meta = { subpath, symbol: name, label: `Function "${name}"`, narrowCode: "narrowed-function-signature", paramCode: "incompatible-parameter-type", returnCode: "incompatible-return-type" };
   if (baseFns.length === 1 && curFns.length === 1) {
     return compareCallableSignatures(meta, baseFns[0], curFns[0]);
   }
-  const baseMin = Math.min(...baseFns.map(requiredParamCount));
-  const curMin = Math.min(...curFns.map(requiredParamCount));
-  return curMin > baseMin
-    ? [
-        {
-          code: "narrowed-function-signature",
-          subpath,
-          symbol: name,
-          message: `Function "${name}" in "${subpath}" increased minimum required parameters (${baseMin} -> ${curMin}).`,
-        },
-      ]
-    : [];
+  const findings = [];
+  for (const baseFn of baseFns) {
+    const compatible = curFns.some((curFn) => compareCallableSignatures(meta, baseFn, curFn).length === 0);
+    if (!compatible) {
+      findings.push({ code: "removed-function-overload", subpath, symbol: name, message: `Function "${name}" in "${subpath}" removed or narrowed an overload signature.` });
+    }
+  }
+  return findings;
+}
+
+function collectTypeElementMembers(elements) {
+  const members = new Map();
+  for (const member of elements) {
+    if (!member.name) continue;
+    const memberName = member.name.getText();
+    const optional = Boolean(member.questionToken);
+    const typeNode = ts.isPropertySignature(member) || ts.isMethodSignature(member) ? member.type : undefined;
+    members.set(memberName, { optional, typeNode, decl: member });
+  }
+  return members;
 }
 
 function collectInterfaceMembers(declarations) {
-  const members = new Map();
+  const elements = [];
   for (const decl of declarations) {
-    if (!ts.isInterfaceDeclaration(decl)) continue;
-    for (const member of decl.members) {
-      if (!member.name) continue;
-      const memberName = member.name.getText();
-      const optional = Boolean(member.questionToken);
-      const typeNode = ts.isPropertySignature(member) || ts.isMethodSignature(member) ? member.type : undefined;
-      members.set(memberName, { optional, typeNode, decl: member });
-    }
+    if (ts.isInterfaceDeclaration(decl)) elements.push(...decl.members);
   }
-  return members;
+  return collectTypeElementMembers(elements);
+}
+
+function compareInterfacePropertyType(subpath, name, entry) {
+  const { memberName, baseInfo, curInfo } = entry;
+  if (ts.isPropertySignature(baseInfo.decl) !== ts.isPropertySignature(curInfo.decl)) {
+    return [
+      {
+        code: "incompatible-interface-member-type",
+        subpath,
+        symbol: name,
+        message: `Interface "${name}" in "${subpath}" changed member "${memberName}" kind between property and method.`,
+      },
+    ];
+  }
+  if (
+    ts.isPropertySignature(baseInfo.decl) &&
+    ts.isPropertySignature(curInfo.decl) &&
+    baseInfo.typeNode &&
+    curInfo.typeNode &&
+    printNodeText(baseInfo.typeNode) !== printNodeText(curInfo.typeNode)
+  ) {
+    return [
+      {
+        code: "incompatible-interface-member-type",
+        subpath,
+        symbol: name,
+        message: `Interface "${name}" in "${subpath}" changed member "${memberName}" type from "${printNodeText(baseInfo.typeNode)}" to "${printNodeText(curInfo.typeNode)}".`,
+      },
+    ];
+  }
+  return [];
 }
 
 function compareSharedInterfaceMember(subpath, name, entry) {
@@ -143,29 +167,24 @@ function compareSharedInterfaceMember(subpath, name, entry) {
       message: `Interface "${name}" in "${subpath}" changed optional member "${memberName}" to required.`,
     });
   }
-  if (
-    ts.isPropertySignature(baseInfo.decl) &&
-    ts.isPropertySignature(curInfo.decl) &&
-    baseInfo.typeNode &&
-    curInfo.typeNode &&
-    printNodeText(baseInfo.typeNode) !== printNodeText(curInfo.typeNode)
-  ) {
-    findings.push({
-      code: "incompatible-interface-member-type",
+  if (ts.isMethodSignature(baseInfo.decl) && ts.isMethodSignature(curInfo.decl)) {
+    const meta = {
       subpath,
-      symbol: name,
-      message: `Interface "${name}" in "${subpath}" changed member "${memberName}" type from "${printNodeText(baseInfo.typeNode)}" to "${printNodeText(curInfo.typeNode)}".`,
-    });
+      symbol: `${name}.${memberName}`,
+      label: `Interface method "${name}.${memberName}"`,
+      narrowCode: "narrowed-interface-method-signature",
+      paramCode: "incompatible-interface-method-parameter-type",
+      returnCode: "incompatible-interface-method-return-type",
+    };
+    return [...findings, ...compareCallableSignatures(meta, baseInfo.decl, curInfo.decl)];
   }
-  return findings;
+  return [...findings, ...compareInterfacePropertyType(subpath, name, entry)];
 }
 
-export function compareInterfaceDeclarations(subpath, name, pair) {
+function compareMemberMaps(subpath, name, pair) {
   const findings = [];
-  const baseMembers = collectInterfaceMembers(pair.base.declarations);
-  const curMembers = collectInterfaceMembers(pair.current.declarations);
-  for (const [memberName, baseInfo] of baseMembers) {
-    const curInfo = curMembers.get(memberName);
+  for (const [memberName, baseInfo] of pair.base) {
+    const curInfo = pair.current.get(memberName);
     if (!curInfo) {
       findings.push({
         code: "removed-interface-member",
@@ -177,8 +196,8 @@ export function compareInterfaceDeclarations(subpath, name, pair) {
     }
     findings.push(...compareSharedInterfaceMember(subpath, name, { memberName, baseInfo, curInfo }));
   }
-  for (const [memberName, curInfo] of curMembers) {
-    if (!baseMembers.has(memberName) && !curInfo.optional) {
+  for (const [memberName, curInfo] of pair.current) {
+    if (!pair.base.has(memberName) && !curInfo.optional) {
       findings.push({
         code: "added-required-interface-member",
         subpath,
@@ -188,6 +207,13 @@ export function compareInterfaceDeclarations(subpath, name, pair) {
     }
   }
   return findings;
+}
+
+export function compareInterfaceDeclarations(subpath, name, pair) {
+  return compareMemberMaps(subpath, name, {
+    base: collectInterfaceMembers(pair.base.declarations),
+    current: collectInterfaceMembers(pair.current.declarations),
+  });
 }
 
 function isPrivateClassMember(member) {
@@ -236,15 +262,18 @@ function compareClassConstructors(subpath, name, pair) {
 function compareSharedClassMember(subpath, name, entry) {
   const { memberName, baseMember, curMember } = entry;
   if (ts.isMethodDeclaration(baseMember) && ts.isMethodDeclaration(curMember)) {
-    const meta = {
-      subpath,
-      symbol: `${name}.${memberName}`,
-      label: `Method "${name}.${memberName}"`,
-      narrowCode: "narrowed-method-signature",
-      paramCode: "incompatible-method-parameter-type",
-      returnCode: "incompatible-method-return-type",
-    };
-    return compareCallableSignatures(meta, baseMember, curMember);
+    return compareCallableSignatures(
+      {
+        subpath,
+        symbol: `${name}.${memberName}`,
+        label: `Method "${name}.${memberName}"`,
+        narrowCode: "narrowed-method-signature",
+        paramCode: "incompatible-method-parameter-type",
+        returnCode: "incompatible-method-return-type",
+      },
+      baseMember,
+      curMember,
+    );
   }
   if (
     ts.isPropertyDeclaration(baseMember) &&
@@ -290,6 +319,12 @@ export function compareTypeAliasDeclarations(subpath, name, pair) {
   const baseAlias = pair.base.declarations.find((decl) => ts.isTypeAliasDeclaration(decl));
   const curAlias = pair.current.declarations.find((decl) => ts.isTypeAliasDeclaration(decl));
   if (!baseAlias || !curAlias) return [];
+  if (ts.isTypeLiteralNode(baseAlias.type) && ts.isTypeLiteralNode(curAlias.type)) {
+    return compareMemberMaps(subpath, name, {
+      base: collectTypeElementMembers(baseAlias.type.members),
+      current: collectTypeElementMembers(curAlias.type.members),
+    });
+  }
   if (acceptsAllBaseTypes(baseAlias.type, curAlias.type)) return [];
   return [
     {
@@ -312,29 +347,20 @@ function collectEnumMembers(declarations) {
   return members;
 }
 
-export function compareEnumDeclarations(subpath, name, pair) {
+function compareEnumDeclarations(subpath, name, pair) {
   const findings = [];
   const baseMembers = collectEnumMembers(pair.base.declarations);
   const curMembers = collectEnumMembers(pair.current.declarations);
   for (const [memberName, baseInit] of baseMembers) {
     if (!curMembers.has(memberName)) {
-      findings.push({
-        code: "removed-enum-member",
-        subpath,
-        symbol: name,
-        message: `Enum "${name}" in "${subpath}" removed member "${memberName}".`,
-      });
+      findings.push({ code: "removed-enum-member", subpath, symbol: name, message: `Enum "${name}" in "${subpath}" removed member "${memberName}".` });
       continue;
     }
     const curInit = curMembers.get(memberName);
     if (baseInit !== undefined && curInit !== baseInit) {
-      findings.push({
-        code: "changed-enum-value",
-        subpath,
-        symbol: name,
-        message: `Enum "${name}.${memberName}" in "${subpath}" changed value from ${baseInit} to ${curInit ?? "implicit"}.`,
-      });
+      findings.push({ code: "changed-enum-value", subpath, symbol: name, message: `Enum "${name}.${memberName}" in "${subpath}" changed value from ${baseInit} to ${curInit ?? "implicit"}.` });
     }
   }
   return findings;
 }
+export { compareEnumDeclarations };
