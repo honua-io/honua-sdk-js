@@ -9,10 +9,6 @@ import {
 import { createBrowserDuckDbDriver } from "@honua/sdk-js/cloud-native";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { mountHonuaMapControls } from "../../shared/honua-controls.js";
-import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
-import { bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import { FIXTURE_VERSION, INCIDENTS, ORIGIN, SCHEMA, geographic, incidentsGeoJson, projected } from "./fixture.js";
 import { type QueryResult, createIncidentRuntime, initializeFixture, reviewQuery } from "./map-runtime.js";
 import { SUGGESTIONS, authenticatedLiveModel, groundedModel, recordedModel } from "./model.js";
@@ -34,23 +30,28 @@ const initialCenter = geographic(...ORIGIN);
 const map = new maplibregl.Map({
   container: "map",
   attributionControl: false,
-  style: createOfflineBasemapStyle({ backgroundColor: "#d9e7df" }),
+  style: {
+    version: 8,
+    sources: {},
+    layers: [{ id: "background", type: "background", paint: { "background-color": "#d9e7df" } }],
+  },
   center: initialCenter,
   zoom: 14,
 });
-const nlControls = mountHonuaMapControls(map, {
-  container: map.getContainer(),
-  attribution: "Honua NL Map Control",
-  initialCenter,
-  initialZoom: 14,
-  onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-left");
+map.on("error", (event) => {
+  const message = event.error instanceof Error ? event.error.message : "Map rendering issue";
+  startup.textContent = `Map status: ${message}`;
 });
-const nlViewport = bindViewportQuery(map, {
-  debounceMs: 200,
-  onViewport: () => undefined,
-});
-(window as Window & { __HONUA_NL_MAP_CAMERA__?: () => ReturnType<typeof readCamera> }).__HONUA_NL_MAP_CAMERA__ = () =>
-  readCamera(map);
+(
+  window as Window & {
+    __HONUA_NL_MAP_CAMERA__?: () => { lng: number; lat: number; zoom: number };
+  }
+).__HONUA_NL_MAP_CAMERA__ = () => {
+  const center = map.getCenter();
+  return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
+};
 /** Read-only observation for sample evidence; IDs come from rendered MapLibre features. */
 export function observeDisplayedIncidentIds(): number[] {
   return [
@@ -237,8 +238,6 @@ async function start(): Promise<void> {
   window.addEventListener(
     "pagehide",
     () => {
-      nlViewport.dispose();
-      nlControls.dispose();
       session.cancel();
       void driver.close();
     },

@@ -538,7 +538,13 @@ describe("source analysis helpers", () => {
 
   it("separates escaping, bare, and configuration references", () => {
     const analysis = analyzeSampleSource(path.join(ROOT, "examples/temporal-playback"));
-    assert.deepEqual(analysis.escapingImports, ["../../shared/maplibre-vite-worker.js"]);
+    assert.deepEqual(analysis.escapingImports, [
+      "../../shared/honua-controls.js",
+      "../../shared/map-error-status.js",
+      "../../shared/maplibre-vite-worker.js",
+      "../../shared/offline-basemap.js",
+      "../../shared/viewport-query.js",
+    ]);
     assert.ok(analysis.bareImports.includes("@honua/sdk-js/map"));
     assert.deepEqual(analysis.envVars, []);
     assert.deepEqual(analysis.binaryFiles, []);

@@ -12,7 +12,6 @@
     "baseUrl": ".",
     "types": ["vite/client"],
     "paths": {
-      "@honua/app-platform/web-components": ["../../src/web-components/index.ts"],
       "@honua/sdk-js": ["../../src/index.ts"],
       "@honua/sdk-js/agent-tools": ["../../src/agent-tools/index.ts"],
       "@honua/sdk-js/cloud-native": ["../../src/cloud-native/index.ts"],
