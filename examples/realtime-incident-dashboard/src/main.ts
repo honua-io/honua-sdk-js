@@ -1234,6 +1234,9 @@ async function bootstrap(): Promise<void> {
     runtime.resetEdit = resetEdit;
     const widgets = mountIncidentWidgets(map, {
       onViewportRefresh: () => {
+        if (latestProjection) {
+          renderProjectedIncidents({ ...latestProjection, extent: mapBoundsToHonuaExtent(map.getBounds()) });
+        }
         runtime.viewportQueryCount = widgets.viewportQueryCount();
       },
       onError: (message) => setText("#fallback-reason", `Map degraded: ${message}`),

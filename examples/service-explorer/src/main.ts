@@ -15,7 +15,11 @@ import * as maplibregl from "maplibre-gl";
 
 import { SampleCleanupRegistry } from "../../_kit/cleanup.js";
 import { mountSamplePresentation } from "../../_kit/presentation.js";
-import { fitServiceExplorerBounds, mountServiceExplorerControls } from "./map-controls.js";
+import {
+  executeServiceExplorerViewportQuery,
+  fitServiceExplorerBounds,
+  mountServiceExplorerControls,
+} from "./map-controls.js";
 import {
   SERVICE_EXPLORER_DEFAULT_LIMIT,
   SERVICE_EXPLORER_OPERATION_TIMEOUT_MS,
@@ -100,19 +104,21 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true },
 });
 const mapControls = mountServiceExplorerControls(map, {
-  onViewportRefresh: async (signal) => {
+  onViewportRefresh: async (bbox, signal) => {
     const projection = currentProjection;
     const generation = previewGeneration;
     if (!mapSourceId || !projection?.actions.query.enabled || !projection.queryPlan || !projection.source) return;
-    const execution = await executeQueryPlan(projection.queryPlan, projection.source, { signal });
-    if (signal.aborted || generation !== previewGeneration || projection !== currentProjection) return;
+    const execution = await executeServiceExplorerViewportQuery(projection, bbox, signal);
+    if (!execution || signal.aborted || generation !== previewGeneration || projection !== currentProjection) return;
     runtime.viewportQueryCount = mapControls.viewportQueryCount();
-    const projected = projectSourceToMapLibre(projection.source, projection.queryPlan, execution.result, {
+    const projected = projectSourceToMapLibre(projection.source, execution.plan, execution.result, {
       sourceId: MAP_SOURCE_ID,
       layerId: "service-explorer-features",
     });
     const existing = map.getSource(MAP_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
-    if (existing && "data" in projected.source) void existing.setData(projected.source.data as GeoJSON.GeoJSON);
+    if (existing && "data" in projected.source) {
+      void existing.setData(projected.source.data as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
+    }
   },
   onError: (message) => setText("#map-status", `map degraded: ${message}`),
 });

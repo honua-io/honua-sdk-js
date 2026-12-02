@@ -251,7 +251,10 @@ function aliases(
   };
 }
 
-function appPlatformAliases(entrypoints: readonly string[] | undefined): Array<{ find: string; replacement: string }> {
+function appPlatformAliases(
+  mode: SampleSdkMode,
+  entrypoints: readonly string[] | undefined,
+): Array<{ find: string; replacement: string }> {
   if (!entrypoints || entrypoints.length === 0) return [];
   const prefix = "@honua/app-platform/";
   return [...new Set(entrypoints)]
@@ -262,7 +265,10 @@ function appPlatformAliases(entrypoints: readonly string[] | undefined): Array<{
       if (!/^[a-z0-9]+(?:[-/][a-z0-9]+)*$/.test(subpath)) {
         throw new Error(`unsafe app-platform export subpath: ${specifier}`);
       }
-      const target = path.resolve(repositoryRoot, "src", subpath, "index.ts");
+      const target =
+        mode === "packed"
+          ? path.resolve(repositoryRoot, "dist", "src", subpath, "index.js")
+          : path.resolve(repositoryRoot, "src", subpath, "index.ts");
       const canonical = fs.realpathSync(target);
       if (!canonical.startsWith(`${fs.realpathSync(repositoryRoot)}${path.sep}`)) {
         throw new Error(`app-platform export escapes repository root: ${specifier}`);
@@ -278,7 +284,7 @@ export function createSampleViteConfig(metaUrl: string, options: SampleViteOptio
   }
   const mode = sdkMode();
   const resolved = aliases(mode, options.sdkEntrypoints);
-  const platformAliases = appPlatformAliases(options.appPlatformEntrypoints);
+  const platformAliases = appPlatformAliases(mode, options.appPlatformEntrypoints);
   const peerAliases = runtimePeerAliases(mode, resolved.sdkRoot, resolved.manifest, options.sdkRuntimePeers ?? []);
   let buildMode = false;
   let buildFailed = false;

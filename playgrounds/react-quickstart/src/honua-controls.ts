@@ -57,18 +57,18 @@ const CHROME_SHADOW_CSS = `
 .maplibregl-ctrl-group {
   display: flex;
   flex-direction: column;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
+  border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.55)));
   border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.35);
+  box-shadow: 0 2px 8px rgba(2, 6, 23, 0.28);
 }
 .maplibregl-ctrl-group button,
 .maplibregl-ctrl-home {
   appearance: none;
-  background: rgba(15, 23, 42, 0.92);
-  color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
+  color: var(--honua-ui-text, var(--hn-ink, #f8fafc));
+  border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.55)));
   border-radius: 6px;
   min-width: 30px;
   height: 30px;
@@ -86,18 +86,18 @@ const CHROME_SHADOW_CSS = `
   padding: 0;
 }
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid rgba(148, 163, 184, 0.3);
+  border-top: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.35)));
 }
 .maplibregl-ctrl-group button:hover,
 .maplibregl-ctrl-home:hover {
-  background: rgba(30, 41, 59, 0.98);
+  background: var(--honua-ui-surface-hover, var(--hn-surface, #1e293b));
 }
 .maplibregl-ctrl-zoom-in::after { content: "+"; font-size: 16px; line-height: 1; }
 .maplibregl-ctrl-zoom-out::after { content: "\\2212"; font-size: 16px; line-height: 1; }
 .maplibregl-ctrl-scale {
-  background: rgba(15, 23, 42, 0.85);
-  color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.55);
+  background: var(--honua-ui-surface, var(--hn-surface-elevated, var(--hn-surface, #0f172a)));
+  color: var(--honua-ui-text, var(--hn-ink, #f8fafc));
+  border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.55)));
   border-top: 0;
   padding: 2px 6px;
   font: 500 11px/1.2 system-ui, sans-serif;

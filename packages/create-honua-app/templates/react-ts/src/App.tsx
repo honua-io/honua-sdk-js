@@ -130,6 +130,7 @@ async function mountStarterLayer(input: {
   });
 }
 
+/* Self-contained template helper: scaffolded apps run outside this monorepo. */
 function bindStarterViewport(
   map: maplibregl.Map,
   mounted: MountedMap<"maplibre", unknown>,
@@ -141,8 +142,12 @@ function bindStarterViewport(
     if (debounceTimer !== undefined) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       refreshAbort?.abort();
-      refreshAbort = new AbortController();
-      void mounted.refresh({ signal: refreshAbort.signal }).catch(() => undefined);
+      const controller = new AbortController();
+      refreshAbort = controller;
+      void mounted.refresh({ signal: controller.signal }).catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        onError(error instanceof Error ? error.message : String(error));
+      });
     }, 200);
   };
   const onMapError = (event: { readonly error?: unknown }) => {

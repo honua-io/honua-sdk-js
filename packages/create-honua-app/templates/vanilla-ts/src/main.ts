@@ -50,6 +50,7 @@ function buildStarterBasemapStyle(): maplibregl.StyleSpecification {
 
 const BASEMAP_STYLE = buildStarterBasemapStyle();
 
+/* Self-contained template helper: scaffolded apps run outside this monorepo. */
 function attachStarterMapBehavior(
   map: maplibregl.Map,
   refresh: (signal: AbortSignal) => Promise<void>,
@@ -66,8 +67,12 @@ function attachStarterMapBehavior(
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {
       active?.abort();
-      active = new AbortController();
-      void refresh(active.signal).catch(() => undefined);
+      const controller = new AbortController();
+      active = controller;
+      void refresh(controller.signal).catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        onError(error instanceof Error ? error.message : String(error));
+      });
     }, 200);
   };
   const onMapError = (event: { readonly error?: unknown }) => {

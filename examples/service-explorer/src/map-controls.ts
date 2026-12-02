@@ -1,12 +1,13 @@
-import type { Result } from "@honua/sdk-js";
+import { type QueryExecutionPlanV1, type Result, envelope, executeQueryPlan, explainQuery } from "@honua/sdk-js";
 import * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { bindViewportQuery } from "../../shared/viewport-query.js";
+import { type ViewportBbox, bindViewportQuery } from "../../shared/viewport-query.js";
+import { SERVICE_EXPLORER_OPERATION_TIMEOUT_MS, type ServiceExplorerOperationProjection } from "./operation-model.js";
 
 export interface ServiceExplorerControlsOptions {
-  readonly onViewportRefresh: (signal: AbortSignal) => Promise<void>;
+  readonly onViewportRefresh: (bbox: ViewportBbox, signal: AbortSignal) => Promise<void>;
   readonly onError: (message: string) => void;
 }
 
@@ -14,6 +15,69 @@ export interface ServiceExplorerControlsHandle {
   readonly viewportQueryCount: () => number;
   readonly getCamera: () => { lng: number; lat: number; zoom: number };
   readonly dispose: () => void;
+}
+
+function createTimeoutBoundedSignal(
+  signal: AbortSignal,
+  timeoutMs: number,
+): {
+  readonly signal: AbortSignal;
+  readonly dispose: () => void;
+} {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return { signal: controller.signal, dispose: () => {} };
+  }
+  signal.addEventListener("abort", onAbort, { once: true });
+  const timer = globalThis.setTimeout(() => {
+    controller.abort(new DOMException(`Service Explorer viewport query exceeded ${timeoutMs}ms`, "TimeoutError"));
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      globalThis.clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
+function planViewportQuery(
+  projection: ServiceExplorerOperationProjection,
+  bbox: ViewportBbox,
+): QueryExecutionPlanV1 | undefined {
+  if (!projection.source || !projection.queryPlan) return undefined;
+  try {
+    return explainQuery({
+      descriptor: projection.source.descriptor,
+      capabilityPolicy: "strict",
+      query: {
+        ...projection.query,
+        crs: 4326,
+        spatialFilter: envelope(bbox[0], bbox[1], bbox[2], bbox[3]),
+      },
+    });
+  } catch {
+    return projection.queryPlan;
+  }
+}
+
+/** Execute a viewport-bounded, timeout-guarded query for the active Service Explorer projection. */
+export async function executeServiceExplorerViewportQuery(
+  projection: ServiceExplorerOperationProjection,
+  bbox: ViewportBbox,
+  signal: AbortSignal,
+): Promise<{ readonly plan: QueryExecutionPlanV1; readonly result: Result<Record<string, unknown>> } | undefined> {
+  const plan = planViewportQuery(projection, bbox);
+  if (!projection.source || !plan) return undefined;
+  const bounded = createTimeoutBoundedSignal(signal, SERVICE_EXPLORER_OPERATION_TIMEOUT_MS);
+  try {
+    const execution = await executeQueryPlan(plan, projection.source, { signal: bounded.signal });
+    return { plan, result: execution.result };
+  } finally {
+    bounded.dispose();
+  }
 }
 
 function collectCoords(node: unknown, bounds: maplibregl.LngLatBounds): void {
@@ -73,7 +137,7 @@ export function mountServiceExplorerControls(
 
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
-    onViewport: ({ signal }) => options.onViewportRefresh(signal),
+    onViewport: ({ bbox, signal }) => options.onViewportRefresh(bbox, signal),
   });
 
   return {

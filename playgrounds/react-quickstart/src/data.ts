@@ -1,6 +1,7 @@
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
 import type { SourceDescriptor } from "@honua/sdk-js/contract";
 
+import { createOfflineBasemapStyle } from "./offline-basemap.js";
 import type { ReactQuickstartConfig } from "./config.js";
 
 /**
@@ -22,8 +23,6 @@ export function buildDescriptors(config: ReactQuickstartConfig): SourceDescripto
 
 /** MapLibre source id `HonuaSourceLayer` mounts under (shared with the sidebar). */
 export const QUICKSTART_SOURCE_ID = "quickstart-features";
-
-import { createOfflineBasemapStyle } from "./offline-basemap.js";
 
 /**
  * Offline-safe MapLibre style with graticule and land context so panning and

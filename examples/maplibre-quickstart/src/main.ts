@@ -110,7 +110,7 @@ function initialLaunch(): FirstMapLaunch {
     VITE_HONUA_QUICKSTART_WHERE: import.meta.env.VITE_HONUA_QUICKSTART_WHERE,
   };
   const configured = endpointFromEnvironment(env);
-  const maxFeatures = Number(readOptional(env, "VITE_HONUA_QUICKSTART_RESULT_RECORD_COUNT") ?? "250");
+  const maxFeatures = Number(readOptional(env, "VITE_HONUA_QUICKSTART_RESULT_RECORD_COUNT") ?? "25");
   const where =
     readOptional(env, "VITE_HONUA_QUICKSTART_WHERE") ??
     (configured.endpoint === PUBLIC_FIRST_MAP_ENDPOINT ? `id <= ${maxFeatures}` : undefined);
@@ -435,7 +435,7 @@ function fitToFeatures(map: maplibregl.Map, summaries: readonly FirstMapFeatureS
  * in light and dark alike. Live styles are left untouched.
  */
 function harmonizeFixtureBasemap(map: maplibregl.Map | undefined, basemapStyle: string): void {
-  if (!map || !basemapStyle.endsWith("basemap-style.json")) return;
+  if (!map || basemapStyle !== FIXTURE_BASEMAP_STYLE) return;
   const land = getComputedStyle(document.documentElement).getPropertyValue("--hn-basemap-land").trim();
   if (land && map.getLayer("background")) map.setPaintProperty("background", "background-color", land);
 }
