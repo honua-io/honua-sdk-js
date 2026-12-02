@@ -548,7 +548,11 @@ export async function connectWithSourceSchemaProjection(
   const transport =
     options.client || target.protocol !== "geoservices-feature-service"
       ? undefined
-      : await (await import("./connect-transport.js")).defaultFeatureServiceTransport(snapshot, options, target);
+      : await (await import("./connect-builtin-executors.js")).defaultFeatureServiceTransport(
+          snapshot,
+          options,
+          target,
+        );
   const client = await discoveryClient(options, target, transport);
   if (!snapshot) {
     const loader = resolveConnectProtocolLoader(target.protocol, options.protocolLoaders);
@@ -713,7 +717,7 @@ function descriptorWithCapabilityProfile(
 async function resolveConnectTargetLazy(options: ConnectOptions): Promise<ConnectTarget> {
   const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
   const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
-  const { resolveConnectTarget } = await import("./connect-geoservices.js");
+  const { resolveConnectTarget } = await import("./connect-builtin-executors.js");
   return resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
 }
 
@@ -738,14 +742,14 @@ async function loadConnectProtocolPolicies(
   let stacPolicy: StacStaticTraversalPolicy | undefined;
   let stacProfile: string | undefined;
   if (target.protocol === "stac") {
-    const stacStatic = await import("./connect-stac-static.js");
+    const stacStatic = await import("./connect-builtin-executors.js");
     stacPolicy = stacStatic.normalizeStacStaticTraversalPolicy(options.stac);
     stacProfile = stacStatic.stacStaticTraversalPolicyIdentity(stacPolicy);
   }
   let pmtilesLimits: PmtilesDiscoveryLimits | undefined;
   let pmtilesProfile: string | undefined;
   if (target.protocol === "pmtiles") {
-    const pmtilesMod = await import("./connect-pmtiles.js");
+    const pmtilesMod = await import("./connect-builtin-executors.js");
     pmtilesLimits = pmtilesMod.normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
     pmtilesProfile = pmtilesMod.pmtilesDiscoveryPolicyIdentity(pmtilesLimits);
   }
@@ -807,7 +811,7 @@ export async function discoverOgcProcesses(
   const client =
     options.client ??
     new (await import("./core/client.js")).HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
-  const { discoverOgcProcessesMetadata } = await import("./connect-ogc.js");
+  const { discoverOgcProcessesMetadata } = await import("./connect-builtin-executors.js");
   return discoverOgcProcessesMetadata(client, endpoint, basePath, {
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
@@ -961,7 +965,7 @@ async function validateSnapshot(
   pmtilesLimits: PmtilesDiscoveryLimits | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
   if (target.protocol === "pmtiles") {
-    const { validateCachedPmtilesSnapshot } = await import("./connect-pmtiles-cache-validation.js");
+    const { validateCachedPmtilesSnapshot } = await import("./connect-builtin-executors.js");
     return validateCachedPmtilesSnapshot(value, identity, pmtilesLimits!, sourceSchemaProjection);
   }
   const projectionApplies = Boolean(sourceSchemaProjection && sourceSchemaProjectionApplies(target.protocol));
@@ -983,7 +987,7 @@ async function validateSnapshot(
     });
   }
   if (owned.transport !== undefined) {
-    const { assertCachedTransport } = await import("./connect-transport.js");
+    const { assertCachedTransport } = await import("./connect-builtin-executors.js");
     assertCachedTransport(owned.transport, target.protocol);
   }
   const sharedEvidence = validateCachedEvidence(target.protocol, owned.evidence, true);
@@ -1129,7 +1133,7 @@ async function validateSnapshot(
     if (target.protocol !== "stac" || !stacPolicy) {
       throw new HonuaDiscoveryError("invalid-discovery-cache", "Static STAC cache details require a STAC target.");
     }
-    const { validateCachedStacStaticInspection } = await import("./connect-stac-static.js");
+    const { validateCachedStacStaticInspection } = await import("./connect-builtin-executors.js");
     stacStatic = await validateCachedStacStaticInspection(owned.stacStatic, identity.endpoint, stacPolicy);
     if (sources.length !== 1 || sources[0]?.locator.layout !== "stac-static") {
       throw new HonuaDiscoveryError(

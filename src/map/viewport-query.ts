@@ -362,12 +362,12 @@ export function syncViewportQueryFilter<T>(
   handle.setQuery(query ? rest : undefined);
 }
 
-/** Disposes an optional viewport-query handle, returning any thrown error without aborting sibling cleanup. */
-export function disposeViewportQuerySafely<T>(handle: ViewportQueryHandle<T> | undefined): unknown {
+/** Disposes an optional viewport-query handle, returning any thrown errors without aborting sibling cleanup. */
+export function disposeViewportQuerySafely<T>(handle: ViewportQueryHandle<T> | undefined): readonly unknown[] {
   try {
     handle?.dispose();
-    return undefined;
+    return [];
   } catch (error) {
-    return error;
+    return [error];
   }
 }

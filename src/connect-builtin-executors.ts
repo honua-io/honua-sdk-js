@@ -274,6 +274,17 @@ const EXECUTORS: Readonly<Record<ConnectResolvedProtocol, ConnectProtocolLoader>
   pmtiles: loadPmtiles,
 });
 
+export { resolveConnectTarget } from "./connect-geoservices.js";
+export { discoverOgcProcessesMetadata } from "./connect-ogc.js";
+export { validateCachedPmtilesSnapshot } from "./connect-pmtiles-cache-validation.js";
+export { normalizePmtilesDiscoveryLimits, pmtilesDiscoveryPolicyIdentity } from "./connect-pmtiles.js";
+export {
+  normalizeStacStaticTraversalPolicy,
+  stacStaticTraversalPolicyIdentity,
+  validateCachedStacStaticInspection,
+} from "./connect-stac-static.js";
+export { assertCachedTransport, defaultFeatureServiceTransport } from "./connect-transport.js";
+
 export function invokeBuiltinConnectLoader(
   protocol: ConnectResolvedProtocol,
   context: ConnectProtocolLoaderContext,

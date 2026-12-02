@@ -683,14 +683,8 @@ export async function mountSource<T = Record<string, unknown>>(
   // ── Handle ─────────────────────────────────────────────────────
   let state: "ready" | "disposed" = "ready";
   let refreshTail: Promise<void> = Promise.resolve();
-  const viewportHandle = attachOptionalViewportQuery(map, source, {
-    strategy,
-    sourceId,
-    option: options.viewportQuery,
-    query: currentQuery,
-    limit,
-    signal,
-  });
+  const vpOpts = { strategy, sourceId, option: options.viewportQuery, query: currentQuery, limit, signal };
+  const viewportHandle = attachOptionalViewportQuery(map, source, vpOpts);
 
   const snapshotDiagnostics = (): MountedSourceDiagnostics =>
     Object.freeze({
@@ -886,9 +880,7 @@ export async function mountSource<T = Record<string, unknown>>(
     if (state === "disposed") return;
     state = "disposed";
     lifecycle.abort(new DOMException("Mounted source disposed", "AbortError"));
-    const failures: unknown[] = [];
-    const viewportFailure = disposeViewportQuerySafely(viewportHandle);
-    if (viewportFailure !== undefined) failures.push(viewportFailure);
+    const failures: unknown[] = [...disposeViewportQuerySafely(viewportHandle)];
     try {
       removeInteractions(popupHandles, hoverHandles);
     } catch (error) {
