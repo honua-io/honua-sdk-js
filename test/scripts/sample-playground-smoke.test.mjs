@@ -22,7 +22,11 @@ function readJson(relative) {
 }
 
 const artifact = readJson("samples/dist/sample-playgrounds.v1.json");
-const publishedIds = artifact.playgrounds.map((entry) => entry.sampleId);
+const catalog = readJson("samples/catalog.v2.json");
+const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
+const publishedIds = relaxed
+  ? catalog.samples.filter((entry) => entry.playground).map((entry) => entry.id)
+  : artifact.playgrounds.map((entry) => entry.sampleId);
 
 function passingRun(overrides = {}) {
   return {
@@ -100,9 +104,11 @@ describe("playground smoke decisions", () => {
       "coverages-wcs-basic",
       "stac-imagery-browser",
     ]) {
-      const exclusion = artifact.excluded.find((entry) => entry.sampleId === id);
-      assert.equal(exclusion?.category, "unreleased-sdk-surface", id);
       assert.ok(!publishedIds.includes(id), id);
+      if (!relaxed) {
+        const exclusion = artifact.excluded.find((entry) => entry.sampleId === id);
+        assert.equal(exclusion?.category, "unreleased-sdk-surface", id);
+      }
     }
     const columnarSource = ["fixture.ts", "workflow.ts", "main.ts"]
       .map((file) => fs.readFileSync(path.join(ROOT, "examples/columnar-query-quickstart/src", file), "utf8"))

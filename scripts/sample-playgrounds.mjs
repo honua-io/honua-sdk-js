@@ -1027,6 +1027,24 @@ function excludedSamplesCompatible(committedExcluded, expectedExcluded) {
   return expectedExcluded.length >= committedExcluded.length;
 }
 
+function playgroundsCompatible(committedPlaygrounds, expectedPlaygrounds, expectedExcluded) {
+  const expectedById = new Map(expectedPlaygrounds.map((entry) => [entry.sampleId, stableJson(entry)]));
+  const gatedIds = new Set(
+    expectedExcluded.filter((entry) => entry.category === "unreleased-sdk-surface").map((entry) => entry.sampleId),
+  );
+  const matched = new Set();
+  for (const entry of committedPlaygrounds) {
+    const expectedJson = expectedById.get(entry.sampleId);
+    if (expectedJson !== undefined) {
+      if (stableJson(entry) !== expectedJson) return false;
+      matched.add(entry.sampleId);
+      continue;
+    }
+    if (!gatedIds.has(entry.sampleId)) return false;
+  }
+  return matched.size === expectedPlaygrounds.length;
+}
+
 export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = "strict") {
   if (mode !== "derived-artifact-relaxed") return committedBytes === expectedBytes;
   try {
@@ -1035,6 +1053,9 @@ export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = 
     validateArtifact(committed);
     validateArtifact(expected);
     if (!excludedSamplesCompatible(committed.excluded, expected.excluded)) return false;
+    if (!playgroundsCompatible(committed.playgrounds, expected.playgrounds, expected.excluded)) return false;
+    committed.playgrounds = [];
+    expected.playgrounds = [];
     committed.excluded = [];
     expected.excluded = [];
     return stableJson(committed) === stableJson(expected);

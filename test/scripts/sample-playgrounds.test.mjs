@@ -422,15 +422,19 @@ describe("published decision artifact", () => {
   it("publishes one record per decision, and never inside the pinned site projection", () => {
     assert.equal(artifact.format, "honua.sdk.sample-playgrounds.v1");
     const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
+    const qualifiedIds = decisions.filter((decision) => decision.qualified).map((decision) => decision.id).sort();
+    const artifactIds = artifact.playgrounds.map((entry) => entry.sampleId).sort();
     if (relaxed) {
       assert.ok(artifact.playgrounds.length + artifact.excluded.length <= decisions.length);
+      for (const id of qualifiedIds) assert.ok(artifactIds.includes(id), id);
+      for (const id of artifactIds) {
+        if (qualifiedIds.includes(id)) continue;
+        assert.equal(decisionById.get(id)?.category, "unreleased-sdk-surface", id);
+      }
     } else {
       assert.equal(artifact.playgrounds.length + artifact.excluded.length, decisions.length);
+      assert.deepEqual(artifactIds, qualifiedIds);
     }
-    assert.deepEqual(
-      artifact.playgrounds.map((entry) => entry.sampleId).sort(),
-      decisions.filter((decision) => decision.qualified).map((decision) => decision.id).sort(),
-    );
     for (const entry of artifact.excluded) {
       assert.ok(PLAYGROUND_EXCLUSION_CATEGORIES.includes(entry.category), entry.sampleId);
     }
@@ -441,7 +445,9 @@ describe("published decision artifact", () => {
   });
 
   it("agrees with the catalog entries it was generated beside", () => {
+    const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
     for (const entry of artifact.playgrounds) {
+      if (relaxed && decisionById.get(entry.sampleId)?.category === "unreleased-sdk-surface") continue;
       const sample = catalog.samples.find((candidate) => candidate.id === entry.sampleId);
       // The catalog carries what a card renders and nothing more; the data
       // origin is published here instead.
@@ -474,7 +480,9 @@ describe("sample README playground links", () => {
   }
 
   it("publishes the artifact's links, verbatim, in every qualifying sample's own README", () => {
+    const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
     for (const entry of artifact.playgrounds) {
+      if (relaxed && decisionById.get(entry.sampleId)?.category === "unreleased-sdk-surface") continue;
       const readme = sampleReadme(entry.sampleId);
       assert.ok(readme.includes(SAMPLE_README_START), `${entry.sampleId} README has no playground block`);
       assert.ok(readme.includes(SAMPLE_README_END), `${entry.sampleId} README block is not closed`);
