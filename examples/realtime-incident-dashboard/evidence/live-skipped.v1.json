@@ -10,7 +10,7 @@
   "authMode": "anonymous",
   "sdk": {
     "package": "@honua/sdk-js",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "gitCommit": "6660089cfed90914ea0fd423de17d40e6b90aac0"
   },
   "source": {
@@ -33,7 +33,10 @@
   },
   "degradation": {
     "state": "unavailable",
-    "reasons": ["Live benchmark enablement is not true; live probes are opt-in", "live-probes-disabled"]
+    "reasons": [
+      "Live benchmark enablement is not true; live probes are opt-in",
+      "live-probes-disabled"
+    ]
   },
   "realtime": {
     "snapshotAt": null,

@@ -10,7 +10,7 @@
   "authMode": "host-mediated",
   "sdk": {
     "package": "@honua/sdk-js",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "gitCommit": null
   },
   "source": {
@@ -33,7 +33,9 @@
   },
   "degradation": {
     "state": "unavailable",
-    "reasons": ["host-adapter-unavailable"]
+    "reasons": [
+      "host-adapter-unavailable"
+    ]
   },
   "artifacts": []
 }
