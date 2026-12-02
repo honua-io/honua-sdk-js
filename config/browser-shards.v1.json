@@ -76,9 +76,11 @@
         "deckgl-hexbin.spec.mjs",
         "geocoding-quickstart.spec.mjs",
         "query-planner-resource.spec.mjs",
+        "quickstart-map-pan-zoom.spec.mjs",
         "quickstart-map.spec.mjs",
         "react-quickstart.spec.mjs",
         "sample-console-teardown.spec.mjs",
+        "service-explorer-pan-zoom.spec.mjs",
         "service-explorer.spec.mjs",
         "temporal-playback.spec.mjs"
       ]
