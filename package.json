@@ -588,7 +588,7 @@
     "apache-arrow": "^17.0.0",
     "cesium": "^1.139.1",
     "esbuild": "^0.28.1",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "fast-check": "^4.9.0",
     "fzstd": "~0.1.1",
     "geotiff": "3.0.5",
