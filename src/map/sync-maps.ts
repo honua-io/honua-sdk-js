@@ -157,11 +157,9 @@ function propagateCamera(
   },
 ): void {
   for (const target of maps) {
-    if (target === input.leader) continue;
-    if (applyCamera(target, input.camera, input.fields)) {
-      const settled = readCamera(target);
-      if (settled) input.lastApplied.set(target, settled);
-    }
+    if (target === input.leader || !applyCamera(target, input.camera, input.fields)) continue;
+    const settled = readCamera(target);
+    if (settled) input.lastApplied.set(target, settled);
   }
 }
 
