@@ -324,17 +324,17 @@ generated from that measurement, tree-shake guards included:
 <!-- bundle-sizes:readme:start -->
 | Entrypoint (gzip) | Size |
 | --- | ---: |
-| `@honua/sdk-js/auth` | 8.8 KiB |
-| `@honua/sdk-js/geocoding` | 10.6 KiB |
-| `@honua/sdk-js/style` | 17.8 KiB |
-| `@honua/sdk-js/map` | 57.9 KiB |
-| `@honua/sdk-js` (root) | 211.3 KiB |
-| `{ HonuaClient }` from the root (tree-shake guard) | 69.2 KiB |
-| `{ connect }` from the root (tree-shake guard) | 49.8 KiB |
-| `{ createHonua }` from the root (tree-shake guard) | 107.1 KiB |
+| `@honua/sdk-js/auth` | 8.9 KiB |
+| `@honua/sdk-js/geocoding` | 11.2 KiB |
+| `@honua/sdk-js/style` | 29.1 KiB |
+| `@honua/sdk-js/map` | 61.5 KiB |
+| `@honua/sdk-js` (root) | 203.6 KiB |
+| `{ HonuaClient }` from the root (tree-shake guard) | 72.9 KiB |
+| `{ connect }` from the root (tree-shake guard) | 44.3 KiB |
+| `{ createHonua }` from the root (tree-shake guard) | 58.4 KiB |
 
 The root is the whole reviewed kernel and the guards price its verbs honestly: importing `{ connect }`
-alone costs 49.8 KiB gzip and `{ createHonua }` 107.1 KiB against the 211.3 KiB root, so size-sensitive
+alone costs 44.3 KiB gzip and `{ createHonua }` 58.4 KiB against the 203.6 KiB root, so size-sensitive
 apps should import the focused subpaths rather than the root. Full per-entrypoint
 table (min + gzip, generated): [`docs/bundle-sizes.md`](./docs/bundle-sizes.md);
 refresh the table and this excerpt together with `npm run report:bundle-sizes`.
@@ -608,7 +608,7 @@ never uploads. See [`docs/diagnostic-bundles.md`](./docs/diagnostic-bundles.md).
 ## What you can build
 
 <!-- sample-catalog:start -->
-The versioned [SDK sample catalog](./docs/generated/sample-catalog.md) tracks all 23 executable examples: 4 qualified golden samples, 10 recipes, 6 labs, and 3 fixtures. Seven journey IDs are reserved; 3 remain explicitly planned candidates. The catalog is the source of truth for track, support, lifecycle, fixture/live evidence, quality profiles, and the honua.io projection.
+The versioned [SDK sample catalog](./docs/generated/sample-catalog.md) tracks all 29 executable examples: 4 qualified golden samples, 10 recipes, 6 labs, and 9 fixtures. Seven journey IDs are reserved; 3 remain explicitly planned candidates. The catalog is the source of truth for track, support, lifecycle, fixture/live evidence, quality profiles, and the honua.io projection.
 <!-- sample-catalog:end -->
 
 Linking to Honua from a plugin directory or ecosystem list? Point at

@@ -1,0 +1,81 @@
+{
+  "format": "honua.sdk.sample-screenshot-gate.v3",
+  "sampleId": "maplibre-quickstart",
+  "sourceRevision": "bbf993b5cd350b4a0fa3368533d7ce30250b1bdd",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:quickstart",
+    "--",
+    "--reporter=json"
+  ],
+  "reproducibilityPolicy": {
+    "captureCount": 2,
+    "comparison": "byte-identical",
+    "scope": "same-page-session",
+    "animations": "disabled",
+    "stabilization": [
+      "map-idle",
+      "css-animation-freeze",
+      "fonts-ready",
+      "scroll-origin",
+      "double-animation-frame"
+    ],
+    "runtimeBinding": [
+      "playwright-version",
+      "project-name",
+      "browser-name",
+      "browser-version",
+      "platform",
+      "architecture"
+    ]
+  },
+  "runtime": {
+    "playwrightVersion": "1.58.2",
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "browserVersion": "145.0.7632.6",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "screenshots": [
+    {
+      "variant": "desktop",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "path": "samples/evidence/maplibre-quickstart/runs/dacc99b3-4eab-44e0-a328-29f7f3c6f546/artifacts/screenshot-desktop.png",
+      "bytes": 139404,
+      "sha256": "f91a9665ef28e8e8323f0362da3d631a1b5a3d3febd48acfae241445d62bc00a",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/maplibre-quickstart/runs/dacc99b3-4eab-44e0-a328-29f7f3c6f546/artifacts/screenshot-desktop-repeat.png",
+        "repeatBytes": 139404,
+        "repeatSha256": "f91a9665ef28e8e8323f0362da3d631a1b5a3d3febd48acfae241445d62bc00a"
+      }
+    },
+    {
+      "variant": "mobile",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "path": "samples/evidence/maplibre-quickstart/runs/dacc99b3-4eab-44e0-a328-29f7f3c6f546/artifacts/screenshot-mobile.png",
+      "bytes": 65815,
+      "sha256": "dae87af11a1a285814f60986c4810dc58d664eef071fa147ea52f982a4bf2948",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/maplibre-quickstart/runs/dacc99b3-4eab-44e0-a328-29f7f3c6f546/artifacts/screenshot-mobile-repeat.png",
+        "repeatBytes": 65815,
+        "repeatSha256": "dae87af11a1a285814f60986c4810dc58d664eef071fa147ea52f982a4bf2948"
+      }
+    }
+  ]
+}

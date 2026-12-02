@@ -489,6 +489,117 @@
       "expectedDegradation": "This is intentionally an ArcGIS input and does not load Honua at runtime."
     },
     {
+      "id": "h3-gp-analytics",
+      "title": "OGC /h3 & fluent GP ocean analytics",
+      "summary": "Mamala Bay ocean depth slices, OGC /h3 hexagonal aggregation, fluent GP pipelines, and simulated gRPC-Web vs REST toggle.",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Demonstrates OGC /h3 aggregation, fluent GP pipeline selection, and Honua indicator/chart widgets over open basemaps."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/h3-gp-analytics",
+        "docsPath": "examples/h3-gp-analytics/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "aggregation",
+        "analysis",
+        "map"
+      ],
+      "capabilityKeys": [
+        "analytics.buffer-aggregate"
+      ],
+      "protocols": [
+        "geojson"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "Deterministic Mamala Bay ocean H3 thermal grid over OpenFreeMap dark basemap (with ?offline=1 CI fallback).",
+        "attribution": "OpenFreeMap, OpenStreetMap, NOAA / Copernicus Open Ocean.",
+        "freshness": "Deterministic fixture grid per load.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap."
+    },
+    {
+      "id": "honua-platform-showcase",
+      "title": "Honua platform showcase",
+      "summary": "Oahu coastal operations showcase uniting OGC /h3 hex aggregation, Geo-CSV buoys, branch versioning, temporal playback, and Honua Web Components.",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Signature all-in-one showcase dogfooding Honua Web Components and Wave 2.5 capabilities over live open basemaps."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/honua-platform-showcase",
+        "docsPath": "examples/honua-platform-showcase/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "aggregation",
+        "map",
+        "temporal"
+      ],
+      "capabilityKeys": [
+        "analytics.buffer-aggregate",
+        "temporal.filtering"
+      ],
+      "protocols": [
+        "geojson"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "Deterministic Oahu H3 hex grid, Geo-CSV buoys, and local VersionManagementClient fixture responder over OpenFreeMap / Sentinel-2.",
+        "attribution": "OpenFreeMap, OpenStreetMap, Hawaii Statewide GIS.",
+        "freshness": "Deterministic fixture dataset per load.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap."
+    },
+    {
       "id": "imagery-cog-quickstart",
       "title": "Imagery and Terrain journey",
       "summary": "Searches STAC, renders a bounded direct COG window in MapLibre, compares published imagery, and samples terrain elevation profiles.",
@@ -552,7 +663,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
-          "expiresAt": "2027-01-01T02:16:57.743Z"
+          "expiresAt": "2027-01-02T22:17:59.326Z"
         }
       },
       "expectedDegradation": "Credential-bearing URLs, CORS, missing or oversized range responses, unsupported CRS/format, and nodata return structured outcomes while published imagery remains usable. Public live proof covers classified COG inspection and a bounded decoded window in EPSG:32621; browser-side UTM reprojection and a georeferenced live MapLibre mount remain explicitly unclaimed."
@@ -615,7 +726,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
-          "expiresAt": "2027-01-01T02:14:43.229Z"
+          "expiresAt": "2027-01-02T22:15:41.109Z"
         }
       },
       "expectedDegradation": "Capability misses, plan warnings, and bounded fallback are shown rather than silently returning an empty map."
@@ -671,7 +782,7 @@
           "mode": "demo-live",
           "status": "executed",
           "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
-          "expiresAt": "2027-01-01T02:17:21.467Z"
+          "expiresAt": "2027-01-02T22:18:24.008Z"
         }
       },
       "expectedDegradation": "Unsupported ArcGIS modules are reported as manual work, never silently removed."
@@ -896,6 +1007,61 @@
       "expectedDegradation": "A missing persisted region renders an explicit offline cache miss and a partial/missing-regions local-first state that a queued edit cannot mask, and a conflicted, mismatched, or retryable acknowledgement leaves durable typed queue state instead of a silent drop; the fixture does not synthesize an empty success and its loopback replay endpoint does not claim replica synchronization or end-to-end exactly-once server semantics."
     },
     {
+      "id": "offline-replica-sync",
+      "title": "Offline replica & sync",
+      "summary": "Honolulu field-inspection AOI replica download, queued offline edits, and three-way conflict resolution UI.",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Demonstrates createOfflineRegionManifest, queued offline edits, and conflict resolution with Honua indicator widgets."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/offline-replica-sync",
+        "docsPath": "examples/offline-replica-sync/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "editing",
+        "map",
+        "offline"
+      ],
+      "capabilityKeys": [
+        "editing.featureserver-edits"
+      ],
+      "protocols": [
+        "geojson"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "Deterministic Honolulu hydrant inspection fixture and offline region manifest over OpenFreeMap dark basemap.",
+        "attribution": "OpenFreeMap, OpenStreetMap, Honua Offline Replica.",
+        "freshness": "Deterministic fixture dataset per load.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap."
+    },
+    {
       "id": "overture-geoparquet",
       "title": "Overture GeoParquet",
       "summary": "Plans and executes bounded Overture GeoParquet queries with truthful worker, range, memory, and pruning evidence.",
@@ -1006,6 +1172,57 @@
         }
       },
       "expectedDegradation": "The sample reports missing range-request support instead of fetching an unbounded archive."
+    },
+    {
+      "id": "printing-static-map",
+      "title": "Printing & static map studio",
+      "summary": "Cartographic print studio combining PrintingClient.exportMap, <honua-print-export>, and viewport-synced StaticMapClient URLs.",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Demonstrates PrintingClient, StaticMapClient, and live WebGL snapshot export via <honua-print-export>."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/printing-static-map",
+        "docsPath": "examples/printing-static-map/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "map"
+      ],
+      "capabilityKeys": [],
+      "protocols": [
+        "honua"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "Deterministic local PrintingClient fixture responder and canvas PNG snapshot export over OpenFreeMap Positron.",
+        "attribution": "OpenFreeMap, OpenStreetMap, Honua Printing Studio.",
+        "freshness": "Deterministic fixture export per click.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap."
     },
     {
       "id": "react-quickstart",
@@ -1125,6 +1342,58 @@
       "expectedDegradation": "Unavailable live capability becomes a visibly labeled read-only replay; stale/offline state disables mutation, and live writes fail closed without an isolated resettable profile."
     },
     {
+      "id": "routing-isochrones",
+      "title": "Routing & service-area isochrones",
+      "summary": "Interactive Oahu emergency station ranking (<honua-nearby>), turn-by-turn itinerary (<honua-directions>), and 5/10/15-minute isochrone contours.",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Demonstrates typed RoutingProvider, <honua-nearby>, <honua-directions>, and interactive service-area isochrones."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/routing-isochrones",
+        "docsPath": "examples/routing-isochrones/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "analysis",
+        "map"
+      ],
+      "capabilityKeys": [],
+      "protocols": [
+        "geojson"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "Deterministic Oahu emergency-station fixture and typed local RoutingProvider over OpenFreeMap dark basemap.",
+        "attribution": "OpenFreeMap, OpenStreetMap, Honua Routing.",
+        "freshness": "Deterministic fixture routing per click.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap."
+    },
+    {
       "id": "service-explorer",
       "title": "Universal service explorer",
       "summary": "Turns a service URL into inspected protocol truth, accepted plans, a bounded query, and copyable map code.",
@@ -1188,7 +1457,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/service-explorer/live.v1.json",
-          "expiresAt": "2027-01-01T02:18:40.940Z"
+          "expiresAt": "2027-01-02T22:19:46.900Z"
         }
       },
       "expectedDegradation": "Partial discovery and unsupported source actions remain visible with structured state, code, and reason; the sample does not synthesize success."
@@ -1364,7 +1633,7 @@
           "targetMode": "public-live",
           "status": "skipped",
           "evidencePath": "examples/spatial-analytics-workbench/evidence/live-skipped.v1.json",
-          "expiresAt": "2026-12-31T14:03:45.765Z"
+          "expiresAt": "2027-03-02T22:15:19.647Z"
         }
       },
       "expectedDegradation": "Remote fixtures are labeled replayed, bounded-local execution is capped, unsafe materialization is rejected, and OGC/DuckDB planner execution is a structured #389 follow-on."
@@ -1484,6 +1753,63 @@
         }
       },
       "expectedDegradation": "Playback filters compose with bind-time layer filters; when MapLibre is unavailable the renderer objects still serialize and expose legend metadata headlessly."
+    },
+    {
+      "id": "waikiki-3d-scene",
+      "title": "Waikiki 3D coastal scene",
+      "summary": "3D Waikiki skyline and Diamond Head crater terrain with solar shadow study (<honua-sun-study>) and camera bookmarks (<honua-scene-bookmarks>).",
+      "sourceKind": "root-example",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "lifecycle": {
+        "state": "active",
+        "reason": "Demonstrates 3D terrain, extruded buildings, solar study, and camera bookmark studio widgets over live open data."
+      },
+      "validationProfile": "browser-fixture",
+      "source": {
+        "repository": "honua-io/honua-sdk-js",
+        "path": "examples/waikiki-3d-scene",
+        "docsPath": "examples/waikiki-3d-scene/README.md"
+      },
+      "sdk": {
+        "package": "@honua/sdk-js",
+        "version": "0.6.0"
+      },
+      "capabilities": [
+        "camera",
+        "elevation",
+        "map",
+        "terrain"
+      ],
+      "capabilityKeys": [
+        "raster.terrain-rgb",
+        "serve.elevation"
+      ],
+      "protocols": [
+        "geojson"
+      ],
+      "renderers": [
+        "maplibre"
+      ],
+      "data": {
+        "mode": "fixture",
+        "authMode": "none",
+        "provenance": "OpenFreeMap Liberty 3D buildings and AWS Open Terrain Terrarium DEM over Waikiki & Diamond Head (with ?offline=1 CI fallback).",
+        "attribution": "OpenFreeMap, OpenStreetMap, Mapzen / AWS Open Terrain.",
+        "freshness": "Live open tiles online; deterministic local scene with ?offline=1.",
+        "configurationStatus": "not-required"
+      },
+      "evidence": {
+        "fixture": {
+          "mode": "fixture",
+          "status": "executed"
+        },
+        "live": {
+          "mode": "unavailable",
+          "status": "not-applicable"
+        }
+      },
+      "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local Waikiki 3D scene."
     }
   ],
   "routes": [
@@ -1769,6 +2095,16 @@
         "reason": "Not a Honua-runtime Vite package: a documentation snippet or migration-codemod test input. Catalog supportTier is \"internal\", which may not gain a new public runnable surface. examples/geoservices-source-app has no vite.config.ts; it is the pre-migration ArcGIS input consumed by npm run test:migration:real-samples (catalog validationProfile internal-fixture)."
       },
       {
+        "id": "h3-gp-analytics",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/h3-gp-analytics/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback)."
+      },
+      {
+        "id": "honua-platform-showcase",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/honua-platform-showcase/src/main.ts resolves OpenFreeMap dark vector tiles and Sentinel-2 imagery by default via resolveDemoMapStyle (with ?offline=1 local vector fallback)."
+      },
+      {
         "id": "node-backend-quickstart",
         "category": "non-browser-app",
         "reason": "Not a browser app: no Vite config and no browser renderer. examples/node-backend-quickstart has no vite.config.ts; the catalog declares renderers [none], validationProfile headless-recipe, and an entirely server-only config surface including API-key and service-account credentials."
@@ -1784,9 +2120,29 @@
         "reason": "Not a Honua-runtime Vite package: a documentation snippet or migration-codemod test input. docs/examples/offline-region-reference has no vite.config.ts; it is a bounded documentation reference exercised by test/playwright/offline-indexeddb.spec.mjs with an isolated loopback fixture origin."
       },
       {
+        "id": "offline-replica-sync",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/offline-replica-sync/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback)."
+      },
+      {
+        "id": "printing-static-map",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/printing-static-map/src/main.ts resolves OpenFreeMap Positron vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback)."
+      },
+      {
+        "id": "routing-isochrones",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/routing-isochrones/src/main.ts resolves OpenFreeMap dark vector tiles by default via resolveDemoMapStyle (with ?offline=1 local vector fallback)."
+      },
+      {
         "id": "shared-renderer-state",
         "category": "non-runtime-sample",
         "reason": "Not a Honua-runtime Vite package: a documentation snippet or migration-codemod test input. docs/examples/shared-renderer-state has no vite.config.ts; it is a documentation snippet exercised by test/playwright/shared-renderer-state.spec.mjs."
+      },
+      {
+        "id": "waikiki-3d-scene",
+        "category": "requires-live-backend",
+        "reason": "The default build resolves to an off-bundle live endpoint, so a published bundle would be neither offline nor deterministic. examples/waikiki-3d-scene/src/main.ts resolves OpenFreeMap Liberty 3D tiles and AWS Open Terrain Terrarium DEM by default (with ?offline=1 local 3D scene fallback)."
       }
     ]
   }

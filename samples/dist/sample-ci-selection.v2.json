@@ -64,7 +64,13 @@
       },
       "sampleIds": [
         "automatic-source-workflow",
-        "offline-region-reference"
+        "h3-gp-analytics",
+        "honua-platform-showcase",
+        "offline-region-reference",
+        "offline-replica-sync",
+        "printing-static-map",
+        "routing-isochrones",
+        "waikiki-3d-scene"
       ]
     },
     {
@@ -422,6 +428,86 @@
       }
     },
     {
+      "id": "h3-gp-analytics",
+      "sourcePath": "examples/h3-gp-analytics",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:h3-gp-analytics:typecheck",
+            "npm run demo:h3-gp-analytics:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:h3-gp-analytics:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
+      }
+    },
+    {
+      "id": "honua-platform-showcase",
+      "sourcePath": "examples/honua-platform-showcase",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:platform-showcase:typecheck",
+            "npm run demo:platform-showcase:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:platform-showcase:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
+      }
+    },
+    {
       "id": "imagery-cog-quickstart",
       "sourcePath": "examples/imagery-cog-quickstart",
       "track": "golden",
@@ -469,7 +555,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:16:57.743Z"
+        "expiresAt": "2027-01-02T22:17:59.326Z"
       }
     },
     {
@@ -515,7 +601,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:14:43.229Z"
+        "expiresAt": "2027-01-02T22:15:41.109Z"
       }
     },
     {
@@ -561,7 +647,7 @@
         "mode": "demo-live",
         "status": "executed",
         "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
-        "expiresAt": "2027-01-01T02:17:21.467Z"
+        "expiresAt": "2027-01-02T22:18:24.008Z"
       }
     },
     {
@@ -724,6 +810,46 @@
       }
     },
     {
+      "id": "offline-replica-sync",
+      "sourcePath": "examples/offline-replica-sync",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:offline-replica-sync:typecheck",
+            "npm run demo:offline-replica-sync:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:offline-replica-sync:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
+      }
+    },
+    {
       "id": "overture-geoparquet",
       "sourcePath": "examples/overture-geoparquet",
       "track": "lab",
@@ -805,6 +931,46 @@
       "liveEvidence": {
         "mode": "public-live",
         "status": "planned"
+      }
+    },
+    {
+      "id": "printing-static-map",
+      "sourcePath": "examples/printing-static-map",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:printing-static-map:typecheck",
+            "npm run demo:printing-static-map:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:printing-static-map:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
       }
     },
     {
@@ -897,6 +1063,46 @@
       }
     },
     {
+      "id": "routing-isochrones",
+      "sourcePath": "examples/routing-isochrones",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:routing-isochrones:typecheck",
+            "npm run demo:routing-isochrones:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:routing-isochrones:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
+      }
+    },
+    {
       "id": "service-explorer",
       "sourcePath": "examples/service-explorer",
       "track": "golden",
@@ -942,7 +1148,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/service-explorer/live.v1.json",
-        "expiresAt": "2027-01-01T02:18:40.940Z"
+        "expiresAt": "2027-01-02T22:19:46.900Z"
       }
     },
     {
@@ -1072,7 +1278,7 @@
         "targetMode": "public-live",
         "status": "skipped",
         "evidencePath": "examples/spatial-analytics-workbench/evidence/live-skipped.v1.json",
-        "expiresAt": "2026-12-31T14:03:45.765Z"
+        "expiresAt": "2027-03-02T22:15:19.647Z"
       }
     },
     {
@@ -1145,6 +1351,46 @@
           "execution": "orchestrated",
           "commands": [
             "npm run demo:temporal-playback:build"
+          ]
+        },
+        "liveEvidence": {
+          "execution": "scheduled-only",
+          "commands": []
+        }
+      },
+      "liveEvidence": {
+        "mode": "unavailable",
+        "status": "not-applicable"
+      }
+    },
+    {
+      "id": "waikiki-3d-scene",
+      "sourcePath": "examples/waikiki-3d-scene",
+      "track": "fixture",
+      "supportTier": "experimental",
+      "validationProfile": "browser-fixture",
+      "gates": {
+        "packedBuild": false,
+        "browser": true,
+        "accessibility": false,
+        "console": true,
+        "responsive": false,
+        "screenshot": false,
+        "performance": false,
+        "liveEvidence": false
+      },
+      "commandPlan": {
+        "validation": {
+          "execution": "automatic",
+          "commands": [
+            "npm run demo:waikiki-3d:typecheck",
+            "npm run demo:waikiki-3d:build"
+          ]
+        },
+        "fixtureEvidence": {
+          "execution": "orchestrated",
+          "commands": [
+            "npm run demo:waikiki-3d:build"
           ]
         },
         "liveEvidence": {

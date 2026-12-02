@@ -1,1 +1,0 @@
-async function e(e,t,n){let r=Array(e.length),i=0,a=Array.from({length:Math.min(t,e.length)},async()=>{for(;i<e.length;){let t=i;i+=1,r[t]=await n(e[t])}});return await Promise.all(a),r}export{e as t};

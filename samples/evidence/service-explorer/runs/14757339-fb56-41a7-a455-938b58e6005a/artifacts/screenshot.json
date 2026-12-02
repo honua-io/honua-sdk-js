@@ -1,0 +1,81 @@
+{
+  "format": "honua.sdk.sample-screenshot-gate.v3",
+  "sampleId": "service-explorer",
+  "sourceRevision": "bbf993b5cd350b4a0fa3368533d7ce30250b1bdd",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:service-explorer",
+    "--",
+    "--reporter=json"
+  ],
+  "reproducibilityPolicy": {
+    "captureCount": 2,
+    "comparison": "byte-identical",
+    "scope": "same-page-session",
+    "animations": "disabled",
+    "stabilization": [
+      "map-idle",
+      "css-animation-freeze",
+      "fonts-ready",
+      "scroll-origin",
+      "double-animation-frame"
+    ],
+    "runtimeBinding": [
+      "playwright-version",
+      "project-name",
+      "browser-name",
+      "browser-version",
+      "platform",
+      "architecture"
+    ]
+  },
+  "runtime": {
+    "playwrightVersion": "1.58.2",
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "browserVersion": "145.0.7632.6",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "screenshots": [
+    {
+      "variant": "desktop",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "path": "samples/evidence/service-explorer/runs/14757339-fb56-41a7-a455-938b58e6005a/artifacts/screenshot-desktop.png",
+      "bytes": 120502,
+      "sha256": "d99b37d02e706066f3d94544c3e9c21c899d47ff9b5ae1b172b36be31e047b7f",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/service-explorer/runs/14757339-fb56-41a7-a455-938b58e6005a/artifacts/screenshot-desktop-repeat.png",
+        "repeatBytes": 120502,
+        "repeatSha256": "d99b37d02e706066f3d94544c3e9c21c899d47ff9b5ae1b172b36be31e047b7f"
+      }
+    },
+    {
+      "variant": "mobile",
+      "projectName": "chromium",
+      "browserName": "chromium",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "path": "samples/evidence/service-explorer/runs/14757339-fb56-41a7-a455-938b58e6005a/artifacts/screenshot-mobile.png",
+      "bytes": 70806,
+      "sha256": "c10545ca0ddcfcabaeac89bb01b6e3b1f3a7282d6fad69b45e624fde6ae635e2",
+      "reproducibility": {
+        "captureCount": 2,
+        "comparison": "byte-identical",
+        "repeatPath": "samples/evidence/service-explorer/runs/14757339-fb56-41a7-a455-938b58e6005a/artifacts/screenshot-mobile-repeat.png",
+        "repeatBytes": 70806,
+        "repeatSha256": "c10545ca0ddcfcabaeac89bb01b6e3b1f3a7282d6fad69b45e624fde6ae635e2"
+      }
+    }
+  ]
+}

@@ -6,9 +6,9 @@
   "gate": "fixture",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1",
-  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
-  "runRoot": "samples/evidence/imagery-cog-quickstart/runs/e7517c06-1cef-4550-b973-0895302196a9",
+  "sourceRevision": "bbf993b5cd350b4a0fa3368533d7ce30250b1bdd",
+  "sourceDigest": "f324fcffac43a41229b3c13f1ef9a69d8373623cb95b53caa41ed6c700cde1d3",
+  "runRoot": "samples/evidence/imagery-cog-quickstart/runs/ce685787-efdf-448d-8e76-f9c55a72b3e1",
   "command": {
     "argv": [
       "npm",
@@ -22,17 +22,17 @@
     "id": "honua-sdk-sample-runner",
     "version": 1,
     "path": "scripts/sample-runner.mjs",
-    "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
+    "sha256": "ee941a1d83b3cd6ea0a30b42d545297c515cf5c295b40d133ce058d61604e2f7"
   },
-  "observedAt": "2026-12-01T02:20:27.667Z",
-  "expiresAt": "2026-12-08T02:20:27.667Z",
-  "durationMs": 1291.5816259999992,
+  "observedAt": "2026-12-02T22:21:34.752Z",
+  "expiresAt": "2026-12-09T22:21:34.752Z",
+  "durationMs": 1456.7287140000044,
   "artifacts": [
     {
       "kind": "fixture-probe-report",
-      "path": "samples/evidence/imagery-cog-quickstart/runs/e7517c06-1cef-4550-b973-0895302196a9/artifacts/fixture.json",
+      "path": "samples/evidence/imagery-cog-quickstart/runs/ce685787-efdf-448d-8e76-f9c55a72b3e1/artifacts/fixture.json",
       "bytes": 718,
-      "sha256": "309b349537aa61ddeed9b0b07b2cd4d7a6d794e34860a2f7cbe5199f4a4ca5fc"
+      "sha256": "fa3f49b01f3cb378318b7b610a919bc2dca02055e4e4f1743479adfa0f05a81c"
     }
   ]
 }
