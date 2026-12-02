@@ -1,6 +1,8 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
+import "@honua/app-platform/web-components";
 
+import type { HonuaLayerListElement } from "@honua/app-platform/web-components";
 import { type PmtilesArchiveDescription, type PmtilesModuleLike, describePmtilesArchive } from "@honua/sdk-js/contract";
 import { HonuaClient } from "@honua/sdk-js/honua";
 import {
@@ -12,6 +14,10 @@ import {
 import * as maplibregl from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 
+import { bindLayerListToMap, mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { attachMapErrorStatus } from "../../shared/map-error-status.js";
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import "./styles.css";
 
 interface PmtilesStaticRuntime {
@@ -19,6 +25,8 @@ interface PmtilesStaticRuntime {
   readonly protocolRegistered: boolean;
   readonly hasSource: boolean;
   readonly archive: PmtilesArchiveDescription | undefined;
+  readonly viewportQueryCount: number;
+  getCamera(): MapCameraSnapshot;
 }
 
 declare global {
@@ -27,8 +35,8 @@ declare global {
   }
 }
 
-// The archive is a plain static asset served next to the app (see `public/`).
-// A PMTiles URL for MapLibre is the archive URL prefixed with `pmtiles://`.
+const INITIAL_CENTER: [number, number] = [-122.42, 37.78];
+const INITIAL_ZOOM = 9.5;
 const archiveUrl = new URL("basemap.pmtiles", window.location.href).toString();
 const pmtilesUrl = `pmtiles://${archiveUrl}`;
 
@@ -42,53 +50,61 @@ function text(id: string, value: string): void {
   if (el) el.textContent = value;
 }
 
+function renderMetadataRows(info: PmtilesArchiveDescription): void {
+  const [west, south, east, north] = info.bounds;
+  const dl = document.getElementById("archive-metadata");
+  if (!dl) return;
+  dl.replaceChildren();
+  const rows: Array<[string, string]> = [
+    ["Bounds W/S", `${west.toFixed(2)}, ${south.toFixed(2)}`],
+    ["Bounds E/N", `${east.toFixed(2)}, ${north.toFixed(2)}`],
+    ["Center", `${info.center[0].toFixed(2)}, ${info.center[1].toFixed(2)} @ z${info.center[2]}`],
+    ["Attribution", info.attribution ?? "—"],
+  ];
+  for (const [term, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = term;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.append(dt, dd);
+  }
+}
+
+function renderLayerChips(info: PmtilesArchiveDescription): void {
+  const layers = document.getElementById("vector-layers");
+  if (!layers) return;
+  layers.replaceChildren();
+  const labels =
+    info.vectorLayers.length === 0 ? ["raster archive (z0–z6 tiles)"] : info.vectorLayers.map((layer) => layer.id);
+  for (const label of labels) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = label;
+    layers.append(chip);
+  }
+}
+
 function renderArchive(info: PmtilesArchiveDescription): void {
   text("archive-name", String(info.metadata.name ?? "PMTiles archive"));
   text("tilekind-state", info.tileKind.toUpperCase());
   text("zoom-state", `z${info.minZoom}–z${info.maxZoom}`);
-  const [west, south, east, north] = info.bounds;
-  const dl = document.getElementById("archive-metadata");
-  if (dl) {
-    dl.innerHTML = "";
-    const rows: Array<[string, string]> = [
-      ["Bounds W/S", `${west.toFixed(2)}, ${south.toFixed(2)}`],
-      ["Bounds E/N", `${east.toFixed(2)}, ${north.toFixed(2)}`],
-      ["Center", `${info.center[0].toFixed(2)}, ${info.center[1].toFixed(2)} @ z${info.center[2]}`],
-      ["Attribution", info.attribution ?? "—"],
-    ];
-    for (const [term, value] of rows) {
-      const dt = document.createElement("dt");
-      dt.textContent = term;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      dl.append(dt, dd);
-    }
-  }
-  const layers = document.getElementById("vector-layers");
-  if (layers) {
-    layers.innerHTML = "";
-    if (info.vectorLayers.length === 0) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.textContent = "raster archive (no vector layers)";
-      layers.append(chip);
-    } else {
-      for (const layer of info.vectorLayers) {
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.textContent = layer.id;
-        layers.append(chip);
-      }
-    }
-  }
+  renderMetadataRows(info);
+  renderLayerChips(info);
 }
 
 function buildPackage(): HonuaMapDocument {
+  const baseStyle = createOfflineBasemapStyle({ theme: "dark" });
+  const mapSpec = {
+    version: 8,
+    sources: baseStyle.sources,
+    layers: [
+      ...baseStyle.layers,
+      { id: "basemap-raster", type: "raster", source: "basemap", paint: { "raster-opacity": 0.35 } },
+    ],
+  } as unknown as HonuaMapDocument["mapSpec"];
   return {
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     mapPackageId: "pmtiles-static",
-    // A single PMTiles binding — no protocol-backed sources, so this loads with
-    // no Honua server. `sourceType: "raster"` marks the archive as raster tiles.
     sourceBindings: [
       {
         sourceId: "basemap",
@@ -97,56 +113,29 @@ function buildPackage(): HonuaMapDocument {
         attribution: "Honua PMTiles sample",
       },
     ],
-    mapSpec: {
-      version: 8,
-      sources: {},
-      layers: [
-        { id: "backdrop", type: "background", paint: { "background-color": "#0b1021" } },
-        { id: "basemap-raster", type: "raster", source: "basemap" },
-      ],
-    },
-    // The fixture archive holds a single z0 tile; start at the world view so it
-    // renders without requesting higher zoom levels that are not present.
-    initialView: { center: [-122.35, 37.6], zoom: 0 },
+    mapSpec,
+    initialView: { center: INITIAL_CENTER, zoom: INITIAL_ZOOM },
   };
 }
 
-async function main(): Promise<void> {
-  const map = new maplibregl.Map({
-    container: "map",
-    // Start from an empty style; `loadMapDocument` composes and applies the real
-    // one (including auto-registering the pmtiles:// protocol).
-    style: { version: 8, sources: {}, layers: [] },
-    center: [-122.35, 37.6],
-    zoom: 0,
-  });
+function mountLayerListControl(map: maplibregl.Map): void {
+  const host = document.querySelector<HTMLElement>(".inspector-panel");
+  if (!host) return;
+  const list = document.createElement("honua-layer-list") as HonuaLayerListElement;
+  list.setAttribute("label", "Map layers");
+  bindLayerListToMap(list, map, [
+    { id: "basemap-raster", title: "PMTiles Archive (z0–z6)", visible: true },
+    { id: "honua-offline-land-fill", title: "Cartographic Landmass", visible: true },
+    { id: "honua-offline-corridors-line", title: "Regional Corridors", visible: true },
+  ]);
+  host.append(list);
+}
 
-  // `HonuaClient` is required by the runtime contract but never called here —
-  // this package has no protocol-backed sources and skips compatibility checks.
-  const client = new HonuaClient({ baseUrl: window.location.origin });
-
-  await new Promise<void>((resolve) => map.on("load", () => resolve()));
-
-  const runtime = await loadMapDocument(buildPackage(), map, {
-    client,
-    skipCompatibilityCheck: true,
-  });
-
-  text("protocol-state", isPmtilesProtocolRegistered() ? "pmtiles:// registered" : "not registered");
-  text("source-state", runtime.honuaMap.hasSource("basemap") ? "basemap ready" : "missing");
-  text("endpoint-state", `Serving ${archiveUrl}`);
-
-  // Inspect the archive metadata through the contract's describe() surface.
-  try {
-    // Vite does not bundle the SDK's non-literal `pmtiles` import. Pass the
-    // constructor this example imported so describe() can read the archive.
-    const info = await describePmtilesArchive(archiveUrl, { PMTiles: PMTiles as unknown as PmtilesModuleLike });
-    state.archive = info;
-    renderArchive(info);
-  } catch (error) {
-    text("archive-name", `describe() failed: ${(error as Error).message}`);
-  }
-
+function publishRuntime(
+  runtime: Awaited<ReturnType<typeof loadMapDocument>>,
+  map: maplibregl.Map,
+  viewport: ReturnType<typeof bindViewportQuery>,
+): void {
   state.ready = true;
   window.__HONUA_PMTILES_STATIC_DEMO__ = {
     get ready() {
@@ -161,7 +150,50 @@ async function main(): Promise<void> {
     get archive() {
       return state.archive;
     },
+    get viewportQueryCount() {
+      return viewport.queryCount();
+    },
+    getCamera: () => readCamera(map),
   };
+}
+
+async function main(): Promise<void> {
+  const map = new maplibregl.Map({
+    container: "map",
+    style: createOfflineBasemapStyle({ theme: "dark" }),
+    center: INITIAL_CENTER,
+    zoom: INITIAL_ZOOM,
+    attributionControl: false,
+  });
+  mountHonuaMapControls(map, {
+    container: map.getContainer(),
+    attribution: "Honua PMTiles Static",
+    initialCenter: INITIAL_CENTER,
+    initialZoom: INITIAL_ZOOM,
+    theme: "dark",
+    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+  });
+  const viewport = bindViewportQuery(map, {
+    debounceMs: 200,
+    onViewport: ({ zoom }) => text("endpoint-state", `z${zoom.toFixed(1)} · ${archiveUrl}`),
+  });
+
+  const client = new HonuaClient({ baseUrl: window.location.origin });
+  await new Promise<void>((resolve) => map.on("load", () => resolve()));
+
+  const runtime = await loadMapDocument(buildPackage(), map, { client, skipCompatibilityCheck: true });
+  mountLayerListControl(map);
+  text("protocol-state", isPmtilesProtocolRegistered() ? "pmtiles:// registered" : "not registered");
+  text("source-state", runtime.honuaMap.hasSource("basemap") ? "basemap ready" : "missing");
+  text("endpoint-state", `Serving ${archiveUrl}`);
+
+  try {
+    state.archive = await describePmtilesArchive(archiveUrl, { PMTiles: PMTiles as unknown as PmtilesModuleLike });
+    renderArchive(state.archive);
+  } catch (error) {
+    text("archive-name", `describe() failed: ${(error as Error).message}`);
+  }
+  publishRuntime(runtime, map, viewport);
 }
 
 void main();

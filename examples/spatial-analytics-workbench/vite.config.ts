@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@honua/app-platform/app-workspace", replacement: path.resolve(repoRoot, "src/app-workspace/index.ts") },
+      { find: "@honua/app-platform/web-components", replacement: path.resolve(repoRoot, "src/web-components/index.ts") },
       { find: "@honua/sdk-js/contract", replacement: path.resolve(repoRoot, "src/contract/index.ts") },
       { find: "@honua/sdk-js/runtime", replacement: path.resolve(repoRoot, "src/runtime/index.ts") },
       { find: "@honua/sdk-js/honua", replacement: path.resolve(repoRoot, "src/honua.ts") },

@@ -10,7 +10,8 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
 button, summary, a { font: inherit; }
 
 .workspace {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(360px, .75fr);
   background:
@@ -20,7 +21,7 @@ button, summary, a { font: inherit; }
 
 .map-panel {
   position: relative;
-  min-height: 100vh;
+  height: 100vh;
   overflow: hidden;
   background: #093b49;
 }
@@ -30,7 +31,7 @@ button, summary, a { font: inherit; }
   z-index: 4;
   top: clamp(18px, 4vw, 48px);
   left: clamp(18px, 4vw, 52px);
-  right: clamp(18px, 4vw, 52px);
+  right: 156px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -92,7 +93,7 @@ h1 {
   z-index: 4;
   left: clamp(18px, 4vw, 52px);
   right: clamp(18px, 4vw, 52px);
-  bottom: 28px;
+  bottom: 54px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px 22px;
@@ -106,6 +107,7 @@ h1 {
 .legend-box { width: 13px; height: 10px; border: 1px dashed #7fe8d5; background: rgba(70,214,189,.15); }
 
 .result-label {
+  pointer-events: none;
   padding: .45rem .65rem;
   border: 1px solid #fff6df;
   border-radius: 4px;
@@ -118,6 +120,7 @@ h1 {
 
 .evidence-panel {
   position: relative;
+  overflow-y: auto;
   z-index: 5;
   min-height: 100vh;
   padding: clamp(28px, 4.5vw, 58px) clamp(22px, 4vw, 48px);
@@ -177,15 +180,16 @@ pre { max-width: 100%; overflow: auto; margin: 8px 0 0; padding: 14px; backgroun
 .maplibregl-ctrl-group { border-radius: 2px; box-shadow: none; }
 
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: 1fr; }
-  .map-panel { min-height: 68vh; }
+  .workspace { height: auto; overflow: visible; grid-template-columns: 1fr; }
+  .map-panel { height: 68vh; min-height: 400px; }
   .evidence-panel { min-height: auto; border-top: 1px solid #89a79e; border-left: 0; }
   h1 { font-size: clamp(3.1rem, 15vw, 6rem); }
 }
 
 @media (max-width: 520px) {
   .map-panel { min-height: 74vh; }
-  .map-heading { flex-direction: column; }
+  .map-heading { top: 82px; right: 16px; flex-direction: column; gap: 10px; }
+  .map-caption { bottom: 44px; }
   .map-caption span:last-child { display: none; }
   .metrics, .plan-grid, .project-links, .result-card { grid-template-columns: 1fr; }
   .result-card { gap: 10px; }

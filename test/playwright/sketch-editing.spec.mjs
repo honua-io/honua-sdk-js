@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { startSketchEditingFixtureServer } from "../../examples/sketch-editing/mock-server.mjs";
+import { assertPanZoomReliability } from "./pan-zoom-reliability.mjs";
 
 test.setTimeout(120_000);
 
@@ -116,4 +117,23 @@ test("feature editor synchronizes real pointer gestures, single undo and success
     expect((await observed()).calls).toBe(1);
     expect(errors).toEqual([]);
   } finally { await server.close(); }
+});
+
+test("sketch editing demo mounts Honua controls and handles pan/zoom cleanly", async ({ page }) => {
+  const server = await startSketchEditingFixtureServer();
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(server.url);
+    await expect
+      .poll(async () => page.evaluate(() => window.__HONUA_SKETCH_EDITING_DEMO__?.ready === true), { timeout: 45_000 })
+      .toBe(true);
+    for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status", "honua-sketch-control", "honua-measurement"]) {
+      await expect(page.locator(tag)).toBeVisible();
+    }
+    await assertPanZoomReliability(page, {
+      getCamera: (currentPage) => currentPage.evaluate(() => window.__HONUA_SKETCH_EDITING_DEMO__?.getCamera?.()),
+    });
+  } finally {
+    await server.close();
+  }
 });

@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { createServer } from "vite";
 
+import { assertPanZoomReliability } from "./pan-zoom-reliability.mjs";
+
 test.setTimeout(60_000);
 
 test("maps the exact bounded Arrow fixture and proves cancellation and resource ceilings", async ({ browser }) => {
@@ -121,6 +123,32 @@ test("maps the exact bounded Arrow fixture and proves cancellation and resource 
     expect(consoleErrors).toEqual([]);
   } finally {
     await context.close();
+    await server.close();
+  }
+});
+
+test("columnar quickstart mounts Honua controls and pans/zooms without snapping back", async ({ page }) => {
+  const server = await createServer({
+    configFile: "examples/columnar-query-quickstart/vite.config.ts",
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await server.listen();
+  try {
+    const sampleUrl = server.resolvedUrls?.local[0];
+    if (!sampleUrl) throw new Error("Columnar quickstart Vite server did not expose a local URL.");
+    await page.goto(sampleUrl);
+    await expect
+      .poll(() => page.evaluate(() => window.__HONUA_COLUMNAR_QUERY_QUICKSTART__?.ready === true), { timeout: 30_000 })
+      .toBe(true);
+    for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status"]) {
+      await expect(page.locator(tag)).toBeVisible();
+    }
+    await assertPanZoomReliability(page, {
+      getCamera: (currentPage) =>
+        currentPage.evaluate(() => window.__HONUA_COLUMNAR_QUERY_QUICKSTART__?.getCamera?.()),
+    });
+  } finally {
     await server.close();
   }
 });

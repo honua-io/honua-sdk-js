@@ -3,41 +3,73 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Honua SDK — Temporal playback</title>
+    <title>Lahaina Satellite Imagery Story Map — Honua SDK</title>
   </head>
   <body>
-    <main class="app">
-      <aside class="panel">
-        <h1>Temporal playback</h1>
-        <p class="lede">
-          A month of synthetic seismic events (deterministic fixture, no network) styled with a
-          <code>classBreaksRenderer</code> and animated with <code>createTemporalPlayback</code> from
-          <code>@honua/sdk-js/map</code>.
-        </p>
-        <!-- Play/pause, scrub, step, and speed are all the app-platform
-             <honua-time-slider> element (issue #959) bound to the very same
-             createTemporalPlayback controller. The window *length* stays a
-             sample control because it is a controller configuration choice,
-             not part of the slider's transport. -->
-        <honua-time-slider id="time-slider" label="Playback"></honua-time-slider>
-        <section class="controls" aria-label="Window length">
-          <label class="window-label" for="window-select">Window</label>
-          <select id="window-select">
-            <option value="1">1 day</option>
-            <option value="3" selected>3 days</option>
-            <option value="7">7 days</option>
-          </select>
-        </section>
-        <dl class="readout">
-          <dt>Window</dt>
-          <dd id="window-readout">–</dd>
-          <dt>Events in view</dt>
-          <dd id="count-readout">–</dd>
-        </dl>
-        <h2>Legend</h2>
-        <ul id="legend" class="legend"></ul>
+    <main class="story-shell">
+      <div id="map" class="map-stage" role="application" aria-label="Lahaina multi-date satellite imagery map"></div>
+
+      <div id="swipe-overlay" class="swipe-overlay" hidden>
+        <div id="swipe-curtain" class="swipe-curtain">
+          <img id="swipe-baseline-img" alt="July 2023 baseline satellite scene" />
+          <span class="swipe-tag swipe-tag--left">Jul 2023 · Baseline</span>
+        </div>
+        <span id="swipe-after-tag" class="swipe-tag swipe-tag--right">Aug 2025 · Recovery</span>
+        <div id="swipe-divider" class="swipe-divider" aria-hidden="true"></div>
+        <input
+          id="swipe-range"
+          class="swipe-range"
+          type="range"
+          min="10"
+          max="90"
+          value="50"
+          aria-label="Compare baseline and recovery satellite imagery"
+        />
+      </div>
+
+      <section id="story-card" class="story-card" aria-label="Story map chapters">
+        <div class="story-card__top">
+          <h1 id="chapter-title">West Maui &amp; Lahaina Baseline</h1>
+          <button id="story-collapse" class="icon-btn" type="button" aria-expanded="true" aria-label="Toggle story card">
+            Hide
+          </button>
+        </div>
+        <div id="story-card-body" class="story-card__body">
+          <p id="chapter-copy" class="story-copy"></p>
+          <p class="story-note">Illustrative multi-date satellite synthesis for planning &amp; temporal GIS demonstration.</p>
+          <div class="story-nav">
+            <button id="chapter-prev" class="nav-btn" type="button">Previous</button>
+            <div id="chapter-dots" class="chapter-dots" role="tablist" aria-label="Story chapters"></div>
+            <button id="chapter-next" class="nav-btn nav-btn--primary" type="button">Next</button>
+          </div>
+          <div class="story-actions">
+            <button id="toggle-swipe" class="pill-btn" type="button" aria-pressed="false">Before / After Swipe</button>
+            <button id="toggle-inspector" class="pill-btn" type="button" aria-expanded="false">Layers &amp; Metrics</button>
+          </div>
+        </div>
+      </section>
+
+      <aside id="metrics-drawer" class="metrics-drawer" aria-label="Layers and recovery metrics" hidden>
+        <div class="drawer-header">
+          <h2>Layers &amp; Recovery</h2>
+          <button id="close-inspector" class="icon-btn" type="button" aria-label="Close layers and metrics">Close</button>
+        </div>
+        <honua-indicator id="ndvi-indicator" label="Canopy NDVI Index"></honua-indicator>
+        <honua-chart id="recovery-chart" label="Recovery trajectory"></honua-chart>
+        <honua-basemap-control id="story-basemap" label="Imagery surface"></honua-basemap-control>
+        <honua-layer-list id="story-layer-list" label="Map layers"></honua-layer-list>
+        <honua-legend id="story-legend" label="NDVI Monitoring"></honua-legend>
       </aside>
-      <div id="map" role="application" aria-label="Playback map"></div>
+
+      <section class="timeline-dock" aria-label="Satellite imagery timeline">
+        <div class="timeline-meta">
+          <strong id="milestone-label">Jul 2023 · Baseline</strong>
+          <span id="window-readout">2023-07-15</span>
+          <span class="meta-sep">·</span>
+          <span><span id="count-readout">0</span> observations</span>
+        </div>
+        <honua-time-slider id="time-slider" label="Satellite timeline"></honua-time-slider>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

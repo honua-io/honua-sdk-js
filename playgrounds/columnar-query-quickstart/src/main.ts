@@ -1,8 +1,12 @@
 import { ColumnarWorkflowError } from "@honua/sdk-js/cloud-native";
-import { type GeoJSONSource, Map as MapLibreMap, Marker, NavigationControl } from "maplibre-gl";
+import { type GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
+import { mountHonuaMapControls } from "./honua-controls.js";
+import { attachMapErrorStatus } from "./map-error-status.js";
 import "./maplibre-vite-worker.js";
+import { createOfflineBasemapStyle } from "./offline-basemap.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "./viewport-query.js";
 import { COLUMNAR_BUDGETS, COLUMNAR_QUERY, createFixtureWorkflow } from "./workflow.js";
 import "./style.css";
 
@@ -39,6 +43,8 @@ interface ColumnarQuickstartRuntime {
   run(): Promise<RunOutcome>;
   cancel(): void;
   sourceFeatureCount(): number;
+  readonly viewportQueryCount: number;
+  getCamera(): MapCameraSnapshot;
   dispose(): Promise<void>;
 }
 
@@ -68,13 +74,20 @@ const map = new MapLibreMap({
   zoom: 11.8,
   minZoom: 8,
   maxZoom: 17,
-  style: {
-    version: 8,
-    sources: {},
-    layers: [{ id: "water", type: "background", paint: { "background-color": "#093b49" } }],
-  },
+  style: createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#093b49" }),
 });
-map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
+const columnarControls = mountHonuaMapControls(map, {
+  container: map.getContainer(),
+  attribution: "Honua Arrow Columnar",
+  initialCenter: [-157.8583, 21.3069],
+  initialZoom: 11.8,
+  theme: "dark",
+  onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+});
+const columnarViewport = bindViewportQuery(map, {
+  debounceMs: 220,
+  onViewport: () => undefined,
+});
 
 const mapReady = new Promise<void>((resolve) => {
   map.once("load", () => {
@@ -159,6 +172,10 @@ const runtime: ColumnarQuickstartRuntime = {
   run,
   cancel,
   sourceFeatureCount,
+  get viewportQueryCount() {
+    return columnarViewport.queryCount();
+  },
+  getCamera: () => readCamera(map),
   dispose,
 };
 window.__HONUA_COLUMNAR_QUERY_QUICKSTART__ = runtime;
@@ -233,7 +250,6 @@ function renderRows(rows: readonly MappedRow[]): void {
   activeMarker = new Marker({ element: label, anchor: "bottom", offset: [0, -16] })
     .setLngLat(first.coordinate)
     .addTo(map);
-  map.easeTo({ center: first.coordinate, zoom: 12.4, duration: 500 });
 }
 
 async function run(): Promise<RunOutcome> {
@@ -307,7 +323,8 @@ async function run(): Promise<RunOutcome> {
     stateChip.textContent = "Budget passed";
     return { status: "ready", rows: rows.length };
   } catch (error) {
-    const cancelled = controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
+    const cancelled =
+      controller.signal.aborted || (error instanceof ColumnarWorkflowError && error.reason === "ABORTED");
     if (cancelled) {
       if (currentGeneration === generation) {
         runtime.status = "cancelled";
@@ -342,6 +359,8 @@ async function dispose(): Promise<void> {
   cancel();
   activeMarker?.remove();
   activeMarker = undefined;
+  columnarViewport.dispose();
+  columnarControls.dispose();
   map.remove();
   await workflow.session.dispose();
   runtime.ready = false;

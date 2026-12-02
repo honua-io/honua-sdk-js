@@ -49,6 +49,7 @@ import type { ImageryRenderPlan } from "./types.js";
 
 import "../../_kit/design/index.css";
 import "../../_kit/presentation.css";
+import { mountImageryViewportBridge } from "./viewport-bridge.js";
 import "./styles.css";
 import "./cog-public.css";
 
@@ -126,6 +127,8 @@ interface ImageryTerrainBrowserRuntime {
   setComparison(value: number): void;
   toggleLayer(layerId: string, visible: boolean): void;
   setOpacity(layerId: string, opacity: number): void;
+  readonly viewportQueryCount: number;
+  getCamera(): { lng: number; lat: number; zoom: number };
   dispose(): Promise<void>;
 }
 
@@ -1426,8 +1429,14 @@ const runtime: ImageryTerrainBrowserRuntime = {
   setComparison,
   toggleLayer: updateLayerVisibility,
   setOpacity: updateLayerOpacity,
+  get viewportQueryCount() {
+    return viewportBridge.viewportQueryCount();
+  },
+  getCamera: () => viewportBridge.getCamera(),
   dispose,
 };
+const viewportBridge = mountImageryViewportBridge(map, (message) => announce(`Map degraded: ${message}`));
+cleanup.add(() => viewportBridge.dispose());
 window.__HONUA_IMAGERY_TERRAIN_RUNTIME__ = runtime;
 window.__HONUA_IMAGERY_TERRAIN_DISPOSE__ = dispose;
 window.__HONUA_IMAGERY_COG_DEMO__ = runtime;

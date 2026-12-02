@@ -162,9 +162,13 @@ small {
 
 main {
   display: grid;
-  grid-template-columns: 340px minmax(480px, 1fr) 390px;
+  grid-template-columns: 300px minmax(580px, 1.85fr) 310px;
   gap: 14px;
   padding: 14px;
+}
+
+#map-surface {
+  min-height: 520px;
 }
 
 .control-note,
@@ -795,6 +799,14 @@ pre {
   main,
   main > aside:last-child {
     grid-template-columns: 1fr;
+  }
+
+  main > section.stack {
+    order: -1;
+  }
+
+  #map-surface {
+    min-height: 52dvh;
   }
 
   .metric-grid {

@@ -13,6 +13,7 @@
     "paths": {
       "@honua/sdk-js": ["src/index.ts"],
       "@honua/app-platform/app-workspace": ["src/app-workspace/index.ts"],
+      "@honua/sdk-js/cloud-native": ["src/cloud-native/index.ts"],
       "@honua/sdk-js/cog": ["src/cog/index.ts"],
       "@honua/sdk-js/client-compat": ["src/client-compat-entry.ts"],
       "@honua/sdk-js/contract": ["src/contract/index.ts"],

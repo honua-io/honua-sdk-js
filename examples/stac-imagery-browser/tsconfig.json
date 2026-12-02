@@ -5,9 +5,10 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@honua/sdk-js/honua": ["../../src/honua.ts"],
-      "@honua/sdk-js/pmtiles": ["../../src/pmtiles/index.ts"],
-      "@honua/sdk-js/stac": ["../../src/stac/index.ts"]
+      "@honua/app-platform/web-components": ["../../src/web-components/index.ts"],
+      "@honua/sdk-js/cloud-native": ["../../src/cloud-native/index.ts"],
+      "@honua/sdk-js/contract": ["../../src/contract/index.ts"],
+      "@honua/sdk-js/honua": ["../../src/honua.ts"]
     }
   },
   "include": ["src/**/*.ts", "vite.config.ts"]

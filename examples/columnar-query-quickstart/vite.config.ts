@@ -9,6 +9,7 @@ export default defineConfig({
   root: "examples/columnar-query-quickstart",
   resolve: {
     alias: {
+      "@honua/app-platform/web-components": path.resolve(repoRoot, "src/web-components/index.ts"),
       "@honua/sdk-js/cloud-native": path.resolve(repoRoot, "src/cloud-native/index.ts"),
     },
   },
