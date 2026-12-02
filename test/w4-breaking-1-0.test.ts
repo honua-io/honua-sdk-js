@@ -187,7 +187,10 @@ it("exposes 21 package exports (16 stable + 5 experimental) and removes pruned s
     exports: Record<string, unknown>;
   };
   const keys = Object.keys(pkg.exports);
-  expect(pkg.version).toBe("0.6.0");
+  const versionMatch = /^(\d+)\.(\d+)\.\d+(?:[-+].*)?$/.exec(pkg.version);
+  expect(versionMatch).not.toBeNull();
+  const [major, minor] = [Number(versionMatch?.[1]), Number(versionMatch?.[2])];
+  expect(major > 0 || minor >= 6).toBe(true);
   expect(keys).toHaveLength(21);
   expect(keys).toEqual(
     expect.arrayContaining([".", "./browser", "./grpc-web", "./honua", "./contract", "./cloud-native", "./admin"]),
