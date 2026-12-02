@@ -143,7 +143,7 @@ function createFakeMountableSource() {
 it("mountSource wires declarative popup and tooltip and disposes cleanly", async () => {
   const { map, source, container, emit, listenerCount } = createFakeMountableSource();
   const mounted = await mountSource(map, source, {
-    popup: (f) => ({ title: String(f.properties?.label ?? "") }),
+    featurePopup: (f) => ({ title: String(f.properties?.label ?? "") }),
     tooltip: (f) => String(f.properties?.label ?? ""),
   });
   const pointLayer = mounted.layerIds[0] ?? "";

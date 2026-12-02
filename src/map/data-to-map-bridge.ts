@@ -296,8 +296,10 @@ export interface MountSourceOptions<T = Record<string, unknown>> {
   readonly attribution?: string;
   /** Fit the map to the mounted data (GeoJSON bbox or tile descriptor bounds). */
   readonly fitBounds?: boolean | { readonly padding?: number };
-  /** Open a popup on layer click (configured factory or 1-line declarative formatter). Requires `map.on`/`map.off`. */
-  readonly popup?: MountSourcePopupOptions | FeaturePopupRenderer;
+  /** Open a MapLibre popup on layer click. Requires `map.on`/`map.off`. */
+  readonly popup?: MountSourcePopupOptions;
+  /** Render a declarative, XSS-safe DOM popup on layer click. Requires `map.on`/`map.off`. */
+  readonly featurePopup?: FeaturePopupRenderer;
   /** Render a lightweight hover tooltip on mounted layers. Requires `map.on`/`map.off`. */
   readonly tooltip?: FeatureTooltipRenderer;
   /**
@@ -645,7 +647,7 @@ export async function mountSource<T = Record<string, unknown>>(
   const popupHandles: PopupBindingHandle[] = [];
   const hoverHandles: HoverHandle[] = [];
   const wireInteractions = (ids: readonly string[]): void => {
-    if (options.popup && typeof options.popup !== "function") {
+    if (options.popup) {
       const popup = options.popup;
       for (const layerId of ids) {
         popupHandles.push(
@@ -658,7 +660,10 @@ export async function mountSource<T = Record<string, unknown>>(
         );
       }
     }
-    const overlayHandle = bindDeclarativeFeatureOverlays(map, ids, options);
+    const overlayHandle = bindDeclarativeFeatureOverlays(map, ids, {
+      popup: options.featurePopup,
+      tooltip: options.tooltip,
+    });
     if (overlayHandle) popupHandles.push(overlayHandle);
     if (options.hover) {
       const stateKey = typeof options.hover === "object" ? (options.hover.stateKey ?? "hover") : "hover";
@@ -1013,7 +1018,10 @@ function validateOptions<T>(map: DataToMapLibreMap, options: MountSourceOptions<
       seen.add(id);
     }
   }
-  if ((options.popup || options.tooltip) && (typeof map.on !== "function" || typeof map.off !== "function")) {
+  if (
+    (options.popup || options.featurePopup || options.tooltip) &&
+    (typeof map.on !== "function" || typeof map.off !== "function")
+  ) {
     throw new HonuaDataToMapBridgeError(
       "interaction-unsupported",
       "Popups and tooltips require a map with on()/off() event methods.",

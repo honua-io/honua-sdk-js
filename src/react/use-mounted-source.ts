@@ -107,16 +107,14 @@ function structuralSignature<T>(options: UseMountedSourceOptions<T>): string {
     attribution: options.attribution,
     fitBounds: options.fitBounds,
     hover: options.hover,
-    popup:
-      typeof options.popup === "function"
-        ? { declarative: true }
-        : options.popup
-          ? {
-              fields: options.popup.fields,
-              title: options.popup.title,
-              hasRender: options.popup.render !== undefined,
-            }
-          : undefined,
+    popup: options.popup
+      ? {
+          fields: options.popup.fields,
+          title: options.popup.title,
+          hasRender: options.popup.render !== undefined,
+        }
+      : undefined,
+    hasFeaturePopup: options.featurePopup !== undefined,
     hasTooltip: options.tooltip !== undefined,
   });
 }
@@ -144,17 +142,10 @@ function rendererSignature(renderer: Renderer | undefined): string {
  * over React state would keep using its mount-time closure.
  */
 function livePopupOptions<T>(
-  snapshot: NonNullable<MountSourceOptions<T>["popup"]>,
+  snapshot: MountSourcePopupOptions,
   optionsRef: { readonly current: UseMountedSourceOptions<T> },
-): NonNullable<MountSourceOptions<T>["popup"]> {
-  if (typeof snapshot === "function") {
-    return (feature) => {
-      const current = optionsRef.current.popup;
-      return (typeof current === "function" ? current : snapshot)(feature);
-    };
-  }
-  const latest = (): MountSourcePopupOptions =>
-    optionsRef.current.popup && typeof optionsRef.current.popup !== "function" ? optionsRef.current.popup : snapshot;
+): MountSourcePopupOptions {
+  const latest = (): MountSourcePopupOptions => optionsRef.current.popup ?? snapshot;
   return {
     ...snapshot,
     factory: () => latest().factory(),
@@ -290,6 +281,10 @@ export function useMountedSource<T = Record<string, unknown>>(
     // Popup and tooltip callbacks are wrapped so the bridge (which captures
     // them once) always invokes the latest React closures.
     const popup = mountOptions.popup ? livePopupOptions(mountOptions.popup, optionsRef) : undefined;
+    const featurePopup = mountOptions.featurePopup
+      ? (feature: Parameters<NonNullable<MountSourceOptions<T>["featurePopup"]>>[0]) =>
+          optionsRef.current.featurePopup?.(feature)
+      : undefined;
     const tooltip = mountOptions.tooltip
       ? (feature: Parameters<NonNullable<MountSourceOptions<T>["tooltip"]>>[0]) => optionsRef.current.tooltip?.(feature)
       : undefined;
@@ -297,6 +292,7 @@ export function useMountedSource<T = Record<string, unknown>>(
     mountSource<T>(resolvedMap, source, {
       ...mountOptions,
       ...(popup ? { popup } : {}),
+      ...(featurePopup ? { featurePopup } : {}),
       ...(tooltip ? { tooltip } : {}),
       signal: controller.signal,
     }).then(
