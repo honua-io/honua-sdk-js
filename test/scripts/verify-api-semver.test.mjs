@@ -201,12 +201,19 @@ test("CLI blocks breaking snapshot diffs unless --allow-breaking is passed", (t)
       stableEntrypoints: [{ subpath: "@honua/sdk-js", exports: ["RemovedSymbolThatDoesNotExist — function"] }],
     }),
   );
-  const blocked = spawnSync(process.execPath, [CLI_PATH, "--baseline-report", reportPath], { encoding: "utf8" });
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.GITHUB_EVENT_PATH;
+  delete cleanEnv.HONUA_ALLOW_BREAKING_API;
+  const blocked = spawnSync(process.execPath, [CLI_PATH, "--baseline-report", reportPath], {
+    encoding: "utf8",
+    env: cleanEnv,
+  });
   assert.equal(blocked.status, 1);
   assert.match(blocked.stderr, /removed-export/);
 
   const allowed = spawnSync(process.execPath, [CLI_PATH, "--baseline-report", reportPath, "--allow-breaking"], {
     encoding: "utf8",
+    env: cleanEnv,
   });
   assert.equal(allowed.status, 0);
   assert.match(allowed.stdout, /apiSemver=breaking-allowed/);
