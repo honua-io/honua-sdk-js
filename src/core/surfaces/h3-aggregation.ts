@@ -294,11 +294,12 @@ function extentFromGeometry(geometry: unknown): HonuaExtent | undefined {
   ) {
     return { xmin: geometry.xmin, ymin: geometry.ymin, xmax: geometry.xmax, ymax: geometry.ymax, spatialReference };
   }
-  const coordinates: Array<readonly [number, number]> = [];
-  collectCoordinatePairs(geometry.rings, coordinates);
-  collectCoordinatePairs(geometry.paths, coordinates);
-  collectCoordinatePairs(geometry.points, coordinates);
-  if (isFiniteNumber(geometry.x) && isFiniteNumber(geometry.y)) coordinates.push([geometry.x, geometry.y]);
+  const coordinates: Array<readonly [number, number]> = [
+    ...collectCoordinatePairs(geometry.rings),
+    ...collectCoordinatePairs(geometry.paths),
+    ...collectCoordinatePairs(geometry.points),
+    ...(isFiniteNumber(geometry.x) && isFiniteNumber(geometry.y) ? [[geometry.x, geometry.y] as const] : []),
+  ];
   return boundsFromCoordinates(coordinates, spatialReference);
 }
 
@@ -320,13 +321,12 @@ function boundsFromCoordinates(
   return { xmin, ymin, xmax, ymax, spatialReference };
 }
 
-function collectCoordinatePairs(value: unknown, coordinates: Array<readonly [number, number]>): void {
-  if (!Array.isArray(value)) return;
+function collectCoordinatePairs(value: unknown): Array<readonly [number, number]> {
+  if (!Array.isArray(value)) return [];
   if (isFiniteNumber(value[0]) && isFiniteNumber(value[1])) {
-    coordinates.push([value[0], value[1]]);
-    return;
+    return [[value[0], value[1]]];
   }
-  for (const child of value) collectCoordinatePairs(child, coordinates);
+  return value.flatMap((child) => collectCoordinatePairs(child));
 }
 
 function mergeExtents(extents: readonly HonuaExtent[]): HonuaExtent | undefined {

@@ -45,15 +45,14 @@ import { HonuaOgcMaps } from "./ogc-maps.js";
 import { HonuaOgcProcesses, type HonuaOgcProcessesOptions } from "./ogc-processes.js";
 import { type HonuaProtocolTransportTarget, resolveProtocolTransport } from "./protocol-transport.js";
 import { HonuaStacSearch } from "./stac.js";
-import {
-  HonuaFeatureLayer,
-  type HonuaGeoServicesClient,
-  HonuaMapService,
-  HonuaService,
-} from "./surfaces/geoservices.js";
+import { HonuaFeatureLayer } from "./surfaces/feature-layer.js";
+import { HonuaGeometryService } from "./surfaces/geometry-service.js";
+import { HonuaGeoprocessingService } from "./surfaces/geoprocessing-service.js";
+import type { HonuaGeoServicesClient } from "./surfaces/geoservices-client.js";
 import { sendSurfaceRawRequest } from "./surfaces/helpers.js";
+import { HonuaImageService } from "./surfaces/image-service.js";
+import { HonuaMapService, HonuaService } from "./surfaces/map-service.js";
 import { HonuaOgcFeatures, type HonuaOgcFeaturesClient } from "./surfaces/ogc-features.js";
-import { HonuaGeometryService, HonuaGeoprocessingService, HonuaImageService } from "./surfaces/services.js";
 import type { HonuaOgcFeaturesOptions } from "./surfaces/types.js";
 import { HonuaWfs } from "./wfs.js";
 import {

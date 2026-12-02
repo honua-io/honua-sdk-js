@@ -2,28 +2,23 @@
  * Backward-compatible barrel for Honua core protocol surface classes.
  *
  * Implementations live in focused submodules under `./surfaces/`:
- * - `./surfaces/geoservices.js` (`HonuaService`, `HonuaFeatureLayer`, `HonuaMapService`, `HonuaMapLayer`)
+ * - `./surfaces/feature-layer.js` (`HonuaFeatureLayer`)
+ * - `./surfaces/map-service.js` (`HonuaService`, `HonuaMapService`, `HonuaMapLayer`)
  * - `./surfaces/ogc-features.js` (`HonuaOgcFeatures`, `HonuaOgcFeatureCollection`)
- * - `./surfaces/services.js` (`HonuaImageService`, `HonuaGeometryService`, `HonuaGeoprocessingService`, `HonuaGeoprocessingJobRun`)
+ * - `./surfaces/image-service.js` (`HonuaImageService`)
+ * - `./surfaces/geometry-service.js` (`HonuaGeometryService`)
+ * - `./surfaces/geoprocessing-service.js` (`HonuaGeoprocessingService`, `HonuaGeoprocessingJobRun`)
  * - `./surfaces/types.js` (request/response/options types)
  *
  * @module
  */
 
-export {
-  HonuaFeatureLayer,
-  HonuaMapLayer,
-  HonuaMapService,
-  HonuaService,
-  createHonuaService,
-} from "./surfaces/geoservices.js";
+export { HonuaFeatureLayer } from "./surfaces/feature-layer.js";
+export { HonuaMapLayer, HonuaMapService, HonuaService, createHonuaService } from "./surfaces/map-service.js";
 export { HonuaOgcFeatureCollection, HonuaOgcFeatures, createHonuaOgcFeatures } from "./surfaces/ogc-features.js";
-export {
-  HonuaGeometryService,
-  HonuaGeoprocessingJobRun,
-  HonuaGeoprocessingService,
-  HonuaImageService,
-} from "./surfaces/services.js";
+export { HonuaImageService } from "./surfaces/image-service.js";
+export { HonuaGeometryService } from "./surfaces/geometry-service.js";
+export { HonuaGeoprocessingJobRun, HonuaGeoprocessingService } from "./surfaces/geoprocessing-service.js";
 export type {
   HonuaFeatureLayerAddAttachmentRequest,
   HonuaFeatureLayerApplyEditsRequest,

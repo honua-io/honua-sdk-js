@@ -224,6 +224,16 @@ function resolveMountSourceId<T>(
   }
 }
 
+function mergeViewportRendererOptions<TRendererOptions>(
+  rendererOptions: TRendererOptions | undefined,
+  viewportQuery: unknown,
+): TRendererOptions | undefined {
+  if (viewportQuery === undefined) return rendererOptions;
+  const base =
+    rendererOptions && typeof rendererOptions === "object" ? (rendererOptions as Record<string, unknown>) : {};
+  return { ...base, viewportQuery } as TRendererOptions;
+}
+
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
 export async function mountSourceOnKernel<
   T = Record<string, unknown>,
@@ -250,15 +260,7 @@ export async function mountSourceOnKernel<
       mountOptions.renderer.kind,
       inspection.protocol,
     );
-    const rendererOptions =
-      viewportQuery !== undefined
-        ? ({
-            ...(mountOptions.rendererOptions && typeof mountOptions.rendererOptions === "object"
-              ? (mountOptions.rendererOptions as Record<string, unknown>)
-              : {}),
-            viewportQuery,
-          } as TRendererOptions)
-        : mountOptions.rendererOptions;
+    const rendererOptions = mergeViewportRendererOptions(mountOptions.rendererOptions, viewportQuery);
     mounted = await connection.mount(target, {
       ...mountOptions,
       ...(sourceId !== undefined ? { sourceId } : {}),

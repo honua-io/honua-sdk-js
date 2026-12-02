@@ -1,5 +1,5 @@
 /**
- * Built-in lazy protocol discovery loaders for `connect()` (issue #1410).
+ * Built-in lazy protocol discovery loaders for `connect()`.
  *
  * Every built-in protocol uses the same {@link ConnectProtocolLoader} contract
  * as caller-registered third-party protocols and dynamically imports its

@@ -1,3 +1,4 @@
+import { BaseOfflineEditQueue, type QueueTransitionRequest } from "./base.js";
 import {
   cancelRecord,
   claimRecords,
@@ -14,12 +15,8 @@ import {
   type ClaimOfflineEditsOptions,
   type EnqueueOfflineEditInput,
   type ListOfflineEditsOptions,
-  type MarkOfflineEditAppliedInput,
-  type MarkOfflineEditConflictedInput,
-  type MarkOfflineEditRetryInput,
   type NormalizedQueueOptions,
   type OfflineEditEnqueueResult,
-  type OfflineEditQueue,
   type OfflineEditQueueOptions,
   type OfflineEditQueuePartition,
   type OfflineEditQueueStateCounts,
@@ -45,12 +42,13 @@ import {
 } from "./validation.js";
 
 /** Deterministic in-memory implementation for tests and non-persistent hosts. */
-export class MemoryOfflineEditQueue implements OfflineEditQueue {
+export class MemoryOfflineEditQueue extends BaseOfflineEditQueue {
   readonly #records = new Map<string, OfflineQueuedEdit>();
   readonly #tombstones = new Map<string, OfflineEditQueueTombstone>();
   readonly #options: NormalizedQueueOptions;
 
   public constructor(options: OfflineEditQueueOptions = {}) {
+    super();
     this.#options = normalizeOptions(options);
   }
 
@@ -103,44 +101,12 @@ export class MemoryOfflineEditQueue implements OfflineEditQueue {
     return copy(result.claimed);
   }
 
-  public async markApplied(
-    editId: string,
-    leaseToken: string,
-    outcome: MarkOfflineEditAppliedInput = {},
-  ): Promise<OfflineQueuedEdit> {
-    return this.#transition({ editId, leaseToken, state: "applied", outcome });
-  }
-
-  public async markRetry(
-    editId: string,
-    leaseToken: string,
-    outcome: MarkOfflineEditRetryInput,
-  ): Promise<OfflineQueuedEdit> {
-    return this.#transition({ editId, leaseToken, state: "retryable", outcome });
-  }
-
-  public async markConflicted(
-    editId: string,
-    leaseToken: string,
-    outcome: MarkOfflineEditConflictedInput,
-  ): Promise<OfflineQueuedEdit> {
-    return this.#transition({ editId, leaseToken, state: "conflicted", outcome });
-  }
-
   public async cancel(
     editId: string,
     partition: OfflineEditQueuePartition,
     outcome: CancelOfflineEditInput,
   ): Promise<OfflineQueuedEdit> {
-    const id = requiredId(editId, "editId");
-    const normalized = capturePartition(partition, "partition");
-    const current = this.#records.get(id);
-    if (!current || !matchesPartition(current, normalized)) {
-      fail("edit-not-found", `Offline edit "${id}" was not found.`, { editId: id });
-    }
-    const updated = cancelRecord(current, outcome, this.#options);
-    this.#records.set(id, updated);
-    return copy(updated);
+    return this.#mutatePartitionRecord(editId, partition, (current) => cancelRecord(current, outcome, this.#options));
   }
 
   public async resolveConflict(
@@ -148,15 +114,9 @@ export class MemoryOfflineEditQueue implements OfflineEditQueue {
     partition: OfflineEditQueuePartition,
     resolution: ResolveOfflineEditConflictInput,
   ): Promise<OfflineQueuedEdit> {
-    const id = requiredId(editId, "editId");
-    const normalized = capturePartition(partition, "partition");
-    const current = this.#records.get(id);
-    if (!current || !matchesPartition(current, normalized)) {
-      fail("edit-not-found", `Offline edit "${id}" was not found.`, { editId: id });
-    }
-    const updated = resolveConflictRecord(current, resolution, this.#options);
-    this.#records.set(id, updated);
-    return copy(updated);
+    return this.#mutatePartitionRecord(editId, partition, (current) =>
+      resolveConflictRecord(current, resolution, this.#options),
+    );
   }
 
   public async pruneTerminal(options: PruneTerminalOfflineEditsOptions): Promise<readonly `sha256:${string}`[]> {
@@ -174,12 +134,7 @@ export class MemoryOfflineEditQueue implements OfflineEditQueue {
     return deepFreeze(removed);
   }
 
-  #transition(input: {
-    readonly editId: string;
-    readonly leaseToken: string;
-    readonly state: "applied" | "retryable" | "conflicted";
-    readonly outcome: MarkOfflineEditAppliedInput | MarkOfflineEditRetryInput | MarkOfflineEditConflictedInput;
-  }): OfflineQueuedEdit {
+  protected async applyTransition(input: QueueTransitionRequest): Promise<OfflineQueuedEdit> {
     const id = requiredId(input.editId, "editId");
     const current = this.#records.get(id);
     if (!current) fail("edit-not-found", `Offline edit "${id}" was not found.`, { editId: id });
@@ -190,6 +145,22 @@ export class MemoryOfflineEditQueue implements OfflineEditQueue {
       input: input.outcome,
       options: this.#options,
     });
+    this.#records.set(id, updated);
+    return copy(updated);
+  }
+
+  #mutatePartitionRecord(
+    editId: string,
+    partition: OfflineEditQueuePartition,
+    mutate: (current: OfflineQueuedEdit) => OfflineQueuedEdit,
+  ): OfflineQueuedEdit {
+    const id = requiredId(editId, "editId");
+    const normalized = capturePartition(partition, "partition");
+    const current = this.#records.get(id);
+    if (!current || !matchesPartition(current, normalized)) {
+      fail("edit-not-found", `Offline edit "${id}" was not found.`, { editId: id });
+    }
+    const updated = mutate(current);
     this.#records.set(id, updated);
     return copy(updated);
   }

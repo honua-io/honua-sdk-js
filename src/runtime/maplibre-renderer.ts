@@ -1,3 +1,4 @@
+import type { Query } from "../contract/types.js";
 import { HonuaAbortError } from "../core/errors.js";
 import type {
   RendererAdapter,
@@ -171,6 +172,7 @@ export function maplibreRenderer(
         const viewportHandle =
           mounted.strategy === "geojson-query"
             ? attachOptionalViewportQuery(map, request.source, {
+                ...viewportBaseQueryFromPlan<T>(queryPlan),
                 sourceId: mounted.sourceId,
                 option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
                 signal: request.signal,
@@ -179,9 +181,9 @@ export function maplibreRenderer(
         let disposePromise: Promise<void> | undefined;
         const dispose = (): Promise<void> => {
           if (disposePromise !== undefined) return disposePromise;
-          disposePromise = disposeMapLibreSession(async () => {
+          disposePromise = disposeMapLibreSession(() => {
             viewportHandle?.dispose();
-            await mounted.dispose();
+            mounted.dispose();
           }, host);
           return disposePromise;
         };
@@ -227,6 +229,29 @@ async function registerPmtilesForMount(
     );
   }
   await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+}
+
+function viewportBaseQueryFromPlan<T>(plan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"]): {
+  readonly query?: Readonly<Omit<Query<T>, "signal">>;
+  readonly limit?: number;
+} {
+  const irQuery = plan?.ir.query;
+  if (!irQuery) return {};
+  const query: Omit<Query<T>, "signal"> = {
+    ...(irQuery.where ? { where: irQuery.where.expression } : {}),
+    ...(irQuery.filter ? { filter: irQuery.filter } : {}),
+    ...(irQuery.temporalFilter ? { temporalFilter: irQuery.temporalFilter } : {}),
+    ...(irQuery.fields ? { fields: [...irQuery.fields] } : {}),
+    ...(irQuery.ids ? { ids: [...irQuery.ids] } : {}),
+    ...(irQuery.orderBy ? { orderBy: [...irQuery.orderBy] } : {}),
+    ...(irQuery.pagination ? { pagination: { ...irQuery.pagination } } : {}),
+    ...(irQuery.includeGeometry !== undefined ? { includeGeometry: irQuery.includeGeometry } : {}),
+    ...(irQuery.crs !== undefined ? { crs: irQuery.crs } : {}),
+  };
+  return {
+    query,
+    ...(irQuery.pagination?.limit !== undefined ? { limit: irQuery.pagination.limit } : {}),
+  };
 }
 
 function rollbackOwnedHost(host: { readonly map: MapLibreRendererMap; readonly owned: boolean }, error: unknown): void {

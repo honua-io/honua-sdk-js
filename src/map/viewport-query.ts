@@ -16,89 +16,28 @@
 import type { Query, Source } from "../contract/types.js";
 import type { SpatialFilter } from "../core/spatial-filter.js";
 import { canonicalFeaturesToGeoJson } from "./geojson-projection.js";
-import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
+import type {
+  BindViewportQueryOptions,
+  MountViewportQueryOption,
+  ViewportQueryHandle,
+  ViewportQueryMap,
+} from "./viewport-query-types.js";
+
+export type {
+  BindViewportQueryOptions,
+  MountViewportQueryOption,
+  ViewportBoundsLike,
+  ViewportGeoJsonSourceLike,
+  ViewportQueryHandle,
+  ViewportQueryMap,
+  ViewportQueryUpdateEvent,
+} from "./viewport-query-types.js";
 
 const DEFAULT_VIEWPORT_DEBOUNCE_MS = 150;
 const DEFAULT_VIEWPORT_LIMIT = 10_000;
 const MAX_LON = 180;
+const WORLD_LON_SPAN = 360;
 const MAX_LAT = 90;
-
-/** Structural bounds object matching MapLibre GL's `LngLatBounds`. */
-export interface ViewportBoundsLike {
-  getWest(): number;
-  getSouth(): number;
-  getEast(): number;
-  getNorth(): number;
-}
-
-/** Structural GeoJSON source handle exposing `setData`. */
-export interface ViewportGeoJsonSourceLike {
-  setData?(data: AdapterGeoJsonFeatureCollection): void;
-}
-
-/** Minimal structural MapLibre map surface required by {@link bindViewportQuery}. */
-export interface ViewportQueryMap {
-  getBounds(): ViewportBoundsLike | null | undefined;
-  getZoom?(): number;
-  getSource(id: string): ViewportGeoJsonSourceLike | undefined;
-  on(event: string, listener: () => void): void;
-  off(event: string, listener: () => void): void;
-}
-
-/** Snapshot passed to {@link BindViewportQueryOptions.onUpdate} after each viewport refresh. */
-export interface ViewportQueryUpdateEvent<T = Record<string, unknown>> {
-  readonly sourceId: string;
-  readonly bbox: readonly [number, number, number, number];
-  readonly featureCount: number;
-  readonly exceededTransferLimit: boolean;
-  readonly totalCount?: number;
-  readonly features: readonly T[];
-}
-
-/** Options for {@link bindViewportQuery}. */
-export interface BindViewportQueryOptions<T = Record<string, unknown>> {
-  /** MapLibre GeoJSON source identifier updated via `setData()`. */
-  readonly sourceId: string;
-  /** Debounce delay in milliseconds after `moveend`. Defaults to `150`. */
-  readonly debounceMs?: number;
-  /** Base query fields (`where`, `fields`, `orderBy`, `pagination`, etc.). */
-  readonly query?: Readonly<Omit<Query<T>, "signal" | "spatialFilter">>;
-  /** Maximum rows requested per viewport query. Defaults to `10000`. */
-  readonly limit?: number;
-  /** Skip viewport queries while `map.getZoom() < minZoom`. */
-  readonly minZoom?: number;
-  /** Skip viewport queries while `map.getZoom() > maxZoom`. */
-  readonly maxZoom?: number;
-  /** Fractional buffer added to each side of the viewport bounds (e.g. `0.1` for 10%). Defaults to `0`. */
-  readonly bboxPaddingRatio?: number;
-  /** Whether to run an initial query immediately or wait for the first `moveend`. Defaults to `"on-move"`. */
-  readonly initialTrigger?: "immediate" | "on-move";
-  /** Invoked after a successful viewport `setData()` update. */
-  readonly onUpdate?: (event: ViewportQueryUpdateEvent<T>) => void;
-  /** Invoked on non-abort query or map update failures; previous GeoJSON remains intact. */
-  readonly onError?: (error: unknown) => void;
-  /** Optional external abort signal that disposes this binding when aborted. */
-  readonly signal?: AbortSignal;
-}
-
-/** Reusable viewport-query options passed to `mountSource()` or `honua.mount()`. */
-export type MountViewportQueryOption<T = Record<string, unknown>> =
-  | boolean
-  | Omit<BindViewportQueryOptions<T>, "sourceId">;
-
-/** Live handle returned by {@link bindViewportQuery}. */
-export interface ViewportQueryHandle<T = Record<string, unknown>> extends Disposable {
-  readonly state: "active" | "paused" | "disposed";
-  pause(): void;
-  resume(): void;
-  /** Replace the base query merged into subsequent viewport queries. */
-  setQuery(query: Readonly<Omit<Query<T>, "signal" | "spatialFilter">> | undefined): void;
-  /** Cancel any queued debounce / in-flight request and immediately requery the current viewport. */
-  refresh(): Promise<void>;
-  /** Idempotent teardown: cancels in-flight work, clears timers, and removes `moveend` listener. */
-  dispose(): void;
-  [Symbol.dispose](): void;
-}
 
 interface ValidatedViewportOptions<T> {
   readonly sourceId: string;
@@ -147,6 +86,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function normalizeLongitudeSpan(west: number, east: number): readonly [number, number] | undefined {
+  if (west > east) return undefined;
+  if (east - west >= WORLD_LON_SPAN) return [-MAX_LON, MAX_LON];
+  const worldOffset = Math.floor((west + MAX_LON) / WORLD_LON_SPAN) * WORLD_LON_SPAN;
+  const shiftedWest = west - worldOffset;
+  const shiftedEast = east - worldOffset;
+  if (shiftedEast > MAX_LON) return [-MAX_LON, MAX_LON];
+  return [clamp(shiftedWest, -MAX_LON, MAX_LON), clamp(shiftedEast, -MAX_LON, MAX_LON)];
+}
+
 /** Extract a clamped EPSG:4326 `[west, south, east, north]` bbox from the map. */
 export function readViewportBbox(
   map: ViewportQueryMap,
@@ -161,12 +110,11 @@ export function readViewportBbox(
   if (![rawWest, rawSouth, rawEast, rawNorth].every(Number.isFinite)) return undefined;
   const padX = Math.max(0, rawEast - rawWest) * paddingRatio;
   const padY = Math.max(0, rawNorth - rawSouth) * paddingRatio;
-  const west = clamp(rawWest - padX, -MAX_LON, MAX_LON);
+  const lon = normalizeLongitudeSpan(rawWest - padX, rawEast + padX);
   const south = clamp(rawSouth - padY, -MAX_LAT, MAX_LAT);
-  const east = clamp(rawEast + padX, -MAX_LON, MAX_LON);
   const north = clamp(rawNorth + padY, -MAX_LAT, MAX_LAT);
-  if (west > east || south > north) return undefined;
-  return [west, south, east, north];
+  if (!lon || south > north) return undefined;
+  return [lon[0], south, lon[1], north];
 }
 
 function withinZoomBounds(map: ViewportQueryMap, minZoom: number | undefined, maxZoom: number | undefined): boolean {

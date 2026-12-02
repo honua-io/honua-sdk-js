@@ -66,7 +66,10 @@ import {
 import {
   assertClientEndpoint,
   awaitAbortable,
+  immutableString,
+  immutableStrings,
   isPmtilesSchemeInput,
+  validBbox,
   validateConnectEndpoint,
 } from "./connect-endpoint.js";
 import type { OgcProcessesDiscoveryResult } from "./connect-ogc.js";
@@ -943,31 +946,6 @@ function normalizeCollectionExtent(source: {
         }
       : {}),
   });
-}
-
-function validBbox(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    (value.length === 4 || value.length === 6) &&
-    value.every((entry) => typeof entry === "number" && Number.isFinite(entry)) &&
-    value[0]! <= value[value.length / 2]! &&
-    value[1]! <= value[value.length / 2 + 1]! &&
-    (value.length === 4 || value[2]! <= value[5]!)
-  );
-}
-
-function immutableStrings(values: unknown, label: string): readonly string[] {
-  if (!Array.isArray(values) || values.some((value) => typeof value !== "string" || !value.trim())) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must contain non-empty strings.`);
-  }
-  return Object.freeze([...values] as string[]);
-}
-
-function immutableString(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must be a non-empty string.`);
-  }
-  return value;
 }
 
 async function validateSnapshot(

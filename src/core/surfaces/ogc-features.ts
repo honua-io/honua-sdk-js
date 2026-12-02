@@ -132,17 +132,7 @@ export class HonuaOgcFeatures {
   }
 
   public async itemsAll(request: HonuaOgcItemsAllRequest): Promise<HonuaOgcFeatureResponse[]> {
-    const totalLimit = normalizeTotalLimit(request.limit);
-    const features: HonuaOgcFeatureResponse[] = [];
-    for await (const page of drainOgcItemPages((pageRequest) => this.items(withOgcItemsPage(request, pageRequest)), {
-      pageSize: normalizePageSize(request.pageSize, request.limit),
-      maxPages: normalizeMaxPages(request.maxPages),
-      startOffset: normalizeOffset(request.offset),
-      ...(totalLimit !== undefined ? { totalLimit } : {}),
-    })) {
-      features.push(...page);
-    }
-    return totalLimit !== undefined && features.length > totalLimit ? features.slice(0, totalLimit) : features;
+    return collectAllOgcItems(request, (pageRequest) => this.items(withOgcItemsPage(request, pageRequest)));
   }
 
   public async item(request: HonuaOgcItemRequest): Promise<HonuaOgcFeatureResponse> {
@@ -235,17 +225,7 @@ export class HonuaOgcFeatureCollection {
   }
 
   public async itemsAll(request: HonuaOgcCollectionItemsAllRequest = {}): Promise<HonuaOgcFeatureResponse[]> {
-    const totalLimit = normalizeTotalLimit(request.limit);
-    const features: HonuaOgcFeatureResponse[] = [];
-    for await (const page of drainOgcItemPages((pageRequest) => this.items(withOgcItemsPage(request, pageRequest)), {
-      pageSize: normalizePageSize(request.pageSize, request.limit),
-      maxPages: normalizeMaxPages(request.maxPages),
-      startOffset: normalizeOffset(request.offset),
-      ...(totalLimit !== undefined ? { totalLimit } : {}),
-    })) {
-      features.push(...page);
-    }
-    return totalLimit !== undefined && features.length > totalLimit ? features.slice(0, totalLimit) : features;
+    return collectAllOgcItems(request, (pageRequest) => this.items(withOgcItemsPage(request, pageRequest)));
   }
 
   public async *itemsStream(
@@ -302,6 +282,32 @@ export class HonuaOgcFeatureCollection {
       ...(layout ? { layout } : {}),
     });
   }
+}
+
+async function collectAllOgcItems(
+  request: {
+    readonly limit?: number;
+    readonly pageSize?: number;
+    readonly maxPages?: number;
+    readonly offset?: number;
+  },
+  fetchPage: (pageRequest: {
+    readonly limit: number;
+    readonly offset: number | undefined;
+    readonly cursorParams: Record<string, string> | undefined;
+  }) => Promise<HonuaOgcFeatureCollectionResponse>,
+): Promise<HonuaOgcFeatureResponse[]> {
+  const totalLimit = normalizeTotalLimit(request.limit);
+  const features: HonuaOgcFeatureResponse[] = [];
+  for await (const page of drainOgcItemPages(fetchPage, {
+    pageSize: normalizePageSize(request.pageSize, request.limit),
+    maxPages: normalizeMaxPages(request.maxPages),
+    startOffset: normalizeOffset(request.offset),
+    ...(totalLimit !== undefined ? { totalLimit } : {}),
+  })) {
+    features.push(...page);
+  }
+  return totalLimit !== undefined && features.length > totalLimit ? features.slice(0, totalLimit) : features;
 }
 
 export function createHonuaOgcFeatures(client: HonuaProtocolTransportTarget): HonuaOgcFeatures {

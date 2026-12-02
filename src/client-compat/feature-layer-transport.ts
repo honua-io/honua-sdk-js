@@ -1,6 +1,6 @@
 import { applyEdits, getLayerMetadata, queryFeaturesRest, queryRelatedRecords } from "../core/geoservices.js";
-import { mergePathWithQueryParams, normalizePath } from "../core/http-transport-helpers.js";
 import { HonuaHttpTransport } from "../core/http-transport.js";
+import { sendSurfaceRawRequest } from "../core/surfaces/helpers.js";
 import type {
   ApplyEditsRequest,
   HonuaApplyEditsResponse,
@@ -9,7 +9,6 @@ import type {
   HonuaRawRequest,
   HonuaRelatedRecordsResponse,
   QueryFeaturesRequest,
-  QueryMethod,
   QueryRelatedRecordsRequest,
 } from "../core/types.js";
 
@@ -30,22 +29,6 @@ export function createFeatureLayerTransportClient(baseUrl: string): FeatureLayer
     queryFeatures: (request) => queryFeaturesRest(transport, request, false),
     applyEdits: (request) => applyEdits(transport, request),
     queryRelatedRecords: (request) => queryRelatedRecords(transport, request),
-    request: <T = unknown>(request: HonuaRawRequest) => {
-      const method: QueryMethod = request.method ?? "GET";
-      const params = new URLSearchParams();
-      params.set("f", request.responseFormat ?? "json");
-      if (request.query) {
-        for (const [key, value] of Object.entries(request.query)) {
-          params.set(key, String(value));
-        }
-      }
-      const pathWithQuery = mergePathWithQueryParams(normalizePath(request.path), params);
-      return transport.requestJson<T>(
-        method,
-        pathWithQuery,
-        { headers: request.headers, body: request.body },
-        request.signal,
-      );
-    },
+    request: <T = unknown>(request: HonuaRawRequest) => sendSurfaceRawRequest<T>(transport, request),
   };
 }

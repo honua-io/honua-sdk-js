@@ -1,6 +1,6 @@
 /**
  * Pluggable protocol discovery loader contract and instance-owned registry for
- * `connect()` (issue #1410).
+ * `connect()`.
  *
  * Built-in and caller-supplied protocol discovery loaders share the same
  * {@link ConnectProtocolLoader} lifecycle, deterministic registration order,
@@ -90,67 +90,74 @@ export function createConnectProtocolRegistry(
       entries.set(protocol, builtins[protocol]);
     }
   }
-  if (options.loaders) {
-    applyLoaderOverrides(entries, options.loaders);
-  }
-  return buildRegistryHandle(entries);
+  const merged = options.loaders ? mergeLoaderOverrides(entries, options.loaders) : entries;
+  return new ConnectProtocolRegistry(merged);
 }
 
-function applyLoaderOverrides(
-  entries: Map<ConnectResolvedProtocol, ConnectProtocolLoader>,
+function mergeLoaderOverrides(
+  base: ReadonlyMap<ConnectResolvedProtocol, ConnectProtocolLoader>,
   loaders: ConnectProtocolLoaderRegistry,
-): void {
+): Map<ConnectResolvedProtocol, ConnectProtocolLoader> {
+  const merged = new Map(base);
   for (const [protocol, loader] of Object.entries(loaders) as Array<
     [ConnectResolvedProtocol, ConnectProtocolLoader | undefined]
   >) {
-    if (loader !== undefined) {
-      entries.set(protocol, loader);
-    }
+    if (loader !== undefined) merged.set(protocol, loader);
   }
+  return merged;
 }
 
-function buildRegistryHandle(
-  entries: Map<ConnectResolvedProtocol, ConnectProtocolLoader>,
-): ConnectProtocolRegistryHandle {
-  const handle: ConnectProtocolRegistryHandle = {
-    register(protocol, loader, options = {}) {
-      if (typeof loader !== "function") {
-        throw new HonuaDiscoveryError("invalid-endpoint", `Protocol loader for "${protocol}" must be a function.`);
-      }
-      if (entries.has(protocol) && options.onConflict !== "replace") {
-        throw new HonuaDiscoveryError(
-          "ambiguous-protocol",
-          `Protocol loader for "${protocol}" is already registered; pass onConflict: "replace" to override it.`,
-          { protocol },
-        );
-      }
-      entries.set(protocol, loader);
-      return handle;
-    },
-    resolve(protocol) {
-      const loader = entries.get(protocol);
-      if (!loader) {
-        throw new HonuaDiscoveryError(
-          "unsupported-protocol",
-          `No discovery loader is registered for protocol "${protocol}".`,
-          { protocol },
-        );
-      }
-      return loader;
-    },
-    has(protocol) {
-      return entries.has(protocol);
-    },
-    protocols() {
-      return Object.freeze([...entries.keys()]);
-    },
-    toRegistry() {
-      const out: Partial<Record<ConnectResolvedProtocol, ConnectProtocolLoader>> = {};
-      for (const [protocol, loader] of entries) out[protocol] = loader;
-      return Object.freeze(out);
-    },
-  };
-  return handle;
+class ConnectProtocolRegistry implements ConnectProtocolRegistryHandle {
+  private readonly entries: Map<ConnectResolvedProtocol, ConnectProtocolLoader>;
+
+  public constructor(entries: Map<ConnectResolvedProtocol, ConnectProtocolLoader>) {
+    this.entries = entries;
+  }
+
+  public register(
+    protocol: ConnectResolvedProtocol,
+    loader: ConnectProtocolLoader,
+    options: RegisterConnectProtocolLoaderOptions = {},
+  ): this {
+    if (typeof loader !== "function") {
+      throw new HonuaDiscoveryError("invalid-endpoint", `Protocol loader for "${protocol}" must be a function.`);
+    }
+    if (this.entries.has(protocol) && options.onConflict !== "replace") {
+      throw new HonuaDiscoveryError(
+        "ambiguous-protocol",
+        `Protocol loader for "${protocol}" is already registered; pass onConflict: "replace" to override it.`,
+        { protocol },
+      );
+    }
+    this.entries.set(protocol, loader);
+    return this;
+  }
+
+  public resolve(protocol: ConnectResolvedProtocol): ConnectProtocolLoader {
+    const loader = this.entries.get(protocol);
+    if (!loader) {
+      throw new HonuaDiscoveryError(
+        "unsupported-protocol",
+        `No discovery loader is registered for protocol "${protocol}".`,
+        { protocol },
+      );
+    }
+    return loader;
+  }
+
+  public has(protocol: ConnectResolvedProtocol): boolean {
+    return this.entries.has(protocol);
+  }
+
+  public protocols(): readonly ConnectResolvedProtocol[] {
+    return Object.freeze([...this.entries.keys()]);
+  }
+
+  public toRegistry(): ConnectProtocolLoaderRegistry {
+    const out: Partial<Record<ConnectResolvedProtocol, ConnectProtocolLoader>> = {};
+    for (const [protocol, loader] of this.entries) out[protocol] = loader;
+    return Object.freeze(out);
+  }
 }
 
 /** Resolve the effective discovery loader for `protocol`, honoring caller overrides before built-ins. */

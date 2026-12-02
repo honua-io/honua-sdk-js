@@ -1,5 +1,5 @@
 import { HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION } from "./connect-constants.js";
-import { validateConnectEndpoint } from "./connect-endpoint.js";
+import { immutableString, immutableStrings, validBbox, validateConnectEndpoint } from "./connect-endpoint.js";
 import { selectOgcCollections } from "./connect-ogc-features.js";
 import { unavailableSourceSchemaState } from "./connect-schema.js";
 import type { StacStaticTraversalPolicy } from "./connect-stac-static.js";
@@ -316,31 +316,6 @@ function normalizeStacCollectionExtent(source: {
     ...(spatialOut ? { spatial: spatialOut } : {}),
     ...(temporalOut ? { temporal: temporalOut } : {}),
   });
-}
-
-function validBbox(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    (value.length === 4 || value.length === 6) &&
-    value.every((entry) => typeof entry === "number" && Number.isFinite(entry)) &&
-    value[0]! <= value[value.length / 2]! &&
-    value[1]! <= value[value.length / 2 + 1]! &&
-    (value.length === 4 || value[2]! <= value[5]!)
-  );
-}
-
-function immutableStrings(values: unknown, label: string): readonly string[] {
-  if (!Array.isArray(values) || values.some((value) => typeof value !== "string" || !value.trim())) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must contain non-empty strings.`);
-  }
-  return Object.freeze([...values] as string[]);
-}
-
-function immutableString(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must be a non-empty string.`);
-  }
-  return value;
 }
 
 function stacMetadataProvenance(input: {
