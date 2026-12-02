@@ -135,12 +135,7 @@ function rendererSignature(renderer: Renderer | undefined): string {
   }
 }
 
-/**
- * Wrap a popup option so its function-valued members (`factory`, `render`)
- * are resolved from the latest props at call time. The bridge captures the
- * popup object once at mount; without this, a renderer or factory that closes
- * over React state would keep using its mount-time closure.
- */
+/** Wrap a declarative `featurePopup` or `tooltip` callback so it reads the latest React props at call time. */
 function liveOverlayCallback<T, K extends "featurePopup" | "tooltip">(
   optionsRef: { readonly current: UseMountedSourceOptions<T> },
   key: K,
@@ -150,6 +145,12 @@ function liveOverlayCallback<T, K extends "featurePopup" | "tooltip">(
     optionsRef.current[key]?.(feature)) as MountSourceOptions<T>[K];
 }
 
+/**
+ * Wrap a popup option so its function-valued members (`factory`, `render`)
+ * are resolved from the latest props at call time. The bridge captures the
+ * popup object once at mount; without this, a renderer or factory that closes
+ * over React state would keep using its mount-time closure.
+ */
 function livePopupOptions<T>(
   snapshot: MountSourcePopupOptions,
   optionsRef: { readonly current: UseMountedSourceOptions<T> },

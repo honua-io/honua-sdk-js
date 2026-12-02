@@ -58,6 +58,10 @@ const HOSTS = {
   "web-components.exploration": "honua-exploration",
   "web-components.coordinate-conversion": "honua-coordinate-conversion",
   "web-components.feature-table-records": "honua-feature-table-records",
+  "web-components.overview-map": "honua-overview-map",
+  "web-components.zoom-slider": "honua-zoom-slider",
+  "web-components.box-select": "honua-box-select",
+  "web-components.split-map": "honua-split-map",
 };
 
 function componentIds() {
