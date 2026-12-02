@@ -279,7 +279,7 @@
           "npm run evidence:cog:live"
         ],
         "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:16:57.743Z"
+        "expiresAt": "2027-01-02T22:17:59.326Z"
       },
       "expectedDegradation": "Credential-bearing URLs, CORS, missing or oversized range responses, unsupported CRS/format, and nodata return structured outcomes while published imagery remains usable. Public live proof covers classified COG inspection and a bounded decoded window in EPSG:32621; browser-side UTM reprojection and a georeferenced live MapLibre mount remain explicitly unclaimed.",
       "validation": [
@@ -305,7 +305,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
-        "expiresAt": "2027-01-01T02:14:43.229Z"
+        "expiresAt": "2027-01-02T22:15:41.109Z"
       }
     },
     "migration-workbench": {
@@ -334,7 +334,7 @@
           "npm run evidence:migration-workbench:live"
         ],
         "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
-        "expiresAt": "2027-01-01T02:17:21.467Z"
+        "expiresAt": "2027-01-02T22:18:24.008Z"
       }
     },
     "nl-map-control": {
@@ -419,7 +419,7 @@
         "mode": "public-live",
         "status": "executed",
         "evidencePath": "samples/evidence/service-explorer/live.v1.json",
-        "expiresAt": "2027-01-01T02:18:40.940Z"
+        "expiresAt": "2027-01-02T22:19:46.900Z"
       },
       "validation": [
         "npm run demo:service-explorer:typecheck",
