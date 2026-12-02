@@ -30,3 +30,26 @@ export {
 export type { RegisterHonuaWebComponentsOptions } from "./elements/registry.js";
 export { HonuaSearchElement } from "./elements/search.js";
 export { HonuaSketchControlElement } from "./elements/sketch-control.js";
+export { HonuaBoxSelectElement } from "./elements/box-select.js";
+export type { HonuaBoxCancelDetail, HonuaBoxSelectMessages } from "./elements/box-select.js";
+export { HonuaOverviewMapElement } from "./elements/overview-map.js";
+export type {
+  HonuaOverviewMapMessages,
+  HonuaOverviewMapTarget,
+  HonuaOverviewNavigateDetail,
+  HonuaOverviewToggleDetail,
+  OverviewMapBounds,
+} from "./elements/overview-map.js";
+export { HonuaSplitMapElement } from "./elements/split-map.js";
+export type {
+  HonuaSplitMapMessages,
+  HonuaSplitMapOrientation,
+  HonuaSplitSyncChangeDetail,
+} from "./elements/split-map.js";
+export { HonuaZoomSliderElement } from "./elements/zoom-slider.js";
+export type {
+  HonuaZoomChangeDetail,
+  HonuaZoomSliderMap,
+  HonuaZoomSliderMessages,
+  HonuaZoomSliderOrientation,
+} from "./elements/zoom-slider.js";

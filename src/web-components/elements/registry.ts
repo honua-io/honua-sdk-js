@@ -29,6 +29,7 @@ import { HonuaActionPanelElement } from "./action-panel.js";
 import { globalDom } from "./base.js";
 import { HonuaBasemapControlElement } from "./basemap-control.js";
 import { HonuaBookmarksElement } from "./bookmarks.js";
+import { HonuaBoxSelectElement } from "./box-select.js";
 import { HonuaChartElement } from "./chart.js";
 import { HonuaEditorElement } from "./editor.js";
 import { HonuaFeatureTableElement } from "./feature-table.js";
@@ -38,9 +39,12 @@ import { HonuaLocateControlElement } from "./locate-control.js";
 import { HonuaMapStatusElement } from "./map-status.js";
 import { HonuaMapElement } from "./map.js";
 import { HonuaMeasureControlElement } from "./measure-control.js";
+import { HonuaOverviewMapElement } from "./overview-map.js";
 import { HonuaPrintExportElement } from "./print-export.js";
 import { HonuaSearchElement } from "./search.js";
 import { HonuaSketchControlElement } from "./sketch-control.js";
+import { HonuaSplitMapElement } from "./split-map.js";
+import { HonuaZoomSliderElement } from "./zoom-slider.js";
 
 /**
  * Every tag this kit owns, keyed for both the blanket
@@ -89,6 +93,10 @@ const WEB_COMPONENT_ELEMENTS: ReadonlyMap<string, CustomElementConstructor> = ne
     ["honua-scene-measurement", HonuaSceneMeasurementElement],
     ["honua-scene-bookmarks", HonuaSceneBookmarksElement],
     ["honua-exploration", HonuaExplorationElement],
+    ["honua-overview-map", HonuaOverviewMapElement],
+    ["honua-zoom-slider", HonuaZoomSliderElement],
+    ["honua-box-select", HonuaBoxSelectElement],
+    ["honua-split-map", HonuaSplitMapElement],
   ],
 );
 

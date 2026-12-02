@@ -136,3 +136,33 @@ export type {
   RealtimeReconciliationMapLibreAdapterOptions,
   RealtimeReconciliationMapLibreMap,
 } from "./realtime-reconciliation-adapter.js";
+export { createBoxSelectInteraction } from "./box-select.js";
+export type {
+  BoxSelectBbox,
+  BoxSelectFeature,
+  BoxSelectInteractionHandle,
+  BoxSelectInteractionOptions,
+  BoxSelectMap,
+  BoxSelectMode,
+  BoxSelectPixelBounds,
+  BoxSelectResult,
+  BoxSelectTrigger,
+  BoxZoomResult,
+} from "./box-select.js";
+export { syncMaps } from "./sync-maps.js";
+export type {
+  SyncableMap,
+  SyncMapCamera,
+  SyncMapField,
+  SyncMapLngLat,
+  SyncMapsHandle,
+  SyncMapsOptions,
+} from "./sync-maps.js";
+export { buildVisualizationPreset } from "./visualization-presets.js";
+export type {
+  ChoroplethVisualizationPreset,
+  ClusterVisualizationPreset,
+  HeatmapVisualizationPreset,
+  VisualizationPresetOptions,
+  VisualizationPresetResult,
+} from "./visualization-presets.js";
