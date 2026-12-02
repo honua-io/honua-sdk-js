@@ -122,7 +122,7 @@ function updateVisuals(
     };
   }
   const summary = document.getElementById("zarr-summary");
-  const timing = state.transport === "grpc-web" ? "gRPC-Web (11 ms)" : "REST JSON (34 ms)";
+  const timing = state.transport === "grpc-web" ? "simulated gRPC-Web (11 ms)" : "simulated REST JSON (34 ms)";
   if (summary) summary.textContent = `${state.depth} · ${state.gpOp} · ${timing} · ${grid.features.length} H3 cells`;
   window.__HONUA_ZARR_H3_DEMO__ = {
     ...(window.__HONUA_ZARR_H3_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),

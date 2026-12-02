@@ -90,6 +90,38 @@ function syncStaticUrl(map: maplibregl.Map, staticClient: StaticMapClient): stri
   return url;
 }
 
+async function runPrintExport(
+  map: maplibregl.Map,
+  printingClient: PrintingClient,
+  controls: { readonly format: string; readonly layout: string; readonly dpi: number },
+): Promise<void> {
+  const out = document.getElementById("print-result");
+  try {
+    const b = map.getBounds();
+    const res = await printingClient.exportMap({
+      format: controls.format as "PDF" | "PNG32" | "JPG",
+      layoutTemplate: controls.layout,
+      map: {
+        mapOptions: { extent: { xmin: b.getWest(), ymin: b.getSouth(), xmax: b.getEast(), ymax: b.getNorth() } },
+        exportOptions: { dpi: controls.dpi, outputSize: [1024, 768] },
+      },
+    });
+    const exportUrl =
+      res.mode === "sync-url"
+        ? res.url
+        : res.mode === "async"
+          ? (res.url ?? "output.pdf")
+          : (res.filename ?? "output.pdf");
+    if (out) out.textContent = `Exported ${controls.format} (${controls.layout}): ${exportUrl}`;
+    window.__HONUA_PRINT_DEMO__ = {
+      ...(window.__HONUA_PRINT_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),
+      lastExportUrl: exportUrl,
+    };
+  } catch (error: unknown) {
+    if (out) out.textContent = `Export failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 function wirePrintActions(map: maplibregl.Map, staticClient: StaticMapClient, printingClient: PrintingClient): void {
   const layoutSelect = document.getElementById("layout-select") as HTMLSelectElement;
   const formatSelect = document.getElementById("format-select") as HTMLSelectElement;
@@ -103,28 +135,12 @@ function wirePrintActions(map: maplibregl.Map, staticClient: StaticMapClient, pr
   };
   layoutSelect.addEventListener("change", updateFrame);
   dpiSelect.addEventListener("change", updateFrame);
-  document.getElementById("run-print")?.addEventListener("click", async () => {
-    const b = map.getBounds();
-    const res = await printingClient.exportMap({
-      format: formatSelect.value as "PDF" | "PNG32" | "JPG",
-      layoutTemplate: layoutSelect.value,
-      map: {
-        mapOptions: { extent: { xmin: b.getWest(), ymin: b.getSouth(), xmax: b.getEast(), ymax: b.getNorth() } },
-        exportOptions: { dpi: Number(dpiSelect.value), outputSize: [1024, 768] },
-      },
+  document.getElementById("run-print")?.addEventListener("click", () => {
+    void runPrintExport(map, printingClient, {
+      format: formatSelect.value,
+      layout: layoutSelect.value,
+      dpi: Number(dpiSelect.value),
     });
-    const exportUrl =
-      res.mode === "sync-url"
-        ? res.url
-        : res.mode === "async"
-          ? (res.url ?? "output.pdf")
-          : (res.filename ?? "output.pdf");
-    const out = document.getElementById("print-result");
-    if (out) out.textContent = `Exported ${formatSelect.value} (${layoutSelect.value}): ${exportUrl}`;
-    window.__HONUA_PRINT_DEMO__ = {
-      ...(window.__HONUA_PRINT_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),
-      lastExportUrl: exportUrl,
-    };
   });
 }
 

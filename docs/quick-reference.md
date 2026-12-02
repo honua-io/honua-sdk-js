@@ -22,9 +22,9 @@ await mounted.ready;
 | Option / Method | Type | Description |
 | --- | --- | --- |
 | `createHonua({ baseUrl?, discoveryCacheMaxEntries? })` | Factory | Creates an isolated SDK runtime with bounded metadata caching. |
-| `honua.connect(url, options?)` | `Promise<ConnectedData>` | Discovers protocol capabilities (GeoServices, OGC API, STAC, PMTiles, COG, GeoParquet). |
-| `honua.layer(serviceId, layerId)` | `Source` | Opens a typed GeoServices feature layer directly without extra discovery calls. |
-| `honua.collection(collectionId)` | `Source` | Opens an OGC API Features collection directly. |
+| `honua.connect(url, options?)` | `Promise<HonuaKernelConnection>` | Discovers protocol capabilities (GeoServices, OGC API, STAC, PMTiles, COG, GeoParquet). |
+| `honua.layer(serviceId, layerId, options?)` | `Promise<HonuaKernelConnection>` | Connects via `baseUrl` discovery to a GeoServices FeatureServer layer (`connection.layer(id)` returns `Source`). |
+| `honua.collection(collectionId, options?)` | `Promise<HonuaKernelConnection>` | Connects via `baseUrl` discovery to an OGC API Features collection (`connection.collection(id)` returns `Source`). |
 | `honua.dispose()` | `Promise<void>` | Disposes mounted maps, subscriptions, and in-flight requests (`Symbol.asyncDispose` supported). |
 
 ### `data.mount(container, options)` & `mountSource(map, source, options)` — `@honua/sdk-js/map`
