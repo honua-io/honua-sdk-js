@@ -9,6 +9,7 @@
     ".release-please-manifest.json",
     "AGENTS.md",
     "CHANGELOG.md",
+    "COMPATIBILITY.md",
     "CONTRIBUTING.md",
     "INSTALL.md",
     "LICENSE",
