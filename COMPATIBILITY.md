@@ -1,6 +1,6 @@
 # Compatibility and Upgrade Policy
 
-This document defines the Semantic Versioning (SemVer), deprecation, package-surface, wire-protocol, and automated CI compatibility guarantees for `@honua/sdk-js` and the packages published from this repository (`@honua/sdk`, `@honua/react`, `@honua/app-platform`, and `@honua/mcp`).
+This document defines the Semantic Versioning (SemVer), deprecation, package-surface, wire-protocol, and automated CI compatibility guarantees for `@honua/sdk-js` and the packages published from this repository (`@honua/sdk`, `@honua/react`, `@honua/app-platform`, and `@honua/mcp-server`).
 
 ## 1. Semantic Versioning Guarantees
 
@@ -24,7 +24,7 @@ Every supported import path is classified in [`config/public-surface.json`](conf
 
 ## 3. Deprecation Policy
 
-Before removing or renaming any `stable`-tier API in a major release:
+As a release policy before removing or renaming any `stable`-tier API in a major release (enforced during release review alongside the automated breaking-change gate in §7):
 
 1. **Minimum 2-minor deprecation window**: The symbol or option is marked with `@deprecated` JSDoc (naming the replacement) for at least **two minor releases** prior to removal, except when an emergency security fix requires immediate removal.
 2. **Runtime warn-once diagnostic**: Deprecated runtime entrypoints and options emit a single deduplicated warning per symbol per process/session (`console.warn` or structured diagnostic) without echoing credentials, tokens, or user data.
@@ -41,16 +41,16 @@ Consumers must import exclusively from the public subpath entrypoints declared i
 
 - **gRPC-Web (`geospatial.v1`)**: Generated protobuf contracts follow additive-only wire evolution (new optional fields, preserved field numbers, unknown-field tolerance). Contract alignment is verified against upstream schema definitions in CI.
 - **Open Geospatial & Cloud-Native Protocols**: OGC API Features/Tiles/Maps/Records/Processes, STAC, WFS, WMS/WMTS, OData, GeoServices REST, PMTiles, GeoParquet, and COG adapters preserve documented query, projection, and capability-negotiation semantics across minor releases.
-- **MCP Server & Peer Bridge (`@honua/mcp`)**: Tool names, structured input/output schemas, handoff envelopes, and typed error codes follow additive evolution within a major line. Session and contract invariants are verified in CI.
+- **MCP Server & Peer Bridge (`@honua/mcp-server`)**: Tool names, structured input/output schemas, handoff envelopes, and typed error codes follow additive evolution within a major line. Session and contract invariants are verified in CI.
 
 ## 6. Supported Runtime Matrix
 
-| Runtime / Tooling | Supported Floor |
-| --- | --- |
-| **Node.js** | Active LTS (`>= 20.x`), native ESM |
-| **Browsers** | Modern evergreen Chromium, Firefox, and WebKit (ES2022) |
-| **TypeScript** | `>= 5.4` with `strict: true` and `moduleResolution: "bundler"` or `"NodeNext"` |
-| **Runtime Dependencies** | Zero required runtime dependencies (`dependencies: {}`); optional peer integrations (`maplibre-gl`, `@connectrpc/connect-web`, `@bufbuild/protobuf`, `pmtiles`, `react`, etc.) are explicitly caller-supplied |
+| Runtime / Tooling | Supported Floor | Source |
+| --- | --- | --- |
+| **Node.js** | `>= 22.12.0`, native ESM (CI pinned to `22.23.3`) | `package.json` (`engines.node`), `.nvmrc` |
+| **Browsers** | Modern evergreen Chromium, Firefox, and WebKit (ES2022) | `tsconfig.json`, Playwright browser suites |
+| **TypeScript** | Strict-mode `.d.ts` declarations (`moduleResolution: "bundler"` or `"NodeNext"`) | `tsconfig.json`, `npm run typecheck` |
+| **Runtime Dependencies** | Zero required runtime dependencies (`dependencies: {}`); optional peer integrations (`maplibre-gl`, `@connectrpc/connect-web`, `@bufbuild/protobuf`, `pmtiles`, `react`, etc.) are explicitly caller-supplied | `package.json` (`dependencies`, `peerDependencies`) |
 
 ## 7. Automated Compatibility Guardrails
 

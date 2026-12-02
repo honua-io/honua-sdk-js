@@ -263,3 +263,34 @@ test("loads baseline public-surface.json from the extracted baseline root direct
   assert.equal(entries[0].subpath, "@honua/sdk-js");
   assert.equal(entries[0].typesPath, path.join(dir, "dist", "index.d.ts"));
 });
+
+test("detects class constructor narrowing and distinguishes static from instance members", (t) => {
+  const dir = makeTempDir(t);
+  const baseEntries = writeDtsFixture(
+    dir,
+    "base/cls.d.ts",
+    `export declare class Service {
+  constructor(url: string | URL);
+  static create(): Service;
+  create(): void;
+}
+`,
+  );
+  const curEntries = writeDtsFixture(
+    dir,
+    "cur/cls.d.ts",
+    `export declare class Service {
+  constructor(url: string, requiredKey: string);
+  create(): void;
+}
+`,
+  );
+  const base = inspectDeclarationSurface(baseEntries);
+  const cur = inspectDeclarationSurface(curEntries);
+  const codes = compareDeclarationSurfaces(base.declarationsByPath, cur.declarationsByPath).map((f) => f.code);
+  assert.deepEqual(codes.sort(), [
+    "incompatible-constructor-parameter-type",
+    "narrowed-constructor-signature",
+    "removed-class-member",
+  ]);
+});

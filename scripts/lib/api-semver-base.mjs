@@ -54,18 +54,34 @@ function emitBaseDeclarations(rootDir, baseDir) {
   const configPath = path.join(baseDir, "tsconfig.json");
   const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
   if (configFile.error) {
-    throw new Error(`Failed to read baseline tsconfig.json: ${ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n")}`);
+    throw new Error(
+      `Failed to read baseline tsconfig.json: ${ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n")}`,
+    );
   }
   const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, baseDir);
-  const program = ts.createProgram(parsed.fileNames, {
+  const srcPrefix = `${path.join(baseDir, "src")}${path.sep}`;
+  const srcFiles = parsed.fileNames.filter((file) => file.startsWith(srcPrefix));
+  const compilerOptions = {
     ...parsed.options,
     declaration: true,
     emitDeclarationOnly: true,
     noEmit: false,
+    noEmitOnError: false,
     outDir: path.join(baseDir, "dist"),
+    rootDir: baseDir,
     skipLibCheck: true,
-  });
+  };
+  const host = ts.createCompilerHost(compilerOptions);
+  host.getCurrentDirectory = () => baseDir;
+  const program = ts.createProgram(srcFiles, compilerOptions, host);
   program.emit();
+}
+
+function assertBaselineDeclarationsExist(entries) {
+  const missing = entries.filter((entry) => !fs.existsSync(entry.typesPath));
+  if (missing.length === 0) return;
+  const labels = missing.map((entry) => `${entry.subpath} (${entry.typesLabel})`).join(", ");
+  throw new Error(`Missing baseline declaration file(s) after emit: ${labels}`);
 }
 
 /**
@@ -83,7 +99,8 @@ export function compareAgainstGitBase(rootDir, baseRef, currentSurface) {
   try {
     exportCommitTree(rootDir, baseCommit, tempDir);
     emitBaseDeclarations(rootDir, tempDir);
-    const baseEntries = loadStableEntryFiles(tempDir).filter((entry) => fs.existsSync(entry.typesPath));
+    const baseEntries = loadStableEntryFiles(tempDir);
+    assertBaselineDeclarationsExist(baseEntries);
     const baseSurface = inspectDeclarationSurface(baseEntries);
     const findings = [
       ...compareStableApiSurfaces(baseSurface.report, currentSurface.report),

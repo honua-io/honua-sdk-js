@@ -83,7 +83,8 @@ function evaluateSnapshotMode(cli, pkg, currentSurface) {
   const baseline = JSON.parse(fs.readFileSync(cli.baselineReport, "utf8"));
   const findings = [...compareStableApiSurfaces(baseline, currentSurface.report)];
   if (cli.baselineDtsDir) {
-    const baseEntries = loadEntryFiles(cli.baselineDtsDir, pkg).filter((entry) => fs.existsSync(entry.typesPath));
+    const baseEntries = loadEntryFiles(cli.baselineDtsDir, pkg);
+    assertDeclarationsPresent(baseEntries);
     const baseSurface = inspectDeclarationSurface(baseEntries);
     findings.push(...compareDeclarationSurfaces(baseSurface.declarationsByPath, currentSurface.declarationsByPath));
   }

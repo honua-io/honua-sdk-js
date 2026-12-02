@@ -196,17 +196,41 @@ function isPrivateClassMember(member) {
   return Boolean(modifiers?.some((mod) => mod.kind === ts.SyntaxKind.PrivateKeyword));
 }
 
+function isStaticClassMember(member) {
+  const modifiers = ts.canHaveModifiers(member) ? ts.getModifiers(member) : undefined;
+  return Boolean(modifiers?.some((mod) => mod.kind === ts.SyntaxKind.StaticKeyword));
+}
+
 function collectClassMembers(declarations) {
   const members = new Map();
+  const constructors = [];
   for (const decl of declarations) {
     if (!ts.isClassDeclaration(decl)) continue;
     for (const member of decl.members) {
-      if (isPrivateClassMember(member) || !member.name) continue;
-      const memberName = member.name.getText();
-      members.set(memberName, member);
+      if (isPrivateClassMember(member)) continue;
+      if (ts.isConstructorDeclaration(member)) {
+        constructors.push(member);
+        continue;
+      }
+      if (!member.name) continue;
+      const scope = isStaticClassMember(member) ? "static" : "instance";
+      members.set(`${scope}:${member.name.getText()}`, { scope, name: member.name.getText(), node: member });
     }
   }
-  return members;
+  return { members, constructors };
+}
+
+function compareClassConstructors(subpath, name, pair) {
+  if (pair.base.length !== 1 || pair.current.length !== 1) return [];
+  const meta = {
+    subpath,
+    symbol: `${name}.constructor`,
+    label: `Constructor of "${name}"`,
+    narrowCode: "narrowed-constructor-signature",
+    paramCode: "incompatible-constructor-parameter-type",
+    returnCode: "incompatible-constructor-return-type",
+  };
+  return compareCallableSignatures(meta, pair.base[0], pair.current[0]);
 }
 
 function compareSharedClassMember(subpath, name, entry) {
@@ -242,12 +266,13 @@ function compareSharedClassMember(subpath, name, entry) {
 }
 
 export function compareClassDeclarations(subpath, name, pair) {
-  const findings = [];
-  const baseMembers = collectClassMembers(pair.base.declarations);
-  const curMembers = collectClassMembers(pair.current.declarations);
-  for (const [memberName, baseMember] of baseMembers) {
-    const curMember = curMembers.get(memberName);
-    if (!curMember) {
+  const baseClass = collectClassMembers(pair.base.declarations);
+  const curClass = collectClassMembers(pair.current.declarations);
+  const findings = [...compareClassConstructors(subpath, name, { base: baseClass.constructors, current: curClass.constructors })];
+  for (const [key, baseEntry] of baseClass.members) {
+    const curEntry = curClass.members.get(key);
+    const memberName = baseEntry.scope === "static" ? `static ${baseEntry.name}` : baseEntry.name;
+    if (!curEntry) {
       findings.push({
         code: "removed-class-member",
         subpath,
@@ -256,7 +281,7 @@ export function compareClassDeclarations(subpath, name, pair) {
       });
       continue;
     }
-    findings.push(...compareSharedClassMember(subpath, name, { memberName, baseMember, curMember }));
+    findings.push(...compareSharedClassMember(subpath, name, { memberName, baseMember: baseEntry.node, curMember: curEntry.node }));
   }
   return findings;
 }
