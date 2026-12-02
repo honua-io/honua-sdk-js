@@ -151,7 +151,7 @@ export class HttpRequestExecutor {
   private async performFetchAttempt<T>(
     input: FetchAttemptInput<T>,
   ): Promise<AttemptOutcome<T> | { readonly replay: false; readonly response: Response }> {
-    const { request, attempt, readOnlyQuery, retrySignal, timeout, startTime, options } = input;
+    const { request, timeout, options } = input;
     let fetchCompleted = false;
     try {
       const init = { ...request.init, method: request.method, signal: timeout.signal };
@@ -159,35 +159,32 @@ export class HttpRequestExecutor {
       fetchCompleted = true;
       return { replay: false, response };
     } catch (error) {
-      const normalizedError = timeout.didTimeout
-        ? new HonuaTimeoutError(this.runtime.timeoutMs ?? 0)
-        : normalizeNetworkError(error);
-      if (
-        shouldRetryRequest(
-          this.runtime.retryOptions,
-          request.method,
-          attempt,
-          undefined,
-          normalizedError,
-          readOnlyQuery,
-        )
-      ) {
-        await options.beforeReplay?.(cloneRequestContext(request), undefined, "retry");
-        await this.sleepBeforeRetry(attempt, undefined, retrySignal);
-        return { replay: true };
-      }
-      const fallback = options.onTerminalError?.(normalizedError);
-      if (fallback !== undefined) return { replay: false, value: fallback };
-      const durationMs = performance.now() - startTime;
-      await runErrorInterceptors(this.runtime.interceptors, {
-        request: cloneRequestContext(request),
-        error: normalizedError,
-        durationMs,
-      });
-      throw normalizedError;
+      return this.handleFetchAttemptError(input, error);
     } finally {
       if (!fetchCompleted || !options.deadlineThroughFinalize) timeout.dispose();
     }
+  }
+
+  private async handleFetchAttemptError<T>(input: FetchAttemptInput<T>, error: unknown): Promise<AttemptOutcome<T>> {
+    const { request, attempt, readOnlyQuery, retrySignal, timeout, startTime, options } = input;
+    const normalizedError = timeout.didTimeout
+      ? new HonuaTimeoutError(this.runtime.timeoutMs ?? 0)
+      : normalizeNetworkError(error);
+    if (
+      shouldRetryRequest(this.runtime.retryOptions, request.method, attempt, undefined, normalizedError, readOnlyQuery)
+    ) {
+      await options.beforeReplay?.(cloneRequestContext(request), undefined, "retry");
+      await this.sleepBeforeRetry(attempt, undefined, retrySignal);
+      return { replay: true };
+    }
+    const fallback = options.onTerminalError?.(normalizedError);
+    if (fallback !== undefined) return { replay: false, value: fallback };
+    await runErrorInterceptors(this.runtime.interceptors, {
+      request: cloneRequestContext(request),
+      error: normalizedError,
+      durationMs: performance.now() - startTime,
+    });
+    throw normalizedError;
   }
 
   private createDeadlineTracker<T>(state: AttemptState<T>): DeadlineTracker {

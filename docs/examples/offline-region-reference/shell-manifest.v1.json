@@ -88,8 +88,8 @@
     },
     {
       "url": "/dist/src/offline/edit-queue/base.js",
-      "byteLength": 574,
-      "integrity": "sha256:9160e92f8c7ce8259bc284604b1662643c6dd3ad75f7eb5402c4913daec0f5c1",
+      "byteLength": 1026,
+      "integrity": "sha256:76b157753ace69d28ef3aaea58b29a8e9becb3f4b892f9b1286a41c48c3ad058",
       "mediaType": "application/javascript"
     },
     {
@@ -106,8 +106,8 @@
     },
     {
       "url": "/dist/src/offline/edit-queue/indexeddb.js",
-      "byteLength": 10433,
-      "integrity": "sha256:44238636676d5daa1ee99d8dbe7bfa366e8d16d1ad57cb1e8bcba5ba8f96bb94",
+      "byteLength": 10033,
+      "integrity": "sha256:49ac8a768236e0414983656b91329561b16d66e4f018606cb2bd018561015b74",
       "mediaType": "application/javascript"
     },
     {
@@ -118,8 +118,8 @@
     },
     {
       "url": "/dist/src/offline/edit-queue/memory.js",
-      "byteLength": 4763,
-      "integrity": "sha256:96fb8e318e264e4d65986d534b8b6015716be42ea3372759a5da2c6a7b17b2ba",
+      "byteLength": 4370,
+      "integrity": "sha256:dcbaa111428969ab7533312db4b7fb7fb2db25b8ea1379ac00c67c4a15657f0e",
       "mediaType": "application/javascript"
     },
     {

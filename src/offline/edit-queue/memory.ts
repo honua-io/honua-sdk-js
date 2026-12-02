@@ -1,17 +1,14 @@
 import { BaseOfflineEditQueue, type QueueTransitionRequest } from "./base.js";
 import {
-  cancelRecord,
   claimRecords,
   enqueueRecord,
   hasActiveDependent,
   normalizeOptions,
   prepareEdit,
-  resolveConflictRecord,
   terminalPruneCandidates,
   transitionRecord,
 } from "./transitions.js";
 import {
-  type CancelOfflineEditInput,
   type ClaimOfflineEditsOptions,
   type EnqueueOfflineEditInput,
   type ListOfflineEditsOptions,
@@ -23,7 +20,6 @@ import {
   type OfflineEditQueueTombstone,
   type OfflineQueuedEdit,
   type PruneTerminalOfflineEditsOptions,
-  type ResolveOfflineEditConflictInput,
   emptyStateCounts,
 } from "./types.js";
 import {
@@ -101,24 +97,6 @@ export class MemoryOfflineEditQueue extends BaseOfflineEditQueue {
     return copy(result.claimed);
   }
 
-  public async cancel(
-    editId: string,
-    partition: OfflineEditQueuePartition,
-    outcome: CancelOfflineEditInput,
-  ): Promise<OfflineQueuedEdit> {
-    return this.#mutatePartitionRecord(editId, partition, (current) => cancelRecord(current, outcome, this.#options));
-  }
-
-  public async resolveConflict(
-    editId: string,
-    partition: OfflineEditQueuePartition,
-    resolution: ResolveOfflineEditConflictInput,
-  ): Promise<OfflineQueuedEdit> {
-    return this.#mutatePartitionRecord(editId, partition, (current) =>
-      resolveConflictRecord(current, resolution, this.#options),
-    );
-  }
-
   public async pruneTerminal(options: PruneTerminalOfflineEditsOptions): Promise<readonly `sha256:${string}`[]> {
     const normalized = capturePruneOptions(options);
     const prunedAt = timestamp(this.#options.now);
@@ -149,18 +127,18 @@ export class MemoryOfflineEditQueue extends BaseOfflineEditQueue {
     return copy(updated);
   }
 
-  #mutatePartitionRecord(
+  protected async mutatePartitionRecord(
     editId: string,
     partition: OfflineEditQueuePartition,
-    mutate: (current: OfflineQueuedEdit) => OfflineQueuedEdit,
-  ): OfflineQueuedEdit {
+    mutate: (current: OfflineQueuedEdit, options: NormalizedQueueOptions) => OfflineQueuedEdit,
+  ): Promise<OfflineQueuedEdit> {
     const id = requiredId(editId, "editId");
     const normalized = capturePartition(partition, "partition");
     const current = this.#records.get(id);
     if (!current || !matchesPartition(current, normalized)) {
       fail("edit-not-found", `Offline edit "${id}" was not found.`, { editId: id });
     }
-    const updated = mutate(current);
+    const updated = mutate(current, this.#options);
     this.#records.set(id, updated);
     return copy(updated);
   }

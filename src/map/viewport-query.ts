@@ -320,6 +320,7 @@ export function attachOptionalViewportQuery<T>(
   map: unknown,
   source: Source<T>,
   input: {
+    readonly strategy?: string;
     readonly sourceId: string;
     readonly option: MountViewportQueryOption<T> | undefined;
     readonly query?: Readonly<Omit<Query<T>, "signal">>;
@@ -327,7 +328,7 @@ export function attachOptionalViewportQuery<T>(
     readonly signal?: AbortSignal;
   },
 ): ViewportQueryHandle<T> | undefined {
-  if (!input.option) return undefined;
+  if (!input.option || (input.strategy !== undefined && input.strategy !== "geojson")) return undefined;
   const candidate = map as Partial<ViewportQueryMap> | null | undefined;
   if (
     !candidate ||
@@ -348,4 +349,25 @@ export function attachOptionalViewportQuery<T>(
     ...(extra.limit === undefined && input.limit !== undefined ? { limit: input.limit } : {}),
     ...(extra.signal === undefined && input.signal !== undefined ? { signal: input.signal } : {}),
   });
+}
+
+/** Propagates non-spatial filter updates to an attached viewport-query handle. */
+export function syncViewportQueryFilter<T>(
+  handle: ViewportQueryHandle<T> | undefined,
+  query: Readonly<Omit<Query<T>, "signal">> | undefined,
+): void {
+  if (!handle) return;
+  const { spatialFilter: _ignored, ...rest } = query ?? {};
+  void _ignored;
+  handle.setQuery(query ? rest : undefined);
+}
+
+/** Disposes an optional viewport-query handle, returning any thrown error without aborting sibling cleanup. */
+export function disposeViewportQuerySafely<T>(handle: ViewportQueryHandle<T> | undefined): unknown {
+  try {
+    handle?.dispose();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
 }

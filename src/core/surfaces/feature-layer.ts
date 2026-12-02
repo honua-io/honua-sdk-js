@@ -19,6 +19,7 @@ import type {
 } from "../types.js";
 import { responseExceededTransferLimit } from "../wire-shared.js";
 import { HonuaLayerSurface, asGeoServicesClient, positiveIntOrDefault } from "./geoservices-client.js";
+import { executeFeatureServerSpatialAggregation } from "./h3-aggregation.js";
 import {
   buildAttachmentFormData,
   extractExtentFromResponse,
@@ -209,7 +210,6 @@ export class HonuaFeatureLayer<
   public async querySpatialAggregation(
     request: HonuaFeatureLayerSpatialAggregationRequest,
   ): Promise<SpatialAggregationResult> {
-    const { executeFeatureServerSpatialAggregation } = await import("./h3-aggregation.js");
     return executeFeatureServerSpatialAggregation(
       this.client,
       { serviceId: this.serviceId, layerId: this.layerId },

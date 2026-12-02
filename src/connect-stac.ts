@@ -2,7 +2,12 @@ import { HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION } from "./connect-constants.js
 import { immutableString, immutableStrings, validBbox, validateConnectEndpoint } from "./connect-endpoint.js";
 import { selectOgcCollections } from "./connect-ogc-features.js";
 import { unavailableSourceSchemaState } from "./connect-schema.js";
-import type { StacStaticTraversalPolicy } from "./connect-stac-static.js";
+import {
+  type StacStaticTraversalPolicy,
+  discoverStaticStac,
+  fetchStacRootDocument,
+  isStaticStacDocument,
+} from "./connect-stac-static.js";
 import type {
   ConnectDiscoveryExtent,
   ConnectDiscoverySnapshot,
@@ -37,14 +42,13 @@ export interface DiscoverStacInput {
 
 export async function discoverStacSnapshot(input: DiscoverStacInput): Promise<ConnectDiscoverySnapshot> {
   const { client, identity, options, stacPolicy, sourceSchemaProjection } = input;
-  const stacStaticMod = await import("./connect-stac-static.js");
   const rootOptions = buildStacStaticOptions(identity, options, stacPolicy);
-  const rootResponse = await stacStaticMod.fetchStacRootDocument(client, identity.endpoint, rootOptions);
+  const rootResponse = await fetchStacRootDocument(client, identity.endpoint, rootOptions);
   const landing = rootResponse.value as HonuaStacLandingResponse;
   throwIfAborted(options.signal);
 
-  if (stacStaticMod.isStaticStacDocument(landing)) {
-    const discovered = await stacStaticMod.discoverStaticStac(client, identity.endpoint, rootResponse, {
+  if (isStaticStacDocument(landing)) {
+    const discovered = await discoverStaticStac(client, identity.endpoint, rootResponse, {
       ...rootOptions,
       ...(options.collectionId ? { collectionId: options.collectionId } : {}),
     });

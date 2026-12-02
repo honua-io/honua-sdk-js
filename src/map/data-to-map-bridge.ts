@@ -44,6 +44,8 @@ import {
   type ViewportBoundsLike,
   type ViewportQueryHandle,
   attachOptionalViewportQuery,
+  disposeViewportQuerySafely,
+  syncViewportQueryFilter,
 } from "./viewport-query.js";
 
 /**
@@ -681,11 +683,11 @@ export async function mountSource<T = Record<string, unknown>>(
   // ── Handle ─────────────────────────────────────────────────────
   let state: "ready" | "disposed" = "ready";
   let refreshTail: Promise<void> = Promise.resolve();
-  const viewportHandle = attachBridgeViewportQuery(map, source, {
+  const viewportHandle = attachOptionalViewportQuery(map, source, {
     strategy,
     sourceId,
-    options,
-    currentQuery,
+    option: options.viewportQuery,
+    query: currentQuery,
     limit,
     signal,
   });
@@ -885,11 +887,8 @@ export async function mountSource<T = Record<string, unknown>>(
     state = "disposed";
     lifecycle.abort(new DOMException("Mounted source disposed", "AbortError"));
     const failures: unknown[] = [];
-    try {
-      viewportHandle?.dispose();
-    } catch (error) {
-      failures.push(error);
-    }
+    const viewportFailure = disposeViewportQuerySafely(viewportHandle);
+    if (viewportFailure !== undefined) failures.push(viewportFailure);
     try {
       removeInteractions(popupHandles, hoverHandles);
     } catch (error) {
@@ -927,7 +926,7 @@ export async function mountSource<T = Record<string, unknown>>(
         if (strategy === "geojson") await applyGeoJsonUpdate(query, "filter-applied");
         else await applyTileUpdate(query, "filter-applied");
         currentQuery = query;
-        syncBridgeViewportQuery(viewportHandle, query);
+        syncViewportQueryFilter(viewportHandle, query);
       });
     },
     setRenderer(renderer) {
@@ -948,38 +947,6 @@ export async function mountSource<T = Record<string, unknown>>(
 }
 
 // ── Internals ────────────────────────────────────────────────────
-
-function attachBridgeViewportQuery<T>(
-  map: DataToMapLibreMap,
-  source: Source<T>,
-  ctx: {
-    readonly strategy: "geojson" | "query-tiles";
-    readonly sourceId: string;
-    readonly options: MountSourceOptions<T>;
-    readonly currentQuery: Readonly<Omit<Query<T>, "signal">> | undefined;
-    readonly limit: number;
-    readonly signal: AbortSignal | undefined;
-  },
-): ViewportQueryHandle<T> | undefined {
-  if (ctx.strategy !== "geojson") return undefined;
-  return attachOptionalViewportQuery(map, source, {
-    sourceId: ctx.sourceId,
-    option: ctx.options.viewportQuery,
-    query: ctx.currentQuery,
-    limit: ctx.limit,
-    signal: ctx.signal,
-  });
-}
-
-function syncBridgeViewportQuery<T>(
-  handle: ViewportQueryHandle<T> | undefined,
-  query: Readonly<Omit<Query<T>, "signal">> | undefined,
-): void {
-  if (!handle) return;
-  const { spatialFilter: _ignored, ...rest } = query ?? {};
-  void _ignored;
-  handle.setQuery(query ? rest : undefined);
-}
 
 function validateOptions<T>(map: DataToMapLibreMap, options: MountSourceOptions<T>): void {
   if (options.maxGeoJsonFeatures !== undefined) normalizedLimit(options.maxGeoJsonFeatures);

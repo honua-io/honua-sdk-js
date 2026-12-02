@@ -1,3 +1,4 @@
+import { cancelRecord, resolveConflictRecord } from "./transitions.js";
 import type {
   CancelOfflineEditInput,
   ClaimOfflineEditsOptions,
@@ -6,6 +7,7 @@ import type {
   MarkOfflineEditAppliedInput,
   MarkOfflineEditConflictedInput,
   MarkOfflineEditRetryInput,
+  NormalizedQueueOptions,
   OfflineEditEnqueueResult,
   OfflineEditQueue,
   OfflineEditQueuePartition,
@@ -29,16 +31,6 @@ export abstract class BaseOfflineEditQueue implements OfflineEditQueue {
   public abstract list(options: ListOfflineEditsOptions): Promise<readonly OfflineQueuedEdit[]>;
   public abstract countByState(partition: OfflineEditQueuePartition): Promise<OfflineEditQueueStateCounts>;
   public abstract claimReady(options: ClaimOfflineEditsOptions): Promise<readonly OfflineQueuedEdit[]>;
-  public abstract cancel(
-    editId: string,
-    partition: OfflineEditQueuePartition,
-    outcome: CancelOfflineEditInput,
-  ): Promise<OfflineQueuedEdit>;
-  public abstract resolveConflict(
-    editId: string,
-    partition: OfflineEditQueuePartition,
-    resolution: ResolveOfflineEditConflictInput,
-  ): Promise<OfflineQueuedEdit>;
   public abstract pruneTerminal(options: PruneTerminalOfflineEditsOptions): Promise<readonly `sha256:${string}`[]>;
 
   public async markApplied(
@@ -65,5 +57,29 @@ export abstract class BaseOfflineEditQueue implements OfflineEditQueue {
     return this.applyTransition({ editId, leaseToken, state: "conflicted", outcome });
   }
 
+  public async cancel(
+    editId: string,
+    partition: OfflineEditQueuePartition,
+    outcome: CancelOfflineEditInput,
+  ): Promise<OfflineQueuedEdit> {
+    return this.mutatePartitionRecord(editId, partition, (current, options) => cancelRecord(current, outcome, options));
+  }
+
+  public async resolveConflict(
+    editId: string,
+    partition: OfflineEditQueuePartition,
+    resolution: ResolveOfflineEditConflictInput,
+  ): Promise<OfflineQueuedEdit> {
+    return this.mutatePartitionRecord(editId, partition, (current, options) =>
+      resolveConflictRecord(current, resolution, options),
+    );
+  }
+
   protected abstract applyTransition(input: QueueTransitionRequest): Promise<OfflineQueuedEdit>;
+
+  protected abstract mutatePartitionRecord(
+    editId: string,
+    partition: OfflineEditQueuePartition,
+    mutate: (current: OfflineQueuedEdit, options: NormalizedQueueOptions) => OfflineQueuedEdit,
+  ): Promise<OfflineQueuedEdit>;
 }
