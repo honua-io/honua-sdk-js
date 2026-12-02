@@ -100,6 +100,9 @@ describe("managed MCP minor-line bridge", () => {
       expect(() => verifyManagedMcpPeerPolicy(value)).toThrow(/bound two adjacent/);
     },
   );
+});
+
+describe("coordinated breaking SDK cut", () => {
   it("identifies a coordinated breaking SDK cut ahead of an older published MCP pin", () => {
     expect(
       isCoordinatedSdkCutAheadOfPublishedPin({

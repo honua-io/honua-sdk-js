@@ -41,14 +41,14 @@ The manifest uses `schemaVersion: "honua.esri-sample-corpus.v1"` and records:
 - skip reasons: `requires-api-key`, `requires-oauth`, `premium-service`,
   `private-content`, `unclear-content-terms`, and `unsupported-sample-family`
 
-The migration entrypoint exports helpers to load and inspect the corpus:
+The standalone `@honua/honua-migrate` package exports helpers to load and inspect the corpus:
 
 ```ts doc-test=compile
 import {
   analyzeEsriSampleFixture,
   loadEsriSampleCorpusManifest,
   summarizeEsriSampleCorpus,
-} from "@honua/sdk-js/cli";
+} from "@honua/honua-migrate";
 
 const manifest = loadEsriSampleCorpusManifest("test/fixtures/esri-sample-corpus/manifest.json");
 const summary = summarizeEsriSampleCorpus(manifest);
@@ -62,11 +62,11 @@ void analysis;
 
 ## Per-sample evidence
 
-For each curated sample, the migration entrypoint can run the existing codemod
+For each curated sample, `@honua/honua-migrate` can run the existing codemod
 against the local fixture and emit a structured evidence record:
 
 ```ts doc-test=compile
-import { emitEsriSampleCorpusEvidence } from "@honua/sdk-js/cli";
+import { emitEsriSampleCorpusEvidence } from "@honua/honua-migrate";
 
 const evidence = emitEsriSampleCorpusEvidence({
   manifestPath: "test/fixtures/esri-sample-corpus/manifest.json",
