@@ -104,11 +104,11 @@ const map = new maplibregl.Map({
 });
 const geocodingWidgets = mountGeocodingWidgets(map, GEOCODING_FIXTURE_CENTER, GEOCODING_FIXTURE_ZOOM);
 geocodingWidgets.bindGeocoder(client, (detail) => {
-  const matchIdx = results.findIndex((item) => item.address === detail.address);
+  const matchIdx = results.findIndex((item) => item.address === detail.candidate.address);
   if (matchIdx >= 0) {
     selectResult(matchIdx);
-  } else if (detail.location) {
-    map.easeTo({ center: [detail.location.longitude, detail.location.latitude], zoom: 14, duration: 450 });
+  } else {
+    map.easeTo({ center: [detail.candidate.longitude, detail.candidate.latitude], zoom: 14, duration: 450 });
   }
 });
 

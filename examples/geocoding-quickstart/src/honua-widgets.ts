@@ -61,7 +61,7 @@ export function mountGeocodingWidgets(
     initialCenter,
     initialZoom,
     theme: "light",
-    onMapError: attachMapErrorStatus,
+    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const { container, search, conversion } = createGeocodingToolsSection();
   const convertLngLat = (lng: number, lat: number) => {

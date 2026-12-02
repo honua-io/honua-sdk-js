@@ -116,7 +116,7 @@ export function createOvertureMap(options: OvertureMapOptions): OvertureMapHandl
     initialCenter: center,
     initialZoom: 9.8,
     theme: "dark",
-    onMapError: attachMapErrorStatus,
+    onMapError: (targetMap) => attachMapErrorStatus(targetMap),
   });
   const viewport = bindViewportQuery(map, { debounceMs: 220, onViewport: ({ bbox }) => options.onViewportBbox(bbox) });
   let loaded = false;
