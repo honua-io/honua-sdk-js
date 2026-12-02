@@ -655,12 +655,6 @@
   z-index: 6;
 }
 
-@media (min-width: 60rem) {
-  .maplibregl-popup {
-    margin-left: -135px;
-  }
-}
-
 .hn-app .maplibregl-ctrl-attrib {
   display: none !important;
 }

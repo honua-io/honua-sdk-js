@@ -20,6 +20,7 @@ interface OfflineSyncDemoState {
   queuedEdits: number;
   conflictPending: boolean;
   viewportQueryCount: number;
+  error?: string;
   getCamera?: () => MapCameraSnapshot;
 }
 
@@ -105,6 +106,7 @@ const HYDRANT_DATA: GeoJSON.FeatureCollection = {
 };
 
 function addOfflineLayers(map: maplibregl.Map): void {
+  if (map.getSource("offline-aoi")) return;
   map.addSource("offline-aoi", { type: "geojson", data: OFFLINE_AOI_DATA });
   map.addLayer({
     id: "offline-aoi-fill",
@@ -140,22 +142,21 @@ function wireConflictButtons(onResolve: (choice: string) => void): void {
 interface SyncSnapshot {
   offline: boolean;
   downloaded: boolean;
+  assetCount: number;
   queuedEdits: number;
   conflictPending: boolean;
 }
 
 function renderSyncState(state: SyncSnapshot, setCount: (count: number) => void, extra?: string): void {
   const line = document.getElementById("sync-status");
-  const replicaLabel = state.downloaded ? "Replica cached (3 assets)" : "Replica not downloaded";
+  const noun = state.assetCount === 1 ? "asset" : "assets";
+  const replicaLabel = state.downloaded ? `Replica cached (${state.assetCount} ${noun})` : "Replica not downloaded";
   if (line)
     line.textContent = `${state.offline ? "Offline" : "Online"} · ${state.queuedEdits} queued edits · ${replicaLabel}${extra ? ` · ${extra}` : ""}`;
   const conflictBox = document.getElementById("conflict-box");
   if (conflictBox) conflictBox.hidden = !state.conflictPending;
   setCount(state.queuedEdits);
-  window.__HONUA_OFFLINE_SYNC_DEMO__ = {
-    ...(window.__HONUA_OFFLINE_SYNC_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),
-    ...state,
-  };
+  patchOfflineDemo(state);
 }
 
 function patchOfflineDemo(patch: Partial<OfflineSyncDemoState>): void {
@@ -171,7 +172,7 @@ function patchOfflineDemo(patch: Partial<OfflineSyncDemoState>): void {
   };
 }
 
-async function buildHonoluluManifest(): Promise<{ readonly id: string }> {
+async function buildHonoluluManifest(): Promise<{ readonly id: string; readonly resources: readonly unknown[] }> {
   return createOfflineRegionManifest({
     name: "Honolulu Field Inspection Replica",
     sourceId: "honolulu-hydrants",
@@ -191,6 +192,18 @@ async function buildHonoluluManifest(): Promise<{ readonly id: string }> {
         byteLength: 4096,
         integrity: "sha256:0000000000000000000000000000000000000000000000000000000000000001",
       },
+      {
+        id: "honolulu-tiles",
+        kind: "tile",
+        byteLength: 18432,
+        integrity: "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      },
+      {
+        id: "honolulu-style",
+        kind: "asset",
+        byteLength: 2048,
+        integrity: "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+      },
     ],
   });
 }
@@ -200,6 +213,7 @@ function wireDownloadButton(map: maplibregl.Map, state: SyncSnapshot, update: (e
     void buildHonoluluManifest()
       .then((manifest) => {
         state.downloaded = Boolean(manifest.id);
+        state.assetCount = manifest.resources.length;
         if (map.getLayer("offline-aoi-fill")) map.setPaintProperty("offline-aoi-fill", "fill-color", "#22c55e");
         update("AOI downloaded");
       })
@@ -210,7 +224,13 @@ function wireDownloadButton(map: maplibregl.Map, state: SyncSnapshot, update: (e
 }
 
 function wireSyncWorkflow(map: maplibregl.Map, stat: { readonly setCount: (count: number) => void }): void {
-  const state: SyncSnapshot = { offline: false, downloaded: false, queuedEdits: 0, conflictPending: false };
+  const state: SyncSnapshot = {
+    offline: false,
+    downloaded: false,
+    assetCount: 0,
+    queuedEdits: 0,
+    conflictPending: false,
+  };
   const update = (extra?: string) => renderSyncState(state, stat.setCount, extra);
   wireDownloadButton(map, state, update);
   const netBtn = document.getElementById("toggle-network");
@@ -271,4 +291,6 @@ async function main(): Promise<void> {
   patchOfflineDemo({ ready: true, getCamera: () => readCamera(map) });
 }
 
-void main();
+void main().catch((error: unknown) => {
+  patchOfflineDemo({ ready: true, error: error instanceof Error ? error.message : String(error) });
+});

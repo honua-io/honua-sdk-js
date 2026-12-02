@@ -159,6 +159,7 @@ function wireZarrControls(
 }
 
 function addZarrH3Layer(map: maplibregl.Map): void {
+  if (map.getSource("zarr-h3")) return;
   map.addSource("zarr-h3", { type: "geojson", data: buildZarrH3Grid("surface", "aggregate") });
   map.addLayer({
     id: "zarr-h3-fill",
@@ -236,4 +237,7 @@ async function main(): Promise<void> {
   patchZarrState({ ready: true, ...state, viewportQueryCount: 0, getCamera: () => readCamera(map) });
 }
 
-void main();
+void main().catch((error: unknown) => {
+  patchZarrState({ ready: true });
+  console.error("Zarr H3 demo failed:", error);
+});

@@ -105,14 +105,28 @@ function wireCsvBuoyToggle(map: maplibregl.Map): void {
   });
 }
 
+function createFixtureVersionClient(): VersionManagementClient {
+  const fetchFn: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        versions: [
+          { versionName: "main", versionGuid: "{00000000-0000-0000-0000-000000000001}", access: "public" },
+          { versionName: "coastal-2026-q4", versionGuid: "{00000000-0000-0000-0000-000000000002}", access: "public" },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  return new VersionManagementClient(new HonuaClient({ baseUrl: "https://demo.honua.io", fetchFn }), {
+    serviceId: "oahu-coastal",
+  });
+}
+
 function wireShowcaseControls(
   map: maplibregl.Map,
   buoyCount: number,
   onBranchChange: (branch: "default" | "coastal") => void,
 ): void {
-  const versionClient = new VersionManagementClient(new HonuaClient({ baseUrl: "https://demo.honua.io" }), {
-    serviceId: "oahu-coastal",
-  });
+  const versionClient = createFixtureVersionClient();
   let transport: "grpc-web" | "rest" = "grpc-web";
   let branch: "default" | "coastal" = "default";
   const updateTelemetry = () => {
@@ -134,10 +148,15 @@ function wireShowcaseControls(
     const label = branch === "coastal" ? "coastal-2026-q4" : "main";
     branchBtn.textContent = `Branch: ${label}`;
     branchBtn.setAttribute("aria-pressed", String(branch === "coastal"));
-    branchBtn.dataset.versionClient = versionClient.constructor.name;
     void (map.getSource("oahu-h3") as maplibregl.GeoJSONSource | undefined)?.setData(buildOahuH3GeoJson(branch));
     onBranchChange(branch);
     updateTelemetry();
+    void versionClient
+      .listVersions()
+      .then((res) => {
+        branchBtn.dataset.versionCount = String(res.versions?.length ?? 0);
+      })
+      .catch(() => {});
   });
   wireCsvBuoyToggle(map);
   updateTelemetry();

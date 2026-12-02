@@ -18,6 +18,7 @@ import { classBreaksRenderer } from "@honua/sdk-js/style";
 import * as maplibregl from "maplibre-gl";
 
 import { bindLayerListToMap, mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { isOfflineDemoMode } from "../../shared/live-open-basemap.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
 import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
@@ -35,7 +36,6 @@ import {
   bindOverlayLandmarks,
   createLahainaLiveSentinel2Style,
   createSyncedBeforeMap,
-  isOfflineStoryMode,
   milestoneToSentinel2Year,
   setActiveSentinel2Year,
 } from "./live-imagery.js";
@@ -332,7 +332,7 @@ function addObservationLayer(map: maplibregl.Map): void {
 }
 
 function addLahainaLayers(map: maplibregl.Map): { readonly setScene: (milestone: LahainaMilestone) => void } {
-  const offline = isOfflineStoryMode();
+  const offline = isOfflineDemoMode();
   if (offline) {
     map.addSource(IMAGERY_SOURCE_ID, {
       type: "image",
@@ -477,7 +477,7 @@ function attachStoryControls(map: maplibregl.Map): ReturnType<typeof bindViewpor
 let viewport: ReturnType<typeof bindViewportQuery>;
 
 async function main(): Promise<void> {
-  const offline = isOfflineStoryMode();
+  const offline = isOfflineDemoMode();
   const map = new maplibregl.Map({
     container: "map",
     style: offline

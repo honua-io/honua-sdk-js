@@ -1,15 +1,16 @@
-import type {
-  HonuaBasemapControlElement,
-  HonuaChartElement,
-  HonuaExportAdapter,
-  HonuaFeatureTableElement,
-  HonuaIndicatorElement,
-  HonuaIndicatorStatistic,
-  HonuaLayerListElement,
-  HonuaLegendElement,
-  HonuaPrintExportElement,
-  HonuaSearchElement,
-  HonuaWebComponentController,
+import {
+  type HonuaBasemapControlElement,
+  type HonuaChartElement,
+  type HonuaExportAdapter,
+  type HonuaFeatureTableElement,
+  type HonuaIndicatorElement,
+  type HonuaIndicatorStatistic,
+  type HonuaLayerListElement,
+  type HonuaLegendElement,
+  type HonuaPrintExportElement,
+  type HonuaSearchElement,
+  type HonuaWebComponentController,
+  createHonuaWebComponentController,
 } from "@honua/app-platform/web-components";
 import { StaticMapClient } from "@honua/sdk-js/honua";
 import type * as maplibregl from "maplibre-gl";
@@ -77,58 +78,39 @@ function createExportAdapter(map: maplibregl.Map): HonuaExportAdapter {
 
 type PlatformBasemapId = "dark" | "positron" | "satellite";
 
-function buildPlatformBasemapState(active: PlatformBasemapId): Record<string, unknown> {
-  return {
-    status: "ready",
-    layers: [
-      { id: "dark", title: "Dark Matter", type: "background", visible: active === "dark", metadata: { basemap: true } },
-      {
-        id: "positron",
-        title: "Positron Light",
-        type: "background",
-        visible: active === "positron",
-        metadata: { basemap: true },
-      },
-      {
-        id: "satellite",
-        title: "Sentinel-2",
-        type: "background",
-        visible: active === "satellite",
-        metadata: { basemap: true },
-      },
-    ],
-    filters: {},
-    bookmarks: [],
-  };
+function applyBasemapStyle(map: maplibregl.Map, id: PlatformBasemapId, reapplyOverlays: () => void): void {
+  if (isOfflineDemoMode()) {
+    if (map.getLayer("background")) {
+      map.setPaintProperty("background", "background-color", id === "positron" ? "#e2e8f0" : "#071725");
+    }
+    return;
+  }
+  const nextStyle = id === "satellite" ? createSentinel2ImageryStyle("2024") : OPEN_BASEMAP_STYLES[id];
+  map.once("style.load", reapplyOverlays);
+  map.setStyle(nextStyle);
 }
 
 function createBasemapController(
   map: maplibregl.Map,
   reapplyOverlays: () => void,
 ): HonuaWebComponentController<Record<string, unknown>> {
-  const listeners = new Set<() => void>();
   let active: PlatformBasemapId = "dark";
-  return {
-    getState: () => buildPlatformBasemapState(active),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    setLayerVisibility: (id: string, visible: unknown) => {
-      if (visible !== true || (id !== "dark" && id !== "positron" && id !== "satellite")) return;
-      active = id;
-      if (isOfflineDemoMode()) {
-        if (map.getLayer("background")) {
-          map.setPaintProperty("background", "background-color", id === "positron" ? "#e2e8f0" : "#071725");
-        }
-      } else {
-        const nextStyle = id === "satellite" ? createSentinel2ImageryStyle("2024") : OPEN_BASEMAP_STYLES[id];
-        map.once("style.load", reapplyOverlays);
-        map.setStyle(nextStyle);
-      }
-      for (const listener of listeners) listener();
-    },
-  } as unknown as HonuaWebComponentController<Record<string, unknown>>;
+  const controller = createHonuaWebComponentController({
+    layers: [
+      { id: "dark", title: "Dark Matter", type: "background", visible: true, metadata: { basemap: true } },
+      { id: "positron", title: "Positron Light", type: "background", visible: false, metadata: { basemap: true } },
+      { id: "satellite", title: "Sentinel-2", type: "background", visible: false, metadata: { basemap: true } },
+    ],
+  });
+  controller.subscribe((state) => {
+    const selected = state.layers.find(
+      (layer) => layer.visible && (layer.id === "dark" || layer.id === "positron" || layer.id === "satellite"),
+    );
+    if (!selected || selected.id === active) return;
+    active = selected.id as PlatformBasemapId;
+    applyBasemapStyle(map, active, reapplyOverlays);
+  });
+  return controller;
 }
 
 function bindBasemapAndLayers(map: maplibregl.Map, reapplyOverlays: () => void): void {
@@ -179,49 +161,32 @@ function createStaticUrlRefresher(map: maplibregl.Map): () => void {
 
 const SHORT_SECTOR_LABELS: readonly string[] = ["Downtown", "Kakaʻako", "Ala Moana", "Waikīkī", "Lēʻahi", "Kaimukī"];
 
-function createTableController(
-  getRows: () => readonly { readonly h3Index: string; readonly sector: string; readonly observations: number }[],
-): HonuaWebComponentController<Record<string, unknown>> {
-  const listeners = new Set<() => void>();
-  return {
-    getState: () => ({ status: "ready", layers: [], filters: {}, bookmarks: [] }),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    queryFeatures: async () => {
-      const rows = getRows();
-      return {
-        sourceId: "oahu-h3",
-        status: "ready" as const,
-        fields: ["sector", "observations", "h3Index"],
-        rows: rows.map((row) => ({ id: row.h3Index, sourceId: "oahu-h3", attributes: { ...row } })),
-        totalCount: rows.length,
-        exceededTransferLimit: false,
-      };
-    },
-  } as unknown as HonuaWebComponentController<Record<string, unknown>>;
-}
-
 function createBranchSyncer(setTotal: (value: number) => void): (branch: "default" | "coastal") => void {
   const chart = document.getElementById("platform-chart") as HonuaChartElement | null;
   const table = document.getElementById("platform-table") as HonuaFeatureTableElement | null;
-  let currentRows: readonly { readonly h3Index: string; readonly sector: string; readonly observations: number }[] = [];
-  if (table) table.controller = createTableController(() => currentRows);
+  const tableController = createHonuaWebComponentController({
+    fieldsBySource: { "oahu-h3": ["sector", "observations", "h3Index"] },
+    featuresBySource: { "oahu-h3": [] },
+  });
+  if (table) table.controller = tableController;
   return (branch) => {
-    currentRows = OAHU_HEX_CELLS.map((cell) => ({
+    const rows = OAHU_HEX_CELLS.map((cell) => ({
       h3Index: cell.h3Index,
       sector: cell.sector,
       observations: branch === "coastal" ? cell.branchCount : cell.defaultCount,
     }));
-    setTotal(currentRows.reduce((sum, row) => sum + row.observations, 0));
+    tableController.updateFeatures?.(
+      "oahu-h3",
+      rows.map((row) => ({ id: row.h3Index, sourceId: "oahu-h3", attributes: { ...row } })),
+    );
+    setTotal(rows.reduce((sum, row) => sum + row.observations, 0));
     if (chart) {
       chart.chartModel = {
         id: "oahu-sectors",
         title: "Top Oʻahu sectors",
         kind: "bar",
         status: "ready",
-        data: currentRows.slice(0, 6).map((row, index) => ({
+        data: rows.slice(0, 6).map((row, index) => ({
           key: row.h3Index,
           label: SHORT_SECTOR_LABELS[index] ?? row.sector.slice(0, 9),
           value: row.observations,

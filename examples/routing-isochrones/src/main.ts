@@ -23,6 +23,7 @@ interface RoutingDemoState {
   ready: boolean;
   origin: [number, number];
   viewportQueryCount: number;
+  error?: string;
   getCamera?: () => MapCameraSnapshot;
 }
 
@@ -154,6 +155,7 @@ const STATION_POINTS: GeoJSON.FeatureCollection = {
 };
 
 function addRoutingLayers(map: maplibregl.Map): void {
+  if (map.getSource("iso-rings")) return;
   const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
   map.addSource("iso-rings", { type: "geojson", data: empty });
   map.addLayer({
@@ -291,4 +293,10 @@ async function main(): Promise<void> {
   };
 }
 
-void main();
+void main().catch((error: unknown) => {
+  window.__HONUA_ROUTING_DEMO__ = {
+    ...(window.__HONUA_ROUTING_DEMO__ ?? { ready: true, origin: ORIGIN, viewportQueryCount: 0 }),
+    ready: true,
+    error: error instanceof Error ? error.message : String(error),
+  };
+});

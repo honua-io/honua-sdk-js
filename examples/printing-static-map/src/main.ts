@@ -166,4 +166,10 @@ async function main(): Promise<void> {
   window.__HONUA_PRINT_DEMO__ = { ready: true, staticUrl, viewportQueryCount: 0, getCamera: () => readCamera(map) };
 }
 
-void main();
+void main().catch((error: unknown) => {
+  window.__HONUA_PRINT_DEMO__ = {
+    ...(window.__HONUA_PRINT_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),
+    ready: true,
+  };
+  console.error("Printing studio demo failed:", error);
+});

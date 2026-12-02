@@ -19,10 +19,6 @@ export const LIVE_S2_LAYER_IDS: Readonly<Record<Sentinel2Year, string>> = Object
   "2024": "lahaina-s2-2024",
 });
 
-export function isOfflineStoryMode(): boolean {
-  return isOfflineDemoMode();
-}
-
 export function attachWestMauiTerrain(map: maplibregl.Map): void {
   attachOpenTerrain(map, { exaggeration: 1.35, skyColor: "#0e4370", horizonColor: "#c5dff0" });
 }
