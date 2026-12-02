@@ -159,14 +159,7 @@ export function maplibreRenderer(
           });
         }
         if (plan.selected?.strategy.startsWith("pmtiles")) {
-          const registrar = protocolRegistrar(maplibre);
-          if (pmtiles === undefined || registrar === undefined) {
-            throw new HonuaAutomaticMapLibreStrategyError(
-              "no-eligible-strategy",
-              "PMTiles mounting requires caller-injected MapLibre and PMTiles protocol peers.",
-            );
-          }
-          await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+          await ensurePmtilesForPlan(maplibre, pmtiles);
         }
         const mounted = await mountAutomaticSourceToMapLibre(map, request.source, plan, {
           ...autoOpts,
@@ -207,17 +200,34 @@ export function maplibreRenderer(
           dispose,
         };
       } catch (error) {
-        if (host.owned) {
-          try {
-            host.map.remove?.();
-          } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], "MapLibre mount and owned-host rollback failed");
-          }
-        }
+        rollbackOwnedHost(host, error);
         throw error;
       }
     },
   });
+}
+
+async function ensurePmtilesForPlan(
+  maplibre: ResolvedMapLibreRendererPeer,
+  pmtiles: PmtilesProtocolModuleLike | undefined,
+): Promise<void> {
+  const registrar = protocolRegistrar(maplibre);
+  if (pmtiles === undefined || registrar === undefined) {
+    throw new HonuaAutomaticMapLibreStrategyError(
+      "no-eligible-strategy",
+      "PMTiles mounting requires caller-injected MapLibre and PMTiles protocol peers.",
+    );
+  }
+  await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+}
+
+function rollbackOwnedHost(host: { readonly map: MapLibreRendererMap; readonly owned: boolean }, error: unknown): void {
+  if (!host.owned) return;
+  try {
+    host.map.remove?.();
+  } catch (cleanupError) {
+    throw new AggregateError([error, cleanupError], "MapLibre mount and owned-host rollback failed");
+  }
 }
 
 async function resolveAutomaticOptions(options: MapLibreRendererOptions): Promise<ExplainAutomaticMapLibreOptions> {
