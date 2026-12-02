@@ -1,0 +1,173 @@
+import type { HonuaOgcFeatureCollectionResponse, HonuaOgcFeatureResponse, HonuaOgcLink } from "../types.js";
+import { isObject } from "./helpers.js";
+
+const OGC_NEXT_LINK_RESERVED_PARAMS: ReadonlySet<string> = new Set(["f", "limit"]);
+const OGC_OFFSET_PARAM_NAMES: ReadonlySet<string> = new Set(["offset", "startindex"]);
+const OGC_CURSOR_PARAM_NAMES: ReadonlySet<string> = new Set([
+  "token",
+  "nexttoken",
+  "pagetoken",
+  "continuationtoken",
+  "resumptiontoken",
+  "cursor",
+  "next",
+  "page",
+  "searchafter",
+  "scroll",
+  "scrollid",
+]);
+const OGC_NEXT_LINK_PARSE_BASE = "https://placeholder.test";
+
+interface OgcItemsCursor {
+  readonly key: string;
+  readonly params: Record<string, string>;
+}
+
+export interface OgcItemsPageRequest {
+  readonly limit: number;
+  readonly offset: number | undefined;
+  readonly cursorParams: Record<string, string> | undefined;
+}
+
+export interface OgcItemsDrainOptions {
+  readonly pageSize: number;
+  readonly maxPages: number;
+  readonly startOffset: number;
+  readonly totalLimit?: number;
+}
+
+/**
+ * Page `/items` following server-advertised `rel="next"` links, falling back
+ * to `limit`/`offset` arithmetic when no usable next link is present.
+ */
+export async function* drainOgcItemPages(
+  fetchPage: (page: OgcItemsPageRequest) => Promise<HonuaOgcFeatureCollectionResponse>,
+  options: OgcItemsDrainOptions,
+): AsyncGenerator<HonuaOgcFeatureResponse[], void, undefined> {
+  const { pageSize, maxPages, startOffset, totalLimit } = options;
+  const seenCursorKeys = new Set<string>();
+  const seenPageKeys = new Set<string>();
+  let cursor: OgcItemsCursor | undefined;
+  let emitted = 0;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const remaining = totalLimit === undefined ? pageSize : Math.max(0, totalLimit - emitted);
+    if (remaining < 1) break;
+    const limit = Math.min(pageSize, remaining);
+    const sentOffset = cursor === undefined ? startOffset + page * pageSize : undefined;
+    const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
+    const pageFeatures = extractOgcFeatures(response);
+    if (pageFeatures.length === 0) break;
+
+    const pageKey = ogcPageIdentityKey(pageFeatures);
+    if (pageKey !== undefined && seenPageKeys.has(pageKey)) break;
+    if (pageKey !== undefined) seenPageKeys.add(pageKey);
+
+    yield pageFeatures;
+    emitted += pageFeatures.length;
+
+    const next = ogcNextItemsCursor(response.links, sentOffset);
+    if (next !== undefined && seenCursorKeys.has(next.key)) break;
+    if (next !== undefined) {
+      seenCursorKeys.add(next.key);
+      cursor = next;
+      continue;
+    }
+    if (cursor !== undefined || pageFeatures.length < limit) break;
+  }
+}
+
+export function withOgcItemsPage<T extends { extraParams?: Record<string, string | number | boolean> }>(
+  request: T,
+  page: OgcItemsPageRequest,
+): T & { limit: number; offset: number | undefined } {
+  return {
+    ...request,
+    limit: page.limit,
+    offset: page.offset,
+    ...(page.cursorParams ? { extraParams: { ...request.extraParams, ...page.cursorParams } } : {}),
+  };
+}
+
+function ogcNextItemsCursor(
+  links: readonly HonuaOgcLink[] | undefined,
+  sentOffset: number | undefined,
+): OgcItemsCursor | undefined {
+  if (!links) return undefined;
+  for (const link of links) {
+    if (link.rel !== "next" || typeof link.href !== "string") continue;
+    if (typeof link.type === "string" && link.type.includes("html")) continue;
+    const cursor = ogcCursorFromHref(link.href, sentOffset);
+    if (cursor !== undefined) return cursor;
+  }
+  return undefined;
+}
+
+function ogcParamKey(name: string): string {
+  let folded = "";
+  for (const char of name) {
+    if (char === "-" || char === "_") continue;
+    folded += char.toLowerCase();
+  }
+  return folded;
+}
+
+function ogcCursorFromHref(href: string, sentOffset: number | undefined): OgcItemsCursor | undefined {
+  let url: URL;
+  try {
+    url = new URL(href, OGC_NEXT_LINK_PARSE_BASE);
+  } catch {
+    return undefined;
+  }
+  const { candidates, hasOpaqueCursor } = collectCursorCandidates(url.searchParams);
+  const { params, hasPagingState } = filterCursorParams(candidates, { hasOpaqueCursor, sentOffset });
+  if (!hasPagingState) return undefined;
+  const entries = Object.entries(params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { key: entries.map(([key, value]) => `${key}=${value}`).join("&"), params };
+}
+
+function collectCursorCandidates(searchParams: URLSearchParams): {
+  candidates: Array<[string, string]>;
+  hasOpaqueCursor: boolean;
+} {
+  const candidates: Array<[string, string]> = [];
+  let hasOpaqueCursor = false;
+  for (const [key, value] of searchParams) {
+    if (OGC_NEXT_LINK_RESERVED_PARAMS.has(key)) continue;
+    if (OGC_CURSOR_PARAM_NAMES.has(ogcParamKey(key))) hasOpaqueCursor = true;
+    candidates.push([key, value]);
+  }
+  return { candidates, hasOpaqueCursor };
+}
+
+function filterCursorParams(
+  candidates: readonly [string, string][],
+  context: { readonly hasOpaqueCursor: boolean; readonly sentOffset: number | undefined },
+): { params: Record<string, string>; hasPagingState: boolean } {
+  const { hasOpaqueCursor, sentOffset } = context;
+  const params: Record<string, string> = {};
+  let hasPagingState = false;
+  for (const [key, value] of candidates) {
+    const folded = ogcParamKey(key);
+    const isOffset = OGC_OFFSET_PARAM_NAMES.has(folded);
+    if (isOffset && (hasOpaqueCursor || (sentOffset !== undefined && Number(value) === sentOffset))) continue;
+    if (isOffset || OGC_CURSOR_PARAM_NAMES.has(folded)) hasPagingState = true;
+    params[key] = value;
+  }
+  return { params, hasPagingState };
+}
+
+function ogcPageIdentityKey(features: readonly HonuaOgcFeatureResponse[]): string | undefined {
+  const ids: string[] = [];
+  for (const feature of features) {
+    const id = feature?.id;
+    if (typeof id !== "string" && typeof id !== "number") return undefined;
+    ids.push(String(id));
+  }
+  return JSON.stringify(ids);
+}
+
+function extractOgcFeatures(response: unknown): HonuaOgcFeatureResponse[] {
+  if (!isObject(response) || !Array.isArray(response.features)) return [];
+  return response.features as HonuaOgcFeatureResponse[];
+}

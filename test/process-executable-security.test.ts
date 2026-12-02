@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { resolveExecutableFromPath } from "../src/process-executable.js";
+import { resolveExecutableFromPath } from "../src/node/process-executable.js";
 
 describe("external executable resolution", () => {
   it("never resolves Docker from the selected working directory", async () => {

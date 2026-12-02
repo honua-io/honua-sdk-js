@@ -1,4 +1,4 @@
-import { HonuaClient } from "../core/client.js";
+import type { HonuaClient } from "../core/client.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import { numericPathSegment, restLayerPath } from "../core/path-utils.js";
 import type {
@@ -19,6 +19,7 @@ import type {
 import { responseExceededTransferLimit } from "../core/wire-shared.js";
 import { applyToFeatures as applyFeatureEdits } from "../widget-capabilities.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
+import { type FeatureLayerTransportClient, createFeatureLayerTransportClient } from "./feature-layer-transport.js";
 import { parseFeatureLayerUrl } from "./url.js";
 
 const DEFAULT_MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -186,7 +187,7 @@ export class FeatureLayerCompat {
   public timeExtent: { start: Date; end: Date } | undefined;
   public readonly eventBus: CompatEventBus;
 
-  private readonly client: HonuaClient;
+  private readonly client: FeatureLayerTransportClient;
   private readonly watchListeners: Map<string, Set<(value: unknown) => void>>;
   private readonly eventListeners: Map<string, Set<(event: unknown) => void>>;
   private readonly maxAttachmentBytes: number;
@@ -231,7 +232,7 @@ export class FeatureLayerCompat {
     this.metadata = undefined;
     this.timeExtent = undefined;
     this.eventBus = options.eventBus ?? resolveCompatEventBus(options.client) ?? new CompatEventBus();
-    this.client = options.client ?? new HonuaClient({ baseUrl: parsed?.baseUrl ?? "https://memory.invalid" });
+    this.client = options.client ?? createFeatureLayerTransportClient(parsed?.baseUrl ?? "https://memory.invalid");
     this.watchListeners = new Map();
     this.eventListeners = new Map();
     this.maxAttachmentBytes = normalizeAttachmentSizeLimit(options.maxAttachmentBytes);

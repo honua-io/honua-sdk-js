@@ -23,6 +23,7 @@
  * @module
  */
 
+import { type HonuaProtocolTransportTarget, resolveProtocolTransport } from "../core/protocol-transport.js";
 import type { SpatialFilter } from "../core/spatial-filter.js";
 import type { HonuaExtent } from "../core/types.js";
 import type { FeatureId, SourceId } from "./types.js";
@@ -514,9 +515,9 @@ export function assertValidTemporalRollbackPlanRequest(request: TemporalRollback
 }
 
 /**
- * Minimal client surface the temporal helpers need. The SDK's `HonuaClient`
- * satisfies this via `pipelineRequestJson`; tests can pass a stub. Query
- * parameters belong on `path`.
+ * Minimal client surface the temporal helpers need. `HonuaClient`,
+ * `HonuaHttpTransport` (`createProtocolTransport(...)`), or any test stub
+ * implementing `pipelineRequestJson` satisfies {@link TemporalRequestTarget}.
  */
 export interface TemporalRequestClient {
   pipelineRequestJson<T = unknown>(
@@ -525,6 +526,25 @@ export interface TemporalRequestClient {
     init?: { headers?: HeadersInit; body?: BodyInit | null },
     signal?: AbortSignal,
   ): Promise<T>;
+}
+
+/** Accepts either a {@link TemporalRequestClient} stub or any {@link HonuaProtocolTransportTarget}. */
+export type TemporalRequestTarget = TemporalRequestClient | HonuaProtocolTransportTarget;
+
+function resolveTemporalRequester(target: TemporalRequestTarget): TemporalRequestClient {
+  if ("pipelineRequestJson" in target && typeof target.pipelineRequestJson === "function") {
+    return target;
+  }
+  const transport = resolveProtocolTransport(target as HonuaProtocolTransportTarget);
+  return {
+    pipelineRequestJson<T = unknown>(
+      method: "GET" | "POST",
+      path: string,
+      ...rest: [init?: { headers?: HeadersInit; body?: BodyInit | null }, signal?: AbortSignal]
+    ): Promise<T> {
+      return transport.requestJson<T>(method, path, rest[0], rest[1]);
+    },
+  };
 }
 
 /** Options accepted by every temporal client method. */
@@ -568,8 +588,16 @@ export interface TemporalClient {
   rollbackOperationStatus(operationId: string, options?: TemporalClientCallOptions): Promise<TemporalRollbackOperation>;
 }
 
-/** Build a {@link TemporalClient} bound to a request client. */
-export function createTemporalClient(client: TemporalRequestClient): TemporalClient {
+/**
+ * Build a protocol-neutral {@link TemporalClient} targeting the `/temporal/*`
+ * contract routes over a {@link TemporalRequestClient} or
+ * {@link HonuaProtocolTransportTarget}.
+ *
+ * For the Honua Server layer-scoped `/api/v1/temporal/*` client, see
+ * `HonuaTemporalClient` / `createHonuaTemporalClient` in `@honua/sdk-js/honua`.
+ */
+export function createTemporalClient(target: TemporalRequestTarget): TemporalClient {
+  const client = resolveTemporalRequester(target);
   const jsonInit = (body: unknown): { headers: HeadersInit; body: BodyInit } => ({
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -630,6 +658,9 @@ export function createTemporalClient(client: TemporalRequestClient): TemporalCli
     },
   };
 }
+
+/** Explicit alias for {@link createTemporalClient} to disambiguate from `createHonuaTemporalClient`. */
+export const createContractTemporalClient = createTemporalClient;
 
 function hasItems<T>(value: readonly T[] | undefined): boolean {
   return Array.isArray(value) && value.length > 0;

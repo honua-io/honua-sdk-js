@@ -27,10 +27,14 @@ import {
   withHonuaCacheState,
   withoutHonuaCacheState,
 } from "./cache-state.js";
-import type { HonuaClient } from "./client.js";
 import { HonuaHttpError } from "./errors.js";
 import { encodeOdataKeyPredicatePath } from "./odata-key-path.js";
 import { trimTrailingSlashes } from "./path-utils.js";
+import {
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+  resolveTransportBaseUrl,
+} from "./protocol-transport.js";
 import type { HonuaFieldInfo } from "./types.js";
 
 const MAX_ODATA_METADATA_CHARACTERS = 4 * 1024 * 1024;
@@ -45,7 +49,7 @@ const MAX_ODATA_METADATA_CHARACTERS = 4 * 1024 * 1024;
  * `HonuaClient` bound to that origin.
  */
 export interface HonuaOdataEntitySetOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Entity-set token, e.g. `"Features"` or `"Layers(1)/Features"`. */
   entitySet: string;
   /** Path prefix for the OData service. Defaults to `"/odata"`. */
@@ -304,7 +308,7 @@ export interface HonuaOdataDeltaPage<T> {
  * OData-shaped types into the canonical `Source` API.
  */
 export class HonuaOdataEntitySet {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly entitySet: string;
   /**
    * Unqualified entity-set name used as the CSDL metadata-lookup key.
@@ -596,7 +600,14 @@ export class HonuaOdataEntitySet {
    */
   public async raw(method: string, path: string, init: RequestInit = {}): Promise<Response> {
     const normalized = method.toUpperCase() as "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
-    return this.client.pipelineFetch(normalized, ensureLeadingSlash(path), init);
+    return dispatchProtocolCall(
+      this.client,
+      "pipelineFetch",
+      (transport, ...args) => transport.pipelineFetch(...args),
+      normalized,
+      ensureLeadingSlash(path),
+      init,
+    );
   }
 
   // ── Internal ────────────────────────────────────────────────
@@ -613,7 +624,10 @@ export class HonuaOdataEntitySet {
     // timeout, and normalized error handling all apply. The default
     // pipeline does not impose an `Accept` header — we ask for XML
     // explicitly because the OData `$metadata` route emits CSDL.
-    const response = await this.client.pipelineFetch(
+    const response = await dispatchProtocolCall(
+      this.client,
+      "pipelineFetch",
+      (transport, ...args: Parameters<typeof transport.pipelineFetch>) => transport.pipelineFetch(...args),
       "GET",
       `${this.basePath}/$metadata`,
       {
@@ -650,7 +664,7 @@ export class HonuaOdataEntitySet {
   }
 
   private checkNextLink(nextLink: string, seen: Set<string>): void {
-    const { path, query } = parseNextLink(nextLink, this.client.serverBaseUrl, this.basePath);
+    const { path, query } = parseNextLink(nextLink, resolveTransportBaseUrl(this.client), this.basePath);
     const normalized = JSON.stringify([path, Object.entries(query ?? {}).sort(([a], [b]) => a.localeCompare(b))]);
     if (seen.has(normalized)) {
       throw new HonuaHttpError(200, "OData paging returned a repeated nextLink.", { reason: "repeated-next-link" });
@@ -662,7 +676,7 @@ export class HonuaOdataEntitySet {
     // OData servers may emit either an absolute URL or a relative one.
     // Normalize through the same fetch path used by `query()` so retry,
     // auth interceptors, and telemetry still apply.
-    const { path, query } = parseNextLink(nextLink, this.client.serverBaseUrl, this.basePath);
+    const { path, query } = parseNextLink(nextLink, resolveTransportBaseUrl(this.client), this.basePath);
     const body = await this.requestJson<OdataValueEnvelope<T>>("GET", path, query, signal);
     return {
       rows: body.value ?? [],
@@ -695,7 +709,10 @@ export class HonuaOdataEntitySet {
       }
     }
     const pathWithQuery = params.size > 0 ? `${path}?${params.toString()}` : path;
-    return this.client.pipelineRequestJson<T>(
+    return dispatchProtocolCall(
+      this.client,
+      "pipelineRequestJson",
+      (transport, ...args) => transport.requestJson<T>(...args),
       method,
       pathWithQuery,
       {

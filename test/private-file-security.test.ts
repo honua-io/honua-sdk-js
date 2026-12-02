@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { writePrivateFileAtomic } from "../src/private-file.js";
+import { writePrivateFileAtomic } from "../src/node/private-file.js";
 
 describe("private credential file transactions", () => {
   it("binds the prepared pathname to the original file identity", async () => {

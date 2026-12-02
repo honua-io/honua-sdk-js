@@ -8,8 +8,11 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import {
+  type HonuaProtocolTransport,
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+} from "./protocol-transport.js";
 import type {
   HonuaOgcConformanceResponse,
   HonuaOgcLandingResponse,
@@ -45,13 +48,13 @@ function mapsBaseKey(request: { basePath?: string }): string {
 }
 
 export interface HonuaOgcMapsOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/maps`). */
   basePath?: string;
 }
 
 export interface HonuaOgcCollectionMapOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   collectionId: string | number;
   styleId?: string;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/maps`). */
@@ -64,7 +67,7 @@ export type HonuaOgcCollectionMapImageRequest = Omit<OgcMapImageRequest, "collec
 
 /** Top-level OGC API Maps handle. */
 export class HonuaOgcMaps {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
 
   public constructor(options: HonuaOgcMapsOptions) {
@@ -86,16 +89,16 @@ export class HonuaOgcMaps {
   }
 
   public async landing(request: OgcMetadataRequest = {}): Promise<HonuaOgcLandingResponse> {
-    return this.client.getOgcMapsLanding(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcMapsLanding", getOgcMapsLanding, this.withBase(request));
   }
 
   public async conformance(request: OgcMetadataRequest = {}): Promise<HonuaOgcConformanceResponse> {
-    return this.client.getOgcMapsConformance(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcMapsConformance", getOgcMapsConformance, this.withBase(request));
   }
 
   /** Render a dataset-level map (across one or more collections). */
   public async map(request: OgcMapImageRequest = {}): Promise<HonuaOgcMapImageResponse> {
-    return this.client.getOgcMapImage(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcMapImage", getOgcMapImage, this.withBase(request));
   }
 }
 
@@ -104,7 +107,7 @@ export class HonuaOgcMaps {
  * the routing-discriminator fields from per-call requests.
  */
 export class HonuaOgcCollectionMap {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly collectionId: string | number;
   public readonly styleId: string | undefined;
   private readonly basePath: string | undefined;
@@ -117,7 +120,7 @@ export class HonuaOgcCollectionMap {
   }
 
   public async map(request: HonuaOgcCollectionMapImageRequest = {}): Promise<HonuaOgcMapImageResponse> {
-    return this.client.getOgcMapImage({
+    return dispatchProtocolCall(this.client, "getOgcMapImage", getOgcMapImage, {
       ...request,
       collectionId: this.collectionId,
       styleId: request.styleId ?? this.styleId,
@@ -126,7 +129,7 @@ export class HonuaOgcCollectionMap {
   }
 }
 
-export function createHonuaOgcMaps(client: HonuaClient): HonuaOgcMaps {
+export function createHonuaOgcMaps(client: HonuaProtocolTransportTarget): HonuaOgcMaps {
   return new HonuaOgcMaps({ client });
 }
 

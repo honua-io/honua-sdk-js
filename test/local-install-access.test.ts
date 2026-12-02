@@ -13,7 +13,7 @@ vi.mock("../src/control-plane/generated/admin-operations.js", async (importOrigi
 }));
 
 import { inspectLocalAgentAccess, installHonuaLocal } from "../src/local-install.js";
-import { writePrivateFileAtomic } from "../src/private-file.js";
+import { writePrivateFileAtomic } from "../src/node/private-file.js";
 
 const cleanup: string[] = [];
 afterEach(() => {

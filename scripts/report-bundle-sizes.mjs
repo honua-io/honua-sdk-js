@@ -392,6 +392,50 @@ const TARGETS = [
     label: "tree-shake guard (`/analytics` contract + default presentation, chart adapters/peers excluded)",
     forbiddenInputs: ["dist/src/analytics/adapters/", "node_modules/uplot/"],
   },
+  {
+    key: "tree-shake:protocol-module",
+    kind: "fixture",
+    entry: "scripts/bundle-size-fixtures/tree-shake-protocol-module.mjs",
+    label: "tree-shake guard (`{ createProtocolTransport, wms }` from `/honua`, `HonuaClient` excluded)",
+    forbiddenInputs: [
+      "dist/src/core/client.js",
+      "dist/src/core/odata.js",
+      "dist/src/core/wfs.js",
+      "dist/src/core/ogc-processes.js",
+      "dist/src/core/stac.js",
+    ],
+  },
+  {
+    key: "tree-shake:cloud-native-pmtiles",
+    kind: "fixture",
+    entry: "scripts/bundle-size-fixtures/tree-shake-cloud-native-pmtiles.mjs",
+    label: "tree-shake guard (`{ createHonuaPmtilesLifecycle }` from `/cloud-native`, COG/Zarr/GeoParquet excluded)",
+    forbiddenInputs: [
+      "dist/src/cog/",
+      "dist/src/zarr/",
+      "dist/src/raster/",
+      "dist/src/geoparquet/",
+      "dist/src/coverages/",
+      "node_modules/geotiff/",
+      "node_modules/maplibre-gl/",
+      "node_modules/cesium/",
+    ],
+  },
+  {
+    key: "tree-shake:contract-dataset",
+    kind: "fixture",
+    entry: "scripts/bundle-size-fixtures/tree-shake-contract-dataset.mjs",
+    label: "tree-shake guard (`{ createDataset }` from `/contract`, PROJJSON/gRPC/renderers excluded)",
+    forbiddenInputs: [
+      "dist/src/contract/generated/projjson-v0.7-crs-validator.js",
+      "dist/src/core/grpc-adapter.js",
+      "dist/src/gen/geospatial/",
+      "node_modules/@bufbuild/",
+      "node_modules/@connectrpc/",
+      "node_modules/maplibre-gl/",
+      "node_modules/cesium/",
+    ],
+  },
 ];
 
 function loadBudgets() {

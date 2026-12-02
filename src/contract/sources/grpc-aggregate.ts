@@ -1,18 +1,36 @@
 import { HonuaCapabilityNotSupportedError } from "../../core/errors.js";
 import type { HonuaFeatureLayer } from "../../core/surfaces.js";
 import type { HonuaFieldInfo, HonuaTypedFeature, HonuaTypedQueryResponse } from "../../core/types.js";
-import type { AggregationMetric, AggregationSpec, Query, Result, SourceDescriptor } from "../types.js";
+import {
+  type AggregationMetric,
+  type AggregationSpec,
+  PROTOCOL_DEFAULT_CAPABILITIES,
+  type Query,
+  type Result,
+  type SourceDescriptor,
+} from "../types.js";
 import { applyAggregation } from "./aggregation.js";
 import { type FeatureLayerRequest, toFeatureLayerRequest } from "./geoservices-helpers.js";
 
 const GRPC_AGGREGATE_PAGE_SIZE = 2000;
 const GRPC_AGGREGATE_MAX_PAGES = 100;
 
-export async function grpcExactCount<T>(
-  layer: HonuaFeatureLayer<T>,
-  params: FeatureLayerRequest,
-  descriptor: SourceDescriptor,
-): Promise<number> {
+/**
+ * The 7 canonical capabilities served natively by Honua's gRPC FeatureService.
+ * `"queryAggregate"` is intentionally absent; {@link grpcMaterializedAggregate}
+ * provides a bounded, explicitly degraded client-side fallback when
+ * `capabilityPolicy !== "strict"`.
+ */
+export const GRPC_CANONICAL_CAPABILITIES = PROTOCOL_DEFAULT_CAPABILITIES.grpc;
+
+export interface GrpcExactCountOptions {
+  readonly params: FeatureLayerRequest;
+  readonly descriptor: SourceDescriptor;
+  readonly capability?: "query" | "queryExtent" | "queryAggregate";
+}
+
+export async function grpcExactCount<T>(layer: HonuaFeatureLayer<T>, options: GrpcExactCountOptions): Promise<number> {
+  const { params, descriptor, capability = "query" } = options;
   const { resultOffset: _offset, resultRecordCount: _limit, outFields: _fields, ...rest } = params;
   void _offset;
   void _limit;
@@ -28,7 +46,7 @@ export async function grpcExactCount<T>(
   });
   const count = typeof response === "object" && response !== null ? (response as { count?: unknown }).count : undefined;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
-    throw new HonuaCapabilityNotSupportedError("count", "grpc", descriptor.id, {
+    throw new HonuaCapabilityNotSupportedError(capability, "grpc", descriptor.id, {
       context: { reason: "gRPC count response did not contain an exact nonnegative count." },
     });
   }
@@ -49,7 +67,7 @@ export async function grpcMaterializedAggregate<T>(
 ): Promise<Result<T>> {
   validateGrpcAggregationSpec(request.aggregation, descriptor);
   const params = toFeatureLayerRequest({ ...request, pagination: undefined }, descriptor);
-  const expectedCount = await grpcExactCount(layer, params, descriptor);
+  const expectedCount = await grpcExactCount(layer, { params, descriptor, capability: "queryAggregate" });
   if (expectedCount > GRPC_AGGREGATE_PAGE_SIZE * GRPC_AGGREGATE_MAX_PAGES) {
     throw grpcAggregateError(descriptor.id, {
       reason: "Matching set exceeds the 200000-feature client-side aggregation budget.",

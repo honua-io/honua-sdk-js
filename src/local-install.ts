@@ -21,8 +21,8 @@ import {
   ADMIN_RELEASE_OPERATION_COUNT,
   ADMIN_RELEASE_SERVER_SHA,
 } from "./control-plane/generated/admin-operations.js";
-import { verifyPrivateFile, writePrivateFileAtomic } from "./private-file.js";
-import { resolveExecutableFromPath } from "./process-executable.js";
+import { verifyPrivateFile, writePrivateFileAtomic } from "./node/private-file.js";
+import { resolveExecutableFromPath } from "./node/process-executable.js";
 
 export type LocalInstallProfile = "quickstart" | "gp-dev";
 const HOST_AUTHORITY_KEYS = [

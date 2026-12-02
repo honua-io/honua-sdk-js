@@ -18,6 +18,16 @@
  */
 export { HonuaMap } from "./honua-map.js";
 export { HonuaDataToMapBridgeError, explainDataToMapStrategy, mountSource } from "./data-to-map-bridge.js";
+export { bindViewportQuery, readViewportBbox } from "./viewport-query.js";
+export type {
+  BindViewportQueryOptions,
+  MountViewportQueryOption,
+  ViewportBoundsLike,
+  ViewportGeoJsonSourceLike,
+  ViewportQueryHandle,
+  ViewportQueryMap,
+  ViewportQueryUpdateEvent,
+} from "./viewport-query.js";
 export type {
   DataToMapBridgeErrorCode,
   DataToMapDiagnostic,
