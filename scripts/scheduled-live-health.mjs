@@ -76,23 +76,42 @@ export async function buildScheduledLiveHealth(config, options = {}) {
   };
 }
 
-function githubRunFetcher(repository, token) {
+export function selectLatestEligibleRun(lane, runs) {
+  const eligible = (runs ?? [])
+    .filter((run) => isEligibleRun(lane, run))
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+  return eligible.find((run) => run.status === "completed") ?? eligible[0] ?? null;
+}
+
+export function githubRunFetcher(repository, token, fetchImpl = fetch) {
   return async (lane) => {
     if (!Array.isArray(lane.eligibleEvents) || lane.eligibleEvents.length === 0) {
       throw new Error(`Lane ${lane.id} has no eligibleEvents contract`);
     }
-    const runs = await Promise.all(lane.eligibleEvents.map(async (event) => {
-      const query = new URLSearchParams({ per_page: event === "workflow_dispatch" ? "100" : "1", event });
-      if (lane.branch) query.set("branch", lane.branch);
-      const response = await fetch(
-        `https://api.github.com/repos/${repository}/actions/workflows/${encodeURIComponent(lane.workflow)}/runs?${query}`,
-        { headers: { accept: "application/vnd.github+json", "user-agent": "honua-sdk-live-health", ...(token ? { authorization: `Bearer ${token}` } : {}) } },
-      );
-      if (!response.ok) throw new Error(`GitHub runs query failed for ${lane.workflow} (${event}): HTTP ${response.status}`);
-      const payload = await response.json();
-      return payload.workflow_runs?.find((run) => isEligibleRun(lane, run)) ?? null;
-    }));
-    return runs.filter(Boolean).sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))[0] ?? null;
+    const candidates = (
+      await Promise.all(
+        lane.eligibleEvents.map(async (event) => {
+          const query = new URLSearchParams({ per_page: event === "workflow_dispatch" ? "100" : "10", event });
+          if (lane.branch) query.set("branch", lane.branch);
+          const response = await fetchImpl(
+            `https://api.github.com/repos/${repository}/actions/workflows/${encodeURIComponent(lane.workflow)}/runs?${query}`,
+            {
+              headers: {
+                accept: "application/vnd.github+json",
+                "user-agent": "honua-sdk-live-health",
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+              },
+            },
+          );
+          if (!response.ok) {
+            throw new Error(`GitHub runs query failed for ${lane.workflow} (${event}): HTTP ${response.status}`);
+          }
+          const payload = await response.json();
+          return payload.workflow_runs ?? [];
+        }),
+      )
+    ).flat();
+    return selectLatestEligibleRun(lane, candidates);
   };
 }
 

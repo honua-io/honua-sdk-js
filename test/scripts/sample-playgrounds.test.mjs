@@ -132,27 +132,27 @@ describe("playground eligibility", () => {
 
   it("keeps the columnar importer source-mode only until the public SDK pin advances", () => {
     const sample = sampleById("columnar-query-quickstart");
-    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.4-beta.0" }));
+    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
     assert.equal(current.qualified, false);
     assert.equal(current.category, "unreleased-sdk-surface");
-    assert.match(current.detail, /createApacheArrowResponseDecoder\(\{ importModule \}\)/);
-    assert.match(current.detail, /@honua\/sdk-js@0\.1\.4-beta\.0/);
-    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0"]);
+    assert.match(current.detail, /@honua\/sdk-js\/cloud-native/);
+    assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/);
+    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0", "0.4.0", "0.5.2"]);
 
-    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.5-beta.0" }));
+    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
     assert.equal(released.qualified, true);
   });
 
   it("keeps the Coverages importer source-mode only until the public SDK pin advances", () => {
     const sample = sampleById("coverages-wcs-basic");
-    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.4-beta.0" }));
+    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
     assert.equal(current.qualified, false);
     assert.equal(current.category, "unreleased-sdk-surface");
-    assert.match(current.detail, /@honua\/sdk-js\/coverages/);
-    assert.match(current.detail, /@honua\/sdk-js@0\.1\.4-beta\.0/);
-    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0"]);
+    assert.match(current.detail, /@honua\/sdk-js\/cloud-native/);
+    assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/);
+    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0", "0.4.0", "0.5.2"]);
 
-    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.5-beta.0" }));
+    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
     assert.equal(released.qualified, true);
   });
 
@@ -182,6 +182,21 @@ describe("playground eligibility", () => {
     assert.equal(decision.qualified, false);
     assert.equal(decision.category, "browser-configuration");
     assert.match(decision.detail, /VITE_HONUA_REACT_WHERE/);
+  });
+});
+
+describe("unreleased 0.7.0 playground gating", () => {
+  it("keeps Safe Agent Workbench and STAC Imagery Browser source-mode only until 0.7.0 is pinned", () => {
+    for (const id of ["ai-spatial-app-builder", "stac-imagery-browser"]) {
+      const sample = sampleById(id);
+      const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
+      assert.equal(current.qualified, false, id);
+      assert.equal(current.category, "unreleased-sdk-surface", id);
+      assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/, id);
+
+      const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
+      assert.equal(released.qualified, true, id);
+    }
   });
 });
 
@@ -281,7 +296,7 @@ describe("generated playground projects", () => {
 
   it("generates a project for every qualifying sample and nothing else", () => {
     // Release-gated SDK surfaces remain source-mode only until the pinned public package advances.
-    assert.ok(qualified.length >= 4, `expected at least four playgrounds, found ${qualified.length}`);
+    assert.ok(qualified.length >= 3, `expected at least three playgrounds, found ${qualified.length}`);
     const generated = fs
       .readdirSync(path.join(ROOT, "playgrounds"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -407,15 +422,19 @@ describe("published decision artifact", () => {
   it("publishes one record per decision, and never inside the pinned site projection", () => {
     assert.equal(artifact.format, "honua.sdk.sample-playgrounds.v1");
     const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
+    const qualifiedIds = decisions.filter((decision) => decision.qualified).map((decision) => decision.id).sort();
+    const artifactIds = artifact.playgrounds.map((entry) => entry.sampleId).sort();
     if (relaxed) {
       assert.ok(artifact.playgrounds.length + artifact.excluded.length <= decisions.length);
+      for (const id of qualifiedIds) assert.ok(artifactIds.includes(id), id);
+      for (const id of artifactIds) {
+        if (qualifiedIds.includes(id)) continue;
+        assert.equal(decisionById.get(id)?.category, "unreleased-sdk-surface", id);
+      }
     } else {
       assert.equal(artifact.playgrounds.length + artifact.excluded.length, decisions.length);
+      assert.deepEqual(artifactIds, qualifiedIds);
     }
-    assert.deepEqual(
-      artifact.playgrounds.map((entry) => entry.sampleId).sort(),
-      decisions.filter((decision) => decision.qualified).map((decision) => decision.id).sort(),
-    );
     for (const entry of artifact.excluded) {
       assert.ok(PLAYGROUND_EXCLUSION_CATEGORIES.includes(entry.category), entry.sampleId);
     }
@@ -426,7 +445,9 @@ describe("published decision artifact", () => {
   });
 
   it("agrees with the catalog entries it was generated beside", () => {
+    const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
     for (const entry of artifact.playgrounds) {
+      if (relaxed && decisionById.get(entry.sampleId)?.category === "unreleased-sdk-surface") continue;
       const sample = catalog.samples.find((candidate) => candidate.id === entry.sampleId);
       // The catalog carries what a card renders and nothing more; the data
       // origin is published here instead.
@@ -459,7 +480,9 @@ describe("sample README playground links", () => {
   }
 
   it("publishes the artifact's links, verbatim, in every qualifying sample's own README", () => {
+    const relaxed = process.env.HONUA_DERIVED_ARTIFACTS_RELAX === "1";
     for (const entry of artifact.playgrounds) {
+      if (relaxed && decisionById.get(entry.sampleId)?.category === "unreleased-sdk-surface") continue;
       const readme = sampleReadme(entry.sampleId);
       assert.ok(readme.includes(SAMPLE_README_START), `${entry.sampleId} README has no playground block`);
       assert.ok(readme.includes(SAMPLE_README_END), `${entry.sampleId} README block is not closed`);

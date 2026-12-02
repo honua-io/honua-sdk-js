@@ -95,26 +95,37 @@ const INELIGIBLE_SUPPORT_TIERS = new Set(["internal", "deprecated"]);
  * pinned public SDK release. These samples remain internal source-mode evidence
  * until the template pin advances and the generator re-evaluates them.
  */
+const CLOUD_NATIVE_ENTRYPOINT = "@honua/sdk-js/cloud-native";
+const PRE_CLOUD_NATIVE_SDK_VERSIONS = Object.freeze(["0.1.4-beta.0", "0.4.0", "0.5.2"]);
+const PRE_AGENT_TOOLS_SAFETY_VERSIONS = Object.freeze(["0.4.0", "0.5.2"]);
+
 export const UNRELEASED_PLAYGROUND_SDK_SURFACES = new Map([
+  [
+    "ai-spatial-app-builder",
+    {
+      unavailableVersions: PRE_AGENT_TOOLS_SAFETY_VERSIONS,
+      surface: "agent-safety exports on @honua/sdk-js/agent-tools",
+    },
+  ],
   [
     "columnar-query-quickstart",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "createApacheArrowResponseDecoder({ importModule })",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: `createApacheArrowResponseDecoder({ importModule }) and ${CLOUD_NATIVE_ENTRYPOINT}`,
     },
   ],
   [
     "stac-imagery-browser",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/stac and @honua/sdk-js/pmtiles",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: CLOUD_NATIVE_ENTRYPOINT,
     },
   ],
   [
     "coverages-wcs-basic",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/coverages",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: CLOUD_NATIVE_ENTRYPOINT,
     },
   ],
 ]);
@@ -1016,6 +1027,24 @@ function excludedSamplesCompatible(committedExcluded, expectedExcluded) {
   return expectedExcluded.length >= committedExcluded.length;
 }
 
+function playgroundsCompatible(committedPlaygrounds, expectedPlaygrounds, expectedExcluded) {
+  const expectedById = new Map(expectedPlaygrounds.map((entry) => [entry.sampleId, stableJson(entry)]));
+  const gatedIds = new Set(
+    expectedExcluded.filter((entry) => entry.category === "unreleased-sdk-surface").map((entry) => entry.sampleId),
+  );
+  const matched = new Set();
+  for (const entry of committedPlaygrounds) {
+    const expectedJson = expectedById.get(entry.sampleId);
+    if (expectedJson !== undefined) {
+      if (stableJson(entry) !== expectedJson) return false;
+      matched.add(entry.sampleId);
+      continue;
+    }
+    if (!gatedIds.has(entry.sampleId)) return false;
+  }
+  return matched.size === expectedPlaygrounds.length;
+}
+
 export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = "strict") {
   if (mode !== "derived-artifact-relaxed") return committedBytes === expectedBytes;
   try {
@@ -1024,6 +1053,9 @@ export function playgroundArtifactMatches(committedBytes, expectedBytes, mode = 
     validateArtifact(committed);
     validateArtifact(expected);
     if (!excludedSamplesCompatible(committed.excluded, expected.excluded)) return false;
+    if (!playgroundsCompatible(committed.playgrounds, expected.playgrounds, expected.excluded)) return false;
+    committed.playgrounds = [];
+    expected.playgrounds = [];
     committed.excluded = [];
     expected.excluded = [];
     return stableJson(committed) === stableJson(expected);
