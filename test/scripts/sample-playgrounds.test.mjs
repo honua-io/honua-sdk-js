@@ -540,6 +540,7 @@ describe("source analysis helpers", () => {
     const analysis = analyzeSampleSource(path.join(ROOT, "examples/temporal-playback"));
     assert.deepEqual(analysis.escapingImports, [
       "../../shared/honua-controls.js",
+      "../../shared/live-open-basemap.js",
       "../../shared/map-error-status.js",
       "../../shared/maplibre-vite-worker.js",
       "../../shared/offline-basemap.js",

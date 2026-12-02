@@ -4,7 +4,7 @@ import "@honua/app-platform/web-components";
 import type { HonuaExportAdapter, HonuaPrintExportElement } from "@honua/app-platform/web-components";
 import { HonuaClient, PrintingClient, StaticMapClient } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
-import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { captureMapPngBytes, mountHonuaMapControls } from "../../shared/honua-controls.js";
 import {
   OPEN_DATA_ATTRIBUTION,
   installOfflineFallbackOnStyleError,
@@ -57,14 +57,11 @@ function createSnapshotAdapter(map: maplibregl.Map): HonuaExportAdapter {
       kinds: ["print", "snapshot", "state"],
       cancellable: false,
     }),
-    snapshot: async () => {
-      const c = map.getCenter();
-      return {
-        filename: "honolulu-map-snapshot.png",
-        mediaType: "image/png",
-        bytes: new TextEncoder().encode(`PNG:${c.lng.toFixed(4)},${c.lat.toFixed(4)}`),
-      };
-    },
+    snapshot: async () => ({
+      filename: "honolulu-map-snapshot.png",
+      mediaType: "image/png",
+      bytes: await captureMapPngBytes(map),
+    }),
     exportState: async () => {
       const c = map.getCenter();
       return {
@@ -137,6 +134,7 @@ async function main(): Promise<void> {
     style: resolveDemoMapStyle({ theme: "positron", fallbackBackground: "#071725" }),
     center: CENTER,
     zoom: 12.6,
+    canvasContextAttributes: { preserveDrawingBuffer: true },
     attributionControl: false,
   });
   installOfflineFallbackOnStyleError(map, "light");

@@ -240,12 +240,12 @@ body {
 
 .timeline-dock {
   position: absolute;
-  right: 16px;
+  left: 16px;
   bottom: 54px;
-  left: auto;
+  right: auto;
   transform: none;
   z-index: 6;
-  width: min(560px, calc(100vw - 32px));
+  width: min(520px, calc(100vw - 32px));
   background: var(--honua-ui-surface);
   border: 1px solid var(--honua-ui-border);
   border-radius: 14px;
@@ -272,8 +272,14 @@ body {
 .swipe-overlay {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 2;
   pointer-events: none;
+}
+
+#map .honua-controls-dock,
+#map honua-scale-bar,
+#map honua-map-status {
+  z-index: 7 !important;
 }
 
 .swipe-curtain {

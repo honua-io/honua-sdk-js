@@ -171,24 +171,48 @@ function patchOfflineDemo(patch: Partial<OfflineSyncDemoState>): void {
   };
 }
 
-function buildHonoluluManifest(): unknown {
+async function buildHonoluluManifest(): Promise<{ readonly id: string }> {
   return createOfflineRegionManifest({
-    regionId: "honolulu-field-replica",
-    bounds: { west: AOI_BOUNDS[0], south: AOI_BOUNDS[1], east: AOI_BOUNDS[2], north: AOI_BOUNDS[3] },
+    name: "Honolulu Field Inspection Replica",
+    sourceId: "honolulu-hydrants",
+    endpoint: "https://demo.honua.io/ogc/collections/hydrants",
+    authorizationScopeFingerprint: "public-field-inspector",
+    bounds: { minX: AOI_BOUNDS[0], minY: AOI_BOUNDS[1], maxX: AOI_BOUNDS[2], maxY: AOI_BOUNDS[3], crs: "EPSG:4326" },
     minZoom: 11,
     maxZoom: 14,
-    resources: [],
-  } as never);
+    sourceVersion: "2026.11",
+    schemaVersion: "1.0",
+    planVersion: "1.0",
+    observation: { state: "cached", observedAt: "2026-11-15T12:00:00Z" },
+    resources: [
+      {
+        id: "hydrants-geojson",
+        kind: "features",
+        byteLength: 4096,
+        integrity: "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+      },
+    ],
+  });
+}
+
+function wireDownloadButton(map: maplibregl.Map, state: SyncSnapshot, update: (extra?: string) => void): void {
+  document.getElementById("download-region")?.addEventListener("click", () => {
+    void buildHonoluluManifest()
+      .then((manifest) => {
+        state.downloaded = Boolean(manifest.id);
+        if (map.getLayer("offline-aoi-fill")) map.setPaintProperty("offline-aoi-fill", "fill-color", "#22c55e");
+        update("AOI downloaded");
+      })
+      .catch((error: unknown) => {
+        update(`Download failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
+  });
 }
 
 function wireSyncWorkflow(map: maplibregl.Map, stat: { readonly setCount: (count: number) => void }): void {
   const state: SyncSnapshot = { offline: false, downloaded: false, queuedEdits: 0, conflictPending: false };
   const update = (extra?: string) => renderSyncState(state, stat.setCount, extra);
-  document.getElementById("download-region")?.addEventListener("click", () => {
-    state.downloaded = Boolean(buildHonoluluManifest());
-    if (map.getLayer("offline-aoi-fill")) map.setPaintProperty("offline-aoi-fill", "fill-color", "#22c55e");
-    update("AOI downloaded");
-  });
+  wireDownloadButton(map, state, update);
   const netBtn = document.getElementById("toggle-network");
   netBtn?.addEventListener("click", () => {
     state.offline = !state.offline;

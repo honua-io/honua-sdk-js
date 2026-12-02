@@ -56,5 +56,5 @@ html, body { margin: 0; height: 100dvh; overflow: hidden; background: #071725; c
 .conflict-box[hidden] { display: none; }
 .conflict-box p { margin: 0; color: #fde68a; }
 @media (max-width: 720px) {
-  .sync-card { top: 10px; left: 10px; width: calc(100vw - 74px); max-height: 52dvh; padding: 12px; }
+  .sync-card { top: 86px; left: 8px; right: 8px; width: auto; max-height: 52dvh; padding: 12px; }
 }

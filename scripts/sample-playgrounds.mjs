@@ -288,6 +288,14 @@ const COPYABLE_SHARED_SOURCES = new Map([
       rewrite: "./honua-controls.js",
     },
   ],
+  [
+    "../../shared/live-open-basemap.js",
+    {
+      source: "examples/shared/live-open-basemap.ts",
+      target: "src/live-open-basemap.ts",
+      rewrite: "./live-open-basemap.js",
+    },
+  ],
 ]);
 
 /** Directory a generated playground keeps its committed fixture documents in. */

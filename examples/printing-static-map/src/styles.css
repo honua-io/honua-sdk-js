@@ -89,5 +89,5 @@ select {
 }
 @media (max-width: 720px) {
   .paper-frame { display: none; }
-  .control-card { top: 10px; left: 10px; width: calc(100vw - 74px); max-height: 50dvh; padding: 12px; }
+  .control-card { top: 86px; left: 8px; right: 8px; width: auto; max-height: 50dvh; padding: 12px; }
 }

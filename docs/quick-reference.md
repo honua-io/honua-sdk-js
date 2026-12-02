@@ -36,7 +36,7 @@ Mounts a queried or live source onto a MapLibre map with optional viewport re-qu
 | `renderer` | `MapRenderer` | Renderer bridge (`maplibreRenderer(maplibregl)` from `@honua/sdk-js/runtime`). |
 | `query` | `Query \| QueryPlan` | Canonical query (`where`, `fields`, `bbox`, `limit`, `spatialFilter`, `crs`). |
 | `viewportQuery` | `boolean \| ViewportQueryOptions` | Automatically re-queries on `moveend` with debouncing, abort-previous, and zoom gating. |
-| `visualization` | `"cluster" \| "heatmap" \| "choropleth" \| object` | Declarative one-line MapLibre layer preset. |
+| `visualization` | `VisualizationPresetOptions \| VisualizationPresetResult` | Declarative preset (`{ kind: "cluster" \| "heatmap" \| "choropleth", ... }`). |
 | `featurePopup` / `popup` | `(feature) => string \| Node \| { title?, fields? } \| null` | Declarative click popup rendered with safe DOM text APIs and auto-disposal. |
 | `tooltip` | `(feature) => string \| null` | Declarative hover callout tooltip with pointer cursor and auto-disposal. |
 | `fitBounds` | `boolean \| { padding?: number; maxZoom?: number }` | Fits camera to the initial feature extent. |
@@ -45,7 +45,7 @@ Mounts a queried or live source onto a MapLibre map with optional viewport re-qu
 
 | Member | Type | Description |
 | --- | --- | --- |
-| `source.query(query, options?)` | `Promise<FeatureCollection>` | Executes a bounded feature query (`where`, `fields`, `spatialFilter`, `pagination`). |
+| `source.query(query)` | `Promise<FeatureCollection>` | Executes a bounded feature query (`where`, `fields`, `spatialFilter`, `pagination`, `signal`). |
 | `source.queryH3(request)` | `Promise<H3AggregationResult>` | Executes server-side OGC `/h3` hexagonal spatial aggregation. |
 | `source.applyEdits(edits)` | `Promise<ApplyEditsResult>` | Submits adds, updates, and deletes through GeoServices or WFS-T. |
 | `envelope(xmin, ymin, xmax, ymax, sr?)` | Helper | Constructs a canonical bounding-box spatial filter. |
@@ -54,10 +54,10 @@ Mounts a queried or live source onto a MapLibre map with optional viewport re-qu
 
 | Helper | Signature | Description |
 | --- | --- | --- |
-| `bindViewportQuery(map, options)` | `ViewportQueryHandle` | Debounced `moveend` viewport re-query hook with abort-previous and camera snapshot. |
+| `bindViewportQuery(map, source, options)` | `ViewportQueryHandle` | Debounced `moveend` viewport re-query hook with abort-previous and camera snapshot. |
 | `createTemporalPlayback(options)` | `TemporalPlayback` | Frame-stepped time-window playback driving MapLibre layer filters and `<honua-time-slider>`. |
-| `syncMaps(maps, options?)` | `() => void` | Synchronizes center, zoom, bearing, and pitch across multiple MapLibre instances. |
-| `createBoxSelectInteraction(map, options)` | `BoxSelectHandle` | Shift+drag rubber-band bounding-box feature selection returning matching features. |
+| `syncMaps(maps, options?)` | `SyncMapsHandle` | Synchronizes center, zoom, bearing, and pitch across maps (`pause()`, `resume()`, `syncNow()`, `dispose()`). |
+| `createBoxSelectInteraction(map, options)` | `BoxSelectInteractionHandle` | Shift+drag rubber-band bounding-box `"select"` or `"zoom"` interaction. |
 
 ### Cloud-Native, Printing, Static Maps & Wave 2.5 Clients
 
@@ -96,7 +96,7 @@ Register all controls with `import "@honua/app-platform/web-components";` or sel
 | --- | --- | --- | --- |
 | `<honua-map>` | `center`, `zoom`, `bearing`, `pitch` | `honua-map-ready`, `honua-map-click`, `honua-map-moveend` | Renderer-agnostic map container host. |
 | `<honua-zoom>` | `.map`, `label` | — | Accessible zoom-in / zoom-out button pair. |
-| `<honua-zoom-slider>` | `.map`, `min`, `max`, `orientation` | `honua-viewport-change` | Continuous zoom slider with live zoom readout. |
+| `<honua-zoom-slider>` | `.map`, `.zoom`, `min`, `max`, `step`, `orientation` | `honua-zoom-change` | Continuous zoom slider with live zoom readout. |
 | `<honua-home>` | `.view = { goTo() }`, `label` | — | Resets camera to initial bookmark view. |
 | `<honua-compass>` | `.map`, `label` | — | Bearing indicator; click resets north & pitch. |
 | `<honua-scale-bar>` | `.map`, `unit` (`metric`/`imperial`) | — | Live cartographic scale bar. |
@@ -104,8 +104,8 @@ Register all controls with `import "@honua/app-platform/web-components";` or sel
 | `<honua-attribution>` | `attribution`, `label` | — | Compact open-data attribution strip. |
 | `<honua-map-status>` | `.controller`, `attribution`, `label` | `honua-fullscreen-change` | Live representative-fraction scale, attribution, and fullscreen bar. |
 | `<honua-locate-control>` | `.controller`, `label` | `honua-locate-change`, `honua-locate-position` | Browser geolocation with explicit permission handling. |
-| `<honua-overview-map>` | `.map`, `zoom-offset`, `collapsible` | `honua-viewport-change` | Interactive inset minimap with live viewport extent frame. |
-| `<honua-split-map>` | `.beforeMap`, `.afterMap`, `position` | — | Synchronized side-by-side or swipe-curtain map comparator. |
+| `<honua-overview-map>` | `.map`, `zoom-offset`, `collapsed`, `expand()`/`collapse()`/`toggle()` | `honua-overview-navigate`, `honua-overview-toggle` | Interactive inset minimap with live viewport extent frame. |
+| `<honua-split-map>` | `.primaryMap`, `.secondaryMap`, `connect(primary, secondary)`, `orientation`, `sync` | `honua-split-sync-change` | Synchronized side-by-side map comparator. |
 
 ### Layers, Basemaps & Legends
 
@@ -128,7 +128,7 @@ Register all controls with `import "@honua/app-platform/web-components";` or sel
 | `<honua-feature-inspection>` | `.inspection`, `label` | `honua-selection-change` | Structured feature attribute and attachment inspector. |
 | `<honua-feature-pager>` | `.features`, `label` | — | Multi-feature cycling card for overlapping hits. |
 | `<honua-attachments>` | `.attachments`, `label` | — | Feature media attachment list viewer. |
-| `<honua-box-select>` | `.map`, `.layers`, `label` | `honua-selection-change` | Rubber-band rectangle selection tool toggle. |
+| `<honua-box-select>` | `.map`, `.layers`, `mode`, `trigger`, `label` | `honua-box-select`, `honua-box-zoom`, `honua-box-cancel` | Rubber-band rectangle selection or box-zoom tool toggle. |
 | `<honua-exploration>` | `.context`, `label` | `honua-filter-change`, `honua-selection-change` | Shared multi-view exploration coordinator host. |
 
 ### Editing, Sketching & Measurement

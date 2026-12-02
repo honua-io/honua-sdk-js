@@ -34,7 +34,7 @@ declare global {
   }
 }
 
-const CENTER: [number, number] = [-157.86, 21.29];
+const CENTER: [number, number] = [-157.9, 21.22];
 const DEPTH_OFFSET: Record<DepthSlice, number> = { surface: 0, thermocline: -4.2, deep: -11.4 };
 
 function hexPoly(lon: number, lat: number, r: number): [number, number][] {
@@ -47,18 +47,21 @@ function hexPoly(lon: number, lat: number, r: number): [number, number][] {
 }
 
 function buildZarrH3Grid(depth: DepthSlice, gpOp: GpOp): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
-  const radius = gpOp === "buffer" ? 0.026 : 0.019;
+  const spacingR = 0.017;
+  const drawR = gpOp === "buffer" ? spacingR * 0.99 : spacingR * 0.95;
+  const dx = spacingR * Math.sqrt(3) * 1.07;
+  const dy = spacingR * 1.5;
   const features: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
   for (let row = 0; row < 4; row += 1) {
-    for (let col = 0; col < 4; col += 1) {
-      const lon = -157.95 + col * 0.055 + (row % 2) * 0.025;
-      const lat = 21.22 + row * 0.048;
-      const baseTemp = 26.2 + (row - 1.5) * 0.35 - col * 0.22 + DEPTH_OFFSET[depth];
+    for (let col = 0; col < 5; col += 1) {
+      const lon = -157.99 + col * dx + (row % 2) * (dx * 0.5);
+      const lat = 21.155 + row * dy;
+      const baseTemp = 26.2 + (row - 1.5) * 0.35 - col * 0.18 + DEPTH_OFFSET[depth];
       const tempC = Number((gpOp === "hotspot" ? baseTemp + (row === 2 && col === 2 ? 1.8 : 0) : baseTemp).toFixed(1));
       features.push({
         type: "Feature",
-        properties: { h3: `8748112${row}${col}ffffff`, tempC, sector: `R${row + 1}C${col + 1}` },
-        geometry: { type: "Polygon", coordinates: [hexPoly(lon, lat, radius)] },
+        properties: { h3: `8748112${row}${col}ffffff`, tempC, sector: `O${row + 1}C${col + 1}` },
+        geometry: { type: "Polygon", coordinates: [hexPoly(lon, lat, drawR)] },
       });
     }
   }

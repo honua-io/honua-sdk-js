@@ -33,5 +33,5 @@ html, body { margin: 0; height: 100dvh; overflow: hidden; background: #071725; c
 .lede { margin: 0; font-size: 0.78rem; color: var(--honua-ui-muted); line-height: 1.4; }
 .meta-line { margin: 0; font-size: 0.76rem; color: #7dd3fc; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
-  .routing-card { top: 10px; left: 10px; width: calc(100vw - 74px); max-height: 48dvh; padding: 12px; }
+  .routing-card { top: 86px; left: 8px; right: 8px; width: auto; max-height: 48dvh; padding: 12px; }
 }

@@ -13,7 +13,7 @@ import type {
 } from "@honua/app-platform/web-components";
 import { StaticMapClient } from "@honua/sdk-js/honua";
 import type * as maplibregl from "maplibre-gl";
-import { bindLayerListToMap } from "../../shared/honua-controls.js";
+import { bindLayerListToMap, captureMapPngBytes } from "../../shared/honua-controls.js";
 import { OPEN_BASEMAP_STYLES, createSentinel2ImageryStyle, isOfflineDemoMode } from "../../shared/live-open-basemap.js";
 import { OAHU_HEX_CELLS } from "./showcase-data.js";
 
@@ -54,14 +54,11 @@ function createExportAdapter(map: maplibregl.Map): HonuaExportAdapter {
       kinds: ["print", "snapshot", "state"],
       cancellable: false,
     }),
-    snapshot: async () => {
-      const center = map.getCenter();
-      return {
-        filename: "oahu-h3-snapshot.png",
-        mediaType: "image/png",
-        bytes: new TextEncoder().encode(`HONUA_PNG_SNAPSHOT:${center.lng.toFixed(4)},${center.lat.toFixed(4)}`),
-      };
-    },
+    snapshot: async () => ({
+      filename: "oahu-h3-snapshot.png",
+      mediaType: "image/png",
+      bytes: await captureMapPngBytes(map),
+    }),
     exportState: async () => {
       const center = map.getCenter();
       const json = JSON.stringify(
@@ -180,28 +177,58 @@ function createStaticUrlRefresher(map: maplibregl.Map): () => void {
   };
 }
 
+const SHORT_SECTOR_LABELS: readonly string[] = ["Downtown", "Kakaʻako", "Ala Moana", "Waikīkī", "Lēʻahi", "Kaimukī"];
+
+function createTableController(
+  getRows: () => readonly { readonly h3Index: string; readonly sector: string; readonly observations: number }[],
+): HonuaWebComponentController<Record<string, unknown>> {
+  const listeners = new Set<() => void>();
+  return {
+    getState: () => ({ status: "ready", layers: [], filters: {}, bookmarks: [] }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    queryFeatures: async () => {
+      const rows = getRows();
+      return {
+        sourceId: "oahu-h3",
+        status: "ready" as const,
+        fields: ["sector", "observations", "h3Index"],
+        rows: rows.map((row) => ({ id: row.h3Index, sourceId: "oahu-h3", attributes: { ...row } })),
+        totalCount: rows.length,
+        exceededTransferLimit: false,
+      };
+    },
+  } as unknown as HonuaWebComponentController<Record<string, unknown>>;
+}
+
 function createBranchSyncer(setTotal: (value: number) => void): (branch: "default" | "coastal") => void {
   const chart = document.getElementById("platform-chart") as HonuaChartElement | null;
   const table = document.getElementById("platform-table") as HonuaFeatureTableElement | null;
+  let currentRows: readonly { readonly h3Index: string; readonly sector: string; readonly observations: number }[] = [];
+  if (table) table.controller = createTableController(() => currentRows);
   return (branch) => {
-    const rows = OAHU_HEX_CELLS.map((cell) => ({
+    currentRows = OAHU_HEX_CELLS.map((cell) => ({
       h3Index: cell.h3Index,
       sector: cell.sector,
       observations: branch === "coastal" ? cell.branchCount : cell.defaultCount,
     }));
-    setTotal(rows.reduce((sum, row) => sum + row.observations, 0));
+    setTotal(currentRows.reduce((sum, row) => sum + row.observations, 0));
     if (chart) {
       chart.chartModel = {
         id: "oahu-sectors",
         title: "Top Oʻahu sectors",
         kind: "bar",
         status: "ready",
-        data: rows
-          .slice(0, 6)
-          .map((row) => ({ key: row.h3Index, label: row.sector.slice(0, 10), value: row.observations })),
+        data: currentRows.slice(0, 6).map((row, index) => ({
+          key: row.h3Index,
+          label: SHORT_SECTOR_LABELS[index] ?? row.sector.slice(0, 9),
+          value: row.observations,
+        })),
       };
     }
-    if (table && "features" in table) (table as unknown as { features: unknown[] }).features = rows;
+    if (table) void table.refresh();
   };
 }
 

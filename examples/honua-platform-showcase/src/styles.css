@@ -149,11 +149,11 @@ body {
 
 .workspace-drawer {
   position: absolute;
-  top: 16px;
-  right: 68px;
-  bottom: 44px;
+  top: 86px;
+  right: 16px;
+  bottom: 48px;
   z-index: 8;
-  width: min(370px, calc(100vw - 92px));
+  width: min(370px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -216,9 +216,10 @@ body {
 
 @media (max-width: 720px) {
   .command-card {
-    top: 10px;
-    left: 10px;
-    width: calc(100vw - 74px);
+    top: 86px;
+    left: 8px;
+    right: 8px;
+    width: auto;
     padding: 10px 12px;
   }
 

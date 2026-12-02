@@ -619,12 +619,12 @@
 }
 
 .maplibregl-popup-content {
-  background: var(--hn-surface-elevated);
-  color: var(--hn-ink);
-  border: 1px solid var(--hn-line-strong);
-  border-radius: var(--hn-radius);
-  padding: var(--hn-space-3);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
+  background: var(--hn-surface-elevated, #ffffff) !important;
+  color: var(--hn-ink, #0f172a) !important;
+  border: 1px solid var(--hn-line-strong, rgba(15, 23, 42, 0.22)) !important;
+  border-radius: var(--hn-radius, 10px) !important;
+  padding: var(--hn-space-3, 12px) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28) !important;
 }
 
 .popup-card {

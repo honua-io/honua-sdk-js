@@ -82,6 +82,7 @@ test("Offline Replica & Sync downloads AOI, queues edits, and resolves conflict"
     stateKey: "__HONUA_OFFLINE_SYNC_DEMO__",
     checkUi: async (p) => {
       await p.locator("#download-region").click();
+      await expect(p.locator("#sync-status")).toContainText("AOI downloaded");
       await p.locator("#queue-edit").click();
       await p.locator("#sync-queue").click();
       await expect(p.locator("#conflict-box")).toBeVisible();

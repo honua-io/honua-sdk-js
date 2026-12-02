@@ -129,6 +129,36 @@ export interface WaikikiStudioOptions {
   readonly reapplyOverlays: () => void;
 }
 
+const STUDIO_WIDGET_SHADOW_CSS = `
+button {
+  background: rgba(18, 46, 72, 0.92);
+  color: #f1f7fb;
+  border: 1px solid rgba(148, 210, 224, 0.35);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+button:hover { background: rgba(2, 132, 199, 0.35); border-color: #38bdf8; }
+input, select {
+  background: rgba(11, 29, 46, 0.92);
+  color: #f1f7fb;
+  border: 1px solid rgba(148, 210, 224, 0.32);
+  border-radius: 6px;
+}
+`;
+
+function styleStudioWidgets(elements: readonly (HTMLElement | null)[]): void {
+  const Sheet = (globalThis as typeof globalThis & { CSSStyleSheet?: typeof CSSStyleSheet }).CSSStyleSheet;
+  if (!Sheet || typeof Sheet.prototype.replaceSync !== "function") return;
+  const sheet = new Sheet();
+  sheet.replaceSync(STUDIO_WIDGET_SHADOW_CSS);
+  for (const el of elements) {
+    const root = el?.shadowRoot;
+    if (root && !root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  }
+}
+
 export function bindWaikikiStudioWidgets(
   map: maplibregl.Map,
   options: WaikikiStudioOptions,
@@ -146,5 +176,6 @@ export function bindWaikikiStudioWidgets(
   const basemapEl = document.getElementById("waikiki-basemap") as HonuaBasemapControlElement | null;
   if (basemapEl) basemapEl.controller = createBasemapController(map, options.reapplyOverlays);
   bindSceneLayersAndLegend(map);
+  styleStudioWidgets([sunStudy, document.getElementById("waikiki-bookmarks")]);
   return { flyToView, setSunTime: (time) => sunStudy?.setAttribute("time", time) };
 }

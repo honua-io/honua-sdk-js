@@ -143,15 +143,22 @@ const CHROME_SHADOW_CSS = `
   font: 500 11.5px/1.3 system-ui, -apple-system, sans-serif !important;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 14px rgba(2, 6, 23, 0.22);
-  gap: 10px !important;
+  gap: 8px !important;
   align-items: center;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
 }
 .map-status span,
 .map-status [part] {
   color: var(--honua-ui-fg, var(--hn-ink, #f1f5f9)) !important;
   opacity: 1 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
 }
 .map-status button[data-fullscreen] {
+  flex: none !important;
   background: transparent !important;
   color: var(--honua-ui-fg, var(--hn-ink, #f1f5f9)) !important;
   border: 1px solid var(--honua-ui-border, var(--hn-border-control, rgba(148, 163, 184, 0.45))) !important;
@@ -310,6 +317,25 @@ export function bindLayerListToMap(
   return () => {
     layerList.removeEventListener("honua-layer-visibility-change", onVisibilityChange);
   };
+}
+
+const FALLBACK_1X1_PNG = new Uint8Array([
+  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137,
+  0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96, 248, 15, 0, 1, 5, 1, 2, 173, 146, 154, 114, 0, 0, 0, 0, 73, 69,
+  78, 68, 174, 66, 96, 130,
+]);
+
+/** Encode the live MapLibre WebGL canvas into real PNG bytes, falling back to a valid 1x1 PNG if tainted. */
+export async function captureMapPngBytes(map: maplibregl.Map): Promise<Uint8Array> {
+  const canvas = map.getCanvas();
+  if (!canvas || typeof canvas.toBlob !== "function") return FALLBACK_1X1_PNG;
+  try {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((out) => resolve(out), "image/png"));
+    if (blob && blob.size > 0) return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    // Tainted WebGL canvas fallback below.
+  }
+  return FALLBACK_1X1_PNG;
 }
 
 /** Mount real Honua Web Components chrome (`<honua-zoom>`, `<honua-home>`, `<honua-scale-bar>`, `<honua-map-status>`). */

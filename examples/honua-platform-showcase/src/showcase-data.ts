@@ -105,7 +105,7 @@ export function buildOahuH3GeoJson(branch: "default" | "coastal"): GeoJSON.Featu
           sector: cell.sector,
           count,
           time: cell.observedAtMs,
-          branch: branch === "coastal" ? "coastal-2026-q4" : "sde.DEFAULT",
+          branch: branch === "coastal" ? "coastal-2026-q4" : "main",
         },
         geometry: { type: "Polygon", coordinates: [hexRing(cell.lon, cell.lat)] },
       };

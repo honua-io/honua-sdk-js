@@ -118,7 +118,7 @@ function wireShowcaseControls(
   const updateTelemetry = () => {
     const line = document.getElementById("telemetry-line");
     const metrics = transport === "grpc-web" ? "gRPC-Web · 14 ms · 3.8 KB" : "REST JSON · 38 ms · 16.4 KB";
-    const versionLabel = branch === "coastal" ? "coastal-2026-q4" : "sde.DEFAULT";
+    const versionLabel = branch === "coastal" ? "coastal-2026-q4" : "main";
     if (line) {
       line.textContent = `${metrics} · ${OAHU_HEX_CELLS.length} H3 cells · ${buoyCount} Geo-CSV buoys · ${versionLabel}`;
     }
@@ -131,7 +131,7 @@ function wireShowcaseControls(
   const branchBtn = document.getElementById("branch-toggle");
   branchBtn?.addEventListener("click", () => {
     branch = branch === "default" ? "coastal" : "default";
-    const label = branch === "coastal" ? "coastal-2026-q4" : "sde.DEFAULT";
+    const label = branch === "coastal" ? "coastal-2026-q4" : "main";
     branchBtn.textContent = `Branch: ${label}`;
     branchBtn.setAttribute("aria-pressed", String(branch === "coastal"));
     branchBtn.dataset.versionClient = versionClient.constructor.name;
@@ -175,6 +175,7 @@ async function main(): Promise<void> {
     style: resolveDemoMapStyle({ theme: "dark", fallbackBackground: "#071725" }),
     center: OAHU_CENTER,
     zoom: 11.4,
+    canvasContextAttributes: { preserveDrawingBuffer: true },
     attributionControl: false,
   });
   mountHonuaMapControls(map, {
