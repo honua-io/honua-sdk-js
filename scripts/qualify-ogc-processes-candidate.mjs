@@ -224,7 +224,7 @@ async function main(argv) {
     const baseUrl = `http://127.0.0.1:${port}`;
     docker("network", "create", prefix);
     docker("volume", "create", `${prefix}-keyring`);
-    // honua-server#4722: a durable operation secret channel requires a key-ring certificate in Production.
+    // The durable operation secret channel requires a key-ring certificate in Production.
     exec("docker", ["run", "--rm", "-v", `${prefix}-keyring:/keyring`, "-e", `KEYRING_PASSWORD=${secrets.keyring}`,
       "--entrypoint", "/bin/sh", "alpine/openssl:latest", "-c",
       "set -e; openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /tmp/k.key -out /tmp/k.crt -subj /CN=sdk1328 >/dev/null 2>&1; " +

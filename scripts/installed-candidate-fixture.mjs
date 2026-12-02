@@ -16,9 +16,9 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
   // error.message into install.diagnostic and that receipt is uploaded by CI. Strip the
   // ephemeral fixture secrets from all of them, not just from the container logs.
   const redact = (text) => [password, masterKey, salt, keyRingPassword].reduce((carried, secret) => carried.replaceAll(secret, "[redacted]"), String(text ?? ""));
-  // honua-server#4722 made the durable operation secret channel's key-ring certificate
-  // mandatory in Production. Mint a throwaway per-run PKCS#12 so the candidate can boot
-  // cleanly, mirroring scripts/realtime-live-candidate-deployment.sh (#1739).
+  // The durable operation secret channel requires a key-ring certificate in Production.
+  // Mint a throwaway per-run PKCS#12 so the candidate can boot cleanly, mirroring
+  // scripts/realtime-live-candidate-deployment.sh.
   const keyRingKey = path.join(work, "keyring.key");
   const keyRingCert = path.join(work, "keyring.crt");
   const keyRingP12 = path.join(work, "keyring.p12");

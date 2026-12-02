@@ -26,31 +26,14 @@ network="${HONUA_MAP_CANDIDATE_NETWORK:-honua-map-artifact-candidate}"
 port="${HONUA_MAP_CANDIDATE_PORT:-18426}"
 pg_container="${network}-pg"
 server_container="${network}-server"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Holds the env file and the key ring for the life of the deployment, so a
 # container restart still finds them; `down` removes it.
 work="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/${network}-work"
 
-teardown() {
-  docker rm -f "$server_container" "$pg_container" >/dev/null 2>&1 || true
-  docker network rm "$network" >/dev/null 2>&1 || true
-  rm -rf "$work"
-}
-
-case "$command" in
-  logs)
-    docker logs "$server_container" 2>&1 || true
-    exit 0
-    ;;
-  down)
-    teardown
-    exit 0
-    ;;
-  up) ;;
-  *)
-    echo "usage: $0 up|logs|down" >&2
-    exit 2
-    ;;
-esac
+# shellcheck source=lib/candidate-deployment-common.sh
+source "${script_dir}/lib/candidate-deployment-common.sh"
+handle_candidate_command "$command" "$0"
 
 : "${HONUA_MAP_CANDIDATE_IMAGE:?set to ghcr.io/honua-io/honua-server@sha256:<digest>}"
 : "${HONUA_MAP_CANDIDATE_REVISION:?set to the candidate 40-character commit SHA}"
@@ -78,23 +61,6 @@ image="$HONUA_MAP_CANDIDATE_IMAGE"
 pg_password="$(openssl rand -hex 16)"
 # Production validates the bootstrap admin password's character classes.
 admin_password="Aa1!$(openssl rand -hex 16)"
-
-wait_ready() {
-  for _ in $(seq 1 60); do
-    if [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/healthz/ready")" = "200" ]; then
-      return 0
-    fi
-    if [ "$(docker inspect -f '{{.State.Running}}' "$server_container" 2>/dev/null)" != "true" ]; then
-      echo "the candidate container exited before becoming ready" >&2
-      docker logs "$server_container" 2>&1 | tail -40 >&2 || true
-      return 1
-    fi
-    sleep 3
-  done
-  echo "the candidate did not become ready" >&2
-  docker logs "$server_container" 2>&1 | tail -40 >&2 || true
-  return 1
-}
 
 docker pull -q "$image" >/dev/null
 image_revision="$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")"
@@ -125,7 +91,7 @@ done
 docker exec -i "$pg_container" psql -q -v ON_ERROR_STOP=1 -U postgres -d honua \
   -c "CREATE EXTENSION IF NOT EXISTS postgis" -c "CREATE EXTENSION IF NOT EXISTS postgis_raster"
 
-# Every image since honua-server#4722 requires a key-ring certificate in
+# The durable operation secret channel requires a key-ring certificate in
 # Production; a throwaway self-signed PKCS#12 is enough.
 keyring_password="$(openssl rand -hex 16)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=${network}-keyring" \

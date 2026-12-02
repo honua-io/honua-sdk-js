@@ -186,7 +186,7 @@ These literal values are authoritative for self-contained runs; repository
 variables cannot replace them. Advance the image, source, cut, and compatible
 seed together through a reviewed change. The current identity matches the
 `2026.1-rc.2` server candidate from `honua-release/platform-manifest.yaml`
-(Redis-free after `honua-server#6809`). This selection is integration evidence,
+(PostgreSQL-only self-contained stack). This selection is integration evidence,
 not a claim of complete release qualification. External mode still accepts the
 explicit target inputs and variables below.
 

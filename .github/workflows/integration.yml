@@ -79,7 +79,7 @@ permissions:
 env:
   NODE_VERSION: "22.23.3"
   # Reviewed self-contained candidate identity: rc.2 honua-server pin from
-  # honua-release/platform-manifest.yaml (Redis-free after honua-server#6809).
+  # honua-release/platform-manifest.yaml (PostgreSQL-only self-contained stack).
   # Keep image, source, cut, and seed coherent in version control; stale
   # repository variables must not replace it. External mode retains its
   # explicit dispatch/environment overrides below.
@@ -318,8 +318,8 @@ jobs:
             'import { validateIdentityOverrideEnvironment } from "./scripts/protocol-certification-fragment.mjs"; validateIdentityOverrideEnvironment(process.env);'
 
           # Production refuses to boot without an operator certificate for the
-          # durable operation key ring (honua-server#4722) and rejects the
-          # placeholder connection-encryption key/salt from honua-server's harness
+          # durable operation key ring and rejects the placeholder
+          # connection-encryption key/salt from honua-server's harness
           # files. Mint throwaway values for this run only: they guard this
           # runner's disposable Postgres stack and never leave it. Both servers
           # (Community and the Pro alerts surface below) share them via GITHUB_ENV.
