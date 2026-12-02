@@ -132,27 +132,27 @@ describe("playground eligibility", () => {
 
   it("keeps the columnar importer source-mode only until the public SDK pin advances", () => {
     const sample = sampleById("columnar-query-quickstart");
-    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.4-beta.0" }));
+    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
     assert.equal(current.qualified, false);
     assert.equal(current.category, "unreleased-sdk-surface");
-    assert.match(current.detail, /createApacheArrowResponseDecoder\(\{ importModule \}\)/);
-    assert.match(current.detail, /@honua\/sdk-js@0\.1\.4-beta\.0/);
-    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0"]);
+    assert.match(current.detail, /@honua\/sdk-js\/cloud-native/);
+    assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/);
+    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0", "0.4.0", "0.5.2"]);
 
-    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.5-beta.0" }));
+    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
     assert.equal(released.qualified, true);
   });
 
   it("keeps the Coverages importer source-mode only until the public SDK pin advances", () => {
     const sample = sampleById("coverages-wcs-basic");
-    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.4-beta.0" }));
+    const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
     assert.equal(current.qualified, false);
     assert.equal(current.category, "unreleased-sdk-surface");
-    assert.match(current.detail, /@honua\/sdk-js\/coverages/);
-    assert.match(current.detail, /@honua\/sdk-js@0\.1\.4-beta\.0/);
-    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0"]);
+    assert.match(current.detail, /@honua\/sdk-js\/cloud-native/);
+    assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/);
+    assert.deepEqual(UNRELEASED_PLAYGROUND_SDK_SURFACES.get(sample.id).unavailableVersions, ["0.1.4-beta.0", "0.4.0", "0.5.2"]);
 
-    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.1.5-beta.0" }));
+    const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
     assert.equal(released.qualified, true);
   });
 
@@ -182,6 +182,21 @@ describe("playground eligibility", () => {
     assert.equal(decision.qualified, false);
     assert.equal(decision.category, "browser-configuration");
     assert.match(decision.detail, /VITE_HONUA_REACT_WHERE/);
+  });
+});
+
+describe("unreleased 0.7.0 playground gating", () => {
+  it("keeps Safe Agent Workbench and STAC Imagery Browser source-mode only until 0.7.0 is pinned", () => {
+    for (const id of ["ai-spatial-app-builder", "stac-imagery-browser"]) {
+      const sample = sampleById(id);
+      const current = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.4.0" }));
+      assert.equal(current.qualified, false, id);
+      assert.equal(current.category, "unreleased-sdk-surface", id);
+      assert.match(current.detail, /@honua\/sdk-js@0\.4\.0/, id);
+
+      const released = evaluateSamplePlaygroundEligibility(sample, context({ sdkVersion: "0.7.0" }));
+      assert.equal(released.qualified, true, id);
+    }
   });
 });
 
@@ -281,7 +296,7 @@ describe("generated playground projects", () => {
 
   it("generates a project for every qualifying sample and nothing else", () => {
     // Release-gated SDK surfaces remain source-mode only until the pinned public package advances.
-    assert.ok(qualified.length >= 4, `expected at least four playgrounds, found ${qualified.length}`);
+    assert.ok(qualified.length >= 3, `expected at least three playgrounds, found ${qualified.length}`);
     const generated = fs
       .readdirSync(path.join(ROOT, "playgrounds"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

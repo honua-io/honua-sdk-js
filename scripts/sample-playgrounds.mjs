@@ -95,26 +95,37 @@ const INELIGIBLE_SUPPORT_TIERS = new Set(["internal", "deprecated"]);
  * pinned public SDK release. These samples remain internal source-mode evidence
  * until the template pin advances and the generator re-evaluates them.
  */
+const CLOUD_NATIVE_ENTRYPOINT = "@honua/sdk-js/cloud-native";
+const PRE_CLOUD_NATIVE_SDK_VERSIONS = Object.freeze(["0.1.4-beta.0", "0.4.0", "0.5.2"]);
+const PRE_AGENT_TOOLS_SAFETY_VERSIONS = Object.freeze(["0.4.0", "0.5.2"]);
+
 export const UNRELEASED_PLAYGROUND_SDK_SURFACES = new Map([
+  [
+    "ai-spatial-app-builder",
+    {
+      unavailableVersions: PRE_AGENT_TOOLS_SAFETY_VERSIONS,
+      surface: "agent-safety exports on @honua/sdk-js/agent-tools",
+    },
+  ],
   [
     "columnar-query-quickstart",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "createApacheArrowResponseDecoder({ importModule })",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: `createApacheArrowResponseDecoder({ importModule }) and ${CLOUD_NATIVE_ENTRYPOINT}`,
     },
   ],
   [
     "stac-imagery-browser",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/stac and @honua/sdk-js/pmtiles",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: CLOUD_NATIVE_ENTRYPOINT,
     },
   ],
   [
     "coverages-wcs-basic",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/coverages",
+      unavailableVersions: PRE_CLOUD_NATIVE_SDK_VERSIONS,
+      surface: CLOUD_NATIVE_ENTRYPOINT,
     },
   ],
 ]);

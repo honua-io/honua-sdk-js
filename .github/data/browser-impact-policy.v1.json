@@ -37,6 +37,7 @@
         "migration-browser-maplibre.spec.mjs",
         "overture-geoparquet.spec.mjs",
         "pmtiles-static.spec.mjs",
+        "quickstart-map-pan-zoom.spec.mjs",
         "quickstart-map.spec.mjs",
         "shared-renderer-state.spec.mjs"
       ],
