@@ -18,15 +18,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareAgainstGitBase } from "./lib/api-semver-base.mjs";
+import { compareAgainstGitBase, loadStableEntryFiles } from "./lib/api-semver-base.mjs";
 import {
   compareDeclarationSurfaces,
   compareStableApiSurfaces,
   inspectDeclarationSurface,
   resolveBreakingOptIn,
-  resolvePackageTypesPath,
 } from "./lib/api-semver.mjs";
-import { entrypointsInTier, loadPublicSurface } from "./lib/public-surface.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -62,9 +60,15 @@ function defaultBaseRef(rootDir) {
   }
 }
 
-function loadEntryFiles(rootDir, pkg) {
-  const subpaths = entrypointsInTier(loadPublicSurface(), "stable").map((entry) => entry.subpath);
-  return subpaths.map((subpath) => resolvePackageTypesPath(pkg, subpath, rootDir));
+function loadBaselineSnapshotEntries(baselineDir, baselineReport) {
+  const hasPkg = fs.existsSync(path.join(baselineDir, "package.json"));
+  const hasSurface = fs.existsSync(path.join(baselineDir, "config", "public-surface.json"));
+  if (hasPkg && hasSurface) return loadStableEntryFiles(baselineDir);
+  return (baselineReport.stableEntrypoints ?? []).map((entry) => ({
+    subpath: entry.subpath,
+    typesPath: path.resolve(baselineDir, entry.types),
+    typesLabel: entry.types,
+  }));
 }
 
 function assertDeclarationsPresent(entryFiles) {
@@ -75,7 +79,7 @@ function assertDeclarationsPresent(entryFiles) {
   process.exit(1);
 }
 
-function evaluateSnapshotMode(cli, pkg, currentSurface) {
+function evaluateSnapshotMode(cli, currentSurface) {
   if (!fs.existsSync(cli.baselineReport)) {
     process.stderr.write(`Missing baseline API report: ${cli.baselineReport}\n`);
     process.exit(1);
@@ -83,7 +87,7 @@ function evaluateSnapshotMode(cli, pkg, currentSurface) {
   const baseline = JSON.parse(fs.readFileSync(cli.baselineReport, "utf8"));
   const findings = [...compareStableApiSurfaces(baseline, currentSurface.report)];
   if (cli.baselineDtsDir) {
-    const baseEntries = loadEntryFiles(cli.baselineDtsDir, pkg);
+    const baseEntries = loadBaselineSnapshotEntries(cli.baselineDtsDir, baseline);
     assertDeclarationsPresent(baseEntries);
     const baseSurface = inspectDeclarationSurface(baseEntries);
     findings.push(...compareDeclarationSurfaces(baseSurface.declarationsByPath, currentSurface.declarationsByPath));
@@ -113,8 +117,7 @@ function reportVerdict(evaluation, summary, optIn) {
 
 function main() {
   const cli = parseCliArgs(process.argv.slice(2));
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  const currentEntries = loadEntryFiles(ROOT, pkg);
+  const currentEntries = loadStableEntryFiles(ROOT);
   assertDeclarationsPresent(currentEntries);
   const currentSurface = inspectDeclarationSurface(currentEntries);
 
@@ -129,7 +132,7 @@ function main() {
     };
   } else {
     const reportPath = cli.baselineReport ?? path.join(ROOT, "api-report", "stable-api.json");
-    evaluation = evaluateSnapshotMode({ ...cli, baselineReport: reportPath }, pkg, currentSurface);
+    evaluation = evaluateSnapshotMode({ ...cli, baselineReport: reportPath }, currentSurface);
   }
 
   const symbols = currentSurface.report.stableEntrypoints.reduce((sum, entry) => sum + entry.exportCount, 0);
