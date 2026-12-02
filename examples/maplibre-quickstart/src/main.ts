@@ -31,6 +31,7 @@ import {
 import type { FirstMapFeatureSummary, FirstMapFilterChoice } from "./first-map-presentation.js";
 import { createFirstMapFixtureFetch } from "./fixture-fetch.js";
 import { createQuickstartTelemetry } from "./telemetry.js";
+import { mountQuickstartViewportBridge } from "./viewport-bridge.js";
 import { runFirstMapWorkflow } from "./workflow.js";
 import type { FirstMapReady, FirstMapWorkflowResult } from "./workflow.js";
 
@@ -53,7 +54,6 @@ declare global {
 type ThemePreference = "auto" | "light" | "dark";
 
 const THEME_SEQUENCE: readonly ThemePreference[] = ["auto", "light", "dark"];
-const FIXTURE_BASEMAP_LAYER_ID = "background";
 
 const FIRST_MAP_SOURCE_ID = "first-map-features";
 const FIRST_MAP_LAYER_ID = "first-map-feature";
@@ -437,8 +437,7 @@ function fitToFeatures(map: maplibregl.Map, summaries: readonly FirstMapFeatureS
 function harmonizeFixtureBasemap(map: maplibregl.Map | undefined, basemapStyle: string): void {
   if (!map || basemapStyle !== FIXTURE_BASEMAP_STYLE) return;
   const land = getComputedStyle(document.documentElement).getPropertyValue("--hn-basemap-land").trim();
-  if (!land || !map.getLayer(FIXTURE_BASEMAP_LAYER_ID)) return;
-  map.setPaintProperty(FIXTURE_BASEMAP_LAYER_ID, "background-color", land);
+  if (land && map.getLayer("background")) map.setPaintProperty("background", "background-color", land);
 }
 
 async function copyVisibleCode(): Promise<void> {
@@ -772,6 +771,19 @@ async function bootstrap(): Promise<void> {
           () => map.off("mouseleave", layerId, leave),
         );
       }
+
+      const viewportBridge = mountQuickstartViewportBridge({
+        map,
+        ready: result,
+        onViewportRefresh: (count) => telemetry.patchRuntime({ viewportQueryCount: count }),
+        onMapError: (message) => {
+          setText("#status-error", message);
+          setText("#demo-status", `Map degraded: ${message}`);
+          telemetry.patchRuntime({ lastError: message });
+        },
+      });
+      telemetry.patchRuntime({ viewportQueryCount: 0, getCamera: () => viewportBridge.getCamera() });
+      cleanupCallbacks.push(() => viewportBridge.dispose());
 
       applyFilter(undefined);
       const firstFeature = launch.selectedRecordId

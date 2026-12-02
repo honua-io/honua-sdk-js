@@ -1,3 +1,4 @@
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { mountSampleOnlineBasemap } from "../../shared/online-basemap.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
@@ -39,6 +40,7 @@ import {
 } from "./diagnostics.js";
 import { HONOLULU_CENTER, INCIDENT_LAYER_ID, INCIDENT_SOURCE_ID, INITIAL_INCIDENTS } from "./fixtures.js";
 import { setControlDisabled } from "./focus-safe-controls.js";
+import { type IncidentWidgetsHandle, mountIncidentWidgets } from "./honua-widgets.js";
 import { type IncidentMapLoadTarget, createIncidentLifecycle, initializeIncidentMap } from "./lifecycle.js";
 import {
   INCIDENT_METADATA_CACHE_STATE,
@@ -105,6 +107,8 @@ interface IncidentRuntime {
   duplicateLast(): Promise<void>;
   reorderLast(): Promise<void>;
   staleCursor(): Promise<void>;
+  viewportQueryCount?: number;
+  getCamera?: () => { lng: number; lat: number; zoom: number };
   dispose(): void;
 }
 
@@ -135,19 +139,11 @@ function designToken(name: string, fallback: string): string {
   return value.length > 0 ? value : fallback;
 }
 
-const DEFAULT_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [
-    {
-      id: BACKGROUND_LAYER_ID,
-      type: "background",
-      paint: {
-        "background-color": designToken("--hn-basemap-land", "#f4f5f1"),
-      },
-    },
-  ],
-};
+const DEFAULT_STYLE: maplibregl.StyleSpecification = createOfflineBasemapStyle({
+  backgroundColor: designToken("--hn-basemap-land", "#f4f5f1"),
+});
+
+let incidentWidgets: IncidentWidgetsHandle | undefined;
 
 const eventLog: EventLogEntry[] = [];
 
@@ -351,6 +347,7 @@ function renderSummary(summary: IncidentSummary, visibleCount: number): void {
   setText("#summary-critical", String(summary.critical));
   setText("#summary-visible", String(visibleCount));
   setText("#summary-eta", `${summary.etaAverage} min`);
+  incidentWidgets?.syncSummary(summary, visibleCount);
 }
 
 function renderProjectionState(projection: LinkedViewQueryProjection, visibleCount: number): void {
@@ -1235,6 +1232,22 @@ async function bootstrap(): Promise<void> {
     runtime.repeatEdit = repeatEdit;
     runtime.simulateConflict = simulateConflict;
     runtime.resetEdit = resetEdit;
+    const widgets = mountIncidentWidgets(map, {
+      onViewportRefresh: () => {
+        if (latestProjection) {
+          renderProjectedIncidents({ ...latestProjection, extent: mapBoundsToHonuaExtent(map.getBounds()) });
+        }
+        runtime.viewportQueryCount = widgets.viewportQueryCount();
+      },
+      onError: (message) => setText("#fallback-reason", `Map degraded: ${message}`),
+    });
+    incidentWidgets = widgets;
+    runtime.viewportQueryCount = 0;
+    runtime.getCamera = () => widgets.getCamera();
+    lifecycle.own(() => {
+      widgets.dispose();
+      incidentWidgets = undefined;
+    });
 
     for (const layerId of layerIds) {
       map.on("mouseenter", layerId, () => {

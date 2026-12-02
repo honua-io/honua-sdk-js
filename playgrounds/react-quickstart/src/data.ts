@@ -1,6 +1,7 @@
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
 import type { SourceDescriptor } from "@honua/sdk-js/contract";
 
+import { createOfflineBasemapStyle } from "./offline-basemap.js";
 import type { ReactQuickstartConfig } from "./config.js";
 
 /**
@@ -24,15 +25,10 @@ export function buildDescriptors(config: ReactQuickstartConfig): SourceDescripto
 export const QUICKSTART_SOURCE_ID = "quickstart-features";
 
 /**
- * Minimal, offline-safe MapLibre style for the externally-created map: the
- * app (not Honua) owns this map, exactly like a `@vis.gl/react-maplibre`
- * `<Map>` would.
+ * Offline-safe MapLibre style with graticule and land context so panning and
+ * zooming always retain spatial orientation without third-party tiles.
  */
-export const BACKGROUND_STYLE = {
-  version: 8 as const,
-  sources: {},
-  layers: [{ id: "background", type: "background" as const, paint: { "background-color": "#0b1021" } }],
-};
+export const BACKGROUND_STYLE = createOfflineBasemapStyle({ theme: "dark", backgroundColor: "#0b1021" });
 
 /** Initial camera over the fixture data. */
 export const INITIAL_VIEW = { center: [-157.86, 21.3] as [number, number], zoom: 11.4 };

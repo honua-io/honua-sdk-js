@@ -951,6 +951,10 @@ export async function resolvePackedRuntimeExport(sdkRoot, target) {
   return canonical;
 }
 
+const PACKED_APP_PLATFORM_DECLARATIONS = [
+  ["@honua/app-platform/web-components", "./dist/src/web-components/index.d.ts"],
+];
+
 async function packedTypePaths(packed) {
   const paths = {};
   for (const [key, declaration] of Object.entries(packed.manifest.exports ?? {})) {
@@ -960,6 +964,13 @@ async function packedTypePaths(packed) {
     paths[key === "." ? "@honua/sdk-js" : `@honua/sdk-js/${key.slice(2)}`] = [canonical];
   }
   if (!paths["@honua/sdk-js"]) fail("packed SDK does not expose root declarations");
+  for (const [specifier, target] of PACKED_APP_PLATFORM_DECLARATIONS) {
+    try {
+      paths[specifier] = [await resolvePackedDeclaration(PROJECT_ROOT, target)];
+    } catch {
+      // Optional split-package declaration not present in minimal synthetic test fixtures.
+    }
+  }
   return paths;
 }
 
