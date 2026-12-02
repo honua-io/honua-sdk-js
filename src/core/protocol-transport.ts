@@ -106,3 +106,58 @@ export interface HonuaProtocolTransport {
     signal?: AbortSignal,
   ): Promise<T>;
 }
+
+/** Carrier object (such as `HonuaClient`) that exposes an underlying {@link HonuaProtocolTransport}. */
+export interface HonuaProtocolTransportCarrier {
+  readonly protocolTransport: HonuaProtocolTransport;
+}
+
+/** Accepts either a bare {@link HonuaProtocolTransport} or a carrier such as `HonuaClient`. */
+export type HonuaProtocolTransportTarget = HonuaProtocolTransport | HonuaProtocolTransportCarrier;
+
+/** Type guard distinguishing a direct {@link HonuaProtocolTransport} from a carrier object. */
+export function isHonuaProtocolTransport(value: unknown): value is HonuaProtocolTransport {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<HonuaProtocolTransport>;
+  return (
+    typeof candidate.baseUrl === "string" &&
+    typeof candidate.requestJson === "function" &&
+    typeof candidate.requestText === "function" &&
+    typeof candidate.requestBytes === "function" &&
+    typeof candidate.pipelineFetch === "function"
+  );
+}
+
+/** Extract a {@link HonuaProtocolTransport} from either a direct transport or a carrier. */
+export function resolveProtocolTransport(target: HonuaProtocolTransportTarget): HonuaProtocolTransport {
+  if ("protocolTransport" in target && target.protocolTransport !== undefined) {
+    return target.protocolTransport;
+  }
+  return target as HonuaProtocolTransport;
+}
+
+/** Return the normalized base URL from either a bare transport or a carrier (such as `HonuaClient`). */
+export function resolveTransportBaseUrl(target: HonuaProtocolTransportTarget): string {
+  const candidate = target as { serverBaseUrl?: unknown; baseUrl?: unknown };
+  if (typeof candidate.serverBaseUrl === "string") return candidate.serverBaseUrl;
+  if (typeof candidate.baseUrl === "string") return candidate.baseUrl;
+  return resolveProtocolTransport(target).baseUrl;
+}
+
+/**
+ * Invoke a protocol wire function over either a bare {@link HonuaProtocolTransport}
+ * or a carrier (such as `HonuaClient`), honoring any matching method on the carrier
+ * when present so existing `HonuaClient` spies and test stubs keep working.
+ */
+export function dispatchProtocolCall<TArgs extends unknown[], TResult>(
+  target: HonuaProtocolTransportTarget,
+  methodName: string,
+  ...invocation: [wireFn: (transport: HonuaProtocolTransport, ...args: TArgs) => TResult, ...args: TArgs]
+): TResult {
+  const [wireFn, ...args] = invocation;
+  const candidate = (target as unknown as Record<string, unknown>)[methodName];
+  if (typeof candidate === "function") {
+    return (candidate as (...fnArgs: TArgs) => TResult).apply(target, args);
+  }
+  return wireFn(resolveProtocolTransport(target), ...args);
+}

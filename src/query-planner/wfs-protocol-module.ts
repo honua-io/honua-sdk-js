@@ -22,6 +22,7 @@ import { PROTOCOL_DEFAULT_CAPABILITIES } from "../contract/types.js";
 import type { HonuaClient } from "../core/client.js";
 import { isHonuaSdkError } from "../core/error-envelope.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError } from "../core/errors.js";
+import { resolveTransportBaseUrl } from "../core/protocol-transport.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import type {
   WfsCapabilitiesFeatureType,
@@ -520,10 +521,11 @@ function namespaceBinding(
 
 function assertSameOriginDcp(state: WfsHandleState, operation: WfsCapabilitiesOperation, method: "GET" | "POST"): void {
   const root = state.adapter.root;
-  const configured = new URL(root.endpointUrl, root.client.serverBaseUrl);
+  const baseUrl = resolveTransportBaseUrl(root.client);
+  const configured = new URL(root.endpointUrl, baseUrl);
   const advertised = new URL(
     method === "GET" ? (operation.getUrl ?? root.endpointUrl) : (operation.postUrl ?? root.endpointUrl),
-    root.client.serverBaseUrl,
+    baseUrl,
   );
   if (advertised.username || advertised.password || advertised.origin !== configured.origin) {
     throw invalidCapabilities(`WFS GetFeature ${method} DCP authority is not bound to the configured endpoint`);

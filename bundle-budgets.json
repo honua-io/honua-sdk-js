@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "Track A Path-to-A polish (#2900 HonuaProtocolTransport decoupling + #1410 ConnectProtocolLoaderRegistry + mega-file splits + viewportQuery runtime helper): added three dedicated tree-shake guards (tree-shake:protocol-module forbidding HonuaClient, tree-shake:cloud-native-pmtiles forbidding COG/Zarr/Raster/GeoParquet/Coverages peers, and tree-shake:contract-dataset forbidding PROJJSON/gRPC peers), tightened tree-shake:client-compat-FeatureLayerCompat (-69% min / -66% gzip after decoupling onto HonuaHttpTransport + geoservices), tree-shake:root-connect (-10% after lazy registry), and tree-shake:root-createHonua (-8% after lazy registry), and reset ONLY tree-shake:map-source-workflow (56315 min / 17935 gzip -> 61947 / 19729, ceil(actual * 1.1)) for optional viewportQuery support in mountSource plus /offline gzip (51140 -> 56254, ceil(actual * 1.1), +259 B from splitting 2,601-LOC edit-queue.ts into 6 submodules under Clean Code helper/parameter budgets; /offline min stays under unchanged 190643 ceiling). Every other entrypoint stays strictly under its existing ceiling with zero bumps.",
     "Wave 4 (1.0 breaking cleanup — subpath pruning 54 -> 21, canonical Query<T>, unified error .code/.reason/HonuaAuthError, safe client defaults, and Esri-free gRPC adapters): removed the 25 pruned subpath entries and reset ONLY the 6 consolidated barrels (/contract: 1618598 min / 363074 gzip -> 1780458 / 399382; /agent-tools: 196258 / 60048 -> 215884 / 66053; /runtime: 890788 / 243010 -> 979867 / 267311; /client-compat min: 1199262 -> 1319189 with gzip 303.8 KiB under unchanged 316885 ceiling; /style: 104850 / 28799 -> 115335 / 31679; /admin: 613010 / 160030 -> 674311 / 176033) plus the new consolidated /cloud-native barrel (791985 / 222594 -> 871184 / 244854), all at ceil(measured * 1.1). Root . (205.6 KiB gzip), /honua, browser-iife, browser-esm, /controls, /web-components, all unmodified subpaths, and ALL 12 tree-shake:* guards remain strictly under their existing ceilings with zero bumps.",
     "Wave 3 structural craft & bundle optimization (tree-shakeable protocol modules, pluggable connect() loaders, lazy query-planner/cold-path source helpers, unified MapLibre strategy engine, contract/source & web-components/elements mega-file splits, and SDK boundary severing): tightened tree-shake:root-createHonua by -44% min / -39% gzip (451600 -> 254905 min, 119501 -> 72765 gzip) while keeping root . at 210.7 KiB gzip (under unchanged 216894 ceiling); only the two non-code-split minified ceilings carrying dynamic-import chunk thunks are reset to ceil(measured * 1.1) — /honua min (1059905 -> 1165896) and browser-iife min (861057 -> 947163); all gzip ceilings and all other 55 entrypoints remain unchanged.",
     "Wave 1 native-first DX (1-call honua.mount(), pmtiles/geoparquet/cog helpers, gRPC-Web runtime registry, TC39 Symbol.dispose/asyncDispose, and lazy pbf-decoder.js in HonuaClient): root . drops to 210.1 KiB gzip (under unchanged 216894 ceiling); only the two newly exceeded metrics after Wave 2B + Wave 1 are reset to ceil(measured * 1.1) — browser-esm min (850411 -> 935453) and /pmtiles gzip (101111 -> 111223); all other 56 entrypoints remain unchanged.",
@@ -174,7 +175,7 @@
     },
     "/offline": {
       "min": 190643,
-      "gzip": 50881
+      "gzip": 56254
     },
     "/scene-workspace": {
       "min": 256888,
@@ -229,16 +230,16 @@
       "gzip": 76040
     },
     "tree-shake:root-connect": {
-      "min": 193479,
-      "gzip": 55181
+      "min": 175000,
+      "gzip": 53000
     },
     "tree-shake:source-capabilities-evaluate": {
       "min": 18332,
       "gzip": 6372
     },
     "tree-shake:root-createHonua": {
-      "min": 254905,
-      "gzip": 72765
+      "min": 237000,
+      "gzip": 69000
     },
     "/react": {
       "min": 634719,
@@ -253,12 +254,12 @@
       "gzip": 73892
     },
     "tree-shake:client-compat-FeatureLayerCompat": {
-      "min": 303361,
-      "gzip": 79563
+      "min": 103000,
+      "gzip": 30000
     },
     "tree-shake:map-source-workflow": {
-      "min": 55721,
-      "gzip": 16839
+      "min": 61947,
+      "gzip": 19729
     },
     "tree-shake:runtime-terra-draw-sketch": {
       "min": 3857,
@@ -279,6 +280,18 @@
     "tree-shake:pmtiles-lifecycle": {
       "min": 39769,
       "gzip": 11634
+    },
+    "tree-shake:protocol-module": {
+      "min": 86114,
+      "gzip": 26583
+    },
+    "tree-shake:cloud-native-pmtiles": {
+      "min": 38356,
+      "gzip": 11844
+    },
+    "tree-shake:contract-dataset": {
+      "min": 362348,
+      "gzip": 100832
     },
     "/admin": {
       "min": 674311,

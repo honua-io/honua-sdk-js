@@ -22,8 +22,8 @@ import {
   readVerifiedLocalEnv,
   runLocalInstallCommand,
 } from "../local-install.js";
-import { verifyPrivateFile } from "../private-file.js";
-import { resolveExecutableFromPath } from "../process-executable.js";
+import { verifyPrivateFile } from "../node/private-file.js";
+import { resolveExecutableFromPath } from "../node/process-executable.js";
 import { McpClient } from "../studio-agent/mcp-client.js";
 import { isMcpNotFound } from "../studio-agent/mcp-errors.js";
 import { assertRenderedPng } from "./rendered-png.js";

@@ -7,8 +7,11 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import {
+  type HonuaProtocolTransport,
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+} from "./protocol-transport.js";
 import {
   HonuaStacConformanceError,
   STAC_CONFORMANCE_CLASS,
@@ -30,7 +33,7 @@ import type {
 import { createOgcMetadataParams, mergeHeaders } from "./wire-shared.js";
 
 export interface HonuaStacSearchOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /**
    * Path prefix the STAC endpoints are mounted under. Defaults to `/stac`
    * (Honua facade). Pass `""` for a raw STAC API root (e.g. Earth Search
@@ -56,7 +59,7 @@ const DEFAULT_STAC_MAX_PAGES = 100;
  * item fetch.
  */
 export class HonuaStacSearch {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
   private postSearchProbe: Promise<boolean> | undefined;
   private postSearchSupported: boolean | undefined;
@@ -87,15 +90,15 @@ export class HonuaStacSearch {
   }
 
   public async landing(request: OgcMetadataRequest = {}): Promise<HonuaStacLandingResponse> {
-    return this.client.getStacLanding(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getStacLanding", getStacLanding, this.withBase(request));
   }
 
   public async collections(request: OgcMetadataRequest = {}): Promise<HonuaOgcCollectionsResponse> {
-    return this.client.listStacCollections(this.withBase(request));
+    return dispatchProtocolCall(this.client, "listStacCollections", listStacCollections, this.withBase(request));
   }
 
   public async collection(request: OgcCollectionRequest): Promise<HonuaOgcCollectionMetadata> {
-    return this.client.getStacCollection(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getStacCollection", getStacCollection, this.withBase(request));
   }
 
   public async item(request: {
@@ -106,7 +109,7 @@ export class HonuaStacSearch {
     extraParams?: Record<string, string | number | boolean>;
     stacBasePath?: string;
   }): Promise<HonuaStacItemResponse> {
-    return this.client.getStacItem(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getStacItem", getStacItem, this.withBase(request));
   }
 
   public async search(request: StacSearchRequest = {}): Promise<HonuaStacItemCollectionResponse> {
@@ -125,7 +128,7 @@ export class HonuaStacSearch {
   private async dispatchSearch(request: StacSearchRequest): Promise<HonuaStacItemCollectionResponse> {
     const prepared = await this.prepareSearch(request);
     const wire = this.withBase(prepared);
-    if (wire.usePost !== true) return this.client.searchStac(wire);
+    if (wire.usePost !== true) return dispatchProtocolCall(this.client, "searchStac", searchStac, wire);
     const allowPostFallback = prepared.allowPostFallback !== false;
     // Preserve POST's implicit JSON language when the transport changes to GET,
     // whose implicit language would otherwise become Text.
@@ -135,10 +138,10 @@ export class HonuaStacSearch {
       filterLang: wire.filterLang ?? (wire.filter === undefined ? undefined : "cql2-json"),
     };
     if (this.postSearchUsable === false && allowPostFallback) {
-      return this.client.searchStac(getWire);
+      return dispatchProtocolCall(this.client, "searchStac", searchStac, getWire);
     }
     try {
-      const response = await this.client.searchStac(wire);
+      const response = await dispatchProtocolCall(this.client, "searchStac", searchStac, wire);
       this.postSearchUsable = true;
       return response;
     } catch (error) {
@@ -146,7 +149,7 @@ export class HonuaStacSearch {
       if (error instanceof HonuaStacConformanceError) throw error;
       if (!allowPostFallback || this.postSearchUsable !== undefined || prepared.signal?.aborted === true) throw error;
       this.postSearchUsable = false;
-      return this.client.searchStac(getWire);
+      return dispatchProtocolCall(this.client, "searchStac", searchStac, getWire);
     }
   }
 
@@ -354,7 +357,7 @@ function nextStacCursor(links: HonuaStacItemCollectionResponse["links"] | undefi
   return {};
 }
 
-export function createHonuaStacSearch(client: HonuaClient): HonuaStacSearch {
+export function createHonuaStacSearch(client: HonuaProtocolTransportTarget): HonuaStacSearch {
   return new HonuaStacSearch({ client });
 }
 

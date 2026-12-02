@@ -8,8 +8,11 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import {
+  type HonuaProtocolTransport,
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+} from "./protocol-transport.js";
 import type {
   HonuaOgcCollectionMetadata,
   HonuaOgcCollectionsResponse,
@@ -52,13 +55,13 @@ function recordsBaseKey(request: { basePath?: string }): string {
 }
 
 export interface HonuaOgcRecordsOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/records`). */
   basePath?: string;
 }
 
 export interface HonuaOgcRecordCollectionOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   collectionId: string | number;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/records`). */
   basePath?: string;
@@ -85,7 +88,7 @@ const DEFAULT_RECORDS_MAX_PAGES = 100;
 
 /** Top-level OGC API Records handle. */
 export class HonuaOgcRecords {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
 
   public constructor(options: HonuaOgcRecordsOptions) {
@@ -106,35 +109,45 @@ export class HonuaOgcRecords {
   }
 
   public async landing(request: OgcMetadataRequest = {}): Promise<HonuaOgcLandingResponse> {
-    return this.client.getOgcRecordsLanding(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcRecordsLanding", getOgcRecordsLanding, this.withBase(request));
   }
 
   public async conformance(request: OgcMetadataRequest = {}): Promise<HonuaOgcConformanceResponse> {
-    return this.client.getOgcRecordsConformance(this.withBase(request));
+    return dispatchProtocolCall(
+      this.client,
+      "getOgcRecordsConformance",
+      getOgcRecordsConformance,
+      this.withBase(request),
+    );
   }
 
   public async collections(request: OgcMetadataRequest = {}): Promise<HonuaOgcCollectionsResponse> {
-    return this.client.listOgcRecordCollections(this.withBase(request));
+    return dispatchProtocolCall(
+      this.client,
+      "listOgcRecordCollections",
+      listOgcRecordCollections,
+      this.withBase(request),
+    );
   }
 
   public async collectionMetadata(request: OgcCollectionRequest): Promise<HonuaOgcCollectionMetadata> {
-    return this.client.getOgcRecordCollection(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcRecordCollection", getOgcRecordCollection, this.withBase(request));
   }
 
   public async search(request: OgcRecordsSearchRequest): Promise<HonuaOgcRecordsResponse> {
-    return this.client.searchOgcRecords(this.withBase(request));
+    return dispatchProtocolCall(this.client, "searchOgcRecords", searchOgcRecords, this.withBase(request));
   }
 
   public async record(request: OgcRecordItemRequest): Promise<HonuaOgcRecordResponse> {
-    return this.client.getOgcRecord(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcRecord", getOgcRecord, this.withBase(request));
   }
 
   public async rawSearch(request: OgcRecordsRawSearchRequest): Promise<Response> {
-    return this.client.fetchOgcRecordsRaw(this.withBase(request));
+    return dispatchProtocolCall(this.client, "fetchOgcRecordsRaw", fetchOgcRecordsRaw, this.withBase(request));
   }
 
   public async rawRecord(request: OgcRecordRawItemRequest): Promise<Response> {
-    return this.client.fetchOgcRecordRaw(this.withBase(request));
+    return dispatchProtocolCall(this.client, "fetchOgcRecordRaw", fetchOgcRecordRaw, this.withBase(request));
   }
 
   public async searchAll(request: HonuaOgcRecordsSearchAllRequest): Promise<HonuaOgcRecordResponse[]> {
@@ -143,7 +156,10 @@ export class HonuaOgcRecords {
     const records: HonuaOgcRecordResponse[] = [];
     let cursor: RecordsPageCursor = { offset: request.offset };
     for (let page = 0; page < maxPages; page += 1) {
-      const response = await this.client.searchOgcRecords(
+      const response = await dispatchProtocolCall(
+        this.client,
+        "searchOgcRecords",
+        searchOgcRecords,
         this.withBase({
           ...request,
           limit: pageSize,
@@ -170,7 +186,10 @@ export class HonuaOgcRecords {
     const maxPages = request.maxPages ?? DEFAULT_RECORDS_MAX_PAGES;
     let cursor: RecordsPageCursor = { offset: request.offset };
     for (let page = 0; page < maxPages; page += 1) {
-      const response = await this.client.searchOgcRecords(
+      const response = await dispatchProtocolCall(
+        this.client,
+        "searchOgcRecords",
+        searchOgcRecords,
         this.withBase({
           ...request,
           limit: pageSize,
@@ -193,7 +212,7 @@ export class HonuaOgcRecords {
  * the routing discriminator from per-call requests.
  */
 export class HonuaOgcRecordCollection {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly collectionId: string | number;
   private readonly basePath: string | undefined;
 
@@ -219,23 +238,23 @@ export class HonuaOgcRecordCollection {
   }
 
   public async metadata(request: OgcMetadataRequest = {}): Promise<HonuaOgcCollectionMetadata> {
-    return this.client.getOgcRecordCollection(this.bind(request));
+    return dispatchProtocolCall(this.client, "getOgcRecordCollection", getOgcRecordCollection, this.bind(request));
   }
 
   public async search(request: HonuaOgcRecordCollectionSearchRequest = {}): Promise<HonuaOgcRecordsResponse> {
-    return this.client.searchOgcRecords(this.bind(request));
+    return dispatchProtocolCall(this.client, "searchOgcRecords", searchOgcRecords, this.bind(request));
   }
 
   public async record(request: HonuaOgcRecordCollectionItemRequest): Promise<HonuaOgcRecordResponse> {
-    return this.client.getOgcRecord(this.bind(request));
+    return dispatchProtocolCall(this.client, "getOgcRecord", getOgcRecord, this.bind(request));
   }
 
   public async rawSearch(request: HonuaOgcRecordCollectionRawSearchRequest = {}): Promise<Response> {
-    return this.client.fetchOgcRecordsRaw(this.bind(request));
+    return dispatchProtocolCall(this.client, "fetchOgcRecordsRaw", fetchOgcRecordsRaw, this.bind(request));
   }
 
   public async rawRecord(request: HonuaOgcRecordCollectionRawItemRequest): Promise<Response> {
-    return this.client.fetchOgcRecordRaw(this.bind(request));
+    return dispatchProtocolCall(this.client, "fetchOgcRecordRaw", fetchOgcRecordRaw, this.bind(request));
   }
 
   public async searchAll(request: HonuaOgcRecordCollectionSearchAllRequest = {}): Promise<HonuaOgcRecordResponse[]> {
@@ -289,7 +308,7 @@ function readFirstParam(params: URLSearchParams, names: readonly string[]): stri
   return null;
 }
 
-export function createHonuaOgcRecords(client: HonuaClient): HonuaOgcRecords {
+export function createHonuaOgcRecords(client: HonuaProtocolTransportTarget): HonuaOgcRecords {
   return new HonuaOgcRecords({ client });
 }
 

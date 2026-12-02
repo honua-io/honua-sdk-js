@@ -37,13 +37,27 @@ export type {
 import type { ConnectTarget } from "./connect-geoservices.js";
 export type { GeoParquetSourceProfiler } from "./connect-geoparquet.js";
 import { snapshotCacheData, validateCachedEvidence } from "./connect-cache-data.js";
-import type {
+import {
+  CONNECT_BUILTIN_PROTOCOLS,
+  type ConnectProtocolLoader,
+  type ConnectProtocolLoaderContext,
+  type ConnectProtocolLoaderRegistry,
+  type ConnectProtocolRegistryHandle,
+  type CreateConnectProtocolRegistryOptions,
+  type RegisterConnectProtocolLoaderOptions,
+  createConnectProtocolRegistry,
+  resolveConnectProtocolLoader,
+} from "./connect-loaders.js";
+
+export { CONNECT_BUILTIN_PROTOCOLS, createConnectProtocolRegistry };
+export type {
   ConnectProtocolLoader,
   ConnectProtocolLoaderContext,
   ConnectProtocolLoaderRegistry,
-} from "./connect-loaders.js";
-
-export type { ConnectProtocolLoader, ConnectProtocolLoaderContext, ConnectProtocolLoaderRegistry };
+  ConnectProtocolRegistryHandle,
+  CreateConnectProtocolRegistryOptions,
+  RegisterConnectProtocolLoaderOptions,
+};
 import {
   HONUA_CONNECT_ADAPTER_VERSION,
   HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
@@ -52,7 +66,10 @@ import {
 import {
   assertClientEndpoint,
   awaitAbortable,
+  immutableString,
+  immutableStrings,
   isPmtilesSchemeInput,
+  validBbox,
   validateConnectEndpoint,
 } from "./connect-endpoint.js";
 import type { OgcProcessesDiscoveryResult } from "./connect-ogc.js";
@@ -73,7 +90,6 @@ import {
   mapLibreMatrixSetUnavailableReason,
   mapLibreTileMatrixTemplate,
 } from "./connect-raster-evidence.js";
-import { unavailableSourceSchemaState } from "./connect-schema.js";
 import { canonicalizeUrlQuery, isCredentialQueryName } from "./connect-url-safety.js";
 import {
   type DiscoveryCacheIdentity,
@@ -82,7 +98,6 @@ import {
   type DiscoveryCapabilityResolution,
   type DiscoveryDiagnostic,
   type DiscoveryOperationMetadata,
-  type DiscoveryProvenance,
   type DiscoverySourceMetadata,
   type SourceDiscoveryInspection,
   createDiscoveryCacheIdentity,
@@ -109,19 +124,7 @@ import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
 import type { HonuaOdataMetadata } from "./core/odata.js";
-import { negotiateOgcCapabilities } from "./core/ogc-conformance.js";
-import { findOgcLink, ogcApiFeaturesLayout } from "./core/ogc-endpoint-layout.js";
-import { hasStacConformance } from "./core/stac-conformance.js";
-import type {
-  HonuaClientOptions,
-  HonuaLayerMetadata,
-  HonuaOgcCollectionSummary,
-  HonuaOgcCollectionsResponse,
-  HonuaOgcLandingResponse,
-  HonuaStacLandingResponse,
-  HonuaTransport,
-  OgcEndpointLayout,
-} from "./core/types.js";
+import type { HonuaClientOptions, HonuaLayerMetadata, HonuaTransport } from "./core/types.js";
 import { classifyWmsFeatureInfoFormat, reviewedWmsQueryCrs } from "./core/wms-feature-info.js";
 import type { CapabilityProfile } from "./source-capability-types.js";
 
@@ -545,50 +548,25 @@ export async function connectWithSourceSchemaProjection(
   const transport =
     options.client || target.protocol !== "geoservices-feature-service"
       ? undefined
-      : await (await import("./connect-transport.js")).defaultFeatureServiceTransport(snapshot, options, target);
+      : await (await import("./connect-builtin-executors.js")).defaultFeatureServiceTransport(
+          snapshot,
+          options,
+          target,
+        );
   const client = await discoveryClient(options, target, transport);
   if (!snapshot) {
-    const customLoader = options.protocolLoaders?.[target.protocol];
-    snapshot = customLoader
-      ? await customLoader({
-          client,
-          identity,
-          endpoint: target.endpoint,
-          protocol: target.protocol,
-          options,
-          sourceSchemaProjection,
-        })
-      : target.protocol === "grpc"
-        ? await discoverGrpc(client, identity, target, options, sourceSchemaProjection)
-        : target.protocol === "ogc-features"
-          ? await discoverOgcFeatures(client, identity, options, sourceSchemaProjection)
-          : target.protocol === "stac"
-            ? await discoverStac(client, identity, options, stacPolicy!, sourceSchemaProjection)
-            : target.protocol === "wfs"
-              ? await discoverWfs(client, identity, options, sourceSchemaProjection)
-              : target.protocol === "odata"
-                ? await discoverOdata(client, identity, target, options, sourceSchemaProjection)
-                : target.protocol === "geoparquet"
-                  ? await discoverGeoParquet(identity, options, sourceSchemaProjection)
-                  : target.protocol === "pmtiles"
-                    ? await discoverPmtiles(client, identity, options, pmtilesLimits!, sourceSchemaProjection)
-                    : target.protocol === "ogc-records"
-                      ? await discoverOgcRecords(client, identity, target, options, sourceSchemaProjection)
-                      : target.protocol === "ogc-tiles"
-                        ? await discoverOgcTiles(client, identity, target, options, sourceSchemaProjection)
-                        : target.protocol === "ogc-maps"
-                          ? await discoverOgcMaps(client, identity, target, options, sourceSchemaProjection)
-                          : target.protocol === "geoservices-image-service"
-                            ? await discoverGeoServicesImage(client, identity, target, options, sourceSchemaProjection)
-                            : target.protocol === "wms" || target.protocol === "wmts"
-                              ? await (await import("./connect-wms-wmts.js")).discoverWmsWmtsSources(
-                                  client,
-                                  identity,
-                                  target,
-                                  options,
-                                  sourceSchemaProjection,
-                                )
-                              : await discoverGeoServices(client, identity, target, options, sourceSchemaProjection);
+    const loader = resolveConnectProtocolLoader(target.protocol, options.protocolLoaders);
+    snapshot = await loader({
+      client,
+      identity,
+      endpoint: target.endpoint,
+      protocol: target.protocol,
+      options,
+      sourceSchemaProjection,
+      target,
+      stacPolicy,
+      pmtilesLimits,
+    });
     if (transport) snapshot = Object.freeze({ ...snapshot, transport });
     if (
       options.cache &&
@@ -739,7 +717,7 @@ function descriptorWithCapabilityProfile(
 async function resolveConnectTargetLazy(options: ConnectOptions): Promise<ConnectTarget> {
   const pmtilesAutoEvidence = options.protocol === "auto" && isPmtilesSchemeInput(options.endpoint);
   const endpoint = validateConnectEndpoint(options.endpoint, options.protocol);
-  const { resolveConnectTarget } = await import("./connect-geoservices.js");
+  const { resolveConnectTarget } = await import("./connect-builtin-executors.js");
   return resolveConnectTarget(endpoint, pmtilesAutoEvidence ? "pmtiles" : options.protocol, options);
 }
 
@@ -764,14 +742,14 @@ async function loadConnectProtocolPolicies(
   let stacPolicy: StacStaticTraversalPolicy | undefined;
   let stacProfile: string | undefined;
   if (target.protocol === "stac") {
-    const stacStatic = await import("./connect-stac-static.js");
+    const stacStatic = await import("./connect-builtin-executors.js");
     stacPolicy = stacStatic.normalizeStacStaticTraversalPolicy(options.stac);
     stacProfile = stacStatic.stacStaticTraversalPolicyIdentity(stacPolicy);
   }
   let pmtilesLimits: PmtilesDiscoveryLimits | undefined;
   let pmtilesProfile: string | undefined;
   if (target.protocol === "pmtiles") {
-    const pmtilesMod = await import("./connect-pmtiles.js");
+    const pmtilesMod = await import("./connect-builtin-executors.js");
     pmtilesLimits = pmtilesMod.normalizePmtilesDiscoveryLimits(options.pmtiles?.limits);
     pmtilesProfile = pmtilesMod.pmtilesDiscoveryPolicyIdentity(pmtilesLimits);
   }
@@ -833,7 +811,7 @@ export async function discoverOgcProcesses(
   const client =
     options.client ??
     new (await import("./core/client.js")).HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
-  const { discoverOgcProcessesMetadata } = await import("./connect-ogc.js");
+  const { discoverOgcProcessesMetadata } = await import("./connect-builtin-executors.js");
   return discoverOgcProcessesMetadata(client, endpoint, basePath, {
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
@@ -858,180 +836,6 @@ function geoParquetAssetVariant(
   return JSON.stringify({ urls, geometryColumn });
 }
 
-async function discoverOgcFeatures(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const request: HonuaMetadataRequestOptions = {
-    ...options.metadata,
-    ...(options.signal ? { signal: options.signal } : {}),
-    refresh: options.refresh === true,
-  };
-  const initialLayout = layoutFromEndpoint(identity.endpoint);
-  const landing = await client.getOgcFeaturesLanding({ ...request, layout: initialLayout });
-  const layout = layoutFromLanding(identity.endpoint, landing);
-  const [conformance, collections] = await Promise.all([
-    client.getOgcFeaturesConformance({ ...request, layout }),
-    client.listOgcCollections({ ...request, layout }),
-  ]);
-  throwIfAborted(options.signal);
-
-  const selected = selectCollections(collections, options.collectionId);
-  const retrievedAt = new Date().toISOString();
-  const provenance = metadataProvenance(layout, retrievedAt, landing, conformance, collections);
-  const advertised = [...negotiateOgcCapabilities("ogc-features", conformance)];
-  const evidence: readonly DiscoveryCapabilityEvidence[] = Object.freeze([
-    Object.freeze({ kind: "metadata" as const, capabilities: Object.freeze(advertised), provenance }),
-  ]);
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        selected.map((source) =>
-          Object.freeze({
-            ...discoveredOgcSourceSnapshot(identity.endpoint, source),
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "ogc-features", source: identity.endpoint, observedAt: retrievedAt },
-              "OGC API Features collection metadata does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : Object.freeze(selected.map((source) => discoveredOgcSourceSnapshot(identity.endpoint, source)));
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "ogc-features",
-    retrievedAt,
-    evidence,
-    sources,
-  });
-}
-
-async function discoverStac(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  options: ConnectOptions,
-  stacPolicy: StacStaticTraversalPolicy,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const request: HonuaMetadataRequestOptions = {
-    ...options.metadata,
-    ...(options.signal ? { signal: options.signal } : {}),
-    refresh: options.refresh === true,
-  };
-  const stacStaticMod = await import("./connect-stac-static.js");
-  const rootResponse = await stacStaticMod.fetchStacRootDocument(client, identity.endpoint, {
-    ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
-    ...(options.metadata ? { metadata: options.metadata } : {}),
-    authorizationScopeDigest: identity.authorizationScopeDigest,
-    policy: stacPolicy,
-  });
-  const landing = rootResponse.value as HonuaStacLandingResponse;
-  throwIfAborted(options.signal);
-  if (stacStaticMod.isStaticStacDocument(landing)) {
-    const discovered = await stacStaticMod.discoverStaticStac(client, identity.endpoint, rootResponse, {
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
-      ...(options.metadata ? { metadata: options.metadata } : {}),
-      authorizationScopeDigest: identity.authorizationScopeDigest,
-      policy: stacPolicy,
-      ...(options.collectionId ? { collectionId: options.collectionId } : {}),
-    });
-    const source = sourceSchemaProjection
-      ? Object.freeze({
-          ...discovered.source,
-          schemaV2State: unavailableSourceSchemaState(
-            {
-              protocol: "stac",
-              source: identity.endpoint,
-              observedAt: discovered.inspection.root.provenance[0]?.retrievedAt ?? new Date().toISOString(),
-            },
-            "STAC collection metadata does not advertise a feature-field schema.",
-          ),
-        })
-      : discovered.source;
-    return Object.freeze({
-      version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-      identityKey: identity.key,
-      endpoint: identity.endpoint,
-      protocol: "stac",
-      retrievedAt: discovered.inspection.root.provenance[0]?.retrievedAt ?? new Date().toISOString(),
-      evidence: Object.freeze([]),
-      sources: Object.freeze([source]),
-      stacStatic: discovered.inspection,
-    });
-  }
-  if (validateConnectEndpoint(rootResponse.url) !== identity.endpoint) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "A STAC API landing redirect must resolve to the explicitly connected service root.",
-    );
-  }
-  const advertised = validateStacLanding(identity.endpoint, landing);
-  const collections = await client.listStacCollections({ ...request, stacBasePath: "" });
-  throwIfAborted(options.signal);
-
-  const selected = selectCollections(collections, options.collectionId, "STAC API");
-  const retrievedAt = new Date().toISOString();
-  const provenance = stacMetadataProvenance(rootResponse.url, rootResponse.validator, retrievedAt, collections);
-  const capabilities = advertised.itemSearch
-    ? Object.freeze(["query", "queryObjectIds", "stream"] as const)
-    : Object.freeze([]);
-  const evidence: readonly DiscoveryCapabilityEvidence[] = Object.freeze([
-    Object.freeze({
-      kind: "metadata" as const,
-      capabilities,
-      scope: Object.freeze(["query", "queryObjectIds", "stream"] as const),
-      provenance,
-    }),
-  ]);
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        selected.map((source) =>
-          Object.freeze({
-            ...discoveredStacSourceSnapshot(identity.endpoint, source),
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "stac", source: identity.endpoint, observedAt: retrievedAt },
-              "STAC collection metadata does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : Object.freeze(selected.map((source) => discoveredStacSourceSnapshot(identity.endpoint, source)));
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "stac",
-    retrievedAt,
-    evidence,
-    sources,
-  });
-}
-
-async function discoverGeoServices(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverGeoServicesSources } = await import("./connect-geoservices.js");
-  const discovered = await discoverGeoServicesSources(client, target, options, sourceSchemaProjection);
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: target.protocol,
-    retrievedAt: discovered.retrievedAt,
-    evidence: Object.freeze([]),
-    sources: discovered.sources,
-  });
-}
-
 async function discoveryClient(
   options: ConnectOptions,
   target: ConnectTarget,
@@ -1049,279 +853,6 @@ async function discoveryClient(
     throw new HonuaDiscoveryError("invalid-endpoint", "Native discovery requires transport: grpc-web.");
   }
   return client;
-}
-
-async function discoverGrpc(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverGrpcSources } = await import("./connect-grpc.js");
-  const discovered = await discoverGrpcSources(client, target, {
-    ...options,
-    ...(sourceSchemaProjection ? { sourceSchemaProjection } : {}),
-  });
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "grpc",
-    retrievedAt: discovered.retrievedAt,
-    evidence: Object.freeze([]),
-    sources: discovered.sources,
-  });
-}
-
-async function discoverGeoServicesImage(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverGeoServicesImageSources } = await import("./connect-geoservices.js");
-  const discovered = await discoverGeoServicesImageSources(client, target, options, sourceSchemaProjection);
-  if (discovered.sources.length === 0) {
-    throw new HonuaDiscoveryError(
-      "unsupported-protocol",
-      "ImageServer metadata did not prove an executable raster-catalog Source; use discoverGeoServices() for imagery service and operation discovery.",
-      { endpoint: identity.endpoint, protocol: target.protocol },
-    );
-  }
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "geoservices-image-service",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources: discovered.sources,
-  });
-}
-
-async function discoverWfs(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverWfsSources } = await import("./connect-wfs.js");
-  const discovered = await discoverWfsSources(client, identity, options);
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        discovered.sources.map((source) =>
-          Object.freeze({
-            ...source,
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "wfs", source: source.locator.url, observedAt: discovered.retrievedAt },
-              "WFS GetCapabilities does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : discovered.sources;
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "wfs",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources,
-  });
-}
-
-async function discoverOdata(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverOdataSources } = await import("./connect-odata.js");
-  const discovered = await discoverOdataSources(
-    client,
-    identity,
-    target.odataBasePath ?? "/odata",
-    options,
-    sourceSchemaProjection,
-  );
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "odata",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources: discovered.sources,
-  });
-}
-
-async function discoverOgcRecords(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverOgcRecordsSources } = await import("./connect-ogc.js");
-  const discovered = await discoverOgcRecordsSources(
-    client,
-    identity,
-    target.clientBaseUrl,
-    target.ogcBasePath ?? "",
-    options,
-  );
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        discovered.sources.map((source) =>
-          Object.freeze({
-            ...source,
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "ogc-records", source: identity.endpoint, observedAt: discovered.retrievedAt },
-              "OGC API Records metadata does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : discovered.sources;
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "ogc-records",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources,
-  });
-}
-
-async function discoverOgcTiles(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverOgcTilesSources } = await import("./connect-ogc.js");
-  const discovered = await discoverOgcTilesSources(
-    client,
-    identity,
-    target.clientBaseUrl,
-    target.ogcBasePath ?? "",
-    options,
-  );
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        discovered.sources.map((source) =>
-          Object.freeze({
-            ...source,
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "ogc-tiles", source: identity.endpoint, observedAt: discovered.retrievedAt },
-              "OGC API Tiles metadata does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : discovered.sources;
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "ogc-tiles",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources,
-  });
-}
-
-async function discoverOgcMaps(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  target: ConnectTarget,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverOgcMapsSources } = await import("./connect-ogc.js");
-  const discovered = await discoverOgcMapsSources(
-    client,
-    identity,
-    target.clientBaseUrl,
-    target.ogcBasePath ?? "",
-    options,
-  );
-  const sources = sourceSchemaProjection
-    ? Object.freeze(
-        discovered.sources.map((source) =>
-          Object.freeze({
-            ...source,
-            schemaV2State: unavailableSourceSchemaState(
-              { protocol: "ogc-maps", source: identity.endpoint, observedAt: discovered.retrievedAt },
-              "OGC API Maps metadata does not advertise a feature-field schema.",
-            ),
-          }),
-        ),
-      )
-    : discovered.sources;
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "ogc-maps",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources,
-  });
-}
-
-async function discoverGeoParquet(
-  identity: DiscoveryCacheIdentity,
-  options: ConnectOptions,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const profiler = options.geoparquet?.profiler;
-  if (!profiler) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "GeoParquet discovery requires a footer metadata reader; pass geoparquet.profiler (for example a GeoparquetRuntime from @honua/sdk-js/geoparquet).",
-    );
-  }
-  const { discoverGeoParquetSources } = await import("./connect-geoparquet.js");
-  const discovered = await discoverGeoParquetSources(profiler, identity, options, sourceSchemaProjection);
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "geoparquet",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources: discovered.sources,
-  });
-}
-
-async function discoverPmtiles(
-  client: HonuaClient,
-  identity: DiscoveryCacheIdentity,
-  options: ConnectOptions,
-  limits: PmtilesDiscoveryLimits,
-  sourceSchemaProjection: ConnectSourceSchemaProjection | undefined,
-): Promise<ConnectDiscoverySnapshot> {
-  const { discoverPmtilesSources } = await import("./connect-pmtiles.js");
-  const discovered = await awaitAbortable(
-    discoverPmtilesSources(client, identity, options, limits, sourceSchemaProjection),
-    options.signal,
-  );
-  return Object.freeze({
-    version: HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
-    identityKey: identity.key,
-    endpoint: identity.endpoint,
-    protocol: "pmtiles",
-    retrievedAt: discovered.retrievedAt,
-    evidence: discovered.evidence,
-    sources: discovered.sources,
-  });
 }
 
 function reviewedPmtilesDescriptions(
@@ -1373,167 +904,6 @@ function parseReviewedPmtilesMetadata(value: string): Readonly<Record<string, un
   }
 }
 
-function layoutFromEndpoint(endpoint: string): OgcEndpointLayout {
-  const root = endpoint.replace(/\/+$/, "");
-  return ogcApiFeaturesLayout({
-    landingUrl: root,
-    collectionsUrl: `${root}/collections`,
-    conformanceUrl: `${root}/conformance`,
-  });
-}
-
-function layoutFromLanding(endpoint: string, landing: HonuaOgcLandingResponse): OgcEndpointLayout {
-  const root = endpoint.replace(/\/+$/, "");
-  return ogcApiFeaturesLayout({
-    landingUrl: root,
-    collectionsUrl: resolveAdvertisedUrl(findOgcLink(landing.links, "data"), root, "collections"),
-    conformanceUrl: resolveAdvertisedUrl(findOgcLink(landing.links, "conformance"), root, "conformance"),
-  });
-}
-
-function resolveAdvertisedUrl(href: string | undefined, endpoint: string, fallback: string): string {
-  if (!href) return `${endpoint}/${fallback}`;
-  try {
-    const resolved = new URL(href, endpoint.endsWith("/") ? endpoint : `${endpoint}/`);
-    if (resolved.username || resolved.password) {
-      throw new HonuaDiscoveryError("invalid-endpoint", `OGC ${fallback} links must not contain credentials.`);
-    }
-    const queryNames = [...resolved.searchParams.keys()].map((name) => name.toLowerCase());
-    if (queryNames.some((name) => name !== "f" && name !== "format")) {
-      throw new HonuaDiscoveryError(
-        "invalid-endpoint",
-        `OGC ${fallback} links may only carry a removable format query parameter.`,
-        { href },
-      );
-    }
-    resolved.search = "";
-    resolved.hash = "";
-    return resolved.toString();
-  } catch (cause) {
-    if (cause instanceof HonuaDiscoveryError) throw cause;
-    throw new HonuaDiscoveryError("invalid-endpoint", `OGC landing page contains an invalid ${fallback} link.`, {
-      href,
-      cause: cause instanceof Error ? cause.message : String(cause),
-    });
-  }
-}
-
-function selectCollections(
-  response: HonuaOgcCollectionsResponse,
-  collectionId: string | undefined,
-  family = "OGC API Features",
-): readonly HonuaOgcCollectionSummary[] {
-  if (!Array.isArray(response.collections) || response.collections.length === 0) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${family} discovery returned no collections.`);
-  }
-  const seen = new Set<string>();
-  for (const collection of response.collections) {
-    if (typeof collection.id !== "string" || collection.id.length === 0 || seen.has(collection.id)) {
-      throw new HonuaDiscoveryError(
-        "invalid-endpoint",
-        "OGC collection identifiers must be unique non-empty strings.",
-        {
-          collectionId: collection.id,
-        },
-      );
-    }
-    seen.add(collection.id);
-  }
-  if (!collectionId) return response.collections;
-  const selected = response.collections.find((collection) => collection.id === collectionId);
-  if (!selected) {
-    throw new HonuaDiscoveryError("ambiguous-source", `Collection "${collectionId}" was not advertised.`, {
-      collectionId,
-      sourceIds: response.collections.map((collection) => collection.id),
-    });
-  }
-  return [selected];
-}
-
-function validateStacLanding(endpoint: string, landing: HonuaStacLandingResponse): { readonly itemSearch: boolean } {
-  if (
-    !isPlainObject(landing) ||
-    !Array.isArray(landing.conformsTo) ||
-    landing.conformsTo.some((entry) => typeof entry !== "string")
-  ) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "STAC API landing metadata must contain a conformsTo array.");
-  }
-  if (landing.links !== undefined && !Array.isArray(landing.links)) {
-    throw new HonuaDiscoveryError("invalid-endpoint", "STAC API landing links must be an array.");
-  }
-  if (
-    landing.links?.some((link) => !isPlainObject(link) || typeof link.rel !== "string" || typeof link.href !== "string")
-  ) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "STAC API landing links must contain string rel and href values.",
-    );
-  }
-  const core = hasStacConformance(landing.conformsTo, "core");
-  const itemSearch = hasStacConformance(landing.conformsTo, "item-search");
-  const searchLinks = (landing.links ?? []).filter((link) => link.rel?.toLowerCase() === "search");
-  const dataLinks = (landing.links ?? []).filter((link) => link.rel?.toLowerCase() === "data");
-  if (!core) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "STAC API discovery requires exact STAC API Core 1.0.0 conformance.",
-    );
-  }
-  if (dataLinks.length === 0) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "STAC API Core discovery requires an advertised collections data link.",
-    );
-  }
-  for (const link of dataLinks) validateStacOperationLink(endpoint, link.href, "collections");
-  if (itemSearch && searchLinks.length === 0) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      "STAC API item-search conformance requires an advertised search link.",
-    );
-  }
-  for (const link of searchLinks) validateStacOperationLink(endpoint, link.href, "search");
-  return Object.freeze({ itemSearch });
-}
-
-function validateStacOperationLink(endpoint: string, href: string, operation: "search" | "collections"): void {
-  let resolved: URL;
-  try {
-    resolved = new URL(href, endpoint.endsWith("/") ? endpoint : `${endpoint}/`);
-  } catch {
-    throw new HonuaDiscoveryError("invalid-endpoint", `STAC API contains an invalid ${operation} link.`);
-  }
-  const root = new URL(endpoint);
-  const expectedPath = `${root.pathname.replace(/\/+$/, "")}/${operation}`;
-  if (
-    resolved.origin !== root.origin ||
-    resolved.username ||
-    resolved.password ||
-    resolved.search ||
-    resolved.hash ||
-    resolved.pathname.replace(/\/+$/, "") !== expectedPath
-  ) {
-    throw new HonuaDiscoveryError(
-      "invalid-endpoint",
-      `STAC API ${operation} link must resolve to the credential-free operation under the connected service root.`,
-    );
-  }
-}
-
-function discoveredStacSourceSnapshot(
-  endpoint: string,
-  source: HonuaOgcCollectionSummary,
-): ConnectDiscoverySourceSnapshot {
-  return Object.freeze({
-    id: source.id,
-    locator: Object.freeze({ url: endpoint, collectionId: source.id, layout: "stac-api" as const }),
-    ...(source.title ? { title: source.title } : {}),
-    ...(source.description ? { description: source.description } : {}),
-    ...(source.crs ? { crs: immutableStrings(source.crs, "STAC collection crs") } : {}),
-    ...(source.extent ? { extent: normalizeCollectionExtent(source.extent) } : {}),
-  });
-}
-
 function normalizeCollectionExtent(source: {
   readonly spatial?: { readonly bbox?: readonly (readonly number[])[]; readonly crs?: string };
   readonly temporal?: {
@@ -1582,81 +952,6 @@ function normalizeCollectionExtent(source: {
   });
 }
 
-function validBbox(value: unknown): value is number[] {
-  return (
-    Array.isArray(value) &&
-    (value.length === 4 || value.length === 6) &&
-    value.every((entry) => typeof entry === "number" && Number.isFinite(entry)) &&
-    value[0]! <= value[value.length / 2]! &&
-    value[1]! <= value[value.length / 2 + 1]! &&
-    (value.length === 4 || value[2]! <= value[5]!)
-  );
-}
-
-function immutableStrings(values: unknown, label: string): readonly string[] {
-  if (!Array.isArray(values) || values.some((value) => typeof value !== "string" || !value.trim())) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must contain non-empty strings.`);
-  }
-  return Object.freeze([...values] as string[]);
-}
-
-function immutableString(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new HonuaDiscoveryError("invalid-endpoint", `${label} must be a non-empty string.`);
-  }
-  return value;
-}
-
-function stacMetadataProvenance(
-  landingSource: string,
-  landingValidator: string | undefined,
-  retrievedAt: string,
-  collections: HonuaOgcCollectionsResponse,
-): readonly DiscoveryProvenance[] {
-  const collectionsValidator = collections.cache?.validator?.etag ?? collections.cache?.validator?.lastModified;
-  return Object.freeze([
-    Object.freeze({ source: landingSource, retrievedAt, ...(landingValidator ? { validator: landingValidator } : {}) }),
-    Object.freeze({
-      source: `${landingSource}/collections`,
-      retrievedAt,
-      ...(collectionsValidator ? { validator: collectionsValidator } : {}),
-    }),
-  ]);
-}
-
-function discoveredOgcSourceSnapshot(
-  endpoint: string,
-  source: HonuaOgcCollectionSummary,
-): ConnectDiscoverySourceSnapshot {
-  return Object.freeze({
-    id: source.id,
-    locator: Object.freeze({ url: endpoint, collectionId: source.id, layout: "ogc-api" as const }),
-    ...(source.title ? { title: source.title } : {}),
-    ...(source.description ? { description: source.description } : {}),
-    ...(source.crs ? { crs: Object.freeze([...source.crs]) } : {}),
-  });
-}
-
-function metadataProvenance(
-  layout: OgcEndpointLayout,
-  retrievedAt: string,
-  ...values: Array<{
-    readonly cache?: { readonly validator?: { readonly etag?: string; readonly lastModified?: string } };
-  }>
-): readonly DiscoveryProvenance[] {
-  const names = [layout.landing(), layout.conformance(), layout.collections()];
-  return Object.freeze(
-    values.map((value, index) => {
-      const validator = value.cache?.validator?.etag ?? value.cache?.validator?.lastModified;
-      return Object.freeze({
-        source: names[index] ?? layout.landing(),
-        retrievedAt,
-        ...(validator ? { validator } : {}),
-      });
-    }),
-  );
-}
-
 async function validateSnapshot(
   value: ConnectDiscoverySnapshot,
   identity: DiscoveryCacheIdentity,
@@ -1670,7 +965,7 @@ async function validateSnapshot(
   pmtilesLimits: PmtilesDiscoveryLimits | undefined,
 ): Promise<ConnectDiscoverySnapshot> {
   if (target.protocol === "pmtiles") {
-    const { validateCachedPmtilesSnapshot } = await import("./connect-pmtiles-cache-validation.js");
+    const { validateCachedPmtilesSnapshot } = await import("./connect-builtin-executors.js");
     return validateCachedPmtilesSnapshot(value, identity, pmtilesLimits!, sourceSchemaProjection);
   }
   const projectionApplies = Boolean(sourceSchemaProjection && sourceSchemaProjectionApplies(target.protocol));
@@ -1692,7 +987,7 @@ async function validateSnapshot(
     });
   }
   if (owned.transport !== undefined) {
-    const { assertCachedTransport } = await import("./connect-transport.js");
+    const { assertCachedTransport } = await import("./connect-builtin-executors.js");
     assertCachedTransport(owned.transport, target.protocol);
   }
   const sharedEvidence = validateCachedEvidence(target.protocol, owned.evidence, true);
@@ -1838,7 +1133,7 @@ async function validateSnapshot(
     if (target.protocol !== "stac" || !stacPolicy) {
       throw new HonuaDiscoveryError("invalid-discovery-cache", "Static STAC cache details require a STAC target.");
     }
-    const { validateCachedStacStaticInspection } = await import("./connect-stac-static.js");
+    const { validateCachedStacStaticInspection } = await import("./connect-builtin-executors.js");
     stacStatic = await validateCachedStacStaticInspection(owned.stacStatic, identity.endpoint, stacPolicy);
     if (sources.length !== 1 || sources[0]?.locator.layout !== "stac-static") {
       throw new HonuaDiscoveryError(

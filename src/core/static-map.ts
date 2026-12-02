@@ -1,4 +1,4 @@
-import { HonuaClient } from "./client.js";
+import { type HonuaHttpTransport, createProtocolTransport } from "./http-transport.js";
 import { encodePathSegment, trimTrailingSlashes } from "./path-utils.js";
 import { readBoundedResponseBytes } from "./response-body.js";
 import type { HonuaClientOptions } from "./types.js";
@@ -62,8 +62,8 @@ export interface StaticMapImageResult {
   readonly status: number;
 }
 
-/** Structural subset of `HonuaClient` used by {@link StaticMapClient}. */
-export type StaticMapFetchTarget = Pick<HonuaClient, "pipelineFetch">;
+/** Structural transport subset used by {@link StaticMapClient}. */
+export type StaticMapFetchTarget = Pick<HonuaHttpTransport, "pipelineFetch">;
 
 export interface StaticMapClientOptions extends HonuaClientOptions {
   /** Optional existing `HonuaClient` to share auth, retries, interceptors, and fetch transport. */
@@ -123,7 +123,7 @@ export class StaticMapClient {
 
   private resolveClient(): StaticMapFetchTarget {
     if (!this.client) {
-      this.client = new HonuaClient(this.options);
+      this.client = createProtocolTransport(this.options);
     }
     return this.client;
   }

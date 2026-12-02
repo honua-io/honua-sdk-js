@@ -1,3 +1,4 @@
+import type { Query } from "../contract/types.js";
 import { HonuaAbortError } from "../core/errors.js";
 import type {
   RendererAdapter,
@@ -16,6 +17,11 @@ import {
 import type { FeatureOverlaysMap, FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
 import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
+import {
+  type MountViewportQueryOption,
+  type ViewportBoundsLike,
+  attachOptionalViewportQuery,
+} from "../map/viewport-query.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,
@@ -46,7 +52,10 @@ export interface MapLibreRendererMap extends SourceToMapLibreMap {
   isStyleLoaded?(): boolean | void;
   getStyle?(): unknown;
   once?(event: string, listener: () => void): unknown;
+  on?(event: string, listener: () => void): unknown;
   off?(event: string, listener: () => void): unknown;
+  getBounds?(): ViewportBoundsLike | null | undefined;
+  getZoom?(): number;
   triggerRepaint?(): void;
   remove?(): void;
 }
@@ -70,6 +79,8 @@ export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOp
    * it without a handler fails construction instead of rendering blank tiles.
    */
   readonly offlineRegion?: { readonly tileHandler: OfflineRegionTileHandler };
+  /** Optional debounced viewport pan/zoom requery configuration for `geojson-query` mounts. */
+  readonly viewportQuery?: MountViewportQueryOption<Record<string, unknown>>;
   /** Optional one-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset. */
   readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
   /** Optional declarative 1-line click popup formatter for mounted layers. */
@@ -159,7 +170,7 @@ export function maplibreRenderer(
           });
         }
         if (plan.selected?.strategy.startsWith("pmtiles")) {
-          await ensurePmtilesForPlan(maplibre, pmtiles);
+          await registerPmtilesForMount(maplibre, pmtiles);
         }
         const mounted = await mountAutomaticSourceToMapLibre(map, request.source, plan, {
           ...autoOpts,
@@ -168,11 +179,21 @@ export function maplibreRenderer(
           signal: request.signal,
         });
         const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
+        const viewportHandle =
+          mounted.strategy === "geojson-query"
+            ? attachOptionalViewportQuery(map, request.source, {
+                ...viewportBaseQueryFromPlan<T>(queryPlan),
+                sourceId: mounted.sourceId,
+                option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
+                signal: request.signal,
+              })
+            : undefined;
         let disposePromise: Promise<void> | undefined;
         const dispose = (): Promise<void> => {
           if (disposePromise !== undefined) return disposePromise;
           disposePromise = disposeMapLibreSession(() => {
             overlays?.dispose();
+            viewportHandle?.dispose();
             mounted.dispose();
           }, host);
           return disposePromise;
@@ -207,7 +228,7 @@ export function maplibreRenderer(
   });
 }
 
-async function ensurePmtilesForPlan(
+async function registerPmtilesForMount(
   maplibre: ResolvedMapLibreRendererPeer,
   pmtiles: PmtilesProtocolModuleLike | undefined,
 ): Promise<void> {
@@ -219,6 +240,28 @@ async function ensurePmtilesForPlan(
     );
   }
   await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+}
+
+function viewportBaseQueryFromPlan<T>(plan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"]): {
+  readonly query?: Readonly<Omit<Query<T>, "signal">>;
+  readonly limit?: number;
+} {
+  const irQuery = plan?.ir.query;
+  if (!irQuery) return {};
+  const query: Omit<Query<T>, "signal"> = {
+    ...(irQuery.where ? { where: irQuery.where.expression } : {}),
+    ...(irQuery.filter ? { filter: irQuery.filter } : {}),
+    ...(irQuery.temporalFilter ? { temporalFilter: irQuery.temporalFilter } : {}),
+    ...(irQuery.fields ? { fields: [...irQuery.fields] } : {}),
+    ...(irQuery.ids ? { ids: [...irQuery.ids] } : {}),
+    ...(irQuery.orderBy ? { orderBy: [...irQuery.orderBy] } : {}),
+    ...(irQuery.includeGeometry !== undefined ? { includeGeometry: irQuery.includeGeometry } : {}),
+    ...(irQuery.crs !== undefined ? { crs: irQuery.crs } : {}),
+  };
+  return {
+    query,
+    ...(irQuery.pagination?.limit !== undefined ? { limit: irQuery.pagination.limit } : {}),
+  };
 }
 
 function rollbackOwnedHost(host: { readonly map: MapLibreRendererMap; readonly owned: boolean }, error: unknown): void {
@@ -234,6 +277,7 @@ async function resolveAutomaticOptions(options: MapLibreRendererOptions): Promis
   const {
     mapOptions: _mapOptions,
     firstFrameEvent: _firstFrameEvent,
+    viewportQuery: _viewportQuery,
     popup: _popup,
     tooltip: _tooltip,
     visualization,

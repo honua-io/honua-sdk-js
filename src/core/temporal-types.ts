@@ -1,4 +1,5 @@
-import type { HonuaClient } from "./client.js";
+import type { HonuaHttpTransport } from "./http-transport.js";
+import type { HonuaProtocolTransportTarget } from "./protocol-transport.js";
 import type { HonuaClientOptions } from "./types.js";
 
 export interface TemporalLayerTarget {
@@ -170,11 +171,11 @@ export interface TemporalRollbackJob {
   readonly status: string;
 }
 
-/** Structural subset of `HonuaClient` used by {@link HonuaTemporalClient}. */
-export type TemporalFetchTarget = Pick<HonuaClient, "pipelineFetch" | "pipelineRequestJson">;
+/** Structural transport subset used by {@link HonuaTemporalClient}. */
+export type TemporalFetchTarget = Pick<HonuaHttpTransport, "pipelineFetch" | "pipelineRequestJson">;
 
 export interface TemporalClientOptions {
   readonly basePath?: string;
 }
 
-export type TemporalClientTarget = TemporalFetchTarget | HonuaClientOptions;
+export type TemporalClientTarget = TemporalFetchTarget | HonuaProtocolTransportTarget | HonuaClientOptions;

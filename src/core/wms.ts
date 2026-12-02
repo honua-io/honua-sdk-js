@@ -11,10 +11,13 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { encodeServiceIdPath } from "./path-utils.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import type {
+  HonuaProtocolTransport,
+  HonuaProtocolTransportCarrier,
+  HonuaProtocolTransportTarget,
+} from "./protocol-transport.js";
 import type { HonuaTypedFeature } from "./types.js";
 import { wmsBboxRequiresAxisSwap } from "./wms-axis.js";
 import type { WmsCapabilities, WmsCapabilityLayer, WmsCapabilityStyle } from "./wms-capabilities.js";
@@ -27,8 +30,27 @@ import type {
   WmsMapRequest,
 } from "./wms-types.js";
 
+/** Narrow structural WMS wire surface implemented by `HonuaClient` and `wms(transport, serviceId)`. */
+export interface HonuaWmsClient extends HonuaProtocolTransportCarrier {
+  getWmsCapabilities(request: {
+    serviceId: string;
+    version?: string;
+    signal?: AbortSignal;
+    maxResponseBytes?: number;
+  }): Promise<WmsCapabilities>;
+  getWmsMap(request: { serviceId: string } & WmsMapRequest): Promise<HonuaWmsImageResponse>;
+  getWmsFeatureInfo<T = Record<string, unknown>>(
+    request: { serviceId: string } & WmsFeatureInfoRequest,
+  ): Promise<HonuaWmsFeatureInfoResponse<T>>;
+  getWmsLegend(request: { serviceId: string } & WmsLegendRequest): Promise<HonuaWmsImageResponse>;
+}
+
+function asWmsClient(target: HonuaProtocolTransportTarget): HonuaWmsClient {
+  return target as unknown as HonuaWmsClient;
+}
+
 export interface HonuaWmsOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   serviceId: string;
 }
 
@@ -59,7 +81,7 @@ export interface HonuaWmsLayerOptions extends HonuaWmsOptions {
  * `featureInfo()` directly on this handle.
  */
 export class HonuaWms {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly serviceId: string;
   private capabilitiesPromise: Promise<WmsCapabilities> | undefined;
 
@@ -81,7 +103,7 @@ export class HonuaWms {
 
   /** Fetch and parse the service `GetCapabilities` document. */
   public async capabilities(options?: { signal?: AbortSignal }): Promise<WmsCapabilities> {
-    return this.client.getWmsCapabilities({
+    return asWmsClient(this.client).getWmsCapabilities({
       serviceId: this.serviceId,
       ...(options?.signal ? { signal: options.signal } : {}),
     });
@@ -89,14 +111,17 @@ export class HonuaWms {
 
   /** Render a `GetMap` request across one or more advertised layers. */
   public async map(request: WmsMapRequest): Promise<HonuaWmsImageResponse> {
-    return this.client.getWmsMap({ serviceId: this.serviceId, ...request });
+    return asWmsClient(this.client).getWmsMap({ serviceId: this.serviceId, ...request });
   }
 
   /** Issue a `GetFeatureInfo` against one or more advertised layers. */
   public async featureInfo<T = Record<string, unknown>>(
     request: WmsFeatureInfoRequest,
   ): Promise<HonuaWmsFeatureInfoResponse<T>> {
-    return this.client.getWmsFeatureInfo<T>({ serviceId: this.serviceId, ...request });
+    return asWmsClient(this.client).getWmsFeatureInfo<T>({
+      serviceId: this.serviceId,
+      ...request,
+    });
   }
 
   /**
@@ -115,7 +140,7 @@ export class HonuaWms {
     if (!caps.request.getLegendGraphic) {
       throw new HonuaCapabilityNotSupportedError("legend", "wms", this.serviceId);
     }
-    return this.client.getWmsLegend({ serviceId: this.serviceId, ...request });
+    return asWmsClient(this.client).getWmsLegend({ serviceId: this.serviceId, ...request });
   }
 
   private async loadCachedCapabilities(): Promise<WmsCapabilities> {
@@ -137,7 +162,7 @@ export class HonuaWms {
  * `j`, and `bbox` envelope as the service-level handle.
  */
 export class HonuaWmsLayer {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly serviceId: string;
   public readonly layerName: string;
   public readonly defaultStyleId: string | undefined;
@@ -152,7 +177,7 @@ export class HonuaWmsLayer {
 
   /** Fetch the parent service's `GetCapabilities`. */
   public async capabilities(options?: { signal?: AbortSignal }): Promise<WmsCapabilities> {
-    return this.client.getWmsCapabilities({
+    return asWmsClient(this.client).getWmsCapabilities({
       serviceId: this.serviceId,
       ...(options?.signal ? { signal: options.signal } : {}),
     });
@@ -175,7 +200,7 @@ export class HonuaWmsLayer {
   ): Promise<HonuaWmsImageResponse> {
     const { style, ...rest } = request;
     const styleId = style ?? this.defaultStyleId;
-    return this.client.getWmsMap({
+    return asWmsClient(this.client).getWmsMap({
       serviceId: this.serviceId,
       layers: [this.layerName],
       ...(styleId !== undefined ? { styles: [styleId] } : {}),
@@ -190,7 +215,7 @@ export class HonuaWmsLayer {
   ): Promise<HonuaWmsFeatureInfoResponse<T>> {
     const { style, ...rest } = request;
     const styleId = style ?? this.defaultStyleId;
-    return this.client.getWmsFeatureInfo<T>({
+    return asWmsClient(this.client).getWmsFeatureInfo<T>({
       serviceId: this.serviceId,
       layers: [this.layerName],
       queryLayers: [this.layerName],
@@ -217,7 +242,7 @@ export class HonuaWmsLayer {
     }
     const { style, ...rest } = request;
     const styleId = style ?? this.defaultStyleId;
-    return this.client.getWmsLegend({
+    return asWmsClient(this.client).getWmsLegend({
       serviceId: this.serviceId,
       layer: this.layerName,
       ...(styleId !== undefined ? { style: styleId } : {}),
@@ -236,7 +261,7 @@ export class HonuaWmsLayer {
   }
 }
 
-export function createHonuaWms(client: HonuaClient, serviceId: string): HonuaWms {
+export function createHonuaWms(client: HonuaProtocolTransportTarget, serviceId: string): HonuaWms {
   return new HonuaWms({ client, serviceId });
 }
 

@@ -1,5 +1,7 @@
 /** Internal raw OGC API Records metadata projection for connect(). */
 
+export { discoverOgcFeaturesSnapshot } from "./connect-ogc-features.js";
+export { discoverStacSnapshot } from "./connect-stac.js";
 import { discoverOgcVectorTemplate } from "./connect-ogc-vector-template.js";
 import type { ConnectDiscoverySourceSnapshot, ConnectOptions } from "./connect.js";
 import type {

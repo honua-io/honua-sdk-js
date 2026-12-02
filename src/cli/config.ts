@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { verifyPrivateFileSync, writePrivateFileAtomic } from "../private-file.js";
+import { verifyPrivateFileSync, writePrivateFileAtomic } from "../node/private-file.js";
 
 export interface HonuaCliConfig {
   baseUrl?: string;

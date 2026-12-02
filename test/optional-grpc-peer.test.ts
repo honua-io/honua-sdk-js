@@ -48,17 +48,20 @@ describe("optional gRPC peer diagnostics", () => {
   });
 
   it("does not put literal optional-peer imports on the REST client", () => {
-    const source = readFileSync(new URL("../src/core/client.ts", import.meta.url), "utf8");
-    const runtimeSource = source
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/\btypeof\s+import\s*\(/g, "typeImport(");
-    expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']@connectrpc\//);
-    expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']@bufbuild\//);
-    expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']\.\/grpc-adapter\.js["']/);
-    expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']\.\.\/gen\/geospatial\//);
-    expect(source).toContain("importOptionalGrpcSpecifier");
-    expect(source).toContain("import(/* @vite-ignore */ specifier)");
+    const clientSource = readFileSync(new URL("../src/core/client.ts", import.meta.url), "utf8");
+    const grpcSource = readFileSync(new URL("../src/core/client-grpc.ts", import.meta.url), "utf8");
+    for (const source of [clientSource, grpcSource]) {
+      const runtimeSource = source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/\btypeof\s+import\s*\(/g, "typeImport(");
+      expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']@connectrpc\//);
+      expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']@bufbuild\//);
+      expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']\.\/grpc-adapter\.js["']/);
+      expect(runtimeSource).not.toMatch(/\bimport\s*\(\s*["']\.\.\/gen\/geospatial\//);
+    }
+    expect(grpcSource).toContain("importOptionalGrpcSpecifier");
+    expect(grpcSource).toContain("import(/* @vite-ignore */ specifier)");
   });
 
   it("names the peer in Firefox and Safari bare-specifier failures", () => {

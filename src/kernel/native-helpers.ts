@@ -10,6 +10,7 @@ import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
 import type { FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
+import type { MountViewportQueryOption } from "../map/viewport-query.js";
 import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import { resolveKernelLayerUrl } from "./fluent-locators.js";
@@ -51,6 +52,8 @@ export interface KernelMountOptions<
   readonly source: HonuaMountSource<T>;
   /** Convenience row cap applied when `query` is omitted or has no `pagination.limit`. */
   readonly limit?: number;
+  /** Optional debounced viewport pan/zoom requery configuration for MapLibre GeoJSON mounts. */
+  readonly viewportQuery?: MountViewportQueryOption<T>;
   /** Optional connection options used when `source` is a URL or locator. */
   readonly connectOptions?: HonuaKernelConnectOptions;
   /** Optional one-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset result. */
@@ -232,15 +235,21 @@ function resolveMountSourceId<T>(
 function resolveKernelRendererOptions<TRendererOptions>(
   rendererOptions: TRendererOptions | undefined,
   extras: {
+    readonly viewportQuery?: unknown;
     readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
     readonly popup?: FeaturePopupRenderer;
     readonly tooltip?: FeatureTooltipRenderer;
   },
 ): TRendererOptions | undefined {
-  const { visualization, popup, tooltip } = extras;
-  if (visualization === undefined && popup === undefined && tooltip === undefined) return rendererOptions;
+  const { viewportQuery, visualization, popup, tooltip } = extras;
+  if (viewportQuery === undefined && visualization === undefined && popup === undefined && tooltip === undefined) {
+    return rendererOptions;
+  }
+  const base =
+    rendererOptions && typeof rendererOptions === "object" ? (rendererOptions as Record<string, unknown>) : {};
   return {
-    ...(rendererOptions as Record<string, unknown> | undefined),
+    ...base,
+    ...(viewportQuery !== undefined ? { viewportQuery } : {}),
     ...(visualization !== undefined ? { visualization } : {}),
     ...(popup !== undefined ? { popup } : {}),
     ...(tooltip !== undefined ? { tooltip } : {}),
@@ -258,8 +267,9 @@ export async function mountSourceOnKernel<
   target: RendererTarget,
   options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
 ): Promise<MountedMap<TKind, TRaw>> {
-  const { source, limit, connectOptions, visualization, popup, tooltip, ...mountOptions } = options;
+  const { source, limit, viewportQuery, connectOptions, visualization, popup, tooltip, ...mountOptions } = options;
   const effectiveRendererOptions = resolveKernelRendererOptions(mountOptions.rendererOptions, {
+    viewportQuery,
     visualization,
     popup,
     tooltip,

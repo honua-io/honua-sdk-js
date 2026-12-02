@@ -35,11 +35,15 @@ import type {
   JobStatus,
 } from "../contract/jobs.js";
 import { isJobTerminal } from "../contract/jobs.js";
-import type { HonuaClient } from "./client.js";
 import { HonuaCapabilityNotSupportedError } from "./errors.js";
 import { JobRunLifecycle } from "./job-run-lifecycle.js";
 import * as gp from "./ogc-processes-fluent.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import {
+  type HonuaProtocolTransport,
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+  resolveTransportBaseUrl,
+} from "./protocol-transport.js";
 import type {
   HonuaOgcConformanceResponse,
   HonuaOgcLandingResponse,
@@ -67,7 +71,7 @@ export interface HonuaOgcProcessesConformanceInput {
 }
 
 export interface HonuaOgcProcessesOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/processes`). */
   basePath?: string;
   /**
@@ -106,7 +110,7 @@ export interface HonuaOgcProcessesOptions {
 }
 
 export interface HonuaOgcProcessJobOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   jobId: string;
   /** Process identifier the job was created from, when known. */
   processId?: string;
@@ -383,7 +387,7 @@ function linkPath(
 
 /** Top-level OGC API Processes handle. */
 export class HonuaOgcProcesses {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
   private readonly capabilityPolicy: "advertised" | "strict";
   private readonly pollBudget: JobResultsOptions | undefined;
@@ -412,17 +416,27 @@ export class HonuaOgcProcesses {
   }
 
   public async landing(request: OgcMetadataRequest = {}): Promise<HonuaOgcLandingResponse> {
-    return this.client.getOgcProcessesLanding(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcProcessesLanding", getOgcProcessesLanding, this.withBase(request));
   }
 
   public async conformance(request: OgcMetadataRequest = {}): Promise<HonuaOgcConformanceResponse> {
-    const response = await this.client.getOgcProcessesConformance(this.withBase(request));
+    const response = await dispatchProtocolCall(
+      this.client,
+      "getOgcProcessesConformance",
+      getOgcProcessesConformance,
+      this.withBase(request),
+    );
     if (Array.isArray(response?.conformsTo)) this.declaredConformance = response;
     return response;
   }
 
   public async list(request: OgcMetadataRequest = {}): Promise<HonuaOgcProcessesResponse> {
-    const response = await this.client.listOgcProcesses(this.withBase(request));
+    const response = await dispatchProtocolCall(
+      this.client,
+      "listOgcProcesses",
+      listOgcProcesses,
+      this.withBase(request),
+    );
     for (const process of response?.processes ?? []) {
       // A summary that omits `jobControlOptions` advertises no execution mode;
       // recorded as an empty declaration so the mode gate refuses rather than
@@ -433,7 +447,12 @@ export class HonuaOgcProcesses {
   }
 
   public async describe(processId: string, request: OgcMetadataRequest = {}): Promise<HonuaOgcProcessDescription> {
-    const description = await this.client.getOgcProcess(this.withBase({ ...request, processId }));
+    const description = await dispatchProtocolCall(
+      this.client,
+      "getOgcProcess",
+      getOgcProcess,
+      this.withBase({ ...request, processId }),
+    );
     // As in `list()`: an omitted `jobControlOptions` is an empty declaration.
     // A description is the authoritative source, so this always wins.
     this.rememberJobControl(processId, description?.jobControlOptions, "description");
@@ -480,7 +499,7 @@ export class HonuaOgcProcesses {
   public async execute<T = unknown>(request: OgcProcessExecuteRequest): Promise<IJobRun<T>> {
     const executeRequest = this.withBase(request);
     const conformance = await this.assertExecutionDeclared(request);
-    const accepted = await this.client.executeOgcProcess(executeRequest);
+    const accepted = await dispatchProtocolCall(this.client, "executeOgcProcess", executeOgcProcess, executeRequest);
     const processId = accepted.processID ?? request.processId;
     const jobControlOptions = request.jobControlOptions ?? this.jobControlByProcess.get(request.processId)?.options;
 
@@ -578,8 +597,12 @@ export class HonuaOgcProcesses {
     if (this.capabilityPolicy !== "strict") return undefined;
     if (!this.conformancePromise) {
       const request: OgcMetadataRequest = signal ? { signal } : {};
-      this.conformancePromise = this.client
-        .getOgcProcessesConformance(this.withBase(request))
+      this.conformancePromise = dispatchProtocolCall(
+        this.client,
+        "getOgcProcessesConformance",
+        getOgcProcessesConformance,
+        this.withBase(request),
+      )
         .then((response) => {
           this.declaredConformance = response;
           return response as HonuaOgcProcessesConformanceInput;
@@ -672,7 +695,7 @@ export class HonuaOgcProcessJobRun<T = unknown> implements IJobRun<T> {
   public readonly id: string;
   public readonly type: string;
 
-  private readonly client: HonuaClient;
+  private readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
   private readonly pollIntervalMs: number;
   private readonly pollFn: (jobId: string, signal?: AbortSignal) => Promise<HonuaOgcProcessJobStatus>;
@@ -717,7 +740,7 @@ export class HonuaOgcProcessJobRun<T = unknown> implements IJobRun<T> {
         linkRelation: PROCESSES_LINK_REL.status,
       });
     }
-    return this.client.getOgcProcessJob({
+    return dispatchProtocolCall(this.client, "getOgcProcessJob", getOgcProcessJob, {
       jobId,
       ...(signal ? { signal } : {}),
       ...(this.basePath !== undefined ? { basePath: this.basePath } : {}),
@@ -732,7 +755,7 @@ export class HonuaOgcProcessJobRun<T = unknown> implements IJobRun<T> {
    */
   private absorbLinks(links: readonly HonuaOgcLink[] | undefined): void {
     if (!links || links.length === 0) return;
-    const baseUrl = this.client.serverBaseUrl;
+    const baseUrl = resolveTransportBaseUrl(this.client);
     const documentUrl = requestUrlFor(baseUrl, this.statusPath ?? templatedJobPath(this.basePath, this.id));
     const results = linkPath(links, documentUrl, baseUrl, PROCESSES_LINK_REL.results);
     if (results) this.resultsPath = results;
@@ -772,7 +795,12 @@ export class HonuaOgcProcessJobRun<T = unknown> implements IJobRun<T> {
     try {
       // DELETE targets the job resource itself, so it follows the same
       // advertised route the status polls use rather than re-templating it.
-      const cancelled = await this.client.cancelOgcProcessJob(this.jobRequest(this.statusPath));
+      const cancelled = await dispatchProtocolCall(
+        this.client,
+        "cancelOgcProcessJob",
+        cancelOgcProcessJob,
+        this.jobRequest(this.statusPath),
+      );
       return this.translateOgcStatus(cancelled);
     } catch (error) {
       const statusCode = (error as { statusCode?: number } | undefined)?.statusCode;
@@ -838,7 +866,12 @@ export class HonuaOgcProcessJobRun<T = unknown> implements IJobRun<T> {
         // outputs map itself (honua-server returns `{}` for the canonical
         // V1 process; populated maps are keyed by output id). Wrap it into
         // the canonical `JobResult.outputs` envelope.
-        const results = await this.client.getOgcProcessJobResults(this.jobRequest(this.resultsPath));
+        const results = await dispatchProtocolCall(
+          this.client,
+          "getOgcProcessJobResults",
+          getOgcProcessJobResults,
+          this.jobRequest(this.resultsPath),
+        );
         const snapshot: JobSnapshot<T> = {
           status: "successful",
           progress,
@@ -1023,7 +1056,7 @@ function clampPercent(value: number): number {
   return value;
 }
 
-export function createHonuaOgcProcesses(client: HonuaClient): HonuaOgcProcesses {
+export function createHonuaOgcProcesses(client: HonuaProtocolTransportTarget): HonuaOgcProcesses {
   return new HonuaOgcProcesses({ client });
 }
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as boundedQualification from "../src/cli/bounded-qualification.js";
 import { run } from "../src/cli/main.js";
-import { writePrivateFileAtomic } from "../src/private-file.js";
+import { writePrivateFileAtomic } from "../src/node/private-file.js";
 
 afterEach(() => {
   vi.restoreAllMocks();

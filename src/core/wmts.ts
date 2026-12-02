@@ -11,9 +11,12 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
 import { encodeServiceIdPath } from "./path-utils.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import type {
+  HonuaProtocolTransport,
+  HonuaProtocolTransportCarrier,
+  HonuaProtocolTransportTarget,
+} from "./protocol-transport.js";
 import {
   type HonuaWmtsFeatureInfoResponse,
   type HonuaWmtsTileResponse,
@@ -25,8 +28,26 @@ import { decodeWmsFeatureInfoResponse } from "./wms.js";
 import type { WmtsCapabilities, WmtsCapabilityLayer, WmtsCapabilityTileMatrixSet } from "./wmts-capabilities.js";
 import { findWmtsLayer, findWmtsTileMatrixSet, parseWmtsCapabilities } from "./wmts-capabilities.js";
 
+/** Narrow structural WMTS wire surface implemented by `HonuaClient` and `wmts(transport, serviceId)`. */
+export interface HonuaWmtsClient extends HonuaProtocolTransportCarrier {
+  getWmtsCapabilities(request: {
+    serviceId: string;
+    version?: string;
+    signal?: AbortSignal;
+    maxResponseBytes?: number;
+  }): Promise<WmtsCapabilities>;
+  fetchWmtsTile(request: { serviceId: string } & WmtsTileRequest): Promise<HonuaWmtsTileResponse>;
+  getWmtsFeatureInfo<T = Record<string, unknown>>(
+    request: { serviceId: string } & WmtsFeatureInfoRequest,
+  ): Promise<HonuaWmtsFeatureInfoResponse<T>>;
+}
+
+function asWmtsClient(target: HonuaProtocolTransportTarget): HonuaWmtsClient {
+  return target as unknown as HonuaWmtsClient;
+}
+
 export interface HonuaWmtsOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   serviceId: string;
 }
 
@@ -43,7 +64,7 @@ export interface HonuaWmtsTilesetOptions extends HonuaWmtsOptions {
 }
 
 export class HonuaWmts {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly serviceId: string;
 
   public constructor(options: HonuaWmtsOptions) {
@@ -74,25 +95,28 @@ export class HonuaWmts {
   }
 
   public async capabilities(options?: { signal?: AbortSignal }): Promise<WmtsCapabilities> {
-    return this.client.getWmtsCapabilities({
+    return asWmtsClient(this.client).getWmtsCapabilities({
       serviceId: this.serviceId,
       ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 
   public async tile(request: WmtsTileRequest): Promise<HonuaWmtsTileResponse> {
-    return this.client.fetchWmtsTile({ serviceId: this.serviceId, ...request });
+    return asWmtsClient(this.client).fetchWmtsTile({ serviceId: this.serviceId, ...request });
   }
 
   public async featureInfo<T = Record<string, unknown>>(
     request: WmtsFeatureInfoRequest,
   ): Promise<HonuaWmtsFeatureInfoResponse<T>> {
-    return this.client.getWmtsFeatureInfo<T>({ serviceId: this.serviceId, ...request });
+    return asWmtsClient(this.client).getWmtsFeatureInfo<T>({
+      serviceId: this.serviceId,
+      ...request,
+    });
   }
 }
 
 export class HonuaWmtsLayer {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly serviceId: string;
   public readonly layerName: string;
   public readonly defaultStyleId: string | undefined;
@@ -128,7 +152,7 @@ export class HonuaWmtsLayer {
       tileMatrixSet?: string;
     },
   ): Promise<HonuaWmtsTileResponse> {
-    return this.client.fetchWmtsTile({
+    return asWmtsClient(this.client).fetchWmtsTile({
       serviceId: this.serviceId,
       layer: this.layerName,
       style: request.style ?? this.defaultStyleId,
@@ -149,7 +173,7 @@ export class HonuaWmtsLayer {
       tileMatrixSet?: string;
     },
   ): Promise<HonuaWmtsFeatureInfoResponse<T>> {
-    return this.client.getWmtsFeatureInfo<T>({
+    return asWmtsClient(this.client).getWmtsFeatureInfo<T>({
       serviceId: this.serviceId,
       layer: this.layerName,
       style: request.style ?? this.defaultStyleId,
@@ -173,7 +197,7 @@ export class HonuaWmtsLayer {
  * binding for MapLibre's `raster` source spec is keyed off this shape.
  */
 export class HonuaWmtsTileset {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly serviceId: string;
   public readonly layerName: string;
   public readonly styleId: string;
@@ -194,7 +218,7 @@ export class HonuaWmtsTileset {
   public async tile(
     request: Omit<WmtsTileRequest, "layer" | "style" | "tileMatrixSet">,
   ): Promise<HonuaWmtsTileResponse> {
-    return this.client.fetchWmtsTile({
+    return asWmtsClient(this.client).fetchWmtsTile({
       serviceId: this.serviceId,
       layer: this.layerName,
       style: this.styleId,
@@ -212,7 +236,7 @@ export class HonuaWmtsTileset {
   public async featureInfo<T = Record<string, unknown>>(
     request: Omit<WmtsFeatureInfoRequest, "layer" | "style" | "tileMatrixSet">,
   ): Promise<HonuaWmtsFeatureInfoResponse<T>> {
-    return this.client.getWmtsFeatureInfo<T>({
+    return asWmtsClient(this.client).getWmtsFeatureInfo<T>({
       serviceId: this.serviceId,
       layer: this.layerName,
       style: this.styleId,
@@ -231,7 +255,7 @@ export class HonuaWmtsTileset {
   }
 }
 
-export function createHonuaWmts(client: HonuaClient, serviceId: string): HonuaWmts {
+export function createHonuaWmts(client: HonuaProtocolTransportTarget, serviceId: string): HonuaWmts {
   return new HonuaWmts({ client, serviceId });
 }
 

@@ -99,6 +99,37 @@ export function verifyPrivateFileSync(filePath: string): void {
   }
 }
 
+async function cleanupIncompleteAtomicWrite(input: {
+  readonly filePath: string;
+  readonly temporary: string;
+  readonly installedIdentity: PrivateFileIdentity | undefined;
+  readonly completed: boolean;
+}): Promise<void> {
+  const { filePath, temporary, installedIdentity, completed } = input;
+  if (!completed && installedIdentity && (await hasPrivateFileIdentity(filePath, installedIdentity))) {
+    await rm(filePath, { force: true }).catch(() => {});
+    await syncPrivateFileDirectory(filePath).catch(() => {});
+  }
+  if (installedIdentity && (await hasPrivateFileIdentity(temporary, installedIdentity))) {
+    await rm(temporary, { force: true }).catch(() => {});
+  }
+}
+
+async function populatePrivateTempFile(
+  handle: Awaited<ReturnType<typeof open>>,
+  temporary: string,
+  spec: { readonly content: string; readonly identity: PrivateFileIdentity; readonly hooks: PrivateFileWriteHooks },
+): Promise<void> {
+  await restrictPrivateFile(temporary);
+  await verifyPrivateFile(temporary);
+  await requirePrivateFileIdentity(temporary, spec.identity, 1n);
+  await spec.hooks.afterPrepared?.();
+  await requirePrivateFileIdentity(temporary, spec.identity, 1n);
+  await handle.writeFile(spec.content, "utf8");
+  await handle.sync();
+  await requirePrivateFileIdentity(temporary, spec.identity, 1n);
+}
+
 /** Persist a secret-bearing file through an owner-only same-directory atomic replacement. */
 export async function writePrivateFileAtomic(
   filePath: string,
@@ -107,22 +138,17 @@ export async function writePrivateFileAtomic(
 ): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   await assertPrivateFileTarget(filePath);
-  const directory = path.dirname(filePath);
-  const temporary = path.join(directory, `.${path.basename(filePath)}.${randomBytes(16).toString("hex")}.tmp`);
+  const temporary = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.${randomBytes(16).toString("hex")}.tmp`,
+  );
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let installedIdentity: PrivateFileIdentity | undefined;
   let completed = false;
   try {
     handle = await open(temporary, "wx", 0o600);
     installedIdentity = await handleIdentity(handle);
-    await restrictPrivateFile(temporary);
-    await verifyPrivateFile(temporary);
-    await requirePrivateFileIdentity(temporary, installedIdentity, 1n);
-    await hooks.afterPrepared?.();
-    await requirePrivateFileIdentity(temporary, installedIdentity, 1n);
-    await handle.writeFile(content, "utf8");
-    await handle.sync();
-    await requirePrivateFileIdentity(temporary, installedIdentity, 1n);
+    await populatePrivateTempFile(handle, temporary, { content, identity: installedIdentity, hooks });
     await handle.close();
     handle = undefined;
     await assertPrivateFileTarget(filePath);
@@ -136,13 +162,7 @@ export async function writePrivateFileAtomic(
     completed = true;
   } finally {
     await handle?.close().catch(() => {});
-    if (!completed && installedIdentity && (await hasPrivateFileIdentity(filePath, installedIdentity))) {
-      await rm(filePath, { force: true }).catch(() => {});
-      await syncPrivateFileDirectory(filePath).catch(() => {});
-    }
-    if (installedIdentity && (await hasPrivateFileIdentity(temporary, installedIdentity))) {
-      await rm(temporary, { force: true }).catch(() => {});
-    }
+    await cleanupIncompleteAtomicWrite({ filePath, temporary, installedIdentity, completed });
   }
 }
 

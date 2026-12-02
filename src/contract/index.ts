@@ -570,6 +570,7 @@ export {
   TEMPORAL_ROUTES,
   TEMPORAL_SCHEMA_VERSION,
   assertValidTemporalRollbackPlanRequest,
+  createContractTemporalClient,
   createTemporalClient,
   isReadOnlyTemporalHistory,
   temporalModeSupports,
