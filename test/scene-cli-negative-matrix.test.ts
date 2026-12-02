@@ -11,7 +11,7 @@ import { makeRecorder } from "./helpers/cli-http-recorder.js";
 import { captureOutput } from "./helpers/cli-output.js";
 import { compileSchemaFile } from "./helpers/schema-file-validator.js";
 
-const API_KEY = "scene-matrix-secret-7f3a";
+const SCENE_MATRIX_HEADER_FIXTURE = "scene-matrix-fixture-7f3a";
 const DATASET_ID = "da6092da-af15-4860-9595-81156c610899";
 const workDir = mkdtempSync(join(tmpdir(), "honua-scene-matrix-"));
 const archivePath = join(workDir, "downtown.zip");
@@ -44,7 +44,15 @@ async function runScene(args: string[], reply: ServerReply) {
   const { requests, fetchFn } = makeRecorder(() => reply);
   vi.stubGlobal("fetch", fetchFn);
   const output = captureOutput();
-  const code = await run(["scene", ...args, "--json", "--base-url", "https://scenes.test", "--api-key", API_KEY]);
+  const code = await run([
+    "scene",
+    ...args,
+    "--json",
+    "--base-url",
+    "https://scenes.test",
+    "--api-key",
+    SCENE_MATRIX_HEADER_FIXTURE,
+  ]);
   output.restore();
   return { code, requests, stdout: output.stdout(), stderr: output.stderr() };
 }
@@ -109,8 +117,10 @@ describe("honua scene negative matrix", () => {
       statusCode: row.reply.status,
     });
     expect(failure.correlationId).toEqual(expect.any(String));
-    expect(result.requests[0]?.headers["x-api-key"] ?? result.requests[0]?.headers.authorization).toContain(API_KEY);
-    expect(`${result.stdout}${result.stderr}`).not.toContain(API_KEY);
+    expect(result.requests[0]?.headers["x-api-key"] ?? result.requests[0]?.headers.authorization).toContain(
+      SCENE_MATRIX_HEADER_FIXTURE,
+    );
+    expect(`${result.stdout}${result.stderr}`).not.toContain(SCENE_MATRIX_HEADER_FIXTURE);
   });
 });
 
@@ -132,7 +142,7 @@ describe("honua scene refusals, cancellation and deadlines", () => {
     const document = JSON.parse(result.stdout);
     expect(validateDocument(document), JSON.stringify(validateDocument.errors)).toBe(true);
     expect(document.receipt.status).toBe("dry-run");
-    expect(result.stdout).not.toContain(API_KEY);
+    expect(result.stdout).not.toContain(SCENE_MATRIX_HEADER_FIXTURE);
   });
 
   it("reports caller cancellation as a cancelled command, not a transport failure", async () => {

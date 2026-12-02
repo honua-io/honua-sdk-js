@@ -249,8 +249,9 @@ it("keeps generated paths identical to the producer and tag sealer shell allowli
 it("publishes combined checks only from trusted trunk code with draft visibility", () => {
   const workflow = fs.readFileSync(new URL("../../.github/workflows/release-window-refresh.yml", import.meta.url), "utf8");
   assert.match(workflow, /pull_request_target:/);
-  assert.match(workflow, /contents: write/);
-  assert.match(workflow, /checks: write/);
+  assert.match(workflow, /^permissions:\n  contents: read\n/m);
+  assert.match(workflow, /    permissions:\n[\s\S]*contents: write/);
+  assert.match(workflow, /    permissions:\n[\s\S]*checks: write/);
   assert.match(workflow, /ref: trunk/);
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /pull_request\.head\.(sha|ref)|npm (ci|install)|secrets\./);
