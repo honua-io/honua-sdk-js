@@ -319,23 +319,17 @@ export function bindLayerListToMap(
   };
 }
 
-const FALLBACK_1X1_PNG = new Uint8Array([
-  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137,
-  0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96, 248, 15, 0, 1, 5, 1, 2, 173, 146, 154, 114, 0, 0, 0, 0, 73, 69,
-  78, 68, 174, 66, 96, 130,
-]);
-
-/** Encode the live MapLibre WebGL canvas into real PNG bytes, falling back to a valid 1x1 PNG if tainted. */
+/** Encode the live MapLibre WebGL canvas into PNG bytes, throwing if capture is unavailable or empty. */
 export async function captureMapPngBytes(map: maplibregl.Map): Promise<Uint8Array> {
   const canvas = map.getCanvas();
-  if (!canvas || typeof canvas.toBlob !== "function") return FALLBACK_1X1_PNG;
-  try {
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((out) => resolve(out), "image/png"));
-    if (blob && blob.size > 0) return new Uint8Array(await blob.arrayBuffer());
-  } catch {
-    // Tainted WebGL canvas fallback below.
+  if (!canvas || typeof canvas.toBlob !== "function") {
+    throw new Error("Map canvas PNG capture is unavailable in this environment.");
   }
-  return FALLBACK_1X1_PNG;
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((out) => resolve(out), "image/png"));
+  if (!blob || blob.size === 0) {
+    throw new Error("Map canvas PNG snapshot produced empty output.");
+  }
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Mount real Honua Web Components chrome (`<honua-zoom>`, `<honua-home>`, `<honua-scale-bar>`, `<honua-map-status>`). */

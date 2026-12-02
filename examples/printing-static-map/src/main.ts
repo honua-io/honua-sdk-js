@@ -179,7 +179,12 @@ async function main(): Promise<void> {
   wirePrintActions(map, staticClient, createFixturePrintClient());
   await map.once("load");
   const staticUrl = syncStaticUrl(map, staticClient);
-  window.__HONUA_PRINT_DEMO__ = { ready: true, staticUrl, viewportQueryCount: 0, getCamera: () => readCamera(map) };
+  window.__HONUA_PRINT_DEMO__ = {
+    ...(window.__HONUA_PRINT_DEMO__ ?? { ready: true, viewportQueryCount: 0 }),
+    ready: true,
+    staticUrl,
+    getCamera: () => readCamera(map),
+  };
 }
 
 void main().catch((error: unknown) => {
