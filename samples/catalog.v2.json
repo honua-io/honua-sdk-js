@@ -1596,6 +1596,7 @@
       "capabilities": [
         "map"
       ],
+      "capabilityKeys": [],
       "protocols": [
         "honua"
       ],
@@ -1631,8 +1632,7 @@
       "validation": [
         "npm run demo:printing-static-map:typecheck",
         "npm run demo:printing-static-map:build"
-      ],
-      "capabilityKeys": []
+      ]
     },
     {
       "id": "react-quickstart",
@@ -1870,6 +1870,7 @@
         "analysis",
         "map"
       ],
+      "capabilityKeys": [],
       "protocols": [
         "geojson"
       ],
@@ -1905,8 +1906,7 @@
       "validation": [
         "npm run demo:routing-isochrones:typecheck",
         "npm run demo:routing-isochrones:build"
-      ],
-      "capabilityKeys": []
+      ]
     },
     {
       "id": "service-explorer",
