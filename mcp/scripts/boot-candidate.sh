@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot the pinned honua-server candidate for live MCP certification, exactly as
 # a user's `honua admin install local` does: the same generated compose
-# (ADMIN_LOCAL_SERVER_IMAGE + PostGIS + Redis, so the durable control plane and
+# (ADMIN_LOCAL_SERVER_IMAGE + PostGIS, so the durable control plane and
 # its governed tools exist), the same readiness wait, and the same admin-key
 # bootstrap (the generated HONUA_ADMIN_PASSWORD is used once as X-API-Key to
 # mint a scoped admin key, which the installer writes to <dir>/.env).

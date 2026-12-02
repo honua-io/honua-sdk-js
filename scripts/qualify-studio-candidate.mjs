@@ -2,7 +2,7 @@
 // honua-server image the release platform manifest pins.
 //
 // Everything under test is real: the manifest-pinned server image under the
-// Production startup policy with PostGIS, Redis, OAuth bearer validation and the
+// Production startup policy with PostGIS, OAuth bearer validation and the
 // Studio AI proxy; the SDK built from this checkout; MCP discovery, dispatch and
 // the standalone GET /mcp notification stream. The only double is the model
 // behind the proxy (scripts/studio-candidate-model-stub.mjs), which records the
@@ -367,7 +367,7 @@ async function setDefaultView(view) {
   await writeFile(appsettingsPath, JSON.stringify(settings, null, 2) + "\n");
 }
 
-function serverEnv(database, redis, extraEnv) {
+function serverEnv(database, extraEnv) {
   const connection = `Server=${prefix}-pg;Port=5432;Database=${database};User Id=honua;Password=${secrets.postgres};`;
   return {
     ASPNETCORE_ENVIRONMENT: "Production",
@@ -392,7 +392,6 @@ function serverEnv(database, redis, extraEnv) {
     Operations__SecretChannel__KeyRingCertificatePassword: secrets.keyring,
     ConnectionStrings__DefaultConnection: connection,
     ConnectionStrings__honua: connection,
-    ConnectionStrings__Redis: `${redis}:6379`,
     FileStorage__Provider: "Local",
     FileStorage__LocalStorage__BasePath: "/tmp/honua-storage",
     Security__ConnectionEncryption__MasterKey: secrets.master,
@@ -435,12 +434,12 @@ const logsOf = (name) => {
   return redact(`${logs.stdout ?? ""}\n${logs.stderr ?? ""}`);
 };
 
-async function startServer(serverImage, name, database, redis, extraEnv = {}) {
+async function startServer(serverImage, name, database, extraEnv = {}) {
   for (const existing of containers) {
     if (existing.includes("-server-")) exec("docker", ["rm", "-f", existing], { allowFailure: true });
   }
   const envFile = join(work, `${name}.env`);
-  await writeFile(envFile, Object.entries(serverEnv(database, redis, extraEnv)).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", { mode: 0o600 });
+  await writeFile(envFile, Object.entries(serverEnv(database, extraEnv)).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", { mode: 0o600 });
   // One retry covers PostGIS's first-boot init restart racing the server's migrations.
   for (let boot = 1; boot <= 2; boot++) {
     exec("docker", ["rm", "-f", name], { allowFailure: true });
@@ -989,10 +988,6 @@ try {
     exec("docker", ["exec", pg, "psql", "-U", "honua", "-d", database, "-v", "ON_ERROR_STOP=1", "-c",
       "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS postgis_raster;"]);
   }
-  for (const redis of [`${prefix}-redis-current`, `${prefix}-redis-previous`]) {
-    docker("run", "-d", "--name", redis, "--network", network, "redis:7.4-alpine");
-    containers.add(redis);
-  }
 
   const model = `${prefix}-model`;
   await copyFile(fileURLToPath(new URL("./studio-candidate-model-stub.mjs", import.meta.url)), join(work, "stub.mjs"));
@@ -1004,7 +999,7 @@ try {
   await waitFor(async () => (await fetch(`${stubUrl}/captured`).catch(() => undefined))?.ok === true, 30_000, "model stub");
 
   const current = `${prefix}-server-current`;
-  receipt.candidate.running = await startServer(image, current, "honua", `${prefix}-redis-current`);
+  receipt.candidate.running = await startServer(image, current, "honua");
   receipt.candidate.running.imageMatchesManifest = receipt.candidate.running.imageId === docker("image", "inspect", image, "--format", "{{.Id}}");
   assert.ok(receipt.candidate.running.imageMatchesManifest, "running image is not the manifest digest");
   assert.equal(receipt.candidate.running.revision, candidateRef, "image revision label differs from the manifest candidate ref");
@@ -1153,11 +1148,11 @@ try {
         steps.push({ label, routed: report.routed, classification: report.classification });
       };
       await observe(`candidate ${candidateRef.slice(0, 7)}`, expected.members);
-      evidence.previousRunning = await startServer(previousImage, `${prefix}-server-previous`, "honua_previous", `${prefix}-redis-previous`);
+      evidence.previousRunning = await startServer(previousImage, `${prefix}-server-previous`, "honua_previous");
       assert.equal(evidence.previousRunning.revision, previousRef, "previous image revision label differs");
       session.reconnect();
       await observe(`previous ${previousRef.slice(0, 7)} after reconnect`, expectedPrevious.members);
-      receipt.candidate.running = await startServer(image, current, "honua", `${prefix}-redis-current`);
+      receipt.candidate.running = await startServer(image, current, "honua");
       session.reconnect();
       await observe(`candidate ${candidateRef.slice(0, 7)} after reconnect`, expected.members);
       session.close();

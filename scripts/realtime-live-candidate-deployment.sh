@@ -2,7 +2,7 @@
 # Isolated deployment of the exact candidate honua-server image for the realtime
 # live authorization receipt (#1692, honua-server#3871).
 #
-#   up    PostGIS + Redis + the candidate image, the candidate revision's own
+#   up    PostGIS + the candidate image, the candidate revision's own
 #         tests/seed/client-compat-v1.sql applied to the server-migrated database,
 #         two protected tenants (test/fixtures/realtime/live-authorization-tenants.sql),
 #         and a static-key OIDC issuer whose JWTs generateToken relays into
@@ -25,34 +25,16 @@ command="${1:-up}"
 network="${HONUA_REALTIME_CANDIDATE_NETWORK:-honua-realtime-candidate}"
 port="${HONUA_REALTIME_CANDIDATE_PORT:-18080}"
 pg_container="${network}-pg"
-redis_container="${network}-redis"
 server_container="${network}-server"
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "${script_dir}/.." && pwd)"
 # Holds the env file and the bind-mounted settings file for the life of the
 # deployment, so a container restart still finds them; `down` removes it.
 work="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/${network}-work"
 
-teardown() {
-  docker rm -f "$server_container" "$redis_container" "$pg_container" >/dev/null 2>&1 || true
-  docker network rm "$network" >/dev/null 2>&1 || true
-  rm -rf "$work"
-}
-
-case "$command" in
-  logs)
-    docker logs "$server_container" 2>&1 || true
-    exit 0
-    ;;
-  down)
-    teardown
-    exit 0
-    ;;
-  up) ;;
-  *)
-    echo "usage: $0 up|logs|down" >&2
-    exit 2
-    ;;
-esac
+# shellcheck source=lib/candidate-deployment-common.sh
+source "${script_dir}/lib/candidate-deployment-common.sh"
+handle_candidate_command "$command" "$0"
 
 : "${HONUA_REALTIME_CANDIDATE_IMAGE:?set to ghcr.io/honua-io/honua-server@sha256:<digest>}"
 : "${HONUA_REALTIME_CANDIDATE_REVISION:?set to the candidate 40-character commit SHA}"
@@ -79,23 +61,6 @@ fi
 pg_password="$(openssl rand -hex 16)"
 image="$HONUA_REALTIME_CANDIDATE_IMAGE"
 
-wait_ready() {
-  for _ in $(seq 1 60); do
-    if [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/healthz/ready")" = "200" ]; then
-      return 0
-    fi
-    if [ "$(docker inspect -f '{{.State.Running}}' "$server_container" 2>/dev/null)" != "true" ]; then
-      echo "the candidate container exited before becoming ready" >&2
-      docker logs "$server_container" 2>&1 | tail -40 >&2 || true
-      return 1
-    fi
-    sleep 3
-  done
-  echo "the candidate did not become ready" >&2
-  docker logs "$server_container" 2>&1 | tail -40 >&2 || true
-  return 1
-}
-
 psql_candidate() {
   docker exec -i "$pg_container" psql -q -v ON_ERROR_STOP=1 -U postgres -d honua "$@"
 }
@@ -115,7 +80,6 @@ docker run -d --name "$pg_container" --network "$network" \
   -e POSTGRES_DB=honua -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$pg_password" \
   -e POSTGIS_GDAL_ENABLED_DRIVERS=ENABLE_ALL \
   postgis/postgis:16-3.4 >/dev/null
-docker run -d --name "$redis_container" --network "$network" redis:7.4-alpine redis-server --appendonly no >/dev/null
 # pg_isready also answers during the image's temporary init server, while its
 # own init script is still creating the PostGIS extension; wait for the real start.
 for attempt in $(seq 1 40); do
@@ -138,10 +102,9 @@ docker cp "${extract}:/app/appsettings.Production.json" "$work/appsettings.Produ
 docker rm "$extract" >/dev/null
 chmod 644 "$work/appsettings.Production.json"
 
-# honua-server#4722 made the durable operation secret channel's key-ring
-# certificate mandatory whenever Redis backs it (every image after 3d82e847).
-# Mint a throwaway per-run PKCS#12 so the candidate can boot at all; its only
-# job is to move the key-ring decryption material outside Redis for this
+# The durable operation secret channel requires a key-ring certificate in
+# Production. Mint a throwaway per-run PKCS#12 so the candidate can boot
+# cleanly; its only job is to supply key-ring decryption material for this
 # isolated, torn-down-on-exit deployment, not to hold any real secret.
 keyring_password="$(openssl rand -hex 16)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
@@ -162,7 +125,6 @@ PUBLIC_BASE_URL=http://127.0.0.1:${port}
 HONUA_ADMIN_PASSWORD=${HONUA_REALTIME_CANDIDATE_ADMIN_API_KEY}
 ConnectionStrings__DefaultConnection=Server=${pg_container};Port=5432;Database=honua;User Id=postgres;Password=${pg_password};
 ConnectionStrings__honua=Server=${pg_container};Port=5432;Database=honua;User Id=postgres;Password=${pg_password};
-ConnectionStrings__Redis=${redis_container}:6379
 Security__ConnectionEncryption__MasterKey=$(openssl rand -hex 32)
 Security__ConnectionEncryption__Salt=$(openssl rand -base64 32)
 HostValidation__AllowedHosts__0=localhost
@@ -213,7 +175,7 @@ start_candidate() {
       return 1
     fi
     echo "candidate boot ${boot}: host name resolution was unavailable; resolver check from the deployment network:" >&2
-    docker exec "$redis_container" nslookup nominatim.openstreetmap.org >&2 || true
+    docker exec "$pg_container" getent hosts nominatim.openstreetmap.org >&2 || true
     sleep 10
   done
 }
@@ -303,7 +265,7 @@ const descriptor = {
   environmentSettingsFile: { source: "/app/appsettings.Production.json", sha256: "$(sha "$work/appsettings.Production.json")" },
   seed: { source: "honua-server@$HONUA_REALTIME_CANDIDATE_REVISION:tests/seed/client-compat-v1.sql", sha256: "$(sha "$seed")" },
   tenantOverlay: { source: "test/fixtures/realtime/live-authorization-tenants.sql", sha256: "$(sha "$overlay")" },
-  dependencies: { postgis: "postgis/postgis:16-3.4", redis: "redis:7.4-alpine" },
+  dependencies: { postgis: "postgis/postgis:16-3.4" },
   configuration: Object.fromEntries(configuration),
 };
 descriptor.fingerprint = "sha256:" + crypto.createHash("sha256").update(JSON.stringify(descriptor)).digest("hex");

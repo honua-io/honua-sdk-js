@@ -2,8 +2,8 @@
  * Shared integration-test harness. The test code connects to a running Honua
  * Server via `HONUA_INTEGRATION_BASE_URL`; it does not own the server bootstrap
  * itself. CI provides that server: the `Integration + Conformance` job in
- * `.github/workflows/integration.yml` spins the pinned `honua-server:nightly`
- * plus Redis and Postgres inside the workflow (self-contained mode) and seeds
+ * `.github/workflows/integration.yml` spins the pinned `honua-server` image
+ * plus Postgres inside the workflow (self-contained mode) and seeds
  * it, or connects to an external deployment when a base URL is configured.
  *
  *   - `HONUA_INTEGRATION_BASE_URL` points at that server (CI's in-workflow

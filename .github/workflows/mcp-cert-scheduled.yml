@@ -8,7 +8,7 @@ name: MCP scheduled live certification
 #
 # What is certified (the gate). The PINNED CANDIDATE, not the demo: the job
 # boots ADMIN_LOCAL_SERVER_IMAGE with the compose `honua admin install local`
-# generates (Postgres/PostGIS + Redis, so the durable control plane and its
+# generates (Postgres/PostGIS, so the durable control plane and its
 # governed tools are registered), lets the installer mint the admin key with the
 # generated HONUA_ADMIN_PASSWORD as X-API-Key, and certifies
 # http://localhost:8080/mcp with that key (mcp/scripts/boot-candidate.sh). The

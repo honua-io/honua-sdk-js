@@ -5,7 +5,7 @@
 // Everything under test is real: the published `@honua/sdk-js` registry bytes pinned in
 // config/installed-package-certification.v1.json, clean-installed with `npm ci` and
 // checked against the pinned SHA-512 integrity and sealed release provenance; and the
-// digest-addressed server image under its Production startup policy with PostGIS, Redis
+// digest-addressed server image under its Production startup policy with PostGIS
 // and a per-run operation key-ring certificate. The SDK drives discovery, describe,
 // sync and async execution with an independent geometry oracle, fail-closed mode gates,
 // cancellation as declared, server-side refusal of an unauthenticated execution, and
@@ -224,20 +224,17 @@ async function main(argv) {
     const baseUrl = `http://127.0.0.1:${port}`;
     docker("network", "create", prefix);
     docker("volume", "create", `${prefix}-keyring`);
-    // honua-server#4722: a Redis-backed operation secret channel requires a key-ring certificate.
+    // The durable operation secret channel requires a key-ring certificate in Production.
     exec("docker", ["run", "--rm", "-v", `${prefix}-keyring:/keyring`, "-e", `KEYRING_PASSWORD=${secrets.keyring}`,
       "--entrypoint", "/bin/sh", "alpine/openssl:latest", "-c",
       "set -e; openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /tmp/k.key -out /tmp/k.crt -subj /CN=sdk1328 >/dev/null 2>&1; " +
         "openssl pkcs12 -export -out /keyring/operation-keyring.pfx -inkey /tmp/k.key -in /tmp/k.crt -passout env:KEYRING_PASSWORD; " +
         "chmod 444 /keyring/operation-keyring.pfx"]);
     const pg = `${prefix}-pg`;
-    const redis = `${prefix}-redis`;
     const server = `${prefix}-server`;
     docker("run", "-d", "--name", pg, "--network", prefix, "-e", "POSTGRES_USER=honua", "-e", `POSTGRES_PASSWORD=${secrets.postgres}`,
       "-e", "POSTGRES_DB=honua", "postgis/postgis:16-3.4");
     containers.push(pg);
-    docker("run", "-d", "--name", redis, "--network", prefix, "redis:7.4-alpine");
-    containers.push(redis);
     const waitFor = async (predicate, timeoutMs, label) => {
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
@@ -268,7 +265,6 @@ async function main(argv) {
       Operations__SecretChannel__KeyRingCertificatePassword: secrets.keyring,
       ConnectionStrings__DefaultConnection: connection,
       ConnectionStrings__honua: connection,
-      ConnectionStrings__Redis: `${redis}:6379`,
       FileStorage__Provider: "Local",
       FileStorage__LocalStorage__BasePath: "/tmp/honua-storage",
       Security__ConnectionEncryption__MasterKey: secrets.master,
@@ -287,7 +283,7 @@ async function main(argv) {
     receipt.server.labelRevision = docker("inspect", server, "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}');
     assert.ok(receipt.server.runningImageMatches, "running container is not the digest-addressed image");
     assert.equal(receipt.server.labelRevision, serverRef, "image revision label differs from --server-ref");
-    receipt.server.startupPolicy = "Production; PostGIS 16-3.4; Redis 7.4; per-run key-ring PKCS#12; Licensing Disabled; admin API key";
+    receipt.server.startupPolicy = "Production; PostGIS 16-3.4; per-run key-ring PKCS#12; Licensing Disabled; admin API key";
 
     // ── Qualification ─────────────────────────────────────────
     receipt.qualification = await collectOgcProcessesCandidateQualification({

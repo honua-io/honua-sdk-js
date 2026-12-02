@@ -62,6 +62,7 @@ test("the candidate server is given a mounted PKCS#12 key-ring certificate", asy
     assert.ok(serverArgs, "the candidate server run must have been attempted");
     assert.ok(serverArgs.includes("Operations__SecretChannel__KeyRingCertificatePath=/app/keyring.p12"));
     assert.ok(serverArgs.some((arg) => /^\/tmp\/.*keyring\.p12:\/app\/keyring\.p12:ro$/.test(arg) || arg.endsWith("keyring.p12:/app/keyring.p12:ro")));
+    assert.ok(!serverArgs.some((arg) => arg.includes("ConnectionStrings__Redis")));
   } finally {
     await rm(work, { recursive: true, force: true });
   }

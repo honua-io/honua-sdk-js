@@ -58,4 +58,9 @@ describe("realtime-live-candidate-deployment.sh tenant schema isolation", () => 
     expect(script).toContain("honua_core.capture_observation_realtime_events()");
     expect(script).toContain("honua_core.require_observation_realtime_capture()");
   });
+
+  it("does not compose a Redis container or ConnectionStrings__Redis", () => {
+    expect(script).not.toContain("redis:7.4-alpine");
+    expect(script).not.toContain("ConnectionStrings__Redis");
+  });
 });
