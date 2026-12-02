@@ -26,6 +26,7 @@ const results = element("results");
 const groupResults = element("groups");
 const location = element("location");
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
+const initialCenter = geographic(...ORIGIN);
 const map = new maplibregl.Map({
   container: "map",
   attributionControl: false,
@@ -34,9 +35,23 @@ const map = new maplibregl.Map({
     sources: {},
     layers: [{ id: "background", type: "background", paint: { "background-color": "#d9e7df" } }],
   },
-  center: geographic(...ORIGIN),
+  center: initialCenter,
   zoom: 14,
 });
+map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-left");
+map.on("error", (event) => {
+  const message = event.error instanceof Error ? event.error.message : "Map rendering issue";
+  startup.textContent = `Map status: ${message}`;
+});
+(
+  window as Window & {
+    __HONUA_NL_MAP_CAMERA__?: () => { lng: number; lat: number; zoom: number };
+  }
+).__HONUA_NL_MAP_CAMERA__ = () => {
+  const center = map.getCenter();
+  return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
+};
 /** Read-only observation for sample evidence; IDs come from rendered MapLibre features. */
 export function observeDisplayedIncidentIds(): number[] {
   return [

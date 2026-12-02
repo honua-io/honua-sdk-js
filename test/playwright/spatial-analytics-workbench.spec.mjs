@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { startSpatialAnalyticsWorkbenchFixtureServer } from "../../examples/spatial-analytics-workbench/mock-server.mjs";
+import { assertPanZoomReliability } from "./pan-zoom-reliability.mjs";
 
 test.setTimeout(90_000);
 
@@ -255,6 +256,23 @@ test("workbench remains keyboard-operable and responsive at a narrow viewport", 
     await expect(page.getByLabel("Execution policy")).toBeVisible();
     await expect(page.getByRole("region", { name: "Schematic AOI map with linked analysis features" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Accept plan" })).toBeVisible();
+  } finally {
+    await server.close();
+  }
+});
+
+test("workbench renders a real interactive MapLibre map with Honua controls and pan/zoom", async ({ page }) => {
+  const server = await startSpatialAnalyticsWorkbenchFixtureServer();
+  try {
+    await page.goto(server.url);
+    await expect.poll(async () => page.evaluate(() => window.__HONUA_SPATIAL_ANALYTICS_WORKBENCH__?.ready)).toBe(true);
+    for (const tag of ["honua-zoom", "honua-home", "honua-scale-bar", "honua-map-status"]) {
+      await expect(page.locator(tag)).toBeVisible();
+    }
+    await assertPanZoomReliability(page, {
+      getCamera: (currentPage) =>
+        currentPage.evaluate(() => window.__HONUA_SPATIAL_ANALYTICS_WORKBENCH__?.getCamera?.()),
+    });
   } finally {
     await server.close();
   }

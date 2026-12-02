@@ -13,6 +13,10 @@ import {
 import { HonuaClient } from "@honua/sdk-js/honua";
 import * as maplibregl from "maplibre-gl";
 
+import { mountHonuaMapControls } from "../../shared/honua-controls.js";
+import { attachMapErrorStatus } from "../../shared/map-error-status.js";
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import {
   COVERAGE_FIXTURE_CONTRACT,
   ELEVATION_LEGEND,
@@ -52,6 +56,8 @@ interface CoverageDemoState {
   cancellationCount: number;
   degradationCount: number;
   error: string | null;
+  readonly viewportQueryCount: number;
+  getCamera(): MapCameraSnapshot;
   selectProtocol(protocol: CoverageProtocol): void;
   proveCancellation(): Promise<{ readonly status: "cancelled"; readonly activeProtocol: CoverageProtocol }>;
   proveDegradation(): Promise<{
@@ -87,18 +93,24 @@ let activeProjection: CoverageMapLibreImage | undefined;
 
 const map = new maplibregl.Map({
   container: "map",
-  style: {
-    version: 8,
-    sources: {},
-    layers: [{ id: "paper", type: "background", paint: { "background-color": "#d7e0d1" } }],
-  },
+  style: createOfflineBasemapStyle({ backgroundColor: "#d7e0d1" }),
   center: [-158, 21.4],
   zoom: 9.6,
   attributionControl: false,
   pitchWithRotate: false,
   dragRotate: false,
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+const coverageControls = mountHonuaMapControls(map, {
+  container: map.getContainer(),
+  attribution: "Honua Coverages / WCS",
+  initialCenter: [-158, 21.4],
+  initialZoom: 9.6,
+  onMapError: (targetMap) => attachMapErrorStatus(targetMap),
+});
+const coverageViewport = bindViewportQuery(map, {
+  debounceMs: 200,
+  onViewport: () => undefined,
+});
 window.__honuaMaps = [map];
 
 const mapLoaded = new Promise<void>((resolve) => map.once("load", () => resolve()));
@@ -128,6 +140,10 @@ const demoState: CoverageDemoState = {
   cancellationCount: 0,
   degradationCount: 0,
   error: null,
+  get viewportQueryCount() {
+    return coverageViewport.queryCount();
+  },
+  getCamera: () => readCamera(map),
   selectProtocol,
   proveCancellation,
   proveDegradation,
@@ -508,6 +524,8 @@ function dispose(): void {
   demoState.ready = false;
   bootController.abort("Coverage sample disposed");
   releaseActiveProjection();
+  coverageViewport.dispose();
+  coverageControls.dispose();
   map.remove();
   demoState.mapRemoved = true;
   window.__honuaMaps = [];

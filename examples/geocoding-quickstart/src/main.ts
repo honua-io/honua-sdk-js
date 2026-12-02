@@ -4,8 +4,11 @@ import "../../shared/maplibre-vite-worker.js";
 import type { GeocodeResult } from "@honua/sdk-js/geocoding";
 import * as maplibregl from "maplibre-gl";
 
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
+import type { MapCameraSnapshot } from "../../shared/viewport-query.js";
 import { resolveGeocodingQuickstartConfig } from "./config.js";
 import { GEOCODING_FIXTURE_CENTER, GEOCODING_FIXTURE_ZOOM, OAHU_URBAN_CORE_OUTLINE } from "./fixtures.js";
+import { mountGeocodingWidgets } from "./honua-widgets.js";
 import {
   createGeocodingAuditRows,
   createGeocodingClient,
@@ -28,6 +31,8 @@ interface GeocodingDemoRuntime {
   readonly selectedScore: number | null;
   readonly selectedCoordinates: readonly [number, number] | null;
   readonly lastError: string | null;
+  readonly viewportQueryCount: number;
+  getCamera(): MapCameraSnapshot;
   selectResult(index: number): void;
 }
 
@@ -83,6 +88,10 @@ window.__HONUA_GEOCODING_DEMO__ = {
   get lastError() {
     return lastError;
   },
+  get viewportQueryCount() {
+    return geocodingWidgets.viewportQueryCount();
+  },
+  getCamera: () => geocodingWidgets.getCamera(),
   selectResult,
 };
 
@@ -91,20 +100,17 @@ const map = new maplibregl.Map({
   center: GEOCODING_FIXTURE_CENTER,
   zoom: GEOCODING_FIXTURE_ZOOM,
   attributionControl: false,
-  style: {
-    version: 8,
-    sources: {},
-    layers: [
-      {
-        id: "background",
-        type: "background",
-        paint: { "background-color": "#bedbd9" },
-      },
-    ],
-  },
+  style: createOfflineBasemapStyle({ backgroundColor: "#bedbd9" }),
 });
-
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+const geocodingWidgets = mountGeocodingWidgets(map, GEOCODING_FIXTURE_CENTER, GEOCODING_FIXTURE_ZOOM);
+geocodingWidgets.bindGeocoder(client, (detail) => {
+  const matchIdx = results.findIndex((item) => item.address === detail.candidate.address);
+  if (matchIdx >= 0) {
+    selectResult(matchIdx);
+  } else {
+    map.easeTo({ center: [detail.candidate.longitude, detail.candidate.latitude], zoom: 14, duration: 450 });
+  }
+});
 
 function getElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -183,6 +189,7 @@ function renderSelectedResult(animate: boolean): void {
   setText("#candidate-count", String(results.length));
 
   const coordinates: [number, number] = [result.longitude, result.latitude];
+  geocodingWidgets.syncSelection(result.longitude, result.latitude);
   if (!selectedMarker) {
     selectedMarker = new maplibregl.Marker({ element: markerElement(), anchor: "bottom" })
       .setLngLat(coordinates)

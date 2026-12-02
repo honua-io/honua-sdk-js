@@ -1,6 +1,13 @@
 :root {
   color-scheme: dark;
   font-family: "Segoe UI", system-ui, sans-serif;
+  --honua-ui-bg: #0f2633;
+  --honua-ui-surface: #153647;
+  --honua-ui-fg: #e2f3f8;
+  --honua-ui-muted: #9fc4cf;
+  --honua-ui-border: rgba(103, 232, 249, 0.28);
+  --honua-ui-accent: #38bdf8;
+  --honua-ui-accent-fg: #06141b;
 }
 
 * {
@@ -54,7 +61,7 @@ body {
 }
 
 .map-canvas {
-  height: 460px;
+  height: 540px;
   border-radius: 10px;
   border: 1px solid #164e63;
   overflow: hidden;

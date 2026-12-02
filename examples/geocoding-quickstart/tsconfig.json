@@ -5,6 +5,7 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
+      "@honua/app-platform/web-components": ["../../src/web-components/index.ts"],
       "@honua/sdk-js": ["../../src/index.ts"],
       "@honua/sdk-js/geocoding": ["../../src/geocoding/index.ts"]
     }

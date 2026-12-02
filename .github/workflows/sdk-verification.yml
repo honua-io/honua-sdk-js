@@ -534,6 +534,17 @@ jobs:
       - name: Verify public API report (stable tier)
         run: node scripts/report-api-surface.mjs --check
 
+      - name: Verify stable API SemVer compatibility
+        env:
+          HONUA_API_SEMVER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "${HONUA_API_SEMVER_BASE_SHA}" ]; then
+            git fetch --no-tags --depth=1 origin "${HONUA_API_SEMVER_BASE_SHA}"
+            npm run verify:api-semver -- --base-ref "${HONUA_API_SEMVER_BASE_SHA}"
+          else
+            node --test test/scripts/verify-api-semver.test.mjs
+          fi
+
       - name: Verify final root surface and migration matrix
         run: npm run verify:root-surface:prepared
 
