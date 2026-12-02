@@ -65,7 +65,7 @@ export const SERVICE_EXPLORER_LIVE_BUDGETS = Object.freeze({
 });
 
 export const CANONICAL_SERVICE_EXPLORER_LIVE_ENDPOINTS = Object.freeze({
-  geoservices: "https://demo.honua.io/rest/services/natural-earth/FeatureServer/0",
+  geoservices: "https://demo.honua.io/rest/services/maui-parcels/FeatureServer/1",
   ogc: "https://demo.pygeoapi.io/master",
 });
 
@@ -88,12 +88,13 @@ export function createServiceExplorerLiveTargets(options = {}) {
   const ogcUrl = validateServiceExplorerLiveEndpoint(options.ogcUrl ?? CANONICAL_SERVICE_EXPLORER_LIVE_ENDPOINTS.ogc, {
     allowLoopback,
   });
+  const geoservicesSourceId = geoservicesLayerSourceId(geoservicesUrl);
   return Object.freeze([
     Object.freeze({
       id: "geoservices",
       protocol: "geoservices-feature-service",
       url: geoservicesUrl,
-      sourceId: "0",
+      sourceId: geoservicesSourceId,
     }),
     Object.freeze({
       id: "ogc",
@@ -375,12 +376,21 @@ function validateTargetMatrix(targets) {
   const ogc = byId.get("ogc");
   if (
     geoservices?.protocol !== "geoservices-feature-service" ||
-    geoservices.sourceId !== "0" ||
+    geoservices.sourceId !== geoservicesLayerSourceId(geoservices.url) ||
     ogc?.protocol !== "ogc-features" ||
     ogc.sourceId !== ogc.collectionId
   ) {
     throw new Error("Service Explorer live evidence target identities do not match the reviewed matrix");
   }
+}
+
+function geoservicesLayerSourceId(urlValue) {
+  const pathname = new URL(urlValue).pathname.replace(/\/$/u, "");
+  const match = /\/FeatureServer\/(\d+)$/u.exec(pathname);
+  if (!match) {
+    throw new Error("Service Explorer GeoServices evidence endpoint must target a numeric FeatureServer layer");
+  }
+  return match[1];
 }
 
 function validateDerivedRequest(request, requestUrl, targetUrl, requestPolicy) {

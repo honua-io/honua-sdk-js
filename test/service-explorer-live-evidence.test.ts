@@ -116,7 +116,7 @@ describe("Service Explorer public-live evidence producer", () => {
         id: "geoservices",
         protocol: "geoservices-feature-service",
         url: CANONICAL_SERVICE_EXPLORER_LIVE_ENDPOINTS.geoservices,
-        sourceId: "0",
+        sourceId: "1",
       },
       {
         id: "ogc",
@@ -137,6 +137,11 @@ describe("Service Explorer public-live evidence producer", () => {
     expect(() => createServiceExplorerLiveTargets({ ogcSourceId: "../unbounded" })).toThrow(
       "bounded structural identifier",
     );
+    expect(() =>
+      createServiceExplorerLiveTargets({
+        geoservicesUrl: "https://demo.honua.io/rest/services/maui-parcels/FeatureServer",
+      }),
+    ).toThrow("numeric FeatureServer layer");
   });
 
   it("honors both the runner-generic and scheduled sample-specific live enable flags", () => {
