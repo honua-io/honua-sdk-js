@@ -110,8 +110,8 @@ function updateVisuals(
   widgets.setTemp(Number(mean.toFixed(1)));
   if (widgets.chart) {
     widgets.chart.chartModel = {
-      id: "zarr-h3-chart",
-      title: `Zarr ${state.depth} (${state.gpOp})`,
+      id: "h3-ocean-chart",
+      title: `Ocean ${state.depth} (${state.gpOp})`,
       kind: "bar",
       status: "ready",
       data: grid.features.slice(0, 6).map((f) => ({
@@ -210,7 +210,7 @@ async function main(): Promise<void> {
   });
   mountHonuaMapControls(map, {
     container: map.getContainer(),
-    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · NOAA / Copernicus Open Zarr`,
+    attribution: `${OPEN_DATA_ATTRIBUTION.openFreeMap} · NOAA / Copernicus Open Ocean`,
     initialCenter: CENTER,
     initialZoom: 10.8,
     theme: "dark",

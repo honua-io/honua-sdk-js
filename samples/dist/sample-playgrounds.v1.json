@@ -158,6 +158,16 @@
       "detail": "Support tier internal may not gain a public runnable surface."
     },
     {
+      "sampleId": "h3-gp-analytics",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
+    },
+    {
+      "sampleId": "honua-platform-showcase",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
+    },
+    {
       "sampleId": "imagery-cog-quickstart",
       "category": "repository-vite-kit",
       "detail": "Builds through the shared example kit rather than a plain Vite config."
@@ -188,6 +198,11 @@
       "detail": "Audited runtimeHosting is companion-process and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
     },
     {
+      "sampleId": "offline-replica-sync",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
+    },
+    {
       "sampleId": "overture-geoparquet",
       "category": "binary-asset",
       "detail": "Needs committed non-source assets: public/overture-places.parquet."
@@ -198,9 +213,19 @@
       "detail": "Needs committed non-source assets: public/basemap.pmtiles, public/overlay.pmtiles."
     },
     {
+      "sampleId": "printing-static-map",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
+    },
+    {
       "sampleId": "realtime-incident-dashboard",
       "category": "repository-vite-kit",
       "detail": "Builds through the shared example kit rather than a plain Vite config."
+    },
+    {
+      "sampleId": "routing-isochrones",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
     },
     {
       "sampleId": "service-explorer",
@@ -211,6 +236,11 @@
       "sampleId": "spatial-analytics-workbench",
       "category": "browser-configuration",
       "detail": "Default lane reads browser configuration: VITE_HONUA_SPATIAL_ANALYTICS_BASE_URL, VITE_HONUA_SPATIAL_ANALYTICS_LAYER_ID, VITE_HONUA_SPATIAL_ANALYTICS_SCHEMA_VERSION, VITE_HONUA_SPATIAL_ANALYTICS_SERVICE_ID, VITE_HONUA_SPATIAL_ANALYTICS_SOURCE_VERSION."
+    },
+    {
+      "sampleId": "waikiki-3d-scene",
+      "category": "requires-data-origin",
+      "detail": "Audited runtimeHosting is external-live-endpoint and no reviewed fixture origin is declared, so a generated playground would have no data to serve."
     }
   ]
 }

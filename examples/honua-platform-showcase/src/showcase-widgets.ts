@@ -113,9 +113,25 @@ function createBasemapController(
   return controller;
 }
 
+const BASEMAP_SHADOW_CSS = `
+.segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented button { flex: 1 1 auto; min-width: 0; padding: 6px 8px; font-size: 0.78rem; white-space: nowrap; }
+`;
+
+function styleBasemapControl(element: HonuaBasemapControlElement): void {
+  const root = element.shadowRoot;
+  if (!root || typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in root)) return;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(BASEMAP_SHADOW_CSS);
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+}
+
 function bindBasemapAndLayers(map: maplibregl.Map, reapplyOverlays: () => void): void {
   const basemap = document.getElementById("platform-basemap") as HonuaBasemapControlElement | null;
-  if (basemap) basemap.controller = createBasemapController(map, reapplyOverlays);
+  if (basemap) {
+    basemap.controller = createBasemapController(map, reapplyOverlays);
+    styleBasemapControl(basemap);
+  }
   const layerList = document.getElementById("platform-layers") as HonuaLayerListElement | null;
   if (layerList) {
     bindLayerListToMap(layerList, map, [

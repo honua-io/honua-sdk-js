@@ -682,7 +682,14 @@
   .app-shell {
     height: auto;
     overflow: visible;
+    align-items: start;
     grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  }
+
+  .map-stage {
+    position: sticky;
+    top: var(--hn-space-3);
+    height: min(42rem, calc(100vh - 10rem));
   }
 
   .ops-panel,

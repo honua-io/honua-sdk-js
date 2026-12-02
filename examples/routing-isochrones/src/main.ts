@@ -188,6 +188,42 @@ function addRoutingLayers(map: maplibregl.Map): void {
   });
 }
 
+const NEARBY_SHADOW_CSS = `
+:host { display: block; color: #f1f7fb; }
+h2, h3 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 700; color: #f1f7fb; letter-spacing: -0.01em; }
+p { margin: 0 0 8px; font-size: 0.76rem; color: #a9c6d8; line-height: 1.4; }
+ol, ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+li { margin: 0; }
+button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 210, 224, 0.3);
+  background: rgba(16, 44, 70, 0.86);
+  color: #f1f7fb;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+button:hover, button:focus-visible {
+  background: rgba(14, 116, 144, 0.48);
+  border-color: #7dd3fc;
+  outline: none;
+}
+`;
+
+function applyDarkGlassShadow(element: HTMLElement | null): void {
+  const root = element?.shadowRoot;
+  if (!root || typeof CSSStyleSheet === "undefined" || !("adoptedStyleSheets" in root)) return;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(NEARBY_SHADOW_CSS);
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+}
+
 function showDirectionsItinerary(
   directions: HonuaDirectionsElement | null,
   destinationName: string,
@@ -224,6 +260,8 @@ function bindRoutingWidgets(map: maplibregl.Map): void {
   const provider = createFixtureRoutingProvider();
   const nearby = document.getElementById("nearby-widget") as HonuaNearbyElement | null;
   const directions = document.getElementById("directions-widget") as HonuaDirectionsElement | null;
+  applyDarkGlassShadow(nearby);
+  applyDarkGlassShadow(directions);
   const initialRoute = solveFixtureRoute([
     { longitude: ORIGIN[0], latitude: ORIGIN[1], name: "Origin" },
     { longitude: STATIONS[0].lon, latitude: STATIONS[0].lat, name: STATIONS[0].name },
