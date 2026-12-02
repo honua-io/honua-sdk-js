@@ -122,8 +122,14 @@ test("workflow is dispatch-only and gates admission before producers", async () 
   assert.equal(workflow.on.workflow_dispatch.inputs.candidate_mode.default, "current-release");
   const steps = workflow.jobs.certify.steps;
   const selector = steps.findIndex((step) => step.id === "candidate");
+  const releaseCheckout = steps.findIndex((step) => step.with?.repository === "honua-io/honua-release");
+  const releasePin = steps.findIndex((step) => step.name === "Pin honua-release checkout to reviewed trunk commit");
   const admission = steps.findIndex((step) => step.id === "release_input");
-  assert.ok(selector >= 0 && selector < admission);
+  assert.ok(selector >= 0 && selector < releaseCheckout && releaseCheckout < releasePin && releasePin < admission);
+  assert.equal(steps[releaseCheckout].with.ref, "trunk");
+  assert.equal(steps[releaseCheckout].with["persist-credentials"], false);
+  assert.match(steps[releasePin].run, /merge-base --is-ancestor "\$RELEASE_SHA" origin\/trunk/);
+  assert.match(steps[releasePin].run, /checkout --detach "\$RELEASE_SHA"/);
   const nodeSetup = steps.findIndex((step) => step.uses?.startsWith("actions/setup-node@"));
   assert.ok(nodeSetup >= 0 && nodeSetup < selector);
   assert.equal(steps[nodeSetup].with["node-version"], "22.23.3");

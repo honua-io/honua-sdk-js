@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { arch, platform } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -178,7 +177,7 @@ export function createLocalAgentRuntime(
         ? await inspectLocalWorkspaceAgentAccess(baseUrl, apiKey, env.HONUA_AGENT_KEY_ID!, fetchCredential)
         : await inspectLocalAgentAccess(baseUrl, apiKey, fetchCredential);
       const endpoint = `${baseUrl}/mcp`;
-      const id = createHash("sha256").update(`${endpoint}\n${credential.id}`).digest("hex");
+      const id = `${endpoint}#${credential.id}`;
       return {
         target: { id, endpoint, credentialId: credential.id },
         transport: { remoteUrl: endpoint, apiKey },

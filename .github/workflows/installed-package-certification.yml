@@ -65,9 +65,18 @@ jobs:
         if: steps.candidate.outputs.mode == 'release-snapshot'
         with:
           repository: honua-io/honua-release
-          ref: ${{ steps.candidate.outputs.reviewed_release_sha }}
+          ref: trunk
           path: .tmp/honua-release-input
           fetch-depth: 0
+          persist-credentials: false
+      - name: Pin honua-release checkout to reviewed trunk commit
+        if: steps.candidate.outputs.mode == 'release-snapshot'
+        env:
+          RELEASE_SHA: ${{ steps.candidate.outputs.reviewed_release_sha }}
+        run: |
+          set -euo pipefail
+          git -C .tmp/honua-release-input merge-base --is-ancestor "$RELEASE_SHA" origin/trunk
+          git -C .tmp/honua-release-input checkout --detach "$RELEASE_SHA"
       - uses: honua-io/honua-release/.github/actions/candidate-input@88ccc3d3fd0dad93c44b505575a6320de637e4ae # v2026.1-321-g88ccc3d candidate-input snapshot
         id: release_input
         if: steps.candidate.outputs.mode == 'release-snapshot'

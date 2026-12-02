@@ -12,11 +12,10 @@ name: Docs site
 on:
   workflow_dispatch:
 
-# Pages publish token. Issue writes belong only to the failure reporter.
+# Top level stays read-only; build/deploy grant Pages publish scopes and the
+# failure reporter grants issues:write at job level.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Never cancel an in-progress Pages deploy; queue instead.
 concurrency:

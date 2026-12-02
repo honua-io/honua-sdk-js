@@ -70,6 +70,29 @@ describe("local gateway credential selection", () => {
   });
 });
 
+it("derives a deterministic target identifier from endpoint and credential id without including key material", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async () => new Response("ready")),
+  );
+  access.readVerifiedLocalEnv.mockResolvedValue({
+    HONUA_HTTP_PORT: "8080",
+    HONUA_ADMIN_KEY: "operator-material",
+    HONUA_AGENT_API_KEY: "workspace-material",
+    HONUA_AGENT_KEY_ID: "workspace-key-id",
+  });
+  const first = await createLocalAgentRuntime("/local").resolve();
+  const second = await createLocalAgentRuntime("/local").resolve();
+  expect(first.target.id).toBe(second.target.id);
+  expect(first.target.id).toBe("http://127.0.0.1:8080/mcp#workspace-key-id");
+  expect(first.target.id).not.toContain("workspace-material");
+  expect(first.target.id).not.toContain("operator-material");
+
+  access.inspectLocalWorkspaceAgentAccess.mockResolvedValueOnce({ id: "other-key-id" });
+  const rotated = await createLocalAgentRuntime("/local").resolve();
+  expect(rotated.target.id).not.toBe(first.target.id);
+});
+
 it("requires a complete host-selected preview configuration rather than silently installing a different release", () => {
   expect(nativeWorkspaceFromEnv({})).toBeUndefined();
   expect(() => nativeWorkspaceFromEnv({ HONUA_AGENT_PREVIEW_RELEASE_ID: "preview" })).toThrow("Incomplete");
