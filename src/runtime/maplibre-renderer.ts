@@ -14,14 +14,20 @@ import {
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
 } from "../map/automatic-source-strategy.js";
-import type { FeatureOverlaysMap, FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
+import {
+  type FeatureOverlaysMap,
+  type FeaturePopupRenderer,
+  type FeatureTooltipRenderer,
+  attachFeatureOverlays,
+} from "../map/feature-overlays.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
-import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import {
   type MountViewportQueryOption,
   type ViewportBoundsLike,
   attachOptionalViewportQuery,
 } from "../map/viewport-query.js";
+import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
+import { buildVisualizationPreset } from "../map/visualization-presets.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,
@@ -139,7 +145,7 @@ export function maplibreRenderer(
       const map = host.map;
       try {
         await waitUntilStyleReady(map, request.signal, host.owned);
-        const autoOpts = await resolveAutomaticOptions(rendererOptions);
+        const autoOpts = resolveAutomaticOptions(rendererOptions);
         let queryPlan = request.queryPlan;
         let plan = explainAutomaticSourceToMapLibre(request.source, {
           ...autoOpts,
@@ -178,7 +184,7 @@ export function maplibreRenderer(
           ...request.execution,
           signal: request.signal,
         });
-        const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
+        const overlays = attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
         const viewportHandle =
           mounted.strategy === "geojson-query"
             ? attachOptionalViewportQuery(map, request.source, {
@@ -273,7 +279,7 @@ function rollbackOwnedHost(host: { readonly map: MapLibreRendererMap; readonly o
   }
 }
 
-async function resolveAutomaticOptions(options: MapLibreRendererOptions): Promise<ExplainAutomaticMapLibreOptions> {
+function resolveAutomaticOptions(options: MapLibreRendererOptions): ExplainAutomaticMapLibreOptions {
   const {
     mapOptions: _mapOptions,
     firstFrameEvent: _firstFrameEvent,
@@ -284,20 +290,16 @@ async function resolveAutomaticOptions(options: MapLibreRendererOptions): Promis
     ...automatic
   } = options;
   if (visualization === undefined) return automatic;
-  const compiled =
-    "renderer" in visualization
-      ? visualization
-      : (await import("../map/visualization-presets.js")).buildVisualizationPreset(visualization);
+  const compiled = "renderer" in visualization ? visualization : buildVisualizationPreset(visualization);
   return { ...automatic, visualization: compiled };
 }
 
-async function attachOptionalOverlays(
+function attachOptionalOverlays(
   map: MapLibreRendererMap,
   layerIds: readonly string[],
   options: MapLibreRendererOptions,
-): Promise<{ dispose(): void } | undefined> {
+): { dispose(): void } | undefined {
   if (!options.popup && !options.tooltip) return undefined;
-  const { attachFeatureOverlays } = await import("../map/feature-overlays.js");
   return attachFeatureOverlays(map as unknown as FeatureOverlaysMap, layerIds, {
     popup: options.popup,
     tooltip: options.tooltip,

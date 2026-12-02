@@ -30,8 +30,9 @@ import {
   safeId,
 } from "./geojson-projection.js";
 import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
+import { projectPresetLayers } from "./preset-layer-projection.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
-import { type VisualizationPresetResult, projectPresetLayers } from "./visualization-preset-types.js";
+import type { VisualizationPresetResult } from "./visualization-preset-types.js";
 
 export type MapLibreSourceStrategy = "geojson-query";
 export type { MapLibreGeometryKind } from "./geojson-projection.js";

@@ -58,122 +58,13 @@ export interface FeatureOverlaysHandle extends Disposable {
   dispose(): void;
 }
 
-interface LayerListenerBinding {
-  readonly event: string;
-  readonly layerId: string;
-  readonly handler: (event: FeatureOverlayPointerEvent) => void;
-}
+type OverlaySlot = [HTMLDivElement | undefined, HTMLDivElement | undefined, boolean];
+type ListenerAdder = (ev: string, id: string, fn: (e: FeatureOverlayPointerEvent) => void) => void;
 
-class FeatureOverlaysSession implements FeatureOverlaysHandle {
-  readonly #map: FeatureOverlaysMap;
-  readonly #options: FeatureOverlaysOptions;
-  readonly #bindings: LayerListenerBinding[] = [];
-  readonly #doc: Document | undefined;
-  #popupEl: HTMLDivElement | undefined;
-  #tooltipEl: HTMLDivElement | undefined;
-  #disposed = false;
-
-  public constructor(map: FeatureOverlaysMap, layerIds: readonly string[], options: FeatureOverlaysOptions) {
-    this.#map = map;
-    this.#options = options;
-    this.#doc = map.getContainer?.()?.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
-    this.#bind(layerIds);
-  }
-
-  public closePopup(): void {
-    this.#popupEl?.remove();
-    this.#popupEl = undefined;
-  }
-
-  public hideTooltip(): void {
-    this.#tooltipEl?.remove();
-    this.#tooltipEl = undefined;
-    this.#setCursor("");
-  }
-
-  public dispose(): void {
-    if (this.#disposed) return;
-    this.#disposed = true;
-    this.closePopup();
-    this.hideTooltip();
-    for (const binding of this.#bindings) {
-      this.#map.off?.(binding.event, binding.layerId, binding.handler);
-    }
-    this.#bindings.length = 0;
-    this.#doc?.removeEventListener("keydown", this.#onKeyDown);
-  }
-
-  public [Symbol.dispose](): void {
-    this.dispose();
-  }
-
-  #bind(layerIds: readonly string[]): void {
-    const interactive = layerIds.filter((id) => !id.endsWith("-polygon-outline") && !id.endsWith("-cluster-count"));
-    if (this.#options.popup) {
-      this.#doc?.addEventListener("keydown", this.#onKeyDown);
-      for (const layerId of interactive) {
-        this.#addBinding("click", layerId, (event) => this.#onClick(event));
-      }
-    }
-    if (this.#options.tooltip) {
-      for (const layerId of interactive) {
-        this.#addBinding("mousemove", layerId, (event) => this.#onMouseMove(event));
-        this.#addBinding("mouseleave", layerId, () => this.hideTooltip());
-      }
-    }
-  }
-
-  #addBinding(event: string, layerId: string, handler: (event: FeatureOverlayPointerEvent) => void): void {
-    this.#map.on?.(event, layerId, handler);
-    this.#bindings.push({ event, layerId, handler });
-  }
-
-  readonly #onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && this.#popupEl) this.closePopup();
-  };
-
-  #onClick(event: FeatureOverlayPointerEvent): void {
-    if (this.#disposed || !this.#options.popup) return;
-    const feature = event.features?.[0];
-    if (!feature) return;
-    const content = this.#options.popup(feature);
-    if (content === null || content === undefined) {
-      this.closePopup();
-      return;
-    }
-    const container = this.#map.getContainer?.();
-    if (!container || !this.#doc) return;
-    this.closePopup();
-    const popup = buildPopupElement(this.#doc, content, () => this.closePopup());
-    positionOverlay(popup, resolveEventPoint(this.#map, event), 12);
-    container.appendChild(popup);
-    this.#popupEl = popup;
-  }
-
-  #onMouseMove(event: FeatureOverlayPointerEvent): void {
-    if (this.#disposed || !this.#options.tooltip) return;
-    const feature = event.features?.[0];
-    const text = feature ? this.#options.tooltip(feature) : null;
-    if (!text) {
-      this.hideTooltip();
-      return;
-    }
-    const container = this.#map.getContainer?.();
-    if (!container || !this.#doc) return;
-    this.#setCursor("pointer");
-    if (!this.#tooltipEl) {
-      this.#tooltipEl = buildTooltipElement(this.#doc);
-      container.appendChild(this.#tooltipEl);
-    }
-    this.#tooltipEl.textContent = text;
-    positionOverlay(this.#tooltipEl, resolveEventPoint(this.#map, event), 14);
-  }
-
-  #setCursor(cursor: string): void {
-    const canvas = this.#map.getCanvas?.();
-    if (canvas?.style) canvas.style.cursor = cursor;
-  }
-}
+const BOX =
+  "position:absolute;border:1px solid var(--honua-ui-border,#d0d5dd);background:var(--honua-ui-bg,#fff);color:var(--honua-ui-fg,#172033);font:13px/1.4 system-ui,sans-serif;";
+const POPUP_CSS = `${BOX}z-index:20;min-width:160px;max-width:280px;padding:10px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.18)`;
+const TIP_CSS = `${BOX}z-index:21;pointer-events:none;padding:4px 8px;border-radius:6px;white-space:nowrap;font-size:12px`;
 
 /**
  * Attach declarative click popups and/or hover tooltips to mounted MapLibre
@@ -184,7 +75,33 @@ export function attachFeatureOverlays(
   layerIds: readonly string[],
   options: FeatureOverlaysOptions,
 ): FeatureOverlaysHandle {
-  return new FeatureOverlaysSession(map, layerIds, options);
+  const doc = map.getContainer?.()?.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
+  const slot: OverlaySlot = [undefined, undefined, false];
+  const unbinders: Array<() => void> = [];
+  const closePopup = (): void => {
+    slot[0]?.remove();
+    slot[0] = undefined;
+  };
+  const hideTooltip = (): void => {
+    slot[1]?.remove();
+    slot[1] = undefined;
+    setCursor(map, "");
+  };
+  const ids = layerIds.filter((id) => !id.endsWith("-polygon-outline") && !id.endsWith("-cluster-count"));
+  const listen: ListenerAdder = (ev, id, fn) => {
+    map.on?.(ev, id, fn);
+    unbinders.push(() => map.off?.(ev, id, fn));
+  };
+  if (options.popup) bindPopup([map, doc, slot, unbinders, listen, closePopup], ids, options.popup);
+  if (options.tooltip) bindTooltip([map, doc, slot, listen, hideTooltip], ids, options.tooltip);
+  const dispose = (): void => {
+    if (slot[2]) return;
+    slot[2] = true;
+    closePopup();
+    hideTooltip();
+    for (const u of unbinders.splice(0)) u();
+  };
+  return { closePopup, hideTooltip, dispose, [Symbol.dispose]: dispose };
 }
 
 /** Internal adapter for {@link mountSource} returning a `PopupBindingHandle`-compatible disposer. */
@@ -199,107 +116,134 @@ export function bindDeclarativeFeatureOverlays(
   return { layerId: layerIds[0] ?? "", remove: () => handle.dispose() };
 }
 
-const POPUP_STYLE =
-  "position:absolute;z-index:20;min-width:160px;max-width:280px;padding:10px 12px;border-radius:8px;" +
-  "border:1px solid var(--honua-ui-border,#d0d5dd);background:var(--honua-ui-bg,#fff);color:var(--honua-ui-fg,#172033);" +
-  "box-shadow:0 8px 24px rgba(15,23,42,.18);font:13px/1.4 system-ui,-apple-system,sans-serif";
-const CLOSE_STYLE =
-  "float:right;border:none;background:transparent;color:inherit;cursor:pointer;font-size:16px;line-height:1;padding:0 2px";
-const TOOLTIP_STYLE =
-  "position:absolute;z-index:21;pointer-events:none;padding:4px 8px;border-radius:6px;white-space:nowrap;" +
-  "border:1px solid var(--honua-ui-border,#d0d5dd);background:var(--honua-ui-bg,#fff);color:var(--honua-ui-fg,#172033);" +
-  "box-shadow:0 4px 12px rgba(15,23,42,.14);font:12px/1.3 system-ui,-apple-system,sans-serif";
+function bindPopup(
+  env: readonly [FeatureOverlaysMap, Document | undefined, OverlaySlot, Array<() => void>, ListenerAdder, () => void],
+  ids: readonly string[],
+  render: FeaturePopupRenderer,
+): void {
+  const [map, doc, slot, unbinders, listen, closePopup] = env;
+  const onKey = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape" && slot[0]) closePopup();
+  };
+  doc?.addEventListener("keydown", onKey);
+  unbinders.push(() => doc?.removeEventListener("keydown", onKey));
+  for (const id of ids) {
+    listen("click", id, (ev) => {
+      if (slot[2]) return;
+      const content = ev.features?.[0] ? render(ev.features[0]) : undefined;
+      if (content == null) return closePopup();
+      const host = map.getContainer?.();
+      if (!host || !doc) return;
+      closePopup();
+      slot[0] = createPopupNode(doc, content, closePopup);
+      placeNode(slot[0], map, [ev, 12]);
+      host.appendChild(slot[0]);
+    });
+  }
+}
 
-function buildPopupElement(
+function bindTooltip(
+  env: readonly [FeatureOverlaysMap, Document | undefined, OverlaySlot, ListenerAdder, () => void],
+  ids: readonly string[],
+  render: FeatureTooltipRenderer,
+): void {
+  const [map, doc, slot, listen, hideTooltip] = env;
+  for (const id of ids) {
+    listen("mousemove", id, (ev) => {
+      if (slot[2]) return;
+      const text = ev.features?.[0] ? render(ev.features[0]) : null;
+      if (!text) return hideTooltip();
+      const host = map.getContainer?.();
+      if (!host || !doc) return;
+      setCursor(map, "pointer");
+      if (!slot[1]) {
+        slot[1] = el(doc, "div", [TIP_CSS, { "data-honua-feature-tooltip": "", role: "tooltip" }]);
+        host.appendChild(slot[1]);
+      }
+      slot[1].textContent = text;
+      placeNode(slot[1], map, [ev, 14]);
+    });
+    listen("mouseleave", id, hideTooltip);
+  }
+}
+
+function setCursor(map: FeatureOverlaysMap, cursor: string): void {
+  const c = map.getCanvas?.();
+  if (c?.style) c.style.cursor = cursor;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  doc: Document,
+  tag: K,
+  spec: readonly [string, Readonly<Record<string, string>>?, string?],
+): HTMLElementTagNameMap[K] {
+  const n = doc.createElement(tag);
+  if (spec[0]) n.style.cssText = spec[0];
+  if (spec[1]) for (const [k, v] of Object.entries(spec[1])) n.setAttribute(k, v);
+  if (spec[2] !== undefined) n.textContent = spec[2];
+  return n;
+}
+
+function createPopupNode(
   doc: Document,
   content: Exclude<FeaturePopupContent, null | undefined>,
   onClose: () => void,
 ): HTMLDivElement {
-  const card = doc.createElement("div");
-  card.setAttribute("data-honua-feature-popup", "");
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", "Feature details");
-  card.style.cssText = POPUP_STYLE;
-  const close = doc.createElement("button");
-  close.type = "button";
-  close.setAttribute("aria-label", "Close popup");
-  close.textContent = "×";
-  close.style.cssText = CLOSE_STYLE;
+  const card = el(doc, "div", [
+    POPUP_CSS,
+    { "data-honua-feature-popup": "", role: "dialog", "aria-label": "Feature details" },
+  ]);
+  const close = el(doc, "button", [
+    "float:right;border:none;background:none;color:inherit;cursor:pointer;font-size:16px;line-height:1",
+    { type: "button", "aria-label": "Close popup" },
+    "×",
+  ]);
   close.addEventListener("click", onClose);
   card.appendChild(close);
-  appendPopupContent(doc, card, content);
+  appendPopupBody(doc, card, content);
   return card;
 }
 
-function appendPopupContent(
+function appendPopupBody(
   doc: Document,
   host: HTMLElement,
   content: Exclude<FeaturePopupContent, null | undefined>,
 ): void {
   if (typeof content === "string") {
-    const p = doc.createElement("p");
-    p.style.margin = "0";
-    p.textContent = content;
-    host.appendChild(p);
+    host.appendChild(el(doc, "p", ["margin:0", undefined, content]));
     return;
   }
-  if (isDomNode(content)) {
+  if (typeof content === "object" && "nodeType" in content && typeof content.nodeType === "number") {
     host.appendChild(content);
     return;
   }
-  if (content.title) {
-    const heading = doc.createElement("h3");
-    heading.style.margin = "0 0 6px";
-    heading.style.fontSize = "14px";
-    heading.textContent = content.title;
-    host.appendChild(heading);
-  }
-  if (content.fields) {
-    const list = doc.createElement("dl");
-    list.style.margin = "0";
-    for (const [key, value] of Object.entries(content.fields)) {
-      const term = doc.createElement("dt");
-      term.style.fontWeight = "600";
-      term.textContent = key;
-      const desc = doc.createElement("dd");
-      desc.style.margin = "0 0 4px";
-      desc.textContent = value === null || value === undefined ? "—" : String(value);
-      list.appendChild(term);
-      list.appendChild(desc);
+  const card = content as FeaturePopupCard;
+  if (card.title) host.appendChild(el(doc, "h3", ["margin:0 0 6px;font-size:14px", undefined, card.title]));
+  if (card.fields) {
+    const dl = el(doc, "dl", ["margin:0"]);
+    for (const [k, v] of Object.entries(card.fields)) {
+      dl.append(
+        el(doc, "dt", ["font-weight:600", undefined, k]),
+        el(doc, "dd", ["margin:0 0 4px", undefined, v == null ? "—" : String(v)]),
+      );
     }
-    host.appendChild(list);
+    host.appendChild(dl);
   }
 }
 
-function buildTooltipElement(doc: Document): HTMLDivElement {
-  const tip = doc.createElement("div");
-  tip.setAttribute("data-honua-feature-tooltip", "");
-  tip.setAttribute("role", "tooltip");
-  tip.style.cssText = TOOLTIP_STYLE;
-  return tip;
-}
-
-function resolveEventPoint(
+function placeNode(
+  node: HTMLElement,
   map: FeatureOverlaysMap,
-  event: FeatureOverlayPointerEvent,
-): { readonly x: number; readonly y: number } {
-  if (event.point && Number.isFinite(event.point.x) && Number.isFinite(event.point.y)) return event.point;
-  if (event.lngLat && map.project) return map.project([event.lngLat.lng, event.lngLat.lat]);
-  return { x: 16, y: 16 };
-}
-
-function positionOverlay(
-  element: HTMLElement,
-  point: { readonly x: number; readonly y: number },
-  offsetY: number,
+  target: readonly [FeatureOverlayPointerEvent, number],
 ): void {
-  element.style.left = `${Math.round(point.x)}px`;
-  element.style.top = `${Math.max(0, Math.round(point.y - offsetY))}px`;
-  element.style.transform = "translate(-50%, -100%)";
-}
-
-function isDomNode(value: unknown): value is Node {
-  return (
-    typeof value === "object" && value !== null && "nodeType" in value && typeof (value as Node).nodeType === "number"
-  );
+  const [ev, dy] = target;
+  const pt =
+    ev.point && Number.isFinite(ev.point.x) && Number.isFinite(ev.point.y)
+      ? ev.point
+      : ev.lngLat && map.project
+        ? map.project([ev.lngLat.lng, ev.lngLat.lat])
+        : { x: 16, y: 16 };
+  node.style.left = `${Math.round(pt.x)}px`;
+  node.style.top = `${Math.max(0, Math.round(pt.y - dy))}px`;
+  node.style.transform = "translate(-50%,-100%)";
 }

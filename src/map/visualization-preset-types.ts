@@ -66,24 +66,34 @@ export interface VisualizationPresetResult {
   readonly legend: readonly RendererLegendItem[];
 }
 
-export const DEFAULT_CLUSTER_STEPS: readonly ClusterStep[] = /*#__PURE__*/ Object.freeze([
-  /*#__PURE__*/ Object.freeze({ threshold: 0, color: "#0ea5e9", radius: 16, label: "1–24" }),
-  /*#__PURE__*/ Object.freeze({ threshold: 25, color: "#2563eb", radius: 22, label: "25–99" }),
-  /*#__PURE__*/ Object.freeze({ threshold: 100, color: "#7c3aed", radius: 28, label: "100–499" }),
-  /*#__PURE__*/ Object.freeze({ threshold: 500, color: "#be185d", radius: 34, label: "≥ 500" }),
-]);
+export const freeze = Object.freeze;
 
-export const DEFAULT_HEATMAP_RAMP: readonly HeatmapColorStop[] = /*#__PURE__*/ Object.freeze([
-  /*#__PURE__*/ Object.freeze({ stop: 0, color: "rgba(15, 23, 42, 0)" }),
-  /*#__PURE__*/ Object.freeze({ stop: 0.2, color: "#38bdf8" }),
-  /*#__PURE__*/ Object.freeze({ stop: 0.45, color: "#34d399" }),
-  /*#__PURE__*/ Object.freeze({ stop: 0.7, color: "#facc15" }),
-  /*#__PURE__*/ Object.freeze({ stop: 0.88, color: "#fb923c" }),
-  /*#__PURE__*/ Object.freeze({ stop: 1, color: "#dc2626" }),
-]);
+export const DEFAULT_CLUSTER_STEPS: readonly ClusterStep[] = /*#__PURE__*/ freeze(
+  (
+    [
+      [0, "#0ea5e9", 16, "1–24"],
+      [25, "#2563eb", 22, "25–99"],
+      [100, "#7c3aed", 28, "100–499"],
+      [500, "#be185d", 34, "≥ 500"],
+    ] as const
+  ).map(([threshold, color, radius, label]) => freeze({ threshold, color, radius, label })),
+);
 
-export const DEFAULT_CHOROPLETH_BREAKS: readonly number[] = /*#__PURE__*/ Object.freeze([0, 25, 50, 75, 100]);
-export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = /*#__PURE__*/ Object.freeze([
+export const DEFAULT_HEATMAP_RAMP: readonly HeatmapColorStop[] = /*#__PURE__*/ freeze(
+  (
+    [
+      [0, "rgba(15, 23, 42, 0)"],
+      [0.2, "#38bdf8"],
+      [0.45, "#34d399"],
+      [0.7, "#facc15"],
+      [0.88, "#fb923c"],
+      [1, "#dc2626"],
+    ] as const
+  ).map(([stop, color]) => freeze({ stop, color })),
+);
+
+export const DEFAULT_CHOROPLETH_BREAKS: readonly number[] = /*#__PURE__*/ freeze([0, 25, 50, 75, 100]);
+export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = /*#__PURE__*/ freeze([
   "#eff6ff",
   "#bfdbfe",
   "#60a5fa",
@@ -92,31 +102,18 @@ export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = /*#__PURE__*/ Objec
 ]);
 
 export function assertAscendingNumbers(values: readonly number[], label: string): void {
-  for (let index = 0; index < values.length; index += 1) {
-    if (!Number.isFinite(values[index])) throw new RangeError(`${label} must contain finite numbers.`);
-    if (index > 0 && values[index] <= values[index - 1]) {
+  for (let i = 0; i < values.length; i += 1) {
+    if (!Number.isFinite(values[i]) || (i > 0 && values[i] <= values[i - 1])) {
       throw new RangeError(`${label} must be strictly ascending.`);
     }
   }
 }
 
-export function positiveNumber(value: number | undefined, fallback: number, name: string): number {
+export function checkRange(value: number | undefined, fallback: number, mode: "pos" | "nonneg" | "unit"): number {
   if (value === undefined) return fallback;
-  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be a positive finite number.`);
-  return value;
-}
-
-export function nonNegativeNumber(value: number | undefined, fallback: number, name: string): number {
-  if (value === undefined) return fallback;
-  if (!Number.isFinite(value) || value < 0) throw new RangeError(`${name} must be a non-negative finite number.`);
-  return value;
-}
-
-export function unitNumber(value: number | undefined, fallback: number, name: string): number {
-  if (value === undefined) return fallback;
-  if (!Number.isFinite(value) || value < 0 || value > 1) {
-    throw new RangeError(`${name} must be between 0 and 1.`);
-  }
+  const ok =
+    Number.isFinite(value) && (mode === "pos" ? value > 0 : mode === "nonneg" ? value >= 0 : value >= 0 && value <= 1);
+  if (!ok) throw new RangeError(`Invalid preset number: ${String(value)}.`);
   return value;
 }
 
@@ -124,18 +121,18 @@ export function buildClusterLegend(
   steps: readonly ClusterStep[],
   unclusteredColor: string,
 ): readonly RendererLegendItem[] {
-  const items: RendererLegendItem[] = steps.map((entry, index) => {
-    const next = steps[index + 1];
-    return Object.freeze({
+  const items: RendererLegendItem[] = steps.map((e, i) => {
+    const next = steps[i + 1];
+    return freeze({
       kind: "cluster-step" as const,
-      label: entry.label ?? (next ? `${entry.threshold}–${next.threshold - 1}` : `≥ ${entry.threshold}`),
-      color: entry.color,
-      minValue: entry.threshold,
+      label: e.label ?? (next ? `${e.threshold}–${next.threshold - 1}` : `≥ ${e.threshold}`),
+      color: e.color,
+      minValue: e.threshold,
       ...(next ? { maxValue: next.threshold } : {}),
     });
   });
-  items.push(Object.freeze({ kind: "default" as const, label: "Single feature", color: unclusteredColor }));
-  return Object.freeze(items);
+  items.push(freeze({ kind: "default" as const, label: "Single feature", color: unclusteredColor }));
+  return freeze(items);
 }
 
 export function buildChoroplethLegend(
@@ -143,54 +140,23 @@ export function buildChoroplethLegend(
   defaultColor: string,
   defaultLabel?: string,
 ): readonly RendererLegendItem[] {
-  const items: RendererLegendItem[] = entries.map((entry) =>
-    Object.freeze({
+  const items: RendererLegendItem[] = entries.map((e) =>
+    freeze({
       kind: "class-break" as const,
-      label: entry.label ?? formatBreakRange(entry.min, entry.max),
-      color: entry.color ?? defaultColor,
-      ...(entry.min !== undefined ? { minValue: entry.min } : {}),
-      ...(entry.max !== undefined ? { maxValue: entry.max } : {}),
+      label:
+        e.label ??
+        (e.min !== undefined && e.max !== undefined
+          ? `${e.min}–${e.max}`
+          : e.min !== undefined
+            ? `≥ ${e.min}`
+            : e.max !== undefined
+              ? `≤ ${e.max}`
+              : "Value"),
+      color: e.color ?? defaultColor,
+      ...(e.min !== undefined ? { minValue: e.min } : {}),
+      ...(e.max !== undefined ? { maxValue: e.max } : {}),
     }),
   );
-  if (defaultLabel) {
-    items.push(Object.freeze({ kind: "default" as const, label: defaultLabel, color: defaultColor }));
-  }
-  return Object.freeze(items);
-}
-
-function formatBreakRange(min: number | undefined, max: number | undefined): string {
-  if (min !== undefined && max !== undefined) return `${min}–${max}`;
-  if (min !== undefined) return `≥ ${min}`;
-  if (max !== undefined) return `≤ ${max}`;
-  return "Value";
-}
-
-/** Project a compiled visualization preset's layer fragments into frozen MapLibre layer specs. */
-export function projectPresetLayers(
-  preset: VisualizationPresetResult,
-  input: {
-    readonly sourceId: string;
-    readonly layerId: string;
-    readonly geometry?: "point" | "line" | "polygon";
-    readonly paint?: Readonly<Record<string, unknown>>;
-    readonly layout?: Readonly<Record<string, unknown>>;
-    readonly metadata: Readonly<Record<string, unknown>>;
-  },
-): readonly Readonly<Record<string, unknown>>[] {
-  const fragments = input.geometry ? preset.renderer.toMapLibre(input.geometry) : preset.layers;
-  return Object.freeze(
-    fragments.map((fragment) =>
-      Object.freeze({
-        id: fragment.role === "symbolizer" ? input.layerId : `${input.layerId}-${fragment.role}`,
-        type: fragment.type,
-        source: input.sourceId,
-        ...(fragment.filter !== undefined ? { filter: fragment.filter } : {}),
-        paint: { ...fragment.paint, ...(input.paint ?? {}) },
-        ...(Object.keys(fragment.layout).length > 0 || input.layout
-          ? { layout: { ...fragment.layout, ...(input.layout ?? {}) } }
-          : {}),
-        metadata: input.metadata,
-      }),
-    ),
-  );
+  if (defaultLabel) items.push(freeze({ kind: "default" as const, label: defaultLabel, color: defaultColor }));
+  return freeze(items);
 }

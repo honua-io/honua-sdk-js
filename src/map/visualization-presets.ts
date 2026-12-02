@@ -16,8 +16,10 @@ import type {
   HeatmapColorStop,
   HeatmapRenderer,
   HeatmapRendererDescriptor,
+  Renderer,
   RendererGeometryType,
   RendererLayerFragment,
+  RendererLegendItem,
 } from "../style/renderers.js";
 import {
   type ChoroplethVisualizationPreset,
@@ -32,9 +34,8 @@ import {
   assertAscendingNumbers,
   buildChoroplethLegend,
   buildClusterLegend,
-  nonNegativeNumber,
-  positiveNumber,
-  unitNumber,
+  checkRange,
+  freeze,
 } from "./visualization-preset-types.js";
 
 export type {
@@ -45,204 +46,190 @@ export type {
   VisualizationPresetResult,
 } from "./visualization-preset-types.js";
 
-interface ClusterCompileConfig {
-  readonly steps: readonly ClusterStep[];
-  readonly sumProp: string | undefined;
-  readonly unclusteredColor: string;
-  readonly unclusteredRadius: number;
-}
-
-interface ChoroplethStyleConfig {
-  readonly opacity: number;
-  readonly outlineColor: string;
-  readonly outlineWidth: number;
-}
-
 /** Build a ready-to-mount MapLibre visualization preset (`cluster`, `heatmap`, or `choropleth`). */
 export function buildVisualizationPreset(options: VisualizationPresetOptions): VisualizationPresetResult {
-  switch (options.kind) {
-    case "cluster":
-      return buildClusterPreset(options);
-    case "heatmap":
-      return buildHeatmapPreset(options);
-    case "choropleth":
-      return buildChoroplethPreset(options);
-    default:
-      throw new TypeError(`Unsupported visualization preset kind "${String((options as { kind?: unknown }).kind)}".`);
-  }
+  if (options.kind === "cluster") return buildClusterPreset(options);
+  if (options.kind === "heatmap") return buildHeatmapPreset(options);
+  if (options.kind === "choropleth") return buildChoroplethPreset(options);
+  throw new TypeError(`Unsupported preset "${String((options as { kind?: unknown }).kind)}".`);
 }
 
-function buildClusterPreset(options: ClusterVisualizationPreset): VisualizationPresetResult {
-  const radius = positiveNumber(options.radius, 50, "cluster radius");
-  const maxZoom = nonNegativeNumber(options.maxZoom, 14, "cluster maxZoom");
-  const unclusteredColor = options.unclusteredColor ?? "#0f766e";
-  const unclusteredRadius = positiveNumber(options.unclusteredRadius, 6, "unclusteredRadius");
-  const steps = resolveClusterSteps(options.steps, options.colors);
-  const sumProp = options.countField ? `${options.countField}_sum` : undefined;
-  const sourceOptions = Object.freeze({
+function frag(
+  role: RendererLayerFragment["role"],
+  type: RendererLayerFragment["type"],
+  spec: readonly [Record<string, unknown>, unknown?, Record<string, unknown>?],
+): RendererLayerFragment {
+  return freeze({
+    role,
+    type,
+    ...(spec[1] !== undefined ? { filter: spec[1] } : {}),
+    paint: spec[0],
+    layout: spec[2] ?? {},
+  });
+}
+
+function lerp(input: unknown, ...stops: readonly unknown[]): readonly unknown[] {
+  return ["interpolate", ["linear"], input, ...stops];
+}
+
+function wrapPreset(
+  kind: VisualizationPresetOptions["kind"],
+  renderer: Renderer,
+  data: readonly [readonly RendererLayerFragment[], readonly RendererLegendItem[], Readonly<Record<string, unknown>>?],
+): VisualizationPresetResult {
+  return freeze({ kind, renderer, sourceOptions: data[2], layers: data[0], legend: data[1] });
+}
+
+function buildClusterPreset(o: ClusterVisualizationPreset): VisualizationPresetResult {
+  const radius = checkRange(o.radius, 50, "pos");
+  const maxZoom = checkRange(o.maxZoom, 14, "nonneg");
+  const unclusteredColor = o.unclusteredColor ?? "#0f766e";
+  const unclusteredRadius = checkRange(o.unclusteredRadius, 6, "pos");
+  const steps = resolveClusterSteps(o.steps, o.colors);
+  const sumProp = o.countField ? `${o.countField}_sum` : undefined;
+  const sourceOptions = freeze({
     cluster: true,
     clusterRadius: radius,
     clusterMaxZoom: maxZoom,
-    ...(options.countField && sumProp ? { clusterProperties: { [sumProp]: ["+", ["get", options.countField]] } } : {}),
+    ...(o.countField && sumProp ? { clusterProperties: { [sumProp]: ["+", ["get", o.countField]] } } : {}),
   });
-  const layers = compileClusterFragments({ steps, sumProp, unclusteredColor, unclusteredRadius });
+  const layers = compileClusterFragments(steps, sumProp, [unclusteredColor, unclusteredRadius]);
   const legend = buildClusterLegend(steps, unclusteredColor);
-  const descriptor: ClusterRendererDescriptor = {
+  const desc: ClusterRendererDescriptor = {
     kind: "cluster",
     radius,
     maxZoom,
     steps,
     unclusteredColor,
     unclusteredRadius,
-    ...(options.countField ? { countField: options.countField } : {}),
+    ...(o.countField ? { countField: o.countField } : {}),
   };
-  const renderer: ClusterRenderer = Object.freeze({
+  const renderer: ClusterRenderer = freeze({
     kind: "cluster",
-    toJSON: () => structuredClone(descriptor),
+    toJSON: () => structuredClone(desc),
     toMapLibreSource: () => ({ ...sourceOptions }),
     legendItems: () => legend,
     toMapLibre: () => layers,
   });
-  return Object.freeze({ kind: "cluster", renderer, sourceOptions, layers, legend });
+  return wrapPreset("cluster", renderer, [layers, legend, sourceOptions]);
 }
 
 function resolveClusterSteps(
   explicit: readonly ClusterStep[] | undefined,
   colors: readonly string[] | undefined,
 ): readonly ClusterStep[] {
-  const base = explicit && explicit.length > 0 ? explicit : DEFAULT_CLUSTER_STEPS;
-  const normalized = base.map((entry, index) =>
-    Object.freeze({
-      ...entry,
-      color: entry.color || colors?.[index] || DEFAULT_CLUSTER_STEPS[index % DEFAULT_CLUSTER_STEPS.length].color,
-      radius: entry.radius ?? 16 + index * 6,
+  const base = explicit?.length ? explicit : DEFAULT_CLUSTER_STEPS;
+  const normalized = base.map((e, i) =>
+    freeze({
+      ...e,
+      color: e.color || colors?.[i] || DEFAULT_CLUSTER_STEPS[i % DEFAULT_CLUSTER_STEPS.length].color,
+      radius: e.radius ?? 16 + i * 6,
     }),
   );
   assertAscendingNumbers(
-    normalized.map((entry) => entry.threshold),
-    "cluster preset steps",
+    normalized.map((e) => e.threshold),
+    "cluster steps",
   );
-  return Object.freeze(normalized);
+  return freeze(normalized);
 }
 
-function compileClusterFragments(config: ClusterCompileConfig): readonly RendererLayerFragment[] {
-  const metric = ["get", config.sumProp ?? "point_count"];
-  const labelField = config.sumProp ? ["to-string", ["get", config.sumProp]] : ["get", "point_count_abbreviated"];
-  return Object.freeze([
-    Object.freeze({
-      role: "clusters" as const,
-      type: "circle",
-      filter: ["has", "point_count"],
-      paint: {
-        "circle-color": buildStepExpression(metric, config.steps, (entry) => entry.color),
-        "circle-radius": buildStepExpression(metric, config.steps, (entry, index) => entry.radius ?? 16 + index * 6),
-        "circle-stroke-color": "#ffffff",
+function compileClusterFragments(
+  steps: readonly ClusterStep[],
+  sumProp: string | undefined,
+  unclustered: readonly [string, number],
+): readonly RendererLayerFragment[] {
+  const metric = ["get", sumProp ?? "point_count"];
+  const label = sumProp ? ["to-string", ["get", sumProp]] : ["get", "point_count_abbreviated"];
+  const has = ["has", "point_count"];
+  const white = "#ffffff";
+  return freeze([
+    frag("clusters", "circle", [
+      {
+        "circle-color": stepExpr(metric, steps, (e) => e.color),
+        "circle-radius": stepExpr(metric, steps, (e, i) => e.radius ?? 16 + i * 6),
+        "circle-stroke-color": white,
         "circle-stroke-width": 2,
       },
-      layout: {},
-    }),
-    Object.freeze({
-      role: "cluster-count" as const,
-      type: "symbol",
-      filter: ["has", "point_count"],
-      paint: { "text-color": "#ffffff" },
-      layout: { "text-field": labelField, "text-size": 12, "text-allow-overlap": true },
-    }),
-    Object.freeze({
-      role: "unclustered" as const,
-      type: "circle",
-      filter: ["!", ["has", "point_count"]],
-      paint: {
-        "circle-color": config.unclusteredColor,
-        "circle-radius": config.unclusteredRadius,
-        "circle-stroke-color": "#ffffff",
+      has,
+    ]),
+    frag("cluster-count", "symbol", [
+      { "text-color": white },
+      has,
+      { "text-field": label, "text-size": 12, "text-allow-overlap": true },
+    ]),
+    frag("unclustered", "circle", [
+      {
+        "circle-color": unclustered[0],
+        "circle-radius": unclustered[1],
+        "circle-stroke-color": white,
         "circle-stroke-width": 1.5,
       },
-      layout: {},
-    }),
+      ["!", has],
+    ]),
   ]);
 }
 
-function buildStepExpression(
+function stepExpr(
   metric: readonly unknown[],
   steps: readonly ClusterStep[],
   pick: (entry: ClusterStep, index: number) => unknown,
 ): unknown {
-  if (steps.length === 1) return pick(steps[0], 0);
-  return [
-    "step",
-    metric,
-    pick(steps[0], 0),
-    ...steps.slice(1).flatMap((entry, index) => [entry.threshold, pick(entry, index + 1)]),
-  ];
+  return steps.length === 1
+    ? pick(steps[0], 0)
+    : ["step", metric, pick(steps[0], 0), ...steps.slice(1).flatMap((e, i) => [e.threshold, pick(e, i + 1)])];
 }
 
-function buildHeatmapPreset(options: HeatmapVisualizationPreset): VisualizationPresetResult {
-  const intensity = positiveNumber(options.intensity, 1.2, "heatmap intensity");
-  const radius = positiveNumber(options.radius, 24, "heatmap radius");
-  const opacity = unitNumber(options.opacity, 0.85, "heatmap opacity");
-  const maxZoom = nonNegativeNumber(options.maxZoom, 15, "heatmap maxZoom");
-  const ramp = normalizeHeatmapRamp(options.colorRamp);
-  const paint = compileHeatmapPaint({ options, intensity, radius, opacity, maxZoom, ramp });
-  const layers = Object.freeze([Object.freeze({ role: "symbolizer" as const, type: "heatmap", paint, layout: {} })]);
-  const legend = Object.freeze(
-    ramp.map((entry) =>
-      Object.freeze({
-        kind: "heatmap-stop" as const,
-        label: `${Math.round(entry.stop * 100)}%`,
-        color: entry.color,
-        value: entry.stop,
-      }),
+function buildHeatmapPreset(o: HeatmapVisualizationPreset): VisualizationPresetResult {
+  const intensity = checkRange(o.intensity, 1.2, "pos");
+  const radius = checkRange(o.radius, 24, "pos");
+  const opacity = checkRange(o.opacity, 0.85, "unit");
+  const maxZoom = checkRange(o.maxZoom, 15, "nonneg");
+  const ramp = normalizeHeatmapRamp(o.colorRamp);
+  const paint = compileHeatmapPaint([intensity, radius, opacity, maxZoom], ramp, o);
+  const layers = freeze([frag("symbolizer", "heatmap", [paint])]);
+  const legend = freeze(
+    ramp.map((e) =>
+      freeze({ kind: "heatmap-stop" as const, label: `${Math.round(e.stop * 100)}%`, color: e.color, value: e.stop }),
     ),
   );
-  const descriptor: HeatmapRendererDescriptor = {
+  const desc: HeatmapRendererDescriptor = {
     kind: "heatmap",
     radius,
     intensity,
     opacity,
     colorRamp: ramp,
-    ...(options.weightField ? { weightField: options.weightField } : {}),
+    ...(o.weightField ? { weightField: o.weightField } : {}),
   };
-  const renderer: HeatmapRenderer = Object.freeze({
+  const renderer: HeatmapRenderer = freeze({
     kind: "heatmap",
-    toJSON: () => structuredClone(descriptor),
+    toJSON: () => structuredClone(desc),
     legendItems: () => legend,
     toMapLibre: () => layers,
   });
-  return Object.freeze({ kind: "heatmap", renderer, sourceOptions: undefined, layers, legend });
+  return wrapPreset("heatmap", renderer, [layers, legend]);
 }
 
-function compileHeatmapPaint(input: {
-  readonly options: HeatmapVisualizationPreset;
-  readonly intensity: number;
-  readonly radius: number;
-  readonly opacity: number;
-  readonly maxZoom: number;
-  readonly ramp: readonly HeatmapColorStop[];
-}): Record<string, unknown> {
-  const { options, intensity, radius, opacity, maxZoom, ramp } = input;
+function compileHeatmapPaint(
+  nums: readonly [number, number, number, number],
+  ramp: readonly HeatmapColorStop[],
+  o: HeatmapVisualizationPreset,
+): Record<string, unknown> {
+  const [intensity, radius, opacity, maxZoom] = nums;
+  const z = ["zoom"];
   const paint: Record<string, unknown> = {
-    "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 0, intensity * 0.6, maxZoom, intensity * 2.2],
-    "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 0, Math.max(4, Math.round(radius * 0.35)), maxZoom, radius],
-    "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], Math.max(0, maxZoom - 2), opacity, maxZoom + 1, 0.2],
-    "heatmap-color": [
-      "interpolate",
-      ["linear"],
-      ["heatmap-density"],
-      ...ramp.flatMap((entry) => [entry.stop, entry.color]),
-    ],
+    "heatmap-intensity": lerp(z, 0, intensity * 0.6, maxZoom, intensity * 2.2),
+    "heatmap-radius": lerp(z, 0, Math.max(4, Math.round(radius * 0.35)), maxZoom, radius),
+    "heatmap-opacity": lerp(z, Math.max(0, maxZoom - 2), opacity, maxZoom + 1, 0.2),
+    "heatmap-color": lerp(["heatmap-density"], ...ramp.flatMap((e) => [e.stop, e.color])),
   };
-  if (options.weightField) {
-    const weightMax = positiveNumber(options.weightMax, 10, "heatmap weightMax");
-    paint["heatmap-weight"] = [
-      "interpolate",
-      ["linear"],
-      ["to-number", ["get", options.weightField], 0],
+  if (o.weightField) {
+    paint["heatmap-weight"] = lerp(
+      ["to-number", ["get", o.weightField], 0],
       0,
       0,
-      weightMax,
+      checkRange(o.weightMax, 10, "pos"),
       1,
-    ];
+    );
   }
   return paint;
 }
@@ -250,120 +237,115 @@ function compileHeatmapPaint(input: {
 function normalizeHeatmapRamp(
   ramp: readonly HeatmapColorStop[] | readonly string[] | undefined,
 ): readonly HeatmapColorStop[] {
-  if (!ramp || ramp.length === 0) return DEFAULT_HEATMAP_RAMP;
+  if (!ramp?.length) return DEFAULT_HEATMAP_RAMP;
   if (typeof ramp[0] === "string") {
     const colors = ramp as readonly string[];
-    if (colors.length === 1) return Object.freeze([Object.freeze({ stop: 1, color: colors[0] })]);
-    return Object.freeze(
-      colors.map((color, index) =>
-        Object.freeze({ stop: Math.round((index / (colors.length - 1)) * 1000) / 1000, color }),
+    const denom = Math.max(1, colors.length - 1);
+    return freeze(
+      colors.map((color, i) =>
+        freeze({ stop: colors.length === 1 ? 1 : Math.round((i / denom) * 1000) / 1000, color }),
       ),
     );
   }
-  const stops = (ramp as readonly HeatmapColorStop[]).map((entry) => Object.freeze({ ...entry }));
+  const stops = (ramp as readonly HeatmapColorStop[]).map((e) => freeze({ ...e }));
   assertAscendingNumbers(
-    stops.map((entry) => entry.stop),
-    "heatmap colorRamp stops",
+    stops.map((e) => e.stop),
+    "heatmap stops",
   );
-  return Object.freeze(stops);
+  return freeze(stops);
 }
 
-function buildChoroplethPreset(options: ChoroplethVisualizationPreset): VisualizationPresetResult {
-  const field = options.field.trim();
-  if (!field) throw new TypeError("choropleth preset requires a non-empty field name.");
-  const palette = options.colors && options.colors.length > 0 ? options.colors : DEFAULT_CHOROPLETH_PALETTE;
-  const entries = normalizeChoroplethBreaks(options.breaks, palette);
-  const defaultColor = options.defaultColor ?? palette[0];
-  const style: ChoroplethStyleConfig = {
-    opacity: unitNumber(options.opacity, 0.78, "choropleth opacity"),
-    outlineColor: options.outlineColor ?? "#1e293b",
-    outlineWidth: nonNegativeNumber(options.outlineWidth, 1, "choropleth outlineWidth"),
-  };
+function buildChoroplethPreset(o: ChoroplethVisualizationPreset): VisualizationPresetResult {
+  const field = o.field.trim();
+  if (!field) throw new TypeError("choropleth preset requires a non-empty field.");
+  const palette = o.colors?.length ? o.colors : DEFAULT_CHOROPLETH_PALETTE;
+  const entries = normalizeChoroplethBreaks(o.breaks, palette);
+  const defaultColor = o.defaultColor ?? palette[0];
+  const style: readonly [number, string, number] = [
+    checkRange(o.opacity, 0.78, "unit"),
+    o.outlineColor ?? "#1e293b",
+    checkRange(o.outlineWidth, 1, "nonneg"),
+  ];
   const colorExpr = [
     "step",
     ["to-number", ["get", field], Number.NEGATIVE_INFINITY],
     defaultColor,
-    ...entries.flatMap((entry) => [entry.min ?? entry.max ?? 0, entry.color ?? defaultColor]),
+    ...entries.flatMap((e) => [e.min ?? e.max ?? 0, e.color ?? defaultColor]),
   ];
-  const compile = (geometry: RendererGeometryType): readonly RendererLayerFragment[] =>
-    compileChoroplethFragments(geometry, colorExpr, style);
-  const legend = buildChoroplethLegend(entries, defaultColor, options.defaultLabel);
-  const descriptor: ClassBreaksRendererDescriptor = {
+  const compile = (g: RendererGeometryType): readonly RendererLayerFragment[] =>
+    compileChoroplethFragments(g, colorExpr, style);
+  const legend = buildChoroplethLegend(entries, defaultColor, o.defaultLabel);
+  const desc: ClassBreaksRendererDescriptor = {
     kind: "class-breaks",
     field,
     breaks: entries,
     colors: [...palette],
     defaultColor,
-    ...(options.defaultLabel ? { defaultLabel: options.defaultLabel } : {}),
+    ...(o.defaultLabel ? { defaultLabel: o.defaultLabel } : {}),
   };
-  const renderer: ClassBreaksRenderer = Object.freeze({
+  const renderer: ClassBreaksRenderer = freeze({
     kind: "class-breaks",
-    toJSON: () => structuredClone(descriptor),
+    toJSON: () => structuredClone(desc),
     legendItems: () => legend,
     toMapLibre: compile,
   });
-  return Object.freeze({ kind: "choropleth", renderer, sourceOptions: undefined, layers: compile("polygon"), legend });
+  return wrapPreset("choropleth", renderer, [compile("polygon"), legend]);
 }
 
 function normalizeChoroplethBreaks(
   breaks: readonly number[] | readonly ClassBreakEntry[] | undefined,
   palette: readonly string[],
 ): readonly ClassBreakEntry[] {
-  const thresholds = !breaks || breaks.length === 0 ? DEFAULT_CHOROPLETH_BREAKS : breaks;
-  if (typeof thresholds[0] === "number") {
-    const values = thresholds as readonly number[];
-    assertAscendingNumbers(values, "choropleth breaks");
-    return Object.freeze(
-      values.map((min, index) =>
-        Object.freeze({
+  const src = breaks?.length ? breaks : DEFAULT_CHOROPLETH_BREAKS;
+  if (typeof src[0] === "number") {
+    const vals = src as readonly number[];
+    assertAscendingNumbers(vals, "choropleth breaks");
+    return freeze(
+      vals.map((min, i) =>
+        freeze({
           min,
-          ...(values[index + 1] !== undefined ? { max: values[index + 1] } : {}),
-          color: palette[Math.min(index, palette.length - 1)],
+          ...(vals[i + 1] !== undefined ? { max: vals[i + 1] } : {}),
+          color: palette[Math.min(i, palette.length - 1)],
         }),
       ),
     );
   }
-  const entries = (thresholds as readonly ClassBreakEntry[]).map((entry, index) =>
-    Object.freeze({ ...entry, color: entry.color ?? palette[Math.min(index, palette.length - 1)] }),
+  const entries = (src as readonly ClassBreakEntry[]).map((e, i) =>
+    freeze({ ...e, color: e.color ?? palette[Math.min(i, palette.length - 1)] }),
   );
   assertAscendingNumbers(
-    entries.map((entry) => entry.min ?? entry.max ?? Number.NaN),
+    entries.map((e) => e.min ?? e.max ?? Number.NaN),
     "choropleth breaks",
   );
-  return Object.freeze(entries);
+  return freeze(entries);
 }
 
 function compileChoroplethFragments(
   geometry: RendererGeometryType,
   colorExpr: readonly unknown[],
-  style: ChoroplethStyleConfig,
+  style: readonly [number, string, number],
 ): readonly RendererLayerFragment[] {
+  const [opacity, outlineColor, outlineWidth] = style;
   if (geometry === "point") {
-    const paint = {
-      "circle-color": colorExpr,
-      "circle-opacity": style.opacity,
-      "circle-radius": 6,
-      "circle-stroke-color": style.outlineColor,
-      "circle-stroke-width": style.outlineWidth,
-    };
-    return Object.freeze([Object.freeze({ role: "symbolizer" as const, type: "circle", paint, layout: {} })]);
+    return freeze([
+      frag("symbolizer", "circle", [
+        {
+          "circle-color": colorExpr,
+          "circle-opacity": opacity,
+          "circle-radius": 6,
+          "circle-stroke-color": outlineColor,
+          "circle-stroke-width": outlineWidth,
+        },
+      ]),
+    ]);
   }
   if (geometry === "line") {
-    const paint = { "line-color": colorExpr, "line-opacity": style.opacity, "line-width": 3 };
-    return Object.freeze([Object.freeze({ role: "symbolizer" as const, type: "line", paint, layout: {} })]);
+    return freeze([
+      frag("symbolizer", "line", [{ "line-color": colorExpr, "line-opacity": opacity, "line-width": 3 }]),
+    ]);
   }
-  return Object.freeze([
-    Object.freeze({
-      role: "symbolizer" as const,
-      type: "fill",
-      paint: { "fill-color": colorExpr, "fill-opacity": style.opacity },
-      layout: {},
-    }),
-    Object.freeze({
-      role: "outline" as const,
-      type: "line",
-      paint: { "line-color": style.outlineColor, "line-width": style.outlineWidth },
-      layout: {},
-    }),
+  return freeze([
+    frag("symbolizer", "fill", [{ "fill-color": colorExpr, "fill-opacity": opacity }]),
+    frag("outline", "line", [{ "line-color": outlineColor, "line-width": outlineWidth }]),
   ]);
 }
