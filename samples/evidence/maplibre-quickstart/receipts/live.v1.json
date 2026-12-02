@@ -6,9 +6,9 @@
   "gate": "live",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "2226fbefe9301fdfbd1cf14f97f8cee2e35871c1",
-  "sourceDigest": "4b8d76ad5da832c99a9701b752304a7eefcddf15159e9f3a6adb8af1e662c0a2",
-  "runRoot": "samples/evidence/maplibre-quickstart/runs/08f5cfc5-16c5-4dd2-91c9-2ed25de173c8",
+  "sourceRevision": "bbf993b5cd350b4a0fa3368533d7ce30250b1bdd",
+  "sourceDigest": "f324fcffac43a41229b3c13f1ef9a69d8373623cb95b53caa41ed6c700cde1d3",
+  "runRoot": "samples/evidence/maplibre-quickstart/runs/317b76d1-5dbc-46ed-af6b-18c495d9e8a9",
   "command": {
     "argv": [
       "npm",
@@ -20,17 +20,17 @@
     "id": "honua-sdk-sample-runner",
     "version": 1,
     "path": "scripts/sample-runner.mjs",
-    "sha256": "d051efbc4743c0fbc0a51de15c4c92bcce537f63446b8118f628ba151c552e6f"
+    "sha256": "ee941a1d83b3cd6ea0a30b42d545297c515cf5c295b40d133ce058d61604e2f7"
   },
-  "observedAt": "2026-12-01T02:19:13.578Z",
-  "expiresAt": "2026-12-08T02:19:13.578Z",
-  "durationMs": 3390.9527450000005,
+  "observedAt": "2026-12-02T22:20:21.650Z",
+  "expiresAt": "2026-12-09T22:20:21.650Z",
+  "durationMs": 3542.8475289999988,
   "artifacts": [
     {
       "kind": "live-evidence-report",
-      "path": "samples/evidence/maplibre-quickstart/runs/08f5cfc5-16c5-4dd2-91c9-2ed25de173c8/artifacts/live.json",
+      "path": "samples/evidence/maplibre-quickstart/runs/317b76d1-5dbc-46ed-af6b-18c495d9e8a9/artifacts/live.json",
       "bytes": 2502,
-      "sha256": "11e6b41fc0d848c02384b68a6f27bb6d50933d60197e369741007f87f8495b8b"
+      "sha256": "7eb504972777884c8389a158b118f52165035eefb6474eeb5c926a2cf2f15ad3"
     }
   ]
 }
