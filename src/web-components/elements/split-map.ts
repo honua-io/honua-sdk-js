@@ -169,8 +169,12 @@ export class HonuaSplitMapElement<T = Record<string, unknown>>
     return this.getAttribute("sync") !== "off";
   }
 
-  public set synced(value: boolean) {
-    this.setAttribute("sync", value ? "on" : "off");
+  public enableSync(): void {
+    if (!this.synced) this.toggleSync();
+  }
+
+  public disableSync(): void {
+    if (this.synced) this.toggleSync();
   }
 
   /** Connect both side-by-side maps at once. */
@@ -183,7 +187,7 @@ export class HonuaSplitMapElement<T = Record<string, unknown>>
 
   public toggleSync(): void {
     const next = !this.synced;
-    this.synced = next;
+    this.setAttribute("sync", next ? "on" : "off");
     if (next) this.#syncHandle?.resume();
     else this.#syncHandle?.pause();
     this.dispatchTypedEvent<HonuaSplitSyncChangeDetail>("honua-split-sync-change", { synced: next });

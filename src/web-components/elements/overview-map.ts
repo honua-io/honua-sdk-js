@@ -8,7 +8,7 @@
 
 import { listenForHonuaMapReady, resolveHonuaMapFromContext } from "../../controls/element-utils.js";
 import { HonuaElementBase, escapeAttribute, escapeHtml } from "./base.js";
-import { OVERVIEW_MAP_STYLES } from "./classic-control-styles.js";
+import { OVERVIEW_MAP_STYLES, beginControlPointerDrag } from "./classic-control-styles.js";
 import { baseStyles } from "./styles.js";
 
 /** Geographic bounding box `[west, south, east, north]`. */
@@ -74,6 +74,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
   #map: HonuaOverviewMapTarget | undefined;
   #disposeMapReady: (() => void) | undefined;
   #disposeMapEvents: (() => void) | undefined;
+  #disposeDrag: (() => void) | undefined;
   #dragging = false;
 
   public get map(): HonuaOverviewMapTarget | undefined {
@@ -92,14 +93,11 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
     return typeof this.hasAttribute === "function" && this.hasAttribute("collapsed");
   }
 
-  public set collapsed(value: boolean) {
-    if (value) this.setAttribute("collapsed", "");
-    else this.removeAttribute("collapsed");
-  }
-
   public toggle(): void {
-    this.collapsed = !this.collapsed;
-    this.dispatchTypedEvent<HonuaOverviewToggleDetail>("honua-overview-toggle", { collapsed: this.collapsed });
+    const next = !this.collapsed;
+    if (next) this.setAttribute("collapsed", "");
+    else this.removeAttribute("collapsed");
+    this.dispatchTypedEvent<HonuaOverviewToggleDetail>("honua-overview-toggle", { collapsed: next });
   }
 
   public expand(): void {
@@ -111,7 +109,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
   }
 
   public dispose(): void {
-    this.#dragging = false;
+    this.#stopDrag();
     this.#detachMapListeners();
     this.#disposeMapReady?.();
     this.#disposeMapReady = undefined;
@@ -188,7 +186,9 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
   #attachMapListeners(): void {
     this.#detachMapListeners();
     if (!this.#map?.on) return;
-    const onMove = (): void => this.render();
+    const onMove = (): void => {
+      if (!this.#dragging) this.render();
+    };
     this.#map.on("move", onMove);
     this.#map.on("moveend", onMove);
     this.#map.on("zoom", onMove);
@@ -210,17 +210,28 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
     toggleButton?.addEventListener("click", () => this.toggle());
     const canvas = this.shadowRoot?.querySelector<HTMLElement>("[data-overview-canvas]");
     if (!canvas) return;
-    canvas.addEventListener("pointerdown", (event) => {
-      this.#dragging = true;
-      this.#recenterFromPointer(canvas, event, world);
-    });
-    canvas.addEventListener("pointermove", (event) => {
-      if (this.#dragging) this.#recenterFromPointer(canvas, event, world);
-    });
-    canvas.addEventListener("pointerup", () => {
-      this.#dragging = false;
-    });
+    canvas.addEventListener("pointerdown", (event) => this.#startDrag(canvas, event, world));
     canvas.addEventListener("keydown", (event) => this.#handleCanvasKey(event, world));
+  }
+
+  #startDrag(canvas: HTMLElement, event: PointerEvent, world: OverviewMapBounds): void {
+    this.#stopDrag();
+    this.#dragging = true;
+    this.#disposeDrag = beginControlPointerDrag(canvas, event, {
+      onMove: (moveEv) => {
+        if (this.#dragging) this.#recenterFromPointer(canvas, moveEv, world);
+      },
+      onEnd: () => {
+        this.#stopDrag();
+        this.render();
+      },
+    });
+  }
+
+  #stopDrag(): void {
+    this.#dragging = false;
+    this.#disposeDrag?.();
+    this.#disposeDrag = undefined;
   }
 
   #recenterFromPointer(canvas: HTMLElement, event: PointerEvent, world: OverviewMapBounds): void {
@@ -258,7 +269,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
     else if (this.#map?.setCenter) this.#map.setCenter(target);
     else if (this.controller) this.controller.setViewport({ center: target });
     this.dispatchTypedEvent<HonuaOverviewNavigateDetail>("honua-overview-navigate", { center });
-    this.render();
+    if (!this.#dragging) this.render();
   }
 
   #readViewportBounds(): OverviewMapBounds | undefined {

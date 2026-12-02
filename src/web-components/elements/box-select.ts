@@ -246,9 +246,10 @@ export class HonuaBoxSelectElement<T = Record<string, unknown>>
     this.#statusMessage = count === 1 ? "Selected 1 feature." : `Selected ${count} features.`;
     const first = result.features[0];
     if (this.controller && first?.id !== undefined) {
-      const sourceId = first.layer?.id ?? "box-select";
+      const sourceId = first.source ?? first.layer?.id ?? "box-select";
       this.controller.selectFeature({
         sourceId,
+        ...(first.sourceLayer ? { sourceLayer: first.sourceLayer } : {}),
         featureId: first.id,
         feature: { id: first.id, sourceId, attributes: (first.properties ?? {}) as T },
       });

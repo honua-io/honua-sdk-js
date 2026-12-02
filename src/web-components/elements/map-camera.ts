@@ -69,16 +69,26 @@ export interface MapCameraContext<T = Record<string, unknown>> {
 
 export function setMapCameraView<T>(ctx: MapCameraContext<T>, center: readonly [number, number], zoom?: number): void {
   const nextCenter: [number, number] = [center[0], center[1]];
-  if (ctx.map?.jumpTo) {
+  if (!ctx.map) {
+    ctx.controller?.setViewport({ center: nextCenter, ...(zoom !== undefined ? { zoom } : {}) });
+    return;
+  }
+  if (ctx.map.jumpTo) {
     ctx.map.jumpTo({ center: nextCenter, ...(zoom !== undefined ? { zoom } : {}) });
   } else {
-    ctx.map?.setCenter?.(nextCenter);
-    if (zoom !== undefined) ctx.map?.setZoom?.(zoom);
+    ctx.map.setCenter?.(nextCenter);
+    if (zoom !== undefined) ctx.map.setZoom?.(zoom);
   }
-  ctx.controller?.setViewport({ center: nextCenter, ...(zoom !== undefined ? { zoom } : {}) });
 }
 
 export function flyMapCamera<T>(ctx: MapCameraContext<T>, options: HonuaMapFlyToOptions): void {
+  if (!ctx.map) {
+    ctx.controller?.setViewport({
+      ...(options.center ? { center: [options.center[0], options.center[1]] } : {}),
+      ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
+    });
+    return;
+  }
   const payload: Record<string, unknown> = {
     ...(options.center ? { center: [options.center[0], options.center[1]] } : {}),
     ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
@@ -86,12 +96,8 @@ export function flyMapCamera<T>(ctx: MapCameraContext<T>, options: HonuaMapFlyTo
     ...(options.pitch !== undefined ? { pitch: options.pitch } : {}),
     ...(options.duration !== undefined ? { duration: options.duration } : {}),
   };
-  if (ctx.map?.flyTo) ctx.map.flyTo(payload);
-  else if (ctx.map?.jumpTo) ctx.map.jumpTo(payload);
-  ctx.controller?.setViewport({
-    ...(options.center ? { center: [options.center[0], options.center[1]] } : {}),
-    ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
-  });
+  if (ctx.map.flyTo) ctx.map.flyTo(payload);
+  else if (ctx.map.jumpTo) ctx.map.jumpTo(payload);
 }
 
 export function fitMapCameraBounds<T>(
@@ -99,29 +105,31 @@ export function fitMapCameraBounds<T>(
   bounds: HonuaMapBounds,
   options?: HonuaMapFitBoundsOptions,
 ): void {
+  if (!ctx.map) {
+    const center: [number, number] = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    ctx.controller?.setViewport({ center });
+    return;
+  }
   const pair: [[number, number], [number, number]] = [
     [bounds[0], bounds[1]],
     [bounds[2], bounds[3]],
   ];
-  ctx.map?.fitBounds?.(pair, options ? { ...options } : undefined);
-  const center: [number, number] = [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
-  ctx.controller?.setViewport({ center });
+  ctx.map.fitBounds?.(pair, options ? { ...options } : undefined);
 }
 
 export function stepMapCameraZoom<T>(ctx: MapCameraContext<T>, delta: 1 | -1): void {
-  if (delta > 0 && ctx.map?.zoomIn) {
-    ctx.map.zoomIn();
-  } else if (delta < 0 && ctx.map?.zoomOut) {
-    ctx.map.zoomOut();
-  } else {
+  if (!ctx.map) {
     const current = readMapCameraZoom(ctx) ?? 0;
-    const next = current + delta;
-    ctx.map?.setZoom?.(next);
-    ctx.controller?.setViewport({ zoom: next });
+    ctx.controller?.setViewport({ zoom: current + delta });
     return;
   }
-  const updated = readMapCameraZoom(ctx);
-  if (updated !== undefined) ctx.controller?.setViewport({ zoom: updated });
+  if (delta > 0 && ctx.map.zoomIn) {
+    ctx.map.zoomIn();
+  } else if (delta < 0 && ctx.map.zoomOut) {
+    ctx.map.zoomOut();
+  } else {
+    ctx.map.setZoom?.((readMapCameraZoom(ctx) ?? 0) + delta);
+  }
 }
 
 export function readMapCameraCenter<T>(ctx: MapCameraContext<T>): readonly [number, number] | undefined {

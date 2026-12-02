@@ -162,3 +162,31 @@ export const ZOOM_SLIDER_STYLES = themedCss`
     .zoom-slider__thumb { background: ButtonText; border-color: Canvas; }
   }
 `;
+
+/** Manage pointer capture + document-level drag listeners without losing events on DOM updates. */
+export function beginControlPointerDrag(
+  target: HTMLElement,
+  event: PointerEvent,
+  handlers: { readonly onMove: (ev: PointerEvent) => void; readonly onEnd: () => void },
+): () => void {
+  try {
+    target.setPointerCapture?.(event.pointerId);
+  } catch {
+    /* synthetic jsdom events have no active pointer id */
+  }
+  const doc = target.ownerDocument;
+  const finish = (): void => {
+    dispose();
+    handlers.onEnd();
+  };
+  const dispose = (): void => {
+    doc?.removeEventListener("pointermove", handlers.onMove);
+    doc?.removeEventListener("pointerup", finish);
+    doc?.removeEventListener("pointercancel", finish);
+  };
+  doc?.addEventListener("pointermove", handlers.onMove);
+  doc?.addEventListener("pointerup", finish);
+  doc?.addEventListener("pointercancel", finish);
+  handlers.onMove(event);
+  return dispose;
+}

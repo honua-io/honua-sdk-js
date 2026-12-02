@@ -729,43 +729,45 @@ function validateStaticOptions(options: ProjectSourceToMapLibreOptions): void {
   }
 }
 
+interface ProjectedLayerContext {
+  readonly sourceId: string;
+  readonly layerId: string;
+  readonly plan: QueryExecutionPlanV1;
+  readonly renderKinds: readonly MapLibreGeometryKind[];
+  readonly requestedKind: MapLibreGeometryKind | undefined;
+}
+
 function buildProjectedLayers(
-  context: {
-    readonly sourceId: string;
-    readonly layerId: string;
-    readonly plan: QueryExecutionPlanV1;
-    readonly renderKinds: readonly MapLibreGeometryKind[];
-    readonly requestedKind: MapLibreGeometryKind | undefined;
-  },
+  ctx: ProjectedLayerContext,
   options: ProjectSourceToMapLibreOptions,
   preset: VisualizationPresetResult | undefined,
 ): readonly Readonly<Record<string, unknown>>[] {
-  const baseMetadata = {
+  const metadata = {
     "honua:strategy": "geojson-query",
-    "honua:planId": context.plan.id,
-    "honua:planFingerprint": context.plan.fingerprint,
-    "honua:sourceVersion": context.plan.ir.source.sourceVersion,
+    "honua:planId": ctx.plan.id,
+    "honua:planFingerprint": ctx.plan.fingerprint,
+    "honua:sourceVersion": ctx.plan.ir.source.sourceVersion,
   };
   if (preset) {
     return projectPresetLayers(preset, {
-      sourceId: context.sourceId,
-      layerId: context.layerId,
-      ...(context.requestedKind ? { geometry: context.requestedKind } : {}),
+      sourceId: ctx.sourceId,
+      layerId: ctx.layerId,
+      ...(ctx.requestedKind ? { geometry: ctx.requestedKind } : {}),
       ...(options.paint ? { paint: options.paint } : {}),
       ...(options.layout ? { layout: options.layout } : {}),
-      metadata: baseMetadata,
+      metadata,
     });
   }
   return Object.freeze(
-    context.renderKinds.map((kind, index) =>
+    ctx.renderKinds.map((kind, index) =>
       Object.freeze({
-        id: context.renderKinds.length === 1 ? context.layerId : `${context.layerId}-${kind}`,
+        id: ctx.renderKinds.length === 1 ? ctx.layerId : `${ctx.layerId}-${kind}`,
         type: layerType(kind),
-        source: context.sourceId,
+        source: ctx.sourceId,
         filter: ["==", ["geometry-type"], mapLibreGeometryType(kind)],
         paint: { ...defaultPaint(kind), ...(options.paint ?? {}) },
         ...(options.layout ? { layout: { ...options.layout } } : {}),
-        metadata: { ...baseMetadata, "honua:geometryOrder": index },
+        metadata: { ...metadata, "honua:geometryOrder": index },
       }),
     ),
   );

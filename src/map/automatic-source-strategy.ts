@@ -13,6 +13,7 @@ import { canonicalStringify, toJsonValue } from "../query-planner/canonical.js";
 import { queryIrSourceIdentity } from "../query-planner/ir.js";
 import { hashQueryPlanV1 } from "../query-planner/planner.js";
 import type { ExecuteQueryPlanOptions, QueryExecutionPlanV1 } from "../query-planner/types.js";
+import { projectPresetLayers } from "./preset-layer-projection.js";
 import { isSafeMapLibreRasterEndpoint } from "./raster-source-spec.js";
 import {
   HonuaMapLibreRasterStrategyError,
@@ -383,6 +384,8 @@ function evaluateCandidate<T>(
       `CRS ${String(source.descriptor.locator.srsName)} is not WebMercator/WGS84 compatible.`,
     );
   }
+  const presetFailure = validateVisualizationForStrategy(strategy, options.visualization);
+  if (presetFailure) return reject("invalid-option", presetFailure);
   if (strategy === "geojson-query") {
     if (!source.capabilities.has("query")) return reject("capability-mismatch", "The source does not advertise query.");
     const plan = options.queryPlan;
@@ -502,19 +505,56 @@ function nativeProjection<T>(
       ...(source.descriptor.attribution ? { attribution: source.descriptor.attribution } : {}),
     });
   }
+  return { source: spec, layers: buildNativeLayers(strategy, sourceId, options) };
+}
+
+function validateVisualizationForStrategy(
+  strategy: AutomaticMapLibreStrategy,
+  preset: VisualizationPresetResult | undefined,
+): string | undefined {
+  if (!preset) return undefined;
+  if (strategy === "pmtiles-raster" || isRasterStrategy(strategy)) {
+    return `Visualization preset "${preset.kind}" cannot be applied to raster strategy ${strategy}.`;
+  }
+  if (preset.kind === "cluster" && strategy !== "geojson-query") {
+    return `Cluster visualization preset requires the geojson-query strategy, not ${strategy}.`;
+  }
+  return undefined;
+}
+
+function buildNativeLayers(
+  strategy: AutomaticMapLibreStrategy,
+  sourceId: string,
+  options: ExplainAutomaticMapLibreOptions,
+): readonly Readonly<Record<string, unknown>>[] {
+  const vector = strategy !== "pmtiles-raster";
   const layerId = options.layerId ?? `${sourceId}-${vector ? "features" : "raster"}`;
-  const layer = Object.freeze({
-    id: layerId,
-    type: vector ? "fill" : "raster",
-    source: sourceId,
-    ...(vector ? { "source-layer": options.sourceLayer } : {}),
-    ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
-    ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
-    ...(options.paint ? { paint: { ...options.paint } } : {}),
-    ...(options.layout ? { layout: { ...options.layout } } : {}),
-    metadata: { "honua:strategy": strategy },
-  });
-  return { source: spec, layers: Object.freeze([layer]) };
+  if (vector && options.visualization) {
+    return projectPresetLayers(options.visualization, {
+      sourceId,
+      layerId,
+      ...(options.sourceLayer ? { sourceLayer: options.sourceLayer } : {}),
+      ...(options.geometry && options.geometry !== "auto" ? { geometry: options.geometry } : {}),
+      ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
+      ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
+      ...(options.paint ? { paint: options.paint } : {}),
+      ...(options.layout ? { layout: options.layout } : {}),
+      metadata: { "honua:strategy": strategy },
+    });
+  }
+  return Object.freeze([
+    Object.freeze({
+      id: layerId,
+      type: vector ? "fill" : "raster",
+      source: sourceId,
+      ...(vector ? { "source-layer": options.sourceLayer } : {}),
+      ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
+      ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
+      ...(options.paint ? { paint: { ...options.paint } } : {}),
+      ...(options.layout ? { layout: { ...options.layout } } : {}),
+      metadata: { "honua:strategy": strategy },
+    }),
+  ]);
 }
 
 function mountNative(

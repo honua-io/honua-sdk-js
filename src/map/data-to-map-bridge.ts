@@ -52,7 +52,11 @@ import {
   disposeViewportQuerySafely,
   syncViewportQueryFilter,
 } from "./viewport-query.js";
-import { type VisualizationPresetOptions, buildVisualizationPreset } from "./visualization-presets.js";
+import {
+  type VisualizationPresetOptions,
+  type VisualizationPresetResult,
+  buildVisualizationPreset,
+} from "./visualization-presets.js";
 
 /**
  * Materialization strategy chosen by the bridge.
@@ -278,8 +282,8 @@ export interface MountSourceOptions<T = Record<string, unknown>> {
    * Swap at runtime with {@link MountedSource.setRenderer}.
    */
   readonly renderer?: Renderer;
-  /** One-line visualization preset (`cluster`, `heatmap`, `choropleth`). Mutually exclusive with `renderer` and `layers`. */
-  readonly visualization?: VisualizationPresetOptions;
+  /** One-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset. Mutually exclusive with `renderer` and `layers`. */
+  readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
   /** Per-geometry paint overrides merged over the defaults. */
   readonly paint?: Partial<
     Readonly<Record<MapLibreGeometryKind | "polygonOutline", Readonly<Record<string, unknown>>>>
@@ -961,7 +965,9 @@ function resolveVisualizationOption<T>(options: MountSourceOptions<T>): MountSou
       "options.visualization and options.renderer are mutually exclusive.",
     );
   }
-  return { ...options, renderer: buildVisualizationPreset(options.visualization).renderer };
+  const compiled =
+    "renderer" in options.visualization ? options.visualization : buildVisualizationPreset(options.visualization);
+  return { ...options, renderer: compiled.renderer };
 }
 
 function validateOptions<T>(map: DataToMapLibreMap, options: MountSourceOptions<T>): void {

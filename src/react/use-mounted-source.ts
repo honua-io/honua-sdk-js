@@ -100,6 +100,7 @@ function structuralSignature<T>(options: UseMountedSourceOptions<T>): string {
     beforeId: options.beforeId,
     geometry: options.geometry,
     layers: options.layers,
+    visualization: options.visualization,
     maxGeoJsonFeatures: options.maxGeoJsonFeatures,
     queryTiles: options.queryTiles,
     sourceLayer: options.sourceLayer,
@@ -286,13 +287,17 @@ export function useMountedSource<T = Record<string, unknown>>(
     appliedRef.current = null;
     setState({ handle: null, diagnostics: null, error: undefined, isMounting: true });
 
-    // Popup callbacks are wrapped so the bridge (which captures the popup
-    // object once) always calls the latest `factory` / `render` props.
+    // Popup and tooltip callbacks are wrapped so the bridge (which captures
+    // them once) always invokes the latest React closures.
     const popup = mountOptions.popup ? livePopupOptions(mountOptions.popup, optionsRef) : undefined;
+    const tooltip = mountOptions.tooltip
+      ? (feature: Parameters<NonNullable<MountSourceOptions<T>["tooltip"]>>[0]) => optionsRef.current.tooltip?.(feature)
+      : undefined;
 
     mountSource<T>(resolvedMap, source, {
       ...mountOptions,
       ...(popup ? { popup } : {}),
+      ...(tooltip ? { tooltip } : {}),
       signal: controller.signal,
     }).then(
       (handle) => {

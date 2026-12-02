@@ -277,3 +277,49 @@ it("<honua-split-map> syncs two maps, toggles pause/resume, and cleans up on dis
   expect(left.listenerCount()).toBe(0);
   expect(right.listenerCount()).toBe(0);
 });
+
+it("<honua-zoom-slider> preserves the track target across continuous pointer drag", () => {
+  const map = createZoomMapStub(4);
+  const el = mountElement<HonuaZoomSliderElement>("honua-zoom-slider", { min: "0", max: "20" });
+  el.map = map;
+  const track = el.shadowRoot?.querySelector<HTMLElement>("[data-zoom-slider]");
+  expect(track).not.toBeNull();
+  vi.spyOn(track!, "getBoundingClientRect").mockReturnValue({
+    top: 0,
+    left: 0,
+    width: 24,
+    height: 100,
+    right: 24,
+    bottom: 100,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  track!.dispatchEvent(new MouseEvent("pointerdown", { clientY: 50, bubbles: true }));
+  expect(el.shadowRoot?.querySelector("[data-zoom-slider]")).toBe(track);
+  expect(el.zoom).toBe(10);
+  document.dispatchEvent(new MouseEvent("pointermove", { clientY: 25, bubbles: true }));
+  expect(el.zoom).toBe(15);
+  document.dispatchEvent(new MouseEvent("pointerup", { clientY: 25, bubbles: true }));
+  el[Symbol.dispose]();
+});
+
+it("<honua-box-select> stores feature source and sourceLayer instead of layer id in controller selection", () => {
+  const { container, map } = createBoxSelectStub();
+  map.queryRenderedFeatures = () => [
+    { id: 77, source: "parcels-src", sourceLayer: "parcels_v1", layer: { id: "parcels-fill" }, properties: { a: 1 } },
+  ];
+  const controller = createHonuaWebComponentController({});
+  const el = mountElement<HonuaBoxSelectElement>("honua-box-select");
+  el.controller = controller;
+  el.map = map;
+  el.shadowRoot?.querySelector<HTMLButtonElement>("[data-box-toggle]")?.click();
+  container.dispatchEvent(new MouseEvent("pointerdown", { clientX: 5, clientY: 5, button: 0, bubbles: true }));
+  document.dispatchEvent(new MouseEvent("pointerup", { clientX: 60, clientY: 60, button: 0, bubbles: true }));
+  expect(controller.getState().selection).toMatchObject({
+    sourceId: "parcels-src",
+    sourceLayer: "parcels_v1",
+    featureId: 77,
+  });
+  el[Symbol.dispose]();
+});

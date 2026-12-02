@@ -19,20 +19,9 @@
  * @module
  */
 
+import type { Expr } from "../expr/expression.js";
+import { applyClassBreakExtras, compileHeatmapPaint } from "./renderer-preset-helpers.js";
 import type { VisualVariableLegend, VisualVariableStyle } from "./visual-variables.js";
-
-import {
-  type Expr,
-  concat,
-  get,
-  heatmapDensity,
-  interpolate,
-  linear,
-  matchExpr,
-  step,
-  toNumber,
-} from "../expr/expression.js";
-import type { Resolvable } from "../expr/expression.js";
 
 // ── Shared contracts ─────────────────────────────────────────────
 
@@ -146,6 +135,12 @@ export interface ClassBreaksRendererOptions {
   readonly defaultStyle?: RendererStyle;
   /** Force a MapLibre layer type instead of deriving it from geometry. */
   readonly layerType?: string;
+  /** Optional layer opacity (0..1). */
+  readonly opacity?: number;
+  /** Optional outline or stroke color for fills and circles. */
+  readonly outlineColor?: string;
+  /** Optional outline or stroke width in pixels. */
+  readonly outlineWidth?: number;
 }
 
 /** Serializable class-breaks descriptor. @experimental */
@@ -208,8 +203,8 @@ export function classBreaksRenderer(options: ClassBreaksRendererOptions): ClassB
         style: resolveEntryStyle(entry, index, descriptor.colors, colorProperty),
       }));
       const defaultStyle = resolveDefaultStyle(descriptor, colorProperty);
-      const compiled = compileDataDrivenStyle("step", get(descriptor.field), entries, defaultStyle);
-      return rendererFragments(type, compiled, descriptor.visualVariableStyle);
+      const compiled = compileDataDrivenStyle("step", ["get", descriptor.field], entries, defaultStyle);
+      return applyClassBreakExtras(type, rendererFragments(type, compiled, descriptor.visualVariableStyle), descriptor);
     },
   });
 }
@@ -320,20 +315,18 @@ export function uniqueValueRenderer(options: UniqueValueRendererOptions): Unique
   });
 }
 
-function uniqueValueFieldExpression(descriptor: UniqueValueRendererDescriptor): Expr<unknown> {
-  if (!descriptor.field2 && !descriptor.field3) return get(descriptor.field);
+function uniqueValueFieldExpression(descriptor: UniqueValueRendererDescriptor): readonly unknown[] {
+  if (!descriptor.field2 && !descriptor.field3) return ["get", descriptor.field];
   const delimiter = descriptor.fieldDelimiter ?? ",";
-  const parts: Resolvable[] = [];
-  if (descriptor.field) parts.push(get(descriptor.field));
+  const parts: unknown[] = [];
+  if (descriptor.field) parts.push(["get", descriptor.field]);
   if (descriptor.field2) {
-    parts.push(delimiter);
-    parts.push(get(descriptor.field2));
+    parts.push(delimiter, ["get", descriptor.field2]);
   }
   if (descriptor.field3) {
-    parts.push(delimiter);
-    parts.push(get(descriptor.field3));
+    parts.push(delimiter, ["get", descriptor.field3]);
   }
-  return concat(...parts);
+  return ["concat", ...parts];
 }
 
 function uniqueValueLegend(descriptor: UniqueValueRendererDescriptor): readonly RendererLegendItem[] {
@@ -362,12 +355,16 @@ export interface HeatmapColorStop {
 export interface HeatmapRendererOptions {
   /** Numeric property weighting each point (defaults to weight 1). */
   readonly weightField?: string;
+  /** Upper weight bound normalized to 1.0 when `weightField` is set. */
+  readonly weightMax?: number;
   /** Kernel radius in pixels. @default 30 */
   readonly radius?: number;
   /** Global intensity multiplier. @default 1 */
   readonly intensity?: number;
   /** Layer opacity (0..1). */
   readonly opacity?: number;
+  /** Optional zoom ceiling enabling zoom-interpolated intensity, radius, and opacity. */
+  readonly maxZoom?: number;
   /**
    * Density → color ramp. Either explicit stops or a color list spread
    * evenly across 0..1 (the first color should usually be transparent).
@@ -417,19 +414,7 @@ export function heatmapRenderer(options: HeatmapRendererOptions = {}): HeatmapRe
         ),
       ),
     toMapLibre: () => {
-      const paint: Record<string, unknown> = {
-        "heatmap-radius": descriptor.radius ?? 30,
-        "heatmap-intensity": descriptor.intensity ?? 1,
-        "heatmap-color": interpolate(
-          linear(),
-          heatmapDensity(),
-          ...ramp.map((entry): [number, Resolvable] => [entry.stop, entry.color]),
-        ).toJSON(),
-      };
-      if (descriptor.weightField !== undefined) {
-        paint["heatmap-weight"] = toNumber(get(descriptor.weightField), 0).toJSON();
-      }
-      if (descriptor.opacity !== undefined) paint["heatmap-opacity"] = descriptor.opacity;
+      const paint = compileHeatmapPaint(descriptor, ramp);
       return Object.freeze([Object.freeze({ role: "symbolizer" as const, type: "heatmap", paint, layout: {} })]);
     },
   });
@@ -525,7 +510,7 @@ export function clusterRenderer(options: ClusterRendererOptions): ClusterRendere
     }
   }
   const sumProperty = descriptor.countField !== undefined ? `${descriptor.countField}_sum` : undefined;
-  const countExpression = (): Expr<unknown> => get(sumProperty ?? "point_count");
+  const countExpr = ["get", sumProperty ?? "point_count"];
   return Object.freeze({
     kind: "cluster" as const,
     toJSON: () => cloneDescriptor(descriptor),
@@ -543,22 +528,17 @@ export function clusterRenderer(options: ClusterRendererOptions): ClusterRendere
       const color =
         steps.length === 1
           ? steps[0].color
-          : step(
-              countExpression(),
-              steps[0].color,
-              ...steps.slice(1).map((entry): [number, Resolvable] => [entry.threshold, entry.color]),
-            ).toJSON();
+          : ["step", countExpr, steps[0].color, ...steps.slice(1).flatMap((entry) => [entry.threshold, entry.color])];
       const radiusFor = (entry: ClusterStep, index: number): number => entry.radius ?? 14 + 6 * index;
       const radius =
         steps.length === 1
           ? radiusFor(steps[0], 0)
-          : step(
-              countExpression(),
+          : [
+              "step",
+              countExpr,
               radiusFor(steps[0], 0),
-              ...steps
-                .slice(1)
-                .map((entry, index): [number, Resolvable] => [entry.threshold, radiusFor(entry, index + 1)]),
-            ).toJSON();
+              ...steps.slice(1).flatMap((entry, index) => [entry.threshold, radiusFor(entry, index + 1)]),
+            ];
       const clusters = Object.freeze({
         role: "clusters" as const,
         type: "circle",
@@ -665,25 +645,11 @@ export function isRenderer(value: unknown): value is Renderer {
  *
  * @internal
  */
-export const RENDERER_LAYOUT_PROPERTIES: ReadonlySet<string> = new Set([
-  "icon-image",
-  "icon-size",
-  "icon-offset",
-  "icon-anchor",
-  "icon-rotate",
-  "text-field",
-  "text-font",
-  "text-size",
-  "text-offset",
-  "text-anchor",
-  "text-max-width",
-  "text-letter-spacing",
-  "text-justify",
-  "text-rotate",
-  "symbol-placement",
-  "symbol-spacing",
-  "visibility",
-]);
+export const RENDERER_LAYOUT_PROPERTIES: ReadonlySet<string> = /*#__PURE__*/ new Set(
+  "icon-image icon-size icon-offset icon-anchor icon-rotate text-field text-font text-size text-offset text-anchor text-max-width text-letter-spacing text-justify text-rotate symbol-placement symbol-spacing visibility".split(
+    " ",
+  ),
+);
 
 /** Resolved per-class style used by the shared compiler. @internal */
 export interface ResolvedRendererStyle {
@@ -710,13 +676,14 @@ export interface DataDrivenStyleEntry {
  */
 export function compileDataDrivenStyle(
   mode: "match" | "step",
-  input: Expr<unknown>,
+  input: Expr<unknown> | readonly unknown[],
   entries: readonly DataDrivenStyleEntry[],
   defaultStyle: ResolvedRendererStyle | undefined,
 ): { paint: Record<string, unknown>; layout: Record<string, unknown> } {
   const paint: Record<string, unknown> = {};
   const layout: Record<string, unknown> = {};
   if (entries.length === 0) return { paint, layout };
+  const inputExpr = Array.isArray(input) ? input : (input as Expr<unknown>).toJSON();
 
   const keys = new Set<string>();
   for (const entry of entries) {
@@ -726,25 +693,15 @@ export function compileDataDrivenStyle(
 
   const fallbackStyle = defaultStyle ?? entries[0].style;
   for (const key of keys) {
-    const defaultValue = (fallbackStyle.paint[key] ?? fallbackStyle.layout[key] ?? "transparent") as Resolvable;
+    const defaultValue = fallbackStyle.paint[key] ?? fallbackStyle.layout[key] ?? "transparent";
     // Classes that do not define this property fall back to the default so
     // the emitted match/step expression never contains `undefined` branches.
-    const valueFor = (entry: DataDrivenStyleEntry): Resolvable =>
-      (entry.style.paint[key] ?? entry.style.layout[key] ?? defaultValue) as Resolvable;
-    let expression: unknown;
-    if (mode === "match") {
-      expression = matchExpr(
-        input,
-        ...entries.map((entry): [Resolvable, Resolvable] => [entry.key as Resolvable, valueFor(entry)]),
-        defaultValue,
-      ).toJSON();
-    } else {
-      expression = step(
-        input,
-        defaultValue,
-        ...entries.map((entry): [number, Resolvable] => [entry.key as number, valueFor(entry)]),
-      ).toJSON();
-    }
+    const valueFor = (entry: DataDrivenStyleEntry): unknown =>
+      entry.style.paint[key] ?? entry.style.layout[key] ?? defaultValue;
+    const expression =
+      mode === "match"
+        ? ["match", inputExpr, ...entries.flatMap((entry) => [entry.key, valueFor(entry)]), defaultValue]
+        : ["step", inputExpr, defaultValue, ...entries.flatMap((entry) => [entry.key, valueFor(entry)])];
     if (RENDERER_LAYOUT_PROPERTIES.has(key)) layout[key] = expression;
     else paint[key] = expression;
   }

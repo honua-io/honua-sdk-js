@@ -21,6 +21,8 @@ export type BoxSelectPixelBounds = readonly [readonly [number, number], readonly
 /** Feature-like object returned by `map.queryRenderedFeatures()`. */
 export interface BoxSelectFeature {
   readonly id?: string | number;
+  readonly source?: string;
+  readonly sourceLayer?: string;
   readonly properties?: Readonly<Record<string, unknown>> | null;
   readonly geometry?: unknown;
   readonly layer?: { readonly id?: string };

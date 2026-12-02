@@ -2,8 +2,10 @@ import { expect, it, vi } from "vitest";
 
 import type { Source } from "../src/contract/types.js";
 import { createHonua } from "../src/kernel/index.js";
+import { explainAutomaticSourceToMapLibre } from "../src/map/automatic-source-strategy.js";
 import { type DataToMapLibreMap, mountSource } from "../src/map/data-to-map-bridge.js";
 import { buildVisualizationPreset } from "../src/map/visualization-presets.js";
+import { rendererFromJSON } from "../src/style/renderers.js";
 
 it("builds default cluster source options, three fragments, and legend", () => {
   const preset = buildVisualizationPreset({ kind: "cluster" });
@@ -21,8 +23,25 @@ it("builds default cluster source options, three fragments, and legend", () => {
     500,
     "#be185d",
   ]);
-  expect(preset.legend.at(-1)?.label).toBe("Single feature");
+  expect(preset.legend.at(-1)?.label).toBe("Individual features");
   expect(preset.renderer.kind).toBe("cluster");
+});
+
+it("applies custom cluster colors palette before default step colors when steps are omitted", () => {
+  const palette = ["#111111", "#222222", "#333333", "#444444"];
+  const preset = buildVisualizationPreset({ kind: "cluster", colors: palette });
+  expect(preset.layers[0]?.paint["circle-color"]).toEqual([
+    "step",
+    ["get", "point_count"],
+    "#111111",
+    25,
+    "#222222",
+    100,
+    "#333333",
+    500,
+    "#444444",
+  ]);
+  expect(preset.legend.slice(0, 4).map((item) => item.color)).toEqual(palette);
 });
 
 it("supports custom cluster radius, maxZoom, countField, and colors", () => {
@@ -110,7 +129,7 @@ it("builds stepped choropleth fill + outline layers and legend metadata from num
   ]);
   expect(preset.layers[0]?.paint["fill-color"]).toEqual([
     "step",
-    ["to-number", ["get", "density"], Number.NEGATIVE_INFINITY],
+    ["get", "density"],
     "#eff6ff",
     0,
     "#eff6ff",
@@ -214,13 +233,53 @@ it("honua.mount forwards visualization preset through rendererOptions", async ()
     mount: mountSpy,
     dispose: async () => undefined,
   };
+  const preset = buildVisualizationPreset({ kind: "cluster", radius: 55 });
   await honua.mount("#map", {
     source: fakeConnection as never,
     renderer: { kind: "maplibre" } as never,
-    visualization: { kind: "cluster", radius: 55 },
+    visualization: preset,
   });
   expect(mountSpy).toHaveBeenCalledTimes(1);
   expect(mountSpy.mock.calls[0]?.[1]?.rendererOptions).toEqual({
-    visualization: { kind: "cluster", radius: 55 },
+    visualization: preset,
   });
+});
+
+it("round-trips every visualization preset losslessly through rendererFromJSON", () => {
+  const cluster = buildVisualizationPreset({ kind: "cluster", radius: 60, colors: ["#111", "#222", "#333", "#444"] });
+  const heat = buildVisualizationPreset({ kind: "heatmap", weightField: "severity", weightMax: 5, maxZoom: 12 });
+  const choro = buildVisualizationPreset({ kind: "choropleth", field: "density", breaks: [0, 50, 200], opacity: 0.7 });
+
+  expect(rendererFromJSON(cluster.renderer.toJSON()).toMapLibre("point")).toEqual(cluster.layers);
+  expect(rendererFromJSON(heat.renderer.toJSON()).toMapLibre("point")).toEqual(heat.layers);
+  expect(rendererFromJSON(choro.renderer.toJSON()).toMapLibre("polygon")).toEqual(choro.layers);
+});
+
+it("honors compatible presets on native vector tiles and rejects unsupported strategy combinations", () => {
+  const vectorTileSource = {
+    descriptor: {
+      id: "parcels",
+      protocol: "maplibre-vector",
+      capabilities: new Set(["tiles"]),
+      locator: { url: "https://example.test/tiles/{z}/{x}/{y}.pbf" },
+    },
+    capabilities: new Set(["tiles"]),
+  } as unknown as Source;
+  const choro = buildVisualizationPreset({ kind: "choropleth", field: "density", breaks: [0, 50] });
+  const choroPlan = explainAutomaticSourceToMapLibre(vectorTileSource, {
+    sourceLayer: "parcels",
+    visualization: choro,
+  });
+  expect(choroPlan.selected?.strategy).toBe("vector-tiles");
+  expect(choroPlan.layers).toHaveLength(2);
+  expect(choroPlan.layers[0]).toMatchObject({ type: "fill", "source-layer": "parcels" });
+  expect((choroPlan.layers[0]?.paint as Record<string, unknown>)?.["fill-color"]).toBeDefined();
+
+  const cluster = buildVisualizationPreset({ kind: "cluster" });
+  const clusterPlan = explainAutomaticSourceToMapLibre(vectorTileSource, {
+    sourceLayer: "parcels",
+    visualization: cluster,
+  });
+  expect(clusterPlan.selected).toBeUndefined();
+  expect(clusterPlan.candidates.find((c) => c.strategy === "vector-tiles")?.reason).toBe("invalid-option");
 });

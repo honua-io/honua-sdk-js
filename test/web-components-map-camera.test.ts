@@ -139,3 +139,20 @@ it("<honua-map> camera methods fall back cleanly to the controller when headless
   expect(el.getZoom()).toBe(9);
   expect(el.getBounds()).toBeUndefined();
 });
+
+it("<honua-map> live camera animations do not replay setViewport into an attached controller", () => {
+  const el = document.createElement("honua-map") as HonuaMapElement;
+  const controller = createHonuaWebComponentController();
+  const spy = vi.spyOn(controller, "setViewport");
+  el.controller = controller;
+  document.body.append(el);
+  mounted.push(el);
+  const map = createCameraMapStub();
+  el.map = map;
+
+  el.flyTo({ center: [-157.82, 21.27], zoom: 14, duration: 800 });
+  el.setView([-156.68, 20.87], 12);
+  el.fitBounds([-158.2, 21.1, -157.5, 21.6]);
+  expect(map.flyTo).toHaveBeenCalledTimes(1);
+  expect(spy).not.toHaveBeenCalled();
+});

@@ -62,9 +62,7 @@ type OverlaySlot = [HTMLDivElement | undefined, HTMLDivElement | undefined, bool
 type ListenerAdder = (ev: string, id: string, fn: (e: FeatureOverlayPointerEvent) => void) => void;
 
 const BOX =
-  "position:absolute;border:1px solid var(--honua-ui-border,#d0d5dd);background:var(--honua-ui-bg,#fff);color:var(--honua-ui-fg,#172033);font:13px/1.4 system-ui,sans-serif;";
-const POPUP_CSS = `${BOX}z-index:20;min-width:160px;max-width:280px;padding:10px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.18)`;
-const TIP_CSS = `${BOX}z-index:21;pointer-events:none;padding:4px 8px;border-radius:6px;white-space:nowrap;font-size:12px`;
+  "position:absolute;border:1px solid var(--honua-ui-border,#d0d5dd);background:var(--honua-ui-bg,#fff);color:var(--honua-ui-fg,#172033);font:13px/1.4 system-ui,sans-serif;border-radius:6px;";
 
 /**
  * Attach declarative click popups and/or hover tooltips to mounted MapLibre
@@ -77,7 +75,7 @@ export function attachFeatureOverlays(
 ): FeatureOverlaysHandle {
   const doc = map.getContainer?.()?.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
   const slot: OverlaySlot = [undefined, undefined, false];
-  const unbinders: Array<() => void> = [];
+  const off: Array<() => void> = [];
   const closePopup = (): void => {
     slot[0]?.remove();
     slot[0] = undefined;
@@ -85,21 +83,22 @@ export function attachFeatureOverlays(
   const hideTooltip = (): void => {
     slot[1]?.remove();
     slot[1] = undefined;
-    setCursor(map, "");
+    const c = map.getCanvas?.();
+    if (c?.style) c.style.cursor = "";
   };
   const ids = layerIds.filter((id) => !id.endsWith("-polygon-outline") && !id.endsWith("-cluster-count"));
   const listen: ListenerAdder = (ev, id, fn) => {
     map.on?.(ev, id, fn);
-    unbinders.push(() => map.off?.(ev, id, fn));
+    off.push(() => map.off?.(ev, id, fn));
   };
-  if (options.popup) bindPopup([map, doc, slot, unbinders, listen, closePopup], ids, options.popup);
+  if (options.popup) bindPopup([map, doc, slot, off, listen, closePopup], ids, options.popup);
   if (options.tooltip) bindTooltip([map, doc, slot, listen, hideTooltip], ids, options.tooltip);
   const dispose = (): void => {
     if (slot[2]) return;
     slot[2] = true;
     closePopup();
     hideTooltip();
-    for (const u of unbinders.splice(0)) u();
+    for (const u of off.splice(0)) u();
   };
   return { closePopup, hideTooltip, dispose, [Symbol.dispose]: dispose };
 }
@@ -121,16 +120,15 @@ function bindPopup(
   ids: readonly string[],
   render: FeaturePopupRenderer,
 ): void {
-  const [map, doc, slot, unbinders, listen, closePopup] = env;
+  const [map, doc, slot, off, listen, closePopup] = env;
   const onKey = (ev: KeyboardEvent): void => {
     if (ev.key === "Escape" && slot[0]) closePopup();
   };
   doc?.addEventListener("keydown", onKey);
-  unbinders.push(() => doc?.removeEventListener("keydown", onKey));
+  off.push(() => doc?.removeEventListener("keydown", onKey));
   for (const id of ids) {
     listen("click", id, (ev) => {
-      if (slot[2]) return;
-      const content = ev.features?.[0] ? render(ev.features[0]) : undefined;
+      const content = !slot[2] && ev.features?.[0] ? render(ev.features[0]) : undefined;
       if (content == null) return closePopup();
       const host = map.getContainer?.();
       if (!host || !doc) return;
@@ -150,14 +148,16 @@ function bindTooltip(
   const [map, doc, slot, listen, hideTooltip] = env;
   for (const id of ids) {
     listen("mousemove", id, (ev) => {
-      if (slot[2]) return;
-      const text = ev.features?.[0] ? render(ev.features[0]) : null;
+      const text = !slot[2] && ev.features?.[0] ? render(ev.features[0]) : null;
       if (!text) return hideTooltip();
       const host = map.getContainer?.();
       if (!host || !doc) return;
-      setCursor(map, "pointer");
+      const c = map.getCanvas?.();
+      if (c?.style) c.style.cursor = "pointer";
       if (!slot[1]) {
-        slot[1] = el(doc, "div", [TIP_CSS, { "data-honua-feature-tooltip": "", role: "tooltip" }]);
+        slot[1] = mk(doc, "div", `${BOX}z-index:21;pointer-events:none;padding:4px 8px;white-space:nowrap`);
+        slot[1].setAttribute("data-honua-feature-tooltip", "");
+        slot[1].setAttribute("role", "tooltip");
         host.appendChild(slot[1]);
       }
       slot[1].textContent = text;
@@ -167,20 +167,9 @@ function bindTooltip(
   }
 }
 
-function setCursor(map: FeatureOverlaysMap, cursor: string): void {
-  const c = map.getCanvas?.();
-  if (c?.style) c.style.cursor = cursor;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  spec: readonly [string, Readonly<Record<string, string>>?, string?],
-): HTMLElementTagNameMap[K] {
+function mk<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, css: string): HTMLElementTagNameMap[K] {
   const n = doc.createElement(tag);
-  if (spec[0]) n.style.cssText = spec[0];
-  if (spec[1]) for (const [k, v] of Object.entries(spec[1])) n.setAttribute(k, v);
-  if (spec[2] !== undefined) n.textContent = spec[2];
+  if (css) n.style.cssText = css;
   return n;
 }
 
@@ -189,15 +178,14 @@ function createPopupNode(
   content: Exclude<FeaturePopupContent, null | undefined>,
   onClose: () => void,
 ): HTMLDivElement {
-  const card = el(doc, "div", [
-    POPUP_CSS,
-    { "data-honua-feature-popup": "", role: "dialog", "aria-label": "Feature details" },
-  ]);
-  const close = el(doc, "button", [
-    "float:right;border:none;background:none;color:inherit;cursor:pointer;font-size:16px;line-height:1",
-    { type: "button", "aria-label": "Close popup" },
-    "×",
-  ]);
+  const card = mk(doc, "div", `${BOX}z-index:20;max-width:280px;padding:10px 12px`);
+  card.setAttribute("data-honua-feature-popup", "");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", "Feature details");
+  const close = mk(doc, "button", "float:right;border:0;background:none;cursor:pointer");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close popup");
+  close.textContent = "×";
   close.addEventListener("click", onClose);
   card.appendChild(close);
   appendPopupBody(doc, card, content);
@@ -210,7 +198,9 @@ function appendPopupBody(
   content: Exclude<FeaturePopupContent, null | undefined>,
 ): void {
   if (typeof content === "string") {
-    host.appendChild(el(doc, "p", ["margin:0", undefined, content]));
+    const p = mk(doc, "p", "margin:0");
+    p.textContent = content;
+    host.appendChild(p);
     return;
   }
   if (typeof content === "object" && "nodeType" in content && typeof content.nodeType === "number") {
@@ -218,14 +208,19 @@ function appendPopupBody(
     return;
   }
   const card = content as FeaturePopupCard;
-  if (card.title) host.appendChild(el(doc, "h3", ["margin:0 0 6px;font-size:14px", undefined, card.title]));
+  if (card.title) {
+    const h = mk(doc, "h3", "margin:0 0 6px");
+    h.textContent = card.title;
+    host.appendChild(h);
+  }
   if (card.fields) {
-    const dl = el(doc, "dl", ["margin:0"]);
+    const dl = mk(doc, "dl", "margin:0");
     for (const [k, v] of Object.entries(card.fields)) {
-      dl.append(
-        el(doc, "dt", ["font-weight:600", undefined, k]),
-        el(doc, "dd", ["margin:0 0 4px", undefined, v == null ? "—" : String(v)]),
-      );
+      const dt = mk(doc, "dt", "font-weight:600");
+      dt.textContent = k;
+      const dd = mk(doc, "dd", "margin:0 0 4px");
+      dd.textContent = v == null ? "—" : String(v);
+      dl.append(dt, dd);
     }
     host.appendChild(dl);
   }

@@ -26,8 +26,7 @@ import {
   type ViewportBoundsLike,
   attachOptionalViewportQuery,
 } from "../map/viewport-query.js";
-import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
-import { buildVisualizationPreset } from "../map/visualization-presets.js";
+import type { VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,
@@ -87,8 +86,8 @@ export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOp
   readonly offlineRegion?: { readonly tileHandler: OfflineRegionTileHandler };
   /** Optional debounced viewport pan/zoom requery configuration for `geojson-query` mounts. */
   readonly viewportQuery?: MountViewportQueryOption<Record<string, unknown>>;
-  /** Optional one-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset. */
-  readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
+  /** Optional compiled visualization preset from `buildVisualizationPreset()` (`cluster`, `heatmap`, `choropleth`). */
+  readonly visualization?: VisualizationPresetResult;
   /** Optional declarative 1-line click popup formatter for mounted layers. */
   readonly popup?: FeaturePopupRenderer;
   /** Optional declarative 1-line hover tooltip formatter for mounted layers. */
@@ -290,8 +289,10 @@ function resolveAutomaticOptions(options: MapLibreRendererOptions): ExplainAutom
     ...automatic
   } = options;
   if (visualization === undefined) return automatic;
-  const compiled = "renderer" in visualization ? visualization : buildVisualizationPreset(visualization);
-  return { ...automatic, visualization: compiled };
+  if (typeof visualization !== "object" || visualization === null || !("renderer" in visualization)) {
+    throw new TypeError("Pass a compiled preset from buildVisualizationPreset() to maplibreRenderer visualization.");
+  }
+  return { ...automatic, visualization };
 }
 
 function attachOptionalOverlays(

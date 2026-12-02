@@ -8,7 +8,7 @@
 
 import { listenForHonuaMapReady, resolveHonuaMapFromContext } from "../../controls/element-utils.js";
 import { HonuaElementBase, escapeAttribute, escapeHtml } from "./base.js";
-import { ZOOM_SLIDER_STYLES } from "./classic-control-styles.js";
+import { ZOOM_SLIDER_STYLES, beginControlPointerDrag } from "./classic-control-styles.js";
 import { baseStyles } from "./styles.js";
 
 /** Orientation of `<honua-zoom-slider>`. */
@@ -58,6 +58,7 @@ export class HonuaZoomSliderElement<T = Record<string, unknown>>
   #zoom = 2;
   #syncingFromSlider = false;
   #dragging = false;
+  #disposeDrag: (() => void) | undefined;
   #disposeMapReady: (() => void) | undefined;
   #disposeMapEvents: (() => void) | undefined;
 
@@ -110,7 +111,7 @@ export class HonuaZoomSliderElement<T = Record<string, unknown>>
   }
 
   public dispose(): void {
-    this.#dragging = false;
+    this.#stopDrag();
     this.#detachMapListeners();
     this.#disposeMapReady?.();
     this.#disposeMapReady = undefined;
@@ -225,7 +226,8 @@ export class HonuaZoomSliderElement<T = Record<string, unknown>>
     const onZoom = (): void => {
       if (this.#syncingFromSlider) return;
       this.#readFromMap();
-      this.render();
+      if (this.#dragging) this.#syncLiveDom(this.#zoom, this.min, Math.max(this.min + 0.01, this.max));
+      else this.render();
     };
     this.#map.on("zoom", onZoom);
     this.#map.on("zoomend", onZoom);
@@ -253,46 +255,52 @@ export class HonuaZoomSliderElement<T = Record<string, unknown>>
     const track = root.querySelector<HTMLElement>("[data-zoom-slider]");
     if (!track) return;
     track.addEventListener("keydown", (event) => this.#onSliderKeyDown(event));
-    track.addEventListener("pointerdown", (event) => {
-      this.#dragging = true;
-      this.#updateFromPointer(track, event);
+    track.addEventListener("pointerdown", (event) => this.#startDrag(track, event));
+  }
+
+  #startDrag(track: HTMLElement, event: PointerEvent): void {
+    this.#stopDrag();
+    this.#dragging = true;
+    this.#disposeDrag = beginControlPointerDrag(track, event, {
+      onMove: (moveEv) => {
+        if (this.#dragging) this.#updateFromPointer(track, moveEv);
+      },
+      onEnd: () => this.#stopDrag(),
     });
-    track.addEventListener("pointermove", (event) => {
-      if (this.#dragging) this.#updateFromPointer(track, event);
-    });
-    track.addEventListener("pointerup", () => {
-      this.#dragging = false;
-    });
+  }
+
+  #stopDrag(): void {
+    this.#dragging = false;
+    this.#disposeDrag?.();
+    this.#disposeDrag = undefined;
+  }
+
+  #syncLiveDom(next: number, min: number, max: number): void {
+    const pct = `${Math.round(((next - min) / Math.max(0.01, max - min)) * 1000) / 10}%`;
+    const valueText = this.messages.valueText ? this.messages.valueText(next) : `Zoom ${formatZoom(next)}`;
+    const track = this.shadowRoot?.querySelector<HTMLElement>("[data-zoom-slider]");
+    track?.setAttribute("aria-valuenow", String(next));
+    track?.setAttribute("aria-valuetext", valueText);
+    const readout = this.shadowRoot?.querySelector<HTMLElement>(".zoom-slider__readout");
+    if (readout) readout.textContent = formatZoom(next);
+    this.#applyTrackGeometry(this.orientation, pct);
   }
 
   #onSliderKeyDown(event: KeyboardEvent): void {
     const step = this.step;
     const large = step * LARGE_STEP_MULTIPLIER;
-    let next: number | undefined;
-    switch (event.key) {
-      case "ArrowUp":
-      case "ArrowRight":
-        next = this.#zoom + step;
-        break;
-      case "ArrowDown":
-      case "ArrowLeft":
-        next = this.#zoom - step;
-        break;
-      case "PageUp":
-        next = this.#zoom + large;
-        break;
-      case "PageDown":
-        next = this.#zoom - large;
-        break;
-      case "Home":
-        next = this.min;
-        break;
-      case "End":
-        next = this.max;
-        break;
-      default:
-        return;
-    }
+    const targets: Record<string, number> = {
+      ArrowUp: this.#zoom + step,
+      ArrowRight: this.#zoom + step,
+      ArrowDown: this.#zoom - step,
+      ArrowLeft: this.#zoom - step,
+      PageUp: this.#zoom + large,
+      PageDown: this.#zoom - large,
+      Home: this.min,
+      End: this.max,
+    };
+    const next = targets[event.key];
+    if (next === undefined) return;
     event.preventDefault();
     this.#commitZoom(next);
   }
@@ -323,7 +331,8 @@ export class HonuaZoomSliderElement<T = Record<string, unknown>>
       this.#syncingFromSlider = false;
     }
     this.dispatchTypedEvent<HonuaZoomChangeDetail>("honua-zoom-change", { zoom: next, min, max });
-    this.render();
+    if (this.#dragging) this.#syncLiveDom(next, min, max);
+    else this.render();
   }
 }
 
