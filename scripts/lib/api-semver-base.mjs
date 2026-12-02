@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { compareDeclarationSurfaces, compareStableApiSurfaces, inspectDeclarationSurface, resolvePackageTypesPath } from "./api-semver.mjs";
 import { entrypointsInTier, loadPublicSurface } from "./public-surface.mjs";
 
@@ -50,11 +51,21 @@ function emitBaseDeclarations(rootDir, baseDir) {
   if (fs.existsSync(nodeModules)) {
     fs.symlinkSync(nodeModules, path.join(baseDir, "node_modules"), "dir");
   }
-  const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc");
-  execFileSync(tscBin, ["-p", "tsconfig.json", "--emitDeclarationOnly", "--declaration", "--outDir", "dist"], {
-    cwd: baseDir,
-    stdio: ["ignore", "pipe", "pipe"],
+  const configPath = path.join(baseDir, "tsconfig.json");
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (configFile.error) {
+    throw new Error(`Failed to read baseline tsconfig.json: ${ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n")}`);
+  }
+  const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, baseDir);
+  const program = ts.createProgram(parsed.fileNames, {
+    ...parsed.options,
+    declaration: true,
+    emitDeclarationOnly: true,
+    noEmit: false,
+    outDir: path.join(baseDir, "dist"),
+    skipLibCheck: true,
   });
+  program.emit();
 }
 
 /**
