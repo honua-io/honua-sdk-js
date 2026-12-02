@@ -338,41 +338,38 @@ describe("HonuaSourceLayer + external map interop", () => {
     await waitFor(() => expect(explicitMap.sources.size).toBe(1));
     expect(contextMap.sources.size).toBe(0);
   });
+});
 
-  it("remounts when visualization changes and reads the latest tooltip callback", async () => {
-    const map = new FakeMap();
-    const container = document.createElement("div");
-    (map as unknown as Record<string, unknown>).getContainer = () => container;
-    const ctrl = fakeBridgeSource();
+it("useMountedSource remounts when visualization changes and reads the latest tooltip callback", async () => {
+  const map = new FakeMap();
+  const container = document.createElement("div");
+  (map as unknown as Record<string, unknown>).getContainer = () => container;
+  const ctrl = fakeBridgeSource();
 
-    function VizHarness(props: {
-      visualization: MountSourceOptions<BridgeAttrs>["visualization"];
-      prefix: string;
-    }) {
-      useMountedSource(map, ctrl.source, {
-        visualization: props.visualization,
-        tooltip: (f) => `${props.prefix}:${String(f.properties?.NAME ?? "")}`,
-      });
-      return null;
-    }
-
-    const view = render(<VizHarness visualization={{ kind: "cluster" }} prefix="v1" />);
-    await waitFor(() => expect(map.layers.has("honua-parcels-clusters")).toBe(true));
-    map.emit("mousemove", "honua-parcels-unclustered", {
-      point: { x: 10, y: 12 },
-      features: [{ properties: { NAME: "Alpha" } }],
+  function VizHarness(props: { visualization: MountSourceOptions<BridgeAttrs>["visualization"]; prefix: string }) {
+    useMountedSource(map, ctrl.source, {
+      visualization: props.visualization,
+      tooltip: (f) => `${props.prefix}:${String(f.properties?.NAME ?? "")}`,
     });
-    expect(container.textContent).toContain("v1:Alpha");
+    return null;
+  }
 
-    view.rerender(<VizHarness visualization={{ kind: "cluster" }} prefix="v2" />);
-    map.emit("mousemove", "honua-parcels-unclustered", {
-      point: { x: 10, y: 12 },
-      features: [{ properties: { NAME: "Alpha" } }],
-    });
-    expect(container.textContent).toContain("v2:Alpha");
-
-    view.rerender(<VizHarness visualization={{ kind: "heatmap" }} prefix="v2" />);
-    await waitFor(() => expect(map.layers.has("honua-parcels-heatmap")).toBe(true));
-    expect(map.layers.has("honua-parcels-clusters")).toBe(false);
+  const view = render(<VizHarness visualization={{ kind: "cluster" }} prefix="v1" />);
+  await waitFor(() => expect(map.layers.has("honua-parcels-clusters")).toBe(true));
+  map.emit("mousemove", "honua-parcels-unclustered", {
+    point: { x: 10, y: 12 },
+    features: [{ properties: { NAME: "Alpha" } }],
   });
+  expect(container.textContent).toContain("v1:Alpha");
+
+  view.rerender(<VizHarness visualization={{ kind: "cluster" }} prefix="v2" />);
+  map.emit("mousemove", "honua-parcels-unclustered", {
+    point: { x: 10, y: 12 },
+    features: [{ properties: { NAME: "Alpha" } }],
+  });
+  expect(container.textContent).toContain("v2:Alpha");
+
+  view.rerender(<VizHarness visualization={{ kind: "heatmap" }} prefix="v2" />);
+  await waitFor(() => expect(map.layers.has("honua-parcels-heatmap")).toBe(true));
+  expect(map.layers.has("honua-parcels-clusters")).toBe(false);
 });
