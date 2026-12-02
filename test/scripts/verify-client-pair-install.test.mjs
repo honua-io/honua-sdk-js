@@ -169,3 +169,22 @@ test("the publish workflow requires public-peer admission before any npm publica
   assert.ok(step.includes("--sdk-source registry --mcp-source packed"));
   assert.ok(!step.includes("if:"), "dry-run publication must exercise the same admission");
 });
+
+test("coordinated breaking SDK cut packs workspace MCP with strict default resolution when policy advances ahead of pin", async (t) => {
+  const f = fixture(t, { peer: "^0.6.0 || ^0.7.0", installedSdk: "0.7.0", installedMcp: "0.8.0" });
+  fs.writeFileSync(path.join(f.projectRoot, "package.json"), JSON.stringify({ name: "@honua/sdk-js", version: "0.7.0", type: "module" }));
+  fs.writeFileSync(path.join(f.projectRoot, "mcp/package.json"), JSON.stringify({ name: "@honua/mcp-server", version: "0.8.0", peerDependencies: { "@honua/sdk-js": "^0.6.0 || ^0.7.0" } }));
+  fs.writeFileSync(path.join(f.projectRoot, "mcp/package-lock.json"), JSON.stringify({ packages: { "": { peerDependencies: { "@honua/sdk-js": "^0.6.0 || ^0.7.0" } } } }));
+  fs.mkdirSync(path.join(f.projectRoot, "config"), { recursive: true });
+  fs.writeFileSync(path.join(f.projectRoot, "config/mcp-pinned-peer.v1.json"), JSON.stringify({ sdkPeerRange: "^0.5.0 || ^0.6.0" }));
+  fs.writeFileSync(path.join(f.projectRoot, "config/mcp-sdk-peer-policy.v1.json"), JSON.stringify({ schema: "honua.mcp-sdk-peer-policy/v1", sdk: "@honua/sdk-js", range: "^0.6.0 || ^0.7.0" }));
+  fs.writeFileSync(path.join(f.projectRoot, "release-please-config.json"), JSON.stringify({ plugins: [{ type: "node-workspace", updatePeerDependencies: false }] }));
+  await verifyPair(["--sdk-source", "packed"], f);
+  const packs = f.calls.filter((call) => call.args[0] === "pack");
+  assert.equal(packs.length, 2, "must pack both SDK and workspace MCP");
+  assert.equal(packs[1].args.at(-1), path.join(f.projectRoot, "mcp"));
+  const install = f.calls.find((call) => call.args[0] === "install");
+  for (const flag of RESOLUTION_RELAXING_FLAGS) {
+    assert.ok(!install.args.includes(flag), `must not pass ${flag}`);
+  }
+});

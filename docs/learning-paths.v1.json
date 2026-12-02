@@ -192,7 +192,8 @@
       "docsPath": "docs/migration-honua-maplibre.md",
       "typecheckScript": "demo:migration-workbench:typecheck",
       "api": [
-        { "specifier": "@honua/sdk-js/cli", "symbols": ["runEsriCompatCodemod", "scanArcGisUsage"] }
+        { "specifier": "@honua/sdk-js/client-compat", "symbols": ["FeatureLayerCompat", "MapCompat", "MapViewCompat"] },
+        { "specifier": "@honua/sdk-js/cli", "symbols": ["MIGRATION_MANIFEST_ARTIFACT_KIND", "MIGRATION_EVIDENCE_STATES"] }
       ]
     },
     {

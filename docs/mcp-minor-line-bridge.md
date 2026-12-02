@@ -19,8 +19,8 @@ each publisher waiting for the other. The Node 22 engine-floor change remains a
 breaking change; it must not be disguised as a compatible patch.
 
 `config/mcp-sdk-peer-policy.v1.json` declares the reviewed bridge
-`^0.5.0 || ^0.6.0`. It admits stable releases on 0.5 and 0.6 and excludes 0.4
-and earlier, prereleases, and 0.7+. Release Please continues to
+`^0.6.0 || ^0.7.0`. It admits stable releases on 0.6 and 0.7 and excludes 0.5
+and earlier, prereleases, and 0.8+. Release Please continues to
 manage package versions and development dependencies, but its workspace plugin
 preserves this peer range. `verify:mcp-pin` and the unit suite refuse a changed
 package/lockfile range, automatic peer replacement, or a source SDK outside the

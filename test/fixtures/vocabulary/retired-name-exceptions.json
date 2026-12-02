@@ -278,17 +278,9 @@
   "foreignFormat": {
     "reason": "Readers, converters and compatibility shims for another system's web-map JSON, portal items and hosted layers; the names describe the foreign format being read.",
     "names": [
-      "ContentPortalItemSummary",
-      "ExportedHostedLayerEntry",
-      "ExportedWebMap",
-      "ImportedHostedLayerReport",
-      "ImportedWebMapReport",
       "ParseWebMapOptions",
       "ParseWebMapResult",
       "PortalItem",
-      "PortalItemReference",
-      "ReconciledHostedLayerReport",
-      "ReconciledWebMapReport",
       "WebMapBaseMap",
       "WebMapBaseMapLayer",
       "WebMapBookmark",

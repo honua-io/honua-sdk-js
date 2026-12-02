@@ -199,7 +199,7 @@ Labels: `fixture` · `public-live` · `degraded`
 - Freshness: Versioned with the migration corpus.
 - Catalog degradation: Unsupported ArcGIS modules are reported as manual work, never silently removed.
 - Live sample: [sample-codemod.html](https://honua.io/sample-codemod.html)
-- Supported API imports: `@honua/sdk-js/cli` (`runEsriCompatCodemod`, `scanArcGisUsage`)
+- Supported API imports: `@honua/sdk-js/client-compat` (`FeatureLayerCompat`, `MapCompat`, `MapViewCompat`); `@honua/sdk-js/cli` (`MIGRATION_MANIFEST_ARTIFACT_KIND`, `MIGRATION_EVIDENCE_STATES`)
 - honua.io journey: `migrate-arcgis`
 - Degradation: Unsupported ArcGIS modules remain manual migration work and are reported rather than removed silently.
 

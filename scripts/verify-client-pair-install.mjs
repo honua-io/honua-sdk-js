@@ -41,8 +41,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { MCP_PEER_RECEIPT_PATH } from "./lib/mcp-peer-artifact.mjs";
 import { runNpmSync } from "./lib/npm-cli.mjs";
-import { verifyClientPairCoInstallable } from "./verify-mcp-pin.mjs";
+import {
+  isCoordinatedSdkCutAheadOfPublishedPin,
+  verifyClientPairCoInstallable,
+  verifyManagedMcpPeerPolicy,
+} from "./verify-mcp-pin.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -150,18 +155,53 @@ export function publicResolverEnv(baseEnv, tempRoot) {
   };
 }
 
+function readJsonIfExists(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function resolveCoordinatedWorkspaceMcp(projectRoot, sdk) {
+  const receipt = readJsonIfExists(path.join(projectRoot, MCP_PEER_RECEIPT_PATH));
+  const policy = readJsonIfExists(path.join(projectRoot, "config/mcp-sdk-peer-policy.v1.json"));
+  const mcp = readJsonIfExists(path.join(projectRoot, "mcp/package.json"));
+  const mcpLock = readJsonIfExists(path.join(projectRoot, "mcp/package-lock.json"));
+  const releaseConfig = readJsonIfExists(path.join(projectRoot, "release-please-config.json"));
+  if (!receipt || !policy || !mcp || !mcpLock || !releaseConfig) return null;
+  if (
+    !isCoordinatedSdkCutAheadOfPublishedPin({
+      sdkVersion: sdk.version,
+      pinnedPeerRange: receipt.sdkPeerRange,
+      policyRange: policy.range,
+    })
+  ) {
+    return null;
+  }
+  verifyManagedMcpPeerPolicy({ policy, releaseConfig, sdk, mcp, mcpLock });
+  return mcp;
+}
+
+async function resolveMcpTarget(projectRoot, sdk, { sdkSource, mcpSource }) {
+  if (mcpSource === "packed") {
+    const mcp = JSON.parse(fs.readFileSync(path.join(projectRoot, "mcp/package.json"), "utf8"));
+    invariant(mcp.name === "@honua/mcp-server", "packed MCP package identity is invalid");
+    return { mcp, effectiveMcpSource: "packed" };
+  }
+  if (sdkSource === "packed") {
+    const coordinated = resolveCoordinatedWorkspaceMcp(projectRoot, sdk);
+    if (coordinated) return { mcp: coordinated, effectiveMcpSource: "packed" };
+  }
+  const pin = await import(path.join(projectRoot, "dist/src/local-install.js"));
+  return {
+    mcp: { name: pin.LOCAL_INSTALL_MCP_PACKAGE_NAME, version: pin.LOCAL_INSTALL_MCP_PACKAGE_VERSION },
+    effectiveMcpSource: "registry",
+  };
+}
+
 export async function verifyPair(argv, { projectRoot = PROJECT_ROOT, runNpm = runNpmSync, env = process.env } = {}) {
   const { sdkSource, mcpSource } = parseArgs(argv);
   const sdk = JSON.parse(fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"));
   invariant(sdk.name === "@honua/sdk-js", "SDK package identity is invalid");
-  let mcp;
-  if (mcpSource === "packed") {
-    mcp = JSON.parse(fs.readFileSync(path.join(projectRoot, "mcp/package.json"), "utf8"));
-    invariant(mcp.name === "@honua/mcp-server", "packed MCP package identity is invalid");
-  } else {
-    const pin = await import(path.join(projectRoot, "dist/src/local-install.js"));
-    mcp = { name: pin.LOCAL_INSTALL_MCP_PACKAGE_NAME, version: pin.LOCAL_INSTALL_MCP_PACKAGE_VERSION };
-  }
+  const { mcp, effectiveMcpSource } = await resolveMcpTarget(projectRoot, sdk, { sdkSource, mcpSource });
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "honua-client-pair-"));
   const consumerRoot = path.join(tempRoot, "consumer");
   const packRoot = path.join(tempRoot, "pack");
@@ -175,14 +215,16 @@ export async function verifyPair(argv, { projectRoot = PROJECT_ROOT, runNpm = ru
     );
 
     const sdkSpecifier = sdkSource === "packed" ? packPackage(projectRoot, packRoot, runOptions) : `${sdk.name}@${sdk.version}`;
-    const mcpSpecifier = mcpSource === "packed"
-      ? packPackage(path.join(projectRoot, "mcp"), packRoot, runOptions)
-      : `${mcp.name}@${mcp.version}`;
+    const mcpSpecifier =
+      effectiveMcpSource === "packed"
+        ? packPackage(path.join(projectRoot, "mcp"), packRoot, runOptions)
+        : `${mcp.name}@${mcp.version}`;
     const args = coInstallArgs([sdkSpecifier, mcpSpecifier]);
-    const retryHint = mcpSource === "packed"
-      ? "; if the SDK is not yet published, retry the same MCP tag after SDK publication"
-      : "";
-    run(`pinned client pair co-install (${sdkSource} SDK, ${mcpSource} MCP)${retryHint}`, args, {
+    const retryHint =
+      mcpSource === "packed"
+        ? "; if the SDK is not yet published, retry the same MCP tag after SDK publication"
+        : "";
+    run(`pinned client pair co-install (${sdkSource} SDK, ${effectiveMcpSource} MCP)${retryHint}`, args, {
       ...runOptions,
       cwd: consumerRoot,
     });
