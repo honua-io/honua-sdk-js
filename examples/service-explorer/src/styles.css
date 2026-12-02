@@ -17,10 +17,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 0.7fr);
   align-items: end;
-  gap: var(--hn-space-6);
+  gap: var(--hn-space-4);
   width: min(calc(100% - 2 * var(--hn-space-5)), 84rem);
   margin: 0 auto;
-  padding: var(--hn-space-6) 0 var(--hn-space-5);
+  padding: var(--hn-space-3) 0;
 }
 
 .masthead-topline {
@@ -626,6 +626,13 @@
 }
 
 /* -- Responsive ------------------------------------------------------------ */
+.maplibregl-ctrl-attrib {
+  display: none !important;
+}
+
+.map-readout {
+  bottom: 3.25rem !important;
+}
 @media (max-width: 74rem) {
   .masthead-inner {
     grid-template-columns: minmax(0, 1fr);
@@ -640,6 +647,10 @@
 
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operations {
+    order: -1;
   }
 
   .connect-form {
@@ -687,7 +698,11 @@
   }
 
   .map-stage {
-    height: 20rem;
+    height: 24rem;
+  }
+
+  .map-readout {
+    bottom: 3.25rem !important;
   }
 
   .capability-list,

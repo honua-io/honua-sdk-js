@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Honua Platform Showcase — Oʻahu Coastal Operations</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main class="platform-app" aria-label="Honua platform geospatial showcase">
+      <div id="map" class="map-canvas" role="region" aria-label="Interactive Oʻahu H3 hex and coastal sensor map"></div>
+
+      <section class="command-card" aria-label="Platform controls and transport mode">
+        <div class="card-top">
+          <div>
+            <h1>Honua Platform Showcase</h1>
+            <p class="card-lede">Oʻahu H3 hex analytics, gRPC-Web transport, branch versioning, and Geo-CSV.</p>
+          </div>
+          <button
+            id="toggle-workspace"
+            class="workspace-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="workspace-drawer"
+          >
+            Workspace
+          </button>
+        </div>
+
+        <div class="chip-row" role="group" aria-label="Transport and branch controls">
+          <button id="mode-grpc" class="pill-btn" type="button" aria-pressed="true">gRPC-Web</button>
+          <button id="mode-rest" class="pill-btn" type="button" aria-pressed="false">REST JSON</button>
+          <button id="branch-toggle" class="pill-btn" type="button" aria-pressed="false">Branch: sde.DEFAULT</button>
+          <button id="csv-import" class="pill-btn" type="button" aria-pressed="true">Geo-CSV Buoys</button>
+        </div>
+
+        <p id="telemetry-line" class="telemetry-line" aria-live="polite">
+          gRPC-Web · 14 ms · 3.8 KB · 18 H3 cells · 8 Geo-CSV buoys
+        </p>
+      </section>
+
+      <div class="timeline-dock" aria-label="Coastal sensor temporal playback">
+        <honua-time-slider id="platform-time-slider" label="Observation Window"></honua-time-slider>
+      </div>
+
+      <aside id="workspace-drawer" class="workspace-drawer" aria-label="Platform analytics and export tools" hidden>
+        <div class="drawer-header">
+          <h2>Platform Workspace</h2>
+          <button id="close-workspace" class="icon-close" type="button" aria-label="Close Workspace">&times;</button>
+        </div>
+        <div class="drawer-scroll">
+          <honua-search id="platform-search" label="Find Oʻahu Sector" placeholder="Search Waikīkī, Kāneʻohe, Pearl..."></honua-search>
+          <honua-indicator id="platform-indicator" label="Total H3 Observations"></honua-indicator>
+          <honua-chart id="platform-chart" label="Observations by Sector"></honua-chart>
+          <honua-basemap-control id="platform-basemap" label="Basemap Theme"></honua-basemap-control>
+          <honua-layer-list id="platform-layers" label="Map Layers"></honua-layer-list>
+          <honua-legend id="platform-legend" label="H3 Density Scale"></honua-legend>
+          <honua-print-export id="platform-print" label="Print &amp; Static Snapshot" title="Oʻahu Coastal Operations"></honua-print-export>
+          <p id="static-url-readout" class="static-url"></p>
+          <honua-feature-table id="platform-table" label="Sector Records"></honua-feature-table>
+        </div>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

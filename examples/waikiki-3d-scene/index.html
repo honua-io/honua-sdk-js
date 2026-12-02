@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Waikiki &amp; Diamond Head 3D — Honua SDK</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main class="scene-app" aria-label="Waikiki and Diamond Head 3D coastal skyline explorer">
+      <div id="map" class="map-canvas" role="region" aria-label="Interactive 3D map of Waikiki and Diamond Head"></div>
+
+      <section class="hero-card" aria-label="Scene overview and solar presets">
+        <div class="hero-header">
+          <div>
+            <h1>Waikīkī &amp; Diamond Head 3D</h1>
+            <p class="hero-lede">Solar shadows, 3D coastal skyline, and Lēʻahi volcanic relief.</p>
+          </div>
+          <button
+            id="toggle-studio"
+            class="studio-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="studio-drawer"
+          >
+            Studio
+          </button>
+        </div>
+
+        <div class="sun-presets" role="group" aria-label="Solar lighting presets">
+          <button type="button" class="preset-chip" data-sun-time="08:00" aria-pressed="false">Morning</button>
+          <button type="button" class="preset-chip" data-sun-time="12:30" aria-pressed="false">Midday</button>
+          <button type="button" class="preset-chip" data-sun-time="16:45" aria-pressed="true">Golden Hour</button>
+          <button type="button" class="preset-chip" data-sun-time="18:35" aria-pressed="false">Dusk</button>
+        </div>
+
+        <div class="hero-meta" aria-live="polite">
+          <span id="sun-readout">16:45 HST · 46 buildings · Lēʻahi 232m</span>
+          <span id="selection-readout">Click any tower to inspect</span>
+        </div>
+      </section>
+
+      <nav class="camera-dock" aria-label="3D camera viewpoints">
+        <button type="button" class="view-pill" data-view-id="waikiki-skyline" aria-pressed="true">
+          Waikīkī Skyline
+        </button>
+        <button type="button" class="view-pill" data-view-id="diamond-head" aria-pressed="false">
+          Diamond Head
+        </button>
+        <button type="button" class="view-pill" data-view-id="ala-wai-canal" aria-pressed="false">
+          Ala Wai Canal
+        </button>
+        <button type="button" class="view-pill" data-view-id="kapiolani-reef" aria-pressed="false">
+          Kapiʻolani Reef
+        </button>
+      </nav>
+
+      <aside id="studio-drawer" class="studio-drawer" aria-label="3D scene controls" hidden>
+        <div class="drawer-header">
+          <h2>Scene Studio</h2>
+          <button id="close-studio" class="icon-close" type="button" aria-label="Close Scene Studio">&times;</button>
+        </div>
+        <div class="drawer-scroll">
+          <honua-sun-study
+            id="waikiki-sun-study"
+            label="Solar &amp; Shadow Study"
+            date="2026-06-21"
+            time="16:45"
+            time-zone="Pacific/Honolulu"
+            longitude="-157.8268"
+            latitude="21.2765"
+            quality="shadows"
+          ></honua-sun-study>
+          <honua-scene-bookmarks
+            id="waikiki-bookmarks"
+            label="Camera Bookmarks"
+            projection="EPSG:4326"
+            vertical-datum="EGM96"
+          ></honua-scene-bookmarks>
+          <honua-basemap-control id="waikiki-basemap" label="Scene Atmosphere"></honua-basemap-control>
+          <honua-layer-list id="waikiki-layers" label="3D Scene Layers"></honua-layer-list>
+          <honua-legend id="waikiki-legend" label="Elevation &amp; Skyline"></honua-legend>
+          <honua-scene-measurement id="waikiki-measure" label="3D Measurement" mode="distance"></honua-scene-measurement>
+        </div>
+      </aside>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -7,6 +7,7 @@
 ## Quickstart
 
 * [Start native, then connect an existing map](quickstart.md)
+* [Quick Reference (APIs & Controls)](quick-reference.md)
 * [When the quickstart does not render](quickstart-troubleshooting.md)
 * [Server-optional quickstart](standalone-quickstart.md)
 

@@ -103,7 +103,7 @@ function useExternalMap() {
       style: BACKGROUND_STYLE,
       center: INITIAL_VIEW.center,
       zoom: INITIAL_VIEW.zoom,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
     const disposeControls = attachQuickstartControls(created, container);
     setMap(created);
@@ -117,10 +117,8 @@ function useExternalMap() {
   return { containerRef, map };
 }
 
-function Quickstart() {
-  const { containerRef, map } = useExternalMap();
+function useViewportFilter(map: maplibregl.Map | null): SpatialFilter | undefined {
   const [viewportFilter, setViewportFilter] = useState<SpatialFilter | undefined>(undefined);
-
   useEffect(() => {
     if (!map) return;
     const binding = bindViewportQuery(map, {
@@ -132,7 +130,11 @@ function Quickstart() {
     });
     return () => binding.dispose();
   }, [map]);
+  return viewportFilter;
+}
 
+function useQuickstartData(map: maplibregl.Map | null) {
+  const viewportFilter = useViewportFilter(map);
   const descriptors = useMemo(() => buildDescriptors(config), []);
   const dataset = useDataset({ id: "react-quickstart", sources: descriptors, skipCompatibilityCheck: true });
   const source = useMemo(() => dataset.source(config.serviceId), [dataset]);
@@ -146,61 +148,74 @@ function Quickstart() {
     }),
     [viewportFilter],
   );
-
-  const { data, isLoading, error } = useQuery(source, query);
+  const queryState = useQuery(source, query);
   const caps = useCapabilities();
-
   useEffect(() => {
-    if (data) patchStatus({ featureCount: data.features.length });
-  }, [data]);
-  useEffect(() => {
+    if (queryState.data) patchStatus({ featureCount: queryState.data.features.length });
     if (caps.data) patchStatus({ serverVersion: caps.data.serverVersion });
-  }, [caps.data]);
-  useEffect(() => {
-    if (error) patchStatus({ error: error instanceof Error ? error.message : String(error) });
-  }, [error]);
+    if (queryState.error) {
+      patchStatus({ error: queryState.error instanceof Error ? queryState.error.message : String(queryState.error) });
+    }
+  }, [queryState.data, caps.data, queryState.error]);
+  return { source, query, ...queryState, caps };
+}
+
+interface SidebarProps {
+  readonly serverVersion: string;
+  readonly queryState: string;
+  readonly featureCount: number;
+  readonly errorMessage: string | null;
+  readonly features: ReadonlyArray<{ attributes: Record<string, unknown> }>;
+}
+
+function QuickstartSidebar(props: SidebarProps) {
+  return (
+    <aside className="panel">
+      <header>
+        <h1>Oʻahu Parcel Explorer</h1>
+        <p className="lede">
+          Inspect active coastal parcels with shared map-and-list selection and automatic viewport queries.
+        </p>
+      </header>
+      <dl className="status-grid">
+        <div>
+          <dt>Server</dt>
+          <dd data-testid="server-version">{props.serverVersion}</dd>
+        </div>
+        <div>
+          <dt>Query state</dt>
+          <dd data-testid="query-state">{props.queryState}</dd>
+        </div>
+        <div>
+          <dt>Feature count</dt>
+          <dd data-testid="feature-count">{props.featureCount}</dd>
+        </div>
+      </dl>
+      {props.errorMessage ? (
+        <p className="error" data-testid="error-message">
+          {props.errorMessage}
+        </p>
+      ) : null}
+      <SelectionSummary />
+      <FeatureList features={props.features} />
+    </aside>
+  );
+}
+
+function Quickstart() {
+  const { containerRef, map } = useExternalMap();
+  const { source, query, data, isLoading, error, caps } = useQuickstartData(map);
+  const errorMessage = error ? (error instanceof Error ? error.message : String(error)) : null;
 
   return (
     <div className="app-shell">
-      <aside className="panel">
-        <header>
-          <p className="eyebrow">@honua/sdk-js/react</p>
-          <h1>External map + bridge components</h1>
-          <p className="lede">
-            The app owns a plain <code>maplibre-gl</code> map (the <code>@vis.gl/react-maplibre</code> interop shape);{" "}
-            <code>HonuaMapProvider</code> publishes it and <code>HonuaSourceLayer</code> mounts the queried source with
-            a renderer prop. Selection is shared between map clicks and this sidebar via{" "}
-            <code>HonuaSelectionProvider</code>.
-          </p>
-        </header>
-
-        <dl className="status-grid">
-          <div>
-            <dt>Server</dt>
-            <dd data-testid="server-version">
-              {caps.isLoading ? "Checking…" : (caps.data?.serverVersion ?? "unknown")}
-            </dd>
-          </div>
-          <div>
-            <dt>Query state</dt>
-            <dd data-testid="query-state">{error ? "error" : isLoading ? "loading" : "success"}</dd>
-          </div>
-          <div>
-            <dt>Feature count</dt>
-            <dd data-testid="feature-count">{data?.features.length ?? 0}</dd>
-          </div>
-        </dl>
-
-        {error ? (
-          <p className="error" data-testid="error-message">
-            {error instanceof Error ? error.message : String(error)}
-          </p>
-        ) : null}
-
-        <SelectionSummary />
-        <FeatureList features={data?.features ?? []} />
-      </aside>
-
+      <QuickstartSidebar
+        serverVersion={caps.isLoading ? "Checking…" : (caps.data?.serverVersion ?? "unknown")}
+        queryState={error ? "error" : isLoading ? "loading" : "success"}
+        featureCount={data?.features.length ?? 0}
+        errorMessage={errorMessage}
+        features={data?.features ?? []}
+      />
       <section className="map-stage">
         <div ref={containerRef} className="map-canvas" data-honua-external-map="" />
         <HonuaMapProvider map={map}>
