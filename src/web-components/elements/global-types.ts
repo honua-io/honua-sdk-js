@@ -1,3 +1,4 @@
+import type { BoxSelectResult, BoxZoomResult } from "../../map/box-select.js";
 import type { HonuaAddDataElement } from "../add-data.js";
 import type { HonuaChartSelectDetail } from "../chart-selection.js";
 import type { HonuaCoordinateConversionElement } from "../coordinate-conversion.js";
@@ -61,18 +62,27 @@ import type {
 import type { HonuaActionPanelElement } from "./action-panel.js";
 import type { HonuaBasemapControlElement } from "./basemap-control.js";
 import type { HonuaBookmarksElement } from "./bookmarks.js";
+import type { HonuaBoxCancelDetail, HonuaBoxSelectElement } from "./box-select.js";
 import type { HonuaChartElement } from "./chart.js";
 import type { HonuaEditorElement } from "./editor.js";
 import type { HonuaFeatureTableElement } from "./feature-table.js";
 import type { HonuaLayerListElement } from "./layer-list.js";
 import type { HonuaLegendElement } from "./legend.js";
 import type { HonuaLocateControlElement } from "./locate-control.js";
+import type { HonuaMapContextMenuDetail, HonuaMapMoveDetail } from "./map-camera.js";
 import type { HonuaMapStatusElement } from "./map-status.js";
 import type { HonuaMapElement } from "./map.js";
 import type { HonuaMeasureControlElement } from "./measure-control.js";
+import type {
+  HonuaOverviewMapElement,
+  HonuaOverviewNavigateDetail,
+  HonuaOverviewToggleDetail,
+} from "./overview-map.js";
 import type { HonuaPrintExportElement } from "./print-export.js";
 import type { HonuaSearchElement } from "./search.js";
 import type { HonuaSketchControlElement } from "./sketch-control.js";
+import type { HonuaSplitMapElement, HonuaSplitSyncChangeDetail } from "./split-map.js";
+import type { HonuaZoomChangeDetail, HonuaZoomSliderElement } from "./zoom-slider.js";
 
 declare global {
   interface HTMLElementTagNameMap {
@@ -113,6 +123,10 @@ declare global {
     "honua-scene-measurement": HonuaSceneMeasurementElement;
     "honua-scene-bookmarks": HonuaSceneBookmarksElement;
     "honua-exploration": HonuaExplorationElement;
+    "honua-overview-map": HonuaOverviewMapElement;
+    "honua-zoom-slider": HonuaZoomSliderElement;
+    "honua-box-select": HonuaBoxSelectElement;
+    "honua-split-map": HonuaSplitMapElement;
   }
 
   interface HTMLElementEventMap {
@@ -122,6 +136,11 @@ declare global {
     "honua-map-error": CustomEvent<HonuaMapErrorDetail>;
     "honua-map-click": CustomEvent<HonuaMapClickDetail>;
     "honua-map-hover": CustomEvent<HonuaMapHoverDetail>;
+    "honua-map-move": CustomEvent<HonuaMapMoveDetail>;
+    "honua-map-moveend": CustomEvent<HonuaMapMoveDetail>;
+    "honua-map-zoom": CustomEvent<HonuaMapMoveDetail>;
+    "honua-map-zoomend": CustomEvent<HonuaMapMoveDetail>;
+    "honua-map-contextmenu": CustomEvent<HonuaMapContextMenuDetail>;
     "honua-layer-visibility-change": CustomEvent<HonuaLayerVisibilityChangeDetail>;
     "honua-layer-opacity-change": CustomEvent<HonuaLayerOpacityChangeDetail>;
     "honua-layer-order-change": CustomEvent<HonuaLayerOrderChangeDetail>;
@@ -146,5 +165,12 @@ declare global {
     "honua-export": CustomEvent<HonuaExportDetail>;
     "honua-fullscreen-change": CustomEvent<HonuaFullscreenChangeDetail>;
     "honua-action": CustomEvent<HonuaActionDetail>;
+    "honua-overview-navigate": CustomEvent<HonuaOverviewNavigateDetail>;
+    "honua-overview-toggle": CustomEvent<HonuaOverviewToggleDetail>;
+    "honua-zoom-change": CustomEvent<HonuaZoomChangeDetail>;
+    "honua-box-select": CustomEvent<BoxSelectResult>;
+    "honua-box-zoom": CustomEvent<BoxZoomResult>;
+    "honua-box-cancel": CustomEvent<HonuaBoxCancelDetail>;
+    "honua-split-sync-change": CustomEvent<HonuaSplitSyncChangeDetail>;
   }
 }

@@ -100,6 +100,7 @@ function structuralSignature<T>(options: UseMountedSourceOptions<T>): string {
     beforeId: options.beforeId,
     geometry: options.geometry,
     layers: options.layers,
+    visualization: options.visualization,
     maxGeoJsonFeatures: options.maxGeoJsonFeatures,
     queryTiles: options.queryTiles,
     sourceLayer: options.sourceLayer,
@@ -110,12 +111,11 @@ function structuralSignature<T>(options: UseMountedSourceOptions<T>): string {
       ? {
           fields: options.popup.fields,
           title: options.popup.title,
-          // Adding/removing a custom renderer rewires the bridge's popup
-          // binding (structural); identity changes of an existing renderer or
-          // factory are delivered through the stable wrappers below instead.
           hasRender: options.popup.render !== undefined,
         }
       : undefined,
+    hasFeaturePopup: options.featurePopup !== undefined,
+    hasTooltip: options.tooltip !== undefined,
   });
 }
 
@@ -135,6 +135,16 @@ function rendererSignature(renderer: Renderer | undefined): string {
   }
 }
 
+/** Wrap a declarative `featurePopup` or `tooltip` callback so it reads the latest React props at call time. */
+function liveOverlayCallback<T, K extends "featurePopup" | "tooltip">(
+  optionsRef: { readonly current: UseMountedSourceOptions<T> },
+  key: K,
+): MountSourceOptions<T>[K] {
+  if (!optionsRef.current[key]) return undefined;
+  return ((feature: Parameters<NonNullable<MountSourceOptions<T>[K]>>[0]) =>
+    optionsRef.current[key]?.(feature)) as MountSourceOptions<T>[K];
+}
+
 /**
  * Wrap a popup option so its function-valued members (`factory`, `render`)
  * are resolved from the latest props at call time. The bridge captures the
@@ -145,13 +155,13 @@ function livePopupOptions<T>(
   snapshot: MountSourcePopupOptions,
   optionsRef: { readonly current: UseMountedSourceOptions<T> },
 ): MountSourcePopupOptions {
+  const latest = (): MountSourcePopupOptions => optionsRef.current.popup ?? snapshot;
   return {
     ...snapshot,
-    factory: () => (optionsRef.current.popup ?? snapshot).factory(),
+    factory: () => latest().factory(),
     ...(snapshot.render !== undefined
       ? {
-          render: (context: MountSourcePopupContext) =>
-            (optionsRef.current.popup?.render ?? snapshot.render)?.(context),
+          render: (context: MountSourcePopupContext) => (latest().render ?? snapshot.render)?.(context),
         }
       : {}),
   };
@@ -278,13 +288,17 @@ export function useMountedSource<T = Record<string, unknown>>(
     appliedRef.current = null;
     setState({ handle: null, diagnostics: null, error: undefined, isMounting: true });
 
-    // Popup callbacks are wrapped so the bridge (which captures the popup
-    // object once) always calls the latest `factory` / `render` props.
+    // Popup and tooltip callbacks are wrapped so the bridge (which captures
+    // them once) always invokes the latest React closures.
     const popup = mountOptions.popup ? livePopupOptions(mountOptions.popup, optionsRef) : undefined;
+    const featurePopup = liveOverlayCallback(optionsRef, "featurePopup");
+    const tooltip = liveOverlayCallback(optionsRef, "tooltip");
 
     mountSource<T>(resolvedMap, source, {
       ...mountOptions,
       ...(popup ? { popup } : {}),
+      ...(featurePopup ? { featurePopup } : {}),
+      ...(tooltip ? { tooltip } : {}),
       signal: controller.signal,
     }).then(
       (handle) => {

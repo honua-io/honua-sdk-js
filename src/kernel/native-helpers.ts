@@ -9,7 +9,9 @@
 import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js";
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
+import type { FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
 import type { MountViewportQueryOption } from "../map/viewport-query.js";
+import type { VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import { resolveKernelLayerUrl } from "./fluent-locators.js";
 import type {
@@ -54,6 +56,12 @@ export interface KernelMountOptions<
   readonly viewportQuery?: MountViewportQueryOption<T>;
   /** Optional connection options used when `source` is a URL or locator. */
   readonly connectOptions?: HonuaKernelConnectOptions;
+  /** Optional compiled visualization preset from `buildVisualizationPreset()` (`cluster`, `heatmap`, `choropleth`). */
+  readonly visualization?: VisualizationPresetResult;
+  /** Optional declarative 1-line click popup formatter for mounted layers. */
+  readonly popup?: FeaturePopupRenderer;
+  /** Optional declarative 1-line hover tooltip formatter for mounted layers. */
+  readonly tooltip?: FeatureTooltipRenderer;
 }
 
 /** Native-first cloud-native & progressive-disclosure methods mixed into {@link HonuaKernel}. */
@@ -224,14 +232,47 @@ function resolveMountSourceId<T>(
   }
 }
 
-function mergeViewportRendererOptions<TRendererOptions>(
-  rendererOptions: TRendererOptions | undefined,
-  viewportQuery: unknown,
-): TRendererOptions | undefined {
-  if (viewportQuery === undefined) return rendererOptions;
+function resolveKernelRendererOptions<TRendererOptions>(options: {
+  readonly rendererOptions?: TRendererOptions;
+  readonly viewportQuery?: unknown;
+  readonly visualization?: VisualizationPresetResult;
+  readonly popup?: FeaturePopupRenderer;
+  readonly tooltip?: FeatureTooltipRenderer;
+}): TRendererOptions | undefined {
+  const { rendererOptions, viewportQuery, visualization, popup, tooltip } = options;
+  if (viewportQuery === undefined && visualization === undefined && popup === undefined && tooltip === undefined) {
+    return rendererOptions;
+  }
   const base =
     rendererOptions && typeof rendererOptions === "object" ? (rendererOptions as Record<string, unknown>) : {};
-  return { ...base, viewportQuery } as TRendererOptions;
+  return {
+    ...base,
+    ...(viewportQuery !== undefined ? { viewportQuery } : {}),
+    ...(visualization !== undefined ? { visualization } : {}),
+    ...(popup !== undefined ? { popup } : {}),
+    ...(tooltip !== undefined ? { tooltip } : {}),
+  } as TRendererOptions;
+}
+
+function prepareKernelMountRequest<T, TKind extends RendererKind, TRaw, TRendererOptions>(
+  options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
+) {
+  const {
+    source,
+    limit,
+    viewportQuery: _vq,
+    connectOptions,
+    visualization: _vis,
+    popup: _p,
+    tooltip: _t,
+    ...mountOptions
+  } = options;
+  const rendererOptions = resolveKernelRendererOptions(options);
+  const connectOpts =
+    mountOptions.signal && !connectOptions?.signal
+      ? { ...connectOptions, signal: mountOptions.signal }
+      : connectOptions;
+  return { source, limit, connectOpts, mountOptions, rendererOptions };
 }
 
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
@@ -245,12 +286,8 @@ export async function mountSourceOnKernel<
   target: RendererTarget,
   options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
 ): Promise<MountedMap<TKind, TRaw>> {
-  const { source, limit, viewportQuery, connectOptions, ...mountOptions } = options;
-  const effectiveConnectOptions =
-    mountOptions.signal && !connectOptions?.signal
-      ? { ...connectOptions, signal: mountOptions.signal }
-      : connectOptions;
-  const { connection, createdHere } = await resolveMountConnection(kernel, source, effectiveConnectOptions);
+  const { source, limit, connectOpts, mountOptions, rendererOptions } = prepareKernelMountRequest(options);
+  const { connection, createdHere } = await resolveMountConnection(kernel, source, connectOpts);
   let mounted: MountedMap<TKind, TRaw> | undefined;
   try {
     const inspection = await connection.inspect(mountOptions.signal ? { signal: mountOptions.signal } : undefined);
@@ -260,12 +297,11 @@ export async function mountSourceOnKernel<
       mountOptions.renderer.kind,
       inspection.protocol,
     );
-    const rendererOptions = mergeViewportRendererOptions(mountOptions.rendererOptions, viewportQuery);
     mounted = await connection.mount(target, {
       ...mountOptions,
+      ...(rendererOptions !== undefined ? { rendererOptions } : {}),
       ...(sourceId !== undefined ? { sourceId } : {}),
       ...(query !== undefined ? { query } : {}),
-      ...(rendererOptions !== undefined ? { rendererOptions } : {}),
     });
     await mounted.ready;
     return createdHere ? wrapOwnedMountConnection(mounted, connection) : mounted;

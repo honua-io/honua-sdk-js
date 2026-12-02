@@ -397,3 +397,34 @@ test("container tokens win over a control's defaults, which apply only where not
   await mount(page, { control: "web-components.feature-editor", state: "default", theme: "dark" });
   expect(await panelColours(page)).toEqual({ background: "rgb(15, 23, 42)", border: "rgb(100, 116, 139)" });
 });
+
+test("zoom slider responds to keyboard navigation keys", async ({ page }) => {
+  await mount(page, { control: "web-components.zoom-slider", state: "default", theme: "light" });
+  await focusDeep(page, '[role="slider"]');
+  expect(await attribute(page, '[role="slider"]', "aria-valuenow")).toBe("10");
+  await page.keyboard.press("ArrowUp");
+  expect(await attribute(page, '[role="slider"]', "aria-valuenow")).toBe("11");
+  await page.keyboard.press("PageUp");
+  expect(await attribute(page, '[role="slider"]', "aria-valuenow")).toBe("15");
+  await page.keyboard.press("Home");
+  expect(await attribute(page, '[role="slider"]', "aria-valuenow")).toBe("0");
+  await page.keyboard.press("End");
+  expect(await attribute(page, '[role="slider"]', "aria-valuenow")).toBe("20");
+});
+
+test("overview map, box select, and split map operate from the keyboard", async ({ page }) => {
+  await mount(page, { control: "web-components.overview-map", state: "default", theme: "light" });
+  await focusDeep(page, "[data-overview-toggle]");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "[data-overview-toggle]", "aria-expanded")).toBe("false");
+
+  await mount(page, { control: "web-components.box-select", state: "default", theme: "light" });
+  await focusDeep(page, "[data-box-toggle]");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "[data-box-toggle]", "aria-pressed")).toBe("true");
+
+  await mount(page, { control: "web-components.split-map", state: "default", theme: "light" });
+  await focusDeep(page, "[data-split-sync]");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "[data-split-sync]", "aria-pressed")).toBe("false");
+});

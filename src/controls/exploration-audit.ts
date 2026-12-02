@@ -207,4 +207,11 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
     verbs: [],
     missing: "Publishes nothing; it shows the first selected feature of its own source.",
   },
+  unbound("web-components.overview-map", "Map inset chrome bound directly to a map viewport; no exploration slice."),
+  unbound("web-components.zoom-slider", "Map zoom chrome bound directly to a map viewport; no exploration slice."),
+  unbound(
+    "web-components.box-select",
+    "Marquee box-select/box-zoom interaction bound to a map and optional controller; no exploration slice.",
+  ),
+  unbound("web-components.split-map", "Dual-map camera sync container; no exploration slice."),
 ];

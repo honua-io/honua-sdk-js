@@ -54,6 +54,10 @@ export const ACCESSIBILITY_SCANNED_IDS = [
   "web-components.scene-bookmarks",
   "web-components.coordinate-conversion",
   "web-components.feature-table-records",
+  "web-components.overview-map",
+  "web-components.zoom-slider",
+  "web-components.box-select",
+  "web-components.split-map",
 ] as const;
 
 /** Why a catalog entry is not yet scanned, and who owns scanning it. */
@@ -136,5 +140,15 @@ export const SCANNED_KEYBOARD_GROUPS: readonly QualificationGroup[] = [
     ids: ["controls.filter-builder"],
     evidence: ["test/playwright/filter-builder.spec.mjs"],
     note: "In Chromium Add filter is activated with a real Enter, focus moves to the new row's field, and Tab reaches the operator and value controls, which are driven to a live-applied filter.",
+  },
+  {
+    ids: ["web-components.zoom-slider"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium ArrowUp, ArrowDown, PageUp, PageDown, Home, and End move the zoom slider thumb and update aria-valuenow and map zoom.",
+  },
+  {
+    ids: ["web-components.overview-map", "web-components.box-select", "web-components.split-map"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium Enter/Space toggles overview collapse, box-select activation/mode, and split-map camera sync, and arrow keys pan the overview viewport.",
   },
 ];

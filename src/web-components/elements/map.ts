@@ -17,6 +17,21 @@ import type {
   HonuaWebComponentState,
 } from "../types.js";
 import { HonuaElementBase, browserOrigin, escapeHtml, setSelectedText } from "./base.js";
+import {
+  type HonuaMapBounds,
+  type HonuaMapCameraTarget,
+  type HonuaMapFitBoundsOptions,
+  type HonuaMapFlyToOptions,
+  type HonuaMapMoveDetail,
+  bindMapViewportEvents,
+  fitMapCameraBounds,
+  flyMapCamera,
+  readMapCameraBounds,
+  readMapCameraCenter,
+  readMapCameraZoom,
+  setMapCameraView,
+  stepMapCameraZoom,
+} from "./map-camera.js";
 import { mapStyles } from "./styles-elements.js";
 import { baseStyles } from "./styles.js";
 
@@ -37,9 +52,52 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
   #packageLoadToken = 0;
   #packageLoading = false;
   #packageLoadError: string | undefined;
+  #externalMap: HonuaMapCameraTarget | undefined;
+  #disposeCameraEvents: (() => void) | undefined;
 
   public get map(): unknown | undefined {
-    return this.#renderer?.map;
+    return this.#externalMap ?? this.#renderer?.map;
+  }
+
+  public set map(map: unknown | undefined) {
+    this.#externalMap = map as HonuaMapCameraTarget | undefined;
+    this.rebindCameraEvents();
+  }
+
+  public setView(center: readonly [number, number], zoom?: number): void {
+    setMapCameraView(this.cameraContext(), center, zoom);
+  }
+
+  public flyTo(options: HonuaMapFlyToOptions): void {
+    flyMapCamera(this.cameraContext(), options);
+  }
+
+  public fitBounds(bounds: HonuaMapBounds, options?: HonuaMapFitBoundsOptions): void {
+    fitMapCameraBounds(this.cameraContext(), bounds, options);
+  }
+
+  public zoomIn(): void {
+    stepMapCameraZoom(this.cameraContext(), 1);
+  }
+
+  public zoomOut(): void {
+    stepMapCameraZoom(this.cameraContext(), -1);
+  }
+
+  public getCenter(): readonly [number, number] | undefined {
+    return readMapCameraCenter(this.cameraContext());
+  }
+
+  public getZoom(): number | undefined {
+    return readMapCameraZoom(this.cameraContext());
+  }
+
+  public getBounds(): HonuaMapBounds | undefined {
+    return readMapCameraBounds(this.cameraContext());
+  }
+
+  public resize(): void {
+    this.cameraContext().map?.resize?.();
   }
 
   public get runtime(): unknown | undefined {
@@ -112,12 +170,15 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
   public connectedCallback(): void {
     super.connectedCallback();
     this.ensureController();
+    this.rebindCameraEvents();
     if (this.#packageUrl && !this.state?.mapPackage) void this.loadMapDocumentFromUrl(this.#packageUrl);
     void this.syncRenderer();
   }
 
   public disconnectedCallback(): void {
     this.#packageLoadToken += 1;
+    this.#disposeCameraEvents?.();
+    this.#disposeCameraEvents = undefined;
     this.#renderer?.disconnect();
     this.#renderer = undefined;
     super.disconnectedCallback();
@@ -236,6 +297,7 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
       getClient: () => this.#client,
       getController: () => this.controller,
       onReady: (detail) => {
+        this.rebindCameraEvents();
         this.dispatchTypedEvent<HonuaMapReadyDetail<T>>("honua-map-ready", detail);
         this.render();
       },
@@ -293,5 +355,38 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
     if (state?.mapPackage) return "";
     if (this.#packageLoading || this.#packageUrl) return this.messages.loadingPackage ?? "Loading map document";
     return this.messages.noPackage ?? "No map document";
+  }
+
+  private cameraContext() {
+    return { map: this.map as HonuaMapCameraTarget | undefined, controller: this.controller };
+  }
+
+  private rebindCameraEvents(): void {
+    this.#disposeCameraEvents?.();
+    const syncController = !this.#renderer?.map;
+    this.#disposeCameraEvents = bindMapViewportEvents(this.cameraContext(), (name, detail) => {
+      if (syncController && name === "honua-map-moveend") {
+        this.syncViewportFromMoveEnd(detail as HonuaMapMoveDetail);
+      }
+      this.dispatchTypedEvent(name, detail);
+    });
+  }
+
+  private syncViewportFromMoveEnd(detail: HonuaMapMoveDetail): void {
+    if (!detail.center && detail.zoom === undefined && !detail.bounds) return;
+    this.controller?.setViewport({
+      ...(detail.center ? { center: [detail.center[0], detail.center[1]] as [number, number] } : {}),
+      ...(detail.zoom !== undefined ? { zoom: detail.zoom } : {}),
+      ...(detail.bounds
+        ? {
+            bbox: [detail.bounds[0], detail.bounds[1], detail.bounds[2], detail.bounds[3]] as [
+              number,
+              number,
+              number,
+              number,
+            ],
+          }
+        : {}),
+    });
   }
 }

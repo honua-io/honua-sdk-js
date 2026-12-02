@@ -298,3 +298,7 @@ in step with the catalog and the adapters.
 | `web-components.scene-bookmarks` | no | none | none | none | none | Saves and restores scene store views, which have no exploration slice. |
 | `web-components.coordinate-conversion` | yes | none | `extent` | none | none | Follows the extent centre only with follow="center"; map clicks and the pointer come from the map named by its for attribute, not from a slice. |
 | `web-components.feature-table-records` | yes | none | `selection` | none | none | Publishes nothing; it shows the first selected feature of its own source. |
+| `web-components.overview-map` | no | none | none | none | none | Map inset chrome bound directly to a map viewport; no exploration slice. |
+| `web-components.zoom-slider` | no | none | none | none | none | Map zoom chrome bound directly to a map viewport; no exploration slice. |
+| `web-components.box-select` | no | none | none | none | none | Marquee box-select/box-zoom interaction bound to a map and optional controller; no exploration slice. |
+| `web-components.split-map` | no | none | none | none | none | Dual-map camera sync container; no exploration slice. |

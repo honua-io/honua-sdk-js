@@ -6,6 +6,7 @@
  * adapters where possible.
  */
 
+import type { SourceSchemaV2 } from "../contract/schema.js";
 import type { Source } from "../contract/types.js";
 import { type HonuaErrorOptions, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { isOgcVectorTileTemplate } from "../core/ogc-vector-tile-template.js";
@@ -13,6 +14,7 @@ import { canonicalStringify, toJsonValue } from "../query-planner/canonical.js";
 import { queryIrSourceIdentity } from "../query-planner/ir.js";
 import { hashQueryPlanV1 } from "../query-planner/planner.js";
 import type { ExecuteQueryPlanOptions, QueryExecutionPlanV1 } from "../query-planner/types.js";
+import { projectPresetLayers } from "./preset-layer-projection.js";
 import { isSafeMapLibreRasterEndpoint } from "./raster-source-spec.js";
 import {
   HonuaMapLibreRasterStrategyError,
@@ -32,6 +34,7 @@ import {
   throwMapLibreCleanupFailures,
   unmountMapLibreArtifacts,
 } from "./strategy-engine.js";
+import type { VisualizationPresetResult } from "./visualization-preset-types.js";
 
 export const AUTOMATIC_MAPLIBRE_PLAN_KIND = "honua.maplibre-source-plan" as const;
 export const AUTOMATIC_MAPLIBRE_PLAN_VERSION = "1.0" as const;
@@ -108,6 +111,7 @@ export interface ExplainAutomaticMapLibreOptions {
   readonly geometry?: MapLibreGeometryKind | "auto";
   readonly paint?: Readonly<Record<string, unknown>>;
   readonly layout?: Readonly<Record<string, unknown>>;
+  readonly visualization?: VisualizationPresetResult;
   readonly minzoom?: number;
   readonly maxzoom?: number;
   readonly tileSize?: number;
@@ -381,6 +385,8 @@ function evaluateCandidate<T>(
       `CRS ${String(source.descriptor.locator.srsName)} is not WebMercator/WGS84 compatible.`,
     );
   }
+  const presetFailure = validateVisualizationForStrategy(strategy, source, options);
+  if (presetFailure) return reject("invalid-option", presetFailure);
   if (strategy === "geojson-query") {
     if (!source.capabilities.has("query")) return reject("capability-mismatch", "The source does not advertise query.");
     const plan = options.queryPlan;
@@ -500,19 +506,86 @@ function nativeProjection<T>(
       ...(source.descriptor.attribution ? { attribution: source.descriptor.attribution } : {}),
     });
   }
+  return {
+    source: spec,
+    layers: buildNativeLayers(strategy, { sourceId, options, geometry: resolveKnownGeometry(source, options) }),
+  };
+}
+
+function resolveKnownGeometry<T>(
+  source: Source<T>,
+  options: ExplainAutomaticMapLibreOptions,
+): MapLibreGeometryKind | undefined {
+  if (options.geometry && options.geometry !== "auto") return options.geometry;
+  const geom = (source.descriptor.schemaV2 as Partial<SourceSchemaV2> | undefined)?.geometry;
+  if (!geom || geom.state !== "known") return undefined;
+  const primaryName = geom.primaryField.state === "known" ? geom.primaryField.field : undefined;
+  const field = primaryName ? (geom.fields.find((f) => f.field === primaryName) ?? geom.fields[0]) : geom.fields[0];
+  if (field?.geometryTypes.state !== "known") return undefined;
+  const kind = field.geometryTypes.type;
+  if (kind === "Point" || kind === "MultiPoint") return "point";
+  if (kind === "LineString" || kind === "MultiLineString") return "line";
+  if (kind === "Polygon" || kind === "MultiPolygon") return "polygon";
+  return undefined;
+}
+
+function validateVisualizationForStrategy<T>(
+  strategy: AutomaticMapLibreStrategy,
+  source: Source<T>,
+  options: ExplainAutomaticMapLibreOptions,
+): string | undefined {
+  const preset = options.visualization;
+  if (!preset) return undefined;
+  if (strategy === "pmtiles-raster" || isRasterStrategy(strategy)) {
+    return `Visualization preset "${preset.kind}" cannot be applied to raster strategy ${strategy}.`;
+  }
+  if (preset.kind === "cluster" && strategy !== "geojson-query") {
+    return `Cluster visualization preset requires the geojson-query strategy, not ${strategy}.`;
+  }
+  const geometry = resolveKnownGeometry(source, options);
+  if (preset.kind === "heatmap" && geometry && geometry !== "point") {
+    return `Heatmap visualization preset requires point geometry, not ${geometry}.`;
+  }
+  return undefined;
+}
+
+function buildNativeLayers(
+  strategy: AutomaticMapLibreStrategy,
+  ctx: {
+    readonly sourceId: string;
+    readonly options: ExplainAutomaticMapLibreOptions;
+    readonly geometry?: MapLibreGeometryKind;
+  },
+): readonly Readonly<Record<string, unknown>>[] {
+  const { sourceId, options, geometry } = ctx;
+  const vector = strategy !== "pmtiles-raster";
   const layerId = options.layerId ?? `${sourceId}-${vector ? "features" : "raster"}`;
-  const layer = Object.freeze({
-    id: layerId,
-    type: vector ? "fill" : "raster",
-    source: sourceId,
-    ...(vector ? { "source-layer": options.sourceLayer } : {}),
-    ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
-    ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
-    ...(options.paint ? { paint: { ...options.paint } } : {}),
-    ...(options.layout ? { layout: { ...options.layout } } : {}),
-    metadata: { "honua:strategy": strategy },
-  });
-  return { source: spec, layers: Object.freeze([layer]) };
+  if (vector && options.visualization) {
+    return projectPresetLayers(options.visualization, {
+      sourceId,
+      layerId,
+      ...(options.sourceLayer ? { sourceLayer: options.sourceLayer } : {}),
+      ...(geometry ? { geometry } : {}),
+      ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
+      ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
+      ...(options.paint ? { paint: options.paint } : {}),
+      ...(options.layout ? { layout: options.layout } : {}),
+      metadata: { "honua:strategy": strategy },
+    });
+  }
+  return Object.freeze([
+    Object.freeze({
+      id: layerId,
+      type: vector ? "fill" : "raster",
+      source: sourceId,
+      ...(vector ? { "source-layer": options.sourceLayer } : {}),
+      ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
+      ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
+      ...(options.paint ? { paint: { ...options.paint } } : {}),
+      ...(options.layout ? { layout: { ...options.layout } } : {}),
+      metadata: { "honua:strategy": strategy },
+    }),
+  ]);
 }
 
 function mountNative(

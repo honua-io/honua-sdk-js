@@ -20,6 +20,7 @@ import {
 } from "../../src/web-components/application-context.js";
 import { createHonuaWebComponentController, defineHonuaWebComponents } from "../../src/web-components/index.js";
 import * as chrome from "./control-accessibility-chrome.js";
+import { CLASSIC_SCANNED_CONTROLS, CLASSIC_STATES_WITHOUT_A_FIXTURE } from "./control-accessibility-classic.js";
 import * as controls from "./control-accessibility-controls.js";
 import {
   DAY,
@@ -272,6 +273,7 @@ export const STATES_WITHOUT_A_FIXTURE: Readonly<Record<string, Partial<Record<Co
   ...kit.KIT_STATES_WITHOUT_A_FIXTURE,
   ...chrome.CHROME_STATES_WITHOUT_A_FIXTURE,
   ...controls.CONTROL_STATES_WITHOUT_A_FIXTURE,
+  ...CLASSIC_STATES_WITHOUT_A_FIXTURE,
 };
 
 /** Every scanned control, by catalog id, with a mount for each state. */
@@ -317,6 +319,7 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   ...SCENE_SCANNED_CONTROLS,
   "web-components.coordinate-conversion": coordinateConversion,
   "web-components.feature-table-records": featureTableRecords,
+  ...CLASSIC_SCANNED_CONTROLS,
 };
 
 /** Apply the theme once, on the container, through the application mount path; every control inherits it. */

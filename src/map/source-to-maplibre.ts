@@ -30,7 +30,9 @@ import {
   safeId,
 } from "./geojson-projection.js";
 import type { AdapterGeoJsonFeature, AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
+import { projectPresetLayers } from "./preset-layer-projection.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
+import type { VisualizationPresetResult } from "./visualization-preset-types.js";
 
 export type MapLibreSourceStrategy = "geojson-query";
 export type { MapLibreGeometryKind } from "./geojson-projection.js";
@@ -115,6 +117,7 @@ export interface ProjectSourceToMapLibreOptions {
   readonly attribution?: string;
   readonly paint?: Readonly<Record<string, unknown>>;
   readonly layout?: Readonly<Record<string, unknown>>;
+  readonly visualization?: VisualizationPresetResult;
 }
 
 export interface MapLibreSourceProjection {
@@ -321,6 +324,7 @@ export function projectSourceToMapLibre<T>(
     );
   }
 
+  const preset = options.visualization;
   const mapSource: Record<string, unknown> = {
     type: "geojson",
     data: converted.data,
@@ -329,8 +333,15 @@ export function projectSourceToMapLibre<T>(
     ...(options.cluster
       ? { cluster: true, clusterRadius: positiveInteger(options.clusterRadius, 50, "clusterRadius") }
       : {}),
+    ...(preset?.sourceOptions ?? {}),
   };
   removeUndefined(mapSource);
+
+  const projectedLayers = buildProjectedLayers(
+    { sourceId, layerId, plan, renderKinds, requestedKind },
+    options,
+    preset,
+  );
 
   return Object.freeze({
     strategy: "geojson-query" as const,
@@ -342,25 +353,7 @@ export function projectSourceToMapLibre<T>(
     schemaVersion: plan.ir.source.schemaVersion,
     authorizationScope: plan.ir.source.authorizationScope,
     source: Object.freeze(mapSource),
-    layers: Object.freeze(
-      renderKinds.map((kind, index) =>
-        Object.freeze({
-          id: renderKinds.length === 1 ? layerId : `${layerId}-${kind}`,
-          type: layerType(kind),
-          source: sourceId,
-          filter: ["==", ["geometry-type"], mapLibreGeometryType(kind)],
-          paint: { ...defaultPaint(kind), ...(options.paint ?? {}) },
-          ...(options.layout ? { layout: { ...options.layout } } : {}),
-          metadata: {
-            "honua:strategy": "geojson-query",
-            "honua:planId": plan.id,
-            "honua:planFingerprint": plan.fingerprint,
-            "honua:sourceVersion": plan.ir.source.sourceVersion,
-            "honua:geometryOrder": index,
-          },
-        }),
-      ),
-    ),
+    layers: projectedLayers,
     diagnostics: Object.freeze(diagnostics),
     state: diagnostics.some((entry) => entry.severity === "warning")
       ? ("degraded" as const)
@@ -736,8 +729,57 @@ function validateStaticOptions(options: ProjectSourceToMapLibreOptions): void {
   }
 }
 
+interface ProjectedLayerContext {
+  readonly sourceId: string;
+  readonly layerId: string;
+  readonly plan: QueryExecutionPlanV1;
+  readonly renderKinds: readonly MapLibreGeometryKind[];
+  readonly requestedKind: MapLibreGeometryKind | undefined;
+}
+
+function buildProjectedLayers(
+  ctx: ProjectedLayerContext,
+  options: ProjectSourceToMapLibreOptions,
+  preset: VisualizationPresetResult | undefined,
+): readonly Readonly<Record<string, unknown>>[] {
+  const metadata = {
+    "honua:strategy": "geojson-query",
+    "honua:planId": ctx.plan.id,
+    "honua:planFingerprint": ctx.plan.fingerprint,
+    "honua:sourceVersion": ctx.plan.ir.source.sourceVersion,
+  };
+  if (preset) {
+    return projectPresetLayers(preset, {
+      sourceId: ctx.sourceId,
+      layerId: ctx.layerId,
+      ...(ctx.requestedKind ? { geometry: ctx.requestedKind } : {}),
+      ...(options.paint ? { paint: options.paint } : {}),
+      ...(options.layout ? { layout: options.layout } : {}),
+      metadata,
+    });
+  }
+  return Object.freeze(
+    ctx.renderKinds.map((kind, index) =>
+      Object.freeze({
+        id: ctx.renderKinds.length === 1 ? ctx.layerId : `${ctx.layerId}-${kind}`,
+        type: layerType(kind),
+        source: ctx.sourceId,
+        filter: ["==", ["geometry-type"], mapLibreGeometryType(kind)],
+        paint: { ...defaultPaint(kind), ...(options.paint ?? {}) },
+        ...(options.layout ? { layout: { ...options.layout } } : {}),
+        metadata: { ...metadata, "honua:geometryOrder": index },
+      }),
+    ),
+  );
+}
+
 function projectedLayerIds(sourceId: string, options: ProjectSourceToMapLibreOptions): readonly string[] {
   const base = options.layerId ?? `${sourceId}-features`;
+  if (options.visualization) {
+    return options.visualization.layers.map((fragment) =>
+      fragment.role === "symbolizer" ? base : `${base}-${fragment.role}`,
+    );
+  }
   const kind = options.geometry === "auto" ? undefined : options.geometry;
   const kinds: readonly MapLibreGeometryKind[] = kind
     ? [kind]

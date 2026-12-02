@@ -67,6 +67,10 @@ const factories: Readonly<Record<string, ElementFactory>> = {
   "web-components.exploration": () => document.createElement("honua-exploration"),
   "web-components.coordinate-conversion": () => document.createElement("honua-coordinate-conversion"),
   "web-components.feature-table-records": () => document.createElement("honua-feature-table-records"),
+  "web-components.overview-map": () => document.createElement("honua-overview-map"),
+  "web-components.zoom-slider": () => document.createElement("honua-zoom-slider"),
+  "web-components.box-select": () => document.createElement("honua-box-select"),
+  "web-components.split-map": () => document.createElement("honua-split-map"),
 };
 
 function defineNativeTestElements(): void {

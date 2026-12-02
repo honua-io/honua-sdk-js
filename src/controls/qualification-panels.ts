@@ -9,6 +9,7 @@
  * @module
  */
 
+import { CLASSIC_CONTROL_DECLARATIONS, CLASSIC_CONTROL_IDS } from "./qualification-classic-controls.js";
 import { SCENE_PANEL_DECLARATIONS, SCENE_PANEL_IDS } from "./qualification-scene-panels.js";
 import type { HonuaComponentQualificationGateId } from "./qualification.js";
 
@@ -57,6 +58,7 @@ export const PANEL_IDS: readonly string[] = [
   COORDINATES,
   TABLE_RECORDS,
   ...SCENE_PANEL_IDS,
+  ...CLASSIC_CONTROL_IDS,
 ];
 
 const RENDERS_NOTHING_GROUP: QualificationGroup = { ids: [EXPLORATION], note: RENDERS_NOTHING };
@@ -333,6 +335,7 @@ export function withPanelDeclarations<D extends Readonly<Record<HonuaComponentQu
     ...Object.entries(PANEL_DECLARATIONS),
     ...Object.entries(EXPLORATION_DECLARATIONS),
     ...Object.entries(SCENE_PANEL_DECLARATIONS),
+    ...Object.entries(CLASSIC_CONTROL_DECLARATIONS),
   ]) {
     const base = merged[gate] ?? {};
     merged[gate] = {
