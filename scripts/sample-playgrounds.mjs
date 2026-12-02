@@ -97,24 +97,31 @@ const INELIGIBLE_SUPPORT_TIERS = new Set(["internal", "deprecated"]);
  */
 export const UNRELEASED_PLAYGROUND_SDK_SURFACES = new Map([
   [
+    "ai-spatial-app-builder",
+    {
+      unavailableVersions: ["0.4.0", "0.5.2"],
+      surface: "agent-safety exports on @honua/sdk-js/agent-tools",
+    },
+  ],
+  [
     "columnar-query-quickstart",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "createApacheArrowResponseDecoder({ importModule })",
+      unavailableVersions: ["0.1.4-beta.0", "0.4.0", "0.5.2"],
+      surface: "createApacheArrowResponseDecoder({ importModule }) and @honua/sdk-js/cloud-native",
     },
   ],
   [
     "stac-imagery-browser",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/stac and @honua/sdk-js/pmtiles",
+      unavailableVersions: ["0.1.4-beta.0", "0.4.0", "0.5.2"],
+      surface: "@honua/sdk-js/cloud-native",
     },
   ],
   [
     "coverages-wcs-basic",
     {
-      unavailableVersions: ["0.1.4-beta.0"],
-      surface: "@honua/sdk-js/coverages",
+      unavailableVersions: ["0.1.4-beta.0", "0.4.0", "0.5.2"],
+      surface: "@honua/sdk-js/cloud-native",
     },
   ],
 ]);
