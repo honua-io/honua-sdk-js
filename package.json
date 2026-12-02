@@ -296,6 +296,7 @@
     "samples:artifacts": "npm run build:browser --silent && node scripts/sample-contract.mjs artifacts",
     "report:api": "npm run build --silent && node scripts/report-api-surface.mjs",
     "verify:api-report": "npm run build --silent && node scripts/report-api-surface.mjs --check && node scripts/check-error-codes.mjs",
+    "verify:api-semver": "node --test test/scripts/verify-api-semver.test.mjs && node scripts/verify-api-semver.mjs",
     "check:error-codes": "npm run build --silent && node scripts/check-error-codes.mjs",
     "docs:error-codes": "npm run build --silent && node scripts/check-error-codes.mjs --write",
     "demo:quickstart": "vite --config examples/maplibre-quickstart/vite.config.ts",
