@@ -97,7 +97,7 @@ npm run test:conformance
 ```
 
 To reproduce CI's self-contained server locally (what the workflow does), run
-the pinned image plus Redis and Postgres: install `postgis` and
+the pinned image plus Postgres: install `postgis` and
 `postgis_raster`, boot the server against the empty database so it applies its
 own migrations, wait for `/healthz/ready`, apply the vendored seed, then restart
 the server. See the `Start self-contained Honua Server` step in
@@ -118,7 +118,7 @@ The **test code** is connect-only — it round-trips against whatever
 `HONUA_INTEGRATION_BASE_URL` points at and never owns server bootstrap. What
 changed in honua-sdk-js#361 is that **CI now provides that server itself**: the
 `Integration + Conformance` job in `.github/workflows/integration.yml` spins the
-pinned image below plus Redis and Postgres inside the workflow, boots the
+pinned image below plus Postgres inside the workflow, boots the
 server against the empty database, applies the vendored seed
 (`test/integration/seed/places-roads-v1.sql`), restarts it, waits for health,
 and runs BOTH the surface matrix and this live conformance round-trip against
@@ -132,10 +132,10 @@ The lane pins and records the server under test into
 
 | Field | Value |
 | --- | --- |
-| Image | `ghcr.io/honua-io/honua-server@sha256:3ef3bd41a2f84d1f3a6194c11db496f741cc4d869b54bf57e9d7067dd9cf3d39` |
-| Server commit | `ff5f5671903e96e13cffac7b73546c3ed0f853c5` |
-| Candidate cut | `2026-10-04T08:09:54Z` |
-| Digest | `sha256:3ef3bd41a2f84d1f3a6194c11db496f741cc4d869b54bf57e9d7067dd9cf3d39` |
+| Image | `ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2` |
+| Server commit | `786dc6e3094dab77dd2a8c98d297524e97bd3980` |
+| Candidate cut | `2026-11-27T21:04:13Z` |
+| Digest | `sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2` |
 | Fixtures version | `0.2.0-alpha.1` |
 
 The pin is set at workflow level in `.github/workflows/integration.yml`

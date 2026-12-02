@@ -8,7 +8,6 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
   const prefix = `honua-sdk39-${randomBytes(6).toString("hex")}`;
   const postgres = `${prefix}-pg`;
   const server = `${prefix}-server`;
-  const redis = `${prefix}-redis`;
   const password = randomBytes(24).toString("hex");
   const masterKey = randomBytes(32).toString("base64");
   const salt = randomBytes(16).toString("base64");
@@ -18,9 +17,8 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
   // ephemeral fixture secrets from all of them, not just from the container logs.
   const redact = (text) => [password, masterKey, salt, keyRingPassword].reduce((carried, secret) => carried.replaceAll(secret, "[redacted]"), String(text ?? ""));
   // honua-server#4722 made the durable operation secret channel's key-ring certificate
-  // mandatory whenever Redis backs it (every image after 3d82e847, including this fixture's
-  // pinned candidate). Mint a throwaway per-run PKCS#12 so the candidate can boot at all,
-  // mirroring scripts/realtime-live-candidate-deployment.sh (#1739).
+  // mandatory in Production. Mint a throwaway per-run PKCS#12 so the candidate can boot
+  // cleanly, mirroring scripts/realtime-live-candidate-deployment.sh (#1739).
   const keyRingKey = path.join(work, "keyring.key");
   const keyRingCert = path.join(work, "keyring.crt");
   const keyRingP12 = path.join(work, "keyring.p12");
@@ -44,7 +42,6 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
   try {
     docker("run", ["-d", "--name", postgres, "--network", prefix, "-e", "POSTGRES_DB=certification",
       "-e", `POSTGRES_PASSWORD=${password}`, "-e", "POSTGIS_GDAL_ENABLED_DRIVERS=ENABLE_ALL", "postgis/postgis:16-3.4"]);
-    docker("run", ["-d", "--name", redis, "--network", prefix, "redis:7.4-alpine", "redis-server", "--appendonly", "no"]);
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt++) {
       const result = spawn("docker", ["exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], { stdio: "ignore" });
@@ -58,7 +55,7 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
     const baseServerEnv = [
       "ASPNETCORE_ENVIRONMENT=Production", "ASPNETCORE_URLS=http://+:8080",
       `HONUA_ADMIN_PASSWORD=Aa1!${password}`, `ConnectionStrings__DefaultConnection=${connection}`,
-      `ConnectionStrings__honua=${connection}`, `ConnectionStrings__Redis=${redis}:6379`,
+      `ConnectionStrings__honua=${connection}`,
       `Security__ConnectionEncryption__MasterKey=${masterKey}`,
       `Security__ConnectionEncryption__Salt=${salt}`,
       "Operations__SecretChannel__KeyRingCertificatePath=/app/keyring.p12",
@@ -117,13 +114,13 @@ export async function executeCandidateFixture({ candidate, work, root, spawn = s
     }
     return { observations, serverRuntime: { imageId: expectedImageId,
       image: candidate.server.image, postgresImageId: docker("inspect", [postgres, "--format", "{{.Image}}"]),
-      redisImageId: docker("inspect", [redis, "--format", "{{.Image}}"]), fixture: "places-roads-v1", transport: "loopback-http", challenge } };
+      fixture: "places-roads-v1", transport: "loopback-http", challenge } };
   } catch (error) {
     const logs = spawn("docker", ["logs", server], { encoding: "utf8", timeout: 10_000 });
     const startupError = redact(`${logs.stdout ?? ""}\n${logs.stderr ?? ""}`).split("\n").filter((line) => /Unhandled exception|compatibility|PostGIS|PostgreSQL/.test(line)).slice(-8).join("\n");
     throw new Error(redact(`${error.message}${startupError ? `; ${startupError.slice(-4_000)}` : ""}`));
   } finally {
-    for (const name of [server, redis, postgres]) spawn("docker", ["rm", "-f", name], { stdio: "ignore" });
+    for (const name of [server, postgres]) spawn("docker", ["rm", "-f", name], { stdio: "ignore" });
     spawn("docker", ["network", "rm", prefix], { stdio: "ignore" });
   }
 }

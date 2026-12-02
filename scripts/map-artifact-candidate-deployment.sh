@@ -2,7 +2,7 @@
 # Isolated deployment of the exact candidate honua-server image for the portable
 # map artifact lifecycle receipt (#1426).
 #
-#   up    PostGIS + Redis + the candidate image in its own Production
+#   up    PostGIS + the candidate image in its own Production
 #         environment, a per-run key-ring certificate, and a static-key OIDC
 #         issuer whose HS256 JWTs carry tenant, role and OAuth-scope claims for
 #         distinct author, approver and cross-tenant principals. Writes a redacted
@@ -25,14 +25,13 @@ command="${1:-up}"
 network="${HONUA_MAP_CANDIDATE_NETWORK:-honua-map-artifact-candidate}"
 port="${HONUA_MAP_CANDIDATE_PORT:-18426}"
 pg_container="${network}-pg"
-redis_container="${network}-redis"
 server_container="${network}-server"
 # Holds the env file and the key ring for the life of the deployment, so a
 # container restart still finds them; `down` removes it.
 work="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/${network}-work"
 
 teardown() {
-  docker rm -f "$server_container" "$redis_container" "$pg_container" >/dev/null 2>&1 || true
+  docker rm -f "$server_container" "$pg_container" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -112,7 +111,6 @@ docker network create "$network" >/dev/null
 docker run -d --name "$pg_container" --network "$network" \
   -e POSTGRES_DB=honua -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$pg_password" \
   postgis/postgis:16-3.4 >/dev/null
-docker run -d --name "$redis_container" --network "$network" redis:7.4-alpine redis-server --appendonly no >/dev/null
 
 # The postgis image restarts once after init; pg_isready alone can pass during
 # that restart, so wait for the init-complete marker first.
@@ -128,7 +126,7 @@ docker exec -i "$pg_container" psql -q -v ON_ERROR_STOP=1 -U postgres -d honua \
   -c "CREATE EXTENSION IF NOT EXISTS postgis" -c "CREATE EXTENSION IF NOT EXISTS postgis_raster"
 
 # Every image since honua-server#4722 requires a key-ring certificate in
-# Production with Redis; a throwaway self-signed PKCS#12 is enough.
+# Production; a throwaway self-signed PKCS#12 is enough.
 keyring_password="$(openssl rand -hex 16)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=${network}-keyring" \
   -keyout "$work/keyring.key" -out "$work/keyring.crt" 2>/dev/null
@@ -145,7 +143,6 @@ PUBLIC_BASE_URL=http://127.0.0.1:${port}
 HONUA_ADMIN_PASSWORD=${admin_password}
 ConnectionStrings__DefaultConnection=Server=${pg_container};Port=5432;Database=honua;User Id=postgres;Password=${pg_password};
 ConnectionStrings__honua=Server=${pg_container};Port=5432;Database=honua;User Id=postgres;Password=${pg_password};
-ConnectionStrings__Redis=${redis_container}:6379
 Security__ConnectionEncryption__MasterKey=$(openssl rand -hex 32)
 Security__ConnectionEncryption__Salt=$(openssl rand -base64 32)
 HostValidation__AllowedHosts__0=localhost
@@ -195,7 +192,7 @@ const descriptor = {
   issuer: "$issuer",
   audience: "$audience",
   adminKeyFile: "$work/admin-key",
-  dependencies: { postgis: "postgis/postgis:16-3.4", redis: "redis:7.4-alpine" },
+  dependencies: { postgis: "postgis/postgis:16-3.4" },
   defaultsChanged: {
     "Licensing__Mode": "2026.1 ships licensing disabled",
     "Oidc__TokenValidation__EnableTokenReplayProtection": "default true makes every bearer JWT single-use; a bearer MCP session cannot make a second request",

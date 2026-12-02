@@ -144,13 +144,13 @@ truncated with a `[truncated, original N chars]` suffix.
 `.github/workflows/integration.yml` runs the lane on `trunk` /
 `release/**` pushes, nightly, and on manual dispatch. By default it is
 **self-contained**: the job runs the pinned Honua Server image plus
-Postgres and Redis inside the workflow. An external base URL (dispatch
+Postgres inside the workflow. An external base URL (dispatch
 `base_url` input or the `HONUA_INTEGRATION_BASE_URL` repo variable)
 switches it to connect-only against an already-seeded deployment.
 
 The self-contained stack starts in this order (honua-sdk-js#1946):
 
-1. Start Postgres and Redis, then install `postgis` and `postgis_raster`.
+1. Start Postgres, then install `postgis` and `postgis_raster`.
 2. Boot the server against the **empty** database. It applies every
    migration itself, contract-phase ones such as
    `038_DropV1MetadataGraphTables` included, and journals them.
@@ -178,18 +178,16 @@ fixture and the dedicated single-tenant Pro alerts off/on fixture:
 
 | Env | Default |
 | --- | --- |
-| `HONUA_INTEGRATION_SERVER_IMAGE` | `ghcr.io/honua-io/honua-server@sha256:3ef3bd41a2f84d1f3a6194c11db496f741cc4d869b54bf57e9d7067dd9cf3d39` |
-| `HONUA_INTEGRATION_SERVER_COMMIT` | `ff5f5671903e96e13cffac7b73546c3ed0f853c5` |
-| `HONUA_CANDIDATE_CUT_AT` | `2026-10-04T08:09:54Z` |
+| `HONUA_INTEGRATION_SERVER_IMAGE` | `ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2` |
+| `HONUA_INTEGRATION_SERVER_COMMIT` | `786dc6e3094dab77dd2a8c98d297524e97bd3980` |
+| `HONUA_CANDIDATE_CUT_AT` | `2026-11-27T21:04:13Z` |
 
 These literal values are authoritative for self-contained runs; repository
 variables cannot replace them. Advance the image, source, cut, and compatible
-seed together through a reviewed change. The current identity was selected in
-[PR #1956](https://github.com/honua-io/honua-sdk-js/pull/1956) and published by
-[successful server run 37188030565](https://github.com/honua-io/honua-server/actions/runs/37188030565).
-It includes the Preview alerts opt-in gate that the former August repository
-variable image did not enforce. This selection is integration evidence, not a
-claim of complete release qualification. External mode still accepts the
+seed together through a reviewed change. The current identity matches the
+`2026.1-rc.2` server candidate from `honua-release/platform-manifest.yaml`
+(Redis-free after `honua-server#6809`). This selection is integration evidence,
+not a claim of complete release qualification. External mode still accepts the
 explicit target inputs and variables below.
 
 ### External mode configuration
