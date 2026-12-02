@@ -140,7 +140,7 @@ it("<honua-map> camera methods fall back cleanly to the controller when headless
   expect(el.getBounds()).toBeUndefined();
 });
 
-it("<honua-map> live camera animations do not replay setViewport into an attached controller", () => {
+it("<honua-map> live camera animations avoid mid-flight replay and sync controller on moveend", () => {
   const el = document.createElement("honua-map") as HonuaMapElement;
   const controller = createHonuaWebComponentController();
   const spy = vi.spyOn(controller, "setViewport");
@@ -151,8 +151,12 @@ it("<honua-map> live camera animations do not replay setViewport into an attache
   el.map = map;
 
   el.flyTo({ center: [-157.82, 21.27], zoom: 14, duration: 800 });
-  el.setView([-156.68, 20.87], 12);
-  el.fitBounds([-158.2, 21.1, -157.5, 21.6]);
   expect(map.flyTo).toHaveBeenCalledTimes(1);
   expect(spy).not.toHaveBeenCalled();
+
+  map.emit("moveend");
+  expect(controller.getState().viewport).toMatchObject({ center: [-157.82, 21.27], zoom: 14 });
+
+  controller.selectFeature({ sourceId: "parcels", featureId: 7 });
+  expect(controller.getState().viewport).toMatchObject({ center: [-157.82, 21.27], zoom: 14 });
 });

@@ -141,6 +141,15 @@ function rendererSignature(renderer: Renderer | undefined): string {
  * popup object once at mount; without this, a renderer or factory that closes
  * over React state would keep using its mount-time closure.
  */
+function liveOverlayCallback<T, K extends "featurePopup" | "tooltip">(
+  optionsRef: { readonly current: UseMountedSourceOptions<T> },
+  key: K,
+): MountSourceOptions<T>[K] {
+  if (!optionsRef.current[key]) return undefined;
+  return ((feature: Parameters<NonNullable<MountSourceOptions<T>[K]>>[0]) =>
+    optionsRef.current[key]?.(feature)) as MountSourceOptions<T>[K];
+}
+
 function livePopupOptions<T>(
   snapshot: MountSourcePopupOptions,
   optionsRef: { readonly current: UseMountedSourceOptions<T> },
@@ -281,13 +290,8 @@ export function useMountedSource<T = Record<string, unknown>>(
     // Popup and tooltip callbacks are wrapped so the bridge (which captures
     // them once) always invokes the latest React closures.
     const popup = mountOptions.popup ? livePopupOptions(mountOptions.popup, optionsRef) : undefined;
-    const featurePopup = mountOptions.featurePopup
-      ? (feature: Parameters<NonNullable<MountSourceOptions<T>["featurePopup"]>>[0]) =>
-          optionsRef.current.featurePopup?.(feature)
-      : undefined;
-    const tooltip = mountOptions.tooltip
-      ? (feature: Parameters<NonNullable<MountSourceOptions<T>["tooltip"]>>[0]) => optionsRef.current.tooltip?.(feature)
-      : undefined;
+    const featurePopup = liveOverlayCallback(optionsRef, "featurePopup");
+    const tooltip = liveOverlayCallback(optionsRef, "tooltip");
 
     mountSource<T>(resolvedMap, source, {
       ...mountOptions,

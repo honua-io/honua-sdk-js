@@ -6,6 +6,7 @@
  * adapters where possible.
  */
 
+import type { SourceSchemaV2 } from "../contract/schema.js";
 import type { Source } from "../contract/types.js";
 import { type HonuaErrorOptions, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { isOgcVectorTileTemplate } from "../core/ogc-vector-tile-template.js";
@@ -384,7 +385,7 @@ function evaluateCandidate<T>(
       `CRS ${String(source.descriptor.locator.srsName)} is not WebMercator/WGS84 compatible.`,
     );
   }
-  const presetFailure = validateVisualizationForStrategy(strategy, options.visualization);
+  const presetFailure = validateVisualizationForStrategy(strategy, source, options);
   if (presetFailure) return reject("invalid-option", presetFailure);
   if (strategy === "geojson-query") {
     if (!source.capabilities.has("query")) return reject("capability-mismatch", "The source does not advertise query.");
@@ -505,13 +506,35 @@ function nativeProjection<T>(
       ...(source.descriptor.attribution ? { attribution: source.descriptor.attribution } : {}),
     });
   }
-  return { source: spec, layers: buildNativeLayers(strategy, sourceId, options) };
+  return {
+    source: spec,
+    layers: buildNativeLayers(strategy, { sourceId, options, geometry: resolveKnownGeometry(source, options) }),
+  };
 }
 
-function validateVisualizationForStrategy(
+function resolveKnownGeometry<T>(
+  source: Source<T>,
+  options: ExplainAutomaticMapLibreOptions,
+): MapLibreGeometryKind | undefined {
+  if (options.geometry && options.geometry !== "auto") return options.geometry;
+  const geom = (source.descriptor.schemaV2 as Partial<SourceSchemaV2> | undefined)?.geometry;
+  if (!geom || geom.state !== "known") return undefined;
+  const primaryName = geom.primaryField.state === "known" ? geom.primaryField.field : undefined;
+  const field = primaryName ? (geom.fields.find((f) => f.field === primaryName) ?? geom.fields[0]) : geom.fields[0];
+  if (field?.geometryTypes.state !== "known") return undefined;
+  const kind = field.geometryTypes.type;
+  if (kind === "Point" || kind === "MultiPoint") return "point";
+  if (kind === "LineString" || kind === "MultiLineString") return "line";
+  if (kind === "Polygon" || kind === "MultiPolygon") return "polygon";
+  return undefined;
+}
+
+function validateVisualizationForStrategy<T>(
   strategy: AutomaticMapLibreStrategy,
-  preset: VisualizationPresetResult | undefined,
+  source: Source<T>,
+  options: ExplainAutomaticMapLibreOptions,
 ): string | undefined {
+  const preset = options.visualization;
   if (!preset) return undefined;
   if (strategy === "pmtiles-raster" || isRasterStrategy(strategy)) {
     return `Visualization preset "${preset.kind}" cannot be applied to raster strategy ${strategy}.`;
@@ -519,14 +542,22 @@ function validateVisualizationForStrategy(
   if (preset.kind === "cluster" && strategy !== "geojson-query") {
     return `Cluster visualization preset requires the geojson-query strategy, not ${strategy}.`;
   }
+  const geometry = resolveKnownGeometry(source, options);
+  if (preset.kind === "heatmap" && geometry && geometry !== "point") {
+    return `Heatmap visualization preset requires point geometry, not ${geometry}.`;
+  }
   return undefined;
 }
 
 function buildNativeLayers(
   strategy: AutomaticMapLibreStrategy,
-  sourceId: string,
-  options: ExplainAutomaticMapLibreOptions,
+  ctx: {
+    readonly sourceId: string;
+    readonly options: ExplainAutomaticMapLibreOptions;
+    readonly geometry?: MapLibreGeometryKind;
+  },
 ): readonly Readonly<Record<string, unknown>>[] {
+  const { sourceId, options, geometry } = ctx;
   const vector = strategy !== "pmtiles-raster";
   const layerId = options.layerId ?? `${sourceId}-${vector ? "features" : "raster"}`;
   if (vector && options.visualization) {
@@ -534,7 +565,7 @@ function buildNativeLayers(
       sourceId,
       layerId,
       ...(options.sourceLayer ? { sourceLayer: options.sourceLayer } : {}),
-      ...(options.geometry && options.geometry !== "auto" ? { geometry: options.geometry } : {}),
+      ...(geometry ? { geometry } : {}),
       ...(options.minzoom !== undefined ? { minzoom: options.minzoom } : {}),
       ...(options.maxzoom !== undefined ? { maxzoom: options.maxzoom } : {}),
       ...(options.paint ? { paint: options.paint } : {}),

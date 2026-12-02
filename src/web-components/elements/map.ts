@@ -22,6 +22,7 @@ import {
   type HonuaMapCameraTarget,
   type HonuaMapFitBoundsOptions,
   type HonuaMapFlyToOptions,
+  type HonuaMapMoveDetail,
   bindMapViewportEvents,
   fitMapCameraBounds,
   flyMapCamera,
@@ -362,8 +363,30 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
 
   private rebindCameraEvents(): void {
     this.#disposeCameraEvents?.();
+    const syncController = !this.#renderer?.map;
     this.#disposeCameraEvents = bindMapViewportEvents(this.cameraContext(), (name, detail) => {
+      if (syncController && name === "honua-map-moveend") {
+        this.syncViewportFromMoveEnd(detail as HonuaMapMoveDetail);
+      }
       this.dispatchTypedEvent(name, detail);
+    });
+  }
+
+  private syncViewportFromMoveEnd(detail: HonuaMapMoveDetail): void {
+    if (!detail.center && detail.zoom === undefined && !detail.bounds) return;
+    this.controller?.setViewport({
+      ...(detail.center ? { center: [detail.center[0], detail.center[1]] as [number, number] } : {}),
+      ...(detail.zoom !== undefined ? { zoom: detail.zoom } : {}),
+      ...(detail.bounds
+        ? {
+            bbox: [detail.bounds[0], detail.bounds[1], detail.bounds[2], detail.bounds[3]] as [
+              number,
+              number,
+              number,
+              number,
+            ],
+          }
+        : {}),
     });
   }
 }

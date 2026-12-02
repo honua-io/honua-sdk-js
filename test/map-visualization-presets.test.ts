@@ -283,3 +283,32 @@ it("honors compatible presets on native vector tiles and rejects unsupported str
   expect(clusterPlan.selected).toBeUndefined();
   expect(clusterPlan.candidates.find((c) => c.strategy === "vector-tiles")?.reason).toBe("invalid-option");
 });
+
+it("validates heatmap geometry and projects choropleth geometry on native vector tiles", () => {
+  const vectorTileSource = {
+    descriptor: {
+      id: "stations",
+      protocol: "maplibre-vector",
+      capabilities: new Set(["tiles"]),
+      locator: { url: "https://example.test/tiles/{z}/{x}/{y}.pbf" },
+    },
+    capabilities: new Set(["tiles"]),
+  } as unknown as Source;
+  const heat = buildVisualizationPreset({ kind: "heatmap" });
+  const rejectedHeat = explainAutomaticSourceToMapLibre(vectorTileSource, {
+    sourceLayer: "parcels",
+    geometry: "polygon",
+    visualization: heat,
+  });
+  expect(rejectedHeat.selected).toBeUndefined();
+  expect(rejectedHeat.candidates.find((c) => c.strategy === "vector-tiles")?.reason).toBe("invalid-option");
+
+  const choro = buildVisualizationPreset({ kind: "choropleth", field: "density", breaks: [0, 50] });
+  const pointChoro = explainAutomaticSourceToMapLibre(vectorTileSource, {
+    sourceLayer: "stations",
+    geometry: "point",
+    visualization: choro,
+  });
+  expect(pointChoro.selected?.strategy).toBe("vector-tiles");
+  expect(pointChoro.layers[0]).toMatchObject({ type: "circle", "source-layer": "stations" });
+});
