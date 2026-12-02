@@ -131,11 +131,13 @@ test("columnar quickstart mounts Honua controls and pans/zooms without snapping 
   const server = await createServer({
     configFile: "examples/columnar-query-quickstart/vite.config.ts",
     logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
   });
-  await server.listen(0);
+  await server.listen();
   try {
-    const address = server.httpServer.address();
-    await page.goto(`http://127.0.0.1:${address.port}/`);
+    const sampleUrl = server.resolvedUrls?.local[0];
+    if (!sampleUrl) throw new Error("Columnar quickstart Vite server did not expose a local URL.");
+    await page.goto(sampleUrl);
     await expect
       .poll(() => page.evaluate(() => window.__HONUA_COLUMNAR_QUERY_QUICKSTART__?.ready === true), { timeout: 30_000 })
       .toBe(true);
