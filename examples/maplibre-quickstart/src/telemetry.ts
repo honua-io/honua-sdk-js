@@ -55,6 +55,8 @@ export interface QuickstartRuntimeState {
   interactionBudgetMet?: boolean;
   cleanupDurationMs?: number;
   cleanupBudgetMet?: boolean;
+  viewportQueryCount?: number;
+  getCamera?: () => { lng: number; lat: number; zoom: number };
 }
 
 declare global {

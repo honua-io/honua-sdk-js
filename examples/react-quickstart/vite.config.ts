@@ -18,6 +18,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: "@honua/app-platform/web-components",
+        replacement: path.resolve(repoRoot, "src/web-components/index.ts"),
+      },
+      {
         find: "@honua/sdk-js/react",
         replacement: path.resolve(repoRoot, "src/react/index.ts"),
       },

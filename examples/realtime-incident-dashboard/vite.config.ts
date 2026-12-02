@@ -8,4 +8,5 @@ export default createSampleViteConfig(import.meta.url, {
     "@honua/sdk-js/runtime",
     "@honua/sdk-js/style",
   ],
+  appPlatformEntrypoints: ["@honua/app-platform/web-components"],
 });

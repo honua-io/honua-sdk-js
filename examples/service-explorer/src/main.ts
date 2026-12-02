@@ -1,3 +1,4 @@
+import { createOfflineBasemapStyle } from "../../shared/offline-basemap.js";
 import { mountSampleOnlineBasemap } from "../../shared/online-basemap.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
@@ -14,6 +15,7 @@ import * as maplibregl from "maplibre-gl";
 
 import { SampleCleanupRegistry } from "../../_kit/cleanup.js";
 import { mountSamplePresentation } from "../../_kit/presentation.js";
+import { executeServiceExplorerViewportQuery, mountServiceExplorerControls } from "./map-controls.js";
 import {
   SERVICE_EXPLORER_DEFAULT_LIMIT,
   SERVICE_EXPLORER_OPERATION_TIMEOUT_MS,
@@ -44,6 +46,8 @@ declare global {
       renderEnabled: boolean;
       resultCount: number;
       interactionCount: number;
+      viewportQueryCount?: number;
+      getCamera?: () => { lng: number; lat: number; zoom: number };
       disposed?: boolean;
     };
     __HONUA_SERVICE_EXPLORER_DISPOSE__?: () => Promise<void>;
@@ -69,11 +73,9 @@ function basemapLand(): string {
   return token.length > 0 ? token : "#f4f5f1";
 }
 
-const DEFAULT_STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [{ id: BACKGROUND_LAYER_ID, type: "background", paint: { "background-color": basemapLand() } }],
-};
+const DEFAULT_STYLE: maplibregl.StyleSpecification = createOfflineBasemapStyle({
+  backgroundColor: basemapLand(),
+});
 
 const cleanup = new SampleCleanupRegistry();
 const truth = createServiceExplorerTruthModel();
@@ -86,6 +88,7 @@ const runtime: NonNullable<Window["__HONUA_SERVICE_EXPLORER_RUNTIME__"]> = {
   renderEnabled: false,
   resultCount: 0,
   interactionCount: 0,
+  viewportQueryCount: 0,
 };
 window.__HONUA_SERVICE_EXPLORER_RUNTIME__ = runtime;
 
@@ -96,7 +99,27 @@ const map = new maplibregl.Map({
   zoom: 10,
   attributionControl: { compact: true },
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+const mapControls = mountServiceExplorerControls(map, {
+  onViewportRefresh: async (bbox, signal) => {
+    const projection = currentProjection;
+    const generation = previewGeneration;
+    if (!mapSourceId || !projection?.actions.query.enabled || !projection.queryPlan || !projection.source) return;
+    const execution = await executeServiceExplorerViewportQuery(projection, bbox, signal);
+    if (!execution || signal.aborted || generation !== previewGeneration || projection !== currentProjection) return;
+    runtime.viewportQueryCount = (runtime.viewportQueryCount ?? 0) + 1;
+    const projected = projectSourceToMapLibre(projection.source, execution.plan, execution.result, {
+      sourceId: MAP_SOURCE_ID,
+      layerId: "service-explorer-features",
+    });
+    const existing = map.getSource(MAP_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+    if (existing && "data" in projected.source) {
+      void existing.setData(projected.source.data as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
+    }
+  },
+  onError: (message) => setText("#map-status", `map degraded: ${message}`),
+});
+runtime.getCamera = () => mapControls.getCamera();
+cleanup.add(() => mapControls.dispose());
 cleanup.resource(map);
 cleanup.add(() => disposeOnlineBasemap?.());
 cleanup.add(() => truth.dispose());
@@ -136,6 +159,7 @@ let operationController: AbortController | undefined;
 let operationDeadline: number | undefined;
 let mapLayerIds: string[] = [];
 let mapSourceId: string | undefined;
+let previewGeneration = 0;
 let disposePromise: Promise<void> | undefined;
 
 const unsubscribe = truth.subscribe((state) => renderTruth(state));
@@ -678,6 +702,7 @@ async function applyQueryResult(
     map.addLayer(layer as unknown as maplibregl.LayerSpecification);
     mapLayerIds.push(String(layer.id));
   }
+  mapControls.fitResults(result);
   syncMapEmptyState();
 }
 
@@ -696,6 +721,7 @@ async function applyNativePlan(plan: AutomaticMapLibrePlan, signal: AbortSignal)
 }
 
 function clearMapPreview(): void {
+  previewGeneration += 1;
   for (const layerId of mapLayerIds.reverse()) if (map.getLayer(layerId)) map.removeLayer(layerId);
   mapLayerIds = [];
   if (mapSourceId && map.getSource(mapSourceId)) map.removeSource(mapSourceId);

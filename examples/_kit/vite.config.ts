@@ -10,6 +10,7 @@ export type SampleSdkMode = "source" | "packed";
 
 export interface SampleViteOptions {
   readonly sdkEntrypoints: readonly string[];
+  readonly appPlatformEntrypoints?: readonly string[];
   readonly sdkRuntimePeers?: readonly string[];
   readonly define?: Readonly<Record<string, string>>;
 }
@@ -250,6 +251,32 @@ function aliases(
   };
 }
 
+function appPlatformAliases(
+  mode: SampleSdkMode,
+  entrypoints: readonly string[] | undefined,
+): Array<{ find: string; replacement: string }> {
+  if (!entrypoints || entrypoints.length === 0) return [];
+  const prefix = "@honua/app-platform/";
+  return [...new Set(entrypoints)]
+    .sort((left, right) => right.length - left.length)
+    .map((specifier) => {
+      if (!specifier.startsWith(prefix)) throw new Error(`not a public @honua/app-platform specifier: ${specifier}`);
+      const subpath = specifier.slice(prefix.length);
+      if (!/^[a-z0-9]+(?:[-/][a-z0-9]+)*$/.test(subpath)) {
+        throw new Error(`unsafe app-platform export subpath: ${specifier}`);
+      }
+      const target =
+        mode === "packed"
+          ? path.resolve(repositoryRoot, "dist", "src", subpath, "index.js")
+          : path.resolve(repositoryRoot, "src", subpath, "index.ts");
+      const canonical = fs.realpathSync(target);
+      if (!canonical.startsWith(`${fs.realpathSync(repositoryRoot)}${path.sep}`)) {
+        throw new Error(`app-platform export escapes repository root: ${specifier}`);
+      }
+      return { find: specifier, replacement: canonical };
+    });
+}
+
 export function createSampleViteConfig(metaUrl: string, options: SampleViteOptions): UserConfig {
   const exampleRoot = path.dirname(fileURLToPath(metaUrl));
   for (const reserved of ["__HONUA_SAMPLE_SDK_MODE__", "__HONUA_SDK_VERSION__"]) {
@@ -257,6 +284,7 @@ export function createSampleViteConfig(metaUrl: string, options: SampleViteOptio
   }
   const mode = sdkMode();
   const resolved = aliases(mode, options.sdkEntrypoints);
+  const platformAliases = appPlatformAliases(mode, options.appPlatformEntrypoints);
   const peerAliases = runtimePeerAliases(mode, resolved.sdkRoot, resolved.manifest, options.sdkRuntimePeers ?? []);
   let buildMode = false;
   let buildFailed = false;
@@ -272,7 +300,7 @@ export function createSampleViteConfig(metaUrl: string, options: SampleViteOptio
       __HONUA_SDK_VERSION__: JSON.stringify(resolved.manifest.version),
       ...options.define,
     },
-    resolve: { alias: [...resolved.aliases, ...peerAliases] },
+    resolve: { alias: [...resolved.aliases, ...platformAliases, ...peerAliases] },
     plugins: [
       {
         name: "honua-sample-declared-entrypoints",
