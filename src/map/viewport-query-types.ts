@@ -59,7 +59,13 @@ export interface BindViewportQueryOptions<T = Record<string, unknown>> {
   readonly signal?: AbortSignal;
 }
 
-/** Reusable viewport-query options passed to `mountSource()` or `honua.mount()`. */
+/**
+ * Reusable viewport-query options passed to `mountSource()` or `honua.mount()`.
+ *
+ * Each viewport refresh preserves non-spatial query predicates (`where`, `filter`,
+ * `temporalFilter`, `fields`, `orderBy`, `limit`) and replaces any mount-level
+ * `spatialFilter` with the active map viewport envelope.
+ */
 export type MountViewportQueryOption<T = Record<string, unknown>> =
   | boolean
   | Omit<BindViewportQueryOptions<T>, "sourceId">;

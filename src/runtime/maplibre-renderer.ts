@@ -244,7 +244,6 @@ function viewportBaseQueryFromPlan<T>(plan: RendererMountRequest<T, MapLibreRend
     ...(irQuery.fields ? { fields: [...irQuery.fields] } : {}),
     ...(irQuery.ids ? { ids: [...irQuery.ids] } : {}),
     ...(irQuery.orderBy ? { orderBy: [...irQuery.orderBy] } : {}),
-    ...(irQuery.pagination ? { pagination: { ...irQuery.pagination } } : {}),
     ...(irQuery.includeGeometry !== undefined ? { includeGeometry: irQuery.includeGeometry } : {}),
     ...(irQuery.crs !== undefined ? { crs: irQuery.crs } : {}),
   };

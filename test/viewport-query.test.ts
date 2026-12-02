@@ -246,7 +246,7 @@ it("maplibreRenderer preserves accepted plan filters on viewportQuery refreshes"
     query: {
       where: "status = 'open'",
       fields: ["id", "name"],
-      pagination: { limit: 25 },
+      pagination: { limit: 25, offset: 50 },
       includeGeometry: true,
       crs: 4326,
     },
@@ -266,5 +266,7 @@ it("maplibreRenderer preserves accepted plan filters on viewportQuery refreshes"
   expect(source.query).toHaveBeenLastCalledWith(
     expect.objectContaining({ where: "status = 'open'", fields: ["id", "name"], pagination: { limit: 25 } }),
   );
+  const lastCall = vi.mocked(source.query).mock.calls.at(-1)?.[0];
+  expect(lastCall?.pagination).toEqual({ limit: 25 });
   await session.dispose();
 });

@@ -340,12 +340,11 @@ export function attachOptionalViewportQuery<T>(
     return undefined;
   }
   const extra = typeof input.option === "object" ? input.option : {};
-  const { spatialFilter: _ignoredSpatial, ...baseQuery } = input.query ?? {};
-  void _ignoredSpatial;
+  const baseQuery = stripSpatialFilter(input.query);
   return bindViewportQuery(candidate as ViewportQueryMap, source, {
     ...extra,
     sourceId: input.sourceId,
-    ...(extra.query === undefined && input.query !== undefined ? { query: baseQuery } : {}),
+    ...(extra.query === undefined && baseQuery !== undefined ? { query: baseQuery } : {}),
     ...(extra.limit === undefined && input.limit !== undefined ? { limit: input.limit } : {}),
     ...(extra.signal === undefined && input.signal !== undefined ? { signal: input.signal } : {}),
   });
@@ -356,10 +355,15 @@ export function syncViewportQueryFilter<T>(
   handle: ViewportQueryHandle<T> | undefined,
   query: Readonly<Omit<Query<T>, "signal">> | undefined,
 ): void {
-  if (!handle) return;
-  const { spatialFilter: _ignored, ...rest } = query ?? {};
-  void _ignored;
-  handle.setQuery(query ? rest : undefined);
+  handle?.setQuery(stripSpatialFilter(query));
+}
+
+function stripSpatialFilter<T>(
+  query: Readonly<Omit<Query<T>, "signal">> | undefined,
+): Readonly<Omit<Query<T>, "signal" | "spatialFilter">> | undefined {
+  if (!query) return undefined;
+  const { spatialFilter: _spatialFilter, ...rest } = query;
+  return rest;
 }
 
 /** Disposes an optional viewport-query handle, returning any thrown errors without aborting sibling cleanup. */
