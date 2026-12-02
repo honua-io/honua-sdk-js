@@ -227,7 +227,7 @@ jobs:
           # scripts/lib/lockfile-pin.mjs), not a digest of the file's bytes:
           # a release version bump rewrites those and nothing in CI is able
           # to move this constant (#1357).
-          EXPECTED_LOCKFILE_SHA256: f1b962368c11dca0c2edda5724021f90c90b92d5cff2bd77cf9754ddb77be897
+          EXPECTED_LOCKFILE_SHA256: d34eb515b5d64c5b7bb62096bf89100b9378eee4d8041981e24b2dd452461d29
         run: |
           set -euo pipefail
           python3 - <<'PY'

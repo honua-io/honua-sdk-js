@@ -131,8 +131,8 @@
       "status": "eligible",
       "package": {
         "name": "maplibre-gl",
-        "version": "6.20.0",
-        "integrity": "sha512-7manvqXeNoN0mKRzenYDopkb3VW9j7iag45RvopkOVFZ7c+La7CBWtK8eBS5bKrI6NyxqAIxPxIG1PMcotcY1w==",
+        "version": "6.19.0",
+        "integrity": "sha512-3bOrnfddggUYudLGJFsYFvqulUyvSxy4iQzd/uURI7ZhgYEZifdSrECujRSghaCpc+v/ZsFI0Y6ZsGSilEtE+w==",
         "lockfile": "package-lock.json"
       },
       "licenseEvidence": {
