@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildScheduledLiveHealth, classifyLane } from "../../scripts/scheduled-live-health.mjs";
+import {
+  buildScheduledLiveHealth,
+  classifyLane,
+  githubRunFetcher,
+  selectLatestEligibleRun,
+} from "../../scripts/scheduled-live-health.mjs";
 
 const lane = { id: "lane", workflow: "lane.yml", eligibleEvents: ["schedule"], branch: "trunk", required: true, maxAgeDays: 7, owner: "owner" };
 const now = new Date("2026-08-24T00:00:00Z");
@@ -70,4 +75,35 @@ test("query failures are isolated per lane and only required lanes fail the aggr
 test("monthly scheduled corpus stays healthy through the longest on-time cadence", () => {
   const monthly = { ...lane, maxAgeDays: 35, alertBeforeDays: 2 };
   assert.equal(classifyLane(monthly, run({ created_at: "2026-07-24T00:00:00Z" }), now).status, "healthy");
+});
+
+test("prefers the latest completed eligible run over a newer queued or in-progress run", async () => {
+  const pushLane = { ...lane, id: "release-please", workflow: "release-please.yml", eligibleEvents: ["push"] };
+  const queued = run({ id: 20, event: "push", status: "queued", conclusion: null, created_at: "2026-08-23T23:55:00Z" });
+  const completedSuccess = run({ id: 19, event: "push", status: "completed", conclusion: "success", created_at: "2026-08-23T23:00:00Z" });
+  const completedFailure = run({ id: 18, event: "push", status: "completed", conclusion: "failure", created_at: "2026-08-23T23:00:00Z" });
+
+  assert.equal(selectLatestEligibleRun(pushLane, [queued, completedSuccess])?.id, 19);
+  assert.equal(classifyLane(pushLane, selectLatestEligibleRun(pushLane, [queued, completedSuccess]), now).status, "healthy");
+  assert.equal(selectLatestEligibleRun(pushLane, [queued, completedFailure])?.id, 18);
+  assert.equal(classifyLane(pushLane, selectLatestEligibleRun(pushLane, [queued, completedFailure]), now).status, "failing");
+  assert.equal(selectLatestEligibleRun(pushLane, [queued])?.id, 20);
+  assert.equal(classifyLane(pushLane, selectLatestEligibleRun(pushLane, [queued]), now).status, "running");
+
+  const fetcher = githubRunFetcher("honua-io/honua-sdk-js", undefined, async (url) => {
+    assert.match(url, /per_page=10/);
+    return {
+      ok: true,
+      async json() {
+        return { workflow_runs: [queued, completedSuccess] };
+      },
+    };
+  });
+  const projection = await buildScheduledLiveHealth(
+    { repository: "honua-io/honua-sdk-js", lanes: [pushLane] },
+    { now, fetchRun: fetcher },
+  );
+  assert.equal(projection.aggregate, "healthy");
+  assert.deepEqual(projection.requiredFailures, []);
+  assert.equal(projection.lanes[0].lastRun.id, 19);
 });
