@@ -2,6 +2,18 @@ import type * as maplibregl from "maplibre-gl";
 
 export type ViewportBbox = readonly [number, number, number, number];
 
+export interface MapCameraSnapshot {
+  readonly lng: number;
+  readonly lat: number;
+  readonly zoom: number;
+}
+
+/** Read current camera center and zoom from a MapLibre map instance. */
+export function readCamera(map: maplibregl.Map): MapCameraSnapshot {
+  const center = map.getCenter();
+  return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
+}
+
 export interface ViewportQueryContext {
   readonly bbox: ViewportBbox;
   readonly zoom: number;

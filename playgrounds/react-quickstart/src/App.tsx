@@ -1,7 +1,7 @@
 import { mountHonuaMapControls } from "./honua-controls.js";
 import { attachMapErrorStatus } from "./map-error-status.js";
 import { mountSampleOnlineBasemap } from "./online-basemap.js";
-import { bindViewportQuery } from "./viewport-query.js";
+import { bindViewportQuery, readCamera } from "./viewport-query.js";
 import "./maplibre-vite-worker.js";
 
 import * as maplibregl from "maplibre-gl";
@@ -78,10 +78,7 @@ function attachQuickstartControls(created: maplibregl.Map, container: HTMLElemen
   created.on("load", () => {
     patchStatus({
       mapReady: true,
-      getCamera: () => {
-        const center = created.getCenter();
-        return { lng: center.lng, lat: center.lat, zoom: created.getZoom() };
-      },
+      getCamera: () => readCamera(created),
     });
   });
   return () => {

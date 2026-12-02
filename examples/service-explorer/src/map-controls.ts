@@ -10,7 +10,12 @@ import * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { type ViewportBbox, bindViewportQuery } from "../../shared/viewport-query.js";
+import {
+  type MapCameraSnapshot,
+  type ViewportBbox,
+  bindViewportQuery,
+  readCamera,
+} from "../../shared/viewport-query.js";
 import { SERVICE_EXPLORER_OPERATION_TIMEOUT_MS, type ServiceExplorerOperationProjection } from "./operation-model.js";
 
 export interface ServiceExplorerControlsOptions {
@@ -21,7 +26,7 @@ export interface ServiceExplorerControlsOptions {
 export interface ServiceExplorerControlsHandle {
   readonly fitResults: (result: Result<Record<string, unknown>>) => void;
   readonly viewportQueryCount: () => number;
-  readonly getCamera: () => { lng: number; lat: number; zoom: number };
+  readonly getCamera: () => MapCameraSnapshot;
   readonly dispose: () => void;
 }
 
@@ -143,15 +148,17 @@ export function mountServiceExplorerControls(
     onMapError: (targetMap) => attachMapErrorStatus(targetMap, { onError: options.onError }),
   });
 
-  let suppressNextMove = false;
+  let fittedBboxKey: string | undefined;
   let userViewportQueries = 0;
+  const bboxKey = (bbox: ViewportBbox) => bbox.map((v) => v.toFixed(4)).join(",");
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
     onViewport: async ({ bbox, signal }) => {
-      if (suppressNextMove) {
-        suppressNextMove = false;
+      if (fittedBboxKey && bboxKey(bbox) === fittedBboxKey) {
+        fittedBboxKey = undefined;
         return;
       }
+      fittedBboxKey = undefined;
       userViewportQueries += 1;
       await options.onViewportRefresh(bbox, signal);
     },
@@ -160,10 +167,12 @@ export function mountServiceExplorerControls(
 
   return {
     fitResults: (result) => {
-      if (fitServiceExplorerBounds(map, result)) suppressNextMove = true;
+      if (!fitServiceExplorerBounds(map, result)) return;
+      const b = map.getBounds();
+      fittedBboxKey = bboxKey([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
     },
     viewportQueryCount: () => userViewportQueries,
-    getCamera: () => ({ lng: map.getCenter().lng, lat: map.getCenter().lat, zoom: map.getZoom() }),
+    getCamera: () => readCamera(map),
     dispose: () => {
       viewport.dispose();
       controls.dispose();

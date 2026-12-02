@@ -109,23 +109,3 @@ export function createOfflineBasemapStyle(options: OfflineBasemapOptions = {}): 
     ],
   };
 }
-
-/** Update offline fallback basemap layer paint tokens when the page theme changes. */
-export function applyOfflineBasemapTheme(map: maplibregl.Map, theme: OfflineBasemapTheme): void {
-  const palette = resolvePalette({ theme });
-  if (map.getLayer("background")) {
-    map.setPaintProperty("background", "background-color", palette.background);
-  }
-  if (map.getLayer("honua-offline-world-grid-line")) {
-    map.setPaintProperty("honua-offline-world-grid-line", "line-color", palette.majorGrid);
-  }
-  if (map.getLayer("honua-offline-local-grid-line")) {
-    map.setPaintProperty("honua-offline-local-grid-line", "line-color", palette.minorGrid);
-  }
-  if (map.getLayer("honua-offline-land-fill")) {
-    map.setPaintProperty("honua-offline-land-fill", "fill-color", palette.landFill);
-  }
-  if (map.getLayer("honua-offline-land-outline")) {
-    map.setPaintProperty("honua-offline-land-outline", "line-color", palette.landOutline);
-  }
-}

@@ -8,7 +8,7 @@ import type * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
 import { attachMapErrorStatus } from "../../shared/map-error-status.js";
-import { bindViewportQuery } from "../../shared/viewport-query.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import { HONOLULU_CENTER } from "./fixtures.js";
 import type { IncidentSummary } from "./types.js";
 
@@ -20,7 +20,7 @@ export interface IncidentWidgetsOptions {
 export interface IncidentWidgetsHandle {
   readonly syncSummary: (summary: IncidentSummary, visibleCount: number) => void;
   readonly viewportQueryCount: () => number;
-  readonly getCamera: () => { lng: number; lat: number; zoom: number };
+  readonly getCamera: () => MapCameraSnapshot;
   readonly dispose: () => void;
 }
 
@@ -120,10 +120,7 @@ export function mountIncidentWidgets(map: maplibregl.Map, options: IncidentWidge
       updateChartModel(chart, summary, visibleCount);
     },
     viewportQueryCount: () => viewport.queryCount(),
-    getCamera: () => {
-      const center = map.getCenter();
-      return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
-    },
+    getCamera: () => readCamera(map),
     dispose: () => {
       viewport.dispose();
       controls.dispose();

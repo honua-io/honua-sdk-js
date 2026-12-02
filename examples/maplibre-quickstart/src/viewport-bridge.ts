@@ -1,6 +1,6 @@
 import * as maplibregl from "maplibre-gl";
 
-import { bindViewportQuery } from "../../shared/viewport-query.js";
+import { type MapCameraSnapshot, bindViewportQuery, readCamera } from "../../shared/viewport-query.js";
 import type { FirstMapReady } from "./workflow.js";
 
 export interface QuickstartViewportBridgeOptions {
@@ -11,7 +11,7 @@ export interface QuickstartViewportBridgeOptions {
 }
 
 export interface QuickstartViewportBridgeHandle {
-  readonly getCamera: () => { lng: number; lat: number; zoom: number };
+  readonly getCamera: () => MapCameraSnapshot;
   readonly dispose: () => void;
 }
 
@@ -38,10 +38,7 @@ export function mountQuickstartViewportBridge(
   });
 
   return {
-    getCamera: () => {
-      const center = map.getCenter();
-      return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
-    },
+    getCamera: () => readCamera(map),
     dispose: () => {
       viewport.dispose();
       map.off("error", onError);
