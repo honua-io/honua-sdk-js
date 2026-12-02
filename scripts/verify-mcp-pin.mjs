@@ -92,6 +92,14 @@ export function verifyManagedMcpPeerPolicy({ policy, releaseConfig, sdk, mcp, mc
   return { sdkVersion: sdk.version, peerRange: policy.range };
 }
 
+/** True only when a reviewed bridge admits a newer SDK minor that the older published MCP pin excludes. */
+export function isCoordinatedSdkCutAheadOfPublishedPin({ sdkVersion, pinnedPeerRange, policyRange }) {
+  if (!sdkVersion || !pinnedPeerRange || !policyRange || policyRange === pinnedPeerRange) {
+    return false;
+  }
+  return !satisfiesUnderNpmDefaults(sdkVersion, pinnedPeerRange) && satisfiesUnderNpmDefaults(sdkVersion, policyRange);
+}
+
 /** The dedicated live gate for the registry lane. Never enabled in PR CI. */
 export function isMcpPinLiveVerificationEnabled(env = process.env) {
   return /^(1|true|yes)$/i.test(String(env?.[NETWORK_GATE] ?? ""));
@@ -486,6 +494,29 @@ export async function verifyMcpPinPublication({ pin, integrity, fetchFn = fetch 
   };
 }
 
+/** Verify pinned MCP compatibility, deferring only for a reviewed same-tree SDK cut. */
+function verifyPinnedOrCoordinatedPair({ sdkName, sdkVersion, lineage, pinnedPeerRange, policyRange, published }) {
+  if (!published && isCoordinatedSdkCutAheadOfPublishedPin({ sdkVersion, pinnedPeerRange, policyRange })) {
+    process.stdout.write(
+      `pinned pair deferred to coordinated same-tree cut: ${lineage.name}@${lineage.version} (${pinnedPeerRange}) ` +
+        `precedes reviewed bridge "${policyRange}" for ${sdkName}@${sdkVersion}\n`,
+    );
+    return;
+  }
+  verifyClientPairCoInstallable({
+    sdkName,
+    sdkVersion,
+    mcpName: lineage.name,
+    mcpVersion: lineage.version,
+    peerRange: pinnedPeerRange,
+    remedy: PIN_SYNC_REMEDY,
+  });
+  process.stdout.write(
+    `pinned pair metadata compatible: ${lineage.name}@${lineage.version} + ${sdkName}@${sdkVersion} ` +
+      `peer="${pinnedPeerRange}" source=${published ? "registry" : "offline"}\n`,
+  );
+}
+
 async function main() {
   const { LOCAL_INSTALL_MCP_PACKAGE, LOCAL_INSTALL_MCP_PACKAGE_INTEGRITY, LOCAL_INSTALL_MCP_PACKAGE_NAME } =
     await import(path.join(PROJECT_ROOT, "dist/src/local-install.js"));
@@ -545,16 +576,14 @@ async function main() {
     invariant(JSON.stringify(actual) === JSON.stringify(recordedPeer),
       "MCP peer receipt differs from the verified public tarball; run canonical sync:mcp-pin");
   }
-  verifyClientPairCoInstallable({
+  verifyPinnedOrCoordinatedPair({
     sdkName,
     sdkVersion,
-    mcpName: lineage.name,
-    mcpVersion: lineage.version,
-    peerRange: pinnedPeerRange,
-    remedy: PIN_SYNC_REMEDY,
+    lineage,
+    pinnedPeerRange,
+    policyRange: mcpManifest.peerDependencies?.[sdkName],
+    published,
   });
-  process.stdout.write(`pinned pair metadata compatible: ${lineage.name}@${lineage.version} + ${sdkName}@${sdkVersion} ` +
-    `peer="${pinnedPeerRange}" source=${published ? "registry" : "offline"}\n`);
 
   if (!published) {
     process.stdout.write(`registry lane skipped: set ${NETWORK_GATE}=true to query the public registry\n`);

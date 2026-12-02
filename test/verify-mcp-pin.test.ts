@@ -9,6 +9,7 @@ import {
   PIN_SYNC_REMEDY,
   ZERO_TO_MAP_CONFIGS,
   compareVersions,
+  isCoordinatedSdkCutAheadOfPublishedPin,
   isMcpPinLiveVerificationEnabled,
   parsePackagePin,
   releaseLineage,
@@ -59,16 +60,16 @@ describe("managed MCP minor-line bridge", () => {
   }
 
   it("keeps the actual managed package and lockfile on the reviewed bridge", async () => {
-    expect(verifyManagedMcpPeerPolicy(await inputs()).peerRange).toBe("^0.5.0 || ^0.6.0");
+    expect(verifyManagedMcpPeerPolicy(await inputs()).peerRange).toBe("^0.6.0 || ^0.7.0");
   });
 
-  it.each(["0.5.0", "0.5.99", "0.6.0", "0.6.99"])("admits stable SDK %s", async (version) => {
+  it.each(["0.6.0", "0.6.99", "0.7.0", "0.7.99"])("admits stable SDK %s", async (version) => {
     const value = await inputs();
     value.sdk.version = version;
     expect(() => verifyManagedMcpPeerPolicy(value)).not.toThrow();
   });
 
-  it.each(["0.4.99", "0.3.99", "0.0.99", "0.7.0", "1.0.0", "0.5.0-beta.1", "0.6.0-beta.1"])(
+  it.each(["0.5.99", "0.4.99", "0.0.99", "0.8.0", "1.0.0", "0.6.0-beta.1", "0.7.0-beta.1"])(
     "refuses SDK %s",
     async (version) => {
       const value = await inputs();
@@ -99,21 +100,44 @@ describe("managed MCP minor-line bridge", () => {
       expect(() => verifyManagedMcpPeerPolicy(value)).toThrow(/bound two adjacent/);
     },
   );
+  it("identifies a coordinated breaking SDK cut ahead of an older published MCP pin", () => {
+    expect(
+      isCoordinatedSdkCutAheadOfPublishedPin({
+        sdkVersion: "0.7.0",
+        pinnedPeerRange: "^0.5.0 || ^0.6.0",
+        policyRange: "^0.6.0 || ^0.7.0",
+      }),
+    ).toBe(true);
+    expect(
+      isCoordinatedSdkCutAheadOfPublishedPin({
+        sdkVersion: "0.6.0",
+        pinnedPeerRange: "^0.5.0 || ^0.6.0",
+        policyRange: "^0.6.0 || ^0.7.0",
+      }),
+    ).toBe(false);
+    expect(
+      isCoordinatedSdkCutAheadOfPublishedPin({
+        sdkVersion: "0.8.0",
+        pinnedPeerRange: "^0.5.0 || ^0.6.0",
+        policyRange: "^0.6.0 || ^0.7.0",
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("MCP app-platform minor-line bridge", () => {
-  it("keeps mcp/package.json and mcp/package-lock.json aligned on ^0.5.1 || ^0.6.0", async () => {
+  it("keeps mcp/package.json and mcp/package-lock.json aligned on ^0.5.1 || ^0.6.0 || ^0.7.0", async () => {
     const mcp = await readManifest("mcp/package.json");
     const mcpLock = JSON.parse(await readFile(path.join(projectRoot, "mcp/package-lock.json"), "utf8")) as {
       packages?: Record<string, { peerDependencies?: Record<string, string> }>;
     };
     const range = mcp.peerDependencies?.["@honua/app-platform"];
-    expect(range).toBe("^0.5.1 || ^0.6.0");
+    expect(range).toBe("^0.5.1 || ^0.6.0 || ^0.7.0");
     expect(mcpLock.packages?.[""]?.peerDependencies?.["@honua/app-platform"]).toBe(range);
-    for (const version of ["0.5.1", "0.5.99", "0.6.0", "0.6.99"]) {
+    for (const version of ["0.5.1", "0.5.2", "0.6.0", "0.6.99", "0.7.0", "0.7.99"]) {
       expect(satisfiesUnderNpmDefaults(version, range!)).toBe(true);
     }
-    for (const version of ["0.5.0", "0.4.99", "0.7.0", "0.6.0-beta.1"]) {
+    for (const version of ["0.5.0", "0.4.99", "0.8.0", "0.7.0-beta.1"]) {
       expect(satisfiesUnderNpmDefaults(version, range!)).toBe(false);
     }
   });

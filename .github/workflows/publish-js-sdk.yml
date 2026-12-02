@@ -284,6 +284,11 @@ jobs:
           # names -- under DEFAULT peer resolution, the way a customer does.
           # A cut whose pair only installs with --legacy-peer-deps stops here
           # rather than reaching the registry (#1529).
+          # Build workspace MCP against prepared split packages before verify:client-pair
+          # cleans root dist/, so a coordinated breaking SDK cut can prove same-tree
+          # default-resolver co-installation when the older published MCP pin excludes it.
+          npm ci --prefix mcp
+          npm run build --prefix mcp
           npm run verify:client-pair
 
       - name: Verify packed SDK migration cohort
