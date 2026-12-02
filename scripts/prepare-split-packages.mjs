@@ -195,14 +195,18 @@ function createSdkPackage() {
   copyFile(path.join(DIST_SRC_ROOT, "connect-pmtiles.js"), path.join(packageRoot, "connect-pmtiles.js"));
   copyFile(path.join(DIST_SRC_ROOT, "connect-pmtiles.d.ts"), path.join(packageRoot, "connect-pmtiles.d.ts"));
   for (const moduleName of [
+    "connect-builtin-executors",
+    "connect-builtin-loaders",
     "connect-cache-data",
     "connect-constants",
     "connect-grpc-schema",
     "connect-loaders",
+    "connect-ogc-features",
     "connect-ogc-vector-template",
     "connect-endpoint",
     "connect-pmtiles-cache-validation",
     "connect-pmtiles-inspection",
+    "connect-stac",
     "connect-transport",
   ]) {
     copyFile(path.join(DIST_SRC_ROOT, `${moduleName}.js`), path.join(packageRoot, `${moduleName}.js`));

@@ -20,15 +20,25 @@ export async function resolveExecutableFromPath(
   for (const rawDirectory of (env.PATH ?? "").split(path.delimiter)) {
     const directory = rawDirectory.trim().replace(/^"|"$/g, "");
     if (!directory || !path.isAbsolute(directory)) continue;
-    for (const name of names) {
-      try {
-        return await verifyExecutable(path.join(directory, name), options.excludedDirectory);
-      } catch {
-        // Continue through the trusted absolute PATH roster.
-      }
-    }
+    const found = await findExecutableInDirectory(directory, names, options.excludedDirectory);
+    if (found !== undefined) return found;
   }
   throw new Error(`Required executable was not found in an absolute PATH entry: ${command}`);
+}
+
+async function findExecutableInDirectory(
+  directory: string,
+  names: readonly string[],
+  excludedDirectory: string | undefined,
+): Promise<string | undefined> {
+  for (const name of names) {
+    try {
+      return await verifyExecutable(path.join(directory, name), excludedDirectory);
+    } catch {
+      // Continue through the trusted absolute PATH roster.
+    }
+  }
+  return undefined;
 }
 
 function windowsExecutableNames(command: string, pathExt: string | undefined): readonly string[] {

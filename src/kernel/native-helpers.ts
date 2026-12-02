@@ -9,6 +9,7 @@
 import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js";
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
+import type { MountViewportQueryOption } from "../map/viewport-query.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import { resolveKernelLayerUrl } from "./fluent-locators.js";
 import type {
@@ -49,6 +50,8 @@ export interface KernelMountOptions<
   readonly source: HonuaMountSource<T>;
   /** Convenience row cap applied when `query` is omitted or has no `pagination.limit`. */
   readonly limit?: number;
+  /** Optional debounced viewport pan/zoom requery configuration for MapLibre GeoJSON mounts. */
+  readonly viewportQuery?: MountViewportQueryOption<T>;
   /** Optional connection options used when `source` is a URL or locator. */
   readonly connectOptions?: HonuaKernelConnectOptions;
 }
@@ -221,6 +224,16 @@ function resolveMountSourceId<T>(
   }
 }
 
+function mergeViewportRendererOptions<TRendererOptions>(
+  rendererOptions: TRendererOptions | undefined,
+  viewportQuery: unknown,
+): TRendererOptions | undefined {
+  if (viewportQuery === undefined) return rendererOptions;
+  const base =
+    rendererOptions && typeof rendererOptions === "object" ? (rendererOptions as Record<string, unknown>) : {};
+  return { ...base, viewportQuery } as TRendererOptions;
+}
+
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
 export async function mountSourceOnKernel<
   T = Record<string, unknown>,
@@ -232,7 +245,7 @@ export async function mountSourceOnKernel<
   target: RendererTarget,
   options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
 ): Promise<MountedMap<TKind, TRaw>> {
-  const { source, limit, connectOptions, ...mountOptions } = options;
+  const { source, limit, viewportQuery, connectOptions, ...mountOptions } = options;
   const effectiveConnectOptions =
     mountOptions.signal && !connectOptions?.signal
       ? { ...connectOptions, signal: mountOptions.signal }
@@ -247,10 +260,12 @@ export async function mountSourceOnKernel<
       mountOptions.renderer.kind,
       inspection.protocol,
     );
+    const rendererOptions = mergeViewportRendererOptions(mountOptions.rendererOptions, viewportQuery);
     mounted = await connection.mount(target, {
       ...mountOptions,
       ...(sourceId !== undefined ? { sourceId } : {}),
       ...(query !== undefined ? { query } : {}),
+      ...(rendererOptions !== undefined ? { rendererOptions } : {}),
     });
     await mounted.ready;
     return createdHere ? wrapOwnedMountConnection(mounted, connection) : mounted;

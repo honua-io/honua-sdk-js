@@ -1,5 +1,6 @@
-import { HonuaClient } from "./client.js";
+import { createProtocolTransport } from "./http-transport.js";
 import { encodePathSegment, trimTrailingSlashes } from "./path-utils.js";
+import { isHonuaProtocolTransport, resolveProtocolTransport } from "./protocol-transport.js";
 import type {
   TemporalAsOfOptions,
   TemporalAsOfResponse,
@@ -18,6 +19,7 @@ import type {
   TemporalTimelineOptions,
   TemporalTimelineResponse,
 } from "./temporal-types.js";
+import type { HonuaClientOptions } from "./types.js";
 
 export type {
   TemporalAsOfOptions,
@@ -50,13 +52,20 @@ export type {
 
 const DEFAULT_TEMPORAL_BASE_PATH = "/api/v1/temporal";
 
-/** Client for Honua Server Temporal Data History endpoints (`/api/v1/temporal/...`). */
+/**
+ * Client for Honua Server layer-scoped Temporal Data History endpoints
+ * (`/api/v1/temporal/...`).
+ *
+ * For the protocol-neutral `/temporal/*` contract request builders, see
+ * `createTemporalClient` (`createContractTemporalClient`) in
+ * `@honua/sdk-js/contract`.
+ */
 export class HonuaTemporalClient {
   private readonly client: TemporalFetchTarget;
   private readonly basePath: string;
 
   public constructor(target: TemporalClientTarget, options: TemporalClientOptions = {}) {
-    this.client = isTemporalFetchTarget(target) ? target : new HonuaClient(target);
+    this.client = resolveTemporalFetchTarget(target);
     this.basePath = normalizeBasePath(options.basePath ?? DEFAULT_TEMPORAL_BASE_PATH);
   }
 
@@ -174,6 +183,9 @@ export function createHonuaTemporalClient(
   return new HonuaTemporalClient(target, options);
 }
 
+/** Explicit alias for {@link createHonuaTemporalClient} to disambiguate from contract `createTemporalClient`. */
+export const createTemporalHistoryClient = createHonuaTemporalClient;
+
 function buildAsOfQuery(options: TemporalAsOfOptions): string {
   const params = new URLSearchParams();
   if (options.generation !== undefined) {
@@ -234,8 +246,42 @@ function toCheckpointBody(input: TemporalCheckpointInput): TemporalCheckpointSpe
   return input;
 }
 
-function isTemporalFetchTarget(target: TemporalClientTarget): target is TemporalFetchTarget {
-  return "pipelineFetch" in target && typeof target.pipelineFetch === "function";
+function resolveTemporalFetchTarget(target: TemporalClientTarget): TemporalFetchTarget {
+  if ("pipelineFetch" in target && typeof target.pipelineFetch === "function") {
+    if ("pipelineRequestJson" in target && typeof target.pipelineRequestJson === "function") {
+      return target as TemporalFetchTarget;
+    }
+    if (isHonuaProtocolTransport(target)) {
+      return {
+        pipelineFetch: (method, path, ...rest) => {
+          const [init, signal, options] = rest;
+          return target.pipelineFetch(
+            method,
+            path,
+            init,
+            signal,
+            options
+              ? {
+                  ...(options.okStatuses ? { okStatuses: options.okStatuses } : {}),
+                  ...(options.redirect === "safe-follow" || options.redirect === "error"
+                    ? { redirect: options.redirect }
+                    : {}),
+                }
+              : undefined,
+          );
+        },
+        pipelineRequestJson: <T = unknown>(
+          method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+          path: string,
+          ...rest: [init?: RequestInit, signal?: AbortSignal]
+        ) => target.requestJson<T>(method, path, rest[0], rest[1]),
+      };
+    }
+  }
+  if ("protocolTransport" in target && target.protocolTransport !== undefined) {
+    return resolveTemporalFetchTarget(resolveProtocolTransport(target));
+  }
+  return createProtocolTransport(target as HonuaClientOptions);
 }
 
 function normalizeBasePath(path: string): string {

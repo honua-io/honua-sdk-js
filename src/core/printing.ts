@@ -1,6 +1,6 @@
-import { HonuaClient } from "./client.js";
 import { parseContentDispositionFilename } from "./content-disposition.js";
 import { HonuaAbortError, HonuaTimeoutError } from "./errors.js";
+import { createProtocolTransport } from "./http-transport.js";
 import { encodePathSegment, trimTrailingSlashes } from "./path-utils.js";
 import type {
   PrintJobMessage,
@@ -65,7 +65,7 @@ export class PrintingClient {
   private readonly maxResponseBytes: number;
 
   public constructor(target: PrintingClientTarget, options: PrintingClientOptions = {}) {
-    this.client = isPrintingFetchTarget(target) ? target : new HonuaClient(target);
+    this.client = isPrintingFetchTarget(target) ? target : createProtocolTransport(target);
     this.taskPath = normalizeServicePath(options.taskPath ?? DEFAULT_PRINT_TASK_PATH);
     this.templatesTaskPath = normalizeServicePath(options.templatesTaskPath ?? DEFAULT_TEMPLATES_TASK_PATH);
     this.maxResponseBytes = positiveByteLimit(options.maxResponseBytes ?? DEFAULT_PRINT_MAX_BYTES);

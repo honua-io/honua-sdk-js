@@ -1,3 +1,4 @@
+import type { Query } from "../contract/types.js";
 import { HonuaAbortError } from "../core/errors.js";
 import type {
   RendererAdapter,
@@ -14,6 +15,11 @@ import {
   mountAutomaticSourceToMapLibre,
 } from "../map/automatic-source-strategy.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
+import {
+  type MountViewportQueryOption,
+  type ViewportBoundsLike,
+  attachOptionalViewportQuery,
+} from "../map/viewport-query.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,
@@ -44,7 +50,10 @@ export interface MapLibreRendererMap extends SourceToMapLibreMap {
   isStyleLoaded?(): boolean | void;
   getStyle?(): unknown;
   once?(event: string, listener: () => void): unknown;
+  on?(event: string, listener: () => void): unknown;
   off?(event: string, listener: () => void): unknown;
+  getBounds?(): ViewportBoundsLike | null | undefined;
+  getZoom?(): number;
   triggerRepaint?(): void;
   remove?(): void;
 }
@@ -68,6 +77,8 @@ export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOp
    * it without a handler fails construction instead of rendering blank tiles.
    */
   readonly offlineRegion?: { readonly tileHandler: OfflineRegionTileHandler };
+  /** Optional debounced viewport pan/zoom requery configuration for `geojson-query` mounts. */
+  readonly viewportQuery?: MountViewportQueryOption<Record<string, unknown>>;
 }
 
 const EMPTY_STYLE = Object.freeze({
@@ -150,14 +161,7 @@ export function maplibreRenderer(
           });
         }
         if (plan.selected?.strategy.startsWith("pmtiles")) {
-          const registrar = protocolRegistrar(maplibre);
-          if (pmtiles === undefined || registrar === undefined) {
-            throw new HonuaAutomaticMapLibreStrategyError(
-              "no-eligible-strategy",
-              "PMTiles mounting requires caller-injected MapLibre and PMTiles protocol peers.",
-            );
-          }
-          await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+          await registerPmtilesForMount(maplibre, pmtiles);
         }
         const mounted = await mountAutomaticSourceToMapLibre(map, request.source, plan, {
           ...automaticOptions(rendererOptions),
@@ -165,10 +169,22 @@ export function maplibreRenderer(
           ...request.execution,
           signal: request.signal,
         });
+        const viewportHandle =
+          mounted.strategy === "geojson-query"
+            ? attachOptionalViewportQuery(map, request.source, {
+                ...viewportBaseQueryFromPlan<T>(queryPlan),
+                sourceId: mounted.sourceId,
+                option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
+                signal: request.signal,
+              })
+            : undefined;
         let disposePromise: Promise<void> | undefined;
         const dispose = (): Promise<void> => {
           if (disposePromise !== undefined) return disposePromise;
-          disposePromise = disposeMapLibreSession(mounted.dispose, host);
+          disposePromise = disposeMapLibreSession(() => {
+            viewportHandle?.dispose();
+            mounted.dispose();
+          }, host);
           return disposePromise;
         };
         const ready = firstUsableFrame(map, rendererOptions.firstFrameEvent ?? "render", request.signal).catch(
@@ -194,21 +210,65 @@ export function maplibreRenderer(
           dispose,
         };
       } catch (error) {
-        if (host.owned) {
-          try {
-            host.map.remove?.();
-          } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], "MapLibre mount and owned-host rollback failed");
-          }
-        }
+        rollbackOwnedHost(host, error);
         throw error;
       }
     },
   });
 }
 
+async function registerPmtilesForMount(
+  maplibre: ResolvedMapLibreRendererPeer,
+  pmtiles: PmtilesProtocolModuleLike | undefined,
+): Promise<void> {
+  const registrar = protocolRegistrar(maplibre);
+  if (pmtiles === undefined || registrar === undefined) {
+    throw new HonuaAutomaticMapLibreStrategyError(
+      "no-eligible-strategy",
+      "PMTiles mounting requires caller-injected MapLibre and PMTiles protocol peers.",
+    );
+  }
+  await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+}
+
+function viewportBaseQueryFromPlan<T>(plan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"]): {
+  readonly query?: Readonly<Omit<Query<T>, "signal">>;
+  readonly limit?: number;
+} {
+  const irQuery = plan?.ir.query;
+  if (!irQuery) return {};
+  const query: Omit<Query<T>, "signal"> = {
+    ...(irQuery.where ? { where: irQuery.where.expression } : {}),
+    ...(irQuery.filter ? { filter: irQuery.filter } : {}),
+    ...(irQuery.temporalFilter ? { temporalFilter: irQuery.temporalFilter } : {}),
+    ...(irQuery.fields ? { fields: [...irQuery.fields] } : {}),
+    ...(irQuery.ids ? { ids: [...irQuery.ids] } : {}),
+    ...(irQuery.orderBy ? { orderBy: [...irQuery.orderBy] } : {}),
+    ...(irQuery.includeGeometry !== undefined ? { includeGeometry: irQuery.includeGeometry } : {}),
+    ...(irQuery.crs !== undefined ? { crs: irQuery.crs } : {}),
+  };
+  return {
+    query,
+    ...(irQuery.pagination?.limit !== undefined ? { limit: irQuery.pagination.limit } : {}),
+  };
+}
+
+function rollbackOwnedHost(host: { readonly map: MapLibreRendererMap; readonly owned: boolean }, error: unknown): void {
+  if (!host.owned) return;
+  try {
+    host.map.remove?.();
+  } catch (cleanupError) {
+    throw new AggregateError([error, cleanupError], "MapLibre mount and owned-host rollback failed");
+  }
+}
+
 function automaticOptions(options: MapLibreRendererOptions): ExplainAutomaticMapLibreOptions {
-  const { mapOptions: _mapOptions, firstFrameEvent: _firstFrameEvent, ...automatic } = options;
+  const {
+    mapOptions: _mapOptions,
+    firstFrameEvent: _firstFrameEvent,
+    viewportQuery: _viewportQuery,
+    ...automatic
+  } = options;
   return automatic;
 }
 

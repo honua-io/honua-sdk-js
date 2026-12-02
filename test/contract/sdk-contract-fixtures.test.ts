@@ -104,10 +104,15 @@ describe("cross-SDK contract fixture", () => {
       python: "query_all()",
       dotnet: "QueryAllAsync()",
     });
-    expect(bindingsByConcept.get("returnGeometry")).toMatchObject({
-      typescript: "returnGeometry",
-      python: "return_geometry",
-      dotnet: "ReturnGeometry",
+    expect(bindingsByConcept.get("includeGeometry")).toMatchObject({
+      typescript: "includeGeometry",
+      python: "include_geometry",
+      dotnet: "IncludeGeometry",
+    });
+    expect(bindingsByConcept.get("fields")).toMatchObject({
+      typescript: "fields",
+      python: "fields",
+      dotnet: "Fields",
     });
   });
 

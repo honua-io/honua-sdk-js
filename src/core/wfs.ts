@@ -19,9 +19,13 @@
  * @module
  */
 
-import type { HonuaClient } from "./client.js";
 import { HonuaAbortError, HonuaHttpError, HonuaWfsExceptionError } from "./errors.js";
 import { trimTrailingSlashes } from "./path-utils.js";
+import {
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+  resolveTransportBaseUrl,
+} from "./protocol-transport.js";
 import {
   type WfsCapabilitiesSnapshot,
   type WfsTransactionSummary,
@@ -75,7 +79,7 @@ export interface OutputFormatChoice {
  * `HonuaWfs` per server URL.
  */
 export interface HonuaWfsOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Fully qualified or relative WFS endpoint URL (e.g. `/wfs`). */
   endpointUrl: string;
   /** WFS version to request. Default `2.0.0`. */
@@ -103,7 +107,7 @@ const CAPABILITIES_STATES = new WeakMap<HonuaWfs, CapabilitiesState>();
  * stored-query factories.
  */
 export class HonuaWfs {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly endpointUrl: string;
   public readonly version: string;
 
@@ -326,7 +330,14 @@ export class HonuaWfs {
       if (options.contentType !== undefined) requestOptions.contentType = options.contentType;
       if (options.body !== undefined) requestOptions.body = options.body;
       if (options.signal !== undefined) requestOptions.signal = options.signal;
-      return await this.client.requestText(method, path, requestOptions);
+      return await dispatchProtocolCall(
+        this.client,
+        "requestText",
+        (transport, ...args) => transport.requestText(...args),
+        method,
+        path,
+        requestOptions,
+      );
     } catch (err) {
       throw rethrowAsWfsExceptionIfPossible(err);
     }
@@ -369,7 +380,11 @@ export class HonuaWfs {
     };
     if (options?.signal) requestOptions.signal = options.signal;
     const { text } = await this.requestText("GET", appendQuery(this.endpointUrl, params), requestOptions);
-    const snapshot = canonicalizeOperationUrls(parseWfsCapabilities(text), this.endpointUrl, this.client.serverBaseUrl);
+    const snapshot = canonicalizeOperationUrls(
+      parseWfsCapabilities(text),
+      this.endpointUrl,
+      resolveTransportBaseUrl(this.client),
+    );
     return { snapshot, xml: text };
   }
 }

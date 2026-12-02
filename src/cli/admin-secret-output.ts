@@ -3,7 +3,7 @@ import { link, lstat, open, unlink } from "node:fs/promises";
 import path from "node:path";
 
 import type { AdminOperationId } from "../control-plane/index.js";
-import { restrictPrivateFile, syncPrivateFileDirectory, verifyPrivateFile } from "../private-file.js";
+import { restrictPrivateFile, syncPrivateFileDirectory, verifyPrivateFile } from "../node/private-file.js";
 import { ArgError } from "./args.js";
 
 export const ADMIN_ONE_TIME_SECRET_OPERATION_IDS = [

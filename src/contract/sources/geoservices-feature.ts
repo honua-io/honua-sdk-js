@@ -71,12 +71,10 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
   public async query(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
     const { descriptor, layer } = this.deps;
-    const params = toFeatureLayerRequest(request, descriptor);
     if (request?.aggregation) {
-      this.cap("queryAggregate");
-      const { aggregateAlias, ...aggFields } = buildAggregationFields(request.aggregation);
-      return aggregateResultFromFeatureLayer(await layer.queryFeatures({ ...params, ...aggFields }), aggregateAlias);
+      return this.queryAggregate(request as Query<T> & { aggregation: AggregationSpec });
     }
+    const params = toFeatureLayerRequest(request, descriptor);
     return featureLayerResultFromTyped<T>(await layer.queryFeatures(params));
   }
 
@@ -111,7 +109,14 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
     const params = client.isGrpcWeb ? toGrpcExtentOnlyRequest(base) : toExtentOnlyRequest(base);
     const envelope = extractExtentEnvelope(await layer.queryFeatures(params));
     if (client.isGrpcWeb && envelope.count === undefined) {
-      return { ...envelope, count: await (await loadGrpcAggregate()).grpcExactCount(layer, params, descriptor) };
+      return {
+        ...envelope,
+        count: await (await loadGrpcAggregate()).grpcExactCount(layer, {
+          params,
+          descriptor,
+          capability: "queryExtent",
+        }),
+      };
     }
     return envelope;
   }

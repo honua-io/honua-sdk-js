@@ -39,6 +39,14 @@ import {
 import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import type { SourceToMapLibreMap } from "./source-to-maplibre.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
+import {
+  type MountViewportQueryOption,
+  type ViewportBoundsLike,
+  type ViewportQueryHandle,
+  attachOptionalViewportQuery,
+  disposeViewportQuerySafely,
+  syncViewportQueryFilter,
+} from "./viewport-query.js";
 
 /**
  * Materialization strategy chosen by the bridge.
@@ -190,6 +198,8 @@ export interface DataToMapLibreMap extends SourceToMapLibreMap {
   getFeatureState?(target: { source: string; id: string | number; sourceLayer?: string }): Record<string, unknown>;
   removeFeatureState?(target: { source: string; id: string | number; sourceLayer?: string }, key?: string): void;
   fitBounds?(bounds: [number, number, number, number], options?: Record<string, unknown>): void;
+  getBounds?(): ViewportBoundsLike | null | undefined;
+  getZoom?(): number;
 }
 
 /** Click-popup configuration. @experimental */
@@ -282,6 +292,8 @@ export interface MountSourceOptions<T = Record<string, unknown>> {
    * feature ids (`schema.primaryKey` or GeoJSON feature ids).
    */
   readonly hover?: boolean | { readonly stateKey?: string };
+  /** Re-query the viewport bbox on pan/zoom (`moveend`) for `"geojson"` mounts. */
+  readonly viewportQuery?: MountViewportQueryOption<T>;
   /** Cancels mounting and any in-flight refresh work. */
   readonly signal?: AbortSignal;
 }
@@ -306,6 +318,8 @@ export interface MountedSource<T = Record<string, unknown>> extends AsyncDisposa
   readonly sourceLayer?: string;
   readonly state: "ready" | "disposed";
   readonly diagnostics: MountedSourceDiagnostics;
+  /** Active viewport pan/zoom requery handle when `viewportQuery` was enabled. */
+  readonly viewportQuery?: ViewportQueryHandle<T>;
   /**
    * Replace the mounted filter and diff-update in place: `setData` for the
    * GeoJSON strategy, tile URL rewrite (`setTiles`) for the tile strategy.
@@ -669,6 +683,8 @@ export async function mountSource<T = Record<string, unknown>>(
   // ── Handle ─────────────────────────────────────────────────────
   let state: "ready" | "disposed" = "ready";
   let refreshTail: Promise<void> = Promise.resolve();
+  const vpOpts = { strategy, sourceId, option: options.viewportQuery, query: currentQuery, limit, signal };
+  const viewportHandle = attachOptionalViewportQuery(map, source, vpOpts);
 
   const snapshotDiagnostics = (): MountedSourceDiagnostics =>
     Object.freeze({
@@ -864,7 +880,7 @@ export async function mountSource<T = Record<string, unknown>>(
     if (state === "disposed") return;
     state = "disposed";
     lifecycle.abort(new DOMException("Mounted source disposed", "AbortError"));
-    const failures: unknown[] = [];
+    const failures: unknown[] = [...disposeViewportQuerySafely(viewportHandle)];
     try {
       removeInteractions(popupHandles, hoverHandles);
     } catch (error) {
@@ -896,11 +912,13 @@ export async function mountSource<T = Record<string, unknown>>(
     get diagnostics() {
       return snapshotDiagnostics();
     },
+    ...(viewportHandle ? { viewportQuery: viewportHandle } : {}),
     setFilter(query) {
       return enqueue(async () => {
         if (strategy === "geojson") await applyGeoJsonUpdate(query, "filter-applied");
         else await applyTileUpdate(query, "filter-applied");
         currentQuery = query;
+        syncViewportQueryFilter(viewportHandle, query);
       });
     },
     setRenderer(renderer) {

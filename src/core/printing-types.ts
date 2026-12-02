@@ -1,4 +1,4 @@
-import type { HonuaClient } from "./client.js";
+import type { HonuaHttpTransport } from "./http-transport.js";
 import type { HonuaClientOptions } from "./types.js";
 
 export type PrintOutputFormat = "PDF" | "PNG32" | "JPG";
@@ -155,8 +155,8 @@ export type PrintMapResult =
       readonly messages: readonly PrintJobMessage[];
     };
 
-/** Structural subset of `HonuaClient` used by {@link PrintingClient}. */
-export type PrintingFetchTarget = Pick<HonuaClient, "pipelineFetch" | "pipelineRequestJson">;
+/** Structural transport subset used by {@link PrintingClient}. */
+export type PrintingFetchTarget = Pick<HonuaHttpTransport, "pipelineFetch" | "pipelineRequestJson">;
 
 export interface PrintingClientOptions {
   readonly taskPath?: string;

@@ -9,9 +9,13 @@
  */
 
 import type { HonuaMetadataRequestOptions } from "./cache-state.js";
-import type { HonuaClient } from "./client.js";
 import { encodePathSegments, trimTrailingSlashes } from "./path-utils.js";
-import type { HonuaProtocolTransport } from "./protocol-transport.js";
+import {
+  type HonuaProtocolTransport,
+  type HonuaProtocolTransportTarget,
+  dispatchProtocolCall,
+  resolveTransportBaseUrl,
+} from "./protocol-transport.js";
 import type {
   HonuaOgcConformanceResponse,
   HonuaOgcLandingResponse,
@@ -57,7 +61,7 @@ function tilesBaseKey(request: { basePath?: string }): string {
 }
 
 export interface HonuaOgcTilesOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/tiles`). */
   basePath?: string;
 }
@@ -93,7 +97,7 @@ export interface HonuaMapLibreTilesConfig {
 }
 
 export interface HonuaOgcTilesetOptions {
-  client: HonuaClient;
+  client: HonuaProtocolTransportTarget;
   collectionId: string | number;
   tileMatrixSetId: string;
   /** Raw endpoint path prefix (defaults to the Honua facade `/ogc/tiles`). */
@@ -109,7 +113,7 @@ export type HonuaOgcCollectionTileRequest = Omit<OgcTileRequest, "collectionId" 
  * tiles conformance classes.
  */
 export class HonuaOgcTiles {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   private readonly basePath: string | undefined;
 
   public constructor(options: HonuaOgcTilesOptions) {
@@ -131,34 +135,49 @@ export class HonuaOgcTiles {
   }
 
   public async landing(request: OgcMetadataRequest = {}): Promise<HonuaOgcLandingResponse> {
-    return this.client.getOgcTilesLanding(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcTilesLanding", getOgcTilesLanding, this.withBase(request));
   }
 
   public async conformance(request: OgcMetadataRequest = {}): Promise<HonuaOgcConformanceResponse> {
-    return this.client.getOgcTilesConformance(this.withBase(request));
+    return dispatchProtocolCall(this.client, "getOgcTilesConformance", getOgcTilesConformance, this.withBase(request));
   }
 
   public async tileMatrixSets(request: OgcMetadataRequest = {}): Promise<HonuaOgcTileMatrixSetsResponse> {
-    return this.client.listOgcTileMatrixSets(this.withBase(request));
+    return dispatchProtocolCall(this.client, "listOgcTileMatrixSets", listOgcTileMatrixSets, this.withBase(request));
   }
 
   public async tileMatrixSet(
     tileMatrixSetId: string,
     request: OgcMetadataRequest = {},
   ): Promise<HonuaOgcTileMatrixSet> {
-    return this.client.getOgcTileMatrixSet(this.withBase({ ...request, tileMatrixSetId }));
+    return dispatchProtocolCall(
+      this.client,
+      "getOgcTileMatrixSet",
+      getOgcTileMatrixSet,
+      this.withBase({ ...request, tileMatrixSetId }),
+    );
   }
 
   public async tilesets(request: OgcTilesetsRequest): Promise<HonuaOgcTilesetsResponse> {
-    return this.client.listOgcCollectionTilesets(this.withBase(request));
+    return dispatchProtocolCall(
+      this.client,
+      "listOgcCollectionTilesets",
+      listOgcCollectionTilesets,
+      this.withBase(request),
+    );
   }
 
   public async tilesetMetadata(request: OgcTilesetRequest): Promise<HonuaOgcTilesetMetadata> {
-    return this.client.getOgcCollectionTileset(this.withBase(request));
+    return dispatchProtocolCall(
+      this.client,
+      "getOgcCollectionTileset",
+      getOgcCollectionTileset,
+      this.withBase(request),
+    );
   }
 
   public async tile(request: OgcTileRequest): Promise<HonuaOgcTileResponse> {
-    return this.client.fetchOgcTile(this.withBase(request));
+    return dispatchProtocolCall(this.client, "fetchOgcTile", fetchOgcTile, this.withBase(request));
   }
 
   /**
@@ -180,7 +199,7 @@ export class HonuaOgcTiles {
     options: HonuaMapLibreVectorSourceOptions = {},
   ): MapLibreVectorSourceSpec {
     const tileMatrixSetId = options.tileMatrixSetId ?? DEFAULT_OGC_TILE_MATRIX_SET;
-    const baseUrl = trimTrailingSlashes(this.client.serverBaseUrl);
+    const baseUrl = trimTrailingSlashes(resolveTransportBaseUrl(this.client));
     const collection = encodePathSegments(serviceId);
     const matrixSet = encodeURIComponent(tileMatrixSetId);
     const base = tilesBase({ ...(this.basePath !== undefined ? { basePath: this.basePath } : {}) });
@@ -230,7 +249,7 @@ export class HonuaOgcTiles {
  * that route; the tile path is the canonical collection tile route.
  */
 export class HonuaOgcTileset {
-  public readonly client: HonuaClient;
+  public readonly client: HonuaProtocolTransportTarget;
   public readonly collectionId: string | number;
   public readonly tileMatrixSetId: string;
   private readonly basePath: string | undefined;
@@ -243,7 +262,7 @@ export class HonuaOgcTileset {
   }
 
   public async metadata(request: HonuaOgcCollectionTilesetRequest = {}): Promise<HonuaOgcTilesetMetadata> {
-    return this.client.getOgcCollectionTileset({
+    return dispatchProtocolCall(this.client, "getOgcCollectionTileset", getOgcCollectionTileset, {
       ...request,
       collectionId: this.collectionId,
       tileMatrixSetId: this.tileMatrixSetId,
@@ -252,7 +271,7 @@ export class HonuaOgcTileset {
   }
 
   public async tile(request: HonuaOgcCollectionTileRequest): Promise<HonuaOgcTileResponse> {
-    return this.client.fetchOgcTile({
+    return dispatchProtocolCall(this.client, "fetchOgcTile", fetchOgcTile, {
       ...request,
       collectionId: this.collectionId,
       tileMatrixSetId: this.tileMatrixSetId,
@@ -261,7 +280,7 @@ export class HonuaOgcTileset {
   }
 }
 
-export function createHonuaOgcTiles(client: HonuaClient): HonuaOgcTiles {
+export function createHonuaOgcTiles(client: HonuaProtocolTransportTarget): HonuaOgcTiles {
   return new HonuaOgcTiles({ client });
 }
 

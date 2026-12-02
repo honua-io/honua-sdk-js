@@ -20,6 +20,18 @@
  * @packageDocumentation
  */
 export { HonuaClient, HONUA_MINIMUM_SUPPORTED_SERVER_VERSION } from "./core/client.js";
+export { HonuaHttpTransport, createProtocolTransport } from "./core/http-transport.js";
+export {
+  isHonuaProtocolTransport,
+  resolveProtocolTransport,
+  resolveTransportBaseUrl,
+} from "./core/protocol-transport.js";
+export type {
+  HonuaJsonRequestPolicy,
+  HonuaProtocolTransport,
+  HonuaProtocolTransportCarrier,
+  HonuaProtocolTransportTarget,
+} from "./core/protocol-transport.js";
 export {
   createHonuaClient,
   HONUA_TRANSPORT_PROBE_TIMEOUT_MS,
@@ -32,10 +44,12 @@ export type {
 } from "./core/transport-selection.js";
 export type { HonuaNativeAttachments } from "./core/native-attachments.js";
 export {
+  CONNECT_BUILTIN_PROTOCOLS,
   HONUA_CONNECT_ADAPTER_VERSION,
   HONUA_CONNECT_DISCOVERY_SNAPSHOT_VERSION,
   HONUA_CONNECT_PROJECTION_VERSION,
   connect,
+  createConnectProtocolRegistry,
   discoverOgcProcesses,
 } from "./connect.js";
 export type {
@@ -46,7 +60,13 @@ export type {
   ConnectDiscoverySourceSnapshot,
   ConnectOptions,
   ConnectProtocolHint,
+  ConnectProtocolLoader,
+  ConnectProtocolLoaderContext,
+  ConnectProtocolLoaderRegistry,
+  ConnectProtocolRegistryHandle,
   ConnectResolvedProtocol,
+  CreateConnectProtocolRegistryOptions,
+  RegisterConnectProtocolLoaderOptions,
   GeoParquetSourceProfiler,
   HonuaConnection,
   HonuaConnectionInspection,
@@ -1028,6 +1048,7 @@ export {
   TEMPORAL_ROUTES,
   TEMPORAL_SCHEMA_VERSION,
   assertValidTemporalRollbackPlanRequest,
+  createContractTemporalClient,
   createTemporalClient,
   isReadOnlyTemporalHistory,
   temporalModeSupports,
