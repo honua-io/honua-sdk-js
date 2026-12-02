@@ -1,4 +1,11 @@
-import { type QueryExecutionPlanV1, type Result, envelope, executeQueryPlan, explainQuery } from "@honua/sdk-js";
+import {
+  HonuaCapabilityNotSupportedError,
+  type QueryExecutionPlanV1,
+  type Result,
+  envelope,
+  executeQueryPlan,
+  explainQuery,
+} from "@honua/sdk-js";
 import * as maplibregl from "maplibre-gl";
 
 import { mountHonuaMapControls } from "../../shared/honua-controls.js";
@@ -12,6 +19,7 @@ export interface ServiceExplorerControlsOptions {
 }
 
 export interface ServiceExplorerControlsHandle {
+  readonly fitResults: (result: Result<Record<string, unknown>>) => void;
   readonly viewportQueryCount: () => number;
   readonly getCamera: () => { lng: number; lat: number; zoom: number };
   readonly dispose: () => void;
@@ -58,8 +66,11 @@ function planViewportQuery(
         spatialFilter: envelope(bbox[0], bbox[1], bbox[2], bbox[3]),
       },
     });
-  } catch {
-    return projection.queryPlan;
+  } catch (error) {
+    if (error instanceof HonuaCapabilityNotSupportedError) {
+      return undefined;
+    }
+    throw error;
   }
 }
 
@@ -108,15 +119,15 @@ function extendFromGeometry(geom: ExplorerGeometryLike, bounds: maplibregl.LngLa
 }
 
 /** Fit map camera to projected feature geometries so results never render off-screen. */
-export function fitServiceExplorerBounds(map: maplibregl.Map, result: Result<Record<string, unknown>>): void {
+export function fitServiceExplorerBounds(map: maplibregl.Map, result: Result<Record<string, unknown>>): boolean {
   const bounds = new maplibregl.LngLatBounds();
   for (const feature of result.features) {
     const geom = feature.geometry as ExplorerGeometryLike | undefined;
     if (geom) extendFromGeometry(geom, bounds);
   }
-  if (!bounds.isEmpty()) {
-    map.fitBounds(bounds, { padding: 48, maxZoom: 13, duration: 0 });
-  }
+  if (bounds.isEmpty()) return false;
+  map.fitBounds(bounds, { padding: 48, maxZoom: 13, duration: 0 });
+  return true;
 }
 
 /** Mount Honua Web Components controls, error status, and debounced moveend refresh. */
@@ -129,23 +140,30 @@ export function mountServiceExplorerControls(
     attribution: "Honua Service Explorer",
     initialCenter: [-157.8583, 21.3069],
     initialZoom: 10,
-    onMapError: (targetMap) =>
-      attachMapErrorStatus(targetMap, {
-        onError: options.onError,
-      }),
+    onMapError: (targetMap) => attachMapErrorStatus(targetMap, { onError: options.onError }),
   });
 
+  let suppressNextMove = false;
+  let userViewportQueries = 0;
   const viewport = bindViewportQuery(map, {
     debounceMs: 220,
-    onViewport: ({ bbox, signal }) => options.onViewportRefresh(bbox, signal),
+    onViewport: async ({ bbox, signal }) => {
+      if (suppressNextMove) {
+        suppressNextMove = false;
+        return;
+      }
+      userViewportQueries += 1;
+      await options.onViewportRefresh(bbox, signal);
+    },
+    onError: (error) => options.onError(error instanceof Error ? error.message : String(error)),
   });
 
   return {
-    viewportQueryCount: () => viewport.queryCount(),
-    getCamera: () => {
-      const center = map.getCenter();
-      return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
+    fitResults: (result) => {
+      if (fitServiceExplorerBounds(map, result)) suppressNextMove = true;
     },
+    viewportQueryCount: () => userViewportQueries,
+    getCamera: () => ({ lng: map.getCenter().lng, lat: map.getCenter().lat, zoom: map.getZoom() }),
     dispose: () => {
       viewport.dispose();
       controls.dispose();

@@ -15,11 +15,7 @@ import * as maplibregl from "maplibre-gl";
 
 import { SampleCleanupRegistry } from "../../_kit/cleanup.js";
 import { mountSamplePresentation } from "../../_kit/presentation.js";
-import {
-  executeServiceExplorerViewportQuery,
-  fitServiceExplorerBounds,
-  mountServiceExplorerControls,
-} from "./map-controls.js";
+import { executeServiceExplorerViewportQuery, mountServiceExplorerControls } from "./map-controls.js";
 import {
   SERVICE_EXPLORER_DEFAULT_LIMIT,
   SERVICE_EXPLORER_OPERATION_TIMEOUT_MS,
@@ -110,7 +106,7 @@ const mapControls = mountServiceExplorerControls(map, {
     if (!mapSourceId || !projection?.actions.query.enabled || !projection.queryPlan || !projection.source) return;
     const execution = await executeServiceExplorerViewportQuery(projection, bbox, signal);
     if (!execution || signal.aborted || generation !== previewGeneration || projection !== currentProjection) return;
-    runtime.viewportQueryCount = mapControls.viewportQueryCount();
+    runtime.viewportQueryCount = (runtime.viewportQueryCount ?? 0) + 1;
     const projected = projectSourceToMapLibre(projection.source, execution.plan, execution.result, {
       sourceId: MAP_SOURCE_ID,
       layerId: "service-explorer-features",
@@ -706,7 +702,7 @@ async function applyQueryResult(
     map.addLayer(layer as unknown as maplibregl.LayerSpecification);
     mapLayerIds.push(String(layer.id));
   }
-  fitServiceExplorerBounds(map, result);
+  mapControls.fitResults(result);
   syncMapEmptyState();
 }
 
