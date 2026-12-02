@@ -26,6 +26,11 @@ import { type PopupBindingHandle, type PopupFactory, type PopupFeature, bindPopu
 import { buildMapLibreQueryTileSourceSpec, diagnoseQueryTileSourceSupport } from "../runtime/query-tiles.js";
 import type { Renderer } from "../style/renderers.js";
 import {
+  type FeaturePopupRenderer,
+  type FeatureTooltipRenderer,
+  bindDeclarativeFeatureOverlays,
+} from "./feature-overlays.js";
+import {
   type MapLibreGeometryKind,
   canonicalFeaturesToGeoJson,
   defaultPaint,
@@ -39,6 +44,7 @@ import {
 import type { AdapterGeoJsonFeatureCollection } from "./geoservices-geometry-geojson.js";
 import type { SourceToMapLibreMap } from "./source-to-maplibre.js";
 import { mountMapLibreArtifactsTransactional, unmountMapLibreArtifacts } from "./strategy-engine.js";
+import { type VisualizationPresetOptions, buildVisualizationPreset } from "./visualization-presets.js";
 
 /**
  * Materialization strategy chosen by the bridge.
@@ -262,6 +268,8 @@ export interface MountSourceOptions<T = Record<string, unknown>> {
    * Swap at runtime with {@link MountedSource.setRenderer}.
    */
   readonly renderer?: Renderer;
+  /** One-line visualization preset (`cluster`, `heatmap`, `choropleth`). Mutually exclusive with `renderer` and `layers`. */
+  readonly visualization?: VisualizationPresetOptions;
   /** Per-geometry paint overrides merged over the defaults. */
   readonly paint?: Partial<
     Readonly<Record<MapLibreGeometryKind | "polygonOutline", Readonly<Record<string, unknown>>>>
@@ -274,8 +282,10 @@ export interface MountSourceOptions<T = Record<string, unknown>> {
   readonly attribution?: string;
   /** Fit the map to the mounted data (GeoJSON bbox or tile descriptor bounds). */
   readonly fitBounds?: boolean | { readonly padding?: number };
-  /** Open a popup on layer click. Requires `map.on`/`map.off`. */
-  readonly popup?: MountSourcePopupOptions;
+  /** Open a popup on layer click (configured factory or 1-line declarative formatter). Requires `map.on`/`map.off`. */
+  readonly popup?: MountSourcePopupOptions | FeaturePopupRenderer;
+  /** Render a lightweight hover tooltip on mounted layers. Requires `map.on`/`map.off`. */
+  readonly tooltip?: FeatureTooltipRenderer;
   /**
    * Toggle a boolean feature-state key (default `"hover"`) while the pointer
    * is over a feature. Requires event and feature-state map methods, and
@@ -484,8 +494,9 @@ export async function explainDataToMapStrategy<T>(
 export async function mountSource<T = Record<string, unknown>>(
   map: DataToMapLibreMap,
   source: Source<T>,
-  options: MountSourceOptions<T> = {},
+  rawOptions: MountSourceOptions<T> = {},
 ): Promise<MountedSource<T>> {
+  const options = resolveVisualizationOption(rawOptions);
   validateOptions(map, options);
   const limit = normalizedLimit(options.maxGeoJsonFeatures);
   const lifecycle = new AbortController();
@@ -616,7 +627,7 @@ export async function mountSource<T = Record<string, unknown>>(
   const popupHandles: PopupBindingHandle[] = [];
   const hoverHandles: HoverHandle[] = [];
   const wireInteractions = (ids: readonly string[]): void => {
-    if (options.popup) {
+    if (options.popup && typeof options.popup !== "function") {
       const popup = options.popup;
       for (const layerId of ids) {
         popupHandles.push(
@@ -629,6 +640,8 @@ export async function mountSource<T = Record<string, unknown>>(
         );
       }
     }
+    const overlayHandle = bindDeclarativeFeatureOverlays(map, ids, options);
+    if (overlayHandle) popupHandles.push(overlayHandle);
     if (options.hover) {
       const stateKey = typeof options.hover === "object" ? (options.hover.stateKey ?? "hover") : "hover";
       for (const layerId of ids) {
@@ -922,6 +935,17 @@ export async function mountSource<T = Record<string, unknown>>(
 
 // ── Internals ────────────────────────────────────────────────────
 
+function resolveVisualizationOption<T>(options: MountSourceOptions<T>): MountSourceOptions<T> {
+  if (options.visualization === undefined) return options;
+  if (options.renderer !== undefined) {
+    throw new HonuaDataToMapBridgeError(
+      "invalid-option",
+      "options.visualization and options.renderer are mutually exclusive.",
+    );
+  }
+  return { ...options, renderer: buildVisualizationPreset(options.visualization).renderer };
+}
+
 function validateOptions<T>(map: DataToMapLibreMap, options: MountSourceOptions<T>): void {
   if (options.maxGeoJsonFeatures !== undefined) normalizedLimit(options.maxGeoJsonFeatures);
   if (
@@ -965,10 +989,10 @@ function validateOptions<T>(map: DataToMapLibreMap, options: MountSourceOptions<
       seen.add(id);
     }
   }
-  if (options.popup && (typeof map.on !== "function" || typeof map.off !== "function")) {
+  if ((options.popup || options.tooltip) && (typeof map.on !== "function" || typeof map.off !== "function")) {
     throw new HonuaDataToMapBridgeError(
       "interaction-unsupported",
-      "Popups require a map with on()/off() event methods.",
+      "Popups and tooltips require a map with on()/off() event methods.",
     );
   }
   if (

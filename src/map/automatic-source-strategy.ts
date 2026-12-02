@@ -32,6 +32,7 @@ import {
   throwMapLibreCleanupFailures,
   unmountMapLibreArtifacts,
 } from "./strategy-engine.js";
+import type { VisualizationPresetResult } from "./visualization-preset-types.js";
 
 export const AUTOMATIC_MAPLIBRE_PLAN_KIND = "honua.maplibre-source-plan" as const;
 export const AUTOMATIC_MAPLIBRE_PLAN_VERSION = "1.0" as const;
@@ -108,6 +109,7 @@ export interface ExplainAutomaticMapLibreOptions {
   readonly geometry?: MapLibreGeometryKind | "auto";
   readonly paint?: Readonly<Record<string, unknown>>;
   readonly layout?: Readonly<Record<string, unknown>>;
+  readonly visualization?: VisualizationPresetResult;
   readonly minzoom?: number;
   readonly maxzoom?: number;
   readonly tileSize?: number;

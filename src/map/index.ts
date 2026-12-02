@@ -166,3 +166,15 @@ export type {
   VisualizationPresetOptions,
   VisualizationPresetResult,
 } from "./visualization-presets.js";
+export { attachFeatureOverlays } from "./feature-overlays.js";
+export type {
+  FeatureOverlayFeature,
+  FeatureOverlayPointerEvent,
+  FeatureOverlaysHandle,
+  FeatureOverlaysMap,
+  FeatureOverlaysOptions,
+  FeaturePopupCard,
+  FeaturePopupContent,
+  FeaturePopupRenderer,
+  FeatureTooltipRenderer,
+} from "./feature-overlays.js";

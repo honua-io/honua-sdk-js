@@ -1,5 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import type { Source } from "../src/contract/types.js";
+import { createHonua } from "../src/kernel/index.js";
+import { type DataToMapLibreMap, mountSource } from "../src/map/data-to-map-bridge.js";
 import { buildVisualizationPreset } from "../src/map/visualization-presets.js";
 
 it("builds default cluster source options, three fragments, and legend", () => {
@@ -126,4 +129,98 @@ it("compiles choropleth point and line geometry variants and rejects blank field
   expect(preset.renderer.toMapLibre("point")[0]?.type).toBe("circle");
   expect(preset.renderer.toMapLibre("line")[0]?.type).toBe("line");
   expect(() => buildVisualizationPreset({ kind: "choropleth", field: "   " })).toThrow(/non-empty field/i);
+});
+
+function createFakeMountMap() {
+  const sources = new Map<string, Record<string, unknown>>();
+  const layers = new Map<string, Record<string, unknown>>();
+  const map: DataToMapLibreMap = {
+    getSource: (id) => sources.get(id),
+    addSource: (id, spec) => void sources.set(id, spec as Record<string, unknown>),
+    removeSource: (id) => void sources.delete(id),
+    getLayer: (id) => layers.get(id),
+    addLayer: (layer) => void layers.set(String((layer as { id: string }).id), layer as Record<string, unknown>),
+    removeLayer: (id) => void layers.delete(id),
+  };
+  return { map, sources, layers };
+}
+
+function createPointSource(): Source<{ density: number; severity: number }> {
+  return {
+    descriptor: {
+      id: "incidents",
+      protocol: "ogc-features",
+      capabilities: new Set(["query"]),
+      locator: { url: "https://example.test/ogc/features/collections/incidents" },
+    },
+    capabilities: new Set(["query"]),
+    queryAll: async () => ({
+      features: [
+        {
+          id: 1,
+          attributes: { density: 120, severity: 4 },
+          geometry: { type: "Point", coordinates: [-157.85, 21.3] },
+        },
+      ],
+      exceededTransferLimit: false,
+    }),
+  } as unknown as Source<{ density: number; severity: number }>;
+}
+
+it("mountSource applies cluster, heatmap, and choropleth visualization presets", async () => {
+  const source = createPointSource();
+  const clusterHost = createFakeMountMap();
+  const clustered = await mountSource(clusterHost.map, source, { visualization: { kind: "cluster", radius: 42 } });
+  expect(clusterHost.sources.get(clustered.sourceId)).toMatchObject({ cluster: true, clusterRadius: 42 });
+  expect(clustered.layerIds).toHaveLength(3);
+  clustered.dispose();
+
+  const heatHost = createFakeMountMap();
+  const heat = await mountSource(heatHost.map, source, { visualization: { kind: "heatmap", weightField: "severity" } });
+  expect(heatHost.layers.get(heat.layerIds[0] ?? "")?.type).toBe("heatmap");
+  heat.dispose();
+
+  const choroHost = createFakeMountMap();
+  const choro = await mountSource(choroHost.map, source, {
+    visualization: { kind: "choropleth", field: "density", breaks: [0, 50, 200] },
+  });
+  expect(choro.layerIds.some((id) => choroHost.layers.get(id)?.type === "fill")).toBe(true);
+  choro.dispose();
+});
+
+it("mountSource rejects combining visualization and renderer options", async () => {
+  const { map } = createFakeMountMap();
+  const preset = buildVisualizationPreset({ kind: "heatmap" });
+  await expect(
+    mountSource(map, createPointSource(), { visualization: { kind: "heatmap" }, renderer: preset.renderer }),
+  ).rejects.toThrow(/mutually exclusive/i);
+});
+
+it("honua.mount forwards visualization preset through rendererOptions", async () => {
+  const honua = createHonua({ baseUrl: "https://example.test" });
+  const mountSpy = vi.fn(async (_target: unknown, _options: Record<string, unknown>) => ({
+    id: "mounted-1",
+    renderer: "maplibre" as const,
+    raw: () => ({}),
+    ready: Promise.resolve(),
+    diagnostics: [],
+    refresh: async () => undefined,
+    dispose: async () => undefined,
+    [Symbol.asyncDispose]: async () => undefined,
+  }));
+  const fakeConnection = {
+    inspect: async () => ({ protocol: "ogc-features" as const, sources: [] }),
+    source: () => createPointSource(),
+    mount: mountSpy,
+    dispose: async () => undefined,
+  };
+  await honua.mount("#map", {
+    source: fakeConnection as never,
+    renderer: { kind: "maplibre" } as never,
+    visualization: { kind: "cluster", radius: 55 },
+  });
+  expect(mountSpy).toHaveBeenCalledTimes(1);
+  expect(mountSpy.mock.calls[0]?.[1]?.rendererOptions).toEqual({
+    visualization: { kind: "cluster", radius: 55 },
+  });
 });

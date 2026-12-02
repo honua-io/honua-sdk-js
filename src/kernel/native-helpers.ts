@@ -9,6 +9,8 @@
 import type { ConnectProtocolHint, ConnectResolvedProtocol } from "../connect.js";
 import type { Query, SourceId } from "../contract/types.js";
 import { HonuaDiscoveryError } from "../core/errors.js";
+import type { FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
+import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import { resolveKernelLayerUrl } from "./fluent-locators.js";
 import type {
@@ -51,6 +53,12 @@ export interface KernelMountOptions<
   readonly limit?: number;
   /** Optional connection options used when `source` is a URL or locator. */
   readonly connectOptions?: HonuaKernelConnectOptions;
+  /** Optional one-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset result. */
+  readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
+  /** Optional declarative 1-line click popup formatter for mounted layers. */
+  readonly popup?: FeaturePopupRenderer;
+  /** Optional declarative 1-line hover tooltip formatter for mounted layers. */
+  readonly tooltip?: FeatureTooltipRenderer;
 }
 
 /** Native-first cloud-native & progressive-disclosure methods mixed into {@link HonuaKernel}. */
@@ -221,6 +229,24 @@ function resolveMountSourceId<T>(
   }
 }
 
+function resolveKernelRendererOptions<TRendererOptions>(
+  rendererOptions: TRendererOptions | undefined,
+  extras: {
+    readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
+    readonly popup?: FeaturePopupRenderer;
+    readonly tooltip?: FeatureTooltipRenderer;
+  },
+): TRendererOptions | undefined {
+  const { visualization, popup, tooltip } = extras;
+  if (visualization === undefined && popup === undefined && tooltip === undefined) return rendererOptions;
+  return {
+    ...(rendererOptions as Record<string, unknown> | undefined),
+    ...(visualization !== undefined ? { visualization } : {}),
+    ...(popup !== undefined ? { popup } : {}),
+    ...(tooltip !== undefined ? { tooltip } : {}),
+  } as TRendererOptions;
+}
+
 /** One-call progressive-disclosure mount: connect/await source, inspect, auto-4326, mount, await ready. */
 export async function mountSourceOnKernel<
   T = Record<string, unknown>,
@@ -232,7 +258,12 @@ export async function mountSourceOnKernel<
   target: RendererTarget,
   options: KernelMountOptions<T, TKind, TRaw, TRendererOptions>,
 ): Promise<MountedMap<TKind, TRaw>> {
-  const { source, limit, connectOptions, ...mountOptions } = options;
+  const { source, limit, connectOptions, visualization, popup, tooltip, ...mountOptions } = options;
+  const effectiveRendererOptions = resolveKernelRendererOptions(mountOptions.rendererOptions, {
+    visualization,
+    popup,
+    tooltip,
+  });
   const effectiveConnectOptions =
     mountOptions.signal && !connectOptions?.signal
       ? { ...connectOptions, signal: mountOptions.signal }
@@ -249,6 +280,7 @@ export async function mountSourceOnKernel<
     );
     mounted = await connection.mount(target, {
       ...mountOptions,
+      ...(effectiveRendererOptions !== undefined ? { rendererOptions: effectiveRendererOptions } : {}),
       ...(sourceId !== undefined ? { sourceId } : {}),
       ...(query !== undefined ? { query } : {}),
     });

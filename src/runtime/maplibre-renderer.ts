@@ -13,7 +13,9 @@ import {
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
 } from "../map/automatic-source-strategy.js";
+import type { FeatureOverlaysMap, FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
+import type { VisualizationPresetOptions, VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import {
   type OfflineRegionTileHandler,
   ensureOfflineRegionProtocol,
@@ -55,7 +57,7 @@ export interface MapLibreRendererFactoryOptions {
 }
 
 /** Adapter-specific construction and automatic-strategy controls. */
-export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOptions, "queryPlan"> {
+export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOptions, "queryPlan" | "visualization"> {
   /** Map-constructor options for an owned selector/element target; invalid for an existing map host. */
   readonly mapOptions?: Readonly<Record<string, unknown>>;
   /** Defaults to `render`, the first frame that can contain the mounted layer. */
@@ -68,6 +70,12 @@ export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOp
    * it without a handler fails construction instead of rendering blank tiles.
    */
   readonly offlineRegion?: { readonly tileHandler: OfflineRegionTileHandler };
+  /** Optional one-line visualization preset (`cluster`, `heatmap`, `choropleth`) or compiled preset. */
+  readonly visualization?: VisualizationPresetOptions | VisualizationPresetResult;
+  /** Optional declarative 1-line click popup formatter for mounted layers. */
+  readonly popup?: FeaturePopupRenderer;
+  /** Optional declarative 1-line hover tooltip formatter for mounted layers. */
+  readonly tooltip?: FeatureTooltipRenderer;
 }
 
 const EMPTY_STYLE = Object.freeze({
@@ -120,9 +128,10 @@ export function maplibreRenderer(
       const map = host.map;
       try {
         await waitUntilStyleReady(map, request.signal, host.owned);
+        const autoOpts = await resolveAutomaticOptions(rendererOptions);
         let queryPlan = request.queryPlan;
         let plan = explainAutomaticSourceToMapLibre(request.source, {
-          ...automaticOptions(rendererOptions),
+          ...autoOpts,
           ...(queryPlan === undefined ? {} : { queryPlan }),
         });
         const queryCandidate = plan.candidates.find((candidate) => candidate.strategy === "geojson-query");
@@ -145,7 +154,7 @@ export function maplibreRenderer(
         if (plan.selected === undefined && queryCandidate?.reason === "missing-query-plan") {
           queryPlan = await request.planQuery();
           plan = explainAutomaticSourceToMapLibre(request.source, {
-            ...automaticOptions(rendererOptions),
+            ...autoOpts,
             queryPlan,
           });
         }
@@ -160,15 +169,19 @@ export function maplibreRenderer(
           await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
         }
         const mounted = await mountAutomaticSourceToMapLibre(map, request.source, plan, {
-          ...automaticOptions(rendererOptions),
+          ...autoOpts,
           ...(queryPlan === undefined ? {} : { queryPlan }),
           ...request.execution,
           signal: request.signal,
         });
+        const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
         let disposePromise: Promise<void> | undefined;
         const dispose = (): Promise<void> => {
           if (disposePromise !== undefined) return disposePromise;
-          disposePromise = disposeMapLibreSession(mounted.dispose, host);
+          disposePromise = disposeMapLibreSession(() => {
+            overlays?.dispose();
+            mounted.dispose();
+          }, host);
           return disposePromise;
         };
         const ready = firstUsableFrame(map, rendererOptions.firstFrameEvent ?? "render", request.signal).catch(
@@ -207,9 +220,34 @@ export function maplibreRenderer(
   });
 }
 
-function automaticOptions(options: MapLibreRendererOptions): ExplainAutomaticMapLibreOptions {
-  const { mapOptions: _mapOptions, firstFrameEvent: _firstFrameEvent, ...automatic } = options;
-  return automatic;
+async function resolveAutomaticOptions(options: MapLibreRendererOptions): Promise<ExplainAutomaticMapLibreOptions> {
+  const {
+    mapOptions: _mapOptions,
+    firstFrameEvent: _firstFrameEvent,
+    popup: _popup,
+    tooltip: _tooltip,
+    visualization,
+    ...automatic
+  } = options;
+  if (visualization === undefined) return automatic;
+  const compiled =
+    "renderer" in visualization
+      ? visualization
+      : (await import("../map/visualization-presets.js")).buildVisualizationPreset(visualization);
+  return { ...automatic, visualization: compiled };
+}
+
+async function attachOptionalOverlays(
+  map: MapLibreRendererMap,
+  layerIds: readonly string[],
+  options: MapLibreRendererOptions,
+): Promise<{ dispose(): void } | undefined> {
+  if (!options.popup && !options.tooltip) return undefined;
+  const { attachFeatureOverlays } = await import("../map/feature-overlays.js");
+  return attachFeatureOverlays(map as unknown as FeatureOverlaysMap, layerIds, {
+    popup: options.popup,
+    tooltip: options.tooltip,
+  });
 }
 
 function maplibrePeer(value: MapLibreRendererPeer): ResolvedMapLibreRendererPeer {

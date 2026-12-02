@@ -106,16 +106,17 @@ function structuralSignature<T>(options: UseMountedSourceOptions<T>): string {
     attribution: options.attribution,
     fitBounds: options.fitBounds,
     hover: options.hover,
-    popup: options.popup
-      ? {
-          fields: options.popup.fields,
-          title: options.popup.title,
-          // Adding/removing a custom renderer rewires the bridge's popup
-          // binding (structural); identity changes of an existing renderer or
-          // factory are delivered through the stable wrappers below instead.
-          hasRender: options.popup.render !== undefined,
-        }
-      : undefined,
+    popup:
+      typeof options.popup === "function"
+        ? { declarative: true }
+        : options.popup
+          ? {
+              fields: options.popup.fields,
+              title: options.popup.title,
+              hasRender: options.popup.render !== undefined,
+            }
+          : undefined,
+    hasTooltip: options.tooltip !== undefined,
   });
 }
 
@@ -142,16 +143,23 @@ function rendererSignature(renderer: Renderer | undefined): string {
  * over React state would keep using its mount-time closure.
  */
 function livePopupOptions<T>(
-  snapshot: MountSourcePopupOptions,
+  snapshot: NonNullable<MountSourceOptions<T>["popup"]>,
   optionsRef: { readonly current: UseMountedSourceOptions<T> },
-): MountSourcePopupOptions {
+): NonNullable<MountSourceOptions<T>["popup"]> {
+  if (typeof snapshot === "function") {
+    return (feature) => {
+      const current = optionsRef.current.popup;
+      return (typeof current === "function" ? current : snapshot)(feature);
+    };
+  }
+  const latest = (): MountSourcePopupOptions =>
+    optionsRef.current.popup && typeof optionsRef.current.popup !== "function" ? optionsRef.current.popup : snapshot;
   return {
     ...snapshot,
-    factory: () => (optionsRef.current.popup ?? snapshot).factory(),
+    factory: () => latest().factory(),
     ...(snapshot.render !== undefined
       ? {
-          render: (context: MountSourcePopupContext) =>
-            (optionsRef.current.popup?.render ?? snapshot.render)?.(context),
+          render: (context: MountSourcePopupContext) => (latest().render ?? snapshot.render)?.(context),
         }
       : {}),
   };

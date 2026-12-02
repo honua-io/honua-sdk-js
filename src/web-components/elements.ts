@@ -20,6 +20,14 @@ export { HonuaLegendElement } from "./elements/legend.js";
 export { HonuaLocateControlElement } from "./elements/locate-control.js";
 export { HonuaMapStatusElement } from "./elements/map-status.js";
 export { HonuaMapElement } from "./elements/map.js";
+export type {
+  HonuaMapBounds,
+  HonuaMapCameraTarget,
+  HonuaMapContextMenuDetail,
+  HonuaMapFitBoundsOptions,
+  HonuaMapFlyToOptions,
+  HonuaMapMoveDetail,
+} from "./elements/map-camera.js";
 export { HonuaMeasureControlElement } from "./elements/measure-control.js";
 export { HonuaPrintExportElement, honuaExportKindFromFormat } from "./elements/print-export.js";
 export {

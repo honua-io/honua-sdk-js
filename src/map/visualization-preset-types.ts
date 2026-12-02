@@ -66,24 +66,24 @@ export interface VisualizationPresetResult {
   readonly legend: readonly RendererLegendItem[];
 }
 
-export const DEFAULT_CLUSTER_STEPS: readonly ClusterStep[] = Object.freeze([
-  Object.freeze({ threshold: 0, color: "#0ea5e9", radius: 16, label: "1–24" }),
-  Object.freeze({ threshold: 25, color: "#2563eb", radius: 22, label: "25–99" }),
-  Object.freeze({ threshold: 100, color: "#7c3aed", radius: 28, label: "100–499" }),
-  Object.freeze({ threshold: 500, color: "#be185d", radius: 34, label: "≥ 500" }),
+export const DEFAULT_CLUSTER_STEPS: readonly ClusterStep[] = /*#__PURE__*/ Object.freeze([
+  /*#__PURE__*/ Object.freeze({ threshold: 0, color: "#0ea5e9", radius: 16, label: "1–24" }),
+  /*#__PURE__*/ Object.freeze({ threshold: 25, color: "#2563eb", radius: 22, label: "25–99" }),
+  /*#__PURE__*/ Object.freeze({ threshold: 100, color: "#7c3aed", radius: 28, label: "100–499" }),
+  /*#__PURE__*/ Object.freeze({ threshold: 500, color: "#be185d", radius: 34, label: "≥ 500" }),
 ]);
 
-export const DEFAULT_HEATMAP_RAMP: readonly HeatmapColorStop[] = Object.freeze([
-  Object.freeze({ stop: 0, color: "rgba(15, 23, 42, 0)" }),
-  Object.freeze({ stop: 0.2, color: "#38bdf8" }),
-  Object.freeze({ stop: 0.45, color: "#34d399" }),
-  Object.freeze({ stop: 0.7, color: "#facc15" }),
-  Object.freeze({ stop: 0.88, color: "#fb923c" }),
-  Object.freeze({ stop: 1, color: "#dc2626" }),
+export const DEFAULT_HEATMAP_RAMP: readonly HeatmapColorStop[] = /*#__PURE__*/ Object.freeze([
+  /*#__PURE__*/ Object.freeze({ stop: 0, color: "rgba(15, 23, 42, 0)" }),
+  /*#__PURE__*/ Object.freeze({ stop: 0.2, color: "#38bdf8" }),
+  /*#__PURE__*/ Object.freeze({ stop: 0.45, color: "#34d399" }),
+  /*#__PURE__*/ Object.freeze({ stop: 0.7, color: "#facc15" }),
+  /*#__PURE__*/ Object.freeze({ stop: 0.88, color: "#fb923c" }),
+  /*#__PURE__*/ Object.freeze({ stop: 1, color: "#dc2626" }),
 ]);
 
-export const DEFAULT_CHOROPLETH_BREAKS: readonly number[] = Object.freeze([0, 25, 50, 75, 100]);
-export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = Object.freeze([
+export const DEFAULT_CHOROPLETH_BREAKS: readonly number[] = /*#__PURE__*/ Object.freeze([0, 25, 50, 75, 100]);
+export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = /*#__PURE__*/ Object.freeze([
   "#eff6ff",
   "#bfdbfe",
   "#60a5fa",
@@ -163,4 +163,34 @@ function formatBreakRange(min: number | undefined, max: number | undefined): str
   if (min !== undefined) return `≥ ${min}`;
   if (max !== undefined) return `≤ ${max}`;
   return "Value";
+}
+
+/** Project a compiled visualization preset's layer fragments into frozen MapLibre layer specs. */
+export function projectPresetLayers(
+  preset: VisualizationPresetResult,
+  input: {
+    readonly sourceId: string;
+    readonly layerId: string;
+    readonly geometry?: "point" | "line" | "polygon";
+    readonly paint?: Readonly<Record<string, unknown>>;
+    readonly layout?: Readonly<Record<string, unknown>>;
+    readonly metadata: Readonly<Record<string, unknown>>;
+  },
+): readonly Readonly<Record<string, unknown>>[] {
+  const fragments = input.geometry ? preset.renderer.toMapLibre(input.geometry) : preset.layers;
+  return Object.freeze(
+    fragments.map((fragment) =>
+      Object.freeze({
+        id: fragment.role === "symbolizer" ? input.layerId : `${input.layerId}-${fragment.role}`,
+        type: fragment.type,
+        source: input.sourceId,
+        ...(fragment.filter !== undefined ? { filter: fragment.filter } : {}),
+        paint: { ...fragment.paint, ...(input.paint ?? {}) },
+        ...(Object.keys(fragment.layout).length > 0 || input.layout
+          ? { layout: { ...fragment.layout, ...(input.layout ?? {}) } }
+          : {}),
+        metadata: input.metadata,
+      }),
+    ),
+  );
 }

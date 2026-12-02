@@ -183,6 +183,12 @@ export {
 export type {
   HonuaBoxCancelDetail,
   HonuaBoxSelectMessages,
+  HonuaMapBounds,
+  HonuaMapCameraTarget,
+  HonuaMapContextMenuDetail,
+  HonuaMapFitBoundsOptions,
+  HonuaMapFlyToOptions,
+  HonuaMapMoveDetail,
   HonuaOverviewMapMessages,
   HonuaOverviewMapTarget,
   HonuaOverviewNavigateDetail,
