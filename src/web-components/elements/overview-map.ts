@@ -187,7 +187,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
     this.#detachMapListeners();
     if (!this.#map?.on) return;
     const onMove = (): void => {
-      if (!this.#dragging) this.render();
+      if (!this.#dragging) this.#syncViewportExtent();
     };
     this.#map.on("move", onMove);
     this.#map.on("moveend", onMove);
@@ -198,6 +198,24 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
       target.off?.("moveend", onMove);
       target.off?.("zoom", onMove);
     };
+  }
+
+  #syncViewportExtent(): void {
+    if (this.collapsed) return;
+    const extentRect = this.shadowRoot?.querySelector<SVGRectElement>("[data-extent-box]");
+    const bounds = this.#readViewportBounds();
+    if (!extentRect || !bounds) {
+      this.render();
+      return;
+    }
+    const width = positiveInt(this.getAttribute("width"), DEFAULT_WIDTH);
+    const height = positiveInt(this.getAttribute("height"), DEFAULT_HEIGHT);
+    const world = parseBoundsAttribute(this.getAttribute("world-bounds"));
+    const rect = projectBounds(bounds, world, { width, height });
+    extentRect.setAttribute("x", String(rect.x));
+    extentRect.setAttribute("y", String(rect.y));
+    extentRect.setAttribute("width", String(rect.w));
+    extentRect.setAttribute("height", String(rect.h));
   }
 
   #detachMapListeners(): void {
@@ -223,7 +241,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
       },
       onEnd: () => {
         this.#stopDrag();
-        this.render();
+        this.#syncViewportExtent();
       },
     });
   }
@@ -269,7 +287,7 @@ export class HonuaOverviewMapElement<T = Record<string, unknown>>
     else if (this.#map?.setCenter) this.#map.setCenter(target);
     else if (this.controller) this.controller.setViewport({ center: target });
     this.dispatchTypedEvent<HonuaOverviewNavigateDetail>("honua-overview-navigate", { center });
-    if (!this.#dragging) this.render();
+    this.#syncViewportExtent();
   }
 
   #readViewportBounds(): OverviewMapBounds | undefined {

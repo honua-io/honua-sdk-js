@@ -15,12 +15,17 @@
  * @module
  */
 
+import { escapeAttribute, escapeHtml } from "../core/html-escape.js";
+
+export { escapeAttribute, escapeHtml };
+
 export const globalDom = globalThis as typeof globalThis & {
   HTMLElement?: typeof HTMLElement;
   CustomEvent?: typeof CustomEvent;
   customElements?: CustomElementRegistry;
   getComputedStyle?: typeof getComputedStyle;
   CSSStyleSheet?: typeof CSSStyleSheet;
+  matchMedia?: typeof matchMedia;
 };
 
 export const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
@@ -83,19 +88,6 @@ export function resolveHonuaMapFromContext(element: HostElementLike): unknown {
   return (host as { map?: unknown } | null)?.map;
 }
 
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-export function escapeAttribute(value: string): string {
-  return escapeHtml(value);
-}
-
 interface ShadowRenderRoot {
   innerHTML: string;
   adoptedStyleSheets?: CSSStyleSheet[];
@@ -103,20 +95,76 @@ interface ShadowRenderRoot {
 
 const adoptedSheets = new WeakMap<object, CSSStyleSheet>();
 
+function supportsAdoptedStyleSheets(root: ShadowRenderRoot): boolean {
+  const StyleSheet = globalDom.CSSStyleSheet;
+  if (!StyleSheet || typeof StyleSheet.prototype.replaceSync !== "function") return false;
+  if (Array.isArray(root.adoptedStyleSheets)) return true;
+  return typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot && root.adoptedStyleSheets != null;
+}
+
+function findStyleOpenTag(lower: string, html: string, start: number): number {
+  let open = lower.indexOf("<style", start);
+  while (open >= 0) {
+    const next = html.charCodeAt(open + 6);
+    if (next === 62 || next === 47 || next === 9 || next === 10 || next === 12 || next === 13 || next === 32) {
+      return open;
+    }
+    open = lower.indexOf("<style", open + 6);
+  }
+  return -1;
+}
+
+function splitStyleBlocks(html: string): { markup: string; styles: string[] } {
+  const lower = html.toLowerCase();
+  const styles: string[] = [];
+  let markup = "";
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const open = findStyleOpenTag(lower, html, cursor);
+    if (open < 0) {
+      markup += html.slice(cursor);
+      break;
+    }
+
+    const openEnd = html.indexOf(">", open + 6);
+    const close = openEnd < 0 ? -1 : lower.indexOf("</style>", openEnd + 1);
+    if (openEnd < 0 || close < 0) {
+      markup += html.slice(cursor);
+      break;
+    }
+
+    markup += html.slice(cursor, open);
+    styles.push(html.slice(openEnd + 1, close));
+    cursor = close + 8;
+  }
+
+  return { markup, styles };
+}
+
 /** Render controls with a constructable stylesheet when CSP-safe DOM APIs exist. */
 export function renderShadowRoot(root: ShadowRenderRoot, cssText: string, markup: string): void {
   const StyleSheet = globalDom.CSSStyleSheet;
-  if (StyleSheet && Array.isArray(root.adoptedStyleSheets) && typeof StyleSheet.prototype.replaceSync === "function") {
+  if (StyleSheet && supportsAdoptedStyleSheets(root)) {
     let sheet = adoptedSheets.get(root);
     if (!sheet) {
       sheet = new StyleSheet();
       adoptedSheets.set(root, sheet);
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+      root.adoptedStyleSheets = [...(root.adoptedStyleSheets ?? []), sheet];
     }
     sheet.replaceSync(cssText);
     root.innerHTML = markup;
     return;
   }
 
-  root.innerHTML = `<style>${cssText}</style>${markup}`;
+  root.innerHTML = cssText ? `<style>${cssText}</style>${markup}` : markup;
+}
+
+/**
+ * Moves static `<style>` blocks into a constructable stylesheet when the DOM
+ * supports it. The inline fallback preserves headless/jsdom compatibility.
+ */
+export function renderCspSafeShadowHtml(root: ShadowRoot | HTMLElement, html: string): void {
+  const { markup, styles } = splitStyleBlocks(html);
+  renderShadowRoot(root, styles.join("\n"), markup);
 }

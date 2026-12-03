@@ -36,8 +36,7 @@ import {
   type QueryPlanningEstimates,
 } from "../query-planner/types.js";
 
-const loadQueryPlanner = () => import("../query-planner/planner.js");
-const loadQueryExecutor = () => import("../query-planner/executor.js");
+const loadQueryEngine = () => import("./query-engine.js");
 import {
   extractKernelInit,
   findCollectionSourceId,
@@ -545,7 +544,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     throwIfAborted(signal);
     try {
       const context = this.#queryContext(optionSnapshot.sourceId, this.#current);
-      const { explainQuery } = await loadQueryPlanner();
+      const { explainQuery } = await loadQueryEngine();
       return explainQuery({
         descriptor: context.descriptor,
         query: querySnapshot,
@@ -589,7 +588,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
         assertConnectionPlanBinding(plan, context.sourceVersion);
       } else {
         context = this.#queryContext(optionSnapshot.sourceId, state);
-        const { explainQuery } = await loadQueryPlanner();
+        const { explainQuery } = await loadQueryEngine();
         plan = explainQuery({
           descriptor: context.descriptor,
           query: querySnapshot,
@@ -612,7 +611,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
     const startedAt = new Date(startedAtMs).toISOString();
     const monotonicStart = monotonicNow();
     try {
-      const { executeQueryPlan } = await loadQueryExecutor();
+      const { executeQueryPlan } = await loadQueryEngine();
       const execution = await executeQueryPlan(plan, context.source, {
         signal,
         schemaVersion: context.schemaVersion,
@@ -685,7 +684,7 @@ class ManagedHonuaConnection<T> implements HonuaKernelConnection<T> {
           this.#assertActive("plan a renderer query");
           throwIfAborted(signal);
           if (suppliedPlan !== undefined) return suppliedPlan;
-          const { explainQuery } = await loadQueryPlanner();
+          const { explainQuery } = await loadQueryEngine();
           return explainQuery({
             descriptor: context.descriptor,
             query,
@@ -1382,7 +1381,7 @@ function looksLikeQueryPlan(value: unknown): boolean {
 }
 
 async function acceptedFeaturePlan(value: unknown): Promise<QueryExecutionPlanV1> {
-  const { parseQueryPlan, serializeQueryPlan } = await loadQueryPlanner();
+  const { parseQueryPlan, serializeQueryPlan } = await loadQueryEngine();
   const accepted = parseQueryPlan(serializeQueryPlan(value as QueryExecutionPlan));
   if (accepted.version !== "1.0" || accepted.ir.version !== "1.0") {
     throw new HonuaQueryPlanExecutionError(

@@ -1,13 +1,8 @@
+import { HTMLElementBase, escapeAttribute, escapeHtml, globalDom } from "../../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "../csp-styles.js";
 import type { HonuaControllerReadyDetail, HonuaWebComponentController, HonuaWebComponentState } from "../types.js";
 
-export const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-  customElements?: CustomElementRegistry;
-};
-
-export const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+export { HTMLElementBase, escapeAttribute, escapeHtml, globalDom };
 
 interface FocusSnapshot {
   selector: string;
@@ -165,14 +160,6 @@ export function modeLabel(mode: string): string {
 
 export function browserOrigin(): string {
   return typeof window !== "undefined" && window.location?.origin ? window.location.origin : "http://localhost";
-}
-
-export function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-export function escapeAttribute(value: string): string {
-  return escapeHtml(value).replace(/'/g, "&#39;");
 }
 
 /** Minimal `CSS.escape` for attribute selectors. */

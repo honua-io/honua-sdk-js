@@ -72,6 +72,7 @@
  * @module
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 import {
   type HonuaTimeHistogramChangeDetail,
@@ -106,16 +107,6 @@ import type {
   HonuaTimeSliderPlayback,
   HonuaTimeSliderWindow,
 } from "./types.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-  customElements?: CustomElementRegistry;
-  getComputedStyle?: (element: Element) => { direction?: string };
-  matchMedia?: (query: string) => { matches: boolean };
-};
-
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 const DEFAULT_SPEEDS: readonly number[] = [0.5, 1, 2, 4];
 /** Steps moved by PageUp / PageDown, per the WAI-ARIA slider pattern. */

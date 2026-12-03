@@ -278,7 +278,7 @@ test(
           presentationCount: document.querySelectorAll(".honua-sample-kit").length,
         })),
       ).toEqual({ ready: false, hasModel: false, hasDisposeAlias: false, presentationCount: 0 });
-      await page.waitForTimeout(100);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       expect(allRequests).toHaveLength(requestsBeforeDispose);
       expect(pageErrors).toHaveLength(pageErrorsBeforeDispose);
       expect(consoleErrors).toHaveLength(consoleErrorsBeforeDispose);

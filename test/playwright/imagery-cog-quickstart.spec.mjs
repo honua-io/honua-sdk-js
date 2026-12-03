@@ -513,7 +513,7 @@ test(
         slider.value = "70";
         slider.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      await page.waitForTimeout(100);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       expect(await page.evaluate(() => window.__HONUA_IMAGERY_TERRAIN_RUNTIME__?.interactionCount)).toBe(
         interactionCountBeforeDispose + 1,
       );

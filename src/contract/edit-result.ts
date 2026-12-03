@@ -1,6 +1,7 @@
+import type { HonuaApplyEditsResponse, HonuaEditResult } from "../core/types.js";
 import type { EditOutcome, EditResult } from "./types.js";
 
-export function canonicalEditResult(response: import("../core/types.js").HonuaApplyEditsResponse): EditResult {
+export function canonicalEditResult(response: HonuaApplyEditsResponse): EditResult {
   return {
     added: (response.addResults ?? []).map(toEditOutcome),
     updated: (response.updateResults ?? []).map(toEditOutcome),
@@ -8,7 +9,7 @@ export function canonicalEditResult(response: import("../core/types.js").HonuaAp
   };
 }
 
-function toEditOutcome(result: import("../core/types.js").HonuaEditResult): EditOutcome {
+function toEditOutcome(result: HonuaEditResult): EditOutcome {
   const out: EditOutcome = { success: result.success };
   if (typeof result.globalId === "string" && result.globalId.length > 0) {
     out.globalId = result.globalId;

@@ -266,6 +266,15 @@ test("production feature editor visual baseline is reproducible", async ({ page 
   }
 });
 
+async function waitForMapSettled(page) {
+  await expect
+    .poll(async () =>
+      page.locator("honua-map").evaluate((element) => !element.map?.isMoving?.() && !element.map?.isZooming?.()),
+    )
+    .toBe(true);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 test("web components compose map, layers, legend, table, search, and editor state", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (error) => {
@@ -339,7 +348,7 @@ test("web components compose map, layers, legend, table, search, and editor stat
         ),
       )
       .toBe(true);
-    await page.waitForTimeout(500);
+    await waitForMapSettled(page);
     const baselineViewportEvents = await page.evaluate(
       (before) =>
         (window.__HONUA_WEB_COMPONENTS_DEMO__?.events.filter((event) => event.startsWith("viewport:")).length ?? 0) -
@@ -358,7 +367,7 @@ test("web components compose map, layers, legend, table, search, and editor stat
     await expect
       .poll(async () => page.locator("honua-map").evaluate((element) => element.shadowRoot?.activeElement?.getAttribute("aria-label")))
       .toBe("Zoom in");
-    await page.waitForTimeout(500);
+    await waitForMapSettled(page);
     const viewportEventsBeforeClick = await page.evaluate(
       () => window.__HONUA_WEB_COMPONENTS_DEMO__?.events.filter((event) => event.startsWith("viewport:")).length ?? 0,
     );

@@ -4,6 +4,7 @@
  * click (`honua-map-click`), or the `origin` property.
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import type { IsochroneContour, TravelTimeAreasUnavailable } from "../routing/isochrone.js";
 import { requestTravelTimeAreas } from "../routing/isochrone.js";
 import type { RoutingProvider } from "../routing/provider.js";
@@ -27,12 +28,6 @@ import { type HonuaPanelOverlayMap, removePanelGeoJsonOverlay, showGeoJsonOverla
 
 export type { HonuaNearbyOriginEvent } from "./nearby-origin.js";
 export type { HonuaNearbyMessages, HonuaNearbyStatus } from "./nearby-view.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 export interface HonuaNearbyChangeDetail {
   readonly status: HonuaNearbyStatus;

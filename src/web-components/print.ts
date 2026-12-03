@@ -4,6 +4,7 @@
  * adapter bridge for `<honua-print-export>`.
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import type {
   PrintLayoutTemplateInfo,
   PrintMapDefinition,
@@ -21,13 +22,6 @@ import {
 } from "./print-view.js";
 
 export type { HonuaPrintMessages } from "./print-view.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-  customElements?: CustomElementRegistry;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 export const HONUA_PRINT_COMPLETE_EVENT = "honua-print-complete";
 export const HONUA_PRINT_ERROR_EVENT = "honua-print-error";

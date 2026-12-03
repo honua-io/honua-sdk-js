@@ -5,6 +5,7 @@
  */
 
 import { type Source, type SourceId, capabilities } from "../contract/types.js";
+import { HTMLElementBase } from "../controls/element-utils.js";
 import { sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import {
   type HonuaFeatureInspectionController,
@@ -12,9 +13,6 @@ import {
   createHonuaFeatureInspection,
 } from "./feature-inspection.js";
 import { renderLabelledSection } from "./labelled-section.js";
-
-const HTMLElementBase: typeof HTMLElement =
-  (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 const PAGER_SOURCE_ID = "honua-widget-shell-features" as SourceId;
 

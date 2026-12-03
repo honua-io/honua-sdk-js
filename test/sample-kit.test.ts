@@ -13,6 +13,12 @@ import {
   resolveRuntimePeerSubpath,
 } from "../examples/_kit/vite.config.js";
 
+type ResolvingPlugin = { name?: string; resolveId?: (source: string) => unknown };
+
+function declaredEntrypointGuard(plugins: unknown): ResolvingPlugin | undefined {
+  return (plugins as ResolvingPlugin[]).find((plugin) => plugin.name === "honua-sample-declared-entrypoints");
+}
+
 describe("shared sample kit", () => {
   it("drains cleanup registered while disposal is in flight and shares one completion", async () => {
     const registry = new SampleCleanupRegistry();
@@ -62,7 +68,7 @@ describe("shared sample kit", () => {
       new URL("../examples/maplibre-quickstart/vite.config.ts", import.meta.url).href,
       { sdkEntrypoints: ["@honua/sdk-js"] },
     );
-    const guard = (config.plugins as Array<{ resolveId?: (source: string) => unknown }>)[0];
+    const guard = declaredEntrypointGuard(config.plugins);
     expect(() => guard?.resolveId?.("@honua/sdk-js/private-internal")).toThrow("undeclared public SDK entrypoint");
     expect(() => guard?.resolveId?.("@honua/sdk-js")).not.toThrow();
 
@@ -70,7 +76,7 @@ describe("shared sample kit", () => {
       new URL("../examples/maplibre-quickstart/vite.config.ts", import.meta.url).href,
       { sdkEntrypoints: ["@honua/sdk-js/client-compat"] },
     );
-    const subpathGuard = (subpathOnly.plugins as Array<{ resolveId?: (source: string) => unknown }>)[0];
+    const subpathGuard = declaredEntrypointGuard(subpathOnly.plugins);
     expect(() => subpathGuard?.resolveId?.("@honua/sdk-js")).toThrow("undeclared public SDK entrypoint");
     expect(() => subpathGuard?.resolveId?.("@honua/sdk-js/client-compat/internal")).toThrow(
       "undeclared public SDK entrypoint",

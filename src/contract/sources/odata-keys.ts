@@ -1,15 +1,13 @@
+import * as odataWriteCodec from "../../core/odata-write-codec.js";
 import type { HonuaOdataEncodedEntityKey, HonuaOdataEncodedWriteBody } from "../../core/odata-write-codec.js";
 import type { HonuaOdataEntitySet, HonuaOdataMetadata } from "../../core/odata.js";
 import type { EditEnvelope, FeatureId } from "../types.js";
 
-export type OdataWriteCodec = typeof import("../../core/odata-write-codec.js");
+export type OdataWriteCodec = typeof odataWriteCodec;
 
-let odataWriteCodecPromise: Promise<OdataWriteCodec> | undefined;
-
-/** Load the opt-in codec once; legacy sources never evaluate this import. */
+/** Return the OData write codec module. */
 export function loadOdataWriteCodec(): Promise<OdataWriteCodec> {
-  odataWriteCodecPromise ??= import("../../core/odata-write-codec.js");
-  return odataWriteCodecPromise;
+  return Promise.resolve(odataWriteCodec);
 }
 
 export interface PreparedOdataBody {
