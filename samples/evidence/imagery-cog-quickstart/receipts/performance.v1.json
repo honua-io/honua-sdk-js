@@ -6,9 +6,9 @@
   "gate": "performance",
   "status": "passed",
   "sdkMode": "source",
-  "sourceRevision": "4c5bc4a4456f89f33c84fd4473ad95c4431bdb38",
-  "sourceDigest": "965d8c65110ce5743d4f20cdab5afcaca53fbb8d3432c15bb0247a446672a94a",
-  "runRoot": "samples/evidence/imagery-cog-quickstart/runs/1a32209d-1316-438f-8fa0-fd5e974059d4",
+  "sourceRevision": "58b15032570202c46236d056925877d192ca8a0e",
+  "sourceDigest": "696a6f0f242fc91d090da95993359ece928fe6778f5eb6a4ee570e3a17ca8fca",
+  "runRoot": "samples/evidence/imagery-cog-quickstart/runs/65a43df7-3c75-4e01-a885-40d0565b7092",
   "command": {
     "argv": [
       "npm",
@@ -24,15 +24,15 @@
     "path": "scripts/sample-runner.mjs",
     "sha256": "ee941a1d83b3cd6ea0a30b42d545297c515cf5c295b40d133ce058d61604e2f7"
   },
-  "observedAt": "2026-12-03T00:02:12.637Z",
-  "expiresAt": "2026-12-10T00:02:12.637Z",
-  "durationMs": 35781.595817999994,
+  "observedAt": "2026-12-03T01:21:58.547Z",
+  "expiresAt": "2026-12-10T01:21:58.547Z",
+  "durationMs": 36260.185421999995,
   "artifacts": [
     {
       "kind": "performance-report",
-      "path": "samples/evidence/imagery-cog-quickstart/runs/1a32209d-1316-438f-8fa0-fd5e974059d4/artifacts/performance.json",
-      "bytes": 1105,
-      "sha256": "8bfbc8c05bc7af750ec5d436dd7e289b315a3dfc9977a82e4a8903ed9c39ed6d"
+      "path": "samples/evidence/imagery-cog-quickstart/runs/65a43df7-3c75-4e01-a885-40d0565b7092/artifacts/performance.json",
+      "bytes": 1093,
+      "sha256": "c53743f8f51c55362eab98d5755ebaf7498c2ec5b4a17b48712d810fb91f464f"
     }
   ]
 }

@@ -1,0 +1,43 @@
+{
+  "format": "honua.sdk.sample-performance-gate.v1",
+  "sampleId": "service-explorer",
+  "sourceRevision": "58b15032570202c46236d056925877d192ca8a0e",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:service-explorer",
+    "--",
+    "--reporter=json"
+  ],
+  "measurement": {
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "source": "browser-performance-api",
+    "metric": "sample-ready-duration",
+    "unit": "ms",
+    "budget": {
+      "operator": "<=",
+      "value": 5000
+    },
+    "value": 480.5,
+    "observations": {
+      "navigation": {
+        "entryType": "navigation",
+        "sampleReadyMs": 480.5,
+        "responseStartMs": 5.199999999953434,
+        "domContentLoadedMs": 145.79999999993015,
+        "loadEventMs": 169.19999999995343
+      },
+      "resources": {
+        "count": 12,
+        "transferBytes": 3073496,
+        "decodedBodyBytes": 3069896,
+        "completedByMs": 259.0999999999767
+      },
+      "interaction": {
+        "name": "evidence-drawer-keyboard-workflow",
+        "durationMs": 20.300000000046566
+      }
+    }
+  }
+}

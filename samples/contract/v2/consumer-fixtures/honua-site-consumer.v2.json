@@ -10,7 +10,7 @@
   "input": {
     "path": "samples/dist/honua-site-samples.v2.json",
     "schemaPath": "samples/contract/v2/schemas/site-projection.schema.json",
-    "sha256": "659f1bd5c4ad394b5c30e6779e522eed2ef0c9ba1926f37e08e6cc88136e03db"
+    "sha256": "1d477c3b5abb1b5655b207ef44ecddd5a629ae1d2da07b4f0419ee484cfe6e98"
   },
   "assertions": {
     "sampleCount": 29,
