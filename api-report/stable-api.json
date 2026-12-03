@@ -5,7 +5,7 @@
       "subpath": "@honua/sdk-js",
       "types": "dist/src/index.d.ts",
       "exportCount": 169,
-      "signatureSha256": "081b3c493558015e7f0a0bd2c4160387661f23f3db405a4eb38822270ca83eb7",
+      "signatureSha256": "cd5ce6e57f9b48be76808f4a8f638cd4444d32af9482e5d871201b14b00a8987",
       "exports": [
         "AdapterFor — type",
         "AdapterKind — type",
@@ -182,7 +182,7 @@
       "subpath": "@honua/sdk-js/browser",
       "types": "dist/src/index.d.ts",
       "exportCount": 169,
-      "signatureSha256": "081b3c493558015e7f0a0bd2c4160387661f23f3db405a4eb38822270ca83eb7",
+      "signatureSha256": "cd5ce6e57f9b48be76808f4a8f638cd4444d32af9482e5d871201b14b00a8987",
       "exports": [
         "AdapterFor — type",
         "AdapterKind — type",
@@ -378,7 +378,7 @@
       "subpath": "@honua/sdk-js/honua",
       "types": "dist/src/honua.d.ts",
       "exportCount": 1455,
-      "signatureSha256": "289890a9cefa96faa40c1065efa0fda71c6b9597040133a18a078aa53b53a80d",
+      "signatureSha256": "ca5daaeb03219420a983a9d65cc8676ba801ad0817b557c7e1aac388981184cc",
       "exports": [
         "ALL_CAPABILITIES — const",
         "ANALYTICS_SOURCE_SCHEMA_VERSION — const",
@@ -1869,8 +1869,8 @@
     {
       "subpath": "@honua/sdk-js/contract",
       "types": "dist/src/contract/index.d.ts",
-      "exportCount": 1329,
-      "signatureSha256": "af8a60171eea1a37822f779a5bde726e10c026f34947a50c4f11aa1ae9f7aeea",
+      "exportCount": 1330,
+      "signatureSha256": "697c8461113f98020685f6e6c812497a369daf1e5f7aef6230b6d5e8a0aa3b63",
       "exports": [
         "ALL_CAPABILITIES — const",
         "ANALYTICS_SOURCE_SCHEMA_VERSION — const",
@@ -3111,6 +3111,7 @@
         "odataSource — function",
         "odataSourceSchemaV2 — function",
         "ogcFeaturesSource — function",
+        "ogcItemsRequestFromCompiled — function",
         "ogcMapsSource — function",
         "ogcRecordsSource — function",
         "ogcTilesSource — function",

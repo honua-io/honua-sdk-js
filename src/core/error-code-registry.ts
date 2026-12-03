@@ -151,6 +151,12 @@ export const HONUA_ERROR_CODE_REGISTRY = Object.freeze({
   "core.attachment.rejected": classification("core", "protocol", false, "Server rejected the attachment operation"),
   "core.attachment.transport-failed": classification("core", "network", false, "Attachment transfer did not complete"),
   "core.exploration-context": classification("core", "validation", false, "Exploration context operation is invalid"),
+  "core.page-limit-exceeded": classification(
+    "core",
+    "validation",
+    false,
+    "Multi-page read reached its page limit while more results remained",
+  ),
   "core.wfs-exception": classification("core", "protocol", false, "WFS exception report"),
   "core.job-failed": classification("core", "protocol", false, "Remote job reached a failed terminal state"),
   "core.wms-capabilities-parse": classification("core", "protocol", false, "WMS capabilities document is invalid"),

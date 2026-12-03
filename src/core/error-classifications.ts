@@ -57,6 +57,7 @@ const COMPACT_CLASSIFICATIONS: Readonly<Record<HonuaErrorCode, CompactTag>> = {
   "core.attachment.rejected": "p",
   "core.attachment.transport-failed": "n",
   "core.exploration-context": "v",
+  "core.page-limit-exceeded": "v",
   "core.wfs-exception": "p",
   "core.job-failed": "p",
   "core.wms-capabilities-parse": "p",

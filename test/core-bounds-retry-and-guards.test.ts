@@ -8,6 +8,7 @@ import { HonuaAbortError, HonuaHttpError } from "../src/core/errors.js";
 import { DEFAULT_MAX_RESPONSE_BYTES } from "../src/core/http-transport-interceptors.js";
 import { createProtocolTransport } from "../src/core/http-transport.js";
 import { isPlainRecord, isRecord, throwIfAborted, throwIfDiscoveryAborted } from "../src/core/internal-guards.js";
+import { HonuaPageLimitError } from "../src/core/page-limit.js";
 import { ResponseBodyLimitError } from "../src/core/response-body.js";
 import { HonuaOgcFeatureCollection } from "../src/core/surfaces.js";
 
@@ -93,19 +94,18 @@ describe("finite default ceilings and caller overrides", () => {
     expect(DEFAULT_SOURCE_MAX_PAGES).toBe(1_000);
     const { source, getPageRequests, resetPageRequests } = createInfiniteOgcSource();
 
-    const allBounded = await source.queryAll({ pagination: { maxPages: 3 } });
+    await expect(source.queryAll({ pagination: { maxPages: 3 } })).rejects.toBeInstanceOf(HonuaPageLimitError);
     expect(getPageRequests()).toBe(3);
-    expect(allBounded.features).toHaveLength(6);
 
     resetPageRequests();
-    const extentBounded = await source.queryExtent({ where: "1=1", pagination: { maxPages: 2 } });
+    await expect(source.queryExtent({ where: "1=1", pagination: { maxPages: 2 } })).rejects.toBeInstanceOf(
+      HonuaPageLimitError,
+    );
     expect(getPageRequests()).toBe(2);
-    expect(extentBounded.count).toBe(4);
 
     resetPageRequests();
-    const idsBounded = await source.queryObjectIds({ pagination: { maxPages: 4 } });
+    await expect(source.queryObjectIds({ pagination: { maxPages: 4 } })).rejects.toBeInstanceOf(HonuaPageLimitError);
     expect(getPageRequests()).toBe(4);
-    expect(idsBounded).toHaveLength(8);
 
     await expect(source.queryAll({ pagination: { maxPages: 0 } })).rejects.toThrow(RangeError);
   });

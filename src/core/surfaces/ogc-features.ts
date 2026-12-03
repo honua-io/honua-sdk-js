@@ -1,5 +1,6 @@
 import type { HonuaOgcAggregateResponse, OgcAggregateRequest } from "../ogc-aggregate.js";
 import type { OgcApiLayoutMode } from "../ogc-endpoint-layout.js";
+import { requestedPageLimitBehavior } from "../page-limit.js";
 import type { HonuaProtocolTransportCarrier, HonuaProtocolTransportTarget } from "../protocol-transport.js";
 import type {
   HonuaOgcCollectionMetadata,
@@ -235,6 +236,7 @@ export class HonuaOgcFeatureCollection {
       pageSize: normalizePageSize(request.pageSize, request.limit),
       maxPages: normalizeMaxPages(request.maxPages),
       startOffset: normalizeOffset(request.offset),
+      onPageLimit: requestedPageLimitBehavior(request),
     });
   }
 
@@ -303,6 +305,7 @@ async function collectAllOgcItems(
     pageSize: normalizePageSize(request.pageSize, request.limit),
     maxPages: normalizeMaxPages(request.maxPages),
     startOffset: normalizeOffset(request.offset),
+    onPageLimit: requestedPageLimitBehavior(request),
     ...(totalLimit !== undefined ? { totalLimit } : {}),
   })) {
     features.push(...page);

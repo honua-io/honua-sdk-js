@@ -1,4 +1,5 @@
 import { geometryToWkt } from "../../core/odata.js";
+import type { HonuaPageLimitBehavior } from "../../core/page-limit.js";
 import type { SpatialFilter } from "../../core/spatial-filter.js";
 import type { HonuaExtent } from "../../core/types.js";
 import {
@@ -28,34 +29,47 @@ export function resolveSourceMaxPages(maxPages?: number): number {
   return maxPages;
 }
 
-export function withUnboundedMaxPages<R extends object>(params: R, maxPages?: number): R & { maxPages: number } {
-  return { ...params, maxPages: resolveSourceMaxPages(maxPages) };
+interface SourcePageLimit {
+  readonly maxPages: number;
+  readonly onPageLimit: HonuaPageLimitBehavior;
 }
 
+/** Source reads never return a silently truncated result: hitting the page limit throws. */
+function sourcePageLimit(maxPages?: number): SourcePageLimit {
+  return { maxPages: resolveSourceMaxPages(maxPages), onPageLimit: "error" };
+}
+
+export function withUnboundedMaxPages<R extends object>(params: R, maxPages?: number): R & SourcePageLimit {
+  return { ...params, ...sourcePageLimit(maxPages) };
+}
+
+/**
+ * Pages for a row-limited read. When the pages needed for `limit + 1` rows fit
+ * inside the page limit, the read stops on its row budget and reaching that
+ * page count is expected; otherwise the page limit applies and throws.
+ */
 export function withPagingBounds<R extends object>(
   params: R,
   limit: number | undefined,
   maxPages?: number,
-): R & { pageSize?: number; maxPages: number } {
-  if (typeof limit !== "number" || limit < 0) return { ...params, maxPages: resolveSourceMaxPages(maxPages) };
+): R & { pageSize?: number; maxPages: number; onPageLimit?: HonuaPageLimitBehavior } {
+  if (typeof limit !== "number" || limit < 0) return { ...params, ...sourcePageLimit(maxPages) };
   const pageSize = Math.max(1, Math.min(Math.max(limit, 1), 2000));
-  const computedPages = Math.max(1, Math.ceil((limit + 1) / pageSize));
-  return {
-    ...params,
-    pageSize,
-    maxPages:
-      maxPages !== undefined ? resolveSourceMaxPages(maxPages) : Math.min(computedPages, DEFAULT_SOURCE_MAX_PAGES),
-  };
+  const budgetPages = Math.max(1, Math.ceil((limit + 1) / pageSize));
+  const pageLimit = sourcePageLimit(maxPages);
+  return budgetPages <= pageLimit.maxPages
+    ? { ...params, pageSize, maxPages: budgetPages }
+    : { ...params, pageSize, ...pageLimit };
 }
 
 export function withRowBudget<R extends object>(
   params: R,
   limit: number | undefined,
   maxPages?: number,
-): R & { pageSize?: number; maxPages: number; maxRecords?: number } {
+): R & { pageSize?: number; maxPages: number; maxRecords?: number; onPageLimit?: HonuaPageLimitBehavior } {
   const bounded = withPagingBounds(params, limit, maxPages);
   return typeof limit === "number" && limit >= 0
-    ? { ...bounded, maxPages: resolveSourceMaxPages(maxPages), maxRecords: limit + 1 }
+    ? { ...bounded, ...sourcePageLimit(maxPages), maxRecords: limit + 1 }
     : bounded;
 }
 
@@ -63,8 +77,8 @@ export function withStreamPageSize<R extends object>(
   params: R,
   limit: number | undefined,
   maxPages?: number,
-): R & { pageSize?: number; maxPages: number } {
-  const base = { ...params, maxPages: resolveSourceMaxPages(maxPages) };
+): R & SourcePageLimit & { pageSize?: number } {
+  const base = { ...params, ...sourcePageLimit(maxPages) };
   if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 1) return base;
   return { ...base, pageSize: Math.max(1, Math.trunc(limit)) };
 }
