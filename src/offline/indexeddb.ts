@@ -1,4 +1,3 @@
-import { isRecord } from "../core/internal-guards.js";
 import { assertCredentialFreeManifest, credentialScreenMessage, screenPersistedString } from "./credential-screen.js";
 import {
   HonuaOfflineRegionError,
@@ -932,6 +931,10 @@ function isValidStagedResource(value: Partial<StagedResourceRecord>): value is S
     typeof value.transactionId === "string" &&
     Number.isFinite(value.createdAt)
   );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 function toStoredRegion(record: RegionRecord): OfflineRegionStoredRegion {

@@ -62,24 +62,40 @@ function ogcFeaturesLayoutMode(layout: SourceLocator["layout"]): "ogc-api" | "au
   return undefined;
 }
 
+function normalizeNonNegativeInt(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
+}
+
+function toCanonicalOgcPagination<T>(
+  pagination: Query<T>["pagination"],
+  stripPagination?: boolean,
+): CanonicalQuery["pagination"] {
+  if (stripPagination || !pagination) return undefined;
+  const offset = normalizeNonNegativeInt(pagination.offset);
+  const limit = normalizeNonNegativeInt(pagination.limit);
+  if (offset === undefined && limit === undefined) return undefined;
+  return { ...(offset !== undefined ? { offset } : {}), ...(limit !== undefined ? { limit } : {}) };
+}
+
+function toCanonicalOgcSpatialFilter<T>(spatialFilter: Query<T>["spatialFilter"]): CanonicalQuery["spatialFilter"] {
+  if (!spatialFilter) return undefined;
+  return {
+    geometry: spatialFilter.geometry as NonNullable<CanonicalQuery["spatialFilter"]>["geometry"],
+    geometryType: spatialFilter.geometryType,
+    ...(spatialFilter.spatialRel ? { spatialRel: spatialFilter.spatialRel } : {}),
+  };
+}
+
 function toCanonicalOgcRuntimeQuery<T>(
   request: Query<T> | undefined,
   options: { readonly stripPagination?: boolean } = {},
 ): CanonicalQuery {
   if (!request) return {};
-  const offset =
-    !options.stripPagination &&
-    typeof request.pagination?.offset === "number" &&
-    Number.isFinite(request.pagination.offset) &&
-    request.pagination.offset >= 0
-      ? Math.trunc(request.pagination.offset)
-      : undefined;
-  const limit =
-    !options.stripPagination &&
-    typeof request.pagination?.limit === "number" &&
-    Number.isFinite(request.pagination.limit) &&
-    request.pagination.limit >= 0
-      ? Math.trunc(request.pagination.limit)
+  const pagination = toCanonicalOgcPagination(request.pagination, options.stripPagination);
+  const spatialFilter = toCanonicalOgcSpatialFilter(request.spatialFilter);
+  const orderBy =
+    request.orderBy && request.orderBy.length > 0
+      ? request.orderBy.map((sort) => ({ field: sort.field, direction: sort.direction ?? "asc" }))
       : undefined;
   return {
     ...(request.where !== undefined && request.where !== ""
@@ -87,27 +103,11 @@ function toCanonicalOgcRuntimeQuery<T>(
       : {}),
     ...(request.filter !== undefined ? { filter: request.filter } : {}),
     ...(request.temporalFilter !== undefined ? { temporalFilter: request.temporalFilter } : {}),
-    ...(request.spatialFilter
-      ? {
-          spatialFilter: {
-            geometry: request.spatialFilter.geometry as CanonicalQuery["spatialFilter"] extends
-              | { readonly geometry: infer G }
-              | undefined
-              ? G
-              : never,
-            geometryType: request.spatialFilter.geometryType,
-            ...(request.spatialFilter.spatialRel ? { spatialRel: request.spatialFilter.spatialRel } : {}),
-          },
-        }
-      : {}),
+    ...(spatialFilter ? { spatialFilter } : {}),
     ...(request.fields && request.fields.length > 0 ? { fields: [...request.fields] } : {}),
     ...(request.ids && request.ids.length > 0 ? { ids: [...request.ids] } : {}),
-    ...(request.orderBy && request.orderBy.length > 0
-      ? { orderBy: request.orderBy.map((sort) => ({ field: sort.field, direction: sort.direction ?? "asc" })) }
-      : {}),
-    ...(offset !== undefined || limit !== undefined
-      ? { pagination: { ...(offset !== undefined ? { offset } : {}), ...(limit !== undefined ? { limit } : {}) } }
-      : {}),
+    ...(orderBy ? { orderBy } : {}),
+    ...(pagination ? { pagination } : {}),
     ...(request.includeGeometry !== undefined ? { includeGeometry: request.includeGeometry } : {}),
     ...(request.crs !== undefined ? { crs: request.crs } : {}),
   };

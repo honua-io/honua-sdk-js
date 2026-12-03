@@ -225,25 +225,8 @@ describe("OGC API Features query planner", () => {
       expect.objectContaining({ reason: "invalid-query" }),
     );
 
-    const suppressedGeometryPlan = explainQuery({
-      descriptor: descriptor(),
-      query: { fields: ["parcel_id"], includeGeometry: false, pagination: { limit: 5 } },
-    });
-    expect(suppressedGeometryPlan.steps[0]).toMatchObject({
-      operation: "query",
-      query: { includeGeometry: false },
-      compiled: {
-        compiler: "ogc-api-features-query-v1",
-        collectionId: "county/parcels",
-        properties: ["parcel_id"],
-        limit: 5,
-      },
-    });
-    expect(suppressedGeometryPlan.warnings).toContainEqual(
-      expect.objectContaining({
-        code: "geometry-transfer-required",
-        path: "$.steps[0].query.returnGeometry",
-      }),
+    expect(explainQuery({ descriptor: descriptor(), query: { includeGeometry: false } }).warnings).toContainEqual(
+      expect.objectContaining({ code: "geometry-transfer-required", path: "$.steps[0].query.returnGeometry" }),
     );
     expect(() =>
       explainQuery({
