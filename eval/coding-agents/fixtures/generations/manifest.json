@@ -8,6 +8,7 @@
     "ogc-features-query": { "failsAt": "typecheck", "reason": "hallucinates result.items instead of the Result contract's features array" },
     "wfs-query": { "failsAt": "runtime", "reason": "queries a feature type the server does not publish" },
     "geocode-address": { "failsAt": "runtime", "reason": "targets an unpublished locator; the request 404s" },
-    "cli-count": { "failsAt": "assertions", "reason": "adds a where clause that filters everything out, so the count is wrong" }
+    "cli-count": { "failsAt": "assertions", "reason": "adds a where clause that filters everything out, so the count is wrong" },
+    "skill-build-map-exploration": { "failsAt": "typecheck", "reason": "invents an unsupported visualization preset kind instead of using choropleth/cluster/heatmap" }
   }
 }

@@ -91,9 +91,7 @@ export function fakeClient(): FakeClient {
     getCompatibility: (options?: { signal?: AbortSignal }) => {
       state.compatCalls += 1;
       const current = d;
-      options?.signal?.addEventListener("abort", () =>
-        current.reject(new DOMException("Aborted", "AbortError")),
-      );
+      options?.signal?.addEventListener("abort", () => current.reject(new DOMException("Aborted", "AbortError")));
       return current.promise;
     },
   } as unknown as HonuaClient;

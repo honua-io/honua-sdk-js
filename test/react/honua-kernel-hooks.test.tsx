@@ -32,10 +32,22 @@ function makeFakeDiscoveredConnection(disposeSpy: ReturnType<typeof vi.fn>) {
       endpoint: "https://gis.example/ogc/features",
       protocol: "ogc-features",
       defaultSourceId: "parcels",
-      sources: [{ descriptor, capabilities: descriptor.capabilities, discovery: "declared", provenance: [], capabilityDecisions: [] }],
+      sources: [
+        {
+          descriptor,
+          capabilities: descriptor.capabilities,
+          discovery: "declared",
+          provenance: [],
+          capabilityDecisions: [],
+        },
+      ],
       diagnostics: [],
       cacheStatus: "miss",
-      cacheIdentity: { endpoint: "https://gis.example/ogc/features", protocol: "ogc-features", authorizationScopeFingerprint: "public" },
+      cacheIdentity: {
+        endpoint: "https://gis.example/ogc/features",
+        protocol: "ogc-features",
+        authorizationScopeFingerprint: "public",
+      },
     },
     source: (id?: string) => dataset.source(id ?? "parcels")!,
     dispose: disposeSpy,
@@ -127,16 +139,19 @@ it("<HonuaProvider honua={...}> throws a clear guidance error when useHonuaClien
   ).toThrow(/useHonuaClient requires <HonuaProvider client=/);
 });
 
-function makeTwoSourceKernelFixture() {
-  const disposeSpy = vi.fn(async () => {});
-  const mk = (id: string) => ({
+function makeOgcDescriptor(id: string) {
+  return {
     id,
     protocol: "ogc-features" as const,
     locator: { url: "https://gis.example/ogc/features", collectionId: id },
     capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
-  });
-  const a = mk("parcels");
-  const b = mk("zoning");
+  };
+}
+
+function makeTwoSourceKernelFixture() {
+  const disposeSpy = vi.fn(async () => {});
+  const a = makeOgcDescriptor("parcels");
+  const b = makeOgcDescriptor("zoning");
   const dataset = createDataset({
     id: "ds",
     client: new HonuaClient({ baseUrl: "https://gis.example" }),
@@ -158,7 +173,11 @@ function makeTwoSourceKernelFixture() {
       })),
       diagnostics: [],
       cacheStatus: "miss",
-      cacheIdentity: { endpoint: "https://gis.example/ogc/features", protocol: "ogc-features", authorizationScopeFingerprint: "public" },
+      cacheIdentity: {
+        endpoint: "https://gis.example/ogc/features",
+        protocol: "ogc-features",
+        authorizationScopeFingerprint: "public",
+      },
     },
     source: (id?: string) => dataset.source(id ?? "parcels")!,
     dispose: disposeSpy,

@@ -1,6 +1,19 @@
 name: SDK CI
-run-name: >-
-  ${{ inputs.release_head_sha && format('SDK CI | trusted release #{0} @ {1}', inputs.release_pull_request_number, inputs.release_head_sha) || 'SDK CI' }}
+
+# Reusable-build verification graph for Honua JS SDK and MCP packages:
+#   admission          fast policy and shard partition checks
+#   build              one SDK build for a validated input fingerprint
+#   verify-core        typecheck, lint, docs, API surface, contract checks
+#   unit-coverage      4-shard unit test coverage
+#   coverage-gate      merged coverage threshold gate
+#   verify-package     split packages, browser bundle, bundle budgets, packed SDK
+#   verify-examples    demos, scaffolds, playgrounds
+#   mcp                standalone and proxy MCP server build, tests, offline evals
+#   browser (matrix)   sharded Playwright browser suite + rendering benchmark
+#   review-prevention  ESLint review baseline gate
+#   first-map-webkit   First Map WebKit smoke gate
+#   benchmark-lab      deterministic offline benchmark corpus
+#   verified           single aggregate status check ("SDK verified")
 
 on:
   push:
@@ -11,53 +24,23 @@ on:
     branches:
       - trunk
       - "release/**"
-  workflow_dispatch:
-    inputs:
-      # Set only by regenerate-derived-artifacts.yml for its own artifacts PR
-      # (honua-io/honua-sdk-js#766): that PR can be the one publishing a failing
-      # or lapsed First Map release-matrix receipt, and the publication path
-      # cannot be gated on the outcome it publishes. Trunk pushes, feature PRs,
-      # and every manual dispatch leave this false, so the release-matrix gate
-      # stays enforced. See scripts/lib/release-matrix-receipt.mjs.
-      release_matrix_receipt_relax:
-        description: >-
-          Report, but do not enforce, a failing or expired release-matrix
-          browser receipt. Reserved for the evidence-publication automation.
-        required: false
-        default: false
-        type: boolean
-      release_pull_request_number:
-        description: >-
-          Exact Release Please pull request validated by trusted trunk policy.
-          Reserved for release-please.yml.
-        required: false
-        default: ""
-        type: string
-      release_head_sha:
-        description: >-
-          Exact Release Please head validated by trusted trunk policy. Reserved
-          for release-please.yml.
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: sdk-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   NODE_VERSION: "22.23.3"
-
-concurrency:
-  # Supersede stale pull-request heads only: a newer push to the same PR cancels the
-  # in-flight run for the old head. push/schedule/dispatch runs get a unique group
-  # (run_id), so trunk and manual runs are never cancelled or coalesced.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  HONUA_DERIVED_ARTIFACTS_RELAX: ${{ (github.event_name == 'pull_request' && github.base_ref == 'trunk' || github.event_name == 'push' && github.ref == 'refs/heads/trunk') && '1' || '' }}
 
 jobs:
   review-prevention:
     name: ESLint review prevention
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -72,7 +55,6 @@ jobs:
   first-map-webkit:
     name: First Map WebKit
     runs-on: ubuntu-24.04
-    # Three bounded Ubuntu dependency attempts take up to 18 minutes.
     timeout-minutes: 30
     env:
       HONUA_FIRST_MAP_RELEASE_MATRIX: "true"
@@ -89,8 +71,6 @@ jobs:
         run: |
           scripts/ci/provision-playwright-deps.sh webkit
           npx playwright install webkit
-      # Reuse the release matrix's complete fixture journey and assertions.
-      # This source check does not replace the sealed release-tag matrix.
       - name: Exercise the First Map journey in WebKit
         run: npm run test:playwright:quickstart -- --project=webkit --reporter=json
       - name: Retain WebKit result and readiness diagnostics
@@ -107,15 +87,11 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
-    env:
-      HONUA_DERIVED_ARTIFACTS_RELAX: ${{ github.base_ref == 'trunk' && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      # The measured budget includes runtime setup and dependency installation,
-      # but excludes GitHub queue/VM provisioning and checkout action overhead.
       - name: Start validation budget clock
         shell: bash
         run: |
@@ -134,60 +110,15 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      # Candidate self-validation only; trusted observation still runs from trunk.
-      - name: Validate candidate browser impact policy and identity fixtures
+      - name: Run fast policy checks
         run: |
-          node scripts/browser-impact-observe.mjs validate
-          node --test test/scripts/browser-impact-observe.test.mjs
-          node --test test/scripts/trusted-pr-workflow-run.test.cjs
-
-      - name: Test migration dependency cohort refusal controls
-        run: node --test test/scripts/verify-migration-cohort.test.mjs
-
-      - name: Test pull request issue-disposition policy
-        run: node --test test/scripts/pr-issue-disposition.test.mjs test/scripts/mcp-publication-wait.test.mjs test/scripts/release-window.test.mjs
-
-      - name: Test schema sync pull-request admission
-        run: node --test test/scripts/schema-sync-workflow.test.mjs
-
-      - name: Test Release Please CI dispatch policy
-        run: node --test test/scripts/release-please-ci-dispatch.test.mjs
-
-      - name: Test Release Please tag-seal policy
-        run: node --test test/scripts/release-please-tag-seal.test.mjs
-
-      - name: Test Release Please CI check publication policy
-        run: node --test test/scripts/release-please-ci-checks.test.mjs
-
-      - name: Test Release Please run summaries
-        run: node --test test/scripts/release-please-run-summary.test.mjs
-
-      - name: Test sample-bundle lockfile digest pin policy
-        run: node --test test/scripts/lockfile-pin.test.mjs
-
-      - name: Test backlog dependency reconciliation policy
-        run: node --test test/scripts/backlog-dependencies.test.mjs
-
-      - name: Test derived-artifact loop guard policy
-        run: node --test test/scripts/derived-artifact-loop-guard.test.mjs
-
-      - name: Test stranded-merge detection policy
-        run: node --test test/scripts/stranded-merge-detector.test.mjs
-
-      - name: Test authenticated second-review summary admission
-        run: node --test test/scripts/second-review-summary.test.mjs test/scripts/second-review-failure.test.mjs
-
-      - name: Test candidate receipt PNG pixel decoder
-        run: node --test test/scripts/png-pixels.test.mjs
-
-      - name: Test docs site deployment policy
-        run: node --test test/scripts/docs-site-workflow.test.mjs
-
-      - name: Test scheduled/live health policy
-        run: npm run test:scheduled-live-health
-
-      - name: Test protocol certification policy
-        run: node --test test/protocol-certification-fragment.test.mjs
+          node --test test/scripts/verify-migration-cohort.test.mjs
+          node --test test/scripts/pr-issue-disposition.test.mjs
+          node --test test/scripts/schema-sync-workflow.test.mjs
+          node --test test/scripts/release-please-run-summary.test.mjs
+          node --test test/scripts/lockfile-pin.test.mjs
+          node --test test/scripts/stranded-merge-detector.test.mjs
+          node --test test/protocol-certification-fragment.test.mjs
 
       - name: Install dependencies
         run: npm ci
@@ -243,14 +174,6 @@ jobs:
     name: Deterministic Benchmark Lab
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Derived-artifact decoupling (#677): the cross-SDK corpus' Honua
-    # source-tree pin is regenerated on trunk by the
-    # regenerate-derived-artifacts workflow, so ci.yml tolerates a lagging pin
-    # only on trunk PRs and the initial trunk push (every other corpus binding
-    # stays enforced). Release branches and post-regeneration dispatches remain
-    # strict; the trunk workflow is the authority that re-binds the pin.
-    env:
-      HONUA_DERIVED_ARTIFACTS_RELAX: ${{ (github.event_name == 'pull_request' && github.base_ref == 'trunk' || github.event_name == 'push' && github.ref == 'refs/heads/trunk' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-please--branches--trunk' && inputs.release_head_sha == github.sha) && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -275,62 +198,70 @@ jobs:
           path: test-results/benchmark-lab.json
           if-no-files-found: error
 
-  js-sdk:
-    name: JS SDK
-    if: vars.HONUA_SDK_VERIFICATION_MODE != 'authoritative' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 80
-    # Job permissions replace the workflow default. contents:read resolves tags
-    # and commits. actions:read is the Actions REST permission for publication
-    # recovery run and job reads; a contents-only installation token returns 403.
-    # https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps#repository-permissions-for-actions
-    permissions:
-      actions: read
-      contents: read
-    env:
-      HONUA_SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Derived-artifact decoupling (#677): every gate that binds committed
-      # generated artifacts to the working tree (sample-publication contract,
-      # llms/comparison/api freshness, migration-workbench artifacts) runs in
-      # relaxed mode only for trunk PRs and the initial trunk push. Release
-      # branches stay strict. Feature PRs no longer reseal/regenerate; the
-      # regenerate-derived-artifacts workflow re-establishes the binding and
-      # dispatches this workflow in strict mode on trunk post-merge. Functional gates (typecheck/build/test, kit
-      # qualification from source and packed SDK, verify:bundle-budgets) are
-      # unaffected and still fail a PR that genuinely breaks a sample.
-      HONUA_DERIVED_ARTIFACTS_RELAX: ${{ (github.event_name == 'pull_request' && github.base_ref == 'trunk' || github.event_name == 'push' && github.ref == 'refs/heads/trunk' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-please--branches--trunk' && inputs.release_head_sha == github.sha) && '1' || '' }}
-      # Release-matrix receipt gate (#766): enforced unless the evidence
-      # publication automation asked for report-only mode.
-      HONUA_RELEASE_MATRIX_RECEIPT_RELAX: ${{ inputs.release_matrix_receipt_relax && '1' || '' }}
+  admission:
+    name: Admission
+    runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    outputs:
+      head_sha: ${{ steps.head.outputs.sha }}
+      browser_matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - name: Validate trusted Release Please dispatch
-        if: ${{ github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/release-please--branches--trunk' || inputs.release_pull_request_number != '' || inputs.release_head_sha != '') }}
-        working-directory: .
-        shell: bash
-        env:
-          RELEASE_PULL_REQUEST_NUMBER: ${{ inputs.release_pull_request_number }}
-          RELEASE_HEAD_SHA: ${{ inputs.release_head_sha }}
-        run: |
-          set -euo pipefail
-          if [[ ! "${RELEASE_PULL_REQUEST_NUMBER}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Trusted release dispatch requires a positive pull-request number."
-            exit 1
-          fi
-          if [[ ! "${RELEASE_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Trusted release dispatch requires a full lowercase head SHA."
-            exit 1
-          fi
-          if [[ "${GITHUB_REF}" != "refs/heads/release-please--branches--trunk" ]]; then
-            echo "::error::Trusted release dispatch must target the canonical Release Please branch."
-            exit 1
-          fi
-          if [[ "${GITHUB_SHA}" != "${RELEASE_HEAD_SHA}" ]]; then
-            echo "::error::Dispatched release head ${RELEASE_HEAD_SHA} is stale; current workflow head is ${GITHUB_SHA}."
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
+
+      - name: Pin the exact head under verification
+        id: head
+        shell: bash
+        run: echo "sha=${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Test workflow and release policy suites
+        run: |
+          node --test test/scripts/verify-migration-cohort.test.mjs
+          node --test test/scripts/pr-issue-disposition.test.mjs
+          node --test test/scripts/schema-sync-workflow.test.mjs
+          node --test test/scripts/release-please-run-summary.test.mjs
+          node --test test/scripts/lockfile-pin.test.mjs
+          node --test test/scripts/stranded-merge-detector.test.mjs
+          node --test test/scripts/sdk-build-evidence.test.mjs
+          node --test test/scripts/source-text-guard.test.mjs
+
+      - name: Test browser shard partition
+        run: |
+          npm run browser:shards:test
+          node scripts/browser-shards.mjs check
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test verification graph and publish workflows
+        run: |
+          node --test test/scripts/playwright-bootstrap.test.mjs test/scripts/unit-test-shards.test.mjs
+          node --test test/scripts/publish-js-sdk-workflow.test.mjs test/scripts/publish-own-tag-workflows.test.mjs
+          node --test test/scripts/workflow-oidc-role-variables.test.mjs
+          npm run unit:shards:check
+
+      - name: Publish browser shard matrix
+        id: matrix
+        shell: bash
+        run: echo "matrix=$(node scripts/browser-shards.mjs matrix)" >> "$GITHUB_OUTPUT"
+
+  quickstart-budget:
+    name: Quickstart budget (clean install)
+    needs: admission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -340,71 +271,11 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
-      # Candidate self-validation only; trusted observation still runs from trunk.
-      - name: Validate candidate browser impact policy and identity fixtures
-        run: |
-          node scripts/browser-impact-observe.mjs validate
-          node --test test/scripts/browser-impact-observe.test.mjs
-          node --test test/scripts/trusted-pr-workflow-run.test.cjs
-
-      - name: Test migration dependency cohort refusal controls
-        run: node --test test/scripts/verify-migration-cohort.test.mjs
-
-      - name: Test pull request issue-disposition policy
-        run: node --test test/scripts/pr-issue-disposition.test.mjs test/scripts/mcp-publication-wait.test.mjs test/scripts/release-window.test.mjs
-
-      - name: Test schema sync pull-request admission
-        run: node --test test/scripts/schema-sync-workflow.test.mjs
-
-      - name: Test Release Please CI dispatch policy
-        run: node --test test/scripts/release-please-ci-dispatch.test.mjs
-
-      - name: Test Release Please tag-seal policy
-        run: node --test test/scripts/release-please-tag-seal.test.mjs
-
-      - name: Test Release Please CI check publication policy
-        run: node --test test/scripts/release-please-ci-checks.test.mjs
-
-      - name: Test Release Please run summaries
-        run: node --test test/scripts/release-please-run-summary.test.mjs
-
-      - name: Test sample-bundle lockfile digest pin policy
-        run: node --test test/scripts/lockfile-pin.test.mjs
-
-      - name: Test backlog dependency reconciliation policy
-        run: node --test test/scripts/backlog-dependencies.test.mjs
-
-      - name: Test derived-artifact loop guard policy
-        run: node --test test/scripts/derived-artifact-loop-guard.test.mjs
-
-      - name: Test stranded-merge detection policy
-        run: node --test test/scripts/stranded-merge-detector.test.mjs
-
-      - name: Test authenticated second-review summary admission
-        run: node --test test/scripts/second-review-summary.test.mjs test/scripts/second-review-failure.test.mjs
-
-      - name: Test candidate receipt PNG pixel decoder
-        run: node --test test/scripts/png-pixels.test.mjs
-
-      - name: Test docs site deployment policy
-        run: node --test test/scripts/docs-site-workflow.test.mjs
-
-      - name: Test scheduled/live health policy
-        run: npm run test:scheduled-live-health
-
-      # Runner provisioning, not part of the user's install: the operating-system
-      # libraries and fonts Chromium needs come from the runner's apt mirror,
-      # which a developer's machine already has. The Azure mirror has stalled
-      # for minutes at a time, and inside the five-minute clock that turned a
-      # mirror outage into a quickstart-budget failure. Provision them first,
-      # with bounded retries, at the lockfile's exact Playwright version.
       - name: Provision Playwright operating-system dependencies
         shell: bash
         run: |
           scripts/ci/provision-playwright-deps.sh
 
-      # The enforceable five-minute clock includes npm ci, browser
-      # provisioning, the fixture build, and the first usable map.
       - name: Start quickstart budget clock
         shell: bash
         run: |
@@ -470,20 +341,84 @@ jobs:
       - name: Validate quickstart timing runner
         run: npm run docs:quickstart:time-to-map:test
 
-      - name: Test SDK publication workflow execution
-        run: node --test test/scripts/publish-js-sdk-workflow.test.mjs test/scripts/publish-own-tag-workflows.test.mjs
+  build:
+    name: SDK build (producer)
+    needs: admission
+    runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    outputs:
+      fingerprint: ${{ steps.evidence.outputs.fingerprint }}
+      artifact_name: ${{ steps.evidence.outputs.artifact-name }}
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
 
-      - name: Test derived-artifact publication and superseded-source policy
-        run: node --test test/scripts/automation-pr-cleanup.test.mjs
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
 
-      - name: Test reseal credential lifetime policy
-        run: node --test test/scripts/reseal-token-lifetime.test.mjs
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Test workflow OIDC role variable policy
-        run: node --test test/scripts/workflow-oidc-role-variables.test.mjs
+      - name: Build
+        run: npm run build
 
-      - name: Test live-lane license drill and eval model policy
-        run: node --test test/scripts/licensed-certification-drill.test.mjs test/scripts/mcp-eval-live-workflow.test.mjs
+      - name: Verify offline shell manifest pins against the built SDK
+        run: npm run offline:shell-manifest:check
+
+      - name: Emit SDK build evidence
+        id: evidence
+        run: node scripts/sdk-build-evidence.mjs emit --output .artifacts/sdk-build/evidence.v1.json
+
+      - name: Upload the immutable SDK build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.evidence.outputs.artifact-name }}
+          path: |
+            dist/
+            .tmp/prepared-sdk-artifact/manifest.json
+            .artifacts/sdk-build/evidence.v1.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  verify-core:
+    name: "Verify: core, types, style, coverage"
+    needs: [admission, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
 
       - name: Typecheck
         run: npm run typecheck
@@ -508,54 +443,19 @@ jobs:
       - name: Verify generated MapPackage schema validator
         run: npm run verify:map-package-schema
 
-      # Reported here, enforced at the end of the job (honua-io/honua-sdk-js#1266
-      # REQ-003). This gate sits ~25 steps ahead of the correctness suite, so a
-      # failure here used to mean no pull request in the repo ran a single test --
-      # including when the cause was a wall-clock evidence lapse that no branch
-      # caused. The gate stays blocking: `Enforce sample publication contract`
-      # below fails the job on this step's outcome, but only after the tests have
-      # run and reported. Read the diagnosis at this step; read the verdict there.
       - name: Verify sample publication contract
-        id: sample_contract
-        continue-on-error: true
         run: |
           npm run samples:verify
           npm run samples:verify:flagships
           npm run samples:fixtures:verify
           npm run docs:site:gallery:test
-
-      - name: Validate sample runner boundaries and generated selection
-        run: |
-          npm run samples:runner:test
           npm run samples:run -- list --kit --json
 
-      # Unit tests for the release-tag sealing gate (#768). Only the tests run
-      # here; `release:seal:check` itself is a release-time gate (publish-js-sdk,
-      # first-map-release-smoke) and would legitimately fail on any branch that
-      # changed source without a reseal.
-      - name: Validate release-seal policy
-        run: npm run release:seal:test
-
-      # Release artifact manifest drift gate (#1337). Unlike release:seal:check
-      # this is safe on every branch: it compares config/release-artifacts.v1.json
-      # against the split-package generator, the publish workflows, and every
-      # tracked package.json, so a package that would silently enter or leave
-      # the coordinated cut fails here rather than at release time. The
-      # published-release verifier's own unit tests run alongside it; that
-      # verifier itself is a post-publish gate and lives in publish-js-sdk.yml.
       - name: Validate release artifact manifest
         run: |
           npm run verify:release-artifacts
-          node --test test/scripts/verify-published-release.test.mjs test/scripts/verify-published-artifact.test.mjs test/scripts/report-companion-gaps.test.mjs
+          node --test test/scripts/verify-published-release.test.mjs test/scripts/verify-published-artifact.test.mjs
 
-      # 2026.1 certification denominator freeze (#39, AC1). Regenerates the
-      # denominator from config/support-manifest.v1.json,
-      # config/protocol-certification.v1.json, the coverage crosswalk, the Admin
-      # MCP projection and the terminal journey, and fails when the frozen
-      # config/certification-denominator.v1.json no longer matches -- a
-      # `supported` row that never joined it would otherwise sit outside the
-      # certification run while the run still reported a full pass. Reads
-      # config/ and mcp/ only, so it neither consumes nor invalidates a build.
       - name: Validate certification denominator freeze
         run: |
           npm run verify:certification-denominator
@@ -570,12 +470,6 @@ jobs:
       - name: Verify comparison page freshness
         run: npm run docs:comparison:check
 
-      # The OKF bundle (docs/okf-bundle.v1.json) declares which pages are
-      # published documentation. The gate proves every page inside the boundary
-      # carries valid v0.2 frontmatter and that its relative links resolve;
-      # SUMMARY.md is derived from the same boundary, so a page added to one and
-      # not the other fails here rather than shipping a table of contents that
-      # disagrees with the bundle.
       - name: Verify OKF documentation bundle
         run: python3 scripts/check-okf-bundle.py
 
@@ -585,10 +479,6 @@ jobs:
       - name: Verify MCP eval scorecard freshness
         run: npm run docs:mcp-scorecard:check
 
-      # Offline and deterministic on purpose: it re-renders the page from the
-      # committed observations. It never queries npm, so a pull request cannot
-      # fail because the search service was down or a rank moved overnight
-      # (#499). Re-observation is the manual `docs:npm-search:observe` lane.
       - name: Verify npm search discoverability page freshness
         run: npm run docs:npm-search:check
 
@@ -601,8 +491,172 @@ jobs:
       - name: Verify desktop-client detail containment
         run: npm run security:desktop-client-containment
 
-      - name: Build
-        run: npm run build
+      - name: Verify public API report (stable tier)
+        run: node scripts/report-api-surface.mjs --check
+
+      - name: Verify stable API SemVer compatibility
+        env:
+          HONUA_API_SEMVER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "${HONUA_API_SEMVER_BASE_SHA}" ]; then
+            git fetch --no-tags --depth=1 origin "${HONUA_API_SEMVER_BASE_SHA}"
+            npm run verify:api-semver -- --base-ref "${HONUA_API_SEMVER_BASE_SHA}"
+          else
+            node --test test/scripts/verify-api-semver.test.mjs
+          fi
+
+      - name: Verify final root surface and migration matrix
+        run: npm run verify:root-surface:prepared
+
+      - name: Verify generated support truth
+        run: npm run support:check
+
+      - name: Verify sdk-coverage capability snapshot
+        run: npm run sdk-coverage:check
+
+      - name: Verify task-oriented learning paths
+        run: npm run docs:learning:check
+
+      - name: Validate documentation snippets
+        run: npm run docs:snippets:check
+
+      - name: Validate documented executable commands
+        run: npm run docs:commands:check
+
+      - name: Component qualification matrix
+        run: node scripts/component-qualification.mjs check
+
+      - name: App-platform reference qualification
+        run: npm run qualification:app-platform:check
+
+      - name: Migration e2e harness
+        run: npx vitest run test/migration-e2e.test.ts
+
+      - name: Publish sdk-coverage.v1.json artifact
+        if: github.ref == 'refs/heads/trunk' && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sdk-coverage-v1
+          path: config/sdk-coverage.v1.json
+          if-no-files-found: error
+
+  unit-coverage:
+    name: "Unit coverage (${{ matrix.shard }}/4)"
+    needs: [admission, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
+
+      - name: Run unit coverage shard
+        id: unit_coverage
+        continue-on-error: true
+        run: node scripts/unit-test-shards.mjs run ${{ matrix.shard }}
+
+      - name: Upload raw unit coverage shard
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unit-coverage-shard-${{ matrix.shard }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  coverage-gate:
+    name: "Verify: merged unit coverage"
+    needs: [admission, unit-coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download every raw unit coverage shard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: unit-coverage-shard-*
+          path: .vitest-reports
+          merge-multiple: true
+
+      - name: Merge reports and enforce coverage thresholds once
+        run: npx vitest --merge-reports=.vitest-reports --coverage
+
+  verify-package:
+    name: "Verify: package, publish surface, bundles"
+    needs: [admission, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
+
+      - name: Install Playwright browser
+        run: |
+          scripts/ci/provision-playwright-deps.sh
+          npx playwright install chromium
 
       - name: Verify packed SDK migration cohort with default npm resolution
         env:
@@ -622,63 +676,16 @@ jobs:
           npm run samples:run -- verify --kit --sdk-mode source
           npm run samples:run -- verify --kit --sdk-mode packed
 
-      - name: Compile learning-path examples
-        run: npm run docs:learning:typecheck
-
-      - name: Verify public API report (stable tier)
-        run: node scripts/report-api-surface.mjs --check
-
-      - name: Verify stable API SemVer compatibility
-        env:
-          HONUA_API_SEMVER_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ -n "${HONUA_API_SEMVER_BASE_SHA}" ]; then
-            git fetch --no-tags --depth=1 origin "${HONUA_API_SEMVER_BASE_SHA}"
-            npm run verify:api-semver -- --base-ref "${HONUA_API_SEMVER_BASE_SHA}"
-          else
-            node --test test/scripts/verify-api-semver.test.mjs
-          fi
-
-      - name: Verify final root surface and migration matrix
-        run: npm run verify:root-surface:prepared
-
       - name: Build and verify browser bundle
         run: npm run verify:browser:prepared
 
       - name: Verify public-surface inventory and imports
         run: npm run verify:public-surface
 
-      - name: Verify generated support truth
-        run: npm run support:check
-
-      - name: Verify sdk-coverage capability snapshot
-        run: npm run sdk-coverage:check
-
       - name: Verify browser artifact publication manifest
         run: |
           node scripts/sample-contract.mjs artifacts
           npm run prepare:test-sdk:adopt --silent
-
-      - name: Verify task-oriented learning paths
-        run: npm run docs:learning:check
-
-      - name: Validate documentation snippets
-        run: npm run docs:snippets:check
-
-      - name: Validate documented executable commands
-        run: npm run docs:commands:check
-
-      - name: Component qualification matrix
-        # Runs against the already-built dist/, so it does not rebuild. Fails on
-        # an unrecorded catalog component, a `passing` gate whose evidence file
-        # no longer exists, a missing justification, a support-tier claim that
-        # disagrees with the evidence, or manifest/doc drift (issue #683).
-        run: node scripts/component-qualification.mjs check
-
-      - name: App-platform reference qualification
-        # Keeps the packed-workbench evidence projection and its explicitly
-        # open reference gates honest alongside the component matrix.
-        run: npm run qualification:app-platform:check
 
       - name: Bundle-size budgets
         run: npm run verify:bundle-budgets
@@ -693,8 +700,6 @@ jobs:
         run: npm run verify:discoverability
 
       - name: Publish-surface integrity
-        # split-package build cleans dist/, so restore the browser bundle first
-        # (same ordering the publish workflow uses).
         run: |
           npm run build:browser --silent
           node scripts/sample-contract.mjs artifacts
@@ -712,22 +717,9 @@ jobs:
           path: test-results/runtime-tarball-budget.json
           if-no-files-found: ignore
 
-      - name: Pack independent sample-consumer contracts
-        run: npm run samples:contract:pack
-
-      - name: Upload independent sample-consumer contract archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sample-contract-${{ github.sha }}
-          path: .artifacts/sample-contract/
-          if-no-files-found: error
-          retention-days: 90
-
       - name: Enforce packed First Map execution budget on the CI runner
         id: packed-first-map
         run: |
-          # The checkout includes a historical registry receipt used by tests.
-          # Only this invocation may supply the uploaded packed-development evidence.
           rm -f test-results/packed-first-map-execution/installed-quickstart-budget.json test-results/packed-first-map-execution/installed-quickstart-budget.consumer-lock.json
           npm run test:installed-quickstart -- --local-tarball --enforce-execution-budget --output test-results/packed-first-map-execution/installed-quickstart-budget.json
 
@@ -744,14 +736,58 @@ jobs:
       - name: Installed packed-SDK smoke
         run: npm run verify:packed-sdk
 
+      - name: Build sample bundles
+        run: npm run samples:bundles:build
+
+      - name: Verify sample bundle manifest
+        run: npm run samples:bundles:verify
+
+      - name: Upload sample bundles workflow artifact
+        if: github.ref == 'refs/heads/trunk' && github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sample-bundles
+          path: .artifacts/sample-bundles/
+          if-no-files-found: error
+
+  verify-examples:
+    name: "Verify: examples, demos, scaffolds"
+    needs: [admission, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
+
+      - name: Compile learning-path examples
+        run: npm run docs:learning:typecheck
+
       - name: Example typechecks
         run: npm run demo:examples:typecheck
 
       - name: create-honua-app scaffold and playground links
-        # The published starters carry the same discipline as a documentation
-        # snippet (#958): the manifest, the pinned versions, and the committed
-        # fixture are verified, both templates compile against SDK source, and
-        # the generated playground page must match the manifest.
         run: |
           npm run create-app:verify
           npm run create-app:test
@@ -759,17 +795,9 @@ jobs:
           npm run playgrounds:check
 
       - name: create-honua-app packed artifact
-        # The source tree is not what a user installs: this packs the scaffold,
-        # installs the tarball into a throwaway consumer, and scaffolds from it,
-        # so a `files` omission cannot ship a starter without its templates.
         run: npm run create-app:verify:package
 
       - name: Gallery sample playgrounds
-        env:
-          HONUA_DERIVED_ARTIFACTS_RELAX: ${{ (github.event_name == 'pull_request' && github.base_ref == 'trunk' || github.event_name == 'push' && github.ref == 'refs/heads/trunk') && '1' || '' }}
-        # Generated standalone projects for every qualifying gallery sample
-        # (#958): drift against the committed sample source fails here, and both
-        # copies must still compile against the SDK source.
         run: |
           npm run samples:playgrounds:check
           npm run samples:playgrounds:test
@@ -786,141 +814,18 @@ jobs:
       - name: Example builds
         run: npm run demo:examples:build:prepared
 
-      - name: Build sample bundles
-        # Reproducible static browser bundles for the samples gallery to
-        # embed (#642, completing #401 REQ-003's publication leg). See
-        # docs/sample-bundles.md.
-        run: npm run samples:bundles:build
-
-      - name: Verify sample bundle manifest
-        run: npm run samples:bundles:verify
-
-      - name: Upload sample bundles workflow artifact
-        # Versioned artifact for every push. Durable publication is the
-        # content-addressed immutable release produced by
-        # publish-content-addressed-sample-bundles.yml, one per source commit.
-        if: github.ref == 'refs/heads/trunk' && github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sample-bundles
-          path: .artifacts/sample-bundles/
-          if-no-files-found: error
-
-      - name: Unit tests with coverage
-        run: npm run test:coverage:prepared
-
-      # Re-runs the sample publication contract suite against a forward-shifted
-      # validation clock (+35d clears the 31-day executed window, +95d clears
-      # the 90-day non-executed one) so a fixture whose validity silently
-      # depends on the wall-clock date fails here, weeks before it wedges trunk
-      # for an unrelated pull request (#1079). One suite twice more; committed
-      # evidence merely due for renewal inside the window is #979's lane and
-      # does not fail this step.
-      - name: Sample contract look-ahead clock lane
-        run: npm run samples:contract:lookahead
-
-      - name: Migration e2e harness
-        run: npx vitest run test/migration-e2e.test.ts
-
-      - name: Patched MapLibre runtime compatibility
-        # The optional peer requires MapLibre >=6.4.1 within major 6 (#1671).
-        # migration-browser-maplibre.spec.mjs runs inside the browser smoke
-        # suite below, so run only the vitest peer-major matrix here.
-        run: npm run test:maplibre-majors
-
-      # The offline region reference's application shell manifest is
-      # hand-maintained and pins an exact byte length plus SHA-256 digest per
-      # resource. Its service worker refuses to commit a shell generation when
-      # one pin disagrees with the bytes it fetched, so a stale pin fails every
-      # offline browser test at once with a signature that names nothing near
-      # the cause (a 13-code addition to src/core/error-classifications.ts took
-      # 16 tests red in #1280). This step recomputes the pins against the built
-      # dist/ and names the drifted resource before the suite runs. Refresh
-      # with `npm run offline:shell-manifest:generate`.
-      - name: Verify offline shell manifest pins
-        run: npm run offline:shell-manifest:check
-
-      - name: Browser smoke suite
-        id: browser_smoke
-        run: npm run test:playwright:prepared
-
-      # A failed earlier step skips the suite above. Inside an already-red job
-      # that skip is easy to miss, so this step fails on its own and names the
-      # gap: this job did not re-prove the browser suite.
-      - name: Browser smoke suite not re-proven
-        if: always() && steps.browser_smoke.outcome == 'skipped'
-        run: |
-          echo "::error title=Browser smoke suite not re-proven::An earlier step in the JS SDK job failed, so the browser smoke suite did not run. The sdk-verification browser shards are a separate signal and were not re-proven by this job."
-          exit 1
-
-      - name: Deterministic browser rendering benchmark
-        id: browser_benchmark
-        run: npm run bench:browser
-
-      - name: Upload browser benchmark evidence
-        if: always() && steps.browser_benchmark.outcome != 'skipped'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sdk-browser-benchmark
-          path: test-results/browser-benchmark/
-          if-no-files-found: error
-
-      - name: Publish sdk-coverage.v1.json artifact
-        # Versioned per-capability coverage snapshot for the capability matrix
-        # (honua-io/honua-sdk-js#618); published on trunk builds only so
-        # honua-evidence always ingests a merged, gate-passed snapshot.
-        if: github.ref == 'refs/heads/trunk' && github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sdk-coverage-v1
-          path: config/sdk-coverage.v1.json
-          if-no-files-found: error
-
-      # The verdict half of the deferred sample-publication gate above
-      # (honua-io/honua-sdk-js#1266 REQ-003). It is deliberately last: the gate
-      # is still blocking, but it can no longer cost this job its test signal.
-      - name: Enforce sample publication contract
-        if: always() && steps.sample_contract.outcome == 'failure'
-        run: |
-          echo "::error title=Sample publication contract::The sample publication contract failed. Read the failure in the 'Verify sample publication contract' step above; the correctness suite in this job ran to completion regardless. A golden-visual freshness lapse is renewed with 'npm run samples:generate' or 'gh workflow run regenerate-derived-artifacts.yml --repo honua-io/honua-sdk-js'."
-          exit 1
-
-  mcp-sdk:
-    name: MCP SDK
-    if: vars.HONUA_SDK_VERIFICATION_MODE != 'authoritative' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+  mcp:
+    name: "Verify: MCP"
+    needs: [admission, build]
+    runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
         working-directory: mcp
     steps:
-      - name: Validate trusted Release Please dispatch
-        if: ${{ github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/release-please--branches--trunk' || inputs.release_pull_request_number != '' || inputs.release_head_sha != '') }}
-        working-directory: .
-        shell: bash
-        env:
-          RELEASE_PULL_REQUEST_NUMBER: ${{ inputs.release_pull_request_number }}
-          RELEASE_HEAD_SHA: ${{ inputs.release_head_sha }}
-        run: |
-          set -euo pipefail
-          if [[ ! "${RELEASE_PULL_REQUEST_NUMBER}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::Trusted release dispatch requires a positive pull-request number."
-            exit 1
-          fi
-          if [[ ! "${RELEASE_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Trusted release dispatch requires a full lowercase head SHA."
-            exit 1
-          fi
-          if [[ "${GITHUB_REF}" != "refs/heads/release-please--branches--trunk" ]]; then
-            echo "::error::Trusted release dispatch must target the canonical Release Please branch."
-            exit 1
-          fi
-          if [[ "${GITHUB_SHA}" != "${RELEASE_HEAD_SHA}" ]]; then
-            echo "::error::Dispatched release head ${RELEASE_HEAD_SHA} is stale; current workflow head is ${GITHUB_SHA}."
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -929,11 +834,22 @@ jobs:
           cache: npm
           cache-dependency-path: mcp/package-lock.json
 
-      - name: Build JS SDK dependency
-        run: |
-          npm ci --prefix ..
-          npm run build --prefix ..
-          npm run build:split-packages:prepared --prefix ..
+      - name: Install JS SDK dependencies
+        working-directory: .
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        working-directory: .
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
+
+      - name: Build the @honua/app-platform package the MCP server imports
+        working-directory: .
+        run: npm run build:split-packages:prepared
 
       - name: Install dependencies
         run: npm ci
@@ -957,15 +873,11 @@ jobs:
         run: npm run test:certification:nl-map-control
 
       - name: MCP certification (gate)
-        # Offline mode: certifies an in-process streamable-HTTP mock of the honua
-        # /mcp operator catalog — no live server needed, gates every PR. The live
-        # lane is workflow_dispatch only (see mcp-cert-live.yml).
         env:
           HONUA_MCP_CERT_TARGET: offline
         run: npm run test:certification
 
       - name: Admin MCP proxy parity contract (432-tool default roster)
-        working-directory: mcp
         run: npm run test:certification:admin
 
       - name: MCP certification artifact
@@ -975,30 +887,18 @@ jobs:
         run: npm run test:certification:artifact
 
       - name: MCP platform-free certification (gate)
-        # Standalone target: certifies the direct-SDK surface against an in-process
-        # fixture of a PLAIN public FeatureServer (recorded census layer, no Honua
-        # surfaces). Proves the tools certify green with honest skips against a
-        # non-Honua endpoint. Fixture-backed, deterministic, no network.
         run: node dist/src/certification/cli.js --target standalone --out-dir standalone-cert
 
       - name: MCP non-GeoServices certification (gate)
-        # standalone-ogc target (#1005): the SAME tool catalog against an
-        # in-process fixture of a plain OGC API Features endpoint (recorded
-        # pygeoapi collections). Nothing Esri exists there, so a tool that still
-        # required serviceId/layerId fails here instead of passing by accident.
         run: node dist/src/certification/cli.js --target standalone-ogc --out-dir standalone-ogc-cert
 
       - name: Cross-model workflow eval (gate, offline)
         run: npm run test:eval
 
       - name: Platform-free semantic eval (gate, offline)
-        # 50+ semantic scenarios against the plain-FeatureServer census fixture;
-        # asserts the deterministic control passes every one (offline, no models).
         run: npm run eval:standalone
 
       - name: Non-GeoServices semantic eval (gate, offline)
-        # The same catalog over the OGC API Features fixture, addressed
-        # protocol-neutrally end to end (#1005).
         run: npm run eval:ogc
 
       - name: Cross-model workflow eval artifact
@@ -1020,3 +920,112 @@ jobs:
             mcp/mcp-eval-results.json
             mcp/mcp-eval-results.md
           if-no-files-found: warn
+
+  browser:
+    name: Browser (${{ matrix.shard }})
+    needs: [admission, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.admission.outputs.browser_matrix) }}
+    env:
+      HONUA_SOURCE_REVISION: ${{ needs.admission.outputs.head_sha }}
+      HONUA_BROWSER_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.admission.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the immutable SDK build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Admit the SDK build
+        run: node scripts/sdk-build-evidence.mjs verify --evidence .artifacts/sdk-build/evidence.v1.json
+
+      - name: Install Playwright browser
+        run: |
+          scripts/ci/provision-playwright-deps.sh
+          npx playwright install chromium
+
+      - name: Build coverages-wcs-basic example for map shard
+        if: matrix.shard == 'map'
+        run: npm run demo:coverages-wcs:build
+
+      - name: MapLibre peer-major matrix (5.x + 6.x)
+        if: matrix.shard == 'examples-2'
+        run: npm run test:maplibre-majors
+
+      - name: Verify offline shell manifest pins
+        run: npm run offline:shell-manifest:check
+
+      - name: Browser suite
+        id: browser_smoke
+        run: npm run test:playwright:prepared
+
+      - name: Deterministic browser rendering benchmark
+        id: browser_benchmark
+        if: matrix.shard == 'map'
+        run: npm run bench:browser
+
+      - name: Upload browser benchmark evidence
+        if: always() && matrix.shard == 'map' && steps.browser_benchmark.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sdk-browser-benchmark
+          path: test-results/browser-benchmark/
+          if-no-files-found: error
+
+  verified:
+    name: SDK verified
+    needs:
+      - review-prevention
+      - first-map-webkit
+      - benchmark-lab
+      - admission
+      - quickstart-budget
+      - build
+      - verify-core
+      - unit-coverage
+      - coverage-gate
+      - verify-package
+      - verify-examples
+      - mcp
+      - browser
+    if: always()
+    runs-on: ${{ vars.HONUA_LIGHT_RUNNER && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.workflow_run || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON(vars.HONUA_LIGHT_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Aggregate verification result
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          while IFS=$'\t' read -r job result; do
+            printf '%-24s %s\n' "$job" "$result"
+            if [[ "$result" != "success" ]]; then
+              echo "::error title=SDK verification::Job '${job}' finished '${result}', not 'success'."
+              failed=1
+            fi
+          done < <(printf '%s' "${RESULTS}" | node -e '
+            const needs = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            for (const [job, value] of Object.entries(needs)) {
+              process.stdout.write(`${job}\t${value.result}\n`);
+            }
+          ')
+          exit "$failed"

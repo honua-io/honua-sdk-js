@@ -19,15 +19,16 @@ const summary = steps.find((step) => step.name === "Publish summary").run;
 const packages = ["honua-sdk", "honua-sdk-client-compat", "honua-react", "honua-geometry", "honua-app-platform"];
 
 it("dispatches the app-created tag only after release finalization", () => {
-  const condition = workflow.jobs["publish-js-packages"].if
-    .slice(3, -2).replace("needs.ensure-fresh-evidence.result", "evidence");
-  const admitted = (event_name, actor, evidence = "skipped") =>
-    runInNewContext(condition, { cancelled: () => false, evidence, github: { event_name, actor } });
+  const condition = workflow.jobs["publish-js-packages"].if.slice(3, -2);
+  const admitted = (event_name, actor) =>
+    runInNewContext(condition, { cancelled: () => false, github: { event_name, actor } });
+  const admittedWhenCancelled = (event_name, actor) =>
+    runInNewContext(condition, { cancelled: () => true, github: { event_name, actor } });
   assert.equal(admitted("push", "honua-io-bot[bot]"), false);
   assert.equal(admitted("workflow_dispatch", "honua-io-bot[bot]"), true);
   assert.equal(admitted("workflow_dispatch", "github-actions[bot]"), true);
   assert.equal(admitted("push", "release-manager"), true);
-  assert.equal(admitted("workflow_dispatch", "release-manager", "failure"), false);
+  assert.equal(admittedWhenCancelled("workflow_dispatch", "release-manager"), false);
 });
 
 // Execute the actual workflow shell with an offline npm double. Model the two

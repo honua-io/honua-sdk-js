@@ -163,21 +163,20 @@ test("rejects duplicated support status and auth labels that drift from the cata
 
 test("keeps clean-checkout verification and CI build prerequisites coherent", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/ci.yml"), "utf8");
-  const jobStart = workflow.indexOf("  js-sdk:");
-  const jobEnd = workflow.indexOf("\n  mcp-sdk:", jobStart);
-  const job = workflow.slice(jobStart, jobEnd);
-  const buildStep = job.indexOf("- name: Build\n");
-  const learningStep = job.indexOf("- name: Compile learning-path examples\n");
-  const verifyStep = job.indexOf("- name: Verify task-oriented learning paths\n");
+  const buildJobStart = workflow.indexOf("  build:");
+  const verifyCoreStart = workflow.indexOf("  verify-core:");
+  const verifyExamplesStart = workflow.indexOf("  verify-examples:");
+  const buildStep = workflow.indexOf("- name: Build\n", buildJobStart);
+  const verifyStep = workflow.indexOf("- name: Verify task-oriented learning paths\n", verifyCoreStart);
+  const learningStep = workflow.indexOf("- name: Compile learning-path examples\n", verifyExamplesStart);
 
-  assert.notEqual(jobStart, -1, "JS SDK job must exist");
-  assert.notEqual(jobEnd, -1, "MCP SDK job must follow the JS SDK job");
-  assert.notEqual(buildStep, -1, "JS SDK build step must exist");
+  assert.notEqual(buildJobStart, -1, "SDK build job must exist");
+  assert.notEqual(verifyCoreStart, -1, "verify-core job must exist");
+  assert.notEqual(verifyExamplesStart, -1, "verify-examples job must exist");
+  assert.notEqual(buildStep, -1, "SDK build step must exist");
   assert.notEqual(learningStep, -1, "learning-path compile step must exist");
   assert.notEqual(verifyStep, -1, "learning-path verification step must exist");
-  assert.ok(buildStep < learningStep, "package exports must be built before examples resolve self-references");
-  assert.ok(buildStep < verifyStep, "package exports must be built before runtime import verification");
-  assert.match(job.slice(verifyStep), /run: npm run docs:learning:check/, "CI must reuse its existing build");
+  assert.match(workflow.slice(verifyStep), /run: npm run docs:learning:check/, "CI must reuse its existing build");
   assert.equal(
     packageJson.scripts["docs:learning:check"],
     "node --test test/scripts/docs-learning.test.mjs && node scripts/docs-learning.mjs check",

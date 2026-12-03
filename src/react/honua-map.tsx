@@ -126,6 +126,8 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
   // The package reference last handed to load/updateMapDocument — lets us route
   // subsequent package changes through `updateMapDocument` instead of reloading.
   const appliedPackageRef = useRef<HonuaMapDocument | null>(null);
+  const latestRef = useRef({ mapPackage, mapOptions, loadOptions, onRuntime, onError });
+  latestRef.current = { mapPackage, mapOptions, loadOptions, onRuntime, onError };
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +135,7 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
     let ownedMap: (MaplibreMap & { remove(): void }) | null = null;
 
     const start = async (): Promise<void> => {
+      const current = latestRef.current;
       let map = externalMap ?? null;
       let gl: MapLibreGlModule | undefined = mapLibre;
       if (!map) {
@@ -143,19 +146,17 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
         ownedMap = new gl.Map({
           container,
           style: EMPTY_STYLE,
-          ...mapOptions,
+          ...current.mapOptions,
         });
         map = ownedMap;
       }
 
-      // Default a popup factory from the maplibre module (when we have it) so
-      // HonuaPopup works without extra wiring.
       const glModule = gl;
       const popupFactory: PopupFactory | undefined =
-        loadOptions?.popupFactory ?? (glModule ? (() => new glModule.Popup() as never) : undefined);
+        current.loadOptions?.popupFactory ?? (glModule ? () => new glModule.Popup() as never : undefined);
 
-      const loaded = await loadMapDocument(mapPackage, map, {
-        ...loadOptions,
+      const loaded = await loadMapDocument(current.mapPackage, map, {
+        ...current.loadOptions,
         client,
         popupFactory,
       });
@@ -165,14 +166,14 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
         return;
       }
       runtime = loaded;
-      appliedPackageRef.current = mapPackage;
+      appliedPackageRef.current = current.mapPackage;
       setContextValue({ runtime: loaded, map });
-      onRuntime?.(loaded);
+      current.onRuntime?.(loaded);
     };
 
     start().catch((error) => {
       if (cancelled) return;
-      onError?.(error);
+      latestRef.current.onError?.(error);
     });
 
     return () => {
@@ -182,9 +183,6 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
       appliedPackageRef.current = null;
       setContextValue({ runtime: null, map: null });
     };
-    // Recreate only when the client, external map, or maplibre module changes.
-    // Package-content changes are handled by the effect below via updateMapDocument.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally excludes mapPackage/options to avoid map re-creation.
   }, [client, externalMap, mapLibre]);
 
   // Route package changes to updateMapDocument without tearing down the map.
@@ -193,8 +191,7 @@ export function HonuaMap(props: HonuaMapProps): ReactNode {
     if (!runtime) return;
     if (appliedPackageRef.current === mapPackage) return;
     appliedPackageRef.current = mapPackage;
-    runtime.updateMapDocument(mapPackage).catch((error) => onError?.(error));
-    // biome-ignore lint/correctness/useExhaustiveDependencies: onError is a callback prop; re-running on its identity is undesirable.
+    runtime.updateMapDocument(mapPackage).catch((error) => latestRef.current.onError?.(error));
   }, [contextValue.runtime, mapPackage]);
 
   return (

@@ -8,7 +8,7 @@
   "cut": {
     "sealedTagPrefix": "js-sdk-",
     "sealedBy": ".github/workflows/release-please.yml",
-    "sealedByFunction": "dispatch_resealed_js_publish",
+    "sealedByFunction": "prepare_js_sdk_publish",
     "driftGate": "scripts/verify-release-artifacts.mjs",
     "publishedReleaseVerifier": "scripts/verify-published-release.mjs"
   },
@@ -197,14 +197,6 @@
       "npmName": "honua-mcp-live-model-sdks",
       "source": { "kind": "workspace-package", "packageManifest": "mcp/live-model-sdks/package.json" },
       "reason": "Lockfile for the model SDKs that only the manual live MCP eval workflow installs. It is private, ships in no tarball and is never published."
-    },
-    {
-      "id": "content-addressed-sample-bundles",
-      "source": {
-        "kind": "non-registry-artifact",
-        "workflow": ".github/workflows/publish-content-addressed-sample-bundles.yml"
-      },
-      "reason": "Content-addressed sample bundles ship as governed GitHub release artifacts reproduced from two independent builds. They are not npm packages, and that workflow never runs npm publish."
     }
   ]
 }

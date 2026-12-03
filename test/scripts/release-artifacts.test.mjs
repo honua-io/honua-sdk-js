@@ -278,10 +278,10 @@ test("an artifact release-please.yml never dispatches is not really in the cut",
 test("losing the sealing function invalidates the cut this manifest describes", () => {
   const errors = withInputs((copy) => {
     const sealing = copy.workflows[".github/workflows/release-please.yml"];
-    sealing.source = sealing.source.replaceAll("dispatch_resealed_js_publish", "dispatch_js_publish");
+    sealing.source = sealing.source.replaceAll("prepare_js_sdk_publish", "dispatch_js_publish");
   });
   assert.ok(
-    errors.some((error) => error.includes("no longer defines dispatch_resealed_js_publish")),
+    errors.some((error) => error.includes("no longer defines prepare_js_sdk_publish")),
     errors.join("\n"),
   );
 });
@@ -298,9 +298,16 @@ test("an artifact that claims the sealed cut but releases on another tag fails t
 
 test("a non-registry exclusion that starts publishing to npm fails the gate", () => {
   const errors = withInputs((copy) => {
-    const workflow = copy.workflows[".github/workflows/publish-content-addressed-sample-bundles.yml"];
-    const [job] = Object.values(workflow.parsed.jobs);
-    job.steps.push({ name: "Publish", run: "npm publish --access public\n" });
+    const workflowPath = ".github/workflows/synthetic-non-registry.yml";
+    copy.workflows[workflowPath] = {
+      source: "",
+      parsed: { jobs: { build: { steps: [{ name: "Publish", run: "npm publish --access public\n" }] } } },
+    };
+    copy.manifest.excluded.push({
+      id: "synthetic-non-registry",
+      source: { kind: "non-registry-artifact", workflow: workflowPath },
+      reason: "Synthetic non-registry workflow fixture used to verify exclusion enforcement.",
+    });
   });
   assert.ok(
     errors.some((error) => error.includes("excluded as a non-registry artifact but")),

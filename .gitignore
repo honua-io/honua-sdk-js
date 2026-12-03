@@ -10,7 +10,9 @@ test-results/
 .tmp/
 node_modules
 *.tgz
-!samples/evidence/**/*.tgz
+samples/evidence/
+mcp/evals/runs/
+packages/create-honua-app/evidence/
 a.out
 .artifacts/
 .qualification/

@@ -4,8 +4,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { RESEAL_OWNED_LIVE_EVIDENCE } from "../../scripts/release-seal.mjs";
-
 import {
   buildDocsVersions,
   checkScaffoldCommandVersions,
@@ -155,19 +153,13 @@ test("release projection updates without a committed generated manifest", () => 
   assert.doesNotThrow(() => JSON.parse(serializeDocsVersions(bumped)));
 
   const config = JSON.parse(fs.readFileSync(path.join(ROOT, "release-please-config.json"), "utf8"));
-  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "samples/catalog.v2.json"), "utf8"));
   const sdkVersionFiles = config.packages["."]["extra-files"].filter(
     (entry) => entry.type === "json" && entry.jsonpath === "$.sdk.version",
   );
-  // The create-honua-app manifest is the certified starter fallback. Release
-  // Please must not rewrite it; that pin moves only after a release is certified.
   assert.deepEqual(
     sdkVersionFiles.map((entry) => entry.path).sort(),
     [
       "config/sdk-coverage.v1.json",
-      "examples/ai-spatial-app-builder/evidence/live-skipped.v1.json",
-      "examples/realtime-incident-dashboard/evidence/live-skipped.v1.json",
-      "examples/spatial-analytics-workbench/evidence/live-skipped.v1.json",
       "samples/contract/v1/fixtures/sample-evidence.fixture.json",
       "samples/contract/v1/fixtures/sample-evidence.live.json",
       "samples/contract/v1/fixtures/sample-evidence.skipped.json",
@@ -175,34 +167,10 @@ test("release projection updates without a committed generated manifest", () => 
     ],
   );
 
-  // Every catalog live evidence file is version-stamped by exactly one owner:
-  // Release Please (extra-files) or the post-merge reseal. Reseal-owned files
-  // must stay out of extra-files -- the reseal rewrites their sdk.gitCommit on
-  // every regeneration, directly below sdk.version, so a release pull request
-  // that also bumped them conflicted with every regeneration merge
-  // (honua-io/honua-release#376).
-  const managedEvidencePaths = new Set(sdkVersionFiles.map((entry) => entry.path));
-  const resealOwnedPaths = new Set(RESEAL_OWNED_LIVE_EVIDENCE);
-  const catalogEvidencePaths = catalog.samples.flatMap((sample) =>
-    sample.evidence?.live?.evidencePath ? [sample.evidence.live.evidencePath] : [],
-  );
-  assert.ok(catalogEvidencePaths.length > 0);
-  for (const evidencePath of catalogEvidencePaths) {
-    assert.notEqual(
-      managedEvidencePaths.has(evidencePath),
-      resealOwnedPaths.has(evidencePath),
-      `${evidencePath} must be either release-managed or reseal-owned, not both or neither`,
-    );
-  }
-  for (const evidencePath of RESEAL_OWNED_LIVE_EVIDENCE) {
-    assert.ok(catalogEvidencePaths.includes(evidencePath), `${evidencePath} is reseal-owned but not catalog live evidence`);
-  }
-  // The reseal rewrites everything under samples/evidence and samples/dist
-  // wholesale, so no Release Please extra-file may live there.
   for (const entry of config.packages["."]["extra-files"]) {
     assert.ok(
       !/^samples\/(?:evidence|dist)\//u.test(entry.path),
-      `${entry.path} is rewritten by every reseal and must not be a Release Please extra-file`,
+      `${entry.path} must stay outside generated sample trees`,
     );
   }
 

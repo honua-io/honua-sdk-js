@@ -8,7 +8,7 @@
  * @module
  */
 
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import type { HonuaMapDocumentPopupBinding } from "../runtime/index.js";
 import { useMapRuntime } from "./hooks.js";
@@ -29,6 +29,8 @@ export interface HonuaPopupProps {
  */
 export function HonuaPopup({ layer, binding, onError }: HonuaPopupProps): ReactNode {
   const runtime = useMapRuntime();
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!runtime) return;
@@ -36,12 +38,11 @@ export function HonuaPopup({ layer, binding, onError }: HonuaPopupProps): ReactN
     try {
       handle = runtime.bindPopup(layer, binding);
     } catch (error) {
-      onError?.(error);
+      onErrorRef.current?.(error);
     }
     return () => {
       handle?.remove();
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: re-bind on runtime + layer + binding identity; onError is a stable-intent callback.
   }, [runtime, layer, binding]);
 
   return null;

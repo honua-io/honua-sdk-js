@@ -159,9 +159,7 @@ describe("useQuery suspense & error boundaries", () => {
     await act(async () =>
       ctrl.rejectLatest(new HonuaCapabilityNotSupportedError("statistics", "geoservices-feature-service", "src")),
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("boundary").textContent).toBe("HonuaCapabilityNotSupportedError"),
-    );
+    await waitFor(() => expect(screen.getByTestId("boundary").textContent).toBe("HonuaCapabilityNotSupportedError"));
   });
 
   it("throwOnError surfaces failures without suspense", async () => {

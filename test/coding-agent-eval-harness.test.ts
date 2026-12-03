@@ -76,13 +76,17 @@ describe("coding-agent eval / task corpus", () => {
   });
 
   it("every task pins allowed docs context and objective assertions", () => {
+    const referencedDocs = new Set<string>();
     for (const task of tasks) {
       expect(task.context.docs.length).toBeGreaterThan(0);
       for (const doc of task.context.docs) {
         expect(existsSync(path.join(REPO_ROOT, doc)), `${task.id}: context doc ${doc} missing`).toBe(true);
+        referencedDocs.add(doc);
       }
       expect(task.assertions.length).toBeGreaterThan(0);
     }
+    expect(referencedDocs).toContain("skills/build-a-map-app/SKILL.md");
+    expect(referencedDocs).toContain("skills/connect-data/SKILL.md");
   });
 
   it("rejects malformed task documents", () => {

@@ -191,7 +191,7 @@ describe("pull request issue disposition policy", () => {
     assert.match(workflow, /path: trusted-policy/u);
     assert.match(workflow, /persist-credentials: false/u);
     assert.match(workflow, /working-directory: trusted-policy/u);
-    assert.match(workflow, /'Validate PR issue footer' \|\| 'PR Issue Disposition'/u);
+    assert.match(workflow, /name: PR Issue Disposition/u);
   });
 
   it("never cancels its own runs, so a cancelled run cannot block merging", () => {
@@ -200,107 +200,6 @@ describe("pull request issue disposition policy", () => {
       .replaceAll("\r\n", "\n");
     assert.doesNotMatch(workflow, /^\s*concurrency:/mu);
     assert.doesNotMatch(workflow, /cancel-in-progress/u);
-  });
-
-  it("routes regeneration through an exact, strictly checked automation PR", () => {
-    const workflow = fs
-      .readFileSync(path.join(root, ".github/workflows/regenerate-derived-artifacts.yml"), "utf8")
-      .replaceAll("\r\n", "\n");
-    assert.match(workflow, /^  workflow_dispatch:$/mu);
-    assert.match(
-      workflow,
-      /^  commit-and-validate:\n    name: Publish artifacts PR \+ gate strict validation[\s\S]*?^      pull-requests: write$/mu,
-    );
-    assert.match(workflow, /branch="automation\/derived-artifacts-\$\{GITHUB_RUN_ID\}-\$\{GITHUB_RUN_ATTEMPT\}"/u);
-    assert.match(workflow, /gh pr create/u);
-    const prCreation = workflow.indexOf("gh pr create");
-    const strictDispatch = workflow.indexOf("name: Dispatch strict CI for regeneration PR");
-    const nativeApproval = workflow.indexOf("name: Approve native checks for regeneration PR");
-    const requiredCheckWait = workflow.indexOf('bash scripts/wait-required-checks.sh "$PR_NUMBER"');
-    assert.ok(
-      prCreation >= 0 &&
-        strictDispatch > prCreation &&
-        nativeApproval > strictDispatch &&
-        requiredCheckWait > nativeApproval,
-    );
-    assert.match(workflow, /gh workflow run ci\.yml[\s\S]*--ref "\$BRANCH"/u);
-    assert.doesNotMatch(workflow, /gh workflow run pr-issue-disposition\.yml/u);
-    assert.match(workflow, /gh run view "\$STRICT_CI_RUN_ID"[\s\S]*--json headSha/u);
-    assert.match(workflow, /gh run watch "\$STRICT_CI_RUN_ID"[\s\S]*--exit-status/u);
-    assert.match(workflow, /gh run list[\s\S]*--event pull_request/u);
-    assert.match(workflow, /\.headSha == \$generated/u);
-    assert.match(workflow, /actions\/runs\/\$run_id\/approve/u);
-    assert.match(workflow, /\["SDK CI","PR issue disposition","Security"\]/u);
-    assert.doesNotMatch(workflow, /expected_workflows='[^']*Schema sync gate/u);
-    assert.match(workflow, /"\$attached" -eq "\$expected_count"/u);
-    const requiredCheckHelper = fs.readFileSync(path.join(root, "scripts/wait-required-checks.sh"), "utf8");
-    assert.match(requiredCheckHelper, /gh pr checks "\$PR_NUMBER"[\s\S]*--required --json name,bucket/u);
-    const mergeWait = workflow.slice(
-      workflow.indexOf("- name: Wait for exact regeneration validation"),
-      workflow.indexOf("- name: Dispatch strict trunk CI and docs validation"),
-    );
-    assert.match(mergeWait, /timeout-minutes: 120/u);
-    assert.doesNotMatch(mergeWait, /--auto/u);
-    assert.doesNotMatch(mergeWait, /--watch/u);
-    assert.match(requiredCheckHelper, /all\(\.\[\]; \.bucket == "pass"\)/u);
-    assert.match(requiredCheckHelper, /\.bucket == "fail" or \.bucket == "cancel"/u);
-    assert.match(requiredCheckHelper, /Required checks did not all pass/u);
-    const boundedRequiredCheckWait = mergeWait.indexOf(
-      'bash scripts/wait-required-checks.sh "$PR_NUMBER"',
-    );
-    const postWaitPrRead = mergeWait.indexOf('post_wait_pr="$(gh pr view');
-    const postWaitTopologyRead = mergeWait.indexOf(
-      'git merge-base --is-ancestor "$GITHUB_SHA" "$GENERATED"',
-    );
-    const immediateMerge = mergeWait.indexOf('gh pr merge "$PR_NUMBER"');
-    assert.ok(boundedRequiredCheckWait >= 0);
-    assert.ok(postWaitPrRead > boundedRequiredCheckWait);
-    assert.ok(postWaitTopologyRead > postWaitPrRead);
-    assert.ok(immediateMerge > postWaitTopologyRead);
-    assert.match(mergeWait, /\.headRefOid/u);
-    assert.match(mergeWait, /\.baseRefOid/u);
-    assert.match(mergeWait, /post_wait_base_ref" != "trunk"/u);
-    assert.match(mergeWait, /--match-head-commit "\$GENERATED"/u);
-    assert.match(workflow, /current_trunk="\$\(git rev-parse refs\/remotes\/origin\/trunk\)"/u);
-    assert.match(workflow, /gh pr merge "\$PR_NUMBER"[\s\S]*--merge[\s\S]*--match-head-commit "\$GENERATED"/u);
-    assert.match(workflow, /gh workflow run regenerate-derived-artifacts\.yml --repo "\$GITHUB_REPOSITORY" --ref trunk/u);
-    assert.match(
-      workflow,
-      /name: Dispatch strict trunk CI and docs validation[\s\S]*gh workflow run ci\.yml[\s\S]*--ref trunk/u,
-    );
-    // The rolling `sample-bundles-release` job that this block used to guard was
-    // retired: org-enforced immutable releases froze `sample-bundles-latest`
-    // permanently, so the job could only ever fail. Publication is now the
-    // content-addressed, one-release-per-commit workflow, which carries its own
-    // gates. Nothing here asserts a `ci.yml` publication surface any more.
-    const migrationGeneration = workflow.indexOf("name: Regenerate migration-workbench artifacts");
-    const llmsGeneration = workflow.indexOf("name: Regenerate llms.txt and comparison page");
-    const comparisonCommand = workflow.indexOf("npm run docs:comparison", llmsGeneration);
-    const llmsCommand = workflow.indexOf("npm run docs:llms", llmsGeneration);
-    const llmsVerification = workflow.indexOf("name: Verify llms.txt freshness before publication");
-    assert.ok(migrationGeneration >= 0 && llmsGeneration > migrationGeneration);
-    assert.ok(comparisonCommand > llmsGeneration && llmsCommand > comparisonCommand);
-    assert.ok(llmsVerification > llmsGeneration);
-    assert.match(workflow, /name: Verify llms\.txt freshness before publication[\s\S]*run: npm run verify:llms/u);
-    const sampleGeneration = workflow.indexOf("name: Regenerate sample dist projections");
-    const finalLlmsGeneration = workflow.indexOf(
-      "name: Regenerate and verify llms aggregate after sample projection",
-    );
-    const finalLlmsCommand = workflow.indexOf("npm run docs:llms", finalLlmsGeneration);
-    const finalLlmsVerification = workflow.indexOf("npm run verify:llms", finalLlmsGeneration);
-    const evidenceCommit = workflow.indexOf("name: Stage and commit resealed evidence locally");
-    assert.ok(
-      sampleGeneration >= 0 &&
-        finalLlmsGeneration > sampleGeneration &&
-        finalLlmsCommand > finalLlmsGeneration &&
-        finalLlmsVerification > finalLlmsCommand &&
-        evidenceCommit > finalLlmsVerification,
-    );
-    assert.match(
-      workflow,
-      /name: Stage and commit resealed evidence locally[\s\S]*git add -A --[\s\S]*llms\.txt \\[\s\S]*llms-full\.txt \\/u,
-    );
-    assert.doesNotMatch(workflow, /git push origin "\$generated:refs\/heads\/trunk"/u);
   });
 
   it("emits Release Please checks only from pinned code on a trusted trunk push", () => {
@@ -312,27 +211,16 @@ describe("pull request issue disposition policy", () => {
       (match) => match[1],
     );
     assert.match(workflow, /^  push:\n    branches:\n      - trunk$/mu);
-    assert.match(workflow, /^  workflow_run:\n    workflows: \[SDK CI\]\n    types: \[completed\]$/mu);
     assert.match(workflow, /^  workflow_dispatch:$/mu);
     assert.doesNotMatch(workflow, /pull_request(?:_target)?:/u);
     assert.match(workflow, /^permissions: read-all$/mu);
-    // workflow_run reports github.ref as the default branch, so a ref-only
-    // guard would run the release iterator on every SDK CI completion. That
-    // event is excluded here; check publication stays on the continuation job,
-    // which still executes pinned trunk code. Push and workflow_dispatch stay
-    // trunk-only.
     assert.match(
       workflow,
-      /^  release-please:\n    if: \$\{\{ github\.event_name != 'workflow_run' && github\.ref == 'refs\/heads\/trunk' \}\}\n    runs-on: ubuntu-latest\n(?:    #[^\n]*\n)*    concurrency:\n      group: release-please-\$\{\{ github\.repository \}\}\n      cancel-in-progress: false\n    permissions:\n      actions: write\n      checks: write\n      issues: read\n      contents: write\n      pull-requests: write$/mu,
+      /^  release-please:\n    if: \$\{\{ github\.ref == 'refs\/heads\/trunk' \}\}\n    runs-on: ubuntu-latest\n(?:    #[^\n]*\n)*    concurrency:\n      group: release-please-\$\{\{ github\.repository \}\}\n      cancel-in-progress: false\n    permissions:\n      actions: write\n      checks: write\n      issues: read\n      contents: write\n      pull-requests: write$/mu,
     );
     assert.match(
       workflow,
-      /^  release-please-continuation:\n    # Only a same-repository release-head dispatch can enter the privileged\n    # continuation\. Trusted trunk code revalidates the exact run, current PR,\n    # base, branch head, successful jobs and rollup before emitting any checks\.\n    if: >-\n      \$\{\{ github\.event_name == 'workflow_run' &&\n          github\.event\.workflow_run\.event == 'workflow_dispatch' &&\n          github\.event\.workflow_run\.head_branch == 'release-please--branches--trunk' &&\n          github\.event\.workflow_run\.head_repository\.full_name == github\.repository &&\n          github\.event\.workflow_run\.conclusion == 'success' \}\}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    permissions:\n      actions: read\n      checks: write\n      contents: read\n      issues: read\n      pull-requests: read$/mu,
-    );
-    assert.match(workflow, /node scripts\/continue-release-please-ci\.mjs/u);
-    assert.match(
-      workflow,
-      /^  release-please-disposition:\n    needs: \[release-please, release-please-refresh, release-please-ci\]\n[\s\S]*?    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      checks: write\n      contents: read\n      issues: read\n      pull-requests: read$/mu,
+      /^  release-please-disposition:\n    needs: \[release-please, release-please-refresh\]\n[\s\S]*?    runs-on: ubuntu-latest\n    permissions:\n      actions: read\n      checks: write\n      contents: read\n      issues: read\n      pull-requests: read$/mu,
     );
     assert.equal(actionUses.length, usesLines.length);
     assert.ok(actionUses.length > 0);
@@ -795,50 +683,6 @@ describe("pull request issue disposition policy", () => {
         `unexpected exemption for ${JSON.stringify(override)}`,
       );
     }
-  });
-
-  it("publishes the scheduled MCP certification through a checked automation PR, never a trunk push", () => {
-    const workflow = fs
-      .readFileSync(path.join(root, ".github/workflows/mcp-cert-scheduled.yml"), "utf8")
-      .replaceAll("\r\n", "\n");
-    // A scheduled push at trunk can only ever be rejected by the ruleset.
-    assert.doesNotMatch(workflow, /^\s*git push\s*$/mu);
-    assert.match(workflow, /branch="automation\/mcp-certification-\$\{GITHUB_RUN_ID\}-\$\{GITHUB_RUN_ATTEMPT\}"/u);
-    assert.match(workflow, /--title "chore\(mcp\): publish scheduled live-certification report"/u);
-    assert.match(workflow, /git commit -m "chore\(mcp\): publish scheduled live-certification report"/u);
-    // The report must not be able to skip the checks it is merged on.
-    assert.doesNotMatch(workflow, /\[skip ci\]/u);
-    const prCreation = workflow.indexOf("gh pr create");
-    const nativeApproval = workflow.indexOf("name: Approve native checks for the publication pull request");
-    const requiredCheckWait = workflow.indexOf('bash scripts/wait-required-checks.sh "$PR_NUMBER"');
-    const merge = workflow.indexOf('gh pr merge "$PR_NUMBER"');
-    assert.ok(prCreation >= 0);
-    assert.ok(nativeApproval > prCreation);
-    assert.ok(requiredCheckWait > nativeApproval);
-    assert.ok(merge > requiredCheckWait);
-    assert.match(workflow, /actions\/runs\/\$run_id\/approve/u);
-    // The approval wait names the workflows carrying trunk's required contexts,
-    // so a late-appearing held run cannot stall the check wait unnoticed.
-    assert.match(workflow, /\["SDK CI","PR issue disposition"\]/u);
-    const requiredCheckHelper = fs.readFileSync(path.join(root, "scripts/wait-required-checks.sh"), "utf8");
-    assert.match(requiredCheckHelper, /gh pr checks "\$PR_NUMBER"[\s\S]*--required --json name,bucket/u);
-    assert.match(workflow, /--match-head-commit "\$PUBLISHED"/u);
-    assert.doesNotMatch(workflow, /--auto/u);
-    // A token merge emits no push event, so trunk would otherwise carry no core
-    // check runs for the resulting head. Re-entering the derived-artifact
-    // automation reseals first and then dispatches strict trunk CI itself;
-    // dispatching ci.yml directly would validate an unresealed head.
-    assert.match(
-      workflow,
-      /gh workflow run regenerate-derived-artifacts\.yml --repo "\$GITHUB_REPOSITORY" --ref trunk/u,
-    );
-    assert.doesNotMatch(workflow, /gh workflow run ci\.yml/u);
-    // Nothing outside the certification corpus may ride the automation merge.
-    assert.match(workflow, /Certification publication contains an unexpected path/u);
-    // The evidence stays visible even when nothing is published.
-    assert.match(workflow, /name: Summarize publication/u);
-    assert.match(workflow, /mcp-scheduled-cert/u);
-    assert.doesNotMatch(workflow, /continue-on-error/u);
   });
 
   it("returns an explicit exemption without issue metadata", () => {

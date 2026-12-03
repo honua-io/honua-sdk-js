@@ -60,3 +60,25 @@ describe("distribution smoke", () => {
     expect(text.startsWith("#!/usr/bin/env node")).toBe(true);
   });
 });
+
+describe("published tarball", () => {
+  it("excludes certification, eval, and release tooling", async () => {
+    const npmCli = process.env.npm_execpath;
+    const cmd = npmCli ? process.execPath : "npm";
+    const args = npmCli
+      ? [npmCli, "pack", "--dry-run", "--json", "--ignore-scripts"]
+      : ["pack", "--dry-run", "--json", "--ignore-scripts"];
+    const { stdout } = await execFileAsync(cmd, args, {
+      cwd: new URL("..", import.meta.url),
+      timeout: 15_000,
+    });
+    const packed = JSON.parse(stdout.slice(stdout.indexOf("[")))[0] as { files: Array<{ path: string }> };
+    const paths = packed.files.map((entry) => entry.path);
+    expect(paths).toContain("dist/src/index.js");
+    expect(paths.some((item) => item.startsWith("dist/src/certification/"))).toBe(false);
+    expect(paths.some((item) => item.startsWith("dist/src/eval/"))).toBe(false);
+    expect(paths.some((item) => item.startsWith("dist/src/release/"))).toBe(false);
+    expect(paths.some((item) => item.startsWith("certification/"))).toBe(false);
+    expect(paths.some((item) => item.startsWith("release/"))).toBe(false);
+  });
+});

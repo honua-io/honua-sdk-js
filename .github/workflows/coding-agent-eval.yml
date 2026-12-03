@@ -50,7 +50,9 @@ jobs:
         run: npm ci
 
       - name: Build SDK
-        run: npm run build
+        run: |
+          npm run build
+          npm run build:split-packages:prepared
 
       - name: Known-good lane (gate — every task must pass)
         run: node scripts/eval-coding-agents.mjs --output test-results/coding-agent-eval/known-good
@@ -88,7 +90,9 @@ jobs:
         run: npm ci
 
       - name: Build SDK
-        run: npm run build
+        run: |
+          npm run build
+          npm run build:split-packages:prepared
 
       - name: Prepare a hash-pinned npm
         # The agent CLI below is placed by this npm rather than by whatever npm

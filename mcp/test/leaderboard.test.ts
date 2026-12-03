@@ -2,19 +2,45 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
- * Smoke test for the leaderboard generator: it renders Markdown + HTML from the
- * committed run corpus without throwing, and the output reflects the real seed
- * data (the 2026-07-05 cross-model run). Rendered into a temp dir so the test
- * never mutates the committed leaderboard.
+ * Smoke test for the leaderboard generator: it renders Markdown + HTML from a
+ * synthetic run corpus without throwing. Rendered into a temp dir so the test
+ * never mutates repository files.
  */
 
 const scriptUrl = new URL("../scripts/render-leaderboard.mjs", import.meta.url);
-const runsDir = fileURLToPath(new URL("../evals/runs", import.meta.url));
 const outDir = mkdtempSync(`${tmpdir()}/mcp-leaderboard-`);
 const fixtureDir = mkdtempSync(`${tmpdir()}/mcp-leaderboard-fixture-`);
+const seedRunsDir = `${fixtureDir}/seed-runs`;
+
+beforeAll(() => {
+  mkdirSync(`${seedRunsDir}/2026-07-05`, { recursive: true });
+  writeFileSync(
+    `${seedRunsDir}/2026-07-05/eval-operator.json`,
+    JSON.stringify({
+      schemaVersion: 4,
+      provenance: { generatedAt: "2026-07-05T12:00:00Z", suiteGitSha: "abc1234567" },
+      surface: { remoteUrl: "https://demo.honua.io/mcp" },
+      corpus: { ids: ["operator-1", "operator-2"] },
+      models: [
+        { id: "deterministic", vendor: "deterministic", pass: 8, scenarios: 8, successRate: 1 },
+        { id: "us.anthropic.claude-opus-4-6-v1", vendor: "anthropic", pass: 8, scenarios: 8, successRate: 1 },
+        { id: "us.amazon.nova-2-lite-v1:0", vendor: "amazon", pass: 5, scenarios: 8, successRate: 0.625 },
+      ],
+      results: [
+        { scenarioId: "operator-1", modelId: "deterministic", outcome: "pass" },
+        { scenarioId: "operator-1", modelId: "us.anthropic.claude-opus-4-6-v1", outcome: "pass" },
+        { scenarioId: "operator-1", modelId: "us.amazon.nova-2-lite-v1:0", outcome: "fail" },
+      ],
+    }),
+  );
+  writeFileSync(
+    `${seedRunsDir}/2026-07-05/cert-candidate.json`,
+    JSON.stringify(certReport("2026-07-05T12:05:00Z", true, "api-key", "live honua /mcp (http://localhost:8080/mcp)")),
+  );
+});
 
 afterAll(() => {
   rmSync(outDir, { recursive: true, force: true });
@@ -42,9 +68,9 @@ function certReport(generatedAt: string, pass: boolean, authMode: string, surfac
 }
 
 describe("leaderboard generator", () => {
-  it("renders Markdown + HTML from the committed run corpus", () => {
+  it("renders Markdown + HTML from a run corpus", () => {
     execFileSync(process.execPath, [fileURLToPath(scriptUrl)], {
-      env: { ...process.env, HONUA_LEADERBOARD_OUT_DIR: outDir, HONUA_LEADERBOARD_RUNS_DIR: runsDir },
+      env: { ...process.env, HONUA_LEADERBOARD_OUT_DIR: outDir, HONUA_LEADERBOARD_RUNS_DIR: seedRunsDir },
       stdio: "pipe",
     });
 

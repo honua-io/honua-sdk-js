@@ -11,6 +11,11 @@
 import { type ReactNode, createElement, useEffect, useMemo, useRef } from "react";
 
 import {
+  HONUA_COORDINATE_CHANGE_EVENT,
+  type HonuaCoordinateChangeDetail,
+  type HonuaCoordinateConversionMessages,
+} from "../coordinates/conversion-panel.js";
+import {
   type HonuaCoordinateConversionRequest,
   type HonuaCoordinateConversionResult,
   type HonuaCoordinateSystems,
@@ -18,11 +23,6 @@ import {
   convertCoordinate,
   createHonuaCoordinateSystems,
 } from "../coordinates/index.js";
-import {
-  HONUA_COORDINATE_CHANGE_EVENT,
-  type HonuaCoordinateChangeDetail,
-  type HonuaCoordinateConversionMessages,
-} from "../coordinates/conversion-panel.js";
 
 const BUILT_IN_SYSTEMS = createHonuaCoordinateSystems();
 
@@ -32,11 +32,23 @@ export function useCoordinateConversion(
   systems: HonuaCoordinateSystems = BUILT_IN_SYSTEMS,
 ): HonuaCoordinateConversionResult {
   const { sourceCrs, targetCrs, precision, format, input } = request;
-  const inputKey = typeof input === "string" ? `text:${input}` : `pos:${input.x},${input.y}`;
-  // Tag by input representation so switching between `{ x: 1, y: 2 }` and `"1,2"` reconverts.
+  const isText = typeof input === "string";
+  const inputText = isText ? input : "";
+  const inputX = isText ? 0 : input.x;
+  const inputY = isText ? 0 : input.y;
   return useMemo(
-    () => convertCoordinate(request, systems),
-    [sourceCrs, targetCrs, precision, format, inputKey, systems],
+    () =>
+      convertCoordinate(
+        {
+          input: isText ? inputText : { x: inputX, y: inputY },
+          sourceCrs,
+          targetCrs,
+          precision,
+          format,
+        },
+        systems,
+      ),
+    [isText, inputText, inputX, inputY, sourceCrs, targetCrs, precision, format, systems],
   );
 }
 
@@ -74,7 +86,9 @@ function attributesFor(props: HonuaCoordinateConversionProps): Record<string, st
     ["exploration", props.exploration],
     ["label", props.label],
   ];
-  return Object.fromEntries(named.filter(([, value]) => value !== undefined).map(([name, value]) => [name, String(value)]));
+  return Object.fromEntries(
+    named.filter(([, value]) => value !== undefined).map(([name, value]) => [name, String(value)]),
+  );
 }
 
 /** Render `<honua-coordinate-conversion>` with its properties and change event wired to props. */

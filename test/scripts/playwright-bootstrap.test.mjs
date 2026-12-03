@@ -9,8 +9,8 @@ import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const readWorkflow = name => parse(readFileSync(path.join(root, ".github/workflows", name), "utf8"));
-const workflow = readWorkflow("sdk-verification.yml");
 const ciWorkflow = readWorkflow("ci.yml");
+const workflow = ciWorkflow;
 const fakeTools = String.raw`#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
