@@ -1,0 +1,12 @@
+{
+  "format": "honua.sdk.first-map-bundle.v1",
+  "status": "passed",
+  "measurement": {
+    "javascriptBytes": 2163005,
+    "javascriptGzipBytes": 595180
+  },
+  "budget": {
+    "javascriptBytes": 2410000,
+    "javascriptGzipBytes": 668000
+  }
+}
