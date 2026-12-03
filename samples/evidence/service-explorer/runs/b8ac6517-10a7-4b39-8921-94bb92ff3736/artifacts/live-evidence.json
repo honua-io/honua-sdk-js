@@ -1,0 +1,59 @@
+{
+  "$schema": "../../samples/contract/v1/schemas/sample-evidence.schema.json",
+  "format": "honua.sdk.sample-evidence.v1",
+  "schemaVersion": 1,
+  "sampleId": "service-explorer",
+  "lane": "live",
+  "status": "executed",
+  "reason": null,
+  "observedAt": "2026-12-03T05:09:32.587Z",
+  "authMode": "anonymous",
+  "sdk": {
+    "package": "@honua/sdk-js",
+    "version": "0.7.0",
+    "gitCommit": "e405ccfe7f3fb9f11e5e8173770e38ac8c9110f1"
+  },
+  "source": {
+    "provider": "honua-demo-and-pygeoapi-demo",
+    "identity": "canonical-anonymous-geoservices+canonical-anonymous-ogc-features",
+    "endpoint": "https://demo.pygeoapi.io/master",
+    "deploymentVersion": null,
+    "dataVersion": null
+  },
+  "provenance": {
+    "sourceId": "canonical-anonymous-geoservices+canonical-anonymous-ogc-features",
+    "observedAt": "2026-12-03T05:09:32.587Z",
+    "validAt": null,
+    "state": "live",
+    "attribution": "Esri sample services and the pygeoapi development team."
+  },
+  "semantics": {
+    "operation": "dual-protocol-inspect-plan-query",
+    "outcome": "geoservices-and-ogc-plans-executed",
+    "itemCount": 2,
+    "assertions": [
+      "credential-free-fixed-https-endpoints",
+      "same-origin-path-confined-requests",
+      "bounded-request-and-response-budgets",
+      "geoservices-feature-service-inspected",
+      "ogc-features-conformance-inspected",
+      "strict-query-plans-accepted",
+      "one-result-per-protocol-returned"
+    ]
+  },
+  "timing": {
+    "totalMs": 1683.832991,
+    "firstSuccessfulInteractionMs": 414.502796
+  },
+  "degradation": {
+    "state": "none",
+    "reasons": []
+  },
+  "artifacts": [
+    {
+      "kind": "producer-generator",
+      "path": "examples/service-explorer/live-evidence.mjs",
+      "sha256": "d09aa1d9d35f9f26fc8a6e82eca855b644762f989933de2a4e8d6c3348b99d02"
+    }
+  ]
+}
