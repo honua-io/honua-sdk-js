@@ -5,7 +5,7 @@
     "format": "honua.sdk.sample-catalog.v2",
     "schemaVersion": 2,
     "package": "@honua/sdk-js",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "contract": {
     "producer": "honua-io/honua-sdk-js#540",
@@ -170,7 +170,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "agent-approval",
@@ -234,7 +234,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "interaction-state",
@@ -290,7 +290,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "cancellation",
@@ -344,7 +344,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "coverage",
@@ -401,7 +401,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "forward-geocode",
@@ -455,7 +455,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "arcgis",
@@ -507,7 +507,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "aggregation",
@@ -562,7 +562,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "aggregation",
@@ -619,7 +619,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "cog",
@@ -663,7 +663,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
-          "expiresAt": "2027-01-02T22:17:59.326Z"
+          "expiresAt": "2027-01-02T23:59:47.911Z"
         }
       },
       "expectedDegradation": "Credential-bearing URLs, CORS, missing or oversized range responses, unsupported CRS/format, and nodata return structured outcomes while published imagery remains usable. Public live proof covers classified COG inspection and a bounded decoded window in EPSG:32621; browser-side UTM reprojection and a georeferenced live MapLibre mount remain explicitly unclaimed."
@@ -688,7 +688,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "direct-connect",
@@ -726,7 +726,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
-          "expiresAt": "2027-01-02T22:15:41.109Z"
+          "expiresAt": "2027-01-02T23:58:22.605Z"
         }
       },
       "expectedDegradation": "Capability misses, plan warnings, and bounded fallback are shown rather than silently returning an empty map."
@@ -751,7 +751,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "codemod",
@@ -782,7 +782,7 @@
           "mode": "demo-live",
           "status": "executed",
           "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
-          "expiresAt": "2027-01-02T22:18:24.008Z"
+          "expiresAt": "2027-01-03T00:00:05.907Z"
         }
       },
       "expectedDegradation": "Unsupported ArcGIS modules are reported as manual work, never silently removed."
@@ -806,7 +806,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "agent-approval",
@@ -865,7 +865,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "node",
@@ -918,7 +918,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "authentication",
@@ -973,7 +973,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "offline",
@@ -1025,7 +1025,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "editing",
@@ -1080,7 +1080,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "cancellation",
@@ -1137,7 +1137,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "offline",
@@ -1192,7 +1192,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "map"
@@ -1243,7 +1243,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "map",
@@ -1297,7 +1297,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "idempotency",
@@ -1360,7 +1360,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "analysis",
@@ -1413,7 +1413,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "cancellation",
@@ -1457,7 +1457,7 @@
           "mode": "public-live",
           "status": "executed",
           "evidencePath": "samples/evidence/service-explorer/live.v1.json",
-          "expiresAt": "2027-01-02T22:19:46.900Z"
+          "expiresAt": "2027-01-03T00:01:04.516Z"
         }
       },
       "expectedDegradation": "Partial discovery and unsupported source actions remain visible with structured state, code, and reason; the sample does not synthesize success."
@@ -1481,7 +1481,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "camera",
@@ -1539,7 +1539,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "editing",
@@ -1595,7 +1595,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "aggregation",
@@ -1657,7 +1657,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "cancellation",
@@ -1718,7 +1718,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "map",
@@ -1773,7 +1773,7 @@
       },
       "sdk": {
         "package": "@honua/sdk-js",
-        "version": "0.6.0"
+        "version": "0.7.0"
       },
       "capabilities": [
         "camera",
