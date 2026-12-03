@@ -15,6 +15,7 @@
  * @module
  */
 
+import { escapeHtml } from "../core/html-escape.js";
 import { analyticsTableModel } from "./accessible-table.js";
 import type { AnalyticsTableModel } from "./accessible-table.js";
 import { createDisposableHandle } from "./handle.js";
@@ -76,13 +77,12 @@ export interface DefaultAnalyticsPresentationOptions {
   readonly className?: string;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+const DEFAULT_CLASS_NAME = "honua-analytics";
+
+function sanitizeClassName(value: string | undefined): string {
+  if (typeof value !== "string") return DEFAULT_CLASS_NAME;
+  const trimmed = value.trim();
+  return /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(trimmed) ? trimmed : DEFAULT_CLASS_NAME;
 }
 
 /**
@@ -94,7 +94,7 @@ export function renderAnalyticsTableHtml(
   state: AnalyticsLinkedState = { selectedMarkKeys: [] },
   options: DefaultAnalyticsPresentationOptions = {},
 ): string {
-  const className = options.className ?? "honua-analytics";
+  const className = escapeHtml(sanitizeClassName(options.className));
   const selected = new Set(state.selectedMarkKeys);
   const statusBanner = model.statusMessage
     ? `<p class="${className}__status" data-status="${escapeHtml(model.status)}" role="status">${escapeHtml(
@@ -211,8 +211,9 @@ function scatterBrushBounds(
 export function renderAnalyticsBrushHtml(
   artifact: AnalyticsArtifact,
   state: AnalyticsLinkedState = { selectedMarkKeys: [] },
-  className = "honua-analytics",
+  className = DEFAULT_CLASS_NAME,
 ): string {
+  const safeClassName = escapeHtml(sanitizeClassName(className));
   if (artifact.kind === "scatter") {
     if (artifact.marks.length === 0 || artifact.status === "error" || artifact.status === "unsupported") return "";
     const rectangle = scatterBrushBounds(artifact, state.rectangle);
@@ -223,14 +224,14 @@ export function renderAnalyticsBrushHtml(
             `<label>${bound === "min" ? "Minimum" : "Maximum"} <input type="number" step="any" required data-rectangle="${key}-${bound}" value="${rectangle[key][bound]}"></label>`,
         )
         .join("")}</fieldset>`;
-    return `<form class="${className}__rectangle">${axis("x", artifact.dimension)}${axis("y", artifact.yDimension)}<p role="status" data-brush-error></p><button type="submit">Apply rectangle</button><button type="button" data-clear-rectangle>Clear rectangle</button></form>`;
+    return `<form class="${safeClassName}__rectangle">${axis("x", artifact.dimension)}${axis("y", artifact.yDimension)}<p role="status" data-brush-error></p><button type="submit">Apply rectangle</button><button type="button" data-clear-rectangle>Clear rectangle</button></form>`;
   }
   const indices = analyticsBrushIndices(artifact, state);
   if (!indices) return "";
   const last = artifact.marks.length - 1;
-  return `<div class="${className}__brush" role="group" aria-label="Filter range">
-<label class="${className}__brush-label">From <input type="range" class="${className}__brush-input" data-brush="start" min="0" max="${last}" step="1" value="${indices.start}"></label>
-<label class="${className}__brush-label">To <input type="range" class="${className}__brush-input" data-brush="end" min="0" max="${last}" step="1" value="${indices.end}"></label>
+  return `<div class="${safeClassName}__brush" role="group" aria-label="Filter range">
+<label class="${safeClassName}__brush-label">From <input type="range" class="${safeClassName}__brush-input" data-brush="start" min="0" max="${last}" step="1" value="${indices.start}"></label>
+<label class="${safeClassName}__brush-label">To <input type="range" class="${safeClassName}__brush-input" data-brush="end" min="0" max="${last}" step="1" value="${indices.end}"></label>
 </div>`;
 }
 
@@ -366,7 +367,7 @@ function bindRectangleClear(
 export function createDefaultAnalyticsPresentation(
   options: DefaultAnalyticsPresentationOptions = {},
 ): AnalyticsPresentationAdapter {
-  const className = options.className ?? "honua-analytics";
+  const className = sanitizeClassName(options.className);
   const brushing = options.brushing ?? true;
 
   return {

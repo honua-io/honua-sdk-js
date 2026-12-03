@@ -24,10 +24,11 @@ import { isHonuaSdkError } from "../core/error-envelope.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import { resolveTransportBaseUrl } from "../core/protocol-transport.js";
 import type { HonuaTypedFeature } from "../core/types.js";
-import type {
-  WfsCapabilitiesFeatureType,
-  WfsCapabilitiesOperation,
-  WfsCapabilitiesSnapshot,
+import {
+  HonuaWfsCapabilitiesParseError,
+  type WfsCapabilitiesFeatureType,
+  type WfsCapabilitiesOperation,
+  type WfsCapabilitiesSnapshot,
 } from "../core/wfs-capabilities.js";
 import { HonuaWfsProtocolError, type WfsProtocolErrorReason } from "../core/wfs-protocol-error.js";
 import type { HonuaWfsFeatureType, OutputFormatChoice } from "../core/wfs.js";
@@ -401,7 +402,7 @@ async function resolveWfsExecutionEvidence(
   try {
     snapshot = await state.adapter.root.capabilities(signal ? { signal } : undefined);
   } catch (error) {
-    if (isHonuaSdkError(error)) throw error;
+    if (isHonuaSdkError(error) && !(error instanceof HonuaWfsCapabilitiesParseError)) throw error;
     throw invalidCapabilities("WFS GetCapabilities returned a malformed or invalid document", error);
   }
   if (signal?.aborted) throw new HonuaAbortError();

@@ -3,14 +3,20 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
 
+import { retainLocalSideEffects } from "../shared/vite-side-effects.js";
+
 const exampleRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(exampleRoot, "../..");
 
 export default defineConfig({
   root: exampleRoot,
+  plugins: [retainLocalSideEffects()],
   resolve: {
     alias: [
-      { find: "@honua/app-platform/web-components", replacement: path.resolve(repoRoot, "src/web-components/index.ts") },
+      {
+        find: "@honua/app-platform/web-components",
+        replacement: path.resolve(repoRoot, "src/web-components/index.ts"),
+      },
       { find: "@honua/sdk-js/contract", replacement: path.resolve(repoRoot, "src/contract/index.ts") },
       { find: "@honua/sdk-js/runtime", replacement: path.resolve(repoRoot, "src/runtime/index.ts") },
       { find: "@honua/sdk-js/geometry", replacement: path.resolve(repoRoot, "src/geometry/index.ts") },

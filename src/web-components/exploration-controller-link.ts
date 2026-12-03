@@ -17,7 +17,7 @@ import {
 } from "../filter-registry/index.js";
 import { type MapLayerFilterTarget, syncMapLayerFilterToExploration } from "../interactions/exploration-bindings.js";
 import { explorationClauseToFilterClause } from "./feature-table-engine.js";
-import type { HonuaSelectionState, HonuaWebComponentController } from "./types.js";
+import type { HonuaSelectionState, HonuaSelectionTarget, HonuaWebComponentController } from "./types.js";
 
 /** Listen for one custom event's detail; returns the removal. */
 export function listenForDetail<D>(target: EventTarget, type: string, handler: (detail: D) => void): () => void {
@@ -26,34 +26,68 @@ export function listenForDetail<D>(target: EventTarget, type: string, handler: (
   return () => target.removeEventListener(type, listener);
 }
 
+function selectionTargetKey(target: HonuaSelectionTarget): string {
+  return [target.sourceId ?? "", target.sourceLayer ?? "", String(target.featureId)].join("\u0000");
+}
+
+function selectionTargetsOf(selection: HonuaSelectionState | undefined): readonly HonuaSelectionTarget[] {
+  if (selection?.targets && selection.targets.length > 0) return selection.targets;
+  if (selection?.featureId === undefined) return [];
+  return [
+    {
+      ...(selection.sourceId !== undefined ? { sourceId: selection.sourceId } : {}),
+      ...(selection.sourceLayer !== undefined ? { sourceLayer: selection.sourceLayer } : {}),
+      featureId: selection.featureId,
+    },
+  ];
+}
+
 function selectionKey(selection: HonuaSelectionState | undefined): string {
-  if (selection?.featureId === undefined) return "";
-  return [selection.sourceId ?? "", selection.sourceLayer ?? "", String(selection.featureId)].join("\u0000");
+  const targets = selectionTargetsOf(selection);
+  if (targets.length === 0) return "";
+  return targets.map(selectionTargetKey).join("\u0001");
 }
 
 function bboxKey(bbox: HonuaBbox | undefined): string {
   return bbox ? bbox.join(",") : "";
 }
 
+function toExplorationTarget(target: HonuaSelectionTarget): FeatureSelectionTarget {
+  if (target.sourceId === undefined) return target.featureId;
+  const layer = target.sourceLayer ? { sourceLayer: target.sourceLayer } : {};
+  return sourceFeatureSelectionTarget(target.sourceId, target.featureId, layer);
+}
+
 function publishSelection(view: ExplorationViewController, selection: HonuaSelectionState | undefined): void {
-  if (selection?.featureId === undefined) view.deselect();
-  else if (selection.sourceId === undefined) view.select([selection.featureId], { replace: true });
-  else {
-    const layer = selection.sourceLayer ? { sourceLayer: selection.sourceLayer } : {};
-    view.select([sourceFeatureSelectionTarget(selection.sourceId, selection.featureId, layer)], { replace: true });
+  const targets = selectionTargetsOf(selection);
+  if (targets.length === 0) view.deselect();
+  else view.select(targets.map(toExplorationTarget), { replace: true });
+}
+
+function fromExplorationTarget(target: FeatureSelectionTarget): HonuaSelectionTarget {
+  if (isSourceQualifiedSelectionTarget(target)) {
+    return {
+      sourceId: target.sourceId,
+      featureId: target.id,
+      ...(target.sourceLayer ? { sourceLayer: target.sourceLayer } : {}),
+    };
   }
+  return { featureId: target };
 }
 
 function applySelection(controller: HonuaWebComponentController, targets: ReadonlyArray<FeatureSelectionTarget>): void {
-  const first = targets[0];
-  if (first === undefined) controller.clearSelection();
-  else if (isSourceQualifiedSelectionTarget(first))
-    controller.selectFeature({
-      sourceId: first.sourceId,
-      featureId: first.id,
-      ...(first.sourceLayer ? { sourceLayer: first.sourceLayer } : {}),
-    });
-  else controller.selectFeature({ featureId: first });
+  if (targets.length === 0) {
+    controller.clearSelection();
+    return;
+  }
+  const normalized = targets.map(fromExplorationTarget);
+  const first = normalized[0];
+  controller.selectFeature({
+    ...(first.sourceId !== undefined ? { sourceId: first.sourceId } : {}),
+    ...(first.sourceLayer !== undefined ? { sourceLayer: first.sourceLayer } : {}),
+    featureId: first.featureId,
+    targets: normalized,
+  });
 }
 
 /** Bring a controller joining a populated context up to its selection and extent. */

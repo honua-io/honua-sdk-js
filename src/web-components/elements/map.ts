@@ -1,4 +1,4 @@
-import type { HonuaClient } from "../../core/client.js";
+import { HonuaClient } from "../../core/client.js";
 import type { MapDocumentLocator } from "../../runtime/index.js";
 import { createHonuaWebComponentController } from "../controller.js";
 import { HonuaMapLibreRenderer } from "../maplibre-renderer.js";
@@ -321,12 +321,8 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
     this.#packageLoadError = undefined;
     this.render();
     try {
-      const [{ fetchMapDocument }, { HonuaClient }] = await Promise.all([
-        import("../../runtime/map-package-fetch.js"),
-        import("../../core/client.js"),
-      ]);
-      if (token !== this.#packageLoadToken) return;
       const client = this.#client ?? new HonuaClient({ baseUrl: browserOrigin() });
+      const { fetchMapDocument } = await import("../map-package-loader.js");
       const result = await fetchMapDocument(locator, {
         client,
         requireStyleRefResolution: false,

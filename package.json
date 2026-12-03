@@ -734,9 +734,7 @@
     "./dist/src/controls/index.js",
     "./dist/src/controls/basemap-switcher.js",
     "./src/controls/index.ts",
-    "./src/controls/basemap-switcher.ts",
-    "./examples/shared/maplibre-vite-worker.ts",
-    "./test/fixtures/web-components-host/src/register-controls-legend.ts"
+    "./src/controls/basemap-switcher.ts"
   ],
   "engines": {
     "node": ">=22.12.0"

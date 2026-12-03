@@ -53,6 +53,7 @@ import {
 import type { OgcProcessExecuteRequest, OgcProcessInputs } from "./types.js";
 import { combineAbortSignals } from "./wire-shared.js";
 
+import { buildAnalyticsJob } from "./ogc-processes-analytics.js";
 export type * from "./ogc-processes-analytics.js";
 export * from "./ogc-processes-models.js";
 export * from "./ogc-processes-sink.js";
@@ -65,8 +66,6 @@ const ANALYTICS_HELPERS: OgcAnalyticsHelperTuple = [
   encodeUtf8Base64,
   isFeatureCollection,
 ];
-
-const loadAnalytics = () => import("./ogc-processes-analytics.js");
 
 export const CHAIN_ANALYTICS_OPS: readonly AnalyticsChainOp[] = [
   "spatialJoin",
@@ -246,10 +245,7 @@ async function resolveStepRequest(
   step: PlannedStep,
 ): Promise<{ readonly processId: string; readonly inputs: OgcJsonObject }> {
   if (step.analyticsArgs) {
-    return (await loadAnalytics()).buildAnalyticsJob(step.processId as AnalyticsOp, ANALYTICS_HELPERS, [
-      layer,
-      ...step.analyticsArgs,
-    ]);
+    return buildAnalyticsJob(step.processId as AnalyticsOp, ANALYTICS_HELPERS, [layer, ...step.analyticsArgs]);
   }
   if (step.kind === "persist" && step.destination) {
     return { processId: step.processId, inputs: buildSinkInputs(layer, step.destination) };
@@ -509,7 +505,7 @@ export async function runFluentAnalytics(
   op: AnalyticsOp,
   args: readonly unknown[],
 ): Promise<OgcJsonObject> {
-  const job = (await loadAnalytics()).buildAnalyticsJob(op, ANALYTICS_HELPERS, args);
+  const job = buildAnalyticsJob(op, ANALYTICS_HELPERS, args);
   return (await runProcessToOutputs(runner, job)).results;
 }
 

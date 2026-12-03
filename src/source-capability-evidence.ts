@@ -310,7 +310,6 @@ export function parseCapabilityEvidenceProfile(
 export function serializeCapabilityEvidenceProfile(profile: CapabilityEvidenceProfile): string {
   // The runtime index is the unforgeable brand shared with the lightweight evaluator.
   // Importing the registry does not retain the CRS validator in evaluator-only bundles.
-  // eslint-disable-next-line @typescript-eslint/no-use-before-define
   if (!isValidatedEvidenceProfile(profile)) {
     throw new TypeError("Capability evidence profile must be created or parsed by this SDK instance");
   }

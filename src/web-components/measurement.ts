@@ -49,6 +49,7 @@
  * @module
  */
 
+import { HTMLElementBase, escapeHtml, globalDom } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import { area as geodesicArea, length as geodesicLength } from "../geometry/index.js";
 import { directionalControlStyles } from "./control-host-styles.js";
@@ -78,14 +79,6 @@ import type {
   HonuaMeasurementMap,
   HonuaMeasurementMessages,
 } from "./types.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-  customElements?: CustomElementRegistry;
-};
-
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 const MEASUREMENT_SOURCE_ID = "honua-measurement";
 const MEASUREMENT_OVERLAY: GeoJsonOverlay = {
@@ -770,10 +763,6 @@ function structuralStyles(): string {
       button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
     }
   `}`;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function escapeAttribute(value: string): string {

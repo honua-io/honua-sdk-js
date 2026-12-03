@@ -17,6 +17,7 @@
  */
 
 import type { SortSpec } from "../contract/types.js";
+import { escapeHtml } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import {
   type HonuaFeatureTableConflict,
@@ -624,10 +625,6 @@ export function featureTableGridStyles(): string {
       }
     }
   `;
-}
-
-function escapeHtml(value: string): string {
-  return value.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split('"').join("&quot;");
 }
 
 function escapeAttribute(value: string): string {

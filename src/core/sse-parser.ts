@@ -1,24 +1,19 @@
 /**
- * Minimal, dependency-free Server-Sent-Events frame parser.
+ * Minimal, dependency-free Server-Sent-Events frame parser shared by every SDK
+ * stream reader (Spec apply events, the Studio agent and MCP notifications).
  *
- * **Origin.** Ported verbatim from `honua-studio`'s `src/chat/sse-parser.ts`
- * (honua-studio#6), where it is zero-import, DOM-free, and node-tested.
+ * The parser is independent of `fetch`/`ReadableStream`, so split-chunk boundary
+ * behavior (a frame's bytes arriving across two or more `TextDecoder.decode()`
+ * calls, at ANY split point: mid-field-name, mid-value, mid-line-terminator,
+ * mid-blank-line-terminator) is unit testable without a real network stream.
  *
- * It exists as its own module — independent of `fetch`/`ReadableStream` — so
- * split-chunk boundary behavior (a frame's bytes arriving across two or more
- * `TextDecoder.decode()` calls, at ANY split point: mid-field-name,
- * mid-value, mid-line-terminator, mid-blank-line-terminator) is unit testable
- * without a real network stream.
- *
- * Three fields are parsed: the two honua-server's `StudioAiProxyEndpoints`
- * writes (`event:`, `data:`), plus `id:` — which the MCP notification stream
- * (`./mcp-notifications.ts`) replays as `Last-Event-ID` when it reconnects, so
- * a resumable server can pick up where the dropped subscription left off.
+ * Three fields are parsed: `event:`, `data:` and `id:` (which the MCP
+ * notification stream replays as `Last-Event-ID` when it reconnects).
  * `retry:`/comment (`:`-prefixed) lines are recognized (so they don't corrupt
  * buffering) and otherwise ignored, matching the SSE spec's field vocabulary at
- * https://html.spec.whatwg.org/multipage/server-sent-events.html — a
- * generic-enough subset that a proxy/CDN "helpfully" re-chunking the stream
- * differently than a single write-per-line never breaks this parser.
+ * https://html.spec.whatwg.org/multipage/server-sent-events.html. A frame
+ * dispatches only on its terminating blank line, so an unterminated frame at
+ * the end of a stream is discarded, as the spec requires.
  *
  * @module
  */
@@ -101,12 +96,16 @@ export class SseFrameParser {
 }
 
 /**
- * Decodes a response body into complete SSE frames as they arrive. A caller
- * that stops early cancels the body, so the connection does not stay open;
- * read errors propagate so each transport can report them in its own terms.
+ * Decodes a response body into complete SSE frames as they arrive. Pass a
+ * reader instead of the body when the caller must cancel the stream while a
+ * read is pending. A caller that stops early cancels the body, so the
+ * connection does not stay open; read errors propagate so each transport can
+ * report them in its own terms.
  */
-export async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {
-  const reader = body.getReader();
+export async function* readSseFrames(
+  source: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array>,
+): AsyncGenerator<SseFrame> {
+  const reader = "getReader" in source ? source.getReader() : source;
   const decoder = new TextDecoder();
   const parser = new SseFrameParser();
   let finished = false;

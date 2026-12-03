@@ -40,6 +40,10 @@ import type {
   MaplibreMap,
   WatchMapDocumentOptions,
 } from "../runtime/index.js";
+import {
+  createHonuaWebComponentController,
+  createHonuaWebComponentControllerFromRuntime,
+} from "../web-components/controller.js";
 import type { CreateHonuaWebComponentControllerOptions, HonuaWebComponentController } from "../web-components/types.js";
 
 export type HonuaAppLifecycleStage =
@@ -467,9 +471,6 @@ function disposeBootstrapResources<T>(resources: {
 const defaultHonuaWebComponentControllerFactory = async <T = Record<string, unknown>>(
   context: HonuaAppWebComponentControllerFactoryContext<T>,
 ): Promise<HonuaWebComponentController<T>> => {
-  const { createHonuaWebComponentController, createHonuaWebComponentControllerFromRuntime } = await import(
-    "../web-components/controller.js"
-  );
   if (context.runtime) return createHonuaWebComponentControllerFromRuntime<T>(context.runtime, context.options);
   return createHonuaWebComponentController<T>({
     ...context.options,

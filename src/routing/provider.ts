@@ -8,6 +8,8 @@
 
 import type { CapabilityPolicy } from "../contract/types.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
+import type { IsochroneRequest, ProviderIsochroneResult } from "./isochrone.js";
+import type { ProviderTravelMatrixResult, TravelMatrixRequest } from "./matrix.js";
 
 /**
  * Operations a {@link RoutingProvider} may support.
@@ -89,14 +91,10 @@ export interface RoutingProvider {
   route(waypoints: ReadonlyArray<RouteWaypoint>): Promise<ProviderRouteResult>;
 
   /** Optional travel-time polygons; inspect capabilities before offering this operation. */
-  isochrone?(
-    request: import("./isochrone.js").IsochroneRequest,
-  ): Promise<import("./isochrone.js").ProviderIsochroneResult>;
+  isochrone?(request: IsochroneRequest): Promise<ProviderIsochroneResult>;
 
   /** Optional one-origin travel costs to many destinations in one request; inspect capabilities first. */
-  matrix?(
-    request: import("./matrix.js").TravelMatrixRequest,
-  ): Promise<import("./matrix.js").ProviderTravelMatrixResult>;
+  matrix?(request: TravelMatrixRequest): Promise<ProviderTravelMatrixResult>;
 }
 
 /**

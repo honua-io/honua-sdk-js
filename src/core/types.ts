@@ -1,5 +1,6 @@
 import type { HonuaCacheState, HonuaMetadataRequestOptions } from "./cache-state.js";
 import type { GrpcWebRuntimePlugin } from "./grpc-runtime-registry.js";
+import type { HonuaTelemetryOptions } from "./telemetry.js";
 
 export type { GrpcWebRuntimePlugin };
 
@@ -677,6 +678,11 @@ export interface HonuaClientOptions {
    * downgrading `createHonuaClient()` / `connect()` to REST.
    */
   grpcWebRuntime?: GrpcWebRuntimePlugin;
+  /**
+   * Optional zero-overhead OpenTelemetry instrumentation hook. When omitted or
+   * `false`, no spans, metrics, or trace headers are created.
+   */
+  telemetry?: HonuaTelemetryOptions | false;
 }
 
 export interface HonuaRetryOptions {

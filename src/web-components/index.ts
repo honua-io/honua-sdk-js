@@ -679,6 +679,7 @@ export type {
   HonuaSearchResult,
   HonuaSelectionChangeDetail,
   HonuaSelectionState,
+  HonuaSelectionTarget,
   HonuaSketchChangeDetail,
   HonuaSketchControlMessages,
   HonuaSketchMode,

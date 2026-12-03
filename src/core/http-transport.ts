@@ -34,6 +34,7 @@ import {
   toGeoServicesError,
 } from "./request-pipeline.js";
 import { readBoundedResponseBytes } from "./response-body.js";
+import { createHonuaTelemetryRecorder } from "./telemetry.js";
 import { assertSecureCredentialedBaseUrl } from "./transport-security.js";
 import type {
   HonuaAuthCredentials,
@@ -85,6 +86,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       hasAuthProvider: this.authStore.hasProvider,
       fetchWithSafeRedirects: (url, init, policy) => this.fetchWithSafeRedirects(url, init, policy),
       refreshUnauthorizedAuth: () => this.authStore.refresh("unauthorized"),
+      telemetry: createHonuaTelemetryRecorder(options.telemetry),
     });
   }
 

@@ -666,11 +666,12 @@ test.describe("Cesium scene adapter — real-Cesium fixture matrix", () => {
       try {
         await client.send("HeapProfiler.enable");
         live = await page.evaluate(() => globalThis.__honuaCesiumSceneFixture.liveRetained());
-        for (let attempt = 0; attempt < 8 && (live.viewers > 0 || live.canvases > 1); attempt += 1) {
+        await expect(async () => {
           await client.send("HeapProfiler.collectGarbage");
-          await page.waitForTimeout(100);
           live = await page.evaluate(() => globalThis.__honuaCesiumSceneFixture.liveRetained());
-        }
+          expect(live.viewers).toBe(RETENTION_BUDGET.retainedViewers);
+          expect(live.canvases).toBeLessThanOrEqual(FINAL_CANVAS_GC_FLOOR);
+        }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });
       } finally {
         await client.detach();
       }
@@ -1363,11 +1364,13 @@ test.describe("Cesium scene adapter — real-Cesium fixture matrix", () => {
       try {
         await client.send("HeapProfiler.enable");
         live = await page.evaluate(() => globalThis.__honuaCesiumSceneFixture.liveEntityRetained());
-        for (let attempt = 0; attempt < 8 && (live.viewers > 1 || live.entities > 1 || live.canvases > 1); attempt++) {
+        await expect(async () => {
           await client.send("HeapProfiler.collectGarbage");
-          await page.waitForTimeout(100);
           live = await page.evaluate(() => globalThis.__honuaCesiumSceneFixture.liveEntityRetained());
-        }
+          expect(live.viewers).toBeLessThanOrEqual(ENTITY_RETENTION_BUDGET.retainedViewers);
+          expect(live.entities).toBeLessThanOrEqual(ENTITY_EXPECTATIONS.b.length);
+          expect(live.canvases).toBeLessThanOrEqual(FINAL_CANVAS_GC_FLOOR);
+        }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });
       } finally {
         await client.detach();
       }

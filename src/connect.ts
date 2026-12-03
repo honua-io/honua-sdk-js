@@ -651,7 +651,7 @@ export async function connectWithSourceSchemaProjection(
     }),
   );
   const id = options.id?.trim() || identity.endpoint;
-  const { createDatasetWithAdapterSeeds } = await import("./contract/source.js");
+  const { createDatasetWithAdapterSeeds } = await import("./connect-builtin-executors.js");
   const dataset = createDatasetWithAdapterSeeds(
     {
       id,
@@ -808,10 +808,8 @@ export async function discoverOgcProcesses(
   const basePath = url.pathname && url.pathname !== "/" ? url.pathname : "";
   const clientBaseUrl = url.origin;
   if (options.client) assertClientEndpoint(options.client, clientBaseUrl);
-  const client =
-    options.client ??
-    new (await import("./core/client.js")).HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
-  const { discoverOgcProcessesMetadata } = await import("./connect-builtin-executors.js");
+  const { HonuaClient, discoverOgcProcessesMetadata } = await import("./connect-builtin-executors.js");
+  const client = options.client ?? new HonuaClient({ ...options.clientOptions, baseUrl: clientBaseUrl });
   return discoverOgcProcessesMetadata(client, endpoint, basePath, {
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.refresh !== undefined ? { refresh: options.refresh } : {}),
@@ -843,7 +841,7 @@ async function discoveryClient(
 ): Promise<HonuaClient> {
   const client =
     options.client ??
-    new (await import("./core/client.js")).HonuaClient({
+    new (await import("./connect-builtin-executors.js")).HonuaClient({
       ...(target.protocol === "grpc" ? { transport: "grpc-web" as const } : {}),
       ...options.clientOptions,
       ...(transport ? { transport } : {}),
