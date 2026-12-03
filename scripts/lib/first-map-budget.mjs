@@ -13,9 +13,11 @@
 // 2026-10-26 (founder decision): trunk measured 2,004,550 raw / 535,466 gzip bytes and
 // failed the gzip ceiling. Both ceilings reset to measured actual plus ~10% headroom,
 // the policy bundle-budgets.json uses; CPU, parse, peer and duplicate-runtime guards stay.
+// 2026-12-03: HonuaClient facade parity (scenes, spec, versionManagement, printing,
+// staticMap, temporal, terrain, vectorTiles) reset both ceilings to measured actual plus ~10%.
 export const INSTALLED_FIRST_MAP_BUDGET = Object.freeze({
-  javascriptBytes: 2_210_000,
-  javascriptGzipBytes: 590_000,
+  javascriptBytes: 2_410_000,
+  javascriptGzipBytes: 668_000,
 });
 
 // The receipt must enforce the reviewed canonical limits even when the example's

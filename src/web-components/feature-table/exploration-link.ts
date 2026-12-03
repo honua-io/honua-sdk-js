@@ -23,132 +23,175 @@ export function linkFeatureTableToExploration<T>(
   view: ExplorationViewController,
   options: LinkFeatureTableToExplorationOptions = {},
 ): () => void {
-  const syncSort = options.sort ?? true;
-  const syncFields = options.visibleFields ?? true;
-  const syncFilters = options.filters ?? true;
-  const syncSelection = options.selection ?? true;
-  const syncPage = options.page ?? true;
-  const syncExtent = options.extent ?? false;
-  if (syncExtent) {
-    void table.setViewportMode("linked").then(() => table.setViewportExtent(view.state.extent));
+  return new FeatureTableExplorationBridge(table, view, options).connect();
+}
+
+class FeatureTableExplorationBridge<T> {
+  readonly #table: HonuaFeatureTable<T>;
+  readonly #view: ExplorationViewController;
+  readonly #syncSort: boolean;
+  readonly #syncFields: boolean;
+  readonly #syncFilters: boolean;
+  readonly #syncSelection: boolean;
+  readonly #syncPage: boolean;
+  readonly #syncExtent: boolean;
+
+  #applying = false;
+  #suppressFilterPublish = 0;
+  readonly #inboundFilterSnapshots = new Set<readonly FilterClause[]>();
+  #queuedFilterPublish = false;
+  readonly #publishedFilterIds = new Set<string>();
+  #lastSelection: HonuaFeatureTableSnapshot<T>["selection"];
+  #lastSort: HonuaFeatureTableSnapshot<T>["sort"];
+  #lastWindow: HonuaFeatureTableSnapshot<T>["window"];
+  #lastFilters: HonuaFeatureTableSnapshot<T>["filters"];
+
+  public constructor(
+    table: HonuaFeatureTable<T>,
+    view: ExplorationViewController,
+    options: LinkFeatureTableToExplorationOptions,
+  ) {
+    this.#table = table;
+    this.#view = view;
+    this.#syncSort = options.sort ?? true;
+    this.#syncFields = options.visibleFields ?? true;
+    this.#syncFilters = options.filters ?? true;
+    this.#syncSelection = options.selection ?? true;
+    this.#syncPage = options.page ?? true;
+    this.#syncExtent = options.extent ?? false;
+    this.#lastSelection = table.snapshot.selection;
+    this.#lastSort = table.snapshot.sort;
+    this.#lastWindow = table.snapshot.window;
+    this.#lastFilters = table.snapshot.filters;
   }
 
-  let applying = false;
-  let suppressFilterPublish = 0;
-  const inboundFilterSnapshots = new Set<readonly FilterClause[]>();
-  let queuedFilterPublish = false;
-  const publishedFilterIds = new Set<string>();
+  public connect(): () => void {
+    if (this.#syncExtent) {
+      void this.#table.setViewportMode("linked").then(() => this.#table.setViewportExtent(this.#view.state.extent));
+    }
+    const unsubscribeContext = this.#view.subscribe(
+      ["selection", "sort", "visibleFields", "filters", "extent"],
+      (event) => this.#onContextEvent(event),
+    );
+    const unsubscribeTable = this.#table.subscribe((snapshot) => this.#onTableSnapshot(snapshot));
+    return () => {
+      unsubscribeContext();
+      unsubscribeTable();
+    };
+  }
 
-  function publishFilters(snapshot: HonuaFeatureTableSnapshot<T>): void {
+  #onContextEvent(event: Parameters<Parameters<ExplorationViewController["subscribe"]>[1]>[0]): void {
+    if (this.#applying) return;
+    this.#applying = true;
+    try {
+      this.#applyInboundContextEvent(event);
+    } finally {
+      this.#applying = false;
+    }
+  }
+
+  #applyInboundContextEvent(event: Parameters<Parameters<ExplorationViewController["subscribe"]>[1]>[0]): void {
+    if (this.#syncSelection && event.changedSlices.has("selection")) {
+      const targets = event.state.selection;
+      this.#table.select(this.#table.keysForTargets(targets), { replace: true });
+      const primary = targets.find((target) => this.#table.keysForTargets([target]).length > 0);
+      if (primary) void this.#table.reveal(primary, { select: false }).catch(() => undefined);
+    }
+    if (this.#syncSort && event.changedSlices.has("sort")) void this.#table.setSort(event.state.sort);
+    if (this.#syncFields && event.changedSlices.has("visibleFields")) {
+      this.#applyVisibleFields(event.state.visibleFields);
+    }
+    if (this.#syncFilters && event.changedSlices.has("filters")) {
+      this.#applyInboundFilters(event.state.filters);
+    }
+    if (this.#syncExtent && event.changedSlices.has("extent")) void this.#table.setViewportExtent(event.state.extent);
+  }
+
+  #applyVisibleFields(visibleFields: readonly string[]): void {
+    const fields = new Set(visibleFields);
+    if (fields.size === 0) return;
+    void this.#table.setColumns(
+      this.#table.snapshot.columns.map((column) => ({ ...column, visible: fields.has(column.field) })),
+    );
+  }
+
+  #applyInboundFilters(filters: Readonly<Record<string, ExplorationFilterClause>>): void {
+    this.#suppressFilterPublish += 1;
+    const inboundRefresh = this.#table.setFilters(
+      Object.entries(filters).map(([id, clause]) => explorationClauseToFilterClause(id, clause)),
+    );
+    const inboundSnapshot = this.#table.snapshot.filters;
+    this.#inboundFilterSnapshots.add(inboundSnapshot);
+    void inboundRefresh.finally(() => {
+      this.#inboundFilterSnapshots.delete(inboundSnapshot);
+      this.#suppressFilterPublish -= 1;
+      if (this.#suppressFilterPublish === 0 && this.#queuedFilterPublish) {
+        this.#queuedFilterPublish = false;
+        if (!this.#inboundFilterSnapshots.has(this.#table.snapshot.filters)) {
+          this.#publishFilters(this.#table.snapshot);
+        }
+      }
+    });
+  }
+
+  #onTableSnapshot(snapshot: HonuaFeatureTableSnapshot<T>): void {
+    const filtersChanged = snapshot.filters !== this.#lastFilters;
+    this.#lastFilters = snapshot.filters;
+    if (this.#applying) return;
+    this.#applying = true;
+    try {
+      this.#syncOutboundSlices({ snapshot, filtersChanged });
+    } finally {
+      this.#applying = false;
+    }
+  }
+
+  #syncOutboundSlices(state: {
+    readonly snapshot: HonuaFeatureTableSnapshot<T>;
+    readonly filtersChanged: boolean;
+  }): void {
+    const { snapshot, filtersChanged } = state;
+    if (this.#syncSelection && snapshot.selection !== this.#lastSelection) {
+      this.#lastSelection = snapshot.selection;
+      const peers = this.#view.state.selection.filter(
+        (target) => isSourceQualifiedSelectionTarget(target) && target.sourceId !== snapshot.sourceId,
+      );
+      this.#view.select([...peers, ...this.#table.selectionTargets()], { replace: true });
+    }
+    if (this.#syncSort && snapshot.sort !== this.#lastSort) {
+      this.#lastSort = snapshot.sort;
+      this.#view.setSort(snapshot.sort);
+    }
+    if (this.#syncPage && snapshot.window !== this.#lastWindow) {
+      this.#lastWindow = snapshot.window;
+      this.#view.setPage({
+        offset: snapshot.window.startIndex,
+        limit: Math.max(0, snapshot.window.endIndex - snapshot.window.startIndex),
+      });
+    }
+    if (this.#syncFilters && filtersChanged && this.#suppressFilterPublish === 0) {
+      this.#publishFilters(snapshot);
+    } else if (this.#syncFilters && filtersChanged && this.#suppressFilterPublish > 0) {
+      this.#queuedFilterPublish = true;
+    }
+  }
+
+  #publishFilters(snapshot: HonuaFeatureTableSnapshot<T>): void {
     const currentFilterIds = new Set<string>();
     for (const clause of snapshot.filters) {
       const explorationClause = filterClauseToExplorationClause(clause);
       if (explorationClause === undefined || clause.enabled === false) continue;
       currentFilterIds.add(clause.id);
-      publishedFilterIds.add(clause.id);
-      view.setFilter(clause.id, explorationClause);
+      this.#publishedFilterIds.add(clause.id);
+      this.#view.setFilter(clause.id, explorationClause);
     }
-    for (const id of publishedFilterIds) {
+    for (const id of this.#publishedFilterIds) {
       if (!currentFilterIds.has(id)) {
-        view.clearFilter(id);
-        publishedFilterIds.delete(id);
+        this.#view.clearFilter(id);
+        this.#publishedFilterIds.delete(id);
       }
     }
   }
-
-  function applyInboundContextEvent(event: Parameters<Parameters<typeof view.subscribe>[1]>[0]): void {
-    if (syncSelection && event.changedSlices.has("selection")) {
-      const targets = event.state.selection;
-      table.select(table.keysForTargets(targets), { replace: true });
-      const primary = targets.find((target) => table.keysForTargets([target]).length > 0);
-      if (primary) void table.reveal(primary, { select: false }).catch(() => undefined);
-    }
-    if (syncSort && event.changedSlices.has("sort")) void table.setSort(event.state.sort);
-    if (syncFields && event.changedSlices.has("visibleFields")) {
-      applyVisibleFields(event.state.visibleFields);
-    }
-    if (syncFilters && event.changedSlices.has("filters")) {
-      applyInboundFilters(event.state.filters);
-    }
-    if (syncExtent && event.changedSlices.has("extent")) void table.setViewportExtent(event.state.extent);
-  }
-
-  function applyVisibleFields(visibleFields: readonly string[]): void {
-    const fields = new Set(visibleFields);
-    if (fields.size === 0) return;
-    void table.setColumns(table.snapshot.columns.map((column) => ({ ...column, visible: fields.has(column.field) })));
-  }
-
-  function applyInboundFilters(filters: Readonly<Record<string, ExplorationFilterClause>>): void {
-    suppressFilterPublish += 1;
-    const inboundRefresh = table.setFilters(
-      Object.entries(filters).map(([id, clause]) => explorationClauseToFilterClause(id, clause)),
-    );
-    const inboundSnapshot = table.snapshot.filters;
-    inboundFilterSnapshots.add(inboundSnapshot);
-    void inboundRefresh.finally(() => {
-      inboundFilterSnapshots.delete(inboundSnapshot);
-      suppressFilterPublish -= 1;
-      if (suppressFilterPublish === 0 && queuedFilterPublish) {
-        queuedFilterPublish = false;
-        if (!inboundFilterSnapshots.has(table.snapshot.filters)) publishFilters(table.snapshot);
-      }
-    });
-  }
-
-  const unsubscribeContext = view.subscribe(["selection", "sort", "visibleFields", "filters", "extent"], (event) => {
-    if (applying) return;
-    applying = true;
-    try {
-      applyInboundContextEvent(event);
-    } finally {
-      applying = false;
-    }
-  });
-
-  let lastSelection = table.snapshot.selection;
-  let lastSort = table.snapshot.sort;
-  let lastWindow = table.snapshot.window;
-  let lastFilters = table.snapshot.filters;
-  const unsubscribeTable = table.subscribe((snapshot) => {
-    const filtersChanged = snapshot.filters !== lastFilters;
-    lastFilters = snapshot.filters;
-    if (applying) return;
-    applying = true;
-    try {
-      if (syncSelection && snapshot.selection !== lastSelection) {
-        lastSelection = snapshot.selection;
-        const sourceId = snapshot.sourceId;
-        const peers = view.state.selection.filter(
-          (target) => isSourceQualifiedSelectionTarget(target) && target.sourceId !== sourceId,
-        );
-        view.select([...peers, ...table.selectionTargets()], { replace: true });
-      }
-      if (syncSort && snapshot.sort !== lastSort) {
-        lastSort = snapshot.sort;
-        view.setSort(snapshot.sort);
-      }
-      if (syncPage && snapshot.window !== lastWindow) {
-        lastWindow = snapshot.window;
-        view.setPage({
-          offset: snapshot.window.startIndex,
-          limit: Math.max(0, snapshot.window.endIndex - snapshot.window.startIndex),
-        });
-      }
-      if (syncFilters && filtersChanged && suppressFilterPublish === 0) {
-        publishFilters(snapshot);
-      } else if (syncFilters && filtersChanged && suppressFilterPublish > 0) {
-        queuedFilterPublish = true;
-      }
-    } finally {
-      applying = false;
-    }
-  });
-
-  return () => {
-    unsubscribeContext();
-    unsubscribeTable();
-  };
 }
 
 export function explorationClauseToFilterClause(id: string, clause: ExplorationFilterClause): FilterClause {

@@ -1,13 +1,6 @@
 /**
- * Bounded XML tree used by the WMS/WMTS capabilities readers.
- *
- * This is deliberately not a general XML implementation. It accepts the XML
- * 1.0 subset used by OGC service metadata, matches namespace-qualified names
- * by their local suffix, and rejects declarations that could introduce
- * external entities. Every allocation is covered by a small fixed budget so a
- * capabilities response cannot turn metadata discovery into an unbounded
- * parser workload.
- *
+ * Bounded XML 1.0 subset reader used by WMS/WMTS capabilities discovery.
+ * Rejects external entity declarations and bounds every allocation.
  * @internal
  */
 
@@ -89,7 +82,8 @@ export function parseCapabilitiesXml(xml: string, family: "WMS" | "WMTS"): Capab
     }
     const raw = trimXmlWhitespaceEnd(rawTag);
     if (closing) {
-      popExpectedClosingTag(stack, raw, family);
+      assertExpectedClosingTag(stack.at(-1), raw, family);
+      stack.pop();
       cursor = close + 1;
       continue;
     }
@@ -131,18 +125,12 @@ export function parseCapabilitiesXml(xml: string, family: "WMS" | "WMTS"): Capab
   return freezeElement(root);
 }
 
-export function xmlChild(
-  node: CapabilitiesXmlElement | undefined,
-  localName: string,
-): CapabilitiesXmlElement | undefined {
-  return node?.children.find((child) => child.localName === localName);
+export function xmlChild(node: CapabilitiesXmlElement | undefined, tag: string): CapabilitiesXmlElement | undefined {
+  return node?.children.find((child) => child.localName === tag);
 }
 
-export function xmlChildren(
-  node: CapabilitiesXmlElement | undefined,
-  localName: string,
-): readonly CapabilitiesXmlElement[] {
-  return node?.children.filter((child) => child.localName === localName) ?? [];
+export function xmlChildren(node: CapabilitiesXmlElement | undefined, tag: string): readonly CapabilitiesXmlElement[] {
+  return node?.children.filter((child) => child.localName === tag) ?? [];
 }
 
 export function xmlAttribute(node: CapabilitiesXmlElement, name: string): string | undefined {
@@ -189,58 +177,56 @@ function parseOpeningTag(body: string, family: string): { name: string; attribut
   while (cursor < body.length) {
     while (cursor < body.length && isWhitespace(body.charCodeAt(cursor))) cursor += 1;
     if (cursor >= body.length) break;
-    const nameStart = cursor;
-    while (cursor < body.length && !isWhitespace(body.charCodeAt(cursor)) && body[cursor] !== "=") cursor += 1;
-    const attributeName = body.slice(nameStart, cursor);
-    if (!validXmlName(attributeName))
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities contains an invalid attribute name`);
     count += 1;
-    if (count > OGC_CAPABILITIES_XML_LIMITS.maxAttributesPerElement) {
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities element exceeds the bounded attribute count`);
+    const parsed = parseSingleAttribute(body, cursor, { family, count });
+    if (Object.hasOwn(attributes, parsed.name)) {
+      throw new HonuaCapabilitiesXmlError(`${family} Capabilities repeats attribute "${parsed.name}"`);
     }
-    while (cursor < body.length && isWhitespace(body.charCodeAt(cursor))) cursor += 1;
-    if (body[cursor] !== "=")
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${attributeName}" lacks '='`);
-    cursor += 1;
-    while (cursor < body.length && isWhitespace(body.charCodeAt(cursor))) cursor += 1;
-    const quote = body[cursor];
-    if (quote !== '"' && quote !== "'") {
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${attributeName}" must be quoted`);
-    }
-    const end = body.indexOf(quote, cursor + 1);
-    if (end < 0)
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${attributeName}" is unterminated`);
-    const rawValue = body.slice(cursor + 1, end);
-    if (rawValue.includes("<")) {
-      throw new HonuaCapabilitiesXmlError(
-        `${family} Capabilities attribute "${attributeName}" contains an unescaped '<'`,
-      );
-    }
-    const value = decodeCapabilitiesText(rawValue, family);
-    if (utf8Length(value) > OGC_CAPABILITIES_XML_LIMITS.maxAttributeBytes) {
-      throw new HonuaCapabilitiesXmlError(
-        `${family} Capabilities attribute "${attributeName}" exceeds the bounded value limit`,
-      );
-    }
-    if (Object.hasOwn(attributes, attributeName)) {
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities repeats attribute "${attributeName}"`);
-    }
-    const local = localName(attributeName);
-    const namespaceDeclaration = attributeName === "xmlns" || attributeName.startsWith("xmlns:");
-    if (!namespaceDeclaration && attributeLocals.has(local)) {
+    const local = localName(parsed.name);
+    const namespaceDecl = parsed.name === "xmlns" || parsed.name.startsWith("xmlns:");
+    if (!namespaceDecl && attributeLocals.has(local)) {
       throw new HonuaCapabilitiesXmlError(`${family} Capabilities repeats namespace-local attribute "${local}"`);
     }
-    attributes[attributeName] = value;
-    if (!namespaceDeclaration) {
-      attributeLocals.add(local);
-      if (attributeName !== local) attributes[local] = value;
-    }
-    cursor = end + 1;
-    if (cursor < body.length && !isWhitespace(body.charCodeAt(cursor))) {
-      throw new HonuaCapabilitiesXmlError(`${family} Capabilities attributes must be separated by XML whitespace`);
-    }
+    attributes[parsed.name] = parsed.value;
+    if (!namespaceDecl) attributeLocals.add(local);
+    if (!namespaceDecl && parsed.name !== local) attributes[local] = parsed.value;
+    cursor = parsed.nextCursor;
   }
   return { name, attributes };
+}
+
+function parseSingleAttribute(
+  body: string,
+  start: number,
+  state: { readonly family: string; readonly count: number },
+): { name: string; value: string; nextCursor: number } {
+  const { family, count } = state;
+  let cursor = start;
+  while (cursor < body.length && !isWhitespace(body.charCodeAt(cursor)) && body[cursor] !== "=") cursor += 1;
+  const name = body.slice(start, cursor);
+  if (!validXmlName(name))
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities contains an invalid attribute name`);
+  if (count > OGC_CAPABILITIES_XML_LIMITS.maxAttributesPerElement)
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities element exceeds the bounded attribute count`);
+  while (cursor < body.length && isWhitespace(body.charCodeAt(cursor))) cursor += 1;
+  if (body[cursor] !== "=") throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${name}" lacks '='`);
+  cursor += 1;
+  while (cursor < body.length && isWhitespace(body.charCodeAt(cursor))) cursor += 1;
+  const quote = body[cursor];
+  if (quote !== '"' && quote !== "'")
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${name}" must be quoted`);
+  const end = body.indexOf(quote, cursor + 1);
+  if (end < 0) throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${name}" is unterminated`);
+  const rawValue = body.slice(cursor + 1, end);
+  if (rawValue.includes("<"))
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${name}" contains an unescaped '<'`);
+  const value = decodeCapabilitiesText(rawValue, family);
+  if (utf8Length(value) > OGC_CAPABILITIES_XML_LIMITS.maxAttributeBytes)
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities attribute "${name}" exceeds the bounded value limit`);
+  const nextCursor = end + 1;
+  if (nextCursor < body.length && !isWhitespace(body.charCodeAt(nextCursor)))
+    throw new HonuaCapabilitiesXmlError(`${family} Capabilities attributes must be separated by XML whitespace`);
+  return { name, value, nextCursor };
 }
 
 function decodeCapabilitiesText(value: string, family: string): string {
@@ -320,14 +306,16 @@ function localName(value: string): string {
   return separator < 0 ? value : value.slice(separator + 1);
 }
 
-function popExpectedClosingTag(stack: MutableCapabilitiesXmlElement[], raw: string, family: string): void {
-  const expected = stack.at(-1);
+function assertExpectedClosingTag(
+  expected: MutableCapabilitiesXmlElement | undefined,
+  raw: string,
+  family: string,
+): void {
   if (!expected || raw !== expected.name) {
     throw new HonuaCapabilitiesXmlError(
       `${family} Capabilities has mismatched closing tag </${raw}>${expected ? `; expected </${expected.name}>` : ""}`,
     );
   }
-  stack.pop();
 }
 
 function consumeSpecialMarkup(

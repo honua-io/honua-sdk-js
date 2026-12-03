@@ -4,7 +4,7 @@ import type { HonuaStyleSpecification } from "../style/specification.js";
 import { type MapDocumentDiff, diffMapDocuments } from "./diff.js";
 import { HonuaMapDocumentError } from "./errors.js";
 import type { HonuaMapDocument } from "./map-package.js";
-import { type ActivePopupBinding, reapRuntimePopupBindings } from "./runtime-interactions.js";
+import { type ActivePopupBinding, collectInvalidatedPopupLayers } from "./runtime-interactions.js";
 import {
   canPatchLayerWithMap,
   patchRuntimeLayer,
@@ -77,49 +77,42 @@ export async function executeRuntimeDocumentUpdate(
   ctx: RuntimeDocumentUpdateContext,
   next: HonuaMapDocument,
 ): Promise<void> {
-  if (next.format !== ctx.packageRef.current.format) {
-    throw new HonuaMapDocumentError(
-      `updateMapDocument: format "${next.format}" is incompatible with "${ctx.packageRef.current.format}"`,
-      {
-        packageId: next.mapPackageId,
-        stage: "update",
-        detail: { expected: ctx.packageRef.current.format, received: next.format },
-      },
-    );
-  }
-
+  assertCompatibleDocumentFormat(ctx.packageRef.current, next);
   let diff = diffMapDocuments(ctx.packageRef.current, next);
   const reload = await ctx.reload(next);
   const composedStructuralReason = diff.incremental
     ? detectUnpatchableLayerChange(ctx.map, ctx.composedStyle, reload.composed)
     : undefined;
   if (composedStructuralReason) {
-    diff = {
-      ...diff,
-      incremental: false,
-      structuralReason: composedStructuralReason,
-    };
+    diff = { ...diff, incremental: false, structuralReason: composedStructuralReason };
   }
 
   if (!diff.incremental) {
-    // setStyle first so a host-map failure leaves the previous runtime state
-    // intact. Only after it succeeds do we clear the old HonuaMap, swap in the
-    // new dataset / honuaMap, and reap invalidated popup bindings.
     ctx.map.setStyle(reload.composed);
     ctx.honuaMap.clear();
   } else {
     applyIncrementalStyleUpdate(ctx, reload.composed, diff);
   }
 
-  ctx.commitState({
-    honuaMap: reload.honuaMap,
-    dataset: reload.dataset,
-    composedStyle: reload.composed,
-  });
+  ctx.commitState({ honuaMap: reload.honuaMap, dataset: reload.dataset, composedStyle: reload.composed });
   ctx.packageRef.current = next;
-  reapRuntimePopupBindings(ctx.popupBindings, reload.composed, next);
+  for (const layerId of collectInvalidatedPopupLayers(ctx.popupBindings, reload.composed, next)) {
+    ctx.popupBindings.delete(layerId);
+  }
   ctx.emit({ type: "package-updated", packageId: next.mapPackageId, diff });
   emitReloadFailures(ctx.emit, reload.failedSources);
+}
+
+function assertCompatibleDocumentFormat(current: HonuaMapDocument, next: HonuaMapDocument): void {
+  if (next.format === current.format) return;
+  throw new HonuaMapDocumentError(
+    `updateMapDocument: format "${next.format}" is incompatible with "${current.format}"`,
+    {
+      packageId: next.mapPackageId,
+      stage: "update",
+      detail: { expected: current.format, received: next.format },
+    },
+  );
 }
 
 export function detectUnpatchableLayerChange(
@@ -127,31 +120,8 @@ export function detectUnpatchableLayerChange(
   previous: HonuaStyleSpecification,
   next: HonuaStyleSpecification,
 ): string | undefined {
-  const previousLayerIds = previous.layers.map((layer) => layer.id);
-  const nextLayerIds = next.layers.map((layer) => layer.id);
-  if (previousLayerIds.length !== nextLayerIds.length) {
-    return "composed layer set changed (tolerant source failure or recovery)";
-  }
-  for (let i = 0; i < previousLayerIds.length; i++) {
-    if (previousLayerIds[i] !== nextLayerIds[i]) {
-      return "composed layer set or order changed (tolerant source failure or recovery)";
-    }
-  }
-  const previousSourceIds = Object.keys(previous.sources).sort();
-  const nextSourceIds = Object.keys(next.sources).sort();
-  if (previousSourceIds.length !== nextSourceIds.length) {
-    return "composed source set changed (tolerant source failure or recovery)";
-  }
-  for (let i = 0; i < previousSourceIds.length; i++) {
-    if (previousSourceIds[i] !== nextSourceIds[i]) {
-      return "composed source set changed (tolerant source failure or recovery)";
-    }
-  }
-  for (const sourceId of previousSourceIds) {
-    if (!sameJson(previous.sources[sourceId], next.sources[sourceId])) {
-      return `composed source "${sourceId}" changed`;
-    }
-  }
+  const structureReason = detectStyleTopologyMismatch(previous, next);
+  if (structureReason) return structureReason;
 
   const previousLayers = new Map(previous.layers.map((layer) => [layer.id, layer]));
   for (const nextLayer of next.layers) {
@@ -162,6 +132,34 @@ export function detectUnpatchableLayerChange(
     }
     if (!canPatchLayerWithMap(map, previousLayer, nextLayer)) {
       return `layer "${nextLayer.id}" requires unsupported incremental patch APIs`;
+    }
+  }
+  return undefined;
+}
+
+function detectStyleTopologyMismatch(
+  previous: HonuaStyleSpecification,
+  next: HonuaStyleSpecification,
+): string | undefined {
+  const previousLayerIds = previous.layers.map((layer) => layer.id);
+  const nextLayerIds = next.layers.map((layer) => layer.id);
+  if (previousLayerIds.length !== nextLayerIds.length) {
+    return "composed layer set changed (tolerant source failure or recovery)";
+  }
+  if (previousLayerIds.some((id, idx) => id !== nextLayerIds[idx])) {
+    return "composed layer set or order changed (tolerant source failure or recovery)";
+  }
+  const previousSourceIds = Object.keys(previous.sources).sort();
+  const nextSourceIds = Object.keys(next.sources).sort();
+  if (
+    previousSourceIds.length !== nextSourceIds.length ||
+    previousSourceIds.some((id, idx) => id !== nextSourceIds[idx])
+  ) {
+    return "composed source set changed (tolerant source failure or recovery)";
+  }
+  for (const sourceId of previousSourceIds) {
+    if (!sameJson(previous.sources[sourceId], next.sources[sourceId])) {
+      return `composed source "${sourceId}" changed`;
     }
   }
   return undefined;

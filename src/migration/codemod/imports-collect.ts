@@ -13,16 +13,10 @@ function resolveArcGisImportKindFromModule(
   const normalizedModulePath = canonicalClientModulePath(modulePath);
   const spec = specForModulePath(modulePath);
   if (spec) {
-    if (importedName === "default") {
-      return spec.kind;
-    }
+    if (importedName === "default") return spec.kind;
     const inferredSymbol = normalizedModulePath.slice(normalizedModulePath.lastIndexOf("/") + 1);
-    if (importedName === inferredSymbol) {
-      return spec.kind;
-    }
-    return undefined;
+    return importedName === inferredSymbol ? spec.kind : undefined;
   }
-
   return resolveArcGisBarrelImportKind(normalizedModulePath, importedName);
 }
 
@@ -31,17 +25,10 @@ function resolveArcGisExportAllKinds(modulePath: string): ReadonlyArray<readonly
   const spec = specForModulePath(modulePath);
   if (spec) {
     const inferredSymbol = normalizedModulePath.slice(normalizedModulePath.lastIndexOf("/") + 1);
-    if (!inferredSymbol) {
-      return [];
-    }
-    return [[inferredSymbol, spec.kind]];
+    return inferredSymbol ? [[inferredSymbol, spec.kind]] : [];
   }
-
   const barrelKinds = ARCGIS_BARREL_KIND_BY_PATH[normalizedModulePath];
-  if (!barrelKinds) {
-    return [];
-  }
-  return Object.entries(barrelKinds);
+  return barrelKinds ? Object.entries(barrelKinds) : [];
 }
 
 function resolveLocalModulePath(
@@ -49,40 +36,22 @@ function resolveLocalModulePath(
   moduleSpecifier: string,
   sourceFilesSet: ReadonlySet<string>,
 ): string | undefined {
-  if (!moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/")) {
-    return undefined;
-  }
-
+  if (!moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/")) return undefined;
   const basePath = path.resolve(path.dirname(importerFile), moduleSpecifier);
-  const candidates: string[] = [];
-
-  if (path.extname(basePath)) {
-    candidates.push(basePath);
-  } else {
-    candidates.push(basePath);
-    for (const extension of SOURCE_EXTENSIONS) {
-      candidates.push(`${basePath}${extension}`);
-    }
-    for (const extension of SOURCE_EXTENSIONS) {
-      candidates.push(path.join(basePath, `index${extension}`));
-    }
+  const candidates: string[] = [basePath];
+  if (!path.extname(basePath)) {
+    for (const extension of SOURCE_EXTENSIONS) candidates.push(`${basePath}${extension}`);
+    for (const extension of SOURCE_EXTENSIONS) candidates.push(path.join(basePath, `index${extension}`));
   }
-
   for (const candidate of candidates) {
     const resolved = path.resolve(candidate);
-    if (sourceFilesSet.has(resolved)) {
-      return resolved;
-    }
+    if (sourceFilesSet.has(resolved)) return resolved;
   }
   return undefined;
 }
 
 type ReExportEdge =
-  | {
-      kind: "all";
-      file: string;
-      moduleSpecifier: string;
-    }
+  | { kind: "all"; file: string; moduleSpecifier: string }
   | {
       kind: "named";
       file: string;
@@ -94,185 +63,123 @@ export function buildLocalServiceReExportIndex(
   files: readonly string[],
   sourceFilesSet: ReadonlySet<string>,
 ): ReadonlyMap<string, Readonly<Record<string, CodemodConstructorKind>>> {
-  const byFile = new Map<string, Map<string, CodemodConstructorKind>>();
-  const localEdges: ReExportEdge[] = [];
+  return new LocalReExportIndexBuilder(sourceFilesSet).build(files);
+}
 
-  for (const file of files) {
-    scanFileReExports(file, byFile, localEdges);
+class LocalReExportIndexBuilder {
+  readonly #sourceFilesSet: ReadonlySet<string>;
+  readonly #byFile = new Map<string, Map<string, CodemodConstructorKind>>();
+  readonly #localEdges: ReExportEdge[] = [];
+
+  public constructor(sourceFilesSet: ReadonlySet<string>) {
+    this.#sourceFilesSet = sourceFilesSet;
   }
 
-  propagateReExportEdges(byFile, localEdges, sourceFilesSet);
-
-  const frozen = new Map<string, Readonly<Record<string, CodemodConstructorKind>>>();
-  for (const [file, exportsBySymbol] of byFile.entries()) {
-    if (exportsBySymbol.size === 0) {
-      continue;
+  public build(files: readonly string[]): ReadonlyMap<string, Readonly<Record<string, CodemodConstructorKind>>> {
+    for (const file of files) this.#scanFile(file);
+    while (this.#propagateOnePass()) {
+      // Repeat until transitive re-exports converge.
     }
-    frozen.set(file, Object.freeze(Object.fromEntries(exportsBySymbol.entries())));
+    const frozen = new Map<string, Readonly<Record<string, CodemodConstructorKind>>>();
+    for (const [file, exportsBySymbol] of this.#byFile.entries()) {
+      if (exportsBySymbol.size > 0) {
+        frozen.set(file, Object.freeze(Object.fromEntries(exportsBySymbol.entries())));
+      }
+    }
+    return frozen;
   }
-  return frozen;
+
+  #scanFile(file: string): void {
+    let source: string;
+    try {
+      source = fs.readFileSync(file, "utf8");
+    } catch {
+      return;
+    }
+    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    const exportsBySymbol = new Map<string, CodemodConstructorKind>();
+    const reExported = sourceFile.statements.flatMap((statement) => this.#inspectStatement(file, statement));
+    for (const [symbol, kind] of reExported) {
+      if (!exportsBySymbol.has(symbol)) exportsBySymbol.set(symbol, kind);
+    }
+    if (exportsBySymbol.size > 0) this.#byFile.set(path.resolve(file), exportsBySymbol);
+  }
+
+  #inspectStatement(file: string, statement: ts.Statement): ReadonlyArray<readonly [string, CodemodConstructorKind]> {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      !statement.moduleSpecifier ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      return [];
+    }
+    const moduleSpecifier = statement.moduleSpecifier.text;
+    if (moduleSpecifier.startsWith("@arcgis/core/")) {
+      return extractArcGisReExports(statement, moduleSpecifier);
+    }
+    if (!moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/")) return [];
+    if (!statement.exportClause) {
+      this.#localEdges.push({ kind: "all", file, moduleSpecifier });
+      return [];
+    }
+    if (!ts.isNamedExports(statement.exportClause)) return [];
+    const mappings = statement.exportClause.elements.map((element) => ({
+      importedName: element.propertyName?.text ?? element.name.text,
+      exportedName: element.name.text,
+    }));
+    if (mappings.length > 0) this.#localEdges.push({ kind: "named", file, moduleSpecifier, mappings });
+    return [];
+  }
+
+  #propagateOnePass(): boolean {
+    let changed = false;
+    for (const edge of this.#localEdges) {
+      if (this.#applyEdge(edge)) changed = true;
+    }
+    return changed;
+  }
+
+  #applyEdge(edge: ReExportEdge): boolean {
+    const sourcePath = resolveLocalModulePath(edge.file, edge.moduleSpecifier, this.#sourceFilesSet);
+    const sourceExports = sourcePath ? this.#byFile.get(sourcePath) : undefined;
+    if (!sourceExports || sourceExports.size === 0) return false;
+    const resolvedTarget = path.resolve(edge.file);
+    let targetExports = this.#byFile.get(resolvedTarget);
+    if (!targetExports) {
+      targetExports = new Map<string, CodemodConstructorKind>();
+      this.#byFile.set(resolvedTarget, targetExports);
+    }
+    const additions =
+      edge.kind === "all"
+        ? [...sourceExports.entries()]
+        : edge.mappings.flatMap((m) => {
+            const kind = sourceExports.get(m.importedName);
+            return kind ? ([[m.exportedName, kind]] as const) : [];
+          });
+    let changed = false;
+    for (const [exportedName, kind] of additions) {
+      if (!targetExports.has(exportedName)) {
+        targetExports.set(exportedName, kind);
+        changed = true;
+      }
+    }
+    return changed;
+  }
 }
 
-function scanFileReExports(
-  file: string,
-  byFile: Map<string, Map<string, CodemodConstructorKind>>,
-  localEdges: ReExportEdge[],
-): void {
-  let source: string;
-  try {
-    source = fs.readFileSync(file, "utf8");
-  } catch {
-    return;
-  }
-
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const exportsBySymbol = new Map<string, CodemodConstructorKind>();
-
-  for (const statement of sourceFile.statements) {
-    collectStatementReExport(file, statement, { exportsBySymbol, localEdges });
-  }
-
-  if (exportsBySymbol.size > 0) {
-    byFile.set(path.resolve(file), exportsBySymbol);
-  }
-}
-
-function collectStatementReExport(
-  file: string,
-  statement: ts.Statement,
-  state: { readonly exportsBySymbol: Map<string, CodemodConstructorKind>; readonly localEdges: ReExportEdge[] },
-): void {
-  if (
-    !ts.isExportDeclaration(statement) ||
-    !statement.moduleSpecifier ||
-    !ts.isStringLiteral(statement.moduleSpecifier)
-  ) {
-    return;
-  }
-  const moduleSpecifier = statement.moduleSpecifier.text;
-  if (moduleSpecifier.startsWith("@arcgis/core/")) {
-    collectArcGisReExportStatement(statement, moduleSpecifier, state.exportsBySymbol);
-    return;
-  }
-  if (!moduleSpecifier.startsWith(".") && !moduleSpecifier.startsWith("/")) {
-    return;
-  }
-  if (!statement.exportClause) {
-    state.localEdges.push({ kind: "all", file, moduleSpecifier });
-    return;
-  }
-  if (!ts.isNamedExports(statement.exportClause)) return;
-  const mappings = statement.exportClause.elements.map((element) => ({
-    importedName: element.propertyName?.text ?? element.name.text,
-    exportedName: element.name.text,
-  }));
-  if (mappings.length > 0) {
-    state.localEdges.push({ kind: "named", file, moduleSpecifier, mappings });
-  }
-}
-
-function collectArcGisReExportStatement(
+function extractArcGisReExports(
   statement: ts.ExportDeclaration,
   moduleSpecifier: string,
-  exportsBySymbol: Map<string, CodemodConstructorKind>,
-): void {
-  if (!statement.exportClause) {
-    collectArcGisExportAllKinds(moduleSpecifier, exportsBySymbol);
-    return;
-  }
-  if (!ts.isNamedExports(statement.exportClause)) return;
+): ReadonlyArray<readonly [string, CodemodConstructorKind]> {
+  if (!statement.exportClause) return resolveArcGisExportAllKinds(moduleSpecifier);
+  if (!ts.isNamedExports(statement.exportClause)) return [];
+  const pairs: Array<readonly [string, CodemodConstructorKind]> = [];
   for (const element of statement.exportClause.elements) {
     const importedName = element.propertyName?.text ?? element.name.text;
     const kind = resolveArcGisImportKindFromModule(moduleSpecifier, importedName);
-    if (kind && !exportsBySymbol.has(element.name.text)) {
-      exportsBySymbol.set(element.name.text, kind);
-    }
+    if (kind) pairs.push([element.name.text, kind]);
   }
-}
-
-function collectArcGisExportAllKinds(
-  moduleSpecifier: string,
-  exportsBySymbol: Map<string, CodemodConstructorKind>,
-): void {
-  for (const [symbol, kind] of resolveArcGisExportAllKinds(moduleSpecifier)) {
-    if (!exportsBySymbol.has(symbol)) exportsBySymbol.set(symbol, kind);
-  }
-}
-
-function propagateReExportEdges(
-  byFile: Map<string, Map<string, CodemodConstructorKind>>,
-  localEdges: readonly ReExportEdge[],
-  sourceFilesSet: ReadonlySet<string>,
-): void {
-  let changed = true;
-  while (changed) {
-    changed = propagateOneReExportPass(byFile, localEdges, sourceFilesSet);
-  }
-}
-
-function propagateOneReExportPass(
-  byFile: Map<string, Map<string, CodemodConstructorKind>>,
-  localEdges: readonly ReExportEdge[],
-  sourceFilesSet: ReadonlySet<string>,
-): boolean {
-  let changed = false;
-  for (const edge of localEdges) {
-    if (applyReExportEdge(byFile, edge, sourceFilesSet)) {
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-function applyReExportEdge(
-  byFile: Map<string, Map<string, CodemodConstructorKind>>,
-  edge: ReExportEdge,
-  sourceFilesSet: ReadonlySet<string>,
-): boolean {
-  const sourcePath = resolveLocalModulePath(edge.file, edge.moduleSpecifier, sourceFilesSet);
-  const sourceExports = sourcePath ? byFile.get(sourcePath) : undefined;
-  if (!sourceExports || sourceExports.size === 0) return false;
-
-  let targetExports = byFile.get(path.resolve(edge.file));
-  if (!targetExports) {
-    targetExports = new Map<string, CodemodConstructorKind>();
-    byFile.set(path.resolve(edge.file), targetExports);
-  }
-
-  if (edge.kind === "all") {
-    return mergeAllReExports(sourceExports, targetExports);
-  }
-  return mergeNamedReExports(sourceExports, targetExports, edge.mappings);
-}
-
-function mergeAllReExports(
-  sourceExports: ReadonlyMap<string, CodemodConstructorKind>,
-  targetExports: Map<string, CodemodConstructorKind>,
-): boolean {
-  let changed = false;
-  for (const [exportedName, kind] of sourceExports.entries()) {
-    if (!targetExports.has(exportedName)) {
-      targetExports.set(exportedName, kind);
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-function mergeNamedReExports(
-  sourceExports: ReadonlyMap<string, CodemodConstructorKind>,
-  targetExports: Map<string, CodemodConstructorKind>,
-  mappings: ReadonlyArray<{ readonly importedName: string; readonly exportedName: string }>,
-): boolean {
-  let changed = false;
-  for (const mapping of mappings) {
-    const kind = sourceExports.get(mapping.importedName);
-    if (kind && !targetExports.has(mapping.exportedName)) {
-      targetExports.set(mapping.exportedName, kind);
-      changed = true;
-    }
-  }
-  return changed;
+  return pairs;
 }
 
 export interface SupportedImportsInput {
@@ -283,111 +190,96 @@ export interface SupportedImportsInput {
 }
 
 export function collectSupportedImports(input: SupportedImportsInput): SourceApiImportBinding[] {
-  const { sourceFile } = input;
   const result: SourceApiImportBinding[] = [];
-
-  for (const statement of sourceFile.statements) {
+  for (const statement of input.sourceFile.statements) {
     if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-      collectSupportedImportStatement(statement, input, result);
+      result.push(...extractSupportedImportStatement(statement, input));
       continue;
     }
     if (ts.isVariableStatement(statement)) {
-      collectSupportedRequireStatement(statement, result);
+      result.push(...extractSupportedRequireStatement(statement));
     }
   }
-
   return result;
 }
 
-function collectSupportedImportStatement(
+function extractSupportedImportStatement(
   statement: ts.ImportDeclaration,
   input: SupportedImportsInput,
-  result: SourceApiImportBinding[],
-): void {
+): SourceApiImportBinding[] {
   const modulePath = (statement.moduleSpecifier as ts.StringLiteral).text;
   const importClause = statement.importClause;
-  if (!importClause) return;
-
+  if (!importClause) return [];
   const spec = specForModulePath(modulePath);
-  if (spec) {
-    collectDirectSpecImportBindings(importClause, spec.kind, result);
-    return;
-  }
+  if (spec) return extractDirectSpecImportBindings(importClause, spec.kind);
 
   const namedBindings = importClause.namedBindings;
-  if (!namedBindings || !ts.isNamedImports(namedBindings)) return;
-
+  if (!namedBindings || !ts.isNamedImports(namedBindings)) return [];
   if (modulePath.startsWith(".") || modulePath.startsWith("/")) {
-    collectLocalReExportImportBindings(namedBindings, modulePath, { input, result });
-    return;
+    return extractLocalReExportImportBindings(namedBindings, modulePath, input);
   }
-
   const normalizedModulePath = canonicalClientModulePath(modulePath);
+  const bindings: SourceApiImportBinding[] = [];
   for (const element of namedBindings.elements) {
     const importedName = element.propertyName?.text ?? element.name.text;
     const kind = resolveArcGisBarrelImportKind(normalizedModulePath, importedName);
-    if (kind) {
-      result.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
-    }
+    if (kind) bindings.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
   }
+  return bindings;
 }
 
-function collectDirectSpecImportBindings(
+function extractDirectSpecImportBindings(
   importClause: ts.ImportClause,
   kind: CodemodConstructorKind,
-  result: SourceApiImportBinding[],
-): void {
+): SourceApiImportBinding[] {
+  const bindings: SourceApiImportBinding[] = [];
   if (importClause.name) {
-    result.push({ kind, localName: importClause.name.text, importStyle: "identifier", sourceKind: "import" });
+    bindings.push({ kind, localName: importClause.name.text, importStyle: "identifier", sourceKind: "import" });
   }
   const namedBindings = importClause.namedBindings;
   if (namedBindings && ts.isNamedImports(namedBindings)) {
-    collectNamedDefaultSpecBindings(namedBindings, kind, result);
-  }
-  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    result.push({ kind, localName: namedBindings.name.text, importStyle: "namespace-default", sourceKind: "import" });
-  }
-}
-
-function collectNamedDefaultSpecBindings(
-  namedBindings: ts.NamedImports,
-  kind: CodemodConstructorKind,
-  result: SourceApiImportBinding[],
-): void {
-  for (const element of namedBindings.elements) {
-    const importedName = element.propertyName?.text ?? element.name.text;
-    if (importedName === "default") {
-      result.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
+    const defaultElements = namedBindings.elements.filter(
+      (element) => (element.propertyName?.text ?? element.name.text) === "default",
+    );
+    for (const element of defaultElements) {
+      bindings.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
     }
   }
+  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
+    bindings.push({
+      kind,
+      localName: namedBindings.name.text,
+      importStyle: "namespace-default",
+      sourceKind: "import",
+    });
+  }
+  return bindings;
 }
 
-function collectLocalReExportImportBindings(
+function extractLocalReExportImportBindings(
   namedBindings: ts.NamedImports,
   modulePath: string,
-  state: { readonly input: SupportedImportsInput; readonly result: SourceApiImportBinding[] },
-): void {
-  const resolvedImportPath = resolveLocalModulePath(state.input.file, modulePath, state.input.sourceFilesSet);
-  const reExportedKindsBySymbol = resolvedImportPath
-    ? state.input.localArcGisReExports.get(resolvedImportPath)
-    : undefined;
-  if (!reExportedKindsBySymbol) return;
-
+  input: SupportedImportsInput,
+): SourceApiImportBinding[] {
+  const resolvedImportPath = resolveLocalModulePath(input.file, modulePath, input.sourceFilesSet);
+  const reExportedKindsBySymbol = resolvedImportPath ? input.localArcGisReExports.get(resolvedImportPath) : undefined;
+  if (!reExportedKindsBySymbol) return [];
+  const bindings: SourceApiImportBinding[] = [];
   for (const element of namedBindings.elements) {
     const importedName = element.propertyName?.text ?? element.name.text;
     const kind = reExportedKindsBySymbol[importedName];
-    if (kind) {
-      state.result.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
-    }
+    if (kind) bindings.push({ kind, localName: element.name.text, importStyle: "identifier", sourceKind: "import" });
   }
+  return bindings;
 }
 
-function collectSupportedRequireStatement(statement: ts.VariableStatement, result: SourceApiImportBinding[]): void {
+function extractSupportedRequireStatement(statement: ts.VariableStatement): SourceApiImportBinding[] {
+  const bindings: SourceApiImportBinding[] = [];
   for (const declaration of statement.declarationList.declarations) {
     const requireBinding = extractRequireBindingFromDeclaration(declaration);
     const spec = requireBinding ? specForModulePath(requireBinding.modulePath) : undefined;
     if (requireBinding && spec) {
-      result.push({
+      bindings.push({
         kind: spec.kind,
         localName: requireBinding.localName,
         importStyle: "identifier",
@@ -395,40 +287,27 @@ function collectSupportedRequireStatement(statement: ts.VariableStatement, resul
       });
     }
   }
+  return bindings;
 }
 
 export function collectShadowedImportLocalNames(
   sourceFile: ts.SourceFile,
   importLocalNames: ReadonlySet<string>,
 ): Set<string> {
-  if (importLocalNames.size === 0) {
-    return new Set();
-  }
-
+  if (importLocalNames.size === 0) return new Set();
   const shadowed = new Set<string>();
   walk(sourceFile, (node) => {
-    if (!ts.isIdentifier(node) || !importLocalNames.has(node.text)) {
-      return;
+    if (ts.isIdentifier(node) && importLocalNames.has(node.text) && isShadowingDeclarationIdentifier(node)) {
+      shadowed.add(node.text);
     }
-    if (!isShadowingDeclarationIdentifier(node)) {
-      return;
-    }
-    shadowed.add(node.text);
   });
-
   return shadowed;
 }
 
 function isShadowingDeclarationIdentifier(node: ts.Identifier): boolean {
   const parent = node.parent;
-
-  if (ts.isImportClause(parent) || ts.isImportSpecifier(parent) || ts.isNamespaceImport(parent)) {
-    return false;
-  }
-  if (isArcGisRequireBindingIdentifier(node)) {
-    return false;
-  }
-
+  if (ts.isImportClause(parent) || ts.isImportSpecifier(parent) || ts.isNamespaceImport(parent)) return false;
+  if (isArcGisRequireBindingIdentifier(node)) return false;
   if (
     (ts.isVariableDeclaration(parent) ||
       ts.isParameter(parent) ||
@@ -442,23 +321,15 @@ function isShadowingDeclarationIdentifier(node: ts.Identifier): boolean {
   ) {
     return true;
   }
-
-  if (ts.isCatchClause(parent) && parent.variableDeclaration?.name === node) {
-    return true;
-  }
-
-  return false;
+  return ts.isCatchClause(parent) && parent.variableDeclaration?.name === node;
 }
 
 function isArcGisRequireBindingIdentifier(node: ts.Identifier): boolean {
   if (ts.isVariableDeclaration(node.parent) && node.parent.name === node) {
-    if (!node.parent.initializer) {
-      return false;
-    }
+    if (!node.parent.initializer) return false;
     const modulePath = extractModulePathFromRequireInitializer(node.parent.initializer);
     return modulePath !== undefined && specForModulePath(modulePath) !== undefined;
   }
-
   if (
     ts.isBindingElement(node.parent) &&
     node.parent.name === node &&
@@ -469,6 +340,5 @@ function isArcGisRequireBindingIdentifier(node: ts.Identifier): boolean {
     const modulePath = extractModulePathFromRequireInitializer(node.parent.parent.parent.initializer);
     return modulePath !== undefined && specForModulePath(modulePath) !== undefined;
   }
-
   return false;
 }

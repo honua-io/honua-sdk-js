@@ -634,119 +634,116 @@ export function parseXml(xml: string): ElementNode {
   }
 
   const stripped = stripPrologAndComments(xml);
-  const len = stripped.length;
+  const walker = new WfsXmlDocumentBuilder();
   let i = 0;
-  const stack: ElementNode[] = [];
-  const budget: XmlBudget = { elements: 0, textBytes: 0 };
-
-  const walkerState = { stack, root: undefined as ElementNode | undefined, budget };
-  while (i < len) {
+  while (i < stripped.length) {
     if (stripped[i] === "<") {
-      i = consumeXmlMarkupAt(stripped, i, walkerState);
+      i = walker.consumeMarkupAt(stripped, i);
       continue;
     }
-    // Text node — accumulate against the current top, decoding entities.
     const next = stripped.indexOf("<", i);
-    const text = stripped.slice(i, next === -1 ? len : next);
-    const top = stack[stack.length - 1];
-    if (top) appendXmlText(top, decodeXmlEntities(text), budget);
-    i = next === -1 ? len : next;
+    const end = next === -1 ? stripped.length : next;
+    walker.appendDecodedText(decodeXmlEntities(stripped.slice(i, end)));
+    i = end;
   }
-  const root = walkerState.root;
-
-  if (stack.length > 0) {
-    throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: unclosed element <${stack[stack.length - 1].qname}>`);
-  }
-  if (!root) {
-    throw new HonuaWfsCapabilitiesParseError("WFS XML parser: no root element");
-  }
-  return root;
+  return walker.finish();
 }
 
-function consumeXmlMarkupAt(
-  stripped: string,
-  i: number,
-  state: { readonly stack: ElementNode[]; root: ElementNode | undefined; readonly budget: XmlBudget },
-): number {
-  if (stripped.startsWith("<?", i)) {
-    const end = stripped.indexOf("?>", i + 2);
-    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated processing instruction");
-    return end + 2;
+class WfsXmlDocumentBuilder {
+  readonly #stack: ElementNode[] = [];
+  readonly #budget: XmlBudget = { elements: 0, textBytes: 0 };
+  #root: ElementNode | undefined;
+
+  appendDecodedText(decoded: string): void {
+    const top = this.#stack[this.#stack.length - 1];
+    if (top) appendXmlText(top, decoded, this.#budget);
   }
-  if (stripped.startsWith("<!--", i)) {
-    const end = stripped.indexOf("-->", i + 4);
-    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated comment");
-    return end + 3;
+
+  finish(): ElementNode {
+    if (this.#stack.length > 0) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: unclosed element <${this.#stack[this.#stack.length - 1].qname}>`,
+      );
+    }
+    if (!this.#root) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: no root element");
+    return this.#root;
   }
-  if (stripped.startsWith("<![CDATA[", i)) {
-    const end = stripped.indexOf("]]>", i + 9);
-    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated CDATA");
-    const top = state.stack[state.stack.length - 1];
-    if (top) appendXmlText(top, stripped.slice(i + 9, end), state.budget);
-    return end + 3;
+
+  consumeMarkupAt(stripped: string, i: number): number {
+    if (stripped.startsWith("<?", i)) {
+      const end = stripped.indexOf("?>", i + 2);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated processing instruction");
+      return end + 2;
+    }
+    if (stripped.startsWith("<!--", i)) {
+      const end = stripped.indexOf("-->", i + 4);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated comment");
+      return end + 3;
+    }
+    if (stripped.startsWith("<![CDATA[", i)) {
+      const end = stripped.indexOf("]]>", i + 9);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated CDATA");
+      this.appendDecodedText(stripped.slice(i + 9, end));
+      return end + 3;
+    }
+    if (stripped[i + 1] === "/") return this.#consumeClosingTag(stripped, i);
+    return this.#consumeOpeningTag(stripped, i);
   }
-  if (stripped[i + 1] === "/") {
-    return consumeXmlClosingTag(stripped, i, state.stack);
+
+  #consumeClosingTag(stripped: string, i: number): number {
+    const end = stripped.indexOf(">", i + 2);
+    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated closing tag");
+    const closing = stripped.slice(i + 2, end).trim();
+    const top = this.#stack[this.#stack.length - 1];
+    if (!top) throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: stray closing tag </${closing}>`);
+    if (top.qname !== closing) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: mismatched closing tag </${closing}> (expected </${top.qname}>)`,
+      );
+    }
+    this.#stack.pop();
+    return end + 1;
   }
-  return consumeXmlOpeningTag(stripped, i, state);
+
+  #consumeOpeningTag(stripped: string, i: number): number {
+    const end = findTagEnd(stripped, i);
+    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated opening tag");
+    const inner = stripped.slice(i + 1, end);
+    const selfClosing = inner.endsWith("/");
+    const tagBody = selfClosing ? inner.slice(0, -1).trim() : inner.trim();
+    const { name, attributes } = parseTagBody(tagBody);
+    this.#enforceElementBudgets();
+    const parent = this.#stack[this.#stack.length - 1];
+    const node = createWfsElementNode(name, attributes, parent?.namespaces);
+    if (parent) parent.children.push(node);
+    else if (this.#root) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: multiple root elements");
+    else this.#root = node;
+    if (!selfClosing) this.#stack.push(node);
+    return end + 1;
+  }
+
+  #enforceElementBudgets(): void {
+    this.#budget.elements += 1;
+    if (this.#budget.elements > WFS_XML_LIMITS.maxElements) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxElements}-element limit`,
+      );
+    }
+    if (this.#stack.length + 1 > WFS_XML_LIMITS.maxDepth) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxDepth}-level depth limit`,
+      );
+    }
+  }
 }
 
-function consumeXmlClosingTag(stripped: string, i: number, stack: ElementNode[]): number {
-  const end = stripped.indexOf(">", i + 2);
-  if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated closing tag");
-  const closing = stripped.slice(i + 2, end).trim();
-  const top = stack[stack.length - 1];
-  if (!top) throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: stray closing tag </${closing}>`);
-  if (top.qname !== closing) {
-    throw new HonuaWfsCapabilitiesParseError(
-      `WFS XML parser: mismatched closing tag </${closing}> (expected </${top.qname}>)`,
-    );
-  }
-  stack.pop();
-  return end + 1;
-}
-
-function consumeXmlOpeningTag(
-  stripped: string,
-  i: number,
-  state: { readonly stack: ElementNode[]; root: ElementNode | undefined; readonly budget: XmlBudget },
-): number {
-  const end = findTagEnd(stripped, i);
-  if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated opening tag");
-  const inner = stripped.slice(i + 1, end);
-  const selfClosing = inner.endsWith("/");
-  const tagBody = selfClosing ? inner.slice(0, -1).trim() : inner.trim();
-  const { name, attributes } = parseTagBody(tagBody);
-  state.budget.elements += 1;
-  if (state.budget.elements > WFS_XML_LIMITS.maxElements) {
-    throw new HonuaWfsCapabilitiesParseError(
-      `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxElements}-element limit`,
-    );
-  }
-  if (state.stack.length + 1 > WFS_XML_LIMITS.maxDepth) {
-    throw new HonuaWfsCapabilitiesParseError(
-      `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxDepth}-level depth limit`,
-    );
-  }
-  const parent = state.stack[state.stack.length - 1];
-  const namespaces = Object.assign(Object.create(null) as Attributes, parent?.namespaces);
+function createWfsElementNode(name: string, attributes: Attributes, parentNamespaces?: Attributes): ElementNode {
+  const namespaces = Object.assign(Object.create(null) as Attributes, parentNamespaces);
   for (const [attributeName, value] of Object.entries(attributes)) {
     if (attributeName === "xmlns") namespaces[""] = value;
     else if (attributeName.startsWith("xmlns:")) namespaces[attributeName.slice("xmlns:".length)] = value;
   }
-  const node: ElementNode = {
-    local: stripPrefix(name),
-    qname: name,
-    attributes,
-    namespaces,
-    children: [],
-    text: "",
-  };
-  if (parent) parent.children.push(node);
-  else if (state.root) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: multiple root elements");
-  else state.root = node;
-  if (!selfClosing) state.stack.push(node);
-  return end + 1;
+  return { local: stripPrefix(name), qname: name, attributes, namespaces, children: [], text: "" };
 }
 
 function stripPrologAndComments(xml: string): string {

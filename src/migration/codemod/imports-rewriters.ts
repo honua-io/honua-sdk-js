@@ -1,849 +1,258 @@
 import ts from "typescript";
-import { readAmdDependencies, readImportEqualsBinding } from "../loader-bindings.js";
 import { canonicalClientModulePath } from "../module-specifiers.js";
+import { pushImportManualTodo, renderImportSpecifier } from "./emitter.js";
+import { specForKind, specForModulePath } from "./specs.js";
 import {
-  findLineStartOffset,
-  pushImportManualTodo,
-  renderImportSpecifier,
-  shouldInsertTodoComment,
-} from "./emitter.js";
-import { resolveSupportedArcGisModuleKind, specForKind, specForModulePath } from "./specs.js";
-import {
-  AMD_DEPENDENCY_MANUAL_REASON,
   ARCGIS_REST_LOCATOR_MODULE,
   CLIENT_CONFIG_IMPORT_UNSUPPORTED_REASON,
   CLIENT_REQUEST_IMPORT_UNSUPPORTED_REASON,
   type CodemodConstructorKind,
   type CodemodTarget,
-  GEOMETRY_ENGINE_COVERED_OPS,
   GEOMETRY_ENGINE_IMPORT_UNSUPPORTED_REASON,
   HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
   IDENTITY_MANAGER_IMPORT_UNSUPPORTED_REASON,
-  IMPORT_EQUALS_MANUAL_REASON,
   LOCATOR_REST_COMPAT_SYMBOLS,
   LOCATOR_REST_IMPORT_UNSUPPORTED_REASON,
   LOCATOR_REST_PROVIDER_REASON,
   type MigrationTodo,
   REACTIVE_UTILS_IMPORT_UNSUPPORTED_REASON,
-  type SourceApiImportBinding,
-  TODO_MARKER,
   type TextEdit,
-  geometryEngineUncoveredOpReason,
-  walk,
 } from "./types.js";
 
-interface LoaderBoundClientApiBinding {
-  kind: CodemodConstructorKind;
-  reason: string;
-}
+export * from "./imports-loader-and-geometry.js";
 
-/**
- * Locals an AMD dependency array or a TypeScript import-equals binds to an
- * ArcGIS module the codemod has a kind for.
- *
- * `esri/dijit/*` and other 3.x-only modules resolve to no kind and are absent
- * here by construction — they are reported by the scanner as unhandled modules
- * instead of being mapped onto a 4.x construct they are not.
- */
-function collectLoaderBoundClientBindings(sourceFile: ts.SourceFile): Map<string, LoaderBoundClientApiBinding> {
-  const bindings = new Map<string, LoaderBoundClientApiBinding>();
-
-  walk(sourceFile, (node) => {
-    const importEquals = readImportEqualsBinding(node);
-    if (importEquals) {
-      const kind = resolveSupportedArcGisModuleKind(importEquals.modulePath);
-      if (kind && !bindings.has(importEquals.localName)) {
-        bindings.set(importEquals.localName, { kind, reason: IMPORT_EQUALS_MANUAL_REASON });
-      }
-      return;
-    }
-
-    if (!ts.isCallExpression(node)) {
-      return;
-    }
-    const dependencies = readAmdDependencies(node);
-    if (!dependencies) {
-      return;
-    }
-    for (const dependency of dependencies) {
-      if (!dependency.localName) {
-        continue;
-      }
-      const kind = resolveSupportedArcGisModuleKind(dependency.specifier.text);
-      if (kind && !bindings.has(dependency.localName)) {
-        bindings.set(dependency.localName, { kind, reason: AMD_DEPENDENCY_MANUAL_REASON });
-      }
-    }
-  });
-
-  return bindings;
-}
-
-export function flagLoaderBoundConstructors(options: {
+export interface ImportRewritePassOptions {
   source: string;
   sourceFile: ts.SourceFile;
   file: string;
+  compatImportPath: string;
   annotateTodos: boolean;
-  importsByLocalName: ReadonlyMap<string, SourceApiImportBinding>;
+  target: CodemodTarget;
+}
+
+export interface ImportRewritePassResult {
+  edits: TextEdit[];
+  rewrittenKinds: CodemodConstructorKind[];
   manualTodos: MigrationTodo[];
   todoCommentEdits: TextEdit[];
-}): void {
-  const bindings = collectLoaderBoundClientBindings(options.sourceFile);
-  if (bindings.size === 0) {
-    return;
-  }
+}
 
-  walk(options.sourceFile, (node) => {
-    if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression)) {
-      return;
-    }
-    const localName = node.expression.text;
-    // An ES import binding for the same local name is already counted (and
-    // rewritten) by the main pass.
-    if (options.importsByLocalName.has(localName)) {
-      return;
-    }
-    const binding = bindings.get(localName);
-    if (!binding) {
-      return;
+interface ModuleImportRewriteRule {
+  readonly kind: CodemodConstructorKind;
+  readonly unsupportedReason: string;
+  readonly requireImportClause?: boolean;
+  readonly matchesModule: (modulePath: string) => boolean;
+  readonly buildReplacement: (statement: ts.ImportDeclaration, compatImportPath: string) => string | undefined;
+  readonly postRewriteTodoReason?: string;
+}
+
+function runModuleImportRewrite(
+  options: ImportRewritePassOptions,
+  rule: ModuleImportRewriteRule,
+): ImportRewritePassResult {
+  const edits: TextEdit[] = [];
+  const rewrittenKinds: CodemodConstructorKind[] = [];
+  const manualTodos: MigrationTodo[] = [];
+  const todoCommentEdits: TextEdit[] = [];
+
+  for (const statement of options.sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (rule.requireImportClause && !statement.importClause) continue;
+    if (!rule.matchesModule(statement.moduleSpecifier.text)) continue;
+
+    if (options.target === "honua-maplibre") {
+      pushImportManualTodo(options, statement, {
+        kind: rule.kind,
+        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
+        manualTodos,
+        todoCommentEdits,
+      });
+      continue;
     }
 
-    const nodeStart = node.getStart(options.sourceFile);
-    const location = options.sourceFile.getLineAndCharacterOfPosition(nodeStart);
-    options.manualTodos.push({
-      kind: binding.kind,
-      file: options.file,
-      line: location.line + 1,
-      column: location.character + 1,
-      reason: binding.reason,
-      difficulty: "complex",
-    });
-
-    if (!options.annotateTodos) {
-      return;
+    const replacement = rule.buildReplacement(statement, options.compatImportPath);
+    if (!replacement) {
+      pushImportManualTodo(options, statement, {
+        kind: rule.kind,
+        reason: rule.unsupportedReason,
+        manualTodos,
+        todoCommentEdits,
+      });
+      continue;
     }
-    const lineStart = findLineStartOffset(options.source, nodeStart);
-    if (shouldInsertTodoComment(options.source, lineStart, nodeStart)) {
-      options.todoCommentEdits.push({
-        start: lineStart,
-        end: lineStart,
-        text: `// ${TODO_MARKER}[${binding.kind}]: ${binding.reason}\n`,
+
+    edits.push({ start: statement.getStart(options.sourceFile), end: statement.getEnd(), text: replacement });
+    rewrittenKinds.push(rule.kind);
+    if (rule.postRewriteTodoReason) {
+      pushImportManualTodo(options, statement, {
+        kind: rule.kind,
+        reason: rule.postRewriteTodoReason,
+        manualTodos,
+        todoCommentEdits,
       });
     }
+  }
+  return { edits, rewrittenKinds, manualTodos, todoCommentEdits };
+}
+
+export function rewriteReactiveUtilsImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "reactive-utils",
+    unsupportedReason: REACTIVE_UTILS_IMPORT_UNSUPPORTED_REASON,
+    matchesModule: (modulePath) => specForModulePath(modulePath)?.kind === "reactive-utils",
+    buildReplacement: (statement, compatImportPath) =>
+      statement.importClause
+        ? buildModuleNamespaceCompatImport(statement, compatImportPath, {
+            compatSymbol: "reactiveUtils",
+            allowedExtras: ["watch", "when", "whenOnce"],
+            fallbackToSymbolWhenEmpty: true,
+          })
+        : `import { reactiveUtils } from "${compatImportPath}";`,
   });
 }
 
-export function rewriteReactiveUtilsImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "reactive-utils") {
-      continue;
-    }
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "reactive-utils",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
+export function rewriteGeometryEngineImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "geometry-engine",
+    unsupportedReason: GEOMETRY_ENGINE_IMPORT_UNSUPPORTED_REASON,
+    matchesModule: (modulePath) => specForModulePath(modulePath)?.kind === "geometry-engine",
+    buildReplacement: (statement, compatImportPath) => {
+      const moduleText = (statement.moduleSpecifier as ts.StringLiteral).text;
+      const isAsync = /geometryEngineAsync(\.js)?$/.test(moduleText);
+      return buildModuleNamespaceCompatImport(statement, compatImportPath, {
+        compatSymbol: isAsync ? "geometryEngineAsyncCompat" : "geometryEngineCompat",
+        allowedExtras: [],
+        fallbackToSymbolWhenEmpty: false,
       });
-      continue;
-    }
-
-    const replacement = buildReactiveUtilsCompatImport(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "reactive-utils",
-        reason: REACTIVE_UTILS_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("reactive-utils");
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
+    },
+  });
 }
 
-/**
- * `geometryEngine` is a namespace/default module (like reactiveUtils), so it is
- * rewritten import-first rather than by constructor. The default/namespace local
- * name is aliased to the `geometryEngineCompat` (or `geometryEngineAsyncCompat`)
- * export of the compat package; covered ops then resolve to the shim and
- * uncovered ops are flagged per call site by {@link flagUncoveredGeometryEngineOps}.
- */
-export function rewriteGeometryEngineImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "geometry-engine") {
-      continue;
-    }
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "geometry-engine",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const isAsync = /geometryEngineAsync(\.js)?$/.test(statement.moduleSpecifier.text);
-    const compatSymbol = isAsync ? "geometryEngineAsyncCompat" : "geometryEngineCompat";
-    const replacement = buildGeometryEngineCompatImport(statement, options.compatImportPath, compatSymbol);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "geometry-engine",
-        reason: GEOMETRY_ENGINE_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("geometry-engine");
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
+export function rewriteLocatorRestImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "locator",
+    unsupportedReason: LOCATOR_REST_IMPORT_UNSUPPORTED_REASON,
+    postRewriteTodoReason: LOCATOR_REST_PROVIDER_REASON,
+    matchesModule: (modulePath) => canonicalClientModulePath(modulePath) === ARCGIS_REST_LOCATOR_MODULE,
+    buildReplacement: buildLocatorRestCompatImport,
+  });
 }
 
-/**
- * `@arcgis/core/rest/locator` is a module of functions (like `geometryEngine`),
- * so it is rewritten import-first: each supported function is aliased to its
- * `locator*` counterpart on the compat package, keeping call sites byte-identical.
- *
- * The rewrite is deliberately paired with a manual TODO: the compat functions
- * take a configured `LocatorCompat` (carrying a geocoding provider) where ArcGIS
- * took a GeocodeServer URL, and choosing the provider is a human decision the
- * codemod must not invent (issue #956).
- */
-export function rewriteLocatorRestImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
+export function rewriteEsriRequestImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "client-request",
+    unsupportedReason: CLIENT_REQUEST_IMPORT_UNSUPPORTED_REASON,
+    requireImportClause: true,
+    matchesModule: (modulePath) => specForModulePath(modulePath)?.kind === "client-request",
+    buildReplacement: (statement, compatImportPath) =>
+      buildModuleNamespaceCompatImport(statement, compatImportPath, {
+        compatSymbol: specForKind("client-request").compatSymbol,
+        allowedExtras: [],
+        fallbackToSymbolWhenEmpty: true,
+      }),
+  });
+}
 
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (canonicalClientModulePath(statement.moduleSpecifier.text) !== ARCGIS_REST_LOCATOR_MODULE) {
-      continue;
-    }
+export function rewriteIdentityManagerImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "identity-manager",
+    unsupportedReason: IDENTITY_MANAGER_IMPORT_UNSUPPORTED_REASON,
+    requireImportClause: true,
+    matchesModule: (modulePath) => specForModulePath(modulePath)?.kind === "identity-manager",
+    buildReplacement: (statement, compatImportPath) =>
+      buildModuleNamespaceCompatImport(statement, compatImportPath, {
+        compatSymbol: "identityManager",
+        allowedExtras: [],
+        fallbackToSymbolWhenEmpty: true,
+      }),
+  });
+}
 
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "locator",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const replacement = buildLocatorRestCompatImport(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "locator",
-        reason: LOCATOR_REST_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("locator");
-    pushImportManualTodo(options, statement, {
-      kind: "locator",
-      reason: LOCATOR_REST_PROVIDER_REASON,
-      manualTodos,
-      todoCommentEdits,
-    });
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
+export function rewriteEsriConfigImports(options: ImportRewritePassOptions): ImportRewritePassResult {
+  return runModuleImportRewrite(options, {
+    kind: "client-config",
+    unsupportedReason: CLIENT_CONFIG_IMPORT_UNSUPPORTED_REASON,
+    requireImportClause: true,
+    matchesModule: (modulePath) => specForModulePath(modulePath)?.kind === "client-config",
+    buildReplacement: (statement, compatImportPath) =>
+      buildModuleNamespaceCompatImport(statement, compatImportPath, {
+        compatSymbol: specForKind("client-config").compatSymbol,
+        allowedExtras: ["resetClientConfig", "getClientConfigHonuaInterceptors"],
+        fallbackToSymbolWhenEmpty: true,
+      }),
+  });
 }
 
 function buildLocatorRestCompatImport(statement: ts.ImportDeclaration, compatImportPath: string): string | undefined {
   const importClause = statement.importClause;
-  if (!importClause || importClause.name) {
-    return undefined;
-  }
-
+  if (!importClause || importClause.name) return undefined;
   const namedBindings = importClause.namedBindings;
-  if (!namedBindings || !ts.isNamedImports(namedBindings)) {
-    return undefined;
-  }
+  if (!namedBindings || !ts.isNamedImports(namedBindings)) return undefined;
 
   const specifiers: string[] = [];
   for (const element of namedBindings.elements) {
     const importedName = element.propertyName?.text ?? element.name.text;
     const compatSymbol = LOCATOR_REST_COMPAT_SYMBOLS[importedName];
-    if (!compatSymbol) {
-      return undefined;
-    }
+    if (!compatSymbol) return undefined;
     specifiers.push(renderImportSpecifier(compatSymbol, element.name.text));
   }
-
   const uniqueSpecifiers = Array.from(new Set(specifiers));
-  if (uniqueSpecifiers.length === 0) {
-    return undefined;
-  }
-
-  return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
+  return uniqueSpecifiers.length > 0
+    ? `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`
+    : undefined;
 }
 
-function buildGeometryEngineCompatImport(
+function buildModuleNamespaceCompatImport(
   statement: ts.ImportDeclaration,
   compatImportPath: string,
-  compatSymbol: string,
+  config: {
+    readonly compatSymbol: string;
+    readonly allowedExtras: readonly string[];
+    readonly fallbackToSymbolWhenEmpty: boolean;
+  },
 ): string | undefined {
   const importClause = statement.importClause;
-  if (!importClause) {
-    return undefined;
-  }
+  if (!importClause) return undefined;
 
   const specifiers: string[] = [];
   if (importClause.name) {
-    specifiers.push(renderImportSpecifier(compatSymbol, importClause.name.text));
+    specifiers.push(renderImportSpecifier(config.compatSymbol, importClause.name.text));
   }
-
   const namedBindings = importClause.namedBindings;
   if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    specifiers.push(renderImportSpecifier(compatSymbol, namedBindings.name.text));
+    specifiers.push(renderImportSpecifier(config.compatSymbol, namedBindings.name.text));
   } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-    if (!collectMatchingNamedImportSpecifiers(namedBindings, compatSymbol, { allowedExtras: [], specifiers })) {
-      return undefined;
-    }
+    const named = extractMatchingNamedImportSpecifiers(namedBindings, config.compatSymbol, config.allowedExtras);
+    if (!named) return undefined;
+    specifiers.push(...named);
   }
 
   const uniqueSpecifiers = Array.from(new Set(specifiers));
   if (uniqueSpecifiers.length === 0) {
-    return undefined;
+    if (!config.fallbackToSymbolWhenEmpty) return undefined;
+    uniqueSpecifiers.push(config.compatSymbol);
   }
-
   return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
 }
 
-/**
- * Collect the local identifier names that resolve to a geometryEngine import
- * binding (default or namespace import). Used to scope the uncovered-op scan to
- * genuine `<geometryEngine>.<op>()` call sites.
- */
-export function collectGeometryEngineLocalNames(sourceFile: ts.SourceFile): Set<string> {
-  const names = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "geometry-engine") {
-      continue;
-    }
-    const importClause = statement.importClause;
-    if (!importClause) {
-      continue;
-    }
-    if (importClause.name) {
-      names.add(importClause.name.text);
-    }
-    const namedBindings = importClause.namedBindings;
-    if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-      names.add(namedBindings.name.text);
-      continue;
-    }
-    if (namedBindings && ts.isNamedImports(namedBindings)) {
-      addMatchingGeometryEngineNamedBindings(namedBindings, names);
-    }
-  }
-  return names;
-}
-
-function addMatchingGeometryEngineNamedBindings(namedBindings: ts.NamedImports, names: Set<string>): void {
-  for (const element of namedBindings.elements) {
-    const importedName = element.propertyName?.text ?? element.name.text;
-    if (importedName === "default" || importedName === "geometryEngineCompat") {
-      names.add(element.name.text);
-    }
-  }
-}
-
-function collectMatchingNamedImportSpecifiers(
+function extractMatchingNamedImportSpecifiers(
   namedBindings: ts.NamedImports,
   compatSymbol: string,
-  state: { readonly allowedExtras: readonly string[]; readonly specifiers: string[] },
-): boolean {
+  allowedExtras: readonly string[],
+): string[] | undefined {
+  const specifiers: string[] = [];
   for (const element of namedBindings.elements) {
     const importedName = element.propertyName?.text ?? element.name.text;
     const localName = element.name.text;
     if (importedName === "default" || importedName === compatSymbol) {
-      state.specifiers.push(renderImportSpecifier(compatSymbol, localName));
+      specifiers.push(renderImportSpecifier(compatSymbol, localName));
       continue;
     }
-    if (state.allowedExtras.includes(importedName)) {
-      state.specifiers.push(renderImportSpecifier(importedName, localName));
+    if (allowedExtras.includes(importedName)) {
+      specifiers.push(renderImportSpecifier(importedName, localName));
       continue;
     }
-    return false;
-  }
-  return true;
-}
-
-/**
- * Emit a manual TODO for every `<geometryEngine>.<op>()` call whose op is not
- * covered by the geometryEngineCompat shim. Covered ops are left untouched (they
- * resolve to the rewritten import), so only genuinely unsupported operations
- * keep a manual-intervention warning.
- */
-export function flagUncoveredGeometryEngineOps(options: {
-  sourceFile: ts.SourceFile;
-  source: string;
-  file: string;
-  annotateTodos: boolean;
-  localNames: ReadonlySet<string>;
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-}): void {
-  if (options.localNames.size === 0) {
-    return;
-  }
-  const seen = new Set<string>();
-  walk(options.sourceFile, (node) => {
-    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) {
-      return;
-    }
-    const access = node.expression;
-    if (!ts.isIdentifier(access.expression) || !options.localNames.has(access.expression.text)) {
-      return;
-    }
-    const op = access.name.text;
-    if (GEOMETRY_ENGINE_COVERED_OPS.has(op)) {
-      return;
-    }
-    const nodeStart = node.getStart(options.sourceFile);
-    const dedupeKey = `${nodeStart}:${op}`;
-    if (seen.has(dedupeKey)) {
-      return;
-    }
-    seen.add(dedupeKey);
-    const location = options.sourceFile.getLineAndCharacterOfPosition(nodeStart);
-    const reason = geometryEngineUncoveredOpReason(op);
-    options.manualTodos.push({
-      kind: "geometry-engine",
-      file: options.file,
-      line: location.line + 1,
-      column: location.character + 1,
-      reason,
-      difficulty: "moderate",
-    });
-    if (options.annotateTodos) {
-      const lineStart = findLineStartOffset(options.source, nodeStart);
-      if (shouldInsertTodoComment(options.source, lineStart, nodeStart)) {
-        options.todoCommentEdits.push({
-          start: lineStart,
-          end: lineStart,
-          text: `// ${TODO_MARKER}[geometry-engine]: ${reason}\n`,
-        });
-      }
-    }
-  });
-}
-
-export function rewriteEsriRequestImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (!statement.importClause) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "client-request") {
-      continue;
-    }
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "client-request",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const replacement = buildClientRequestCompatImport(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "client-request",
-        reason: CLIENT_REQUEST_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("client-request");
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
-}
-
-function buildClientRequestCompatImport(statement: ts.ImportDeclaration, compatImportPath: string): string | undefined {
-  const compatSymbol = specForKind("client-request").compatSymbol;
-  const importClause = statement.importClause;
-  if (!importClause) {
     return undefined;
   }
-
-  const specifiers: string[] = [];
-  if (importClause.name) {
-    specifiers.push(renderImportSpecifier(compatSymbol, importClause.name.text));
-  }
-
-  const namedBindings = importClause.namedBindings;
-  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    specifiers.push(renderImportSpecifier(compatSymbol, namedBindings.name.text));
-  } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-    if (!collectMatchingNamedImportSpecifiers(namedBindings, compatSymbol, { allowedExtras: [], specifiers })) {
-      return undefined;
-    }
-  }
-
-  const uniqueSpecifiers = Array.from(new Set(specifiers));
-  if (uniqueSpecifiers.length === 0) {
-    uniqueSpecifiers.push(compatSymbol);
-  }
-
-  return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
-}
-
-export function rewriteIdentityManagerImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (!statement.importClause) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "identity-manager") {
-      continue;
-    }
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "identity-manager",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const replacement = buildIdentityManagerCompatImport(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "identity-manager",
-        reason: IDENTITY_MANAGER_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("identity-manager");
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
-}
-
-function buildIdentityManagerCompatImport(
-  statement: ts.ImportDeclaration,
-  compatImportPath: string,
-): string | undefined {
-  const importClause = statement.importClause;
-  if (!importClause) {
-    return undefined;
-  }
-
-  const specifiers: string[] = [];
-  if (importClause.name) {
-    specifiers.push(renderImportSpecifier("identityManager", importClause.name.text));
-  }
-
-  const namedBindings = importClause.namedBindings;
-  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    specifiers.push(renderImportSpecifier("identityManager", namedBindings.name.text));
-  } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-    if (!collectMatchingNamedImportSpecifiers(namedBindings, "identityManager", { allowedExtras: [], specifiers })) {
-      return undefined;
-    }
-  }
-
-  const uniqueSpecifiers = Array.from(new Set(specifiers));
-  if (uniqueSpecifiers.length === 0) {
-    uniqueSpecifiers.push("identityManager");
-  }
-
-  return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
-}
-
-export function rewriteEsriConfigImports(options: {
-  source: string;
-  sourceFile: ts.SourceFile;
-  file: string;
-  compatImportPath: string;
-  annotateTodos: boolean;
-  target: CodemodTarget;
-}): {
-  edits: TextEdit[];
-  rewrittenKinds: CodemodConstructorKind[];
-  manualTodos: MigrationTodo[];
-  todoCommentEdits: TextEdit[];
-} {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
-  for (const statement of options.sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-    if (!statement.importClause) {
-      continue;
-    }
-    if (specForModulePath(statement.moduleSpecifier.text)?.kind !== "client-config") {
-      continue;
-    }
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: "client-config",
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const replacement = buildClientConfigCompatImport(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: "client-config",
-        reason: CLIENT_CONFIG_IMPORT_UNSUPPORTED_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({
-      start: statement.getStart(options.sourceFile),
-      end: statement.getEnd(),
-      text: replacement,
-    });
-    rewrittenKinds.push("client-config");
-  }
-
-  return {
-    edits,
-    rewrittenKinds,
-    manualTodos,
-    todoCommentEdits,
-  };
-}
-
-function buildClientConfigCompatImport(statement: ts.ImportDeclaration, compatImportPath: string): string | undefined {
-  const compatSymbol = specForKind("client-config").compatSymbol;
-  const importClause = statement.importClause;
-  if (!importClause) {
-    return undefined;
-  }
-
-  const specifiers: string[] = [];
-  if (importClause.name) {
-    specifiers.push(renderImportSpecifier(compatSymbol, importClause.name.text));
-  }
-
-  const namedBindings = importClause.namedBindings;
-  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    specifiers.push(renderImportSpecifier(compatSymbol, namedBindings.name.text));
-  } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-    const allowedExtras = ["resetClientConfig", "getClientConfigHonuaInterceptors"];
-    if (!collectMatchingNamedImportSpecifiers(namedBindings, compatSymbol, { allowedExtras, specifiers })) {
-      return undefined;
-    }
-  }
-
-  const uniqueSpecifiers = Array.from(new Set(specifiers));
-  if (uniqueSpecifiers.length === 0) {
-    uniqueSpecifiers.push(compatSymbol);
-  }
-
-  return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
-}
-
-function buildReactiveUtilsCompatImport(statement: ts.ImportDeclaration, compatImportPath: string): string | undefined {
-  const importClause = statement.importClause;
-  if (!importClause) {
-    return `import { reactiveUtils } from "${compatImportPath}";`;
-  }
-
-  const specifiers: string[] = [];
-  if (importClause.name) {
-    specifiers.push(renderImportSpecifier("reactiveUtils", importClause.name.text));
-  }
-
-  const namedBindings = importClause.namedBindings;
-  if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-    specifiers.push(renderImportSpecifier("reactiveUtils", namedBindings.name.text));
-  } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-    const allowedExtras = ["watch", "when", "whenOnce"];
-    if (!collectMatchingNamedImportSpecifiers(namedBindings, "reactiveUtils", { allowedExtras, specifiers })) {
-      return undefined;
-    }
-  }
-
-  const uniqueSpecifiers = Array.from(new Set(specifiers));
-  if (uniqueSpecifiers.length === 0) {
-    uniqueSpecifiers.push("reactiveUtils");
-  }
-
-  return `import { ${uniqueSpecifiers.join(", ")} } from "${compatImportPath}";`;
+  return specifiers;
 }

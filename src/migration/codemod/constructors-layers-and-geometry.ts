@@ -1,16 +1,17 @@
 import ts from "typescript";
-import { collectUnsupportedPropertyNames, getObjectPropertyName, isAssignableObjectProperty } from "./emitter.js";
+import {
+  type CompatCallValidationResult,
+  collectUnsupportedPropertyNames,
+  getObjectPropertyName,
+  isAssignableObjectProperty,
+  validateSingleOptionsCompatCall,
+} from "./emitter.js";
 import {
   type CodemodTarget,
   FEATURE_LAYER_POPUP_FIELD_INFO_FORMAT_REASON,
   FEATURE_LAYER_RENDERER_FIELD_CASE_REASON,
 } from "./types.js";
 
-// LocatorCompat carries `url`/`apiKey`/`requestOptions` for constructor parity
-// (diagnostics only) and executes through a caller-supplied geocoding provider.
-// ArcGIS locator options that bias or filter results server-side (`categories`,
-// `countryCode`, `searchExtent`, `outFields`) are deliberately absent: they are
-// per-call parameters on the shim, so a constructor-level use must stay manual.
 export const LOCATOR_ALLOWED_PROPS = new Set(["url", "apiKey", "requestOptions", "provider", "capabilityPolicy"]);
 
 export const LOCATOR_SEARCH_SOURCE_ALLOWED_PROPS = new Set([
@@ -120,240 +121,105 @@ export function isSafeAllowedPropertiesCall(
   node: ts.NewExpression,
   displayName: string,
   allowed: ReadonlySet<string>,
-): { ok: true } | { ok: false; reason: string } {
+): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: displayName, allowed });
+}
+
+const ROUTE_LAYER_ALLOWED = new Set([
+  "id",
+  "title",
+  "url",
+  "visible",
+  "opacity",
+  "listMode",
+  "stops",
+  "autoSolve",
+  "routeProvider",
+]);
+const ROUTE_TASK_ALLOWED = new Set(["url", "apiKey", "requestOptions"]);
+const BASEMAP_ALLOWED = new Set(["id", "title", "baseLayers", "referenceLayers", "portalItem"]);
+const GRAPHIC_ALLOWED = new Set(["geometry", "symbol", "attributes", "popupTemplate", "layer"]);
+const POINT_ALLOWED = new Set(["x", "y", "z", "m", "longitude", "latitude", "spatialReference"]);
+const POLYLINE_ALLOWED = new Set(["paths", "spatialReference", "hasZ", "hasM"]);
+const POLYGON_ALLOWED = new Set(["rings", "spatialReference", "hasZ", "hasM"]);
+const EXTENT_ALLOWED = new Set(["xmin", "ymin", "xmax", "ymax", "zmin", "zmax", "mmin", "mmax", "spatialReference"]);
+
+export function isSafeRouteLayerCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "RouteLayer", allowed: ROUTE_LAYER_ALLOWED });
+}
+
+export function isSafeRouteTaskCompatCall(node: ts.NewExpression): CompatCallValidationResult {
   const args = node.arguments;
   if (!args || args.length === 0) return { ok: true };
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: `${displayName} constructor has more than one argument; requires manual migration.`,
-    };
-  }
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return { ok: false, reason: `${displayName} constructor argument is not an object literal.` };
-  }
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: `${displayName} options contain spread/method/computed property syntax; requires manual migration.`,
-      };
-    }
-  }
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `${displayName} options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-  return { ok: true };
-}
-
-export function isSafeRouteLayerCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
+  if (args.length === 1 && (ts.isStringLiteral(args[0]) || ts.isNoSubstitutionTemplateLiteral(args[0]))) {
     return { ok: true };
   }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "RouteLayer constructor has more than one argument; requires manual migration.",
-    };
+  if (args.length === 1 && !ts.isObjectLiteralExpression(args[0])) {
+    return { ok: false, reason: "RouteTask constructor argument is not an object literal or string literal." };
   }
+  return validateSingleOptionsCompatCall(node, { className: "RouteTask", allowed: ROUTE_TASK_ALLOWED });
+}
 
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "RouteLayer constructor argument is not an object literal.",
-    };
-  }
+export function isSafeBasemapCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Basemap", allowed: BASEMAP_ALLOWED });
+}
 
-  const allowed = new Set([
+const FEATURE_LAYER_ALLOWED_BY_TARGET: Readonly<Record<CodemodTarget, ReadonlySet<string>>> = {
+  "honua-compat": new Set([
+    "url",
     "id",
     "title",
-    "url",
-    "visible",
+    "outFields",
+    "definitionExpression",
+    "renderer",
+    "popupTemplate",
+    "labelingInfo",
+    "labelsVisible",
     "opacity",
+    "visible",
+    "minScale",
+    "maxScale",
+    "legendEnabled",
     "listMode",
-    "stops",
-    "autoSolve",
-    "routeProvider",
-  ]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "RouteLayer options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `RouteLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
-}
-
-export function isSafeRouteTaskCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "RouteTask constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
-    return { ok: true };
-  }
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "RouteTask constructor argument is not an object literal or string literal.",
-    };
-  }
-
-  const allowed = new Set(["url", "apiKey", "requestOptions"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "RouteTask options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `RouteTask options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
-}
-
-export function isSafeBasemapCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Basemap constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Basemap constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["id", "title", "baseLayers", "referenceLayers", "portalItem"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Basemap options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Basemap options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
-}
+    "client",
+    "maxAttachmentBytes",
+    "source",
+    "objectIdField",
+    "fields",
+    "geometryType",
+  ]),
+  "honua-maplibre": new Set([
+    "url",
+    "id",
+    "title",
+    "outFields",
+    "definitionExpression",
+    "returnGeometry",
+    "outSR",
+    "opacity",
+    "visible",
+    "minScale",
+    "maxScale",
+    "attribution",
+    "paint",
+    "layout",
+    "layerType",
+  ]),
+  "esri-leaflet": new Set(["url", "outFields", "definitionExpression"]),
+};
 
 export function isSafeFeatureLayerCompatCall(
   node: ts.NewExpression,
   target: CodemodTarget,
-): { ok: true } | { ok: false; reason: string } {
+): CompatCallValidationResult {
   const args = node.arguments;
   if (!args || args.length !== 1) {
-    return {
-      ok: false,
-      reason: "FeatureLayer constructor is not a single object-literal argument.",
-    };
+    return { ok: false, reason: "FeatureLayer constructor is not a single object-literal argument." };
   }
-
   const [arg] = args;
   if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "FeatureLayer constructor argument is not an object literal.",
-    };
+    return { ok: false, reason: "FeatureLayer constructor argument is not an object literal." };
   }
-
-  let hasUrlOption = false;
-  let hasSourceOption = false;
-  const allowed =
-    target === "honua-compat"
-      ? new Set([
-          "url",
-          "id",
-          "title",
-          "outFields",
-          "definitionExpression",
-          "renderer",
-          "popupTemplate",
-          "labelingInfo",
-          "labelsVisible",
-          "opacity",
-          "visible",
-          "minScale",
-          "maxScale",
-          "legendEnabled",
-          "listMode",
-          "client",
-          "maxAttachmentBytes",
-          "source",
-          "objectIdField",
-          "fields",
-          "geometryType",
-        ])
-      : target === "honua-maplibre"
-        ? new Set([
-            "url",
-            "id",
-            "title",
-            "outFields",
-            "definitionExpression",
-            "returnGeometry",
-            "outSR",
-            "opacity",
-            "visible",
-            "minScale",
-            "maxScale",
-            "attribution",
-            "paint",
-            "layout",
-            "layerType",
-          ])
-        : new Set(["url", "outFields", "definitionExpression"]);
-
   for (const property of arg.properties) {
     if (!isAssignableObjectProperty(property)) {
       return {
@@ -361,56 +227,31 @@ export function isSafeFeatureLayerCompatCall(
         reason: "FeatureLayer options contain spread/method/computed property syntax; requires manual migration.",
       };
     }
-
-    const name = getObjectPropertyName(property);
-    if (name === "url") {
-      hasUrlOption = true;
-    }
-    if (name === "source") {
-      hasSourceOption = true;
-    }
   }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
+  const unsupported = collectUnsupportedPropertyNames(arg, FEATURE_LAYER_ALLOWED_BY_TARGET[target]);
   if (unsupported.length > 0) {
     return {
       ok: false,
       reason: `FeatureLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
     };
   }
-
-  if (!hasUrlOption && !hasSourceOption) {
+  const hasUrlOrSource = arg.properties.some((p) => {
+    const name = getObjectPropertyName(p);
+    return name === "url" || name === "source";
+  });
+  if (!hasUrlOrSource) {
     return {
       ok: false,
       reason: "FeatureLayer options missing required url or source property; requires manual migration.",
     };
   }
-
   const propertyValueIssue = collectFeatureLayerPropertyValueIssue(arg);
-  if (propertyValueIssue) {
-    return { ok: false, reason: propertyValueIssue };
-  }
-
-  return { ok: true };
+  return propertyValueIssue ? { ok: false, reason: propertyValueIssue } : { ok: true };
 }
 
-/**
- * Inspect a FeatureLayer constructor option literal for Honua-divergent
- * property values that the codemod cannot transform deterministically:
- * - `renderer.field` containing any uppercase character (Honua expects
- *   lowercase field names).
- * - `popupTemplate.content` arrays containing a `{ type: "fields", fieldInfos:
- *   [{ format: (v) => ... }] }` entry, since arrow-function field formatters
- *   need manual translation.
- *
- * Returns a manual-TODO reason string when one of these divergences is found,
- * otherwise undefined.
- */
 function collectFeatureLayerPropertyValueIssue(arg: ts.ObjectLiteralExpression): string | undefined {
   for (const property of arg.properties) {
-    if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer)) {
-      continue;
-    }
+    if (!ts.isPropertyAssignment(property) || !ts.isObjectLiteralExpression(property.initializer)) continue;
     const name = getObjectPropertyName(property);
     if (name === "renderer" && hasUppercaseRendererField(property.initializer)) {
       return FEATURE_LAYER_RENDERER_FIELD_CASE_REASON;
@@ -424,9 +265,7 @@ function collectFeatureLayerPropertyValueIssue(arg: ts.ObjectLiteralExpression):
 
 function hasUppercaseRendererField(renderer: ts.ObjectLiteralExpression): boolean {
   for (const rendererProp of renderer.properties) {
-    if (!ts.isPropertyAssignment(rendererProp) || getObjectPropertyName(rendererProp) !== "field") {
-      continue;
-    }
+    if (!ts.isPropertyAssignment(rendererProp) || getObjectPropertyName(rendererProp) !== "field") continue;
     const init = rendererProp.initializer;
     if ((ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) && /[A-Z]/.test(init.text)) {
       return true;
@@ -437,9 +276,7 @@ function hasUppercaseRendererField(renderer: ts.ObjectLiteralExpression): boolea
 
 function hasPopupFieldInfoFunctionFormat(popupTemplate: ts.ObjectLiteralExpression): boolean {
   for (const popupProp of popupTemplate.properties) {
-    if (!ts.isPropertyAssignment(popupProp) || getObjectPropertyName(popupProp) !== "content") {
-      continue;
-    }
+    if (!ts.isPropertyAssignment(popupProp) || getObjectPropertyName(popupProp) !== "content") continue;
     if (ts.isArrayLiteralExpression(popupProp.initializer) && contentListHasFunctionFormat(popupProp.initializer)) {
       return true;
     }
@@ -449,9 +286,7 @@ function hasPopupFieldInfoFunctionFormat(popupTemplate: ts.ObjectLiteralExpressi
 
 function contentListHasFunctionFormat(contentList: ts.ArrayLiteralExpression): boolean {
   for (const element of contentList.elements) {
-    if (!ts.isObjectLiteralExpression(element) || readStringPropertyText(element, "type") !== "fields") {
-      continue;
-    }
+    if (!ts.isObjectLiteralExpression(element) || readStringPropertyText(element, "type") !== "fields") continue;
     const fieldInfosProp = element.properties.find(
       (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && getObjectPropertyName(p) === "fieldInfos",
     );
@@ -481,12 +316,7 @@ function fieldInfosHaveFunctionFormat(fieldInfos: ts.ArrayLiteralExpression): bo
 
 function readStringPropertyText(literal: ts.ObjectLiteralExpression, propertyName: string): string | undefined {
   for (const property of literal.properties) {
-    if (!ts.isPropertyAssignment(property)) {
-      continue;
-    }
-    if (getObjectPropertyName(property) !== propertyName) {
-      continue;
-    }
+    if (!ts.isPropertyAssignment(property) || getObjectPropertyName(property) !== propertyName) continue;
     if (ts.isStringLiteral(property.initializer) || ts.isNoSubstitutionTemplateLiteral(property.initializer)) {
       return property.initializer.text;
     }
@@ -494,207 +324,22 @@ function readStringPropertyText(literal: ts.ObjectLiteralExpression, propertyNam
   return undefined;
 }
 
-export function isSafeGraphicCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Graphic constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Graphic constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["geometry", "symbol", "attributes", "popupTemplate", "layer"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Graphic options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Graphic options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeGraphicCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Graphic", allowed: GRAPHIC_ALLOWED });
 }
 
-export function isSafePointGeometryCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Point constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Point constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["x", "y", "z", "m", "longitude", "latitude", "spatialReference"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Point options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Point options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafePointGeometryCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Point", allowed: POINT_ALLOWED });
 }
 
-export function isSafePolylineGeometryCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Polyline constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Polyline constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["paths", "spatialReference", "hasZ", "hasM"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Polyline options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Polyline options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafePolylineGeometryCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Polyline", allowed: POLYLINE_ALLOWED });
 }
 
-export function isSafePolygonGeometryCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Polygon constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Polygon constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["rings", "spatialReference", "hasZ", "hasM"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Polygon options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Polygon options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafePolygonGeometryCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Polygon", allowed: POLYGON_ALLOWED });
 }
 
-export function isSafeExtentGeometryCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Extent constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Extent constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["xmin", "ymin", "xmax", "ymax", "zmin", "zmax", "mmin", "mmax", "spatialReference"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Extent options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Extent options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeExtentGeometryCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "Extent", allowed: EXTENT_ALLOWED });
 }

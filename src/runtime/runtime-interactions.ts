@@ -2,15 +2,19 @@ import { type Dataset, loadQueryTileFeatureDetail } from "../contract/index.js";
 import type { FeatureId } from "../contract/types.js";
 import type { ExplorationViewController, SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 import { bindMapSelectionToExploration, syncFeatureStateSelection } from "../interactions/exploration-bindings.js";
-import { createHoverHandler, createSelectionHandler } from "../interactions/feature-state.js";
-import type { HoverHandle, SelectionHandle } from "../interactions/feature-state.js";
-import { hitTestMap } from "../interactions/hit-test.js";
-import type {
-  HonuaHitTestDetailContext,
-  HonuaHitTestResult,
-  HonuaPointerEvent,
-  HonuaPointerInput,
-  HonuaRenderedFeatureContext,
+import {
+  type HoverHandle,
+  type SelectionHandle,
+  createHoverHandler,
+  createSelectionHandler,
+} from "../interactions/feature-state.js";
+import {
+  type HonuaHitTestDetailContext,
+  type HonuaHitTestResult,
+  type HonuaPointerEvent,
+  type HonuaPointerInput,
+  type HonuaRenderedFeatureContext,
+  hitTestMap,
 } from "../interactions/hit-test.js";
 import type { HonuaStyleSpecification } from "../style/specification.js";
 import { HonuaMapDocumentError } from "./errors.js";
@@ -24,19 +28,17 @@ import type {
   RuntimePointerInteractionOptions,
 } from "./runtime.js";
 import {
+  type RuntimeClickInteractionHandler,
+  type RuntimeClickInteractionOptions,
+  type RuntimeExplorationSelectionOptions,
+  type RuntimeFeatureStateTarget,
+  type RuntimeHoverInteractionOptions,
+  type RuntimeSelectionInteractionOptions,
   featureStateTargetFromSelection,
   resolveFeatureIdFromEventFeature,
   selectionTargetForLayer,
   sourceContextForLayer,
   throwRuntimeDiagnostics,
-} from "./style-interactions.js";
-import type {
-  RuntimeClickInteractionHandler,
-  RuntimeClickInteractionOptions,
-  RuntimeExplorationSelectionOptions,
-  RuntimeFeatureStateTarget,
-  RuntimeHoverInteractionOptions,
-  RuntimeSelectionInteractionOptions,
 } from "./style-interactions.js";
 
 export interface ActivePopupBinding {
@@ -62,31 +64,26 @@ export function resolveRuntimeLayerSelectionTarget(
   id: FeatureId,
 ): SourceQualifiedFeatureSelectionTarget {
   const target = selectionTargetForLayer(style, layerId, id);
-  if (!target) {
-    throwRuntimeDiagnostics(
-      [
-        {
-          code: "layer-source-missing",
-          severity: "error",
-          message: `Layer "${layerId}" does not have a source for feature selection.`,
-          path: `layers.${layerId}.source`,
-          layerId,
-        },
-      ],
-      `Cannot build a source-qualified selection target for layer "${layerId}".`,
-    );
-    throw new Error("unreachable");
-  }
-  return target;
+  if (target) return target;
+  throwRuntimeDiagnostics(
+    [
+      {
+        code: "layer-source-missing",
+        severity: "error",
+        message: `Layer "${layerId}" does not have a source for feature selection.`,
+        path: `layers.${layerId}.source`,
+        layerId,
+      },
+    ],
+    `Cannot build a source-qualified selection target for layer "${layerId}".`,
+  );
+  throw new Error("unreachable");
 }
 
 export function normalizeFeatureStateTarget(
   target: RuntimeFeatureStateTarget | SourceQualifiedFeatureSelectionTarget,
 ): RuntimeFeatureStateTarget {
-  if ("sourceId" in target) {
-    return featureStateTargetFromSelection(target);
-  }
-  return target;
+  return "sourceId" in target ? featureStateTargetFromSelection(target) : target;
 }
 
 export function bindRuntimeHover(
@@ -272,21 +269,23 @@ export function bindRuntimePopup(
   };
 }
 
-export function reapRuntimePopupBindings(
-  popupBindings: Map<string, ActivePopupBinding>,
+export function collectInvalidatedPopupLayers(
+  popupBindings: ReadonlyMap<string, ActivePopupBinding>,
   composed: HonuaStyleSpecification,
   pkg: HonuaMapDocument,
-): void {
-  if (popupBindings.size === 0) return;
-  for (const [layerId, active] of Array.from(popupBindings)) {
+): string[] {
+  if (popupBindings.size === 0) return [];
+  const invalidated: string[] = [];
+  for (const [layerId, active] of popupBindings) {
     const nextSourceId = layerIdToSource(composed, layerId);
     const packageBindingChanged =
       active.resolvedFromPackage && !sameJson(active.binding, popupBindingForSource(pkg, nextSourceId));
     if (!nextSourceId || nextSourceId !== active.sourceId || packageBindingChanged) {
       active.handle.remove();
-      popupBindings.delete(layerId);
+      invalidated.push(layerId);
     }
   }
+  return invalidated;
 }
 
 function resolveInteractionContext(
@@ -356,18 +355,10 @@ async function loadHitDetail(
     });
   }
 
-  const idField = firstString(
-    hitTestOptions.featureIdProperty,
-    context.hit.properties.OBJECTID !== undefined
-      ? "OBJECTID"
-      : context.hit.properties.objectid !== undefined
-        ? "objectid"
-        : context.hit.properties.ObjectID !== undefined
-          ? "ObjectID"
-          : context.hit.properties.id !== undefined
-            ? "id"
-            : undefined,
+  const fallbackIdKey = ["OBJECTID", "objectid", "ObjectID", "id"].find(
+    (key) => context.hit.properties[key] !== undefined,
   );
+  const idField = firstString(hitTestOptions.featureIdProperty, fallbackIdKey);
   if (!idField) return undefined;
   const result = await source.query({
     where: `${idField} = ${sqlLiteral(context.target.id)}`,

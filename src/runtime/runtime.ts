@@ -492,7 +492,7 @@ export class HonuaMapRuntime implements Disposable {
   /**
    * Surface a per-source failure detected outside the loader path —
    * typically a query / stream rejection in a mixed-source fan-out
-   * (the canonical consumer is `#29`'s operator components).
+   * surfaced to operator components.
    */
   public reportSourceError(sourceId: string, error: unknown): void {
     if (this.#disposed) return;

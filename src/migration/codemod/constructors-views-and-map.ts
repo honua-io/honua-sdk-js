@@ -1,368 +1,182 @@
 import ts from "typescript";
-import { collectUnsupportedPropertyNames, getObjectPropertyName, isAssignableObjectProperty } from "./emitter.js";
+import {
+  type CompatCallValidationResult,
+  collectUnsupportedPropertyNames,
+  getObjectPropertyName,
+  isAssignableObjectProperty,
+  validateSingleOptionsCompatCall,
+} from "./emitter.js";
 import type { CodemodTarget } from "./types.js";
+
+const MAP_IMAGE_LAYER_ALLOWED: Readonly<Record<CodemodTarget, ReadonlySet<string>>> = {
+  "honua-compat": new Set([
+    "url",
+    "id",
+    "title",
+    "sublayers",
+    "opacity",
+    "visible",
+    "minScale",
+    "maxScale",
+    "listMode",
+    "legendEnabled",
+    "client",
+  ]),
+  "honua-maplibre": new Set([
+    "url",
+    "id",
+    "title",
+    "sublayers",
+    "layers",
+    "dpi",
+    "format",
+    "transparent",
+    "opacity",
+    "visible",
+    "minScale",
+    "maxScale",
+    "attribution",
+    "paint",
+    "layout",
+  ]),
+  "esri-leaflet": new Set(["url", "sublayers", "opacity", "visible"]),
+};
+
+const TILE_LAYER_ALLOWED: Readonly<Record<CodemodTarget, ReadonlySet<string>>> = {
+  "honua-compat": new Set(["url", "id", "title", "opacity", "visible", "minScale", "maxScale", "listMode", "client"]),
+  "honua-maplibre": new Set([
+    "url",
+    "id",
+    "title",
+    "opacity",
+    "visible",
+    "minScale",
+    "maxScale",
+    "attribution",
+    "paint",
+    "layout",
+    "tileSize",
+  ]),
+  "esri-leaflet": new Set(["url", "opacity", "visible"]),
+};
+
+function validateRequiredUrlServiceLayerCall(
+  node: ts.NewExpression,
+  className: string,
+  allowed: ReadonlySet<string>,
+): CompatCallValidationResult {
+  const args = node.arguments;
+  if (!args || args.length !== 1) {
+    return { ok: false, reason: `${className} constructor is not a single object-literal argument.` };
+  }
+  const [arg] = args;
+  if (!ts.isObjectLiteralExpression(arg)) {
+    return { ok: false, reason: `${className} constructor argument is not an object literal.` };
+  }
+  for (const property of arg.properties) {
+    if (!isAssignableObjectProperty(property)) {
+      return {
+        ok: false,
+        reason: `${className} options contain spread/method/computed property syntax; requires manual migration.`,
+      };
+    }
+  }
+  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
+  if (unsupported.length > 0) {
+    return {
+      ok: false,
+      reason: `${className} options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
+    };
+  }
+  const hasUrlOption = arg.properties.some((p) => getObjectPropertyName(p) === "url");
+  if (!hasUrlOption) {
+    return { ok: false, reason: `${className} options missing required url property; requires manual migration.` };
+  }
+  return { ok: true };
+}
 
 export function isSafeMapImageLayerCompatCall(
   node: ts.NewExpression,
   target: CodemodTarget,
-): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length !== 1) {
-    return {
-      ok: false,
-      reason: "MapImageLayer constructor is not a single object-literal argument.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "MapImageLayer constructor argument is not an object literal.",
-    };
-  }
-
-  let hasUrlOption = false;
-  const allowed =
-    target === "honua-compat"
-      ? new Set([
-          "url",
-          "id",
-          "title",
-          "sublayers",
-          "opacity",
-          "visible",
-          "minScale",
-          "maxScale",
-          "listMode",
-          "legendEnabled",
-          "client",
-        ])
-      : target === "honua-maplibre"
-        ? new Set([
-            "url",
-            "id",
-            "title",
-            "sublayers",
-            "layers",
-            "dpi",
-            "format",
-            "transparent",
-            "opacity",
-            "visible",
-            "minScale",
-            "maxScale",
-            "attribution",
-            "paint",
-            "layout",
-          ])
-        : new Set(["url", "sublayers", "opacity", "visible"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "MapImageLayer options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-
-    const name = getObjectPropertyName(property);
-    if (name === "url") {
-      hasUrlOption = true;
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `MapImageLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  if (!hasUrlOption) {
-    return {
-      ok: false,
-      reason: "MapImageLayer options missing required url property; requires manual migration.",
-    };
-  }
-
-  return { ok: true };
+): CompatCallValidationResult {
+  return validateRequiredUrlServiceLayerCall(node, "MapImageLayer", MAP_IMAGE_LAYER_ALLOWED[target]);
 }
 
-export function isSafeTileLayerCompatCall(
-  node: ts.NewExpression,
-  target: CodemodTarget,
-): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length !== 1) {
-    return {
-      ok: false,
-      reason: "TileLayer constructor is not a single object-literal argument.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "TileLayer constructor argument is not an object literal.",
-    };
-  }
-
-  let hasUrlOption = false;
-  const allowed =
-    target === "honua-compat"
-      ? new Set(["url", "id", "title", "opacity", "visible", "minScale", "maxScale", "listMode", "client"])
-      : target === "honua-maplibre"
-        ? new Set([
-            "url",
-            "id",
-            "title",
-            "opacity",
-            "visible",
-            "minScale",
-            "maxScale",
-            "attribution",
-            "paint",
-            "layout",
-            "tileSize",
-          ])
-        : new Set(["url", "opacity", "visible"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "TileLayer options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-
-    const name = getObjectPropertyName(property);
-    if (name === "url") {
-      hasUrlOption = true;
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `TileLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  if (!hasUrlOption) {
-    return {
-      ok: false,
-      reason: "TileLayer options missing required url property; requires manual migration.",
-    };
-  }
-
-  return { ok: true };
+export function isSafeTileLayerCompatCall(node: ts.NewExpression, target: CodemodTarget): CompatCallValidationResult {
+  return validateRequiredUrlServiceLayerCall(node, "TileLayer", TILE_LAYER_ALLOWED[target]);
 }
 
-export function isSafeGraphicsLayerCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "GraphicsLayer constructor has more than one argument; requires manual migration.",
-    };
-  }
+const GRAPHICS_LAYER_ALLOWED = new Set(["graphics", "id", "title", "visible", "opacity", "listMode"]);
+const GROUP_LAYER_ALLOWED = new Set(["layers", "id", "title", "visible", "opacity", "listMode", "visibilityMode"]);
+const MAP_MAPLIBRE_ALLOWED = new Set(["basemap", "layers", "name", "center", "zoom"]);
+const MAP_COMPAT_ALLOWED = new Set(["basemap", "layers", "ground", "tables", "portalItem", "spatialReference"]);
+const MAP_VIEW_MAPLIBRE_ALLOWED = new Set(["map", "style", "container", "center", "zoom", "bearing", "pitch"]);
+const MAP_VIEW_COMPAT_ALLOWED = new Set([
+  "map",
+  "container",
+  "center",
+  "zoom",
+  "scale",
+  "rotation",
+  "extent",
+  "constraints",
+  "padding",
+  "highlightOptions",
+  "spatialReference",
+  "popup",
+  "popupEnabled",
+  "ui",
+]);
+const WEB_MAP_ALLOWED = new Set(["portalItem", "basemap", "layers", "ground", "tables", "spatialReference"]);
+const SCENE_VIEW_ALLOWED = new Set([
+  "map",
+  "container",
+  "center",
+  "zoom",
+  "scale",
+  "rotation",
+  "extent",
+  "constraints",
+  "padding",
+  "highlightOptions",
+  "spatialReference",
+  "popup",
+  "camera",
+  "qualityProfile",
+  "viewingMode",
+]);
 
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "GraphicsLayer constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["graphics", "id", "title", "visible", "opacity", "listMode"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "GraphicsLayer options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `GraphicsLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeGraphicsLayerCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "GraphicsLayer", allowed: GRAPHICS_LAYER_ALLOWED });
 }
 
-export function isSafeGroupLayerCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "GroupLayer constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "GroupLayer constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["layers", "id", "title", "visible", "opacity", "listMode", "visibilityMode"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "GroupLayer options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `GroupLayer options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeGroupLayerCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "GroupLayer", allowed: GROUP_LAYER_ALLOWED });
 }
 
-export function isSafeMapCompatCall(
-  node: ts.NewExpression,
-  target: CodemodTarget,
-): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "Map constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "Map constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed =
-    target === "honua-maplibre"
-      ? new Set(["basemap", "layers", "name", "center", "zoom"])
-      : new Set(["basemap", "layers", "ground", "tables", "portalItem", "spatialReference"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "Map options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `Map options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeMapCompatCall(node: ts.NewExpression, target: CodemodTarget): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, {
+    className: "Map",
+    allowed: target === "honua-maplibre" ? MAP_MAPLIBRE_ALLOWED : MAP_COMPAT_ALLOWED,
+  });
 }
 
-export function isSafeMapViewCompatCall(
-  node: ts.NewExpression,
-  target: CodemodTarget,
-): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "MapView constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "MapView constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed =
-    target === "honua-maplibre"
-      ? new Set(["map", "style", "container", "center", "zoom", "bearing", "pitch"])
-      : new Set([
-          "map",
-          "container",
-          "center",
-          "zoom",
-          "scale",
-          "rotation",
-          "extent",
-          "constraints",
-          "padding",
-          "highlightOptions",
-          "spatialReference",
-          "popup",
-          "popupEnabled",
-          "ui",
-        ]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "MapView options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `MapView options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  const uiIssue = collectMapViewUiIssue(arg);
-  if (uiIssue) {
-    return { ok: false, reason: uiIssue };
-  }
-
-  return { ok: true };
+export function isSafeMapViewCompatCall(node: ts.NewExpression, target: CodemodTarget): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, {
+    className: "MapView",
+    allowed: target === "honua-maplibre" ? MAP_VIEW_MAPLIBRE_ALLOWED : MAP_VIEW_COMPAT_ALLOWED,
+    extraCheck: (arg) => {
+      const uiIssue = collectMapViewUiIssue(arg);
+      return uiIssue ? { ok: false, reason: uiIssue } : { ok: true };
+    },
+  });
 }
 
 const DEFAULT_MAP_VIEW_UI = new Set(["zoom", "attribution", "compass"]);
 
 function collectMapViewUiIssue(arg: ts.ObjectLiteralExpression): string | undefined {
   for (const property of arg.properties) {
-    if (!ts.isPropertyAssignment(property) || getObjectPropertyName(property) !== "ui") {
-      continue;
-    }
+    if (!ts.isPropertyAssignment(property) || getObjectPropertyName(property) !== "ui") continue;
     if (!ts.isObjectLiteralExpression(property.initializer)) {
       return "MapView ui option is not an object literal; requires manual migration.";
     }
@@ -400,100 +214,10 @@ function isKnownDefaultUiComponents(expression: ts.Expression): boolean {
   return false;
 }
 
-export function isSafeWebMapCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "WebMap constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "WebMap constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set(["portalItem", "basemap", "layers", "ground", "tables", "spatialReference"]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "WebMap options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `WebMap options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeWebMapCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "WebMap", allowed: WEB_MAP_ALLOWED });
 }
 
-export function isSafeSceneViewCompatCall(node: ts.NewExpression): { ok: true } | { ok: false; reason: string } {
-  const args = node.arguments;
-  if (!args || args.length === 0) {
-    return { ok: true };
-  }
-  if (args.length !== 1) {
-    return {
-      ok: false,
-      reason: "SceneView constructor has more than one argument; requires manual migration.",
-    };
-  }
-
-  const [arg] = args;
-  if (!ts.isObjectLiteralExpression(arg)) {
-    return {
-      ok: false,
-      reason: "SceneView constructor argument is not an object literal.",
-    };
-  }
-
-  const allowed = new Set([
-    "map",
-    "container",
-    "center",
-    "zoom",
-    "scale",
-    "rotation",
-    "extent",
-    "constraints",
-    "padding",
-    "highlightOptions",
-    "spatialReference",
-    "popup",
-    "camera",
-    "qualityProfile",
-    "viewingMode",
-  ]);
-  for (const property of arg.properties) {
-    if (!isAssignableObjectProperty(property)) {
-      return {
-        ok: false,
-        reason: "SceneView options contain spread/method/computed property syntax; requires manual migration.",
-      };
-    }
-  }
-
-  const unsupported = collectUnsupportedPropertyNames(arg, allowed);
-  if (unsupported.length > 0) {
-    return {
-      ok: false,
-      reason: `SceneView options include unsupported properties: ${unsupported.join(", ")}; requires manual migration.`,
-    };
-  }
-
-  return { ok: true };
+export function isSafeSceneViewCompatCall(node: ts.NewExpression): CompatCallValidationResult {
+  return validateSingleOptionsCompatCall(node, { className: "SceneView", allowed: SCENE_VIEW_ALLOWED });
 }

@@ -1,157 +1,38 @@
 import { isHonuaSdkError } from "./error-envelope.js";
 import { HonuaAuthError, HonuaHttpError } from "./errors.js";
+import {
+  HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE,
+  HONUA_TELEMETRY_METER_NAME,
+  HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE,
+  HONUA_TELEMETRY_REQUEST_DURATION_METRIC,
+  HONUA_TELEMETRY_REQUEST_ERRORS_METRIC,
+  HONUA_TELEMETRY_SOURCE_NAME,
+  HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE,
+  type HonuaTelemetryOptions,
+  type HonuaTelemetryRecorder,
+  type HonuaTelemetrySpanHandle,
+  type OpenTelemetryApiLike,
+  type OtelCounter,
+  type OtelHistogram,
+  type OtelSpan,
+  type OtelSpanContext,
+  type OtelTextMapPropagator,
+  type TelemetryAttributeValue,
+} from "./telemetry-types.js";
 import type { HonuaRequestContext, HonuaRequestInterceptor } from "./types.js";
 
-/** OpenTelemetry tracer/instrumentation scope name matching `.NET` `HonuaTelemetry.SourceName`. */
-export const HONUA_TELEMETRY_SOURCE_NAME = "Honua.Sdk";
+export * from "./telemetry-types.js";
 
-/** OpenTelemetry meter name matching `.NET` `HonuaTelemetry.MeterName`. */
-export const HONUA_TELEMETRY_METER_NAME = "Honua.Sdk";
-
-/** Histogram instrument name recording outbound SDK request duration in seconds. */
-export const HONUA_TELEMETRY_REQUEST_DURATION_METRIC = "honua.client.request.duration";
-
-/** Counter instrument name recording failed outbound SDK requests. */
-export const HONUA_TELEMETRY_REQUEST_ERRORS_METRIC = "honua.client.request.errors";
-
-/** Semantic attribute recording the SDK protocol family (e.g. `featureserver`, `ogc-features`, `spec`). */
-export const HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE = "honua.sdk.protocol";
-
-/** Semantic attribute recording the HTTP or transport status code. */
-export const HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE = "honua.sdk.status_code";
-
-/** Semantic attribute recording the classified error type on failed spans/metrics. */
-export const HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE = "error.type";
-
-/** OpenTelemetry `SpanKind.CLIENT` numeric value (`2`). */
 const OTEL_SPAN_KIND_CLIENT = 2;
-/** OpenTelemetry `SpanStatusCode.OK` numeric value (`1`). */
 const OTEL_SPAN_STATUS_OK = 1;
-/** OpenTelemetry `SpanStatusCode.ERROR` numeric value (`2`). */
 const OTEL_SPAN_STATUS_ERROR = 2;
-
 const W3C_TRACE_ID_REGEX = /^[0-9a-f]{32}$/i;
 const W3C_SPAN_ID_REGEX = /^[0-9a-f]{16}$/i;
 const ZERO_TRACE_ID = "00000000000000000000000000000000";
 const ZERO_SPAN_ID = "0000000000000000";
+const EMPTY_TRACE_HEADERS: Readonly<Record<string, string>> = Object.freeze({});
 
-export type TelemetryAttributeValue = string | number | boolean;
-export type TelemetryAttributes = Readonly<Record<string, TelemetryAttributeValue>>;
-
-/** Structural subset of OpenTelemetry `TraceState`. */
-export interface OtelTraceStateLike {
-  serialize(): string;
-}
-
-/** Structural subset of OpenTelemetry `SpanContext`. */
-export interface OtelSpanContext {
-  readonly traceId: string;
-  readonly spanId: string;
-  readonly traceFlags: number;
-  readonly traceState?: OtelTraceStateLike | string;
-}
-
-/** Structural subset of OpenTelemetry `Span`. */
-export interface OtelSpan {
-  setAttribute(key: string, value: TelemetryAttributeValue): unknown;
-  setAttributes?(attributes: TelemetryAttributes): unknown;
-  setStatus(status: { readonly code: number; readonly message?: string }): unknown;
-  recordException?(exception: unknown): unknown;
-  spanContext?(): OtelSpanContext;
-  end(endTime?: number): void;
-}
-
-/** Structural subset of OpenTelemetry `Tracer`. */
-export interface OtelTracer {
-  startSpan(
-    name: string,
-    options?: {
-      readonly kind?: number;
-      readonly attributes?: TelemetryAttributes;
-    },
-    context?: unknown,
-  ): OtelSpan;
-}
-
-/** Structural subset of OpenTelemetry `Histogram`. */
-export interface OtelHistogram {
-  record(value: number, attributes?: TelemetryAttributes): void;
-}
-
-/** Structural subset of OpenTelemetry `Counter`. */
-export interface OtelCounter {
-  add(value: number, attributes?: TelemetryAttributes): void;
-}
-
-/** Structural subset of OpenTelemetry `Meter`. */
-export interface OtelMeter {
-  createHistogram(name: string, options?: { readonly unit?: string; readonly description?: string }): OtelHistogram;
-  createCounter(name: string, options?: { readonly unit?: string; readonly description?: string }): OtelCounter;
-}
-
-/** Structural subset of OpenTelemetry `TextMapPropagator`. */
-export interface OtelTextMapPropagator {
-  inject<Carrier>(
-    context: unknown,
-    carrier: Carrier,
-    setter?: { set(carrier: Carrier, key: string, value: string): void },
-  ): void;
-}
-
-/** Structural subset of `@opentelemetry/api` accepted without a hard dependency. */
-export interface OpenTelemetryApiLike {
-  readonly trace?: {
-    getTracer(name: string, version?: string): OtelTracer;
-    setSpan?(context: unknown, span: OtelSpan): unknown;
-  };
-  readonly metrics?: {
-    getMeter(name: string, version?: string): OtelMeter;
-  };
-  readonly context?: {
-    active(): unknown;
-  };
-  readonly propagation?: OtelTextMapPropagator;
-}
-
-/** Configuration for optional zero-overhead OpenTelemetry instrumentation on {@link HonuaClient}. */
-export interface HonuaTelemetryOptions {
-  /** Pre-configured OpenTelemetry-compatible tracer. */
-  readonly tracer?: OtelTracer;
-  /** Pre-configured OpenTelemetry-compatible meter. */
-  readonly meter?: OtelMeter;
-  /** Optional W3C / custom context propagator for outbound header injection. */
-  readonly propagator?: OtelTextMapPropagator;
-  /** Optional `@opentelemetry/api` module handle (resolved with `Honua.Sdk` source/meter names). */
-  readonly openTelemetryApi?: OpenTelemetryApiLike;
-  /** Optional instrumentation scope name override (defaults to `"Honua.Sdk"`). */
-  readonly instrumentationName?: string;
-  /** Optional static protocol label override (otherwise inferred from the request path). */
-  readonly protocol?: string;
-  /** Whether to inject W3C `traceparent` / `tracestate` headers when absent. Defaults to `true`. */
-  readonly propagateTraceContext?: boolean;
-}
-
-/** Active request telemetry handle created by {@link HonuaTelemetryRecorder}. */
-export interface HonuaTelemetrySpanHandle {
-  /** Outbound W3C trace headers to attach if not already set by the caller. */
-  readonly traceHeaders: Readonly<Record<string, string>>;
-  /** Mark the request as succeeded with an HTTP status code and elapsed duration in milliseconds. */
-  recordSuccess(statusCode: number, durationMs: number): void;
-  /** Mark the request as failed with an error and elapsed duration in milliseconds. */
-  recordError(error: unknown, durationMs: number, statusCode?: number): void;
-  /** End the underlying span safely (idempotent). */
-  end(): void;
-}
-
-/** Zero-dependency telemetry recorder wired into {@link HonuaHttpTransport} when configured. */
-export interface HonuaTelemetryRecorder {
-  startRequest(request: Readonly<HonuaRequestContext>): HonuaTelemetrySpanHandle;
-}
-
-/**
- * Format an OpenTelemetry {@link OtelSpanContext} as a W3C Trace Context `traceparent` header
- * (`00-<traceId>-<spanId>-<flags>`). Returns `undefined` when the context is invalid or all-zero.
- */
+/** Format an {@link OtelSpanContext} as a W3C `traceparent` header (`00-<traceId>-<spanId>-<flags>`). */
 export function formatW3cTraceparent(spanContext: OtelSpanContext | undefined): string | undefined {
   if (!spanContext) return undefined;
   const traceId = spanContext.traceId.toLowerCase();
@@ -174,11 +55,7 @@ export function parseW3cTraceparent(header: string | undefined): OtelSpanContext
   const traceId = rawTraceId.toLowerCase();
   const spanId = rawSpanId.toLowerCase();
   if (traceId === ZERO_TRACE_ID || spanId === ZERO_SPAN_ID) return undefined;
-  return {
-    traceId,
-    spanId,
-    traceFlags: Number.parseInt(rawFlags, 16),
-  };
+  return { traceId, spanId, traceFlags: Number.parseInt(rawFlags, 16) };
 }
 
 const PROTOCOL_SUBSTRINGS: ReadonlyArray<readonly [string, string]> = [
@@ -222,10 +99,7 @@ export function inferTelemetryProtocol(pathOrUrl: string): string {
   return "http";
 }
 
-/**
- * Dynamically load `@opentelemetry/api` if it is installed in the host environment.
- * Returns `undefined` without throwing when the optional package is absent.
- */
+/** Dynamically load `@opentelemetry/api` if installed; returns `undefined` when absent. */
 export async function tryLoadOpenTelemetryApi(): Promise<OpenTelemetryApiLike | undefined> {
   try {
     const moduleName = "@opentelemetry/api";
@@ -236,13 +110,7 @@ export async function tryLoadOpenTelemetryApi(): Promise<OpenTelemetryApiLike | 
   }
 }
 
-/**
- * Create a zero-dependency OpenTelemetry recorder aligned with `.NET` `HonuaTelemetry`
- * (`Honua.Sdk` source/meter, `honua.sdk.protocol`, `honua.client.request.duration`,
- * `honua.client.request.errors`, and W3C `traceparent` header propagation).
- *
- * Returns `undefined` when neither a tracer, meter, propagator, nor OpenTelemetry API handle is supplied.
- */
+/** Create a zero-dependency OpenTelemetry recorder aligned with `.NET` `HonuaTelemetry`. */
 export function createHonuaTelemetryRecorder(
   options: HonuaTelemetryOptions | false | undefined,
 ): HonuaTelemetryRecorder | undefined {
@@ -267,75 +135,93 @@ export function createHonuaTelemetryRecorder(
   return {
     startRequest(request: Readonly<HonuaRequestContext>): HonuaTelemetrySpanHandle {
       const protocol = options.protocol ?? inferTelemetryProtocol(request.path);
-      const operationName = `honua.${protocol}.${request.method.toLowerCase()}`;
-      const span = tracer?.startSpan(operationName, {
+      const span = tracer?.startSpan(`honua.${protocol}.${request.method.toLowerCase()}`, {
         kind: OTEL_SPAN_KIND_CLIENT,
-        attributes: {
-          [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: protocol,
-          "http.request.method": request.method,
-        },
+        attributes: { [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: protocol, "http.request.method": request.method },
       });
       const traceHeaders = propagateTraceContext ? collectTraceHeaders(span, propagator, api) : EMPTY_TRACE_HEADERS;
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        span?.end();
-      };
-
-      return {
-        traceHeaders,
-        recordSuccess(statusCode: number, durationMs: number): void {
-          const statusText = String(statusCode);
-          span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
-          span?.setStatus({ code: OTEL_SPAN_STATUS_OK });
-          durationHistogram?.record(toDurationSeconds(durationMs), {
-            [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: protocol,
-            [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText,
-          });
-          finish();
-        },
-        recordError(error: unknown, durationMs: number, explicitStatusCode?: number): void {
-          const errorType = classifyTelemetryErrorType(error);
-          const statusCode = explicitStatusCode ?? extractTelemetryStatusCode(error);
-          const statusText = statusCode !== undefined ? String(statusCode) : undefined;
-          span?.setAttribute(HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE, errorType);
-          if (statusText !== undefined) {
-            span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
-          }
-          span?.recordException?.(error);
-          span?.setStatus({
-            code: OTEL_SPAN_STATUS_ERROR,
-            message: error instanceof Error ? error.message : String(error),
-          });
-          const baseAttributes: Record<string, TelemetryAttributeValue> = {
-            [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: protocol,
-            ...(statusText !== undefined ? { [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText } : {}),
-          };
-          durationHistogram?.record(toDurationSeconds(durationMs), baseAttributes);
-          errorCounter?.add(1, {
-            ...baseAttributes,
-            [HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]: errorType,
-          });
-          finish();
-        },
-        end(): void {
-          finish();
-        },
-      };
+      return buildTelemetrySpanHandle({ protocol, span, traceHeaders, durationHistogram, errorCounter });
     },
   };
 }
 
-/**
- * Create a {@link HonuaRequestInterceptor} that instruments outbound requests with OpenTelemetry
- * spans, metrics, and W3C `traceparent` propagation.
- */
+function buildTelemetrySpanHandle(deps: {
+  readonly protocol: string;
+  readonly span: OtelSpan | undefined;
+  readonly traceHeaders: Readonly<Record<string, string>>;
+  readonly durationHistogram: OtelHistogram | undefined;
+  readonly errorCounter: OtelCounter | undefined;
+}): HonuaTelemetrySpanHandle {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    deps.span?.end();
+  };
+  return {
+    traceHeaders: deps.traceHeaders,
+    recordSuccess(statusCode: number, durationMs: number): void {
+      recordTelemetrySuccess(deps, statusCode, durationMs);
+      finish();
+    },
+    recordError(error: unknown, durationMs: number, explicitStatusCode?: number): void {
+      recordTelemetryFailure(deps, { error, durationMs, explicitStatusCode });
+      finish();
+    },
+    end: finish,
+  };
+}
+
+function recordTelemetrySuccess(
+  deps: {
+    readonly protocol: string;
+    readonly span: OtelSpan | undefined;
+    readonly durationHistogram: OtelHistogram | undefined;
+  },
+  statusCode: number,
+  durationMs: number,
+): void {
+  const statusText = String(statusCode);
+  deps.span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
+  deps.span?.setStatus({ code: OTEL_SPAN_STATUS_OK });
+  deps.durationHistogram?.record(toDurationSeconds(durationMs), {
+    [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: deps.protocol,
+    [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText,
+  });
+}
+
+function recordTelemetryFailure(
+  deps: {
+    readonly protocol: string;
+    readonly span: OtelSpan | undefined;
+    readonly durationHistogram: OtelHistogram | undefined;
+    readonly errorCounter: OtelCounter | undefined;
+  },
+  failure: { readonly error: unknown; readonly durationMs: number; readonly explicitStatusCode?: number },
+): void {
+  const errorType = classifyTelemetryErrorType(failure.error);
+  const statusCode = failure.explicitStatusCode ?? extractTelemetryStatusCode(failure.error);
+  const statusText = statusCode !== undefined ? String(statusCode) : undefined;
+  deps.span?.setAttribute(HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE, errorType);
+  if (statusText !== undefined) deps.span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
+  deps.span?.recordException?.(failure.error);
+  deps.span?.setStatus({
+    code: OTEL_SPAN_STATUS_ERROR,
+    message: failure.error instanceof Error ? failure.error.message : String(failure.error),
+  });
+  const baseAttributes: Record<string, TelemetryAttributeValue> = {
+    [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: deps.protocol,
+    ...(statusText !== undefined ? { [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText } : {}),
+  };
+  deps.durationHistogram?.record(toDurationSeconds(failure.durationMs), baseAttributes);
+  deps.errorCounter?.add(1, { ...baseAttributes, [HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]: errorType });
+}
+
+/** Create a {@link HonuaRequestInterceptor} that instruments outbound requests with OpenTelemetry. */
 export function createHonuaTelemetryInterceptor(options: HonuaTelemetryOptions): HonuaRequestInterceptor {
   const recorder = createHonuaTelemetryRecorder(options);
   if (!recorder) return {};
   const inflight = new Map<string, HonuaTelemetrySpanHandle[]>();
-
   const popHandle = (key: string): HonuaTelemetrySpanHandle | undefined => {
     const list = inflight.get(key);
     if (!list || list.length === 0) return undefined;
@@ -343,7 +229,6 @@ export function createHonuaTelemetryInterceptor(options: HonuaTelemetryOptions):
     if (list.length === 0) inflight.delete(key);
     return handle;
   };
-
   return {
     before(context) {
       const handle = recorder.startRequest(context);
@@ -352,16 +237,19 @@ export function createHonuaTelemetryInterceptor(options: HonuaTelemetryOptions):
       list.push(handle);
       inflight.set(key, list);
       const nextHeaders = applyTraceHeaders(context.init.headers, handle.traceHeaders);
-      if (!nextHeaders) return undefined;
-      return { init: { ...context.init, headers: nextHeaders } };
+      return nextHeaders ? { init: { ...context.init, headers: nextHeaders } } : undefined;
     },
     after(context) {
-      const key = `${context.request.method}\u0000${context.request.url}`;
-      popHandle(key)?.recordSuccess(context.response.status, context.durationMs);
+      popHandle(`${context.request.method}\u0000${context.request.url}`)?.recordSuccess(
+        context.response.status,
+        context.durationMs,
+      );
     },
     error(context) {
-      const key = `${context.request.method}\u0000${context.request.url}`;
-      popHandle(key)?.recordError(context.error, context.durationMs ?? 0);
+      popHandle(`${context.request.method}\u0000${context.request.url}`)?.recordError(
+        context.error,
+        context.durationMs ?? 0,
+      );
     },
   };
 }
@@ -395,8 +283,8 @@ function collectTraceHeaders(
     const spanContext = span && api?.trace?.setSpan ? api.trace.setSpan(activeContext, span) : activeContext;
     try {
       propagator.inject(spanContext, carrier, {
-        set(target, key, value) {
-          target[key.toLowerCase()] = value;
+        set(_unusedCarrier, key, value) {
+          carrier[key.toLowerCase()] = value;
         },
       });
     } catch {
@@ -404,18 +292,23 @@ function collectTraceHeaders(
     }
   }
   if (!carrier.traceparent && span?.spanContext) {
-    populateTraceCarrierFromSpanContext(carrier, span.spanContext());
+    Object.assign(carrier, buildSpanContextTraceHeaders(span.spanContext(), carrier.tracestate));
   }
   return Object.keys(carrier).length > 0 ? Object.freeze(carrier) : EMPTY_TRACE_HEADERS;
 }
 
-function populateTraceCarrierFromSpanContext(carrier: Record<string, string>, ctx: OtelSpanContext | undefined): void {
+function buildSpanContextTraceHeaders(
+  ctx: OtelSpanContext | undefined,
+  existingTracestate: string | undefined,
+): Record<string, string> {
+  const result: Record<string, string> = {};
   const traceparent = formatW3cTraceparent(ctx);
-  if (traceparent) carrier.traceparent = traceparent;
-  if (!carrier.tracestate && ctx?.traceState) {
+  if (traceparent) result.traceparent = traceparent;
+  if (!existingTracestate && ctx?.traceState) {
     const serialized = typeof ctx.traceState === "string" ? ctx.traceState : ctx.traceState.serialize();
-    if (serialized) carrier.tracestate = serialized;
+    if (serialized) result.tracestate = serialized;
   }
+  return result;
 }
 
 function normalizeHeaderRecord(headers: HeadersInit | undefined): Record<string, string> {
@@ -464,5 +357,3 @@ function stripQueryAndOrigin(pathOrUrl: string): string {
   const queryIndex = pathOrUrl.indexOf("?");
   return queryIndex >= 0 ? pathOrUrl.slice(0, queryIndex) : pathOrUrl;
 }
-
-const EMPTY_TRACE_HEADERS: Readonly<Record<string, string>> = Object.freeze({});

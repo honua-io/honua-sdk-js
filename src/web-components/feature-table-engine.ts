@@ -1,6 +1,6 @@
 /**
  * Bounded feature-table engine — the headless kernel behind
- * `<honua-feature-table>` (issue #681).
+ * `<honua-feature-table>`.
  *
  * Decomposed into single-responsibility internal modules under `./feature-table/`.
  *
