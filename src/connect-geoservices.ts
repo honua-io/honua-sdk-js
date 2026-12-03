@@ -14,6 +14,7 @@ import { type Capability, PROTOCOL_DEFAULT_CAPABILITIES, type SourceSchema } fro
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { throwIfAborted } from "./core/internal-guards.js";
 import { mapWithConcurrency } from "./core/map-with-concurrency.js";
 import type { HonuaFieldInfo, HonuaLayerMetadata, HonuaServiceMetadata } from "./core/types.js";
 import { parseGeoServicesEndpoint } from "./geoservices-endpoint.js";
@@ -1086,8 +1087,4 @@ export function provenanceFor(
 ): DiscoveryProvenance {
   const validator = value.cache?.validator?.etag ?? value.cache?.validator?.lastModified;
   return Object.freeze({ source, retrievedAt, ...(validator ? { validator } : {}) });
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

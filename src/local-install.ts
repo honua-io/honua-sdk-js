@@ -12,6 +12,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import path from "node:path";
+import { isRecord } from "./core/internal-guards.js";
 
 import { HonuaAdminClient } from "./control-plane/admin-client.js";
 import {
@@ -1668,10 +1669,6 @@ function renderEnv(env: Record<string, string | undefined>, original: string): s
     content += `${key}=${env[key]}\n`;
   }
   return content;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function errorMessage(error: unknown): string {

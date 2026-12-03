@@ -201,7 +201,11 @@ export function createPlanWarnings(
       remediation: "Enable server pushdown or reduce the query input bound.",
     });
   }
-  if (source.protocol === "ogc-features" && steps.some((step) => step.engine === "client")) {
+  const ogcTransfersUnwantedGeometry =
+    source.protocol === "ogc-features" &&
+    (steps.some((step) => step.engine === "client") ||
+      steps.some((step) => step.engine === "remote" && step.query?.includeGeometry === false));
+  if (ogcTransfersUnwantedGeometry) {
     warnings.push({
       code: "geometry-transfer-required",
       severity: "warning",

@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import type { QueryMethod } from "../core/types.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
 
@@ -458,8 +459,4 @@ function toOptionalNumber(value: unknown): number | undefined {
 
 function toOptionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

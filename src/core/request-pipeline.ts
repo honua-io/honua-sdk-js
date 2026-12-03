@@ -28,7 +28,7 @@ export interface NormalizedRetryOptions {
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 export const DEFAULT_MAX_RETRIES = 2;
-export const DEFAULT_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
+export const DEFAULT_RETRY_STATUSES: ReadonlySet<number> = new Set([408, 429, 502, 503, 504]);
 export const DEFAULT_RETRY_METHODS: ReadonlySet<QueryMethod> = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 
 export function normalizeTimeoutMs(timeoutMs: number | undefined): number | undefined {

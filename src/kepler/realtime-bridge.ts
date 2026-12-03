@@ -19,6 +19,7 @@
  * @module
  */
 
+import { isRecord } from "../core/internal-guards.js";
 import type {
   RealtimeDeleteEvent,
   RealtimeDeltaEvent,
@@ -43,10 +44,6 @@ export interface KeplerFeatureShape {
  * default cannot recognize.
  */
 export type KeplerRealtimeFeatureProjector<TFeature> = (feature: TFeature, id: string | number) => KeplerFeatureShape;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 /**
  * Default projection covering the shapes Honua subscriptions actually emit:

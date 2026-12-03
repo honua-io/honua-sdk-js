@@ -39,6 +39,7 @@ import type {
   SourceId,
 } from "../contract/types.js";
 import type { WidgetSourceProjection } from "../contract/widget-source.js";
+import { isPlainRecord, isRecord } from "../core/internal-guards.js";
 import { geometryToWkt } from "../core/odata.js";
 import type { SpatialFilter } from "../core/spatial-filter.js";
 import type { HonuaExtent } from "../core/types.js";
@@ -767,14 +768,4 @@ function deepFreeze<T>(value: T): T {
     for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
   }
   return Object.freeze(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (!isRecord(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }

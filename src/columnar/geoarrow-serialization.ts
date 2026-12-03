@@ -22,6 +22,7 @@
  *    and every ceiling is enforced against the migrated envelope, so migrating
  *    an old entry can never admit more bytes than a fresh read would.
  */
+import { isRecord } from "../core/internal-guards.js";
 import type {
   GeoArrowBatchSerializationResult,
   GeoArrowEnvelopeMigrationPlanV1,
@@ -108,10 +109,6 @@ function fail(
   code: "invalid-batch" | "serialization-limit-exceeded" | "unsupported-serialization",
 ): never {
   throw new GeoArrowError(code, message);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function toBase64(bytes: Uint8Array): string {

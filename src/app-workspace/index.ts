@@ -12,6 +12,7 @@
 
 import { isJobTerminal } from "../contract/index.js";
 import type { IJobRun, JobSnapshot, SourceId } from "../contract/index.js";
+import { isRecord } from "../core/internal-guards.js";
 import {
   EMPTY_STATE,
   featureSelectionKey,
@@ -1299,10 +1300,6 @@ function isSupportedJobStatus(value: unknown): value is JobSnapshot["status"] {
   return (
     value === "accepted" || value === "running" || value === "successful" || value === "failed" || value === "dismissed"
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function cloneValue<T>(value: T): T {

@@ -8,6 +8,7 @@
  * @module
  */
 
+import { isRecord } from "../core/internal-guards.js";
 import type { HonuaExtent } from "../core/types.js";
 import type { Capability, DegradedReason, SourceFreshnessContract, SourceId } from "./types.js";
 
@@ -460,8 +461,4 @@ function stableStringify(value: unknown): string {
     .filter((key) => obj[key] !== undefined)
     .map((key) => `${JSON.stringify(key)}:${stableStringify(obj[key])}`)
     .join(",")}}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

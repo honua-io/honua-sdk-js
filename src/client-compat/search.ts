@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   CompatEventBus,
   type CompatEventSubscription,
@@ -1144,8 +1145,4 @@ function extractPointCoordinates(value: unknown): [number, number] | undefined {
     return extractPointCoordinates(first);
   }
   return undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

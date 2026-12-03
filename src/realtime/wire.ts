@@ -9,6 +9,7 @@
  */
 
 import { isHonuaSdkError } from "../core/error-envelope.js";
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaRealtimeResumeError } from "./resumable.js";
 import type { RealtimeFeatureEvent } from "./types.js";
 
@@ -90,6 +91,4 @@ function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+export { isRecord };

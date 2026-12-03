@@ -56,7 +56,7 @@ describe("request-pipeline: normalizeRetryOptions", () => {
   it("applies defaults and clamps delays", () => {
     const normalized = normalizeRetryOptions({ maxRetries: 2 });
     expect(normalized).toMatchObject({ maxRetries: 2, baseDelayMs: 100, maxDelayMs: 2000 });
-    expect(normalized?.retryStatuses).toEqual(new Set([429, 502, 503, 504]));
+    expect(normalized?.retryStatuses).toEqual(new Set([408, 429, 502, 503, 504]));
   });
 
   it("keeps maxDelay at least baseDelay and filters invalid statuses", () => {
@@ -72,7 +72,7 @@ describe("request-pipeline: normalizeRetryOptions", () => {
 
   it("falls back to default statuses when none are valid", () => {
     const normalized = normalizeRetryOptions({ maxRetries: 1, retryStatuses: [9999] });
-    expect(normalized?.retryStatuses).toEqual(new Set([429, 502, 503, 504]));
+    expect(normalized?.retryStatuses).toEqual(new Set([408, 429, 502, 503, 504]));
   });
 });
 
@@ -81,18 +81,18 @@ describe("request-pipeline: documented retry defaults (#954)", () => {
   const codeList = (values: Iterable<number | string>) => [...values].map((value) => `\`${value}\``).join(" / ");
 
   it("pins the retry-loop defaults the docs describe", () => {
-    expect([...DEFAULT_RETRY_STATUSES]).toEqual([429, 502, 503, 504]);
+    expect([...DEFAULT_RETRY_STATUSES]).toEqual([408, 429, 502, 503, 504]);
     expect([...DEFAULT_RETRY_METHODS]).toEqual(["GET", "HEAD", "PUT", "DELETE"]);
     expect([...DEFAULT_RETRYABLE_GRPC_CODES]).toEqual([4, 8, 10, 14]);
   });
 
-  it("never replays 408 or plain 500 by default", () => {
+  it("replays 408 alongside 429/502/503/504 and never replays plain 500 by default", () => {
     const options = normalizeRetryOptions({ maxRetries: 2 });
-    expect(new HonuaHttpError(408, "transient", undefined).code).toBe("core.http.transient");
+    const timeoutErr = new HonuaHttpError(408, "transient", undefined);
+    expect(timeoutErr.code).toBe("core.http.transient");
+    expect(timeoutErr.retryable).toBe(true);
     expect(new HonuaHttpError(500, "internal", undefined).code).toBe("core.http.rejected");
-    for (const status of [408, 500]) {
-      expect(shouldRetryRequest(options, "GET", 0, status, undefined)).toBe(false);
-    }
+    expect(shouldRetryRequest(options, "GET", 0, 500, undefined)).toBe(false);
     for (const status of DEFAULT_RETRY_STATUSES) {
       expect(shouldRetryRequest(options, "GET", 0, status, undefined)).toBe(true);
     }

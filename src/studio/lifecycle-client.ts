@@ -49,6 +49,7 @@
 
 import type { HonuaClient } from "../core/client.js";
 import { HonuaTimeoutError, isHonuaError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import type { QueryMethod } from "../core/types.js";
 import { HonuaStudioError, type HonuaStudioProblemDetails, classifyStudioProblemStatus } from "./lifecycle-errors.js";
 import type {
@@ -1177,8 +1178,4 @@ function toStudioError(error: unknown): unknown {
 
 function toProblemDetails(body: unknown): HonuaStudioProblemDetails | undefined {
   return isRecord(body) ? (body as HonuaStudioProblemDetails) : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

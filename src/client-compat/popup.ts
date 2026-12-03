@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   CompatEventBus,
   type CompatEventSubscription,
@@ -366,10 +367,6 @@ function resolveViewPopup(view: unknown): ViewPopupLike | undefined {
   }
 
   return popup as unknown as ViewPopupLike;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function normalizeFeatureIndex(index: number, length: number): number {

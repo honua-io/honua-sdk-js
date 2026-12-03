@@ -21,6 +21,8 @@ import {
   buildCql2FilterParams,
   extractEnvelopeTuple,
   formatCql2SortBy,
+  hasMoreCollectionPage,
+  resolveSourceMaxPages,
   withPagingBounds,
 } from "./query-helpers.js";
 import {
@@ -138,7 +140,10 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
       return response.features ?? [];
     }
     if (request?.ids !== undefined && request.ids.length === 0) return [];
-    return stac.searchAll({ ...(await this.negotiate(request)), ...withPagingBounds({}, limit) });
+    return stac.searchAll({
+      ...(await this.negotiate(request)),
+      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
+    });
   }
 
   public async query(request?: Query<T>): Promise<Result<T>> {
@@ -156,7 +161,14 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
       : await stac.search(stacRequest);
     const features = (response.features ?? []).map(toTypedFeatureFromGeoJson<T>);
     const totalCount = response.numberMatched ?? response.context?.matched;
-    return { features, exceededTransferLimit: totalCount !== undefined && features.length < totalCount, totalCount };
+    const exceededTransferLimit = hasMoreCollectionPage({
+      returned: features.length,
+      totalCount,
+      offset: request?.pagination?.offset,
+      limit: request?.pagination?.limit ?? response.context?.limit,
+      links: response.links,
+    });
+    return { features, exceededTransferLimit, totalCount };
   }
 
   public async queryAll(request?: Query<T>): Promise<Result<T>> {
@@ -182,7 +194,7 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const stream = stac.searchStream({
       ...(await this.negotiate(request)),
       pageSize: limit !== undefined ? Math.max(1, limit) : undefined,
-      maxPages: Number.MAX_SAFE_INTEGER,
+      maxPages: resolveSourceMaxPages(request?.pagination?.maxPages),
     });
     for await (const page of stream) {
       yield { features: page.map(toTypedFeatureFromGeoJson<T>), exceededTransferLimit: false };

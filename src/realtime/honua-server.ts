@@ -35,6 +35,7 @@
  */
 
 import type { FeatureId } from "../contract/types.js";
+import { isRecord } from "../core/internal-guards.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
 import { HonuaRealtimeResumeError } from "./resumable.js";
 import { createRealtimeServerSentEventsTransport, decodeRealtimeServerSentEvent } from "./sse.js";
@@ -435,8 +436,4 @@ function currentServerOperation(value: unknown): Exclude<HonuaServerFeatureChang
 
 function isAttributeRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return isRecord(value) && !Array.isArray(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

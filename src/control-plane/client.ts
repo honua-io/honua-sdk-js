@@ -1,6 +1,7 @@
 import { honuaCacheValidatorFromHeaders } from "../core/cache-state.js";
 import type { HonuaClient } from "../core/client.js";
 import { isHonuaError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
 import type { QueryMethod } from "../core/types.js";
 import type { HonuaMapDocument } from "../runtime/index.js";
@@ -732,10 +733,6 @@ function redactSecrets<T extends Record<string, unknown>>(value: T): T {
     if (typeof out[key] === "string") out[key] = "[REDACTED]";
   }
   return out as T;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function stringValue(value: unknown): string | undefined {

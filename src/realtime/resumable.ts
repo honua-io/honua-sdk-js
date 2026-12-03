@@ -11,6 +11,7 @@
 
 import type { SourceId } from "../contract/types.js";
 import { type HonuaErrorCode, HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+import { isRecord } from "../core/internal-guards.js";
 import type {
   RealtimeDeleteEvent,
   RealtimeDeltaEvent,
@@ -879,10 +880,6 @@ function isResumeContextShape(value: unknown): value is RealtimeResumeContextV1 
     typeof value.schemaVersion === "string" &&
     typeof value.authorizationScopeFingerprint === "string"
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function finiteNow(value: number): number {

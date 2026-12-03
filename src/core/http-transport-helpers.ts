@@ -136,6 +136,8 @@ export async function parseResponseBody(
   }
 }
 
+const DEFAULT_JSON_RESPONSE_MAX_BYTES = 64 * 1024 * 1024;
+
 export async function parseSuccessfulJsonBody(
   response: Response,
   options: { readonly maxResponseBytes?: number; readonly signal?: AbortSignal } = {},
@@ -143,7 +145,11 @@ export async function parseSuccessfulJsonBody(
   const prepared = options.signal
     ? bufferedResponse(
         response,
-        await readBoundedResponseBytes(response, options.maxResponseBytes ?? Number.MAX_SAFE_INTEGER, options.signal),
+        await readBoundedResponseBytes(
+          response,
+          options.maxResponseBytes ?? DEFAULT_JSON_RESPONSE_MAX_BYTES,
+          options.signal,
+        ),
       )
     : response;
   return parseResponseBody(prepared, { maxResponseBytes: options.maxResponseBytes, mode: "strict-json" });

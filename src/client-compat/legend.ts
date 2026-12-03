@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   CompatEventBus,
   type CompatEventSubscription,
@@ -488,8 +489,4 @@ function toOptionalString(value: unknown): string | undefined {
 
 function toOptionalNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

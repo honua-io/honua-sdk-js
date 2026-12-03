@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import { sha256Hex } from "../query-planner/canonical.js";
 import type {
   DiagnosticBodyPreview,
@@ -14,10 +15,6 @@ export const DIAGNOSTIC_SCHEMA_BYTES = 6494;
 export const DIAGNOSTIC_SCHEMA_SOURCE_COMMIT = "0c990fbe8f519a00a57e26dab21cbb8f80d559ea";
 
 const CLASSIFICATIONS = new Set(["unknown", "public", "internal", "customer-data", "secret-suspected"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function add(issues: DiagnosticValidationIssue[], path: string, message: string): void {
   issues.push({ path, message });

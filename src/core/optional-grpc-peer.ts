@@ -6,6 +6,7 @@
  */
 
 import { HonuaSdkError } from "./error-envelope.js";
+import { isRecord } from "./internal-guards.js";
 
 const OPTIONAL_GRPC_PACKAGES = ["@connectrpc/connect-web", "@connectrpc/connect", "@bufbuild/protobuf"] as const;
 
@@ -35,10 +36,6 @@ export class HonuaOptionalGrpcPeerError extends HonuaSdkError {
     this.name = "HonuaOptionalGrpcPeerError";
     this.peer = peer;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isGenuineGrpcFailure(error: unknown): boolean {

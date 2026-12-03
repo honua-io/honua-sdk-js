@@ -19,6 +19,7 @@
  */
 
 import { HonuaSdkError } from "../core/error-envelope.js";
+import { isRecord } from "../core/internal-guards.js";
 
 /**
  * Tenant, workspace, environment, and authentication scope a capability
@@ -138,10 +139,6 @@ export function assertStudioCapabilityManifest(value: unknown): asserts value is
       throw new HonuaCapabilityManifestContractError(`capabilities[${index}].available is required.`);
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Availability state of one transport (for example HTTP, gRPC, gRPC-Web). */

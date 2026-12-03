@@ -482,6 +482,7 @@ export interface GeoServicesCompiledQueryV1 {
 export interface OgcApiFeaturesCompiledQueryV1 {
   readonly compiler: "ogc-api-features-query-v1";
   readonly collectionId: string | number;
+  readonly ids?: readonly (number | string)[];
   readonly filter?: string;
   readonly filterLang?: "cql2-text";
   /** OGC `datetime=` value compiled from a source-dimension temporal filter. */

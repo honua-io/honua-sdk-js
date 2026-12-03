@@ -81,7 +81,11 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
   public async queryAll(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
     const { descriptor, layer } = this.deps;
-    const params = withRowBudget(toFeatureLayerRequest(request, descriptor), request?.pagination?.limit);
+    const params = withRowBudget(
+      toFeatureLayerRequest(request, descriptor),
+      request?.pagination?.limit,
+      request?.pagination?.maxPages,
+    );
     const features = await layer.queryFeaturesAll(params);
     const { features: limited, exceededTransferLimit } = applyQueryAllLimit(features, request?.pagination?.limit);
     return { features: limited, exceededTransferLimit, totalCount: limited.length };
@@ -125,7 +129,11 @@ class FeatureSourceImpl<T> implements SourceImplementation<T> {
     this.cap("stream");
     const { descriptor, layer } = this.deps;
     const stream = layer.queryFeaturesStream(
-      withStreamPageSize(toFeatureLayerRequest(request, descriptor), request?.pagination?.limit),
+      withStreamPageSize(
+        toFeatureLayerRequest(request, descriptor),
+        request?.pagination?.limit,
+        request?.pagination?.maxPages,
+      ),
     );
     for await (const page of stream) {
       yield { features: page, exceededTransferLimit: false };
