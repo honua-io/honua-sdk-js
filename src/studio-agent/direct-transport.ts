@@ -26,7 +26,7 @@ import type {
   DirectProviderTokenLimitField,
 } from "./direct-provider-adapter.js";
 export type { DirectProviderKeyExposure } from "./direct-provider-adapter.js";
-import { readSseFrames } from "./sse-parser.js";
+import { readSseFrames } from "../core/sse-parser.js";
 import { type ChatTransport, ChatTransportError } from "./transport.js";
 
 /** Which provider wire format the transport speaks. */

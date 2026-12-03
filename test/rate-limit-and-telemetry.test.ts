@@ -295,3 +295,84 @@ test("createHonuaTelemetryInterceptor preserves caller-supplied traceparent head
   expect(seenTraceparent).toBe("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
   expect(mock.spans[0]?.ended).toBe(true);
 });
+
+test("HonuaClient telemetry reports the status of the attempt that ended the request", async () => {
+  const mock = createMockOtel();
+  const statuses = [503, 400];
+  const fetchFn = vi.fn(async () => {
+    return new Response(JSON.stringify({ message: "Rejected" }), {
+      status: statuses.shift() ?? 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+
+  const client = new HonuaClient({
+    baseUrl: "https://api.honua.test",
+    fetchFn,
+    retry: { maxRetries: 1, baseDelayMs: 0 },
+    telemetry: { tracer: mock.tracer, meter: mock.meter },
+  });
+
+  const error = await client
+    .ogcFeatures()
+    .collections()
+    .catch((caught: unknown) => caught);
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  expect((error as HonuaHttpError).statusCode).toBe(400);
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("400");
+  expect(mock.errorCounts[0]?.attributes?.[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("400");
+});
+
+function createSequencedTracer() {
+  const spans: Array<{ readonly spanId: string; readonly attributes: Record<string, unknown> }> = [];
+  const tracer: OtelTracer = {
+    startSpan() {
+      const record = { spanId: (spans.length + 1).toString(16).padStart(16, "0"), attributes: {} };
+      spans.push(record);
+      return {
+        setAttribute(key: string, value: unknown) {
+          (record.attributes as Record<string, unknown>)[key] = value;
+        },
+        setStatus() {},
+        spanContext: () => ({ traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: record.spanId, traceFlags: 1 }),
+        end() {},
+      };
+    },
+  };
+  return { tracer, spans };
+}
+
+test("createHonuaTelemetryInterceptor keeps overlapping identical requests on their own spans", async () => {
+  const { tracer, spans } = createSequencedTracer();
+  let releaseFirst: () => void = () => undefined;
+  const firstGate = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const fetchFn = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const spanId = new Headers(init?.headers).get("traceparent")?.split("-")[2];
+    if (spanId === spans[0]?.spanId) {
+      await firstGate;
+      return new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 });
+    }
+    return new Response(JSON.stringify({ services: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  const client = new HonuaClient({
+    baseUrl: "https://api.honua.test",
+    fetchFn,
+    retry: false,
+    interceptors: [createHonuaTelemetryInterceptor({ tracer })],
+  });
+
+  const first = client.listServices().catch((caught: unknown) => caught);
+  const second = client.listServices();
+  await second;
+  releaseFirst();
+  expect(await first).toBeInstanceOf(HonuaHttpError);
+
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  expect(spans[0]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("503");
+  expect(spans[1]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("200");
+});

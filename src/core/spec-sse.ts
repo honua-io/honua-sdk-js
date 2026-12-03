@@ -11,6 +11,7 @@ import {
   type SpecProblem,
   type SpecWarning,
 } from "./spec-types.js";
+import { type SseFrame, SseFrameParser, readSseFrames } from "./sse-parser.js";
 
 /** Mutable internal tracker for a single `POST /v1/spec/apply` SSE run. */
 export class SpecApplyRunTracker {
@@ -101,84 +102,48 @@ export class SpecApplyRunTracker {
   }
 }
 
+/** SSE frames of one apply response, plus a way to cancel the response while a read is pending. */
+export interface SpecApplyFrameSource {
+  readonly frames: AsyncIterable<SseFrame>;
+  readonly cancel: () => void;
+}
+
+/** Lock the apply response body up front so closing the stream can cancel the active reader. */
+export function openSpecApplyFrames(response: Response): SpecApplyFrameSource {
+  if (!response.body) {
+    return { frames: parseBufferedSseFrames(response), cancel: () => undefined };
+  }
+  const reader = response.body.getReader();
+  return {
+    frames: readSseFrames(reader),
+    cancel: () => {
+      void reader.cancel().catch(() => undefined);
+    },
+  };
+}
+
+async function* parseBufferedSseFrames(response: Response): AsyncGenerator<SseFrame> {
+  yield* new SseFrameParser().push(await response.text());
+}
+
 export async function* readSpecApplyEvents(
-  response: Response,
+  frames: AsyncIterable<SseFrame>,
   tracker: SpecApplyRunTracker,
   onDone: () => void,
 ): AsyncGenerator<SpecApplyEvent, void, undefined> {
-  if (!response.body) {
-    const text = await response.text();
-    for (const evt of parseSseBuffer(text).events) {
-      tracker.recordEvent(evt);
-      yield evt;
-    }
-    onDone();
-    return;
-  }
-  const reader = response.body.getReader();
   try {
-    yield* streamSpecApplyReader(reader, tracker);
+    for await (const frame of frames) yield* recordSpecApplyFrame(frame, tracker);
   } finally {
     onDone();
-    releaseReaderQuietly(reader);
   }
 }
 
-async function* streamSpecApplyReader(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  tracker: SpecApplyRunTracker,
-): AsyncGenerator<SpecApplyEvent, void, undefined> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parsed = parseSseBuffer(buffer);
-    buffer = parsed.remainder;
-    for (const evt of parsed.events) {
-      tracker.recordEvent(evt);
-      yield evt;
-    }
-  }
-  buffer += decoder.decode();
-  if (buffer.trim().length === 0) return;
-  for (const evt of parseSseBuffer(`${buffer}\n\n`).events) {
-    tracker.recordEvent(evt);
-    yield evt;
-  }
-}
-
-function releaseReaderQuietly(reader: ReadableStreamDefaultReader<Uint8Array>): void {
-  try {
-    reader.releaseLock();
-  } catch {
-    // Ignore already-released reader locks.
-  }
-}
-
-function extractSseBlockData(block: string): string | undefined {
-  const dataLines: string[] = [];
-  for (const rawLine of block.split("\n")) {
-    if (rawLine.startsWith("data:")) {
-      dataLines.push(rawLine.slice("data:".length).trimStart());
-    }
-  }
-  return dataLines.length > 0 ? dataLines.join("\n") : undefined;
-}
-
-export function parseSseBuffer(input: string): { readonly events: SpecApplyEvent[]; readonly remainder: string } {
-  const normalized = input.replace(/\r\n/g, "\n");
-  const blocks = normalized.split("\n\n");
-  const remainder = blocks.pop() ?? "";
-  const events: SpecApplyEvent[] = [];
-  for (const block of blocks) {
-    const payload = extractSseBlockData(block);
-    if (!payload) continue;
-    const parsed = JSON.parse(payload) as SpecApplyEvent | null;
-    if (parsed && typeof parsed === "object") events.push(parsed);
-  }
-  return { events, remainder };
+function* recordSpecApplyFrame(frame: SseFrame, tracker: SpecApplyRunTracker): Generator<SpecApplyEvent> {
+  if (frame.data === "") return;
+  const event = JSON.parse(frame.data) as SpecApplyEvent | null;
+  if (!event || typeof event !== "object") return;
+  tracker.recordEvent(event);
+  yield event;
 }
 
 function mapNodeEventState(kind: SpecApplyEventKind): SpecApplyNodeStatus["state"] | undefined {

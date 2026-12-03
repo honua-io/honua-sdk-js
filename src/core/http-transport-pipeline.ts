@@ -111,13 +111,13 @@ interface SingleAttemptInput<T> {
   readonly retrySignal: AbortSignal | undefined;
   readonly refreshedAuth: boolean;
   readonly options: ExecuteRequestOptions<T>;
+  readonly onAttemptStatus?: (status: number | undefined) => void;
 }
 
 type SingleAttemptStep<T> =
   | { readonly kind: "done"; readonly value: T; readonly status?: number }
   | {
       readonly kind: "replay";
-      readonly status?: number;
       readonly nextRequest?: HonuaRequestContext;
       readonly refreshedAuth?: boolean;
     };
@@ -139,7 +139,7 @@ export class HttpRequestExecutor {
         request = { ...request, init: { ...request.init, headers: nextHeaders } };
       }
     }
-    let lastStatusCode: number | undefined;
+    let terminalStatusCode: number | undefined;
     try {
       return await this.runRetryLoop({
         initialRequest,
@@ -147,12 +147,12 @@ export class HttpRequestExecutor {
         options,
         telemetrySpan,
         opStartTime,
-        onStatus: (status) => {
-          lastStatusCode = status;
+        onAttemptStatus: (status) => {
+          terminalStatusCode = status;
         },
       });
     } catch (error) {
-      telemetrySpan?.recordError(error, performance.now() - opStartTime, lastStatusCode);
+      telemetrySpan?.recordError(error, performance.now() - opStartTime, terminalStatusCode);
       throw error;
     } finally {
       telemetrySpan?.end();
@@ -165,9 +165,9 @@ export class HttpRequestExecutor {
     readonly options: ExecuteRequestOptions<T>;
     readonly telemetrySpan?: ReturnType<HonuaTelemetryRecorder["startRequest"]>;
     readonly opStartTime?: number;
-    readonly onStatus?: (status: number) => void;
+    readonly onAttemptStatus?: (status: number | undefined) => void;
   }): Promise<T> {
-    const { initialRequest, options, telemetrySpan, opStartTime, onStatus } = input;
+    const { initialRequest, options, telemetrySpan, opStartTime, onAttemptStatus } = input;
     let request = input.startRequest;
     const readOnlyQuery = isReplayableReadOnlyQuery(initialRequest, request, options.readOnlyQuery);
     const retrySignal = options.callerSignal ?? request.init.signal ?? undefined;
@@ -182,8 +182,8 @@ export class HttpRequestExecutor {
         retrySignal,
         refreshedAuth,
         options,
+        onAttemptStatus,
       });
-      if (step.status !== undefined) onStatus?.(step.status);
       if (step.kind === "done") {
         telemetrySpan?.recordSuccess(step.status ?? 200, performance.now() - started);
         return step.value;
@@ -196,6 +196,7 @@ export class HttpRequestExecutor {
   private async executeSingleAttempt<T>(input: SingleAttemptInput<T>): Promise<SingleAttemptStep<T>> {
     const { request, attempt, readOnlyQuery, retrySignal, refreshedAuth, options } = input;
     await options.beforeAttempt?.(cloneRequestContext(request), attempt);
+    input.onAttemptStatus?.(undefined);
     const timeout = createTimeoutSignal(options.callerSignal ?? request.init.signal, this.runtime.timeoutMs);
     const startTime = performance.now();
     const fetched = await this.performFetchAttempt({
@@ -210,6 +211,7 @@ export class HttpRequestExecutor {
     if (fetched.replay) return { kind: "replay" };
     if ("value" in fetched) return { kind: "done", value: fetched.value };
     const status = fetched.response.status;
+    input.onAttemptStatus?.(status);
     const durationMs = performance.now() - startTime;
     const outcome = await this.processResponseAttempt({
       request,
@@ -224,7 +226,7 @@ export class HttpRequestExecutor {
       options,
     });
     if (!outcome.replay) return { kind: "done", value: outcome.value, status };
-    return { kind: "replay", status, nextRequest: outcome.nextRequest, refreshedAuth: outcome.refreshedAuth };
+    return { kind: "replay", nextRequest: outcome.nextRequest, refreshedAuth: outcome.refreshedAuth };
   }
 
   private async performFetchAttempt<T>(

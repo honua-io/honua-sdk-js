@@ -23,7 +23,7 @@
  *    for its own SSE + stdio transports, none of which are exercised by a
  *    request/response POST client.
  *  - This surface already hand-rolls an equally protocol-sensitive streaming
- *    client (`./sse-transport.ts` + `./sse-parser.ts`) rather than reach for
+ *    client (`./sse-transport.ts` + `../core/sse-parser.ts`) rather than reach for
  *    a dependency — the same call applies here, and the surface is smaller
  *    (four JSON-RPC methods, no streaming to parse in the common case).
  *  - Bundle size matters: `@honua/sdk-js` ships to a browser tab and is

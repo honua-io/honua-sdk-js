@@ -217,39 +217,41 @@ function recordTelemetryFailure(
   deps.errorCounter?.add(1, { ...baseAttributes, [HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]: errorType });
 }
 
-/** Create a {@link HonuaRequestInterceptor} that instruments outbound requests with OpenTelemetry. */
+const TELEMETRY_REQUEST_ID = Symbol("honua.telemetry.requestId");
+
+type CorrelatedRequestInit = RequestInit & { readonly [TELEMETRY_REQUEST_ID]?: number };
+
+/**
+ * Create a {@link HonuaRequestInterceptor} that instruments outbound requests with OpenTelemetry.
+ * Each request carries its own correlation id on its `RequestInit` (a symbol key, so it never
+ * reaches the wire), which keeps overlapping identical requests on their own spans.
+ */
 export function createHonuaTelemetryInterceptor(options: HonuaTelemetryOptions): HonuaRequestInterceptor {
   const recorder = createHonuaTelemetryRecorder(options);
   if (!recorder) return {};
-  const inflight = new Map<string, HonuaTelemetrySpanHandle[]>();
-  const popHandle = (key: string): HonuaTelemetrySpanHandle | undefined => {
-    const list = inflight.get(key);
-    if (!list || list.length === 0) return undefined;
-    const handle = list.shift();
-    if (list.length === 0) inflight.delete(key);
+  const inflight = new Map<number, HonuaTelemetrySpanHandle>();
+  let nextRequestId = 0;
+  const takeHandle = (request: HonuaRequestContext): HonuaTelemetrySpanHandle | undefined => {
+    const requestId = (request.init as CorrelatedRequestInit)[TELEMETRY_REQUEST_ID];
+    if (requestId === undefined) return undefined;
+    const handle = inflight.get(requestId);
+    inflight.delete(requestId);
     return handle;
   };
   return {
     before(context) {
       const handle = recorder.startRequest(context);
-      const key = `${context.method}\u0000${context.url}`;
-      const list = inflight.get(key) ?? [];
-      list.push(handle);
-      inflight.set(key, list);
-      const nextHeaders = applyTraceHeaders(context.init.headers, handle.traceHeaders);
-      return nextHeaders ? { init: { ...context.init, headers: nextHeaders } } : undefined;
+      nextRequestId += 1;
+      inflight.set(nextRequestId, handle);
+      const headers = applyTraceHeaders(context.init.headers, handle.traceHeaders) ?? context.init.headers;
+      const init: CorrelatedRequestInit = { ...context.init, headers, [TELEMETRY_REQUEST_ID]: nextRequestId };
+      return { init };
     },
     after(context) {
-      popHandle(`${context.request.method}\u0000${context.request.url}`)?.recordSuccess(
-        context.response.status,
-        context.durationMs,
-      );
+      takeHandle(context.request)?.recordSuccess(context.response.status, context.durationMs);
     },
     error(context) {
-      popHandle(`${context.request.method}\u0000${context.request.url}`)?.recordError(
-        context.error,
-        context.durationMs ?? 0,
-      );
+      takeHandle(context.request)?.recordError(context.error, context.durationMs ?? 0);
     },
   };
 }

@@ -7,6 +7,7 @@ import { readBoundedResponseBytes } from "./response-body.js";
 import {
   SpecApplyRunTracker,
   buildSpecProblemError,
+  openSpecApplyFrames,
   parseSpecJsonPayload,
   readSpecApplyEvents,
   specErrorFromHttpError,
@@ -185,13 +186,14 @@ function createSpecApplyStreamHandle(input: {
   readonly tracker: SpecApplyRunTracker;
   readonly cancelRun: (token: string, signal?: AbortSignal) => Promise<SpecCancelResponse>;
 }): SpecApplyStream {
+  const source = openSpecApplyFrames(input.response);
   let closed = false;
   const closeStream = () => {
     if (closed) return;
     closed = true;
-    void input.response.body?.cancel?.().catch(() => undefined);
+    source.cancel();
   };
-  const events = readSpecApplyEvents(input.response, input.tracker, () => {
+  const events = readSpecApplyEvents(source.frames, input.tracker, () => {
     closed = true;
   });
   return {

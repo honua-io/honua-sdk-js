@@ -155,6 +155,32 @@ test("HonuaSpecClient streams SSE events from POST /v1/spec/apply and tracks liv
   stream.close();
 });
 
+test("closing an apply stream cancels the active reader while a read is pending", async () => {
+  const cancelBody = vi.fn();
+  const fetchFn = vi.fn(async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const first = SAMPLE_APPLY_EVENTS[0];
+        controller.enqueue(encoder.encode(`event: ${first?.kind}\ndata: ${JSON.stringify(first)}\n\n`));
+      },
+      cancel: cancelBody,
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  });
+
+  const spec = new HonuaSpecClient({ baseUrl: "https://api.honua.test", fetchFn });
+  const stream = await spec.apply(SAMPLE_DOC);
+  const iterator = stream.events[Symbol.asyncIterator]();
+  expect((await iterator.next()).value?.kind).toBe("ApplyStarted");
+
+  const pending = iterator.next();
+  stream.close();
+
+  await vi.waitFor(() => expect(cancelBody).toHaveBeenCalledTimes(1), { timeout: 1_000 });
+  await expect(pending).resolves.toEqual({ done: true, value: undefined });
+});
+
 test("HonuaSpecClient cancels in-flight apply runs and fetches cached artifacts", async () => {
   const payload = new Uint8Array([1, 2, 3, 4, 5]);
   const fetchFn = vi.fn(async (input: RequestInfo | URL) => {

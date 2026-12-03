@@ -755,13 +755,15 @@ function copySourceCapabilityContractSupport(packageRoot) {
 // dependency), which Node would find first from dist/packages/*. A forwarding
 // package at dist/packages/node_modules/@honua/sdk resolves the bare specifier to
 // the sibling build instead, keeping one module instance per class. npm pack
-// never reads this directory.
+// never reads this directory, and the forwarder is not a split package, so it
+// takes its name from the SDK manifest rather than declaring one.
 function linkSiblingSdkPeer() {
-  const sdkRoot = path.join(OUTPUT_ROOT, "honua-sdk");
   const forwarderRoot = path.join(OUTPUT_ROOT, "node_modules", "@honua", "sdk");
+  const sdkFromForwarder = "../../../honua-sdk";
   fs.mkdirSync(forwarderRoot, { recursive: true });
-  const sdkManifest = JSON.parse(fs.readFileSync(path.join(sdkRoot, "package.json"), "utf8"));
-  const toSdk = (target) => `../../../honua-sdk/${path.posix.normalize(target)}`;
+  const sdkManifestPath = path.join(forwarderRoot, sdkFromForwarder, "package.json");
+  const sdkManifest = JSON.parse(fs.readFileSync(sdkManifestPath, "utf8"));
+  const toSdk = (target) => `${sdkFromForwarder}/${path.posix.normalize(target)}`;
   const exportsMap = {};
   for (const [index, [subpath, targets]] of Object.entries(sdkManifest.exports).entries()) {
     fs.writeFileSync(path.join(forwarderRoot, `entry-${index}.js`), `export * from "${toSdk(targets.default)}";\n`);
@@ -769,7 +771,7 @@ function linkSiblingSdkPeer() {
     exportsMap[subpath] = { types: `./entry-${index}.d.ts`, default: `./entry-${index}.js` };
   }
   const forwarderManifest = {
-    name: "@honua/sdk",
+    name: sdkManifest.name,
     version: sdkManifest.version,
     private: true,
     type: "module",
