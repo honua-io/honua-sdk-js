@@ -139,6 +139,12 @@ export function createCodemodFileContext(input: CodemodFileInput, sourceFile: ts
     esriLeafletNamespaceAlias:
       findNamespaceImportAlias(sourceFile, THIRD_PARTY_MAP_IMPORT_PATH) ?? THIRD_PARTY_MAP_NAMESPACE,
     mapLibreNamespaceAlias: findNamespaceImportAlias(sourceFile, MAPLIBRE_IMPORT_PATH) ?? MAPLIBRE_NAMESPACE,
+    ...createEmptyCodemodEditState(),
+  };
+}
+
+function createEmptyCodemodEditState() {
+  return {
     constructorEdits: [],
     dynamicImportEdits: [],
     eventNameEdits: [],
@@ -171,19 +177,12 @@ export function finalizeCodemodEdits(ctx: CodemodFileContext): CodemodFileTransf
     ctx.eventNameEdits.length > 0 ||
     ctx.importEdits.length > 0;
   if (!hasAstEdits) {
-    return {
+    return summarizeCodemodEdits(ctx, {
       nextSource: applyTextEdits(ctx.source, ctx.todoCommentEdits),
-      rewrittenImports: 0,
-      rewrittenConstructors: 0,
-      rewrittenDynamicImports: 0,
-      rewrittenEventNames: 0,
       rewrittenKinds: [],
       addedCompatImport: false,
       removedArcGisImports: 0,
-      annotatedTodoComments: ctx.todoCommentEdits.length,
-      seamCallSites: ctx.seamCallSites,
-      manualTodos: [...ctx.manualTodos].sort(compareTodos),
-    };
+    });
   }
 
   const edited = applyTextEdits(ctx.source, [
@@ -195,15 +194,30 @@ export function finalizeCodemodEdits(ctx: CodemodFileContext): CodemodFileTransf
   ]);
   const removedArcGisImports = removeUnusedArcGisImports(ctx.file, edited);
   const injected = injectRequiredPostTransformImports(ctx, removedArcGisImports.nextSource);
-  return {
+  return summarizeCodemodEdits(ctx, {
     nextSource: injected.nextSource,
+    rewrittenKinds: ctx.rewrittenKinds,
+    addedCompatImport: injected.addedCompatImport,
+    removedArcGisImports: removedArcGisImports.removedCount,
+  });
+}
+
+function summarizeCodemodEdits(
+  ctx: CodemodFileContext,
+  result: Pick<
+    CodemodFileTransformOutput,
+    "nextSource" | "rewrittenKinds" | "addedCompatImport" | "removedArcGisImports"
+  >,
+): CodemodFileTransformOutput {
+  return {
+    nextSource: result.nextSource,
     rewrittenImports: ctx.importEdits.length,
     rewrittenConstructors: ctx.constructorEdits.length,
     rewrittenDynamicImports: ctx.dynamicImportEdits.length,
     rewrittenEventNames: ctx.eventNameEdits.length,
-    rewrittenKinds: ctx.rewrittenKinds,
-    addedCompatImport: injected.addedCompatImport,
-    removedArcGisImports: removedArcGisImports.removedCount,
+    rewrittenKinds: result.rewrittenKinds,
+    addedCompatImport: result.addedCompatImport,
+    removedArcGisImports: result.removedArcGisImports,
     annotatedTodoComments: ctx.todoCommentEdits.length,
     seamCallSites: ctx.seamCallSites,
     manualTodos: [...ctx.manualTodos].sort(compareTodos),
@@ -241,54 +255,46 @@ function injectRequiredPostTransformImports(
   };
 }
 
+type ImportInjection = (source: string) => { readonly nextSource: string; readonly changed: boolean };
+
 function injectHonuaMapLibreAndThirdPartyImports(
   ctx: CodemodFileContext,
   initialSource: string,
 ): { readonly nextSource: string; readonly changed: boolean } {
-  let transformed = initialSource;
-  let changed = false;
   const honuaSymbols = Array.from(ctx.requiredHonuaMapLibreSymbols).sort();
   const mapSymbols = honuaSymbols.filter((symbol) => symbol === "webmapJsonToMapLibreStyle");
   const compatMapSymbols = honuaSymbols.filter((symbol) => symbol !== "webmapJsonToMapLibreStyle");
-  if (mapSymbols.length > 0) {
-    const res = ensureCompatNamedImports({
-      file: ctx.file,
-      source: transformed,
-      symbols: mapSymbols,
-      importPath: "@honua/sdk-js/map",
-    });
-    transformed = res.nextSource;
-    changed = changed || res.changed;
-  }
-  if (compatMapSymbols.length > 0) {
-    const res = ensureCompatNamedImports({
-      file: ctx.file,
-      source: transformed,
-      symbols: compatMapSymbols,
-      importPath: HONUA_MAP_IMPORT_PATH,
-    });
-    transformed = res.nextSource;
-    changed = changed || res.changed;
-  }
+  const injections: ImportInjection[] = [];
+  if (mapSymbols.length > 0) injections.push(namedImportInjection(ctx, mapSymbols, "@honua/sdk-js/map"));
+  if (compatMapSymbols.length > 0) injections.push(namedImportInjection(ctx, compatMapSymbols, HONUA_MAP_IMPORT_PATH));
   if (ctx.target === "honua-maplibre" && ctx.requiresMapLibreImport) {
-    const res = ensureNamespaceImport({
-      file: ctx.file,
-      source: transformed,
-      importPath: MAPLIBRE_IMPORT_PATH,
-      namespaceAlias: ctx.mapLibreNamespaceAlias,
-    });
-    transformed = res.nextSource;
-    changed = changed || res.changed;
+    injections.push(namespaceImportInjection(ctx, MAPLIBRE_IMPORT_PATH, ctx.mapLibreNamespaceAlias));
   }
   if (ctx.target === "esri-leaflet" && ctx.requiresEsriLeafletImport) {
-    const res = ensureNamespaceImport({
-      file: ctx.file,
-      source: transformed,
-      importPath: THIRD_PARTY_MAP_IMPORT_PATH,
-      namespaceAlias: ctx.esriLeafletNamespaceAlias,
-    });
+    injections.push(namespaceImportInjection(ctx, THIRD_PARTY_MAP_IMPORT_PATH, ctx.esriLeafletNamespaceAlias));
+  }
+  let transformed = initialSource;
+  let changed = false;
+  for (const inject of injections) {
+    const res = inject(transformed);
     transformed = res.nextSource;
     changed = changed || res.changed;
   }
   return { nextSource: transformed, changed };
+}
+
+function namedImportInjection(
+  ctx: CodemodFileContext,
+  symbols: readonly string[],
+  importPath: string,
+): ImportInjection {
+  return (source) => ensureCompatNamedImports({ file: ctx.file, source, symbols, importPath });
+}
+
+function namespaceImportInjection(
+  ctx: CodemodFileContext,
+  importPath: string,
+  namespaceAlias: string,
+): ImportInjection {
+  return (source) => ensureNamespaceImport({ file: ctx.file, source, importPath, namespaceAlias });
 }

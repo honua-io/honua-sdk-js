@@ -89,6 +89,23 @@ function createMockOtel() {
   return { tracer, meter, spans, durationRecords, errorCounts, createdInstruments };
 }
 
+function honuaNamedOpenTelemetryApi(mock: ReturnType<typeof createMockOtel>) {
+  return {
+    trace: {
+      getTracer: (name: string) => {
+        expect(name).toBe(HONUA_TELEMETRY_SOURCE_NAME);
+        return mock.tracer;
+      },
+    },
+    metrics: {
+      getMeter: (name: string) => {
+        expect(name).toBe(HONUA_TELEMETRY_METER_NAME);
+        return mock.meter;
+      },
+    },
+  };
+}
+
 test("HonuaRateLimitError subclasses HonuaHttpError and parses Retry-After header", () => {
   const headers = new Headers({ "Retry-After": "12", "x-request-id": "req-429" });
   const error = toHttpError(429, { message: "Too many requests" }, headers);
@@ -228,22 +245,7 @@ test("HonuaClient records OpenTelemetry error counter and error span status on f
     baseUrl: "https://api.honua.test",
     fetchFn,
     retry: false,
-    telemetry: {
-      openTelemetryApi: {
-        trace: {
-          getTracer: (name) => {
-            expect(name).toBe(HONUA_TELEMETRY_SOURCE_NAME);
-            return mock.tracer;
-          },
-        },
-        metrics: {
-          getMeter: (name) => {
-            expect(name).toBe(HONUA_TELEMETRY_METER_NAME);
-            return mock.meter;
-          },
-        },
-      },
-    },
+    telemetry: { openTelemetryApi: honuaNamedOpenTelemetryApi(mock) },
   });
 
   await expect(client.ogcFeatures().collections()).rejects.toBeInstanceOf(HonuaRateLimitError);

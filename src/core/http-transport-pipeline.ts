@@ -104,6 +104,24 @@ export interface HttpPipelineRuntime {
 }
 
 /** Retry, deadline, interceptor, and auth-refresh pipeline for {@link HonuaHttpTransport}. */
+interface SingleAttemptInput<T> {
+  readonly request: HonuaRequestContext;
+  readonly attempt: number;
+  readonly readOnlyQuery: boolean;
+  readonly retrySignal: AbortSignal | undefined;
+  readonly refreshedAuth: boolean;
+  readonly options: ExecuteRequestOptions<T>;
+}
+
+type SingleAttemptStep<T> =
+  | { readonly kind: "done"; readonly value: T; readonly status?: number }
+  | {
+      readonly kind: "replay";
+      readonly status?: number;
+      readonly nextRequest?: HonuaRequestContext;
+      readonly refreshedAuth?: boolean;
+    };
+
 export class HttpRequestExecutor {
   private readonly runtime: HttpPipelineRuntime;
 
@@ -175,22 +193,7 @@ export class HttpRequestExecutor {
     }
   }
 
-  private async executeSingleAttempt<T>(input: {
-    readonly request: HonuaRequestContext;
-    readonly attempt: number;
-    readonly readOnlyQuery: boolean;
-    readonly retrySignal: AbortSignal | undefined;
-    readonly refreshedAuth: boolean;
-    readonly options: ExecuteRequestOptions<T>;
-  }): Promise<
-    | { readonly kind: "done"; readonly value: T; readonly status?: number }
-    | {
-        readonly kind: "replay";
-        readonly status?: number;
-        readonly nextRequest?: HonuaRequestContext;
-        readonly refreshedAuth?: boolean;
-      }
-  > {
+  private async executeSingleAttempt<T>(input: SingleAttemptInput<T>): Promise<SingleAttemptStep<T>> {
     const { request, attempt, readOnlyQuery, retrySignal, refreshedAuth, options } = input;
     await options.beforeAttempt?.(cloneRequestContext(request), attempt);
     const timeout = createTimeoutSignal(options.callerSignal ?? request.init.signal, this.runtime.timeoutMs);

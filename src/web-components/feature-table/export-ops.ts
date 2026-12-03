@@ -37,6 +37,16 @@ export function runTableSecureExport<T>(
   return new FeatureTableExportRunner(core).secureExport(request);
 }
 
+interface DrainedExportPages<T> {
+  readonly rows: HonuaFeatureTableRow<T>[];
+  readonly degraded: readonly DegradedReason[];
+  readonly truncated: boolean;
+}
+
+function withSignal<Q extends object>(query: Q, signal: AbortSignal | undefined): Q & { signal?: AbortSignal } {
+  return { ...query, ...(signal ? { signal } : {}) };
+}
+
 class FeatureTableExportRunner<T> {
   readonly #core: FeatureTablePagingCore<T>;
 
@@ -169,14 +179,8 @@ class FeatureTableExportRunner<T> {
   public async secureExport(request: HonuaFeatureTableSecureExportRequest): Promise<HonuaFeatureTableSecureExport> {
     throwIfAborted(request.signal);
     const fields = tableOrderedFields(this.#core.columns, this.#core.budgets.maxFields);
-    const maxRows = Math.max(
-      0,
-      Math.min(request.maxRows ?? this.#core.budgets.maxExportRows, this.#core.budgets.maxExportRows),
-    );
-    const first = this.#core.composeQuery({
-      offset: 0,
-      limit: Math.min(this.#core.budgets.pageSize, Math.max(1, maxRows)),
-    });
+    const maxRows = this.#secureExportRowBudget(request);
+    const first = this.#core.composeQuery({ offset: 0, limit: this.#firstSecureExportPageSize(maxRows) });
     const plan = this.#core.options.planner?.(first.query);
     const authorizationId = await this.#authorizeSecureExport(request, maxRows, plan);
     const drained = await this.#drainSecureExportPages(request, maxRows, first.degraded);
@@ -191,16 +195,11 @@ class FeatureTableExportRunner<T> {
       maxBytes: this.#core.budgets.maxExportBytes,
     });
     const truncated = serialized.truncated || drained.truncated;
-    const provenance: HonuaFeatureTableExportProvenance = Object.freeze({
-      sourceId: this.#core.options.sourceId,
-      adapterId: request.adapter.id,
+    const provenance = this.#exportProvenance(request, {
       authorizationId,
-      exportedAt: new Date().toISOString(),
-      format: request.format,
       rowCount: serialized.rowCount,
       truncated,
-      authorizationScope: this.#core.authorizationScope,
-      ...(plan ? { planId: plan.id, planFingerprint: plan.fingerprint } : {}),
+      plan,
     });
     await request.adapter.record(provenance);
     throwIfAborted(request.signal);
@@ -213,6 +212,38 @@ class FeatureTableExportRunner<T> {
       columns: Object.freeze([...fields]),
       evidence: exportEvidence,
       provenance,
+    });
+  }
+
+  #secureExportRowBudget(request: HonuaFeatureTableSecureExportRequest): number {
+    const ceiling = this.#core.budgets.maxExportRows;
+    return Math.max(0, Math.min(request.maxRows ?? ceiling, ceiling));
+  }
+
+  #firstSecureExportPageSize(maxRows: number): number {
+    return Math.min(this.#core.budgets.pageSize, Math.max(1, maxRows));
+  }
+
+  #exportProvenance(
+    request: HonuaFeatureTableSecureExportRequest,
+    outcome: {
+      readonly authorizationId: string;
+      readonly rowCount: number;
+      readonly truncated: boolean;
+      readonly plan: ReturnType<NonNullable<FeatureTablePagingCore<T>["options"]["planner"]>>;
+    },
+  ): HonuaFeatureTableExportProvenance {
+    const { plan } = outcome;
+    return Object.freeze({
+      sourceId: this.#core.options.sourceId,
+      adapterId: request.adapter.id,
+      authorizationId: outcome.authorizationId,
+      exportedAt: new Date().toISOString(),
+      format: request.format,
+      rowCount: outcome.rowCount,
+      truncated: outcome.truncated,
+      authorizationScope: this.#core.authorizationScope,
+      ...(plan ? { planId: plan.id, planFingerprint: plan.fingerprint } : {}),
     });
   }
 
@@ -242,11 +273,7 @@ class FeatureTableExportRunner<T> {
     request: HonuaFeatureTableSecureExportRequest,
     maxRows: number,
     initialDegraded: readonly DegradedReason[],
-  ): Promise<{
-    readonly rows: HonuaFeatureTableRow<T>[];
-    readonly degraded: readonly DegradedReason[];
-    readonly truncated: boolean;
-  }> {
+  ): Promise<DrainedExportPages<T>> {
     const selected = request.selectionOnly ? new Set(this.#core.selection) : undefined;
     const rows: HonuaFeatureTableRow<T>[] = [];
     let offset = 0;
@@ -261,10 +288,7 @@ class FeatureTableExportRunner<T> {
         sourceExhausted = true;
         break;
       }
-      const result = await this.#core.options.source.query({
-        ...composed.query,
-        ...(request.signal ? { signal: request.signal } : {}),
-      });
+      const result = await this.#core.options.source.query(withSignal(composed.query, request.signal));
       requests += 1;
       degraded = [...composed.degraded, ...(result.degraded ?? [])];
       const pageRows = this.#selectExportablePageRows(result.features, {

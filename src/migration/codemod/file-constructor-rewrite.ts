@@ -114,9 +114,7 @@ export class ConstructorCallRewriter {
       usageIndex: this.#ctx.identifierMemberUsage,
     });
     if (forcedFallback) {
-      this.#ctx.requiredCompatSymbols.add(forcedFallback);
-      this.#ctx.constructorEdits.push({ start: rewriteTarget.start, end: rewriteTarget.end, text: forcedFallback });
-      this.#ctx.rewrittenKinds.push(kind);
+      this.#replaceWithCompatSymbol(kind, rewriteTarget, forcedFallback);
       return;
     }
     const replacement = buildThirdPartyMapConstructorExpression(kind, node, {
@@ -135,9 +133,7 @@ export class ConstructorCallRewriter {
     }
     const fallbackSymbol = esriLeafletCompatFallbackSymbolForKind(kind);
     if (fallbackSymbol) {
-      this.#ctx.requiredCompatSymbols.add(fallbackSymbol);
-      this.#ctx.constructorEdits.push({ start: rewriteTarget.start, end: rewriteTarget.end, text: fallbackSymbol });
-      this.#ctx.rewrittenKinds.push(kind);
+      this.#replaceWithCompatSymbol(kind, rewriteTarget, fallbackSymbol);
       return;
     }
     this.#recordManual(node, {
@@ -145,5 +141,15 @@ export class ConstructorCallRewriter {
       reason: THIRD_PARTY_MAP_UNSUPPORTED_CONSTRUCTOR_REASON,
       difficulty: "complex",
     });
+  }
+
+  #replaceWithCompatSymbol(
+    kind: SourceApiImportBinding["kind"],
+    rewriteTarget: { readonly start: number; readonly end: number },
+    compatSymbol: string,
+  ): void {
+    this.#ctx.requiredCompatSymbols.add(compatSymbol);
+    this.#ctx.constructorEdits.push({ start: rewriteTarget.start, end: rewriteTarget.end, text: compatSymbol });
+    this.#ctx.rewrittenKinds.push(kind);
   }
 }

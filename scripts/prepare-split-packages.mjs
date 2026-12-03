@@ -82,6 +82,7 @@ createCompatPackage();
 createReactPackage();
 createGeometryPackage();
 createAppPlatformPackage();
+linkSiblingSdkPeer();
 
 process.stdout.write(`splitPackagesWritten=${OUTPUT_ROOT}\n`);
 
@@ -749,6 +750,34 @@ function copySourceCapabilityContractSupport(packageRoot) {
   fs.rmSync(path.join(packageRoot, "contract", "sources"), { recursive: true, force: true });
 }
 
+// Companion packages import their exact `@honua/sdk` peer. Inside the repository
+// the root node_modules holds an older published `@honua/sdk` (a dev tool's
+// dependency), which Node would find first from dist/packages/*. A forwarding
+// package at dist/packages/node_modules/@honua/sdk resolves the bare specifier to
+// the sibling build instead, keeping one module instance per class. npm pack
+// never reads this directory.
+function linkSiblingSdkPeer() {
+  const sdkRoot = path.join(OUTPUT_ROOT, "honua-sdk");
+  const forwarderRoot = path.join(OUTPUT_ROOT, "node_modules", "@honua", "sdk");
+  fs.mkdirSync(forwarderRoot, { recursive: true });
+  const sdkManifest = JSON.parse(fs.readFileSync(path.join(sdkRoot, "package.json"), "utf8"));
+  const toSdk = (target) => `../../../honua-sdk/${path.posix.normalize(target)}`;
+  const exportsMap = {};
+  for (const [index, [subpath, targets]] of Object.entries(sdkManifest.exports).entries()) {
+    fs.writeFileSync(path.join(forwarderRoot, `entry-${index}.js`), `export * from "${toSdk(targets.default)}";\n`);
+    fs.writeFileSync(path.join(forwarderRoot, `entry-${index}.d.ts`), `export * from "${toSdk(targets.types)}";\n`);
+    exportsMap[subpath] = { types: `./entry-${index}.d.ts`, default: `./entry-${index}.js` };
+  }
+  const forwarderManifest = {
+    name: "@honua/sdk",
+    version: sdkManifest.version,
+    private: true,
+    type: "module",
+    exports: exportsMap,
+  };
+  fs.writeFileSync(path.join(forwarderRoot, "package.json"), `${JSON.stringify(forwarderManifest, null, 2)}\n`);
+}
+
 function forwardCoreClientToSdkPeer(packageRoot) {
   // Companion packages declare the exact `@honua/sdk` peer. Re-exporting
   // `HonuaClient` and public error classes from that peer keeps one nominal
@@ -758,7 +787,16 @@ function forwardCoreClientToSdkPeer(packageRoot) {
   const forwardingModule =
     'export { HonuaClient, HONUA_MINIMUM_SUPPORTED_SERVER_VERSION } from "@honua/sdk";\n';
   writePeerForwardingModule(packageRoot, "core/client", forwardingModule);
+  removeEmittedModule(packageRoot, "core/client-facades");
   forwardCoreErrorsToSdkPeer(packageRoot);
+}
+
+// Only the forwarded `HonuaClient` imported this module, so it would ship
+// dangling relative imports.
+function removeEmittedModule(packageRoot, relativeBase) {
+  for (const extension of [".js", ".js.map", ".d.ts", ".d.ts.map"]) {
+    fs.rmSync(path.join(packageRoot, `${relativeBase}${extension}`), { force: true });
+  }
 }
 
 function forwardCoreErrorsToSdkPeer(packageRoot) {

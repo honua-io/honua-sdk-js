@@ -50,49 +50,41 @@ function runModuleImportRewrite(
   options: ImportRewritePassOptions,
   rule: ModuleImportRewriteRule,
 ): ImportRewritePassResult {
-  const edits: TextEdit[] = [];
-  const rewrittenKinds: CodemodConstructorKind[] = [];
-  const manualTodos: MigrationTodo[] = [];
-  const todoCommentEdits: TextEdit[] = [];
-
+  const result: ImportRewritePassResult = { edits: [], rewrittenKinds: [], manualTodos: [], todoCommentEdits: [] };
   for (const statement of options.sourceFile.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     if (rule.requireImportClause && !statement.importClause) continue;
     if (!rule.matchesModule(statement.moduleSpecifier.text)) continue;
-
-    if (options.target === "honua-maplibre") {
-      pushImportManualTodo(options, statement, {
-        kind: rule.kind,
-        reason: HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    const replacement = rule.buildReplacement(statement, options.compatImportPath);
-    if (!replacement) {
-      pushImportManualTodo(options, statement, {
-        kind: rule.kind,
-        reason: rule.unsupportedReason,
-        manualTodos,
-        todoCommentEdits,
-      });
-      continue;
-    }
-
-    edits.push({ start: statement.getStart(options.sourceFile), end: statement.getEnd(), text: replacement });
-    rewrittenKinds.push(rule.kind);
-    if (rule.postRewriteTodoReason) {
-      pushImportManualTodo(options, statement, {
-        kind: rule.kind,
-        reason: rule.postRewriteTodoReason,
-        manualTodos,
-        todoCommentEdits,
-      });
-    }
+    rewriteModuleImportStatement({ options, rule }, statement, result);
   }
-  return { edits, rewrittenKinds, manualTodos, todoCommentEdits };
+  return result;
+}
+
+function rewriteModuleImportStatement(
+  pass: { readonly options: ImportRewritePassOptions; readonly rule: ModuleImportRewriteRule },
+  statement: ts.ImportDeclaration,
+  result: ImportRewritePassResult,
+): void {
+  const { options, rule } = pass;
+  const recordTodo = (reason: string) =>
+    pushImportManualTodo(options, statement, {
+      kind: rule.kind,
+      reason,
+      manualTodos: result.manualTodos,
+      todoCommentEdits: result.todoCommentEdits,
+    });
+  if (options.target === "honua-maplibre") {
+    recordTodo(HONUA_MAPLIBRE_UNSUPPORTED_IMPORT_REASON);
+    return;
+  }
+  const replacement = rule.buildReplacement(statement, options.compatImportPath);
+  if (!replacement) {
+    recordTodo(rule.unsupportedReason);
+    return;
+  }
+  result.edits.push({ start: statement.getStart(options.sourceFile), end: statement.getEnd(), text: replacement });
+  result.rewrittenKinds.push(rule.kind);
+  if (rule.postRewriteTodoReason) recordTodo(rule.postRewriteTodoReason);
 }
 
 export function rewriteReactiveUtilsImports(options: ImportRewritePassOptions): ImportRewritePassResult {

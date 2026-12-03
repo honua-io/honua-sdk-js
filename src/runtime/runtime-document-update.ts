@@ -22,17 +22,10 @@ export function applyRuntimeViewState(
   const reducedMotion = prefersReducedMotion(map);
   const bbox = view.bbox ?? currentPackage.initialView?.bbox;
   if (view.bbox && map.fitBounds) {
-    const [west, south, east, north] = view.bbox;
-    map.fitBounds(
-      [
-        [west, south],
-        [east, north],
-      ],
-      {
-        animate: reducedMotion ? false : (view.animate ?? false),
-        ...(view.padding !== undefined ? { padding: view.padding } : {}),
-      },
-    );
+    fitMapToBbox(map, view.bbox, {
+      animate: reducedMotion ? false : (view.animate ?? false),
+      ...(view.padding !== undefined ? { padding: view.padding } : {}),
+    });
     return;
   }
   if (view.center) {
@@ -44,16 +37,22 @@ export function applyRuntimeViewState(
     });
     return;
   }
-  if (bbox && map.fitBounds) {
-    const [west, south, east, north] = bbox;
-    map.fitBounds(
-      [
-        [west, south],
-        [east, north],
-      ],
-      { animate: false },
-    );
-  }
+  if (bbox && map.fitBounds) fitMapToBbox(map, bbox, { animate: false });
+}
+
+function fitMapToBbox(
+  map: MaplibreMap,
+  bbox: NonNullable<SetViewStateInput["bbox"]>,
+  options: Parameters<NonNullable<MaplibreMap["fitBounds"]>>[1],
+): void {
+  const [west, south, east, north] = bbox;
+  map.fitBounds?.(
+    [
+      [west, south],
+      [east, north],
+    ],
+    options,
+  );
 }
 
 export interface RuntimeDocumentUpdateOutcome {

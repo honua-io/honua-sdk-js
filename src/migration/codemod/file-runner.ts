@@ -40,6 +40,7 @@ import {
   HONUA_MAPLIBRE_UNSUPPORTED_DYNAMIC_IMPORT_REASON,
   type MigrationTodoDifficulty,
   SHADOWED_IMPORT_CONSTRUCTOR_REASON,
+  type SourceApiImportBinding,
   THIRD_PARTY_MAP_UNSUPPORTED_DYNAMIC_IMPORT_REASON,
   TODO_MARKER,
   clientMigrationSeamReason,
@@ -271,30 +272,7 @@ class CodemodFileTransformer {
     );
     if (!rewriteTarget) return;
     const importBinding = rewriteTarget.binding;
-    if (this.#ctx.shadowedImportLocalNames.has(importBinding.localName)) {
-      this.#recordManualNodeTodo(node, {
-        kind: importBinding.kind,
-        reason: `${SHADOWED_IMPORT_CONSTRUCTOR_REASON} (${importBinding.localName})`,
-        difficulty: "trivial",
-        commentReason: SHADOWED_IMPORT_CONSTRUCTOR_REASON,
-      });
-      return;
-    }
-    const seam = this.#ctx.clientMigrationSeams.get(node.getStart(this.#ctx.sourceFile));
-    if (seam) {
-      const reason = clientMigrationSeamReason(specForKind(importBinding.kind).compatSymbol, seam);
-      this.#recordManualNodeTodo(node, { kind: importBinding.kind, reason, difficulty: "moderate" });
-      this.#ctx.seamCallSites += 1;
-      return;
-    }
-    if (this.#ctx.isCommonJsModule && importBinding.sourceKind === "require" && this.#ctx.target !== "honua-compat") {
-      this.#recordManualNodeTodo(node, {
-        kind: importBinding.kind,
-        reason: CJS_REQUIRE_MANUAL_REASON,
-        difficulty: "moderate",
-      });
-      return;
-    }
+    if (this.#recordConstructorManualTodo(node, importBinding)) return;
     if (this.#ctx.target === "honua-maplibre" && importBinding.kind === "web-map") {
       this.#constructorRewriter.rewriteWebMapForMapLibre(node);
       return;
@@ -305,5 +283,33 @@ class CodemodFileTransformer {
       return;
     }
     this.#constructorRewriter.applySafeRewrite(node, rewriteTarget);
+  }
+
+  #recordConstructorManualTodo(node: ts.NewExpression, importBinding: SourceApiImportBinding): boolean {
+    if (this.#ctx.shadowedImportLocalNames.has(importBinding.localName)) {
+      this.#recordManualNodeTodo(node, {
+        kind: importBinding.kind,
+        reason: `${SHADOWED_IMPORT_CONSTRUCTOR_REASON} (${importBinding.localName})`,
+        difficulty: "trivial",
+        commentReason: SHADOWED_IMPORT_CONSTRUCTOR_REASON,
+      });
+      return true;
+    }
+    const seam = this.#ctx.clientMigrationSeams.get(node.getStart(this.#ctx.sourceFile));
+    if (seam) {
+      const reason = clientMigrationSeamReason(specForKind(importBinding.kind).compatSymbol, seam);
+      this.#recordManualNodeTodo(node, { kind: importBinding.kind, reason, difficulty: "moderate" });
+      this.#ctx.seamCallSites += 1;
+      return true;
+    }
+    if (this.#ctx.isCommonJsModule && importBinding.sourceKind === "require" && this.#ctx.target !== "honua-compat") {
+      this.#recordManualNodeTodo(node, {
+        kind: importBinding.kind,
+        reason: CJS_REQUIRE_MANUAL_REASON,
+        difficulty: "moderate",
+      });
+      return true;
+    }
+    return false;
   }
 }
