@@ -1,8 +1,8 @@
 {
   "schema": "honua.mcp-pinned-peer/v1",
-  "pin": "@honua/mcp-server@0.7.0",
-  "integrity": "sha512-axK4GNQBzgFBEseTAmcNY+kxUGz8qrlyXftjwsHwrzX7rNFT6nPCuBbzakd+xluxnb92mFmABVp8vLte0yzAfA==",
-  "tarball": "https://registry.npmjs.org/@honua/mcp-server/-/mcp-server-0.7.0.tgz",
-  "packageJsonSha256": "0fd7d9bd6a4a0b635ee9832fec46918bd33e578a58fc155cb22f413da60e9462",
-  "sdkPeerRange": "^0.5.0 || ^0.6.0"
+  "pin": "@honua/mcp-server@0.8.0",
+  "integrity": "sha512-xb5YvuwLSdbJ/s73v++wXPiyrtLEnDP+862J4ZEgsKcamaGqV0KCmXMK29boCYGVTOnR2CVzWX/FitBusFOeug==",
+  "tarball": "https://registry.npmjs.org/@honua/mcp-server/-/mcp-server-0.8.0.tgz",
+  "packageJsonSha256": "3440c9fa399be28c9899dd5ea482b394907d59ae4a403369d27467316740eb78",
+  "sdkPeerRange": "^0.6.0 || ^0.7.0"
 }
