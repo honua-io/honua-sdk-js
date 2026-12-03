@@ -225,10 +225,10 @@ export const LOCAL_INSTALL_MCP_PACKAGE_NAME = "@honua/mcp-server";
  * Published `@honua/mcp-server` version whose `@honua/sdk-js` peer range admits
  * this package's own version, so the pinned pair co-installs with no flags.
  */
-export const LOCAL_INSTALL_MCP_PACKAGE_VERSION = "0.7.0";
+export const LOCAL_INSTALL_MCP_PACKAGE_VERSION = "0.8.0";
 /** Registry tarball integrity for {@link LOCAL_INSTALL_MCP_PACKAGE_VERSION}. */
 export const LOCAL_INSTALL_MCP_PACKAGE_INTEGRITY =
-  "sha512-axK4GNQBzgFBEseTAmcNY+kxUGz8qrlyXftjwsHwrzX7rNFT6nPCuBbzakd+xluxnb92mFmABVp8vLte0yzAfA==";
+  "sha512-xb5YvuwLSdbJ/s73v++wXPiyrtLEnDP+862J4ZEgsKcamaGqV0KCmXMK29boCYGVTOnR2CVzWX/FitBusFOeug==";
 export const LOCAL_INSTALL_MCP_PACKAGE = `${LOCAL_INSTALL_MCP_PACKAGE_NAME}@${LOCAL_INSTALL_MCP_PACKAGE_VERSION}`;
 
 function isAdminReleaseContractCompatible(): boolean {

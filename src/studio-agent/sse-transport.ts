@@ -1,3 +1,4 @@
+import { readSseFrames } from "../core/sse-parser.js";
 /**
  * The real chat transport, plus the capabilities probe that gates it.
  *
@@ -21,7 +22,6 @@ import {
   type StudioAiChatRequest,
   type StudioAiTokenSource,
 } from "./ai-contract.js";
-import { readSseFrames } from "./sse-parser.js";
 import { type ChatTransport, ChatTransportError } from "./transport.js";
 
 export interface SseChatTransportOptions {

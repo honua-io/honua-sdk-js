@@ -154,12 +154,12 @@ Node-only or REST-only consumer never pays the install cost:
 | Integration | Peer to install |
 |-------------|-----------------|
 | MapLibre map document runtime (`@honua/sdk-js/runtime`) | **6.4.1 or newer within major 6** (`^6.4.1`). Every SDK release since `0.1.12` declares this range and refuses affected 5.x and early 6.x peers; older published SDK metadata is unchanged. Requires WebGL2; see [runtime support](./docs/maplibre-runtime.md). |
-| deck.gl binary projection (`@honua/sdk-js/deckgl`) | `npm install @deck.gl/layers` |
-| Kepler.gl workspace bridge (`@honua/sdk-js/kepler`) | `npm install @kepler.gl/actions` (plus the Kepler UI packages your app renders) |
+| deck.gl binary projection (`@honua/sdk-js/runtime`) | `npm install @deck.gl/layers` |
+| Kepler.gl workspace bridge (`@honua/sdk-js/runtime`) | `npm install @kepler.gl/actions` (plus the Kepler UI packages your app renders) |
 | Cesium 3D adapters (`@honua/app-platform/scene-workspace`) | `npm install cesium` |
 | gRPC-Web transport (`new HonuaClient({ transport: "grpc-web" })`) | `npm install @connectrpc/connect @connectrpc/connect-web @bufbuild/protobuf` |
 | Geometry ops (`@honua/sdk-js/geometry`) | `npm install proj4 @turf/buffer @turf/area …` (only the ops you import) — or use the `@honua/geometry` split package |
-| Migration API (`@honua/sdk-js/migration`) | `npm install typescript` |
+| Migration CLI & codemod (`@honua/honua-migrate`) | `npm install typescript` |
 
 If you stay on the default REST transport with no MapLibre/Cesium scene work,
 no extra installs are required.
@@ -214,7 +214,7 @@ see [`examples/maplibre-quickstart/README.md`](./examples/maplibre-quickstart/RE
 The SDK exposes a protocol-neutral client contract and exploration state module that
 wrap the existing `HonuaFeatureLayer` / `HonuaMapService` / `HonuaOgcFeatureCollection`
 classes. These are reachable via the `@honua/sdk-js/contract` and
-`@honua/sdk-js/exploration` subpaths:
+`@honua/sdk-js/runtime` subpaths:
 
 - [`docs/shared-client-contract.md`](./docs/shared-client-contract.md) — `Dataset`, `Source`, `Capabilities`,
   `Query`, `Result`, `MapBinding`, and `createDataset(...)`.
@@ -234,12 +234,11 @@ classes. These are reachable via the `@honua/sdk-js/contract` and
 
 ## Migration Tooling
 
-The standalone migration CLI is published as `@honua/honua-migrate` (`npx honua-js-migrate`).
-`@honua/sdk-js/migration` forwards to that optional package when installed alongside the SDK;
+The standalone migration CLI and programmatic codemod are published as `@honua/honua-migrate` (`npx honua-js-migrate`), and CLI migration commands are also available via `@honua/sdk-js/cli`;
 `src/migration/codemod.ts` is the in-repo suite, not the npm program.
 
 ```typescript doc-test=skip reason="requires the optional @honua/honua-migrate package installed separately"
-import * as migration from "@honua/sdk-js/migration";
+import * as migration from "@honua/honua-migrate";
 
 // Install @honua/honua-migrate separately to invoke the programmatic migration helpers.
 ```

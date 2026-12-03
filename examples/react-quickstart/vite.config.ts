@@ -3,11 +3,14 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
 
+import { retainLocalSideEffects } from "../shared/vite-side-effects.js";
+
 const exampleRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(exampleRoot, "../..");
 
 export default defineConfig({
   root: exampleRoot,
+  plugins: [retainLocalSideEffects()],
   envDir: exampleRoot,
   // Automatic JSX runtime via esbuild keeps the demo plugin-free and aligned
   // with the repo's Vite tooling.

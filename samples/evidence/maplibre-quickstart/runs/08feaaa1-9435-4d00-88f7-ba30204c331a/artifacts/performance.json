@@ -1,0 +1,43 @@
+{
+  "format": "honua.sdk.sample-performance-gate.v1",
+  "sampleId": "maplibre-quickstart",
+  "sourceRevision": "e405ccfe7f3fb9f11e5e8173770e38ac8c9110f1",
+  "command": [
+    "npm",
+    "run",
+    "test:playwright:quickstart",
+    "--",
+    "--reporter=json"
+  ],
+  "measurement": {
+    "projectName": "chromium",
+    "browserName": "chromium",
+    "source": "browser-performance-api",
+    "metric": "sample-ready-duration",
+    "unit": "ms",
+    "budget": {
+      "operator": "<=",
+      "value": 5000
+    },
+    "value": 602.1999999999534,
+    "observations": {
+      "navigation": {
+        "entryType": "navigation",
+        "sampleReadyMs": 602.1999999999534,
+        "responseStartMs": 16.199999999953434,
+        "domContentLoadedMs": 127.90000000002328,
+        "loadEventMs": 140.40000000002328
+      },
+      "resources": {
+        "count": 12,
+        "transferBytes": 3721720,
+        "decodedBodyBytes": 3718120,
+        "completedByMs": 324.5999999999767
+      },
+      "interaction": {
+        "name": "evidence-drawer-keyboard-workflow",
+        "durationMs": 35
+      }
+    }
+  }
+}

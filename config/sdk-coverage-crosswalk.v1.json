@@ -10,10 +10,15 @@
     "ai.agent-operations": "0.1.0-beta.0",
     "ai.approval-workflows": "0.1.0-beta.0",
     "ai.mcp-discovery": "0.1.0-beta.0",
+    "ai.spec-apply": "0.7.0",
+    "ai.spec-artifacts": "0.7.0",
     "collaboration.map-sessions": "0.1.0-beta.0",
     "discovery.capability-manifest": "0.1.0-beta.0",
+    "editing.branch-versioning": "0.7.0",
     "editing.featureserver-edits": "0.1.0-beta.0",
     "fieldops.offline-sync": "0.1.0-beta.0",
+    "format.geoarrow": "0.7.0",
+    "geocoding.batch": "0.7.0",
     "geocoding.forward": "0.1.0-beta.0",
     "geocoding.reverse": "0.1.0-beta.0",
     "identity.oidc": "0.1.0-beta.0",
@@ -21,9 +26,13 @@
     "identity.portal-token": "0.1.0-beta.0",
     "ops.observability": "0.1.0-beta.0",
     "plugin.sdk": "0.1.0-beta.0",
+    "printing.layout-templates": "0.7.0",
+    "printing.pdf-output": "0.7.0",
     "process.geoprocessing": "0.1.0-beta.0",
+    "process.ogc-api-processes": "0.7.0",
     "raster.cloud-cog-serving": "0.1.0-beta.0",
     "raster.multidim-coverage": "0.5.3",
+    "raster.terrain-rgb": "0.7.0",
     "routing.solve": "0.1.0-beta.0",
     "scene.catalog": "0.5.3",
     "serve.3d-tiles-scene": "0.5.3",
@@ -31,6 +40,7 @@
     "serve.geoservices-geometry-service": "0.1.0-beta.0",
     "serve.geoservices-imageserver": "0.1.0-beta.0",
     "serve.geoservices-mapserver": "0.1.0-beta.0",
+    "serve.geoservices-vectortileserver": "0.7.0",
     "serve.grpc": "0.5.3",
     "serve.odata": "0.1.0-beta.0",
     "serve.ogc-api-features": "0.1.0-beta.0",
@@ -44,8 +54,14 @@
     "serve.wms": "0.1.0-beta.0",
     "serve.wcs": "0.1.0-beta.0",
     "serve.wmts": "0.1.0-beta.0",
+    "staticmap.high-dpi": "0.7.0",
+    "staticmap.large-dimensions": "0.7.0",
+    "staticmap.rich-overlays": "0.7.0",
     "streaming.feature-subscriptions": "0.1.0-beta.0",
-    "styling.ogc-api-styles": "0.1.0-beta.0"
+    "styling.ogc-api-styles": "0.1.0-beta.0",
+    "temporal.animation-api": "0.7.0",
+    "temporal.extent-discovery": "0.7.0",
+    "temporal.filtering": "0.7.0"
   },
   "protocols": {
     "grpc": { "internalOnly": true, "reason": "Native Honua gRPC transport underlying many operations across many capabilities; not itself a discrete customer-facing capability key." },
@@ -265,6 +281,104 @@
       ],
       "sourceFiles": ["src/scenes/index.ts", "src/scenes/client.ts", "src/scene-workspace/scene-access-session.ts"],
       "evidence": ["test/scenes-subpath.test.ts", "test/scene-protected-session-and-copc.test.ts"]
+    },
+    "ai.spec-apply": {
+      "status": "partial",
+      "note": "SDK provides typed HonuaSpecClient (validate, plan, apply SSE stream, status, cancel) on @honua/sdk-js/honua and HonuaClient.spec() against Honua Server /v1/spec/* endpoints; plan execution and guardrails remain server-side.",
+      "entrypoints": ["HonuaSpecClient (@honua/sdk-js/honua)", "HonuaClient.spec()", "createSpecClient (@honua/sdk-js/honua)"],
+      "sourceFiles": ["src/core/spec.ts", "src/core/client.ts"],
+      "evidence": ["test/spec-client.test.ts"]
+    },
+    "ai.spec-artifacts": {
+      "status": "covered",
+      "entrypoints": ["HonuaSpecClient.getArtifact (@honua/sdk-js/honua)", "HonuaClient.spec()"],
+      "sourceFiles": ["src/core/spec.ts"],
+      "evidence": ["test/spec-client.test.ts"]
+    },
+    "editing.branch-versioning": {
+      "status": "covered",
+      "entrypoints": ["VersionManagementClient (@honua/sdk-js/honua)", "HonuaClient.versionManagement()"],
+      "sourceFiles": ["src/core/version-management.ts", "src/core/client.ts"],
+      "evidence": ["test/version-management.test.ts"]
+    },
+    "format.geoarrow": {
+      "status": "partial",
+      "note": "SDK provides client-side GeoArrow batch decoding, serialization, reprojection, aggregation, and zero-copy deck.gl handoff (alongside browser/Node GeoParquet support in @honua/sdk-js/cloud-native and @honua/sdk-js/geoparquet/node); server-side Arrow encoding remains honua-server's responsibility.",
+      "entrypoints": ["src/columnar/geoarrow.ts", "src/columnar/geoarrow-serialization.ts", "@honua/sdk-js/cloud-native", "@honua/sdk-js/geoparquet/node"],
+      "sourceFiles": ["src/columnar/geoarrow.ts", "src/columnar/geoarrow-serialization.ts", "src/geoparquet/index.ts"],
+      "evidence": ["test/geoarrow-batch.test.ts", "test/geoarrow-serialization.test.ts", "test/apache-arrow-geoarrow.test.ts", "test/geoparquet-source.test.ts", "test/geoparquet-node.test.ts"]
+    },
+    "geocoding.batch": {
+      "status": "covered",
+      "entrypoints": ["HonuaGeocodingClient.batchGeocode (@honua/sdk-js/geocoding)"],
+      "sourceFiles": ["src/geocoding/batch.ts", "src/geocoding/index.ts"],
+      "evidence": ["test/geocoding-batch.test.ts"]
+    },
+    "printing.layout-templates": {
+      "status": "covered",
+      "entrypoints": ["PrintingClient.listTemplates (@honua/sdk-js/honua)", "HonuaClient.printing()"],
+      "sourceFiles": ["src/core/printing.ts", "src/core/client.ts"],
+      "evidence": ["test/static-map-printing.test.ts"]
+    },
+    "printing.pdf-output": {
+      "status": "covered",
+      "entrypoints": ["PrintingClient.exportMap (@honua/sdk-js/honua)", "HonuaClient.printing()"],
+      "sourceFiles": ["src/core/printing.ts", "src/core/client.ts"],
+      "evidence": ["test/static-map-printing.test.ts"]
+    },
+    "process.ogc-api-processes": {
+      "status": "covered",
+      "entrypoints": ["HonuaOgcProcesses (@honua/sdk-js/honua)", "HonuaClient.ogcProcesses()", "HonuaOgcProcessChain (@honua/sdk-js/honua)", "discoverOgcProcesses()"],
+      "sourceFiles": ["src/core/ogc-processes.ts", "src/core/ogc-processes-fluent.ts"],
+      "evidence": ["test/connect-ogc-processes.test.ts", "test/ogc-processes-fluent.test.ts", "test/ogc-processes-fail-closed.test.ts"]
+    },
+    "raster.terrain-rgb": {
+      "status": "covered",
+      "entrypoints": ["TerrainClient (@honua/sdk-js/honua)", "HonuaClient.terrain()", "decodeTerrainRgbElevation (@honua/sdk-js/honua)"],
+      "sourceFiles": ["src/core/terrain.ts", "src/core/terrain-elevation.ts", "src/core/client.ts"],
+      "evidence": ["test/terrain.test.ts", "test/terrain-elevation.test.ts"]
+    },
+    "serve.geoservices-vectortileserver": {
+      "status": "covered",
+      "entrypoints": ["VectorTileServerClient (@honua/sdk-js/honua)", "HonuaClient.vectorTiles()"],
+      "sourceFiles": ["src/core/vector-tiles.ts", "src/core/client.ts"],
+      "evidence": ["test/vector-tiles.test.ts"]
+    },
+    "staticmap.high-dpi": {
+      "status": "covered",
+      "entrypoints": ["StaticMapClient (@honua/sdk-js/honua)", "HonuaClient.staticMap()", "buildStaticMapUrl (@honua/sdk-js/honua)"],
+      "sourceFiles": ["src/core/static-map.ts", "src/core/client.ts"],
+      "evidence": ["test/static-map-printing.test.ts"]
+    },
+    "staticmap.large-dimensions": {
+      "status": "covered",
+      "entrypoints": ["StaticMapClient (@honua/sdk-js/honua)", "HonuaClient.staticMap()"],
+      "sourceFiles": ["src/core/static-map.ts", "src/core/client.ts"],
+      "evidence": ["test/static-map-printing.test.ts"]
+    },
+    "staticmap.rich-overlays": {
+      "status": "covered",
+      "entrypoints": ["StaticMapClient (@honua/sdk-js/honua)", "HonuaClient.staticMap()"],
+      "sourceFiles": ["src/core/static-map.ts", "src/core/client.ts"],
+      "evidence": ["test/static-map-printing.test.ts"]
+    },
+    "temporal.animation-api": {
+      "status": "covered",
+      "entrypoints": ["createTemporalPlayback (@honua/sdk-js/map)", "HonuaTemporalClient.timeline (@honua/sdk-js/honua)", "HonuaClient.temporal()"],
+      "sourceFiles": ["src/map/temporal-playback.ts", "src/core/temporal.ts"],
+      "evidence": ["test/temporal-playback.test.ts", "test/temporal-client.test.ts"]
+    },
+    "temporal.extent-discovery": {
+      "status": "covered",
+      "entrypoints": ["HonuaTemporalClient.capabilities (@honua/sdk-js/honua)", "HonuaClient.temporal()"],
+      "sourceFiles": ["src/core/temporal.ts", "src/core/client.ts"],
+      "evidence": ["test/temporal-client.test.ts", "test/temporal-contract.test.ts"]
+    },
+    "temporal.filtering": {
+      "status": "covered",
+      "entrypoints": ["HonuaTemporalClient.queryAsOf (@honua/sdk-js/honua)", "HonuaTemporalClient.diff (@honua/sdk-js/honua)", "HonuaClient.temporal()"],
+      "sourceFiles": ["src/core/temporal.ts", "src/core/client.ts"],
+      "evidence": ["test/temporal-client.test.ts", "test/temporal-contract.test.ts"]
     }
   }
 }

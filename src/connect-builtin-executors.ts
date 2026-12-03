@@ -30,7 +30,11 @@ import { unavailableSourceSchemaState } from "./connect-schema.js";
 import { discoverWfsSources } from "./connect-wfs.js";
 import { discoverWmsWmtsSources } from "./connect-wms-wmts.js";
 import type { ConnectDiscoverySnapshot, ConnectDiscoverySourceSnapshot, ConnectResolvedProtocol } from "./connect.js";
+import { createDatasetWithAdapterSeeds } from "./contract/source.js";
+import { HonuaClient } from "./core/client.js";
 import { HonuaDiscoveryError } from "./core/errors.js";
+
+export { HonuaClient, createDatasetWithAdapterSeeds };
 
 function requireTarget(context: ConnectProtocolLoaderContext): ConnectTarget {
   if (!context.target) {

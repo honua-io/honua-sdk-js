@@ -3,6 +3,7 @@ import {
   type HonuaAuthError,
   HonuaHttpError,
   HonuaNetworkError,
+  HonuaRateLimitError,
   HonuaTimeoutError,
   createHttpAuthError,
   parseExplicitHttpRetryable,
@@ -365,6 +366,9 @@ export function toHttpError(
   if (statusCode === 401 || statusCode === 403) {
     return createHttpAuthError(statusCode, message, { ...options, body });
   }
+  if (statusCode === 429) {
+    return new HonuaRateLimitError(message, body, options);
+  }
   return new HonuaHttpError(statusCode, message, body, options);
 }
 
@@ -386,7 +390,15 @@ export function toGeoServicesError(
   const protocolCode = typeof error.code === "number" ? error.code : undefined;
   const message = typeof error.message === "string" ? error.message : "Request failed";
   if (protocolCode === undefined && typeof error.message !== "string") return undefined;
-  return new HonuaHttpError(protocolCode ?? transportStatus, message, body, {
+  const effectiveStatus = protocolCode ?? transportStatus;
+  if (effectiveStatus === 429) {
+    return new HonuaRateLimitError(message, body, {
+      protocolCode,
+      transportStatus,
+      responseHeaders,
+    });
+  }
+  return new HonuaHttpError(effectiveStatus, message, body, {
     protocolCode,
     transportStatus,
     responseHeaders,

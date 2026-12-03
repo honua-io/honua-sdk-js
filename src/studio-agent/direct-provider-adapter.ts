@@ -1,3 +1,4 @@
+import type { SseFrame } from "../core/sse-parser.js";
 /**
  * The seam between {@link DirectProviderTransport} and one provider's wire
  * format: where to POST, which headers carry the key, how a provider-neutral
@@ -7,7 +8,6 @@
  * @module
  */
 import type { StudioAiChatEvent, StudioAiChatRequest, StudioAiStopReason } from "./ai-contract.js";
-import type { SseFrame } from "./sse-parser.js";
 
 /**
  * Where the key is visible. `"process"` is a host the user controls (a local

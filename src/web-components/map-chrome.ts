@@ -1,17 +1,11 @@
 /**
- * Map chrome that wraps a MapLibre control, or a home button that returns
- * to the viewpoint stored on the compat shim.
+ * Map chrome that wraps a duck-typed MapLibre map control, or a home button
+ * that returns to the viewpoint stored on the compat shim.
  */
 
-import {
-  AttributionControl,
-  FullscreenControl,
-  type IControl,
-  type Map as MapLibreMap,
-  NavigationControl,
-  ScaleControl,
-} from "maplibre-gl";
+import type { IControl, Map as MapLibreMap } from "maplibre-gl";
 
+import { HTMLElementBase } from "../controls/element-utils.js";
 import { escapeAttributeValue, renderLabelledSection } from "./labelled-section.js";
 
 interface CompatView {
@@ -20,10 +14,28 @@ interface CompatView {
   container?: unknown;
 }
 
-type ChromeMap = MapLibreMap | CompatView;
+interface DuckMapLngLat {
+  readonly lng: number;
+  readonly lat: number;
+  distanceTo?(other: DuckMapLngLat): number;
+}
 
-const HTMLElementBase: typeof HTMLElement =
-  (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+interface DuckMapLibreMap {
+  getCanvas(): HTMLCanvasElement;
+  getContainer(): HTMLElement;
+  zoomIn(options?: unknown, eventData?: unknown): unknown;
+  zoomOut?(options?: unknown, eventData?: unknown): unknown;
+  getZoom?(): number;
+  getMinZoom?(): number;
+  getMaxZoom?(): number;
+  getCenter?(): DuckMapLngLat;
+  unproject?(point: [number, number]): DuckMapLngLat;
+  getStyle?(): { readonly sources?: Record<string, { readonly attribution?: unknown }> } | undefined;
+  on?(event: string, listener: (...args: unknown[]) => void): unknown;
+  off?(event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
+type ChromeMap = MapLibreMap | CompatView;
 
 function labelOf(element: HTMLElement, fallback: string): string {
   return element.getAttribute("label") ?? fallback;
@@ -31,6 +43,7 @@ function labelOf(element: HTMLElement, fallback: string): string {
 
 abstract class HonuaChromeElement extends HTMLElementBase {
   #map: ChromeMap | undefined;
+  #mountedMap: MapLibreMap | undefined;
   #view: unknown;
   #control: IControl | undefined;
 
@@ -39,6 +52,8 @@ abstract class HonuaChromeElement extends HTMLElementBase {
   }
 
   public set map(map: ChromeMap | undefined) {
+    if (this.#map === map) return;
+    this.#detachControl();
     this.#map = map;
     this.render();
   }
@@ -64,6 +79,10 @@ abstract class HonuaChromeElement extends HTMLElementBase {
     this.render();
   }
 
+  public disconnectedCallback(): void {
+    this.#detachControl();
+  }
+
   public attributeChangedCallback(): void {
     this.render();
   }
@@ -73,25 +92,37 @@ abstract class HonuaChromeElement extends HTMLElementBase {
   /** Control chrome wired to the compat view when no MapLibre map is mounted. */
   protected renderCompat(_section: HTMLElement): void {}
 
+  #detachControl(): void {
+    const control = this.#control;
+    const mountedMap = this.#mountedMap;
+    this.#control = undefined;
+    this.#mountedMap = undefined;
+    if (!control || !mountedMap) return;
+    try {
+      control.onRemove(mountedMap);
+    } catch {
+      // A control that failed onAdd can still be replaced on the next render.
+    }
+  }
+
   protected render(): void {
-    if (!this.shadowRoot) return;
+    this.#detachControl();
+    if (!this.shadowRoot || !this.isConnected) return;
     const label = labelOf(this, this.fallback());
     renderLabelledSection(this.shadowRoot, label, "<slot></slot>");
     const section = this.shadowRoot.querySelector("section");
     if (!section) return;
-    try {
-      this.#control?.onRemove(this.#map as MapLibreMap);
-    } catch {
-      // A control that failed onAdd can still be replaced on the next render.
-    }
     const control = this.control();
-    this.#control = control;
     if (control && isMapLibreMap(this.#map)) {
+      const targetMap = this.#map;
+      this.#control = control;
+      this.#mountedMap = targetMap;
       try {
-        section.append(control.onAdd(this.#map));
+        section.append(control.onAdd(targetMap));
         return;
       } catch {
-        // The MapLibre control rejected this map. The compat view still gets a control.
+        this.#detachControl();
+        // The control rejected this map. The compat view still gets a control.
       }
     }
     this.renderCompat(section);
@@ -104,18 +135,322 @@ function isMapLibreMap(value: unknown): value is MapLibreMap {
     getCanvas?: unknown;
     getContainer?: unknown;
     zoomIn?: unknown;
-    _getUIString?: unknown;
   };
   return (
-    typeof map.getCanvas === "function" &&
-    typeof map.getContainer === "function" &&
-    typeof map.zoomIn === "function" &&
-    typeof map._getUIString === "function"
+    typeof map.getCanvas === "function" && typeof map.getContainer === "function" && typeof map.zoomIn === "function"
   );
 }
 
 function isCompatView(value: unknown): value is CompatView {
-  return !!value && typeof value === "object" && !isMapLibreMap(value);
+  return !!value && typeof value !== "object" ? false : !!value && !isMapLibreMap(value);
+}
+
+function readZoomButtonBounds(target: DuckMapLibreMap): { atMax: boolean; atMin: boolean } {
+  const zoom = target.getZoom?.();
+  const maxZoom = target.getMaxZoom?.();
+  const minZoom = target.getMinZoom?.();
+  return {
+    atMax: typeof zoom === "number" && typeof maxZoom === "number" && zoom >= maxZoom,
+    atMin: typeof zoom === "number" && typeof minZoom === "number" && zoom <= minZoom,
+  };
+}
+
+function createZoomControl(): IControl {
+  let cleanup: (() => void) | undefined;
+
+  return {
+    onAdd(map: MapLibreMap): HTMLElement {
+      const target = map as unknown as DuckMapLibreMap;
+      const container = document.createElement("div");
+      container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+      const zoomInButton = createIconButton("maplibregl-ctrl-zoom-in", "Zoom in");
+      const zoomOutButton = createIconButton("maplibregl-ctrl-zoom-out", "Zoom out");
+      const onZoomIn = (event: MouseEvent) => target.zoomIn({}, { originalEvent: event });
+      const onZoomOut = (event: MouseEvent) => target.zoomOut?.({}, { originalEvent: event });
+      const updateButtons = () => {
+        const { atMax, atMin } = readZoomButtonBounds(target);
+        zoomInButton.disabled = atMax;
+        zoomInButton.setAttribute("aria-disabled", String(atMax));
+        zoomOutButton.disabled = atMin;
+        zoomOutButton.setAttribute("aria-disabled", String(atMin));
+      };
+
+      zoomInButton.addEventListener("click", onZoomIn);
+      zoomOutButton.addEventListener("click", onZoomOut);
+      target.on?.("zoom", updateButtons);
+      updateButtons();
+      container.append(zoomInButton, zoomOutButton);
+      cleanup = () => {
+        target.off?.("zoom", updateButtons);
+        zoomInButton.removeEventListener("click", onZoomIn);
+        zoomOutButton.removeEventListener("click", onZoomOut);
+        container.remove();
+      };
+      return container;
+    },
+    onRemove(): void {
+      cleanup?.();
+      cleanup = undefined;
+    },
+  };
+}
+
+function createScaleControl(options: {
+  readonly maxWidth: number;
+  readonly unit: "metric" | "imperial" | "nautical";
+}): IControl {
+  let container: HTMLDivElement | undefined;
+  let boundMap: DuckMapLibreMap | undefined;
+  let updateScale: (() => void) | undefined;
+
+  return {
+    onAdd(map: MapLibreMap): HTMLElement {
+      const target = map as unknown as DuckMapLibreMap;
+      boundMap = target;
+      container = document.createElement("div");
+      container.className = "maplibregl-ctrl maplibregl-ctrl-scale";
+
+      updateScale = () => {
+        if (!container) return;
+        const maxMeters = measureMapScaleMeters(target, options.maxWidth);
+        const formatted = formatLiveScale(maxMeters, options.maxWidth, options.unit);
+        container.style.width = `${formatted.widthPx}px`;
+        container.textContent = formatted.label;
+      };
+
+      target.on?.("move", updateScale);
+      updateScale();
+      return container;
+    },
+    onRemove(map?: MapLibreMap): void {
+      const target = (map as unknown as DuckMapLibreMap | undefined) ?? boundMap;
+      if (updateScale) target?.off?.("move", updateScale);
+      container?.remove();
+      container = undefined;
+      boundMap = undefined;
+      updateScale = undefined;
+    },
+  };
+}
+
+function deepestFullscreenElement(doc: Document): Element | null {
+  let element = doc.fullscreenElement;
+  while (element?.shadowRoot?.fullscreenElement) {
+    element = element.shadowRoot.fullscreenElement;
+  }
+  return element;
+}
+
+function isMapFullscreen(doc: Document, mapContainer: HTMLElement): boolean {
+  return deepestFullscreenElement(doc) === mapContainer;
+}
+
+function readFullscreenButtonState(doc: Document, mapContainer: HTMLElement): { className: string; label: string } {
+  const active = isMapFullscreen(doc, mapContainer);
+  return {
+    className: active ? "maplibregl-ctrl-shrink" : "maplibregl-ctrl-fullscreen",
+    label: active ? "Exit fullscreen" : "Enter fullscreen",
+  };
+}
+
+function toggleFullscreenState(doc: Document, mapContainer: HTMLElement): void {
+  if (isMapFullscreen(doc, mapContainer)) {
+    if (typeof doc.exitFullscreen === "function") void doc.exitFullscreen();
+    return;
+  }
+  const host = mapContainer instanceof HTMLElement ? mapContainer : doc.documentElement;
+  if (typeof host?.requestFullscreen === "function") void host.requestFullscreen();
+}
+
+function createFullscreenControl(): IControl {
+  let cleanup: (() => void) | undefined;
+
+  return {
+    onAdd(map: MapLibreMap): HTMLElement {
+      const mapContainer = (map as unknown as DuckMapLibreMap).getContainer();
+      const doc = mapContainer?.ownerDocument ?? document;
+      const container = doc.createElement("div");
+      container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+      const button = createIconButton("maplibregl-ctrl-fullscreen", "Enter fullscreen", doc);
+      const onFullscreenChange = () => {
+        const next = readFullscreenButtonState(doc, mapContainer);
+        button.className = next.className;
+        button.setAttribute("aria-label", next.label);
+        button.title = next.label;
+      };
+      const onClick = () => toggleFullscreenState(doc, mapContainer);
+
+      button.addEventListener("click", onClick);
+      doc.addEventListener("fullscreenchange", onFullscreenChange);
+      onFullscreenChange();
+      container.append(button);
+      cleanup = () => {
+        button.removeEventListener("click", onClick);
+        doc.removeEventListener("fullscreenchange", onFullscreenChange);
+        container.remove();
+      };
+      return container;
+    },
+    onRemove(): void {
+      cleanup?.();
+      cleanup = undefined;
+    },
+  };
+}
+
+function createAttributionControl(customAttributions: readonly string[]): IControl {
+  let container: HTMLDivElement | undefined;
+  let inner: HTMLDivElement | undefined;
+  let boundMap: DuckMapLibreMap | undefined;
+  let updateAttributions: (() => void) | undefined;
+
+  return {
+    onAdd(map: MapLibreMap): HTMLElement {
+      const target = map as unknown as DuckMapLibreMap;
+      boundMap = target;
+      container = document.createElement("div");
+      container.className = "maplibregl-ctrl maplibregl-ctrl-attrib";
+      inner = document.createElement("div");
+      inner.className = "maplibregl-ctrl-attrib-inner";
+      container.append(inner);
+
+      updateAttributions = () => {
+        if (!inner) return;
+        inner.textContent = collectAttributions(customAttributions, target).join(" | ");
+      };
+
+      target.on?.("styledata", updateAttributions);
+      target.on?.("sourcedata", updateAttributions);
+      updateAttributions();
+      return container;
+    },
+    onRemove(map?: MapLibreMap): void {
+      const target = (map as unknown as DuckMapLibreMap | undefined) ?? boundMap;
+      if (updateAttributions) {
+        target?.off?.("styledata", updateAttributions);
+        target?.off?.("sourcedata", updateAttributions);
+      }
+      container?.remove();
+      container = undefined;
+      inner = undefined;
+      boundMap = undefined;
+      updateAttributions = undefined;
+    },
+  };
+}
+
+function createIconButton(className: string, label: string, doc: Document = document): HTMLButtonElement {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  const icon = doc.createElement("span");
+  icon.className = "maplibregl-ctrl-icon";
+  icon.setAttribute("aria-hidden", "true");
+  button.append(icon);
+  return button;
+}
+
+function collectAttributions(customAttributions: readonly string[], target: DuckMapLibreMap): string[] {
+  const items: string[] = [];
+  const seen = new Set<string>();
+  const pushText = (raw: string) => {
+    const text = stripHtmlTags(raw).trim();
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    items.push(text);
+  };
+  for (const item of customAttributions) pushText(item);
+  const sources = target.getStyle?.()?.sources;
+  if (!sources || typeof sources !== "object") return items;
+  for (const source of Object.values(sources)) {
+    if (typeof source?.attribution === "string") pushText(source.attribution);
+  }
+  return items;
+}
+
+function stripHtmlTags(value: string): string {
+  let result = "";
+  let inTag = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "<") {
+      inTag = true;
+    } else if (ch === ">") {
+      inTag = false;
+    } else if (!inTag) {
+      result += ch;
+    }
+  }
+  return result;
+}
+
+function haversineMeters(a: DuckMapLngLat, b: DuckMapLngLat): number {
+  const rad = Math.PI / 180;
+  const lat1 = a.lat * rad;
+  const lat2 = b.lat * rad;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng;
+  return 2 * 6_371_008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function measureMapScaleMeters(map: DuckMapLibreMap, maxWidth: number): number {
+  const container = map.getContainer();
+  const width = container?.clientWidth ?? 0;
+  const height = container?.clientHeight ?? 0;
+  if (width > 0 && typeof map.unproject === "function") {
+    const y = height / 2;
+    const x = width / 2;
+    const left = map.unproject([x - maxWidth / 2, y]);
+    const right = map.unproject([x + maxWidth / 2, y]);
+    const dist = typeof left?.distanceTo === "function" ? left.distanceTo(right) : haversineMeters(left, right);
+    if (Number.isFinite(dist) && dist > 0) return dist;
+  }
+  const zoom = map.getZoom?.();
+  const lat = map.getCenter?.()?.lat ?? 0;
+  if (typeof zoom === "number" && Number.isFinite(zoom)) {
+    const cosLat = Math.max(0.05, Math.cos((lat * Math.PI) / 180));
+    return ((156_543.03392 * cosLat) / 2 ** zoom) * maxWidth;
+  }
+  return 1_000;
+}
+
+function roundScaleNumber(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const pow10 = 10 ** (Math.floor(Math.log10(value)) || 0);
+  const ratio = value / pow10;
+  const multiplier = ratio >= 10 ? 10 : ratio >= 5 ? 5 : ratio >= 3 ? 3 : ratio >= 2 ? 2 : 1;
+  return pow10 * multiplier;
+}
+
+function formatLiveScale(
+  maxMeters: number,
+  maxWidth: number,
+  unit: "metric" | "imperial" | "nautical",
+): { readonly widthPx: number; readonly label: string } {
+  if (unit === "imperial") {
+    const maxFeet = maxMeters * 3.2808399;
+    if (maxFeet > 5280) {
+      const maxMiles = maxFeet / 5280;
+      const distance = roundScaleNumber(maxMiles);
+      return { widthPx: Math.max(1, Math.round(maxWidth * (distance / maxMiles))), label: `${distance} mi` };
+    }
+    const distance = roundScaleNumber(maxFeet);
+    return { widthPx: Math.max(1, Math.round(maxWidth * (distance / maxFeet))), label: `${distance} ft` };
+  }
+  if (unit === "nautical") {
+    const maxNautical = maxMeters / 1852;
+    const distance = roundScaleNumber(maxNautical);
+    return { widthPx: Math.max(1, Math.round(maxWidth * (distance / maxNautical))), label: `${distance} nm` };
+  }
+  const distance = roundScaleNumber(maxMeters);
+  const ratio = maxMeters > 0 ? distance / maxMeters : 1;
+  const label = distance >= 1000 ? `${distance / 1000} km` : `${distance} m`;
+  return { widthPx: Math.max(1, Math.round(maxWidth * ratio)), label };
 }
 
 export class HonuaZoomElement extends HonuaChromeElement {
@@ -129,7 +464,7 @@ export class HonuaZoomElement extends HonuaChromeElement {
 
   protected control(): IControl | undefined {
     if (this.compatView() || !isMapLibreMap(this.map)) return undefined;
-    return new NavigationControl({ showCompass: false, showZoom: true });
+    return createZoomControl();
   }
 
   protected override renderCompat(section: HTMLElement): void {
@@ -143,14 +478,7 @@ export class HonuaZoomElement extends HonuaChromeElement {
   }
 
   private zoomButton(className: string, label: string, delta: number): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = className;
-    button.setAttribute("aria-label", label);
-    const icon = document.createElement("span");
-    icon.className = "maplibregl-ctrl-icon";
-    icon.setAttribute("aria-hidden", "true");
-    button.append(icon);
+    const button = createIconButton(className, label);
     button.addEventListener("click", () => this.step(delta));
     return button;
   }
@@ -198,7 +526,7 @@ export class HonuaScaleBarElement extends HonuaChromeElement {
   protected control(): IControl | undefined {
     if (this.compatView() || this.#text.trim() || !isMapLibreMap(this.map)) return undefined;
     const unit = this.#unit === "imperial" || this.#unit === "nautical" ? this.#unit : "metric";
-    return new ScaleControl({ maxWidth: 80, unit });
+    return createScaleControl({ maxWidth: 80, unit });
   }
 
   protected override renderCompat(section: HTMLElement): void {
@@ -227,7 +555,7 @@ export class HonuaFullscreenElement extends HonuaChromeElement {
 
   protected control(): IControl | undefined {
     if (this.compatView() || !isMapLibreMap(this.map)) return undefined;
-    return new FullscreenControl();
+    return createFullscreenControl();
   }
 
   protected override renderCompat(section: HTMLElement): void {
@@ -267,7 +595,7 @@ export class HonuaAttributionElement extends HonuaChromeElement {
 
   protected control(): IControl | undefined {
     if (!isMapLibreMap(this.map)) return undefined;
-    return new AttributionControl({ compact: false, customAttribution: this.#attributions.join(" | ") });
+    return createAttributionControl(this.#attributions);
   }
 
   protected override renderCompat(section: HTMLElement): void {

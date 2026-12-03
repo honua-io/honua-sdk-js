@@ -43,6 +43,7 @@
 
 import type { EditSketchTool } from "../contract/edit-sketch.js";
 import type { CanonicalFeature } from "../contract/types.js";
+import { HTMLElementBase, escapeHtml, globalDom } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import type {
   HonuaApplicationContext,
@@ -60,14 +61,6 @@ import type {
   HonuaFeatureEditorWorkflow,
 } from "./feature-editor-workflow.js";
 import type { HonuaFeatureEditorMessages } from "./types.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-  customElements?: CustomElementRegistry;
-};
-
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 /** Detail of the `honua-feature-edit-change` event (redacted snapshot). */
 export interface HonuaFeatureEditChangeDetail<T = Record<string, unknown>> {
@@ -980,10 +973,6 @@ function cssSafe(value: string): string {
 
 function cssEscape(value: string): string {
   return cssSafe(value);
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function escapeAttribute(value: string): string {

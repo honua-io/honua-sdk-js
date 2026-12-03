@@ -4,6 +4,7 @@
  * taken in, and the scene time, and restoring it moves the camera and the clock back together.
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import {
   captureSceneBookmark,
   parseSceneBookmark,
@@ -18,12 +19,6 @@ import {
 } from "./scene-bookmarks-view.js";
 
 export type { HonuaSceneBookmarksMessages } from "./scene-bookmarks-view.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 const RERENDER_ATTRIBUTES = new Set(["label", "locale"]);
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;

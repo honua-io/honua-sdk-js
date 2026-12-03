@@ -85,8 +85,8 @@ export type {
   StudioAiTranscriptVerifierOptions,
 } from "./transcript-verifier.js";
 
-export { SseFrameParser, readSseFrames } from "./sse-parser.js";
-export type { SseFrame } from "./sse-parser.js";
+export { SseFrameParser, readSseFrames } from "../core/sse-parser.js";
+export type { SseFrame } from "../core/sse-parser.js";
 
 export { ChatTransportError } from "./transport.js";
 export type { ChatTransport } from "./transport.js";

@@ -22,7 +22,6 @@ import type { OdataCapabilityNegotiator } from "./odata-query.js";
 import { type SourceImplementation, ensureCapability, makeSource } from "./shared.js";
 
 const loadOdataQuery = () => import("./odata-query.js");
-const loadOdataKeys = () => import("./odata-keys.js");
 
 /** JSON write policy for the canonical OData source adapter. */
 export type OdataWriteEncoding = "legacy" | "lossless-json";
@@ -144,9 +143,12 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const negotiation = await this.getNegotiation();
     await negotiation.ensureAdvertised(descriptor, "applyEdits");
     const keyFields = await negotiation.keyFields(descriptor.id);
+    const editsModule = await import("./odata-edits.js");
     const prepared =
-      writeEncoding === "lossless-json" ? await this.prepareLossless(envelope, keyFields, negotiation) : undefined;
-    const { atomicOdataApplyEdits, perCallOdataApplyEdits } = await import("./odata-edits.js");
+      writeEncoding === "lossless-json"
+        ? await this.prepareLossless({ envelope, keyFields, negotiation, editsModule })
+        : undefined;
+    const { atomicOdataApplyEdits, perCallOdataApplyEdits } = editsModule;
     const editInput = { entity, envelope, keyFields, prepared };
     if (envelope.rollbackOnFailure !== true) return perCallOdataApplyEdits(editInput);
     if (await negotiation.batchAdvertised()) return atomicOdataApplyEdits(editInput);
@@ -166,18 +168,19 @@ class OdataSourceImpl<T> implements Partial<SourceImplementation<T>> {
     };
   }
 
-  private async prepareLossless(
-    envelope: EditEnvelope<T>,
-    keyFields: readonly string[],
-    negotiation: OdataCapabilityNegotiator,
-  ) {
-    const { loadOdataWriteCodec, prepareLosslessOdataEdits } = await loadOdataKeys();
-    return prepareLosslessOdataEdits({
+  private async prepareLossless(input: {
+    readonly envelope: EditEnvelope<T>;
+    readonly keyFields: readonly string[];
+    readonly negotiation: OdataCapabilityNegotiator;
+    readonly editsModule: typeof import("./odata-edits.js");
+  }) {
+    const { envelope, keyFields, negotiation, editsModule } = input;
+    return editsModule.prepareLosslessOdataEdits({
       entity: this.deps.entity,
       envelope,
       keyFields,
       metadata: await negotiation.metadata(),
-      codec: await loadOdataWriteCodec(),
+      codec: await editsModule.loadOdataWriteCodec(),
     });
   }
 }

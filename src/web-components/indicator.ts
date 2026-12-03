@@ -10,7 +10,7 @@ import {
   watchAnalyticsStatistic,
 } from "../analytics/statistics.js";
 import type { WidgetSource } from "../contract/widget-source.js";
-import { escapeHtml } from "../controls/element-utils.js";
+import { HTMLElementBase, escapeHtml } from "../controls/element-utils.js";
 import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
 import type { ExplorationViewController } from "../exploration/types.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
@@ -23,9 +23,6 @@ import {
   unappliedFilterText,
 } from "./panel-statistics.js";
 import { PoliteAnnouncer } from "./polite-announcer.js";
-
-const HTMLElementBase: typeof HTMLElement =
-  (globalThis as { HTMLElement?: typeof HTMLElement }).HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 /** The parts of an analytics artifact the indicator reads. An `AnalyticsArtifact` satisfies it. */
 export interface HonuaIndicatorArtifact {

@@ -107,9 +107,8 @@ test("keyboard operates modes, Escape cancels, and unit attributes reformat the 
     await expect(distanceButton).toBeFocused();
 
     const { canvas, first, second } = await canvasPoints(page);
-    // Clicks far enough apart in time that MapLibre does not pair them into a dblclick.
     await canvas.click({ position: first });
-    await page.waitForTimeout(400);
+    await expect.poll(async () => page.evaluate(() => document.querySelector("honua-measurement").vertices.length)).toBe(1);
     await canvas.click({ position: second });
     await expect.poll(async () => page.evaluate(() => document.querySelector("honua-measurement").vertices.length)).toBe(2);
 
@@ -189,13 +188,11 @@ test("removing an active measurement releases the map and is collectible", async
     expect(after).toEqual({ ...before, zoomEnabled: true, overlay: false });
 
     await client.send("HeapProfiler.enable");
-    let collected = false;
-    for (let attempt = 0; attempt < 20 && !collected; attempt += 1) {
+    await expect(async () => {
       await client.send("HeapProfiler.collectGarbage");
-      await page.waitForTimeout(100);
-      collected = await page.evaluate(() => window.__HONUA_MEASUREMENT_REF__?.deref() === undefined);
-    }
-    expect(collected).toBe(true);
+      const collected = await page.evaluate(() => window.__HONUA_MEASUREMENT_REF__?.deref() === undefined);
+      expect(collected).toBe(true);
+    }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });
   } finally {
     await client.detach();
     await server.close();

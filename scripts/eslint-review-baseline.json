@@ -11778,7 +11778,7 @@
   {
     "identity": [
       "max-depth",
-      "src/studio-agent/sse-parser.ts",
+      "src/core/sse-parser.ts",
       "67f2106c8ee9be1452e677844a9bc4bebdc1ed5a33281f8df37258751ac2b167"
     ],
     "count": 1
@@ -11786,7 +11786,7 @@
   {
     "identity": [
       "max-depth",
-      "src/studio-agent/sse-parser.ts",
+      "src/core/sse-parser.ts",
       "ad06a9c02f41b43dbd631f89ee32c411d1bdab8c25c684209a148046a8092d1c"
     ],
     "count": 1

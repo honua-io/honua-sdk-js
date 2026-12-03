@@ -179,9 +179,14 @@ it("<honua-overview-map> renders synced extent box, toggles collapse, and re-cen
   const el = mountElement<HonuaOverviewMapElement>("honua-overview-map", { label: "Inset" });
   el.map = map;
 
-  const initialX = el.shadowRoot?.querySelector("[data-extent-box]")?.getAttribute("x");
+  const initialRect = el.shadowRoot?.querySelector("[data-extent-box]");
+  const initialSvg = el.shadowRoot?.querySelector("svg");
+  const initialX = initialRect?.getAttribute("x");
   map.setBounds([10, 40, 30, 55]);
-  expect(el.shadowRoot?.querySelector("[data-extent-box]")?.getAttribute("x")).not.toBe(initialX);
+  const updatedRect = el.shadowRoot?.querySelector("[data-extent-box]");
+  expect(updatedRect).toBe(initialRect);
+  expect(el.shadowRoot?.querySelector("svg")).toBe(initialSvg);
+  expect(updatedRect?.getAttribute("x")).not.toBe(initialX);
 
   const navigated = vi.fn();
   el.addEventListener("honua-overview-navigate", navigated);

@@ -6,10 +6,14 @@ import {
   type PreparedOdataUpdate,
   canonicalKeyToOdata,
   featureToOdataBody,
+  loadOdataWriteCodec,
+  prepareLosslessOdataEdits,
   readKey,
   readKeyFromBody,
   urlKeyFields,
 } from "./odata-keys.js";
+
+export { loadOdataWriteCodec, prepareLosslessOdataEdits };
 import { editErrorFromCatch } from "./shared.js";
 
 export interface OdataApplyEditsInput<T> {

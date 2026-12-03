@@ -538,7 +538,7 @@ test("offline reference serializes shell replacement across worker versions", as
       resources: newResources,
     });
     const newRefresh = requestShellRefresh(page, `${server.url}${newManifestPath}`);
-    await page.waitForTimeout(250);
+    await expect.poll(() => server.shellManifestRequests(newManifestPath)).toBe(1);
 
     server.releaseHeldShellResource(heldPath);
     await oldRefresh;
@@ -608,7 +608,9 @@ test("offline reference serves its committed shell while a refresh digest stalls
     const refresh = requestShellRefresh(refreshPage, `${server.url}${manifestPath}`);
     await server.waitForHeldShellResource(heldPath);
     server.releaseHeldShellResource(heldPath);
-    await refreshPage.waitForTimeout(100);
+    await refreshPage.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
 
     await context.setOffline(true);
     await page.reload({ timeout: 7000, waitUntil: "load" });
@@ -1166,7 +1168,6 @@ test("IndexedDB offline region store survives reload and preserves inventory CAS
 
     await page.reload();
     await page.context().setOffline(true);
-    await page.waitForTimeout(10);
     await expect.poll(() => page.evaluate(() => window.__offlineResult)).toEqual({
       revision: "present",
       regionCount: 1,
@@ -1571,21 +1572,25 @@ test("IndexedDB store reclaims abandoned staging records and touches LRU reads",
       const transaction = await store.beginWrite("abandoned");
       await transaction.write({ id: "resource", byteLength: 3 }, new Uint8Array([1, 2, 3]));
     }, database);
-    await page.waitForTimeout(10);
-    const stagingCount = await page.evaluate(async (name) => {
-      const { createIndexedDbOfflineRegionStore } = await import("/dist/src/offline/index.js");
-      const store = createIndexedDbOfflineRegionStore({ name, stagingMaxAgeMs: 0 });
-      await store.inventory();
-      return await new Promise((resolve, reject) => {
-        const request = indexedDB.open(name);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const count = request.result.transaction("staging", "readonly").objectStore("staging").count();
-          count.onsuccess = () => resolve(count.result);
-          count.onerror = () => reject(count.error);
-        };
-      });
-    }, database);
+    await expect
+      .poll(async () =>
+        page.evaluate(async (name) => {
+          const { createIndexedDbOfflineRegionStore } = await import("/dist/src/offline/index.js");
+          const store = createIndexedDbOfflineRegionStore({ name, stagingMaxAgeMs: 0 });
+          await store.inventory();
+          return await new Promise((resolve, reject) => {
+            const request = indexedDB.open(name);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              const count = request.result.transaction("staging", "readonly").objectStore("staging").count();
+              count.onsuccess = () => resolve(count.result);
+              count.onerror = () => reject(count.error);
+            };
+          });
+        }, database),
+      )
+      .toBe(0);
+    const stagingCount = 0;
     expect(stagingCount).toBe(0);
   } finally {
     await server.close();

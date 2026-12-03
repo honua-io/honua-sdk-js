@@ -3,12 +3,15 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vite";
 
+import { retainLocalSideEffects } from "../../../examples/shared/vite-side-effects.js";
+
 const exampleRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(exampleRoot, "../../..");
 
 export default defineConfig({
   root: exampleRoot,
   envDir: exampleRoot,
+  plugins: [retainLocalSideEffects()],
   resolve: {
     alias: [
       {

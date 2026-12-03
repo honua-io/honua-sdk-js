@@ -46,20 +46,20 @@
     },
     {
       "url": "/dist/src/core/error-classifications.js",
-      "byteLength": 10471,
-      "integrity": "sha256:8a5663e06ba1c4f729e23c6d2f0995a50157f9928d592694b654b0440da7cb5a",
+      "byteLength": 10691,
+      "integrity": "sha256:e3152c4be253bd4984409e665d84182ddc1cce2775e2e8900c20d914739bc389",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/error-envelope.js",
-      "byteLength": 14722,
-      "integrity": "sha256:4c2d0d536e52df6e031afbd5fd1c0d5c1fdebcd9c42f7123a29ba0240078a8d1",
+      "byteLength": 14787,
+      "integrity": "sha256:497b36cf7f07c8e9c1dd034f36f6da4077e21882c331b2feb857e05f27926ff8",
       "mediaType": "application/javascript"
     },
     {
       "url": "/dist/src/core/errors.js",
-      "byteLength": 20347,
-      "integrity": "sha256:d013a2c1b8ffe3a87e54fc791344e15645aefa3e01e7a4eb98a1632419192e4a",
+      "byteLength": 21624,
+      "integrity": "sha256:af2bc3229acd91aa10a46ac192bfbbe0a2a57e7854f6cbe59b78478f3661415c",
       "mediaType": "application/javascript"
     },
     {

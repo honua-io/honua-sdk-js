@@ -3,6 +3,7 @@
  * through the day. Times are wall-clock times in the stated `time-zone` (default: the viewer's).
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import { type SunLocation, type SunPosition, computeSunPosition } from "../scene-workspace/sun-position.js";
 import type { ShadowBuildingCollection } from "../scene-workspace/sun-shadows.js";
 import {
@@ -31,12 +32,6 @@ import {
 } from "./sun-study-view.js";
 
 export type { HonuaSunStudyMessages } from "./sun-study-view.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 export interface HonuaSunChangeDetail {
   /** The studied instant, ISO 8601 in UTC. */

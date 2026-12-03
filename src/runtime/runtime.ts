@@ -9,43 +9,52 @@
  * @module
  */
 
-import { type Dataset, loadQueryTileFeatureDetail } from "../contract/index.js";
+import type { Dataset } from "../contract/index.js";
 import type { FeatureId } from "../contract/types.js";
 import type { ExplorationViewController, SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
-import { bindMapSelectionToExploration, syncFeatureStateSelection } from "../interactions/exploration-bindings.js";
-import { createHoverHandler, createSelectionHandler } from "../interactions/feature-state.js";
 import type { FeatureStateMap, HoverHandle, MapEventTarget, SelectionHandle } from "../interactions/feature-state.js";
-import { hitTestMap } from "../interactions/hit-test.js";
 import type {
-  HonuaHitTestDetailContext,
   HonuaHitTestOptions,
   HonuaHitTestResult,
   HonuaPointerEvent,
   HonuaPointerInput,
-  HonuaRenderedFeatureContext,
 } from "../interactions/hit-test.js";
 import type { HonuaMap } from "../map/honua-map.js";
 import type { HonuaStyleSpecification } from "../style/specification.js";
-import { type MapDocumentDiff, diffMapDocuments } from "./diff.js";
+import type { MapDocumentDiff } from "./diff.js";
 import { HonuaMapDocumentError } from "./errors.js";
 import { type LegendEntry, buildLegend } from "./legend.js";
 import type { HonuaMapDocument, HonuaMapDocumentPopupBinding } from "./map-package.js";
-import { type PopupBindingHandle, type PopupFactory, type PopupRenderer, bindPopup } from "./popups.js";
+import type { PopupFactory, PopupRenderer } from "./popups.js";
+import { applyRuntimeViewState, executeRuntimeDocumentUpdate } from "./runtime-document-update.js";
 import {
-  featureStateTargetFromSelection,
-  materializeRuntimeLayer,
-  materializeRuntimeSource,
-  materializeStyleValue,
-  protocolForSource,
-  rendererRuntimeDiagnosticError,
-  resolveFeatureIdFromEventFeature,
-  resolveRuntimeBeforeId,
-  selectionTargetForLayer,
+  type ActivePopupBinding,
+  type RuntimeInteractionEnv,
+  bindRuntimeClick,
+  bindRuntimeHover,
+  bindRuntimePointer,
+  bindRuntimePopup,
+  bindRuntimeSelect,
+  bindRuntimeSelectionToExploration,
+  normalizeFeatureStateTarget,
+  resolveRuntimeLayerSelectionTarget,
+  runRuntimeHitTest,
+  syncRuntimeSelectionFromExploration,
+} from "./runtime-interactions.js";
+import {
+  type RuntimeStyleMutationContext,
+  addRuntimeLayer,
+  addRuntimeSource,
+  moveRuntimeLayer,
+  refreshRuntimeSource,
+  removeRuntimeLayer,
+  removeRuntimeSource,
+  updateRuntimeLayer,
+  updateRuntimeSource,
+} from "./runtime-sources-layers.js";
+import {
   sourceContextForLayer,
-  throwRuntimeDiagnostics,
   validateRuntimeFilterExpression,
-  validateRuntimeLayer,
-  validateRuntimeSource,
   validateRuntimeStyleExpression,
 } from "./style-interactions.js";
 import type {
@@ -187,13 +196,6 @@ export interface RuntimePointerInteractionOptions extends RuntimeHitTestOptions 
   readonly event?: "click" | "dblclick" | "mousemove";
 }
 
-interface ActivePopupBinding {
-  handle: PopupBindingHandle;
-  sourceId: string | undefined;
-  binding: HonuaMapDocumentPopupBinding;
-  resolvedFromPackage: boolean;
-}
-
 // ── Runtime ──────────────────────────────────────────────────
 
 export class HonuaMapRuntime implements Disposable {
@@ -291,349 +293,41 @@ export class HonuaMapRuntime implements Disposable {
 
   public addSource(sourceId: string, source: RuntimeSourceSpecification): void {
     this.#assertLive();
-    const spec = materializeRuntimeSource(source);
-    const diagnostics = [
-      ...(Object.hasOwn(this.#composedStyle.sources, sourceId)
-        ? [
-            {
-              code: "source-duplicate",
-              severity: "error" as const,
-              message: `Source "${sourceId}" already exists.`,
-              path: `sources.${sourceId}`,
-              sourceId,
-              protocol: spec.type,
-            },
-          ]
-        : []),
-      ...validateRuntimeSource(sourceId, spec, {
-        style: this.#composedStyle,
-        mapPackage: this.#packageRef.current,
-        operation: "addSource",
-        styleSpecValidationMode: this.#styleSpecValidationMode,
-      }),
-    ];
-    throwRuntimeDiagnostics(diagnostics, `Cannot add source "${sourceId}".`);
-
-    const nextStyle = {
-      ...this.#composedStyle,
-      sources: { ...this.#composedStyle.sources, [sourceId]: spec },
-    };
-
-    try {
-      this.#honuaMap.addSource(sourceId, spec);
-      try {
-        this.#applyRendererSourceAdd(sourceId, spec, nextStyle);
-      } catch (error) {
-        this.#honuaMap.removeSource(sourceId);
-        throw error;
-      }
-      this.#composedStyle = nextStyle;
-    } catch (error) {
-      if (error instanceof Error && error.name === "HonuaRuntimeDiagnosticError") throw error;
-      throw rendererRuntimeDiagnosticError(
-        `addSource("${sourceId}") failed`,
-        {
-          code: "source-add-failed",
-          message: errorMessage(error),
-          path: `sources.${sourceId}`,
-          sourceId,
-          protocol: spec.type,
-        },
-        error,
-      );
-    }
+    this.#composedStyle = addRuntimeSource(this.#mutationContext(), sourceId, source);
   }
 
   public updateSource(sourceId: string, source: RuntimeSourceSpecification): void {
     this.#assertLive();
-    const previous = this.#composedStyle.sources[sourceId];
-    const spec = materializeRuntimeSource(source);
-    const diagnostics = [
-      ...(!previous
-        ? [
-            {
-              code: "source-not-found",
-              severity: "error" as const,
-              message: `Source "${sourceId}" does not exist.`,
-              path: `sources.${sourceId}`,
-              sourceId,
-              protocol: spec.type,
-            },
-          ]
-        : []),
-      ...validateRuntimeSource(sourceId, spec, {
-        style: this.#composedStyle,
-        mapPackage: this.#packageRef.current,
-        operation: "updateSource",
-        styleSpecValidationMode: this.#styleSpecValidationMode,
-      }),
-    ];
-    throwRuntimeDiagnostics(diagnostics, `Cannot update source "${sourceId}".`);
-
-    const nextStyle = {
-      ...this.#composedStyle,
-      sources: { ...this.#composedStyle.sources, [sourceId]: spec },
-    };
-
-    try {
-      this.#honuaMap.updateSource(sourceId, spec);
-      try {
-        this.map.setStyle(nextStyle, { diff: true });
-      } catch (error) {
-        if (previous) this.#honuaMap.updateSource(sourceId, previous);
-        throw error;
-      }
-      this.#composedStyle = nextStyle;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `updateSource("${sourceId}") failed`,
-        {
-          code: "source-update-failed",
-          message: errorMessage(error),
-          path: `sources.${sourceId}`,
-          sourceId,
-          protocol: spec.type,
-        },
-        error,
-      );
-    }
+    this.#composedStyle = updateRuntimeSource(this.#mutationContext(), sourceId, source);
   }
 
   public removeSource(sourceId: string): string[] {
     this.#assertLive();
-    if (!Object.hasOwn(this.#composedStyle.sources, sourceId)) {
-      return [];
-    }
-
-    const removedLayerIds = this.#composedStyle.layers
-      .filter((layer) => layer.source === sourceId)
-      .map((layer) => layer.id);
-    const nextSources = { ...this.#composedStyle.sources };
-    delete nextSources[sourceId];
-    const nextStyle = {
-      ...this.#composedStyle,
-      sources: nextSources,
-      layers: this.#composedStyle.layers.filter((layer) => layer.source !== sourceId),
-    };
-
-    try {
-      this.#applyRendererSourceRemove(sourceId, removedLayerIds, nextStyle);
-      this.#honuaMap.removeSource(sourceId);
-      this.#composedStyle = nextStyle;
-      return removedLayerIds;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `removeSource("${sourceId}") failed`,
-        {
-          code: "source-remove-failed",
-          message: errorMessage(error),
-          path: `sources.${sourceId}`,
-          sourceId,
-        },
-        error,
-      );
-    }
+    const result = removeRuntimeSource(this.#mutationContext(), sourceId);
+    this.#composedStyle = result.nextStyle;
+    return result.removedLayerIds;
   }
 
   public addLayer(layer: RuntimeLayerSpecification, order?: RuntimeLayerOrder): void {
     this.#assertLive();
-    const spec = materializeRuntimeLayer(layer);
-    const orderResult = resolveRuntimeBeforeId(this.#composedStyle, order);
-    const diagnostics = [
-      ...(this.#composedStyle.layers.some((entry) => entry.id === spec.id)
-        ? [
-            {
-              code: "layer-duplicate",
-              severity: "error" as const,
-              message: `Layer "${spec.id}" already exists.`,
-              path: `layers.${spec.id}`,
-              layerId: spec.id,
-              sourceId: spec.source,
-            },
-          ]
-        : []),
-      ...orderResult.diagnostics,
-      ...validateRuntimeLayer(spec, {
-        style: this.#composedStyle,
-        mapPackage: this.#packageRef.current,
-        operation: "addLayer",
-        styleSpecValidationMode: this.#styleSpecValidationMode,
-      }),
-    ];
-    throwRuntimeDiagnostics(diagnostics, `Cannot add layer "${spec.id}".`);
-
-    const nextStyle = insertLayer(this.#composedStyle, spec, orderResult.beforeId);
-    try {
-      this.#honuaMap.addLayer(spec, orderResult.beforeId);
-      try {
-        this.#applyRendererLayerAdd(spec, orderResult.beforeId, nextStyle);
-      } catch (error) {
-        this.#honuaMap.removeLayer(spec.id);
-        throw error;
-      }
-      this.#composedStyle = nextStyle;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `addLayer("${spec.id}") failed`,
-        {
-          code: "layer-add-failed",
-          message: errorMessage(error),
-          path: `layers.${spec.id}`,
-          sourceId: spec.source,
-          layerId: spec.id,
-          protocol: sourceContextForLayer(nextStyle, this.#packageRef.current, spec.id)?.protocol,
-        },
-        error,
-      );
-    }
+    this.#composedStyle = addRuntimeLayer(this.#mutationContext(), layer, order);
   }
 
   public updateLayer(layerId: string, update: RuntimeLayerUpdate): void {
     this.#assertLive();
-    const previous = this.#composedStyle.layers.find((layer) => layer.id === layerId);
-    if (!previous) {
-      throwRuntimeDiagnostics(
-        [
-          {
-            code: "layer-not-found",
-            severity: "error",
-            message: `Layer "${layerId}" does not exist.`,
-            path: `layers.${layerId}`,
-            layerId,
-          },
-        ],
-        `Cannot update layer "${layerId}".`,
-      );
-      return;
-    }
-
-    const { order, ...rawPatch } = update;
-    const patch = materializeStyleValue(rawPatch) as Partial<Omit<RuntimeLayerSpecification, "id">>;
-    const nextLayer: HonuaStyleSpecification["layers"][number] = { ...previous, ...patch, id: layerId };
-    const orderResult = resolveRuntimeBeforeId(this.#composedStyle, order, layerId);
-    const diagnostics = [
-      ...orderResult.diagnostics,
-      ...validateRuntimeLayer(nextLayer, {
-        style: this.#composedStyle,
-        mapPackage: this.#packageRef.current,
-        operation: "updateLayer",
-        styleSpecValidationMode: this.#styleSpecValidationMode,
-      }),
-    ];
-    throwRuntimeDiagnostics(diagnostics, `Cannot update layer "${layerId}".`);
-
-    const nextStyle = replaceLayer(
-      this.#composedStyle,
-      nextLayer,
-      order === undefined ? undefined : orderResult.beforeId,
-      order === undefined,
-    );
-    const incremental = order === undefined && canPatchLayerWithMap(this.map, previous, nextLayer);
-    try {
-      if (incremental) {
-        this.#patchLayer(layerId, previous, nextLayer);
-      } else {
-        this.map.setStyle(nextStyle, { diff: true });
-      }
-      this.#honuaMap.updateLayer(layerId, patch as Partial<Omit<HonuaStyleSpecification["layers"][number], "id">>);
-      if (order !== undefined) {
-        this.#honuaMap.moveLayer(layerId, orderResult.beforeId);
-      }
-      this.#composedStyle = nextStyle;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `updateLayer("${layerId}") failed`,
-        {
-          code: "layer-update-failed",
-          message: errorMessage(error),
-          path: `layers.${layerId}`,
-          sourceId: nextLayer.source,
-          layerId,
-          protocol: sourceContextForLayer(nextStyle, this.#packageRef.current, layerId)?.protocol,
-        },
-        error,
-      );
-    }
+    this.#composedStyle = updateRuntimeLayer(this.#mutationContext(), layerId, update);
   }
 
   public removeLayer(layerId: string): boolean {
     this.#assertLive();
-    const existing = this.#composedStyle.layers.find((layer) => layer.id === layerId);
-    if (!existing) return false;
-
-    const nextStyle = {
-      ...this.#composedStyle,
-      layers: this.#composedStyle.layers.filter((layer) => layer.id !== layerId),
-    };
-    try {
-      if (this.map.removeLayer) {
-        this.map.removeLayer(layerId);
-      } else {
-        this.map.setStyle(nextStyle, { diff: true });
-      }
-      this.#honuaMap.removeLayer(layerId);
-      this.#composedStyle = nextStyle;
-      return true;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `removeLayer("${layerId}") failed`,
-        {
-          code: "layer-remove-failed",
-          message: errorMessage(error),
-          path: `layers.${layerId}`,
-          sourceId: existing.source,
-          layerId,
-          protocol: sourceContextForLayer(this.#composedStyle, this.#packageRef.current, layerId)?.protocol,
-        },
-        error,
-      );
-    }
+    const result = removeRuntimeLayer(this.#mutationContext(), layerId);
+    this.#composedStyle = result.nextStyle;
+    return result.removed;
   }
 
   public moveLayer(layerId: string, order?: RuntimeLayerOrder): void {
     this.#assertLive();
-    const existing = this.#composedStyle.layers.find((layer) => layer.id === layerId);
-    if (!existing) {
-      throwRuntimeDiagnostics(
-        [
-          {
-            code: "layer-not-found",
-            severity: "error",
-            message: `Layer "${layerId}" does not exist.`,
-            path: `layers.${layerId}`,
-            layerId,
-          },
-        ],
-        `Cannot move layer "${layerId}".`,
-      );
-      return;
-    }
-
-    const orderResult = resolveRuntimeBeforeId(this.#composedStyle, order, layerId);
-    throwRuntimeDiagnostics(orderResult.diagnostics, `Cannot move layer "${layerId}".`);
-    const nextStyle = replaceLayer(this.#composedStyle, existing, orderResult.beforeId, false);
-    try {
-      if (this.map.moveLayer) {
-        this.map.moveLayer(layerId, orderResult.beforeId);
-      } else {
-        this.map.setStyle(nextStyle, { diff: true });
-      }
-      this.#honuaMap.moveLayer(layerId, orderResult.beforeId);
-      this.#composedStyle = nextStyle;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `moveLayer("${layerId}") failed`,
-        {
-          code: "layer-move-failed",
-          message: errorMessage(error),
-          path: `layers.${layerId}`,
-          sourceId: existing.source,
-          layerId,
-          protocol: sourceContextForLayer(this.#composedStyle, this.#packageRef.current, layerId)?.protocol,
-        },
-        error,
-      );
-    }
+    this.#composedStyle = moveRuntimeLayer(this.#mutationContext(), layerId, order);
   }
 
   public setLayerPaint(layerId: string, paint: RuntimePaintSpecification): void {
@@ -650,61 +344,11 @@ export class HonuaMapRuntime implements Disposable {
 
   public refreshSource(sourceId: string): boolean {
     this.#assertLive();
-    if (!Object.hasOwn(this.#composedStyle.sources, sourceId)) {
-      throwRuntimeDiagnostics(
-        [
-          {
-            code: "source-not-found",
-            severity: "error",
-            message: `Source "${sourceId}" does not exist.`,
-            path: `sources.${sourceId}`,
-            sourceId,
-          },
-        ],
-        `Cannot refresh source "${sourceId}".`,
-      );
-      return false;
-    }
-
-    const source = this.map.getSource?.(sourceId) as { reload?: () => void } | undefined;
-    if (typeof source?.reload !== "function") return false;
-    try {
-      source.reload();
-      this.#emit({ type: "source-ready", sourceId });
-      return true;
-    } catch (error) {
-      throw rendererRuntimeDiagnosticError(
-        `refreshSource("${sourceId}") failed`,
-        {
-          code: "source-refresh-failed",
-          message: errorMessage(error),
-          path: `sources.${sourceId}`,
-          sourceId,
-          protocol: protocolForSource(this.#composedStyle, this.#packageRef.current, sourceId),
-        },
-        error,
-      );
-    }
+    return refreshRuntimeSource(this.#mutationContext(), sourceId, (event) => this.#emit(event));
   }
 
   public layerSelectionTarget(layerId: string, id: FeatureId): SourceQualifiedFeatureSelectionTarget {
-    const target = selectionTargetForLayer(this.#composedStyle, layerId, id);
-    if (!target) {
-      throwRuntimeDiagnostics(
-        [
-          {
-            code: "layer-source-missing",
-            severity: "error",
-            message: `Layer "${layerId}" does not have a source for feature selection.`,
-            path: `layers.${layerId}.source`,
-            layerId,
-          },
-        ],
-        `Cannot build a source-qualified selection target for layer "${layerId}".`,
-      );
-      throw new Error("unreachable");
-    }
-    return target;
+    return resolveRuntimeLayerSelectionTarget(this.#composedStyle, layerId, id);
   }
 
   public setFeatureStateForTarget(
@@ -732,13 +376,7 @@ export class HonuaMapRuntime implements Disposable {
 
   public bindHover(layerId: string, options: RuntimeHoverInteractionOptions = {}): HoverHandle {
     this.#assertLive();
-    const context = this.#interactionContext(layerId, options.sourceId, options.sourceLayer);
-    return createHoverHandler(this.map, {
-      source: context.sourceId,
-      sourceLayer: context.sourceLayer,
-      layer: layerId,
-      stateKey: options.stateKey,
-    });
+    return bindRuntimeHover(this.#interactionEnv(), layerId, options);
   }
 
   public bindClick(
@@ -747,35 +385,7 @@ export class HonuaMapRuntime implements Disposable {
     options: RuntimeClickInteractionOptions = {},
   ): { remove(): void } {
     this.#assertLive();
-    const context = this.#interactionContext(layerId, options.sourceId, options.sourceLayer);
-
-    const onClick = (event: unknown): void => {
-      const feature = firstEventFeature(event);
-      const featureId = feature ? resolveFeatureIdFromEventFeature(feature, event, options) : undefined;
-      handler({
-        type: "click",
-        layerId,
-        sourceId: context.sourceId,
-        sourceLayer: context.sourceLayer,
-        feature,
-        featureId,
-        ...(featureId !== undefined
-          ? {
-              selectionTarget: {
-                sourceId: context.sourceId,
-                id: featureId,
-                ...(context.sourceLayer !== undefined ? { sourceLayer: context.sourceLayer } : {}),
-              },
-            }
-          : {}),
-        originalEvent: event,
-      });
-    };
-
-    this.map.on("click", layerId, onClick);
-    return {
-      remove: () => this.map.off("click", layerId, onClick),
-    };
+    return bindRuntimeClick(this.#interactionEnv(), layerId, { handler, options });
   }
 
   public async hitTest(
@@ -783,13 +393,7 @@ export class HonuaMapRuntime implements Disposable {
     options: RuntimeHitTestOptions = {},
   ): Promise<HonuaHitTestResult> {
     this.#assertLive();
-    return hitTestMap(this.map, input as HonuaPointerInput, {
-      ...options,
-      featureContexts: this.#hitFeatureContexts(options.layers),
-      detailLoader: options.loadDetails
-        ? (context, detailOptions) => this.#loadHitDetail(context, detailOptions, options)
-        : undefined,
-    });
+    return runRuntimeHitTest(this.#interactionEnv(), input, options);
   }
 
   public onPointer(
@@ -797,36 +401,12 @@ export class HonuaMapRuntime implements Disposable {
     options: RuntimePointerInteractionOptions = {},
   ): { remove(): void } {
     this.#assertLive();
-    const eventName = options.event ?? "click";
-    const onPointer = (event: unknown): void => {
-      void this.hitTest(event, options).then((hit) => {
-        const pointer: HonuaPointerEvent = {
-          type: eventName,
-          point: hit.point,
-          ...(hit.lngLat ? { lngLat: hit.lngLat } : {}),
-          originalEvent: event,
-        };
-        return handler(pointer, hit);
-      });
-    };
-    this.map.on(eventName, onPointer);
-    return {
-      remove: () => this.map.off(eventName, onPointer),
-    };
+    return bindRuntimePointer(this.map, (event, opts) => this.hitTest(event, opts), { handler, options });
   }
 
   public bindSelect(layerId: string, options: RuntimeSelectionInteractionOptions = {}): SelectionHandle {
     this.#assertLive();
-    const context = this.#interactionContext(layerId, options.sourceId, options.sourceLayer);
-    return createSelectionHandler(this.map, {
-      source: context.sourceId,
-      sourceLayer: context.sourceLayer,
-      layer: layerId,
-      stateKey: options.stateKey,
-      multiSelect: options.multiSelect,
-      onChange: options.onChange,
-      onSelectionTargetsChange: options.onSelectionTargetsChange,
-    });
+    return bindRuntimeSelect(this.#interactionEnv(), layerId, options);
   }
 
   public bindSelectionToExploration(
@@ -835,17 +415,7 @@ export class HonuaMapRuntime implements Disposable {
     options: RuntimeExplorationSelectionOptions = {},
   ): SelectionHandle {
     this.#assertLive();
-    const context = this.#interactionContext(layerId, options.sourceId, options.sourceLayer);
-    return bindMapSelectionToExploration(this.map, view, {
-      source: context.sourceId,
-      sourceLayer: context.sourceLayer,
-      layer: layerId,
-      stateKey: options.stateKey,
-      multiSelect: options.multiSelect,
-      onChange: options.onChange,
-      onSelectionTargetsChange: options.onSelectionTargetsChange,
-      replaceSelection: options.replaceSelection,
-    });
+    return bindRuntimeSelectionToExploration(this.#interactionEnv(), layerId, { view, options });
   }
 
   public syncSelectionFromExploration(
@@ -854,93 +424,17 @@ export class HonuaMapRuntime implements Disposable {
     options: Omit<RuntimeExplorationSelectionOptions, "multiSelect" | "onChange" | "onSelectionTargetsChange"> = {},
   ): { remove(): void } {
     this.#assertLive();
-    const context = this.#interactionContext(layerId, options.sourceId, options.sourceLayer);
-    return syncFeatureStateSelection(this.map, view, {
-      source: context.sourceId,
-      sourceLayer: context.sourceLayer,
-      stateKey: options.stateKey,
-    });
+    return syncRuntimeSelectionFromExploration(this.#interactionEnv(), layerId, { view, options });
   }
 
   public bindPopup(layerId: string, binding?: HonuaMapDocumentPopupBinding): { remove(): void } {
     this.#assertLive();
-    if (!this.#popupFactory) {
-      throw new HonuaMapDocumentError("bindPopup requires opts.popupFactory to be set on loadMapDocument", {
-        packageId: this.#packageRef.current.mapPackageId,
-        stage: "popup",
-        detail: { layerId },
-      });
-    }
-    const sourceId = layerIdToSource(this.#composedStyle, layerId);
-    const resolvedFromPackage = binding === undefined;
-    const resolved = binding ?? popupBindingForSource(this.#packageRef.current, sourceId);
-    if (!resolved) {
-      throw new HonuaMapDocumentError(
-        `no popupBinding found for layer "${layerId}"; supply a binding argument or add one to MapDocument.popupBindings`,
-        { packageId: this.#packageRef.current.mapPackageId, stage: "popup", detail: { layerId } },
-      );
-    }
-
-    this.#popupBindings.get(layerId)?.handle.remove();
-    const handle = bindPopup(this.map, {
-      binding: resolved,
-      layerId,
-      popupFactory: this.#popupFactory,
-      render: this.#popupRenderer,
-    });
-    this.#popupBindings.set(layerId, { handle, sourceId, binding: resolved, resolvedFromPackage });
-    return {
-      remove: () => {
-        handle.remove();
-        if (this.#popupBindings.get(layerId)?.handle === handle) {
-          this.#popupBindings.delete(layerId);
-        }
-      },
-    };
+    return bindRuntimePopup(this.#interactionEnv(), layerId, binding);
   }
 
   public setViewState(view: SetViewStateInput): void {
     this.#assertLive();
-    const reducedMotion = this.prefersReducedMotion();
-    const bbox = view.bbox ?? this.#packageRef.current.initialView?.bbox;
-    if (view.bbox && this.map.fitBounds) {
-      const [west, south, east, north] = view.bbox;
-      this.map.fitBounds(
-        [
-          [west, south],
-          [east, north],
-        ],
-        {
-          animate: reducedMotion ? false : (view.animate ?? false),
-          ...(view.padding !== undefined ? { padding: view.padding } : {}),
-        },
-      );
-      return;
-    }
-    if (view.center) {
-      this.map.jumpTo?.({
-        center: view.center as [number, number],
-        ...(view.zoom !== undefined ? { zoom: view.zoom } : {}),
-        ...(view.bearing !== undefined ? { bearing: view.bearing } : {}),
-        ...(view.pitch !== undefined ? { pitch: view.pitch } : {}),
-      });
-      return;
-    }
-    if (bbox && this.map.fitBounds) {
-      const [west, south, east, north] = bbox;
-      this.map.fitBounds(
-        [
-          [west, south],
-          [east, north],
-        ],
-        { animate: false },
-      );
-    }
-  }
-
-  private prefersReducedMotion(): boolean {
-    const view = this.map.getContainer?.().ownerDocument.defaultView;
-    return view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    applyRuntimeViewState(this.map, this.#packageRef.current, view);
   }
 
   /**
@@ -952,59 +446,23 @@ export class HonuaMapRuntime implements Disposable {
     this.#assertLive();
     const span = this.#startSpan("update", next.mapPackageId, { previousId: this.#packageRef.current.mapPackageId });
     try {
-      if (next.format !== this.#packageRef.current.format) {
-        throw new HonuaMapDocumentError(
-          `updateMapDocument: format "${next.format}" is incompatible with "${this.#packageRef.current.format}"`,
-          {
-            packageId: next.mapPackageId,
-            stage: "update",
-            detail: { expected: this.#packageRef.current.format, received: next.format },
+      await executeRuntimeDocumentUpdate(
+        {
+          map: this.map,
+          honuaMap: this.#honuaMap,
+          composedStyle: this.#composedStyle,
+          packageRef: this.#packageRef,
+          popupBindings: this.#popupBindings,
+          reload: this.#reload,
+          commitState: (outcome) => {
+            this.#honuaMap = outcome.honuaMap;
+            this.#dataset = outcome.dataset;
+            this.#composedStyle = outcome.composedStyle;
           },
-        );
-      }
-
-      let diff = diffMapDocuments(this.#packageRef.current, next);
-
-      const reload = await this.#reload(next);
-      const composedStructuralReason = diff.incremental
-        ? detectUnpatchableLayerChange(this.map, this.#composedStyle, reload.composed)
-        : undefined;
-      if (composedStructuralReason) {
-        diff = {
-          ...diff,
-          incremental: false,
-          structuralReason: composedStructuralReason,
-        };
-      }
-
-      if (!diff.incremental) {
-        // setStyle first so a host-map failure leaves the previous
-        // runtime state intact. Only after it succeeds do we clear the
-        // old HonuaMap, swap in the new dataset / honuaMap, and tear
-        // down popup bindings whose layer, source, or package binding
-        // changed.
-        const previousHonuaMap = this.#honuaMap;
-        this.map.setStyle(reload.composed);
-        previousHonuaMap.clear();
-        this.#honuaMap = reload.honuaMap;
-        this.#dataset = reload.dataset;
-        this.#packageRef.current = next;
-        this.#composedStyle = reload.composed;
-        this.#reapPopupBindings(reload.composed, next);
-        this.#emit({ type: "package-updated", packageId: next.mapPackageId, diff });
-        this.#emitReloadFailures(reload.failedSources);
-        this.#finishSpan(span);
-        return;
-      }
-
-      this.#applyIncremental(reload.composed, diff);
-      this.#honuaMap = reload.honuaMap;
-      this.#dataset = reload.dataset;
-      this.#packageRef.current = next;
-      this.#composedStyle = reload.composed;
-      this.#reapPopupBindings(reload.composed, next);
-      this.#emit({ type: "package-updated", packageId: next.mapPackageId, diff });
-      this.#emitReloadFailures(reload.failedSources);
+          emit: (event) => this.#emit(event),
+        },
+        next,
+      );
       this.#finishSpan(span);
     } catch (error) {
       this.#finishSpan(span, error);
@@ -1034,16 +492,7 @@ export class HonuaMapRuntime implements Disposable {
   /**
    * Surface a per-source failure detected outside the loader path —
    * typically a query / stream rejection in a mixed-source fan-out
-   * (the canonical consumer is `#29`'s operator components). Emits the
-   * existing `source-error` runtime event so listeners do not have to
-   * subscribe to a parallel error channel and pipes the failure
-   * through {@link HonuaRuntimeTelemetry.error} as a `source-bind`
-   * span if the consumer wired one up.
-   *
-   * Idempotent and side-effect-free outside listener / telemetry
-   * fan-out: the runtime does not retry, suppress, or reshape the
-   * underlying source. Disposed runtimes silently no-op so a late
-   * rejection from a stream never throws inside an event handler.
+   * surfaced to operator components.
    */
   public reportSourceError(sourceId: string, error: unknown): void {
     if (this.#disposed) return;
@@ -1092,225 +541,30 @@ export class HonuaMapRuntime implements Disposable {
 
   // ── Private helpers ─────────────────────────────────────────
 
-  #applyRendererSourceAdd(
-    sourceId: string,
-    source: RuntimeSourceSpecification,
-    nextStyle: HonuaStyleSpecification,
-  ): void {
-    if (this.map.addSource) {
-      this.map.addSource(sourceId, source);
-      return;
-    }
-    this.map.setStyle(nextStyle, { diff: true });
-  }
-
-  #applyRendererSourceRemove(
-    sourceId: string,
-    removedLayerIds: readonly string[],
-    nextStyle: HonuaStyleSpecification,
-  ): void {
-    if (!this.map.removeLayer || !this.map.removeSource) {
-      this.map.setStyle(nextStyle, { diff: true });
-      return;
-    }
-    for (const layerId of [...removedLayerIds].reverse()) {
-      this.map.removeLayer(layerId);
-    }
-    this.map.removeSource(sourceId);
-  }
-
-  #applyRendererLayerAdd(
-    layer: HonuaStyleSpecification["layers"][number],
-    beforeId: string | undefined,
-    nextStyle: HonuaStyleSpecification,
-  ): void {
-    if (this.map.addLayer) {
-      this.map.addLayer(layer, beforeId);
-      return;
-    }
-    this.map.setStyle(nextStyle, { diff: true });
-  }
-
-  #interactionContext(
-    layerId: string,
-    sourceIdOverride: string | undefined,
-    sourceLayerOverride: string | undefined,
-  ): { sourceId: string; sourceLayer: string | undefined; protocol: string | undefined } {
-    const context = sourceContextForLayer(this.#composedStyle, this.#packageRef.current, layerId);
-    const sourceId = sourceIdOverride ?? context?.sourceId;
-    if (!sourceId) {
-      throwRuntimeDiagnostics(
-        [
-          {
-            code: "layer-source-missing",
-            severity: "error",
-            message: `Layer "${layerId}" does not have a source for interactions.`,
-            path: `layers.${layerId}.source`,
-            layerId,
-          },
-        ],
-        `Cannot bind interactions for layer "${layerId}".`,
-      );
-      throw new Error("unreachable");
-    }
+  #mutationContext(): RuntimeStyleMutationContext {
     return {
-      sourceId,
-      sourceLayer: sourceLayerOverride ?? context?.sourceLayer,
-      protocol: context?.protocol,
+      map: this.map,
+      honuaMap: this.#honuaMap,
+      composedStyle: this.#composedStyle,
+      mapPackage: this.#packageRef.current,
+      styleSpecValidationMode: this.#styleSpecValidationMode,
     };
   }
 
-  #hitFeatureContexts(layerIds: readonly string[] | undefined): Readonly<Record<string, HonuaRenderedFeatureContext>> {
-    const contexts: Record<string, HonuaRenderedFeatureContext> = {};
-    const layers = layerIds
-      ? this.#composedStyle.layers.filter((layer) => layerIds.includes(layer.id))
-      : this.#composedStyle.layers;
-    for (const layer of layers) {
-      const context = sourceContextForLayer(this.#composedStyle, this.#packageRef.current, layer.id);
-      contexts[layer.id] = {
-        layerId: layer.id,
-        layerType: layer.type,
-        sourceId: context?.sourceId,
-        sourceLayer: context?.sourceLayer,
-        protocol: context?.protocol,
-      };
-    }
-    return contexts;
-  }
-
-  async #loadHitDetail(
-    context: HonuaHitTestDetailContext,
-    options: { readonly signal?: AbortSignal },
-    hitTestOptions: RuntimeHitTestOptions,
-  ): Promise<unknown> {
-    const source = this.#dataset.source(context.target.sourceId);
-    if (!source) return undefined;
-    const descriptor = hitTestOptions.queryTileSources?.[context.target.sourceId];
-    if (descriptor) {
-      return loadQueryTileFeatureDetail({
-        source,
-        descriptor,
-        target: context.target,
-        signal: options.signal,
-      });
-    }
-
-    const idField = firstString(
-      hitTestOptions.featureIdProperty,
-      context.hit.properties.OBJECTID !== undefined
-        ? "OBJECTID"
-        : context.hit.properties.objectid !== undefined
-          ? "objectid"
-          : context.hit.properties.ObjectID !== undefined
-            ? "ObjectID"
-            : context.hit.properties.id !== undefined
-              ? "id"
-              : undefined,
-    );
-    if (!idField) return undefined;
-    const result = await source.query({
-      where: `${idField} = ${sqlLiteral(context.target.id)}`,
-      includeGeometry: true,
-      pagination: { limit: 1 },
-      signal: options.signal,
-    });
-    return result.features[0];
-  }
-
-  #applyIncremental(composed: HonuaStyleSpecification, diff: MapDocumentDiff): void {
-    const prevStyle = this.#composedStyle;
-
-    for (const layerId of diff.removedLayerIds) {
-      this.#honuaMap.removeLayer(layerId);
-      this.map.removeLayer?.(layerId);
-    }
-
-    const prevLayers = new Map(prevStyle.layers.map((l) => [l.id, l]));
-    const nextLayers = new Map(composed.layers.map((l) => [l.id, l]));
-
-    for (const layerId of diff.changedLayerIds) {
-      const nextLayer = nextLayers.get(layerId);
-      const prevLayer = prevLayers.get(layerId);
-      if (!nextLayer || !prevLayer) continue;
-      this.#patchLayer(layerId, prevLayer, nextLayer);
-    }
-
-    for (const layerId of prevLayers.keys()) {
-      if (diff.removedLayerIds.includes(layerId) || diff.changedLayerIds.includes(layerId)) continue;
-      const nextLayer = nextLayers.get(layerId);
-      const prevLayer = prevLayers.get(layerId);
-      if (!nextLayer || !prevLayer) continue;
-      if (!shallowPaintLayoutEqual(prevLayer, nextLayer)) {
-        this.#patchLayer(layerId, prevLayer, nextLayer);
-      }
-    }
-  }
-
-  #patchLayer(
-    layerId: string,
-    prev: Readonly<{ paint?: Record<string, unknown>; layout?: Record<string, unknown>; filter?: unknown }>,
-    next: Readonly<{ paint?: Record<string, unknown>; layout?: Record<string, unknown>; filter?: unknown }>,
-  ): void {
-    const prevPaint = prev.paint ?? {};
-    const nextPaint = next.paint ?? {};
-    if (!this.map.setPaintProperty && !sameJson(prevPaint, nextPaint)) {
-      throw new Error(`Renderer cannot patch paint properties for layer "${layerId}".`);
-    }
-    if (this.map.setPaintProperty) {
-      const keys = unionKeys(prevPaint, nextPaint);
-      for (const key of keys) {
-        const prevValue = prevPaint[key];
-        const nextValue = Object.hasOwn(nextPaint, key) ? nextPaint[key] : undefined;
-        if (prevValue === nextValue) continue;
-        this.map.setPaintProperty(layerId, key, nextValue);
-      }
-    }
-
-    const prevLayout = prev.layout ?? {};
-    const nextLayout = next.layout ?? {};
-    if (!this.map.setLayoutProperty && !sameJson(prevLayout, nextLayout)) {
-      throw new Error(`Renderer cannot patch layout properties for layer "${layerId}".`);
-    }
-    if (this.map.setLayoutProperty) {
-      const keys = unionKeys(prevLayout, nextLayout);
-      for (const key of keys) {
-        const prevValue = prevLayout[key];
-        const nextValue = Object.hasOwn(nextLayout, key) ? nextLayout[key] : undefined;
-        if (prevValue === nextValue) continue;
-        this.map.setLayoutProperty(layerId, key, nextValue);
-      }
-    }
-
-    if (!this.map.setFilter && !sameJson(prev.filter, next.filter)) {
-      throw new Error(`Renderer cannot patch filter for layer "${layerId}".`);
-    }
-    if (this.map.setFilter && !sameJson(prev.filter, next.filter)) {
-      this.map.setFilter(layerId, next.filter);
-    }
-  }
-
-  #reapPopupBindings(composed: HonuaStyleSpecification, pkg: HonuaMapDocument): void {
-    if (this.#popupBindings.size === 0) return;
-    for (const [layerId, active] of Array.from(this.#popupBindings)) {
-      const nextSourceId = layerIdToSource(composed, layerId);
-      const packageBindingChanged =
-        active.resolvedFromPackage && !sameJson(active.binding, popupBindingForSource(pkg, nextSourceId));
-      if (!nextSourceId || nextSourceId !== active.sourceId || packageBindingChanged) {
-        active.handle.remove();
-        this.#popupBindings.delete(layerId);
-      }
-    }
+  #interactionEnv(): RuntimeInteractionEnv {
+    return {
+      map: this.map,
+      dataset: this.#dataset,
+      composedStyle: this.#composedStyle,
+      mapPackage: this.#packageRef.current,
+      popupFactory: this.#popupFactory,
+      popupRenderer: this.#popupRenderer,
+      popupBindings: this.#popupBindings,
+    };
   }
 
   #emit(event: HonuaRuntimeEvent): void {
     for (const listener of this.#listeners) listener(event);
-  }
-
-  #emitReloadFailures(failures: ReadonlyArray<{ sourceId: string; error: unknown }> | undefined): void {
-    if (!failures || failures.length === 0) return;
-    for (const failure of failures) {
-      this.#emit({ type: "source-error", sourceId: failure.sourceId, error: failure.error });
-    }
   }
 
   #assertLive(): void {
@@ -1345,195 +599,6 @@ export class HonuaMapRuntime implements Disposable {
     } else {
       this.#telemetry?.after?.(result);
     }
-  }
-}
-
-// ── Helpers ──────────────────────────────────────────────────
-
-function insertLayer(
-  style: HonuaStyleSpecification,
-  layer: HonuaStyleSpecification["layers"][number],
-  beforeId: string | undefined,
-): HonuaStyleSpecification {
-  const layers = [...style.layers];
-  if (beforeId) {
-    const index = layers.findIndex((entry) => entry.id === beforeId);
-    if (index >= 0) {
-      layers.splice(index, 0, layer);
-    } else {
-      layers.push(layer);
-    }
-  } else {
-    layers.push(layer);
-  }
-  return { ...style, layers };
-}
-
-function replaceLayer(
-  style: HonuaStyleSpecification,
-  layer: HonuaStyleSpecification["layers"][number],
-  beforeId: string | undefined,
-  preserveIndexWhenNoBefore = true,
-): HonuaStyleSpecification {
-  const layers = style.layers.filter((entry) => entry.id !== layer.id);
-  if (beforeId) {
-    const index = layers.findIndex((entry) => entry.id === beforeId);
-    if (index >= 0) {
-      layers.splice(index, 0, layer);
-    } else {
-      layers.push(layer);
-    }
-  } else {
-    const previousIndex = style.layers.findIndex((entry) => entry.id === layer.id);
-    if (preserveIndexWhenNoBefore && previousIndex >= 0 && previousIndex < layers.length) {
-      layers.splice(previousIndex, 0, layer);
-    } else {
-      layers.push(layer);
-    }
-  }
-  return { ...style, layers };
-}
-
-function normalizeFeatureStateTarget(
-  target: RuntimeFeatureStateTarget | SourceQualifiedFeatureSelectionTarget,
-): RuntimeFeatureStateTarget {
-  if ("sourceId" in target) {
-    return featureStateTargetFromSelection(target);
-  }
-  return target;
-}
-
-function firstEventFeature(event: unknown): unknown {
-  if (typeof event !== "object" || event === null || !("features" in event)) {
-    return undefined;
-  }
-  const features = (event as { features?: unknown }).features;
-  return Array.isArray(features) ? features[0] : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function firstString(...values: readonly unknown[]): string | undefined {
-  return values.find((value): value is string => typeof value === "string" && value.length > 0);
-}
-
-function sqlLiteral(value: FeatureId): string {
-  return typeof value === "number" ? String(value) : `'${value.replaceAll("'", "''")}'`;
-}
-
-function layerIdToSource(style: HonuaStyleSpecification, layerId: string): string | undefined {
-  return style.layers.find((l) => l.id === layerId)?.source;
-}
-
-function popupBindingForSource(
-  pkg: HonuaMapDocument,
-  sourceId: string | undefined,
-): HonuaMapDocumentPopupBinding | undefined {
-  if (!sourceId) return undefined;
-  return pkg.popupBindings?.find((binding) => binding.sourceId === sourceId);
-}
-
-function detectUnpatchableLayerChange(
-  map: MaplibreMap,
-  previous: HonuaStyleSpecification,
-  next: HonuaStyleSpecification,
-): string | undefined {
-  // Tolerant source failure / recovery on reload can change the composed
-  // layer or source set without showing up in the raw package diff
-  // (which is computed from `mapSpec`, not the post-filter composed
-  // style). Force structural fallback whenever the composed shape
-  // differs so `#applyIncremental` does not leave stale MapLibre layers
-  // or sources behind.
-  const previousLayerIds = previous.layers.map((layer) => layer.id);
-  const nextLayerIds = next.layers.map((layer) => layer.id);
-  if (previousLayerIds.length !== nextLayerIds.length) {
-    return "composed layer set changed (tolerant source failure or recovery)";
-  }
-  for (let i = 0; i < previousLayerIds.length; i++) {
-    if (previousLayerIds[i] !== nextLayerIds[i]) {
-      return "composed layer set or order changed (tolerant source failure or recovery)";
-    }
-  }
-  const previousSourceIds = Object.keys(previous.sources).sort();
-  const nextSourceIds = Object.keys(next.sources).sort();
-  if (previousSourceIds.length !== nextSourceIds.length) {
-    return "composed source set changed (tolerant source failure or recovery)";
-  }
-  for (let i = 0; i < previousSourceIds.length; i++) {
-    if (previousSourceIds[i] !== nextSourceIds[i]) {
-      return "composed source set changed (tolerant source failure or recovery)";
-    }
-  }
-  for (const sourceId of previousSourceIds) {
-    if (!sameJson(previous.sources[sourceId], next.sources[sourceId])) {
-      return `composed source "${sourceId}" changed`;
-    }
-  }
-
-  const previousLayers = new Map(previous.layers.map((layer) => [layer.id, layer]));
-  for (const nextLayer of next.layers) {
-    const previousLayer = previousLayers.get(nextLayer.id);
-    if (!previousLayer) continue;
-    if (!patchableLayerShapeEqual(previousLayer, nextLayer)) {
-      return `layer "${nextLayer.id}" changed outside paint/layout/filter`;
-    }
-    if (!canPatchLayerWithMap(map, previousLayer, nextLayer)) {
-      return `layer "${nextLayer.id}" requires unsupported incremental patch APIs`;
-    }
-  }
-  return undefined;
-}
-
-function patchableLayerShapeEqual(
-  a: HonuaStyleSpecification["layers"][number],
-  b: HonuaStyleSpecification["layers"][number],
-): boolean {
-  return (
-    a.type === b.type &&
-    (a.source ?? "") === (b.source ?? "") &&
-    a["source-layer"] === b["source-layer"] &&
-    a.minzoom === b.minzoom &&
-    a.maxzoom === b.maxzoom &&
-    sameJson(a.metadata, b.metadata)
-  );
-}
-
-function canPatchLayerWithMap(
-  map: MaplibreMap,
-  previous: HonuaStyleSpecification["layers"][number],
-  next: HonuaStyleSpecification["layers"][number],
-): boolean {
-  if (!patchableLayerShapeEqual(previous, next)) return false;
-  if (!sameJson(previous.paint ?? {}, next.paint ?? {}) && !map.setPaintProperty) return false;
-  if (!sameJson(previous.layout ?? {}, next.layout ?? {}) && !map.setLayoutProperty) return false;
-  if (!sameJson(previous.filter, next.filter) && !map.setFilter) return false;
-  return true;
-}
-
-function shallowPaintLayoutEqual(
-  a: Readonly<{ paint?: Record<string, unknown>; layout?: Record<string, unknown>; filter?: unknown }>,
-  b: Readonly<{ paint?: Record<string, unknown>; layout?: Record<string, unknown>; filter?: unknown }>,
-): boolean {
-  return (
-    sameJson(a.paint ?? {}, b.paint ?? {}) && sameJson(a.layout ?? {}, b.layout ?? {}) && sameJson(a.filter, b.filter)
-  );
-}
-
-function unionKeys(a: Record<string, unknown>, b: Record<string, unknown>): string[] {
-  const seen = new Set<string>();
-  for (const key of Object.keys(a)) seen.add(key);
-  for (const key of Object.keys(b)) seen.add(key);
-  return [...seen];
-}
-
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch {
-    return false;
   }
 }
 

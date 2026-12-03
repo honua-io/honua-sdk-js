@@ -51,6 +51,11 @@ export interface HonuaHttpErrorOptions extends HonuaErrorOptions {
   readonly transportStatus?: number;
 }
 
+export interface HonuaRateLimitErrorOptions extends HonuaHttpErrorOptions {
+  readonly retryAfterMs?: number;
+  readonly retryAfterSeconds?: number;
+}
+
 export interface HonuaGrpcErrorOptions extends HonuaErrorOptions {
   readonly initialMetadata?: unknown;
   readonly trailingMetadata?: unknown;
@@ -132,6 +137,35 @@ export class HonuaHttpError extends HonuaSdkError {
     this.statusCode = statusCode;
     this.body = body;
     this.receipt = receipt;
+  }
+}
+
+/**
+ * Thrown when the server throttles a request (HTTP `429 Too Many Requests` or a
+ * GeoServices 429 error envelope). Subclasses {@link HonuaHttpError} so existing
+ * `catch (e) { if (e instanceof HonuaHttpError) ... }` handlers continue to match,
+ * while exposing normalized `retryAfterMs` and `retryAfterSeconds` hints.
+ */
+export class HonuaRateLimitError extends HonuaHttpError {
+  public readonly retryAfterMs: number | undefined;
+  public readonly retryAfterSeconds: number | undefined;
+
+  public constructor(message: string, body: unknown, options: HonuaRateLimitErrorOptions = {}) {
+    super(429, message, body, options);
+    this.name = "HonuaRateLimitError";
+    const resolvedMs =
+      options.retryAfterMs !== undefined && Number.isFinite(options.retryAfterMs)
+        ? Math.max(0, options.retryAfterMs)
+        : options.retryAfterSeconds !== undefined && Number.isFinite(options.retryAfterSeconds)
+          ? Math.max(0, options.retryAfterSeconds * 1_000)
+          : this.receipt.retryAfterMs;
+    this.retryAfterMs = resolvedMs;
+    this.retryAfterSeconds =
+      options.retryAfterSeconds !== undefined && Number.isFinite(options.retryAfterSeconds)
+        ? Math.max(0, options.retryAfterSeconds)
+        : resolvedMs !== undefined
+          ? resolvedMs / 1_000
+          : undefined;
   }
 }
 

@@ -30,6 +30,7 @@ import type {
 import { connectionTestCommand, importCreateCommand } from "../../control-plane/index.js";
 import type { ParsedArgs } from "../args.js";
 import { ArgError, getBoolean, getString, readJsonObjectFlag } from "../args.js";
+import { createCommandRuntime } from "../client.js";
 import { cliCommandInvocation, runCommandVerb } from "../command-adapter.js";
 import type { CommandContext } from "../command.js";
 import { resolveConnection } from "../config.js";
@@ -145,7 +146,7 @@ async function connectionAddCommand(parsed: ParsedArgs, ctx: CommandContext): Pr
   const probeParsed: ParsedArgs = { positionals: [connectionId], flags: parsed.flags };
   const { input, invocation } = connectionTestInvocation(probeParsed);
   if (json) {
-    const runtime = (await import("../client.js")).createCommandRuntime(ctx);
+    const runtime = createCommandRuntime(ctx);
     if (!invocation.dryRun && !getBoolean(parsed, "yes")) {
       throw new ArgError(
         "honua connection add --id <connectionId> probes the connection. Re-run with --yes, or preview with --dry-run.",

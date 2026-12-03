@@ -5,6 +5,7 @@
  * heights make it non-authoritative.
  */
 
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import {
   type CesiumEntityCollectionLike,
   type SceneAnalysisCesiumModule,
@@ -28,12 +29,6 @@ import type { HonuaMeasureAreaUnit, HonuaMeasureDistanceUnit } from "./types.js"
 
 export type { HonuaSceneMeasurementMessages, SceneMeasurementMode } from "./scene-measurement-view.js";
 export type { SceneAreaProblem } from "./scene-measurement-area.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 const DEGREES_PER_HALF_TURN = 180;
 const RADIANS_TO_DEGREES = DEGREES_PER_HALF_TURN / Math.PI;

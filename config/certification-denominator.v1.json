@@ -139,13 +139,13 @@
     },
     {
       "path": "config/sdk-coverage-crosswalk.v1.json",
-      "bytes": 18884,
-      "sha256": "sha256:a458ed009639fadf62deb47684ff9e81bece4cb674656722dda6a3c29cdaea0d"
+      "bytes": 25396,
+      "sha256": "sha256:3ff79edc52f198135656ef3f302686374de2b5f539088f6ca403f6acb5dc6a60"
     },
     {
       "path": "config/sdk-coverage.v1.json",
-      "bytes": 25468,
-      "sha256": "sha256:be06c5ac2e2e56f26ec7e691cae5cdbc69c67d6480b00c7474bae1141b967977",
+      "bytes": 32318,
+      "sha256": "sha256:a443cdaeee6a9cec5d0d9ba1856f71bde2f08f5bfcbab30271c59167d337b7c2",
       "releaseManagedFields": [
         "sdk.version"
       ]
@@ -158,7 +158,7 @@
     {
       "path": "config/support-manifest.v1.json",
       "bytes": 95128,
-      "sha256": "sha256:59dea3fab054302b596b9f5bfe3f92db0d44a7c89d8c3713434c0a7ef7822c29"
+      "sha256": "sha256:db1b37c6f5485aceb75ad92e8b50dab838209c6a91dd9b96530b423d79af075d"
     }
   ],
   "profiles": {
@@ -540,10 +540,10 @@
     }
   },
   "digests": {
-    "inputs": "sha256:593795950457f789b83e4bbf9ba9744dd3eed00523377c413ba0e00eae431fb2",
+    "inputs": "sha256:3540ef6bbd2438f1ec8e642bd8153b7270f4a6228a6fa1753d6e9f8ea98e7b7c",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
-    "rows": "sha256:1a870ac24b877fa1271218c9d90c808c552989ee661fae6ca9bf6d1082be968a"
+    "rows": "sha256:3a71a0e91853501cf4d6e02b22b418678a5c8435cec9b234754cf0950748f444"
   },
   "summary": {
     "rows": 301,
@@ -1523,7 +1523,7 @@
       "tier": "supported",
       "tierSource": "config/support-manifest.v1.json#/supportClaims/ogc-processes-discovery-standalone config/support-manifest.v1.json#/supportClaims/ogc-processes-execution-standalone",
       "capabilityKey": "process.ogc-api-processes",
-      "coverage": "absent",
+      "coverage": "covered",
       "documentationSlugs": [],
       "scenarioFacets": [
         "positive",
@@ -1548,7 +1548,7 @@
       "tier": "supported",
       "tierSource": "config/support-manifest.v1.json#/supportClaims/ogc-processes-discovery-standalone config/support-manifest.v1.json#/supportClaims/ogc-processes-execution-standalone",
       "capabilityKey": "process.ogc-api-processes",
-      "coverage": "absent",
+      "coverage": "covered",
       "documentationSlugs": [],
       "scenarioFacets": [
         "positive",
@@ -1573,7 +1573,7 @@
       "tier": "supported",
       "tierSource": "config/support-manifest.v1.json#/supportClaims/ogc-processes-discovery-standalone config/support-manifest.v1.json#/supportClaims/ogc-processes-execution-standalone",
       "capabilityKey": "process.ogc-api-processes",
-      "coverage": "absent",
+      "coverage": "covered",
       "documentationSlugs": [],
       "scenarioFacets": [
         "positive",
@@ -1598,7 +1598,7 @@
       "tier": "supported",
       "tierSource": "config/support-manifest.v1.json#/supportClaims/ogc-processes-discovery-standalone config/support-manifest.v1.json#/supportClaims/ogc-processes-execution-standalone",
       "capabilityKey": "process.ogc-api-processes",
-      "coverage": "absent",
+      "coverage": "covered",
       "documentationSlugs": [],
       "scenarioFacets": [
         "positive",

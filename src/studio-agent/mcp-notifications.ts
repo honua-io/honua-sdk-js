@@ -51,9 +51,9 @@
  */
 
 import { trimTrailingSlashes } from "../core/path-utils.js";
+import { SseFrameParser } from "../core/sse-parser.js";
 import type { StudioAiTokenSource } from "./ai-contract.js";
 import { McpTransportError } from "./mcp-errors.js";
-import { SseFrameParser } from "./sse-parser.js";
 
 /** The notification a server sends when its `tools/list` catalog changed. */
 export const MCP_TOOL_LIST_CHANGED_NOTIFICATION = "notifications/tools/list_changed";

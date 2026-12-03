@@ -11,6 +11,7 @@
 
 import { queryFilter } from "../contract/query-filter.js";
 import type { AttachmentInfo, FeatureId, Source, SourceId } from "../contract/types.js";
+import { HTMLElementBase, escapeHtml as escapeHtmlText, globalDom } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
@@ -1463,12 +1464,6 @@ function interpolateInspectionTemplate(template: string, attributes: Readonly<Re
   );
 }
 
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  customElements?: CustomElementRegistry;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
-
 /** Accessible search + popup/details presentation for a feature inspection controller. */
 export class HonuaFeatureInspectionElement<T = Record<string, unknown>> extends HTMLElementBase {
   #controller: HonuaFeatureInspectionController<T> | undefined;
@@ -1928,12 +1923,7 @@ function statusText<T>(
 }
 
 function escapeHtml(value: unknown): string {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  return escapeHtmlText(String(value));
 }
 
 function isSourceQualifiedTarget(value: unknown): value is SourceQualifiedFeatureSelectionTarget {

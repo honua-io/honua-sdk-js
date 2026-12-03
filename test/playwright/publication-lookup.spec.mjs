@@ -89,10 +89,19 @@ test("cancelling a lookup stops further range requests", async ({ page }) => {
     const result = await pending;
     expect(result).toMatchObject({ ok: false });
     expect(result.name).toMatch(/Abort/);
-    await page.waitForTimeout(1_000);
-    const settled = harness.data.requests.length;
-    await page.waitForTimeout(2_000);
-    expect(harness.data.requests.length).toBe(settled);
+    let previousRequestCount = -1;
+    let stableChecks = 0;
+    await expect
+      .poll(
+        () => {
+          const current = harness.data.requests.length;
+          stableChecks = current === previousRequestCount ? stableChecks + 1 : 0;
+          previousRequestCount = current;
+          return stableChecks;
+        },
+        { intervals: [150, 200, 250], timeout: 5_000 },
+      )
+      .toBeGreaterThanOrEqual(3);
     const footerStart = fixtureParquetBytes - 64 * 1024;
     const dataReads = parquetReads(harness).filter((entry) => Number(/^bytes=(\d+)-/.exec(entry.range ?? "")?.[1] ?? 0) < footerStart && entry.range !== "bytes=0-");
     expect(dataReads).toEqual([]);

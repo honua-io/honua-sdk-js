@@ -365,11 +365,19 @@ export interface HonuaSearchResult<T = Record<string, unknown>> {
   viewport?: HonuaViewportState;
 }
 
+export interface HonuaSelectionTarget {
+  readonly sourceId?: string;
+  readonly sourceLayer?: string;
+  readonly featureId: FeatureId;
+}
+
 export interface HonuaSelectionState<T = Record<string, unknown>> {
   sourceId?: string;
   sourceLayer?: string;
   featureId?: FeatureId;
   feature?: HonuaFeatureRecord<T>;
+  /** Full ordered selection targets when multiple features are selected. */
+  readonly targets?: readonly HonuaSelectionTarget[];
 }
 
 export interface HonuaFeatureStateTarget {
