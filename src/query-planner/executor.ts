@@ -6,6 +6,7 @@ import { createPlanValidity, createQueryPlanProvenance } from "./diagnostics.js"
 import { assertQueryPlanExecutionContextV1 } from "./execution-context.js";
 import { queryFromCanonical, queryIrSourceIdentityV2 } from "./ir.js";
 import { aggregateLocally } from "./local-aggregate.js";
+import { getOgcCompiledPlanExecutor } from "./ogc-features.js";
 import { validateQueryPlanSnapshot } from "./planner.js";
 import { parseGeoParquetResourceHandle, resolveGeoParquetResource } from "./resource.js";
 import {
@@ -239,6 +240,20 @@ function resourceExecutionFailed(): HonuaQueryPlanExecutionError {
 }
 
 function executeRemote<T>(step: RemoteQueryPlanStep, source: Source<T>, signal?: AbortSignal): Promise<Result<T>> {
+  if (
+    step.compiled.compiler === "ogc-api-features-query-v1" &&
+    (step.operation === "query" || step.operation === "queryAll")
+  ) {
+    const ogcExecutor = getOgcCompiledPlanExecutor(source);
+    if (ogcExecutor) {
+      return ogcExecutor<T>({
+        compiled: step.compiled,
+        operation: step.operation,
+        query: step.query,
+        ...(signal ? { signal } : {}),
+      });
+    }
+  }
   const query = queryFromCanonical<T>(step.query, signal);
   switch (step.operation) {
     case "query":

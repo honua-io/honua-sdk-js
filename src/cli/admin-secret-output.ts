@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { link, lstat, open, unlink } from "node:fs/promises";
 import path from "node:path";
+import { isRecord } from "../core/internal-guards.js";
 
 import type { AdminOperationId } from "../control-plane/index.js";
 import { restrictPrivateFile, syncPrivateFileDirectory, verifyPrivateFile } from "../node/private-file.js";
@@ -348,10 +349,6 @@ function pick(value: Readonly<Record<string, unknown>>, names: readonly string[]
 function record(value: unknown): Readonly<Record<string, unknown>> {
   if (!isRecord(value)) throw new Error("invalid");
   return value;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function invalidSecretResponse(operationId: AdminOneTimeSecretOperationId): Error {

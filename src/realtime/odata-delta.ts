@@ -39,6 +39,7 @@
  */
 
 import type { FeatureId } from "../contract/types.js";
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaRealtimeResumeError } from "./resumable.js";
 import type {
   RealtimeDeletePatch,
@@ -662,10 +663,6 @@ async function safeReadJson(response: Response): Promise<unknown> {
   } catch {
     return undefined;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function positiveInteger(value: number, name: string): number {

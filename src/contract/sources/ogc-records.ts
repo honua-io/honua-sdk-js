@@ -22,6 +22,8 @@ import {
   buildCql2FilterParams,
   extractEnvelopeTuple,
   formatCql2SortBy,
+  hasMoreCollectionPage,
+  resolveSourceMaxPages,
   withPagingBounds,
 } from "./query-helpers.js";
 import {
@@ -97,9 +99,16 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const response = await this.collection.search(toOgcRecordsRequest(request, this.descriptor));
     const features = (response.features ?? []).map(toTypedFeatureFromGeoJson<T>);
     const totalCount = response.numberMatched;
+    const exceededTransferLimit = hasMoreCollectionPage({
+      returned: features.length,
+      totalCount,
+      offset: request?.pagination?.offset,
+      limit: request?.pagination?.limit,
+      links: response.links,
+    });
     return {
       features,
-      exceededTransferLimit: totalCount !== undefined && features.length < totalCount,
+      exceededTransferLimit,
       ...(totalCount !== undefined ? { totalCount } : {}),
     };
   }
@@ -109,7 +118,7 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const limit = request?.pagination?.limit;
     const records = await this.collection.searchAll({
       ...toOgcRecordsRequest(request, this.descriptor),
-      ...withPagingBounds({}, limit),
+      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
     });
     const { features, exceededTransferLimit } = applyQueryAllLimit(records.map(toTypedFeatureFromGeoJson<T>), limit);
     return { features, exceededTransferLimit, totalCount: features.length };
@@ -121,7 +130,7 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const stream = this.collection.searchStream({
       ...toOgcRecordsRequest(request, this.descriptor),
       pageSize: limit !== undefined ? Math.max(1, limit) : undefined,
-      maxPages: Number.MAX_SAFE_INTEGER,
+      maxPages: resolveSourceMaxPages(request?.pagination?.maxPages),
     });
     for await (const page of stream) {
       yield { features: page.map(toTypedFeatureFromGeoJson<T>), exceededTransferLimit: false };
@@ -133,7 +142,7 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const limit = request?.pagination?.limit;
     const records = await this.collection.searchAll({
       ...toOgcRecordsRequest(request, this.descriptor),
-      ...withPagingBounds({}, limit),
+      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
     });
     return extractFeatureIds(records, limit);
   }

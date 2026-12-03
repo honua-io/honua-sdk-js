@@ -18,19 +18,10 @@ import type {
 import type { DiscoveryCacheIdentity, DiscoveryCapabilityEvidence, DiscoveryProvenance } from "./contract/discovery.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
-import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { HonuaDiscoveryError } from "./core/errors.js";
+import { isPlainRecord as isPlainObject, throwIfDiscoveryAborted as throwIfAborted } from "./core/internal-guards.js";
 import { hasStacConformance } from "./core/stac-conformance.js";
 import type { HonuaOgcCollectionSummary, HonuaOgcCollectionsResponse, HonuaStacLandingResponse } from "./core/types.js";
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError("Connection discovery was aborted.", { cause: signal.reason });
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 export interface DiscoverStacInput {
   readonly client: HonuaClient;

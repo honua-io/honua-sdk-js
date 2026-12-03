@@ -5,7 +5,8 @@ import type { DiscoveryCacheIdentity, DiscoveryCapabilityEvidence, DiscoveryProv
 import { type Capability, PROTOCOL_DEFAULT_CAPABILITIES, type SourceSchema } from "./contract/types.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
-import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { HonuaDiscoveryError } from "./core/errors.js";
+import { throwIfAborted } from "./core/internal-guards.js";
 import { type HonuaOdataMetadata, odataFieldSchema } from "./core/odata.js";
 
 /**
@@ -117,8 +118,4 @@ function discoveredOdataSourceSnapshot(
     ...(schemaV2 ? { schemaV2 } : {}),
     evidence,
   });
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

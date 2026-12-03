@@ -1,4 +1,5 @@
 import { HonuaAuthError, HonuaHttpError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaRasterBudgetError, parseRasterBudgetErrorFromHttpError } from "../raster/budget-error.js";
 import { decodeXmlEntities, parseOwsExceptionXml } from "../raster/ows-exception.js";
 import { HonuaCoverageError, HonuaCoverageServiceError, HonuaWcsExceptionError } from "./errors.js";
@@ -668,10 +669,6 @@ function resolveCoverageRequestUrl(serverBaseUrl: string, path: string): string 
 
 function isAbsoluteHttpUrl(value: string): boolean {
   return value.startsWith("http://") || value.startsWith("https://");
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isCoverageScalar(value: unknown): value is string | number {

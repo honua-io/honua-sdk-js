@@ -10,6 +10,7 @@ import {
   HonuaHttpError,
   HonuaNetworkError,
 } from "./core/errors.js";
+import { isPlainRecord as isRecord, throwIfAborted } from "./core/internal-guards.js";
 
 export interface GeoServicesMetadataAvailable {
   readonly kind: "available";
@@ -320,12 +321,6 @@ function requireRecord(value: unknown, label: string): Readonly<Record<string, u
   return value;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function readOwn(record: Readonly<Record<string, unknown>>, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(record, key);
   if (!descriptor) return undefined;
@@ -333,8 +328,4 @@ function readOwn(record: Readonly<Record<string, unknown>>, key: string): unknow
     throw new HonuaDiscoveryError("invalid-endpoint", `GeoServices metadata property "${key}" must be data.`);
   }
   return descriptor.value;
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

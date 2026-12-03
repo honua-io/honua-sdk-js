@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
 import { type HonuaWidgetHost, bindHonuaWidgetHost, pushWidgetHostState } from "./widget-host.js";
 
@@ -156,8 +157,4 @@ interface GoToProvider {
 
 function isGoToProvider(value: unknown): value is GoToProvider {
   return isRecord(value) && typeof value.goTo === "function";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

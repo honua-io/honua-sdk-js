@@ -1,4 +1,5 @@
 import { HonuaAuthError, HonuaHttpError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaZarrError, HonuaZarrServiceError } from "./errors.js";
 import type {
   RegisterZarrStoreRequest,
@@ -324,8 +325,4 @@ function responseProvider(value: unknown): RegisterZarrStoreRequest["provider"] 
     invalidResponse("provider must be AwsS3, AzureBlob, or Local.");
   }
   return value as RegisterZarrStoreRequest["provider"];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

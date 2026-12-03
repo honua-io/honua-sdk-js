@@ -72,7 +72,11 @@ export function explainQuery<T>(
   let baseSteps: readonly VersionedQueryPlanStepBase[];
   let pushdown: QueryExecutionPlan["pushdown"];
 
-  if (ir.query.aggregation && !ir.source.capabilities.includes("queryAggregate")) {
+  const useLocalAggregateFallback =
+    ir.query.aggregation !== undefined &&
+    (!ir.source.capabilities.includes("queryAggregate") ||
+      (ir.source.protocol === "ogc-features" && capabilityPolicy === "degraded" && fallback.mode === "bounded-local"));
+  if (useLocalAggregateFallback && ir.query.aggregation) {
     if (capabilityPolicy !== "degraded" || fallback.mode === "disabled") {
       throw new HonuaQueryPlanningError(
         capabilityPolicy === "degraded" ? "fallback-disabled" : "capability-not-supported",
@@ -93,7 +97,7 @@ export function explainQuery<T>(
       ir.query.aggregation,
       fallback.maxRows,
       options.descriptor.schema?.primaryKey,
-      { preserveGeometry: ogcFallback, adapterOwnsLookahead },
+      { adapterOwnsLookahead },
     );
     baseSteps = [
       {

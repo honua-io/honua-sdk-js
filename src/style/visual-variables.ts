@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   Expr,
   type Resolvable,
@@ -233,9 +234,6 @@ export function compileVisualVariables(
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
-}
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 // A class-break step requires a number. Missing classification values use its

@@ -15,6 +15,7 @@ import {
   mapQueryTileFeatureIdentity,
 } from "../contract/index.js";
 import type { FeatureId } from "../contract/types.js";
+import { isRecord } from "../core/internal-guards.js";
 import { sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 
@@ -473,8 +474,4 @@ function rasterSample(feature: unknown): HonuaHitTestRasterSample | undefined {
     band: typeof sample.band === "number" || typeof sample.band === "string" ? sample.band : undefined,
     metadata: isRecord(sample.metadata) ? sample.metadata : undefined,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

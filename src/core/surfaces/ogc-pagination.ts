@@ -1,3 +1,4 @@
+import { type HonuaPageLimitBehavior, enforcePageLimit } from "../page-limit.js";
 import type { HonuaOgcFeatureCollectionResponse, HonuaOgcFeatureResponse, HonuaOgcLink } from "../types.js";
 import { isObject } from "./helpers.js";
 
@@ -34,6 +35,7 @@ export interface OgcItemsDrainOptions {
   readonly maxPages: number;
   readonly startOffset: number;
   readonly totalLimit?: number;
+  readonly onPageLimit?: HonuaPageLimitBehavior;
 }
 
 /**
@@ -49,8 +51,8 @@ export async function* drainOgcItemPages(
   const seenPageKeys = new Set<string>();
   let cursor: OgcItemsCursor | undefined;
   let emitted = 0;
-
-  for (let page = 0; page < maxPages; page += 1) {
+  let page = 0;
+  for (; page < maxPages; page += 1) {
     const remaining = totalLimit === undefined ? pageSize : Math.max(0, totalLimit - emitted);
     if (remaining < 1) break;
     const limit = Math.min(pageSize, remaining);
@@ -75,6 +77,8 @@ export async function* drainOgcItemPages(
     }
     if (cursor !== undefined || pageFeatures.length < limit) break;
   }
+  const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
+  enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
 }
 
 export function withOgcItemsPage<T extends { extraParams?: Record<string, string | number | boolean> }>(

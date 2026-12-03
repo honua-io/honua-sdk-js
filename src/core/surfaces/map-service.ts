@@ -1,5 +1,6 @@
 import type { HonuaMetadataRequestOptions } from "../cache-state.js";
 import type { HonuaClient } from "../client.js";
+import { enforcePageLimit, requestedPageLimitBehavior } from "../page-limit.js";
 import { encodeServiceIdPath } from "../path-utils.js";
 import type { HonuaProtocolTransportTarget } from "../protocol-transport.js";
 import type {
@@ -171,7 +172,8 @@ export class HonuaMapService<TClient extends HonuaProtocolTransportTarget = Honu
     const maxPages = positiveIntOrDefault(request.maxPages, 100);
     const features: HonuaFeature[] = [];
     let offset = 0;
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await this.queryLayer({
         ...request,
         extraParams: { ...(request.extraParams ?? {}), resultOffset: offset, resultRecordCount: pageSize },
@@ -182,6 +184,7 @@ export class HonuaMapService<TClient extends HonuaProtocolTransportTarget = Honu
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
     return features;
   }
 
@@ -191,7 +194,8 @@ export class HonuaMapService<TClient extends HonuaProtocolTransportTarget = Honu
     const pageSize = positiveIntOrDefault(request.pageSize, 2000);
     const maxPages = positiveIntOrDefault(request.maxPages, 100);
     let offset = 0;
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await this.queryLayer({
         ...request,
         extraParams: { ...(request.extraParams ?? {}), resultOffset: offset, resultRecordCount: pageSize },
@@ -202,6 +206,7 @@ export class HonuaMapService<TClient extends HonuaProtocolTransportTarget = Honu
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
   }
 
   public async queryLayerFeatureCount(request: HonuaMapServiceQueryLayerCountRequest): Promise<number> {

@@ -7,6 +7,7 @@ import {
   resolveRequestUrl,
 } from "./http-transport-helpers.js";
 import {
+  DEFAULT_MAX_RESPONSE_BYTES,
   type PipelineFetchOptions,
   type RedirectPolicy,
   decodePbfOrFallbackJson,
@@ -239,9 +240,17 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
   public async requestBytes(
     method: QueryMethod,
     path: string,
-    ...rest: [accept: string | undefined, init?: RequestInit, callerSignal?: AbortSignal]
+    ...rest:
+      | [accept: string | undefined, init?: RequestInit, callerSignal?: AbortSignal]
+      | [
+          accept: string | undefined,
+          init?: RequestInit,
+          callerSignal?: AbortSignal,
+          options?: { maxResponseBytes?: number },
+        ]
   ): Promise<{ bytes: Uint8Array; contentType: string; empty: boolean }> {
-    const [accept, init, callerSignal] = rest;
+    const [accept, init, callerSignal, options] = rest;
+    const maxBytes = validateMaxResponseBytes(options?.maxResponseBytes) ?? DEFAULT_MAX_RESPONSE_BYTES;
     const acceptHeader = accept ?? "application/octet-stream";
     const request: HonuaRequestContext = {
       url: resolveRequestUrl(this.baseUrl, path),
@@ -258,7 +267,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       deadlineThroughFinalize: true,
       finalize: async ({ response, runAfter, deadlineSignal }) => {
         await runAfter();
-        const bytes = await readBoundedResponseBytes(response, Number.MAX_SAFE_INTEGER, deadlineSignal);
+        const bytes = await readBoundedResponseBytes(response, maxBytes, deadlineSignal);
         return {
           bytes,
           contentType: response.headers.get("content-type") ?? acceptHeader,

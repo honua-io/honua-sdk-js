@@ -12,6 +12,7 @@
  */
 
 import { HonuaSdkError } from "../core/error-envelope.js";
+import { isRecord } from "../core/internal-guards.js";
 import type { FeatureSelectionTarget, FieldFilterClause, FilterClause } from "../exploration/index.js";
 import type { SceneCameraState, SceneDetailState, SceneStoreSlice, SceneTimelineState } from "./types.js";
 
@@ -1390,10 +1391,6 @@ function isRealtimeStatus(value: unknown): value is SceneStateSyncRealtimeValue[
 
 function isFidelity(value: unknown): value is SceneStateSyncFidelity {
   return value === "exact" || value === "equivalent" || value === "unsupported";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function once(callback: () => void): () => void {

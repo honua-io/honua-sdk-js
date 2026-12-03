@@ -16,6 +16,7 @@ import {
 import type { SourceDescriptor } from "./contract/types.js";
 import { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { isPlainRecord as isRecord, throwIfAborted } from "./core/internal-guards.js";
 import type { HonuaClientOptions } from "./core/types.js";
 import {
   type GeoServicesServiceKind,
@@ -1088,12 +1089,6 @@ function requireRecord(value: unknown, label: string): Readonly<Record<string, u
   return value;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function readOptional(record: Readonly<Record<string, unknown>>, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(record, key);
   if (!descriptor) return undefined;
@@ -1208,8 +1203,4 @@ function assertClientEndpoint(client: HonuaClient, endpoint: string): void {
       { endpoint: expected, clientEndpoint: actual },
     );
   }
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

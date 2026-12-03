@@ -1,5 +1,6 @@
 import type { HonuaMetadataRequestOptions } from "../cache-state.js";
 import type { HonuaClient } from "../client.js";
+import { enforcePageLimit, requestedPageLimitBehavior } from "../page-limit.js";
 import { restLayerPath } from "../path-utils.js";
 import type { HonuaProtocolTransportTarget } from "../protocol-transport.js";
 import type { HonuaFeature, HonuaLayerMetadata, HonuaQueryResponse, HonuaRelatedRecordsResponse } from "../types.js";
@@ -68,7 +69,8 @@ export class HonuaMapLayer<
     const maxRecords = normalizeMaxRecords(request.maxRecords);
     const features: HonuaFeature[] = [];
     let offset = normalizeOffset(request.resultOffset);
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       if (maxRecords !== undefined && features.length >= maxRecords) break;
       const requested = maxRecords === undefined ? pageSize : Math.min(pageSize, maxRecords - features.length);
       const response = await this.queryFeatures({
@@ -81,6 +83,8 @@ export class HonuaMapLayer<
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < requested) break;
     }
+    const budgetMet = maxRecords !== undefined && features.length >= maxRecords;
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request), budgetMet });
     return maxRecords !== undefined && features.length > maxRecords ? features.slice(0, maxRecords) : features;
   }
 
@@ -90,7 +94,8 @@ export class HonuaMapLayer<
     const pageSize = positiveIntOrDefault(request.pageSize, 2000);
     const maxPages = positiveIntOrDefault(request.maxPages, 100);
     let offset = normalizeOffset(request.resultOffset);
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await this.queryFeatures({
         ...request,
         extraParams: { ...(request.extraParams ?? {}), resultOffset: offset, resultRecordCount: pageSize },
@@ -101,6 +106,7 @@ export class HonuaMapLayer<
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
   }
 
   public async queryFeatureCount(request: HonuaMapLayerQueryCountRequest = {}): Promise<number> {

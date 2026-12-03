@@ -25,7 +25,11 @@ export { compileDuckDbQuery, compileDuckDbQueryV2, compileSemanticDuckDbQuery } 
 export { executeQueryPlan } from "./executor.js";
 export { compileGeoServicesQuery, compileSemanticGeoServicesQuery } from "./geoservices.js";
 export { compileGrpcQuery, compileSemanticGrpcQuery } from "./grpc.js";
-export { compileOgcApiFeaturesQuery, compileSemanticOgcApiFeaturesQuery } from "./ogc-features.js";
+export {
+  compileOgcApiFeaturesQuery,
+  compileSemanticOgcApiFeaturesQuery,
+  ogcItemsRequestFromCompiled,
+} from "./ogc-features.js";
 export { odataProtocolModule } from "./odata-protocol-module.js";
 export type {
   OdataProtocolExecutionQuery,

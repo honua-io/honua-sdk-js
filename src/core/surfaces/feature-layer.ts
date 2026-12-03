@@ -2,6 +2,7 @@ import type { SpatialAggregationResult } from "../../contract/spatial-aggregatio
 import type { HonuaMetadataRequestOptions } from "../cache-state.js";
 import type { HonuaClient } from "../client.js";
 import { HonuaCapabilityNotSupportedError } from "../errors.js";
+import { enforcePageLimit, requestedPageLimitBehavior } from "../page-limit.js";
 import { numericPathSegment, restLayerPath } from "../path-utils.js";
 import type { HonuaProtocolTransportTarget } from "../protocol-transport.js";
 import type {
@@ -82,8 +83,8 @@ export class HonuaFeatureLayer<
     const features: HonuaTypedFeature<T>[] = [];
     let offset = normalizeOffset(request.resultOffset);
     let previousPageSignature: string | undefined;
-
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       if (maxRecords !== undefined && features.length >= maxRecords) break;
       const requested = maxRecords === undefined || grpc ? pageSize : Math.min(pageSize, maxRecords - features.length);
       const response = await this.queryFeatures({
@@ -107,6 +108,8 @@ export class HonuaFeatureLayer<
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < requested) break;
     }
+    const budgetMet = maxRecords !== undefined && features.length >= maxRecords;
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request), budgetMet });
     return maxRecords !== undefined && features.length > maxRecords ? features.slice(0, maxRecords) : features;
   }
 
@@ -118,8 +121,8 @@ export class HonuaFeatureLayer<
     const grpc = isTargetGrpcWeb(this.client);
     let offset = normalizeOffset(request.resultOffset);
     let previousPageSignature: string | undefined;
-
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await this.queryFeatures({
         ...request,
         extraParams: withoutPagingExtraParams(request.extraParams),
@@ -141,6 +144,7 @@ export class HonuaFeatureLayer<
       offset += pageFeatures.length;
       if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
   }
 
   private guardGrpcPageAdvance(input: {

@@ -550,6 +550,12 @@ export interface PaginationSpec {
   offset?: number;
   /** Maximum records per page. Implementation may clamp. */
   limit?: number;
+  /**
+   * Maximum number of pages that multi-page operations (`queryAll`,
+   * `queryExtent`, `queryObjectIds`, `queryAggregate`, `stream`) may fetch.
+   * Defaults to a finite ceiling of 1,000 pages when omitted.
+   */
+  maxPages?: number;
 }
 
 export interface SortSpec {

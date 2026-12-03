@@ -20,7 +20,7 @@ import type {
   Result,
   SourceDescriptor,
 } from "../types.js";
-import { computeExtentFromFeatureCollection, hasExtentFilter } from "./query-helpers.js";
+import { computeExtentFromFeatureCollection, hasExtentFilter, resolveSourceMaxPages } from "./query-helpers.js";
 import { type SourceImplementation, ensureCapability, makeSource } from "./shared.js";
 import { WfsSourceRuntime, runGetFeatureJson, stripWfsDrainFields } from "./wfs-helpers.js";
 
@@ -133,10 +133,11 @@ class WfsSourceImpl<T> implements Partial<SourceImplementation<T>> {
     }
     const choice = await this.runtime.negotiateJsonOrThrow(request?.signal);
     const extentRequest = stripWfsDrainFields(request);
+    const maxPages = resolveSourceMaxPages(request?.pagination?.maxPages);
     let extent: HonuaExtent | null = null;
     let count = 0;
     let offset = 0;
-    while (true) {
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
       const json = await runGetFeatureJson({
         featureType,
         choice,
@@ -161,11 +162,12 @@ class WfsSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const { discovered, module } = this.runtime;
     const limit = request?.pagination?.limit;
     if (limit === 0) return;
+    const maxPages = resolveSourceMaxPages(request?.pagination?.maxPages);
     const pageSize = typeof limit === "number" && limit > 0 ? Math.max(1, limit) : WFS_DRAIN_PAGE_SIZE;
     let offset = request?.pagination?.offset ?? 0;
     let totalCount: number | undefined;
     const seenPages = new Set<string>();
-    while (true) {
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
       const result = await module.execute<T>(discovered, {
         compiled: await this.runtime.compileQuery(
           { ...(request ?? {}), pagination: { offset, limit: pageSize } },
@@ -196,10 +198,11 @@ class WfsSourceImpl<T> implements Partial<SourceImplementation<T>> {
     if (requestedLimit === 0) return [];
     const choice = await this.runtime.negotiateJsonOrThrow(request?.signal);
     const limitCap = typeof requestedLimit === "number" && requestedLimit > 0 ? requestedLimit : undefined;
+    const maxPages = resolveSourceMaxPages(request?.pagination?.maxPages);
     const ids: FeatureId[] = [];
     let offset = request?.pagination?.offset ?? 0;
     const idsRequest = stripWfsDrainFields(request);
-    while (true) {
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
       const remainingCap = limitCap !== undefined ? Math.max(0, limitCap - ids.length) : undefined;
       if (remainingCap === 0) break;
       const pageSize = remainingCap !== undefined ? Math.min(WFS_DRAIN_PAGE_SIZE, remainingCap) : WFS_DRAIN_PAGE_SIZE;

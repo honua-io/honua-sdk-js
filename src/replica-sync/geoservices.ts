@@ -61,6 +61,7 @@
 
 import { screenPersistedString } from "../connect-url-safety.js";
 import { HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaHttpError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { encodePathSegment, encodeServiceIdPath, numericPathSegment } from "../core/path-utils.js";
 import type { HonuaRawRequest, QueryMethod } from "../core/types.js";
 import { HonuaReplicaSyncError } from "./errors.js";
@@ -1413,10 +1414,6 @@ function paginate<T>(items: ReadonlyArray<T>, limit?: number, cursor?: string): 
   const page = items.slice(start, end);
   const nextCursor = end < items.length ? String(end) : undefined;
   return { items: page, ...(nextCursor === undefined ? {} : { cursor: nextCursor }), totalCount: items.length };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function requireNonEmpty(value: string, label: string): string {

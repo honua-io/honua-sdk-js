@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import type { HonuaRelatedRecordsResponse, QueryMethod } from "../core/types.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
 import type { FeatureLayerCompat } from "./feature-layer.js";
@@ -594,10 +595,6 @@ function extractObjectId(attributes: Record<string, unknown>, objectIdField: str
     }
   }
   return undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function normalizeObjectId(value: unknown): number | undefined {

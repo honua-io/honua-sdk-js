@@ -4,6 +4,7 @@ import { toPmtilesSourceUrl } from "../contract/pmtiles.js";
 import type { HonuaClient } from "../core/client.js";
 import { type HonuaErrorOptions, HonuaSdkError } from "../core/error-envelope.js";
 import { HonuaAbortError } from "../core/errors.js";
+import { throwIfAborted } from "../core/internal-guards.js";
 import { combineAbortSignals } from "../core/wire-shared.js";
 
 const JOBS_PATH = "/api/v1/admin/tile-operations/jobs";
@@ -737,7 +738,7 @@ async function bounded(response: Response, maximum: number, signal?: AbortSignal
   let total = 0;
   try {
     for (;;) {
-      throwIfAborted(signal);
+      throwIfAborted(signal, "PMTiles lifecycle request was aborted.");
       const next = await reader.read();
       if (next.done) break;
       total += next.value.byteLength;
@@ -1051,12 +1052,8 @@ function zoom(value: number, label: string): number {
   return result;
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new HonuaAbortError("PMTiles lifecycle request was aborted.");
-}
-
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  throwIfAborted(signal);
+  throwIfAborted(signal, "PMTiles lifecycle request was aborted.");
   if (ms === 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(done, ms);

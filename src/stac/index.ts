@@ -8,6 +8,7 @@
 import type { CloudNativeMaturity } from "../cloud-native-discovery/index.js";
 import { HonuaClient } from "../core/client.js";
 import { HonuaAbortError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaStacSearch } from "../core/stac.js";
 import type {
   HonuaClientOptions,
@@ -539,10 +540,6 @@ function optionalNumberArray<Key extends string>(value: unknown, key: Key): Part
   return Array.isArray(value) && value.every((entry) => typeof entry === "number" && Number.isFinite(entry))
     ? ({ [key]: [...value] } as unknown as Record<Key, readonly number[]>)
     : {};
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const ASSET_MATURITY = {

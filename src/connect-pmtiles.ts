@@ -18,6 +18,7 @@ import {
 import type { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError, isHonuaError } from "./core/errors.js";
 import { cancelBody, parseContentRange } from "./core/http-range.js";
+import { throwIfAborted } from "./core/internal-guards.js";
 
 const PMTILES_HEADER_REQUEST_BYTES = 16_384;
 export const PMTILES_RETAINED_METADATA_JSON_BYTES = 1_000_000;
@@ -949,10 +950,6 @@ function canonicalUrl(value: string): string {
   const url = new URL(value);
   url.hash = "";
   return url.toString();
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }
 
 function discoveryRangeError(reason: string, message: string, cause?: unknown): HonuaDiscoveryError {

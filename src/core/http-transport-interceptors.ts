@@ -39,6 +39,12 @@ export interface PipelineFetchOptions {
   prepareResponse?: (response: Response, deadlineSignal: AbortSignal | undefined) => Promise<Response>;
 }
 
+/**
+ * Default finite response-body ceiling (64 MiB) applied to transport byte,
+ * text, and PBF reads when the caller does not specify `maxResponseBytes`.
+ */
+export const DEFAULT_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
+
 export function validateMaxResponseBytes(value: number | undefined): number | undefined {
   if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new TypeError("maxResponseBytes must be a positive safe integer.");
@@ -91,7 +97,7 @@ export async function readTextErrorBody(input: {
   readonly deadlineSignal: AbortSignal | undefined;
 }): Promise<unknown> {
   const { response, acceptHeader, maxBytes, deadlineSignal } = input;
-  const limit = maxBytes ?? Number.MAX_SAFE_INTEGER;
+  const limit = maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   const text = new TextDecoder().decode(await readBoundedResponseBytes(response.clone(), limit, deadlineSignal));
   const contentType = response.headers.get("content-type") ?? acceptHeader;
   return text ? { raw: text, contentType } : {};
@@ -108,7 +114,7 @@ export async function finalizeTextResponse(input: {
   if (maxBytes === undefined) {
     await runAfter();
     const text = new TextDecoder().decode(
-      await readBoundedResponseBytes(response, Number.MAX_SAFE_INTEGER, deadlineSignal),
+      await readBoundedResponseBytes(response, DEFAULT_MAX_RESPONSE_BYTES, deadlineSignal),
     );
     return { text, contentType: response.headers.get("content-type") ?? acceptHeader, status: response.status };
   }
@@ -252,10 +258,12 @@ export async function decodePbfOrFallbackJson(spec: {
   readonly params: URLSearchParams;
   readonly fallbackSignal: AbortSignal | undefined;
   readonly deadlineSignal: AbortSignal | undefined;
+  readonly maxResponseBytes?: number;
   readonly requestFallbackJson: (path: string, signal: AbortSignal | undefined) => Promise<unknown>;
 }): Promise<unknown> {
   try {
-    const buffer = await readBoundedResponseBytes(spec.response, Number.MAX_SAFE_INTEGER, spec.deadlineSignal);
+    const maxBytes = validateMaxResponseBytes(spec.maxResponseBytes) ?? DEFAULT_MAX_RESPONSE_BYTES;
+    const buffer = await readBoundedResponseBytes(spec.response, maxBytes, spec.deadlineSignal);
     const decode = getCachedPbfDecoder() ?? (await loadPbfDecoder());
     return decode(buffer);
   } catch (error) {

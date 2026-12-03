@@ -1213,7 +1213,7 @@ describe("contract / OGC materialized operations ignore Query.pagination", () =>
     const request = itemsAllSpy.mock.calls[0][0] as HonuaOgcCollectionItemsAllRequest;
     expect(request.limit).toBeUndefined();
     expect(request.offset).toBeUndefined();
-    expect(request.maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect(request.maxPages).toBe(1_000);
     expect(result.features).toHaveLength(PARCEL_FEATURES.length);
     expect(result.aggregateRows).toEqual([
       { STATE: "CA", SUM_ACRES: 19.5 },
@@ -1233,7 +1233,7 @@ describe("contract / OGC materialized operations ignore Query.pagination", () =>
     expect(request.filter).toBe("1=1");
     expect(request.limit).toBeUndefined();
     expect(request.offset).toBeUndefined();
-    expect(request.maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect(request.maxPages).toBe(1_000);
     expect(out).toEqual({
       extent: { xmin: -123, ymin: 37, xmax: -120, ymax: 45 },
       count: PARCEL_FEATURES.length,
@@ -1415,7 +1415,7 @@ describe("contract / queryAll + stream drain past the core default page cap", ()
     });
     await dataset.source<ParcelAttrs>("parcels-fs")!.queryAll();
     const forwarded = spy.mock.calls[0][0] as { maxPages?: number } | undefined;
-    expect(forwarded?.maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect(forwarded?.maxPages).toBe(1_000);
   });
 
   it("geoservices-feature-service: stream overrides the 100-page core default", async () => {
@@ -1439,7 +1439,7 @@ describe("contract / queryAll + stream drain past the core default page cap", ()
       void _page;
     }
     const forwarded = spy.mock.calls[0][0] as { maxPages?: number } | undefined;
-    expect(forwarded?.maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect(forwarded?.maxPages).toBe(1_000);
   });
 
   it("geoservices-map-service: queryAll + stream override the 100-page core default", async () => {
@@ -1464,8 +1464,8 @@ describe("contract / queryAll + stream drain past the core default page cap", ()
     for await (const _page of source.stream()) {
       void _page;
     }
-    expect((allSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(Number.MAX_SAFE_INTEGER);
-    expect((streamSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect((allSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(1_000);
+    expect((streamSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(1_000);
   });
 
   it("ogc-features: queryAll + stream override the 100-page core default", async () => {
@@ -1493,8 +1493,8 @@ describe("contract / queryAll + stream drain past the core default page cap", ()
     for await (const _page of source.stream()) {
       void _page;
     }
-    expect((allSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(Number.MAX_SAFE_INTEGER);
-    expect((streamSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(Number.MAX_SAFE_INTEGER);
+    expect((allSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(1_000);
+    expect((streamSpy.mock.calls[0][0] as { maxPages?: number }).maxPages).toBe(1_000);
   });
 
   it("geoservices-feature-service: queryAll actually iterates past page 100 at runtime when unbounded", async () => {
