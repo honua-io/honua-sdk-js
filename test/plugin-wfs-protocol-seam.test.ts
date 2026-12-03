@@ -1551,7 +1551,13 @@ describe("WFS query-capable protocol-module seam (#823)", () => {
     });
     const envelope = serializeHonuaError(failure);
     expect(envelope.context).toEqual({ reason: "invalid-capabilities" });
-    expect(envelope.cause).toEqual({ name: expect.any(String) });
+    expect(envelope.cause).toEqual({
+      name: "HonuaWfsCapabilitiesParseError",
+      code: "core.wfs-capabilities-parse",
+      domain: "core",
+      category: "protocol",
+      retryable: false,
+    });
     expect(JSON.stringify(envelope)).not.toContain("WFS_Capabilities");
   });
 
