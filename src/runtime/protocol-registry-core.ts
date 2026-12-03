@@ -29,23 +29,12 @@ export async function registerMaplibreProtocol(options: {
   readonly createHandler: () => unknown | Promise<unknown>;
   readonly maplibre: MaplibreProtocolRegistrar;
 }): Promise<void> {
-  const scheme = options.scheme;
-  if (typeof scheme !== "string" || scheme.length === 0) throw new TypeError("A protocol scheme is required.");
-  if (registrations.has(scheme)) return;
-  const pending = inFlight.get(scheme);
-  if (pending) return pending;
-
-  const run = (async () => {
-    const handler = await options.createHandler();
-    options.maplibre.addProtocol(scheme, handler);
-    registrations.set(scheme, { registrar: options.maplibre, handler });
-  })();
-  inFlight.set(scheme, run);
-  try {
-    await run;
-  } finally {
-    inFlight.delete(scheme);
-  }
+  const registrar = options.maplibre;
+  return registerMaplibreProtocolLazy({
+    scheme: options.scheme,
+    createHandler: options.createHandler,
+    resolveRegistrar: async () => registrar,
+  });
 }
 
 /**

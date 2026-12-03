@@ -233,8 +233,20 @@ function createScaleControl(options: {
   };
 }
 
+function deepestFullscreenElement(doc: Document): Element | null {
+  let element = doc.fullscreenElement;
+  while (element?.shadowRoot?.fullscreenElement) {
+    element = element.shadowRoot.fullscreenElement;
+  }
+  return element;
+}
+
+function isMapFullscreen(doc: Document, mapContainer: HTMLElement): boolean {
+  return deepestFullscreenElement(doc) === mapContainer;
+}
+
 function readFullscreenButtonState(doc: Document, mapContainer: HTMLElement): { className: string; label: string } {
-  const active = doc.fullscreenElement === mapContainer;
+  const active = isMapFullscreen(doc, mapContainer);
   return {
     className: active ? "maplibregl-ctrl-shrink" : "maplibregl-ctrl-fullscreen",
     label: active ? "Exit fullscreen" : "Enter fullscreen",
@@ -242,7 +254,7 @@ function readFullscreenButtonState(doc: Document, mapContainer: HTMLElement): { 
 }
 
 function toggleFullscreenState(doc: Document, mapContainer: HTMLElement): void {
-  if (doc.fullscreenElement === mapContainer) {
+  if (isMapFullscreen(doc, mapContainer)) {
     if (typeof doc.exitFullscreen === "function") void doc.exitFullscreen();
     return;
   }

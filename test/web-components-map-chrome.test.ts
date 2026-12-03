@@ -157,3 +157,30 @@ it("escapes &, <, >, double quotes, and single quotes in labelled-section attrib
     "A &amp; B &lt;tag attr=&quot;1&quot; alt=&#39;2&#39;&gt;",
   );
 });
+
+it("treats a map container inside a shadow root as fullscreen and exits on the next click", () => {
+  const map = createMockMapLibreMap(10);
+  const shadowHost = document.createElement("div");
+  const shadowRoot = shadowHost.attachShadow({ mode: "open" });
+  shadowRoot.append(map.getContainer());
+  document.body.append(shadowHost);
+  Object.defineProperty(shadowRoot, "fullscreenElement", { value: map.getContainer(), configurable: true });
+  Object.defineProperty(document, "fullscreenElement", { value: shadowHost, configurable: true });
+  const exitFullscreen = vi.fn(async () => undefined);
+  Object.defineProperty(document, "exitFullscreen", { value: exitFullscreen, configurable: true });
+
+  try {
+    const fullscreen = document.createElement("honua-fullscreen") as HonuaFullscreenElement;
+    document.body.append(fullscreen);
+    fullscreen.map = map as never;
+    document.dispatchEvent(new Event("fullscreenchange"));
+
+    const button = fullscreen.shadowRoot?.querySelector<HTMLButtonElement>("button");
+    expect(button?.getAttribute("aria-label")).toBe("Exit fullscreen");
+    button?.click();
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+  } finally {
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+  }
+});
