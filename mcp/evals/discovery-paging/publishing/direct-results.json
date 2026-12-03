@@ -1,0 +1,46 @@
+[
+  {
+    "case": "development",
+    "kind": "standard",
+    "sdk_operation": "publishLayer",
+    "storage_mode": "source",
+    "http_status": 201,
+    "before": {
+      "published": false,
+      "matchingCount": null,
+      "controlCount": 181
+    },
+    "after": {
+      "published": true,
+      "matchingCount": 3,
+      "controlCount": 181
+    },
+    "source_filtered_count": 3,
+    "proposals_after": 0,
+    "revoked_before_anonymous_read": true,
+    "pass": true,
+    "publish_revoke_readback_wall_s": 1.051
+  },
+  {
+    "case": "final",
+    "kind": "standard",
+    "sdk_operation": "publishLayer",
+    "storage_mode": "source",
+    "http_status": 201,
+    "before": {
+      "published": false,
+      "matchingCount": null,
+      "controlCount": 201
+    },
+    "after": {
+      "published": true,
+      "matchingCount": 2,
+      "controlCount": 201
+    },
+    "source_filtered_count": 2,
+    "proposals_after": 0,
+    "revoked_before_anonymous_read": true,
+    "pass": true,
+    "publish_revoke_readback_wall_s": 1.059
+  }
+]

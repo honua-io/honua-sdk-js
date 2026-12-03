@@ -1,0 +1,19 @@
+# Authenticated operator catalogs
+
+Three synthetic users signed in to a disposable Honua deployment through Keycloak. Honua's live role registry contained `admin`, `editor`, and `viewer`. Each user had exactly one of these roles, which Honua reported in both the browser session and a separate bearer-only request. Native MCP and the JS stdio proxy returned 12 default and 168 full tool descriptors for all three roles. The catalog hashes also matched for all nine named workflow views. [Per-role measurements and pinned builds](operator-catalog.json)
+
+| Operator role | Native `honua_list_layers` | JS proxy `honua_list_layers` |
+| --- | --- | --- |
+| Admin | Success, zero layers on the unseeded deployment | Success, zero layers |
+| Editor | `permission_denied` | `permission_denied` |
+| Viewer | `permission_denied` | `permission_denied` |
+
+All six clients listed the read tool in both the default and full catalog. These execution results cover the role claim alone. The IdP issued no additional Honua data permissions. The paging trials used a separate fixture. [Managed-key qualification](catalog-roles.json)
+
+## Repeat the check
+
+1. Start the pinned development Compose stack under a unique project name with fresh volumes, loopback ports and no feature seed. Enable the Enterprise development grant and the pinned stack's contract migrations. Add a Keycloak 26.4.7 service with a private realm, a confidential standard-flow client and three password-protected users. Assign each user one client role named above. Use Keycloak's user client role mapper to include this client's multivalued `roles` claim in the ID token. Register the exact HTTPS Honua URI ending in `/admin/auth/callback`.
+2. Configure generic OIDC on Honua with `Oidc__Enabled`, `Oidc__Generic__Enabled`, `Oidc__Generic__Authority`, `Oidc__Generic__ClientId`, `Oidc__Generic__ClientSecret` and `Oidc__AdminAuthCallbackUri`. Set `Public__BaseUrl` and `PUBLIC_BASE_URL` to the HTTPS Honua origin. Enable `Authentication__OperatorBearer__Enabled` with a fresh secret of at least 32 bytes in `Authentication__OperatorBearer__SigningKey`. Use TLS certificates with matching hostnames under a test CA trusted by the clients and Honua. The IdP's issuer hostname must resolve from the browser and the Honua container.
+3. Start with a fresh browser cookie jar per user. Under `/api/v1/admin/auth`, POST `providers/oidc/authorize-url`, open its authorization URL and complete password login with PKCE S256. POST the callback's code and state to `providers/oidc/token` using `grantType=authorization_code`. Verify the subject and assigned role via GET `session`. GET `csrf` and POST `bearer` with the returned token in `X-Honua-CSRF` and the Honua origin. With a separate cookie-free client using only the issued bearer, verify that `session` reports the same subject and role and `providerKey=operator-bearer`. Read the built-in roles from `/api/v1/admin/roles` with the admin bearer.
+4. Connect each bearer directly with `connectUpstream({remoteUrl, authToken})` and through the published JS proxy with `HONUA_MCP_REMOTE_URL` and `HONUA_MCP_AUTH_TOKEN`. Use the HTTPS `/mcp` endpoint for both. Exhaust `tools/list` cursors, first without a workflow selector and then with each named view and `full` under `_meta["honua.io/workflow-view"]`. Sort tool descriptors by name, recursively sort their object keys and hash the JSON array with SHA-256. Call `honua_list_layers` with `limit=1` in each default view. Record only counts, digests and structured result codes. [Catalog helper](../catalog.mjs)
+5. POST `logout` using the browser session and CSRF header. Check that the same bearer now yields an unauthenticated session. Remove this Compose project with `down --volumes`, verify its labeled containers, networks and volumes are gone, and discard private certificates and credentials.

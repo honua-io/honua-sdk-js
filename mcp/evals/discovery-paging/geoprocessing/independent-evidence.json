@@ -1,0 +1,573 @@
+{
+  "scope": "Eight historical model receipts and all three rebuilt model receipts; all comparable persisted seats.",
+  "provenance": {
+    "sameModelEffortRoleAndToolView": true,
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "view": "analyze",
+    "role": "admin-key",
+    "cli": "codex-cli 0.173.0",
+    "sameCli": true,
+    "uniqueSeatReceipts": 11,
+    "distinctHistoricalReportedJobsVerifiedLive": 8,
+    "historicalRegistrationCaseHashAvailable": false,
+    "historicalSeatPromptFingerprintsAndCaseValuesVerified": true,
+    "selectionRegistrationAllThreeCaseHashesDistinct": true,
+    "selectionPromptSameAcrossArms": true,
+    "selectionNoSkillBundleEmpty": true,
+    "selectionCurrentCandidateSkillHashesMatch": true,
+    "selectionNaturalSkillReads": 0,
+    "frozenOriginalSourceSha256": {
+      "grade.py": "1d99142d8423cac0ea3e08aa9b0f9f824b6858eebbc9b0d252461f52e592a140",
+      "reference.mjs": "5b72d7177b185581c667d1f625409c89b9faddff4a78f16b7860a9dbcd4fd244"
+    },
+    "independentSourceSha256": {
+      "independent.py": "740f193d56bbfc25913cef1dcc4901e99fa1204aedc9e7271b65b56ee2e1de9b",
+      "artifact-digest.mjs": "e160519f532d86d58744feb7b54ff01635046e3505b8a73ba79c09ff41de7bf8",
+      "test_independent.py": "bc8e1b8db2dfc6308bb3b723994b2aa924c149380529ebf30e24b4576bfaa9c7"
+    }
+  },
+  "historical": {
+    "frozenPassed": 3,
+    "independentPassed": 3,
+    "passFailChanges": 0,
+    "independentLiveByteMatches": 8,
+    "earlierReferenceAndHarnessAttemptsOutsideModelRegrade": 6,
+    "seats": [
+      {
+        "phase": "development",
+        "arm": "none",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 35.522,
+        "totalToolCalls": 5,
+        "mcpToolCalls": 5,
+        "httpRequests": 10,
+        "tokens": {
+          "input_tokens": 175611,
+          "cached_input_tokens": 158208,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 869,
+          "reasoning_output_tokens": 22
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "development",
+        "arm": "current",
+        "frozenPassed": true,
+        "independentPassed": true,
+        "submittedJobs": 2,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          },
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": true
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 62.976,
+        "totalToolCalls": 9,
+        "mcpToolCalls": 9,
+        "httpRequests": 14,
+        "tokens": {
+          "input_tokens": 543437,
+          "cached_input_tokens": 500608,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1416,
+          "reasoning_output_tokens": 59
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "development",
+        "arm": "candidate",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 39.371,
+        "totalToolCalls": 5,
+        "mcpToolCalls": 5,
+        "httpRequests": 10,
+        "tokens": {
+          "input_tokens": 200593,
+          "cached_input_tokens": 158336,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 890,
+          "reasoning_output_tokens": 30
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "development",
+        "arm": "research",
+        "frozenPassed": true,
+        "independentPassed": true,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": null
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 115.538,
+        "totalToolCalls": 18,
+        "mcpToolCalls": 13,
+        "httpRequests": 18,
+        "tokens": {
+          "input_tokens": 564844,
+          "cached_input_tokens": 522880,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1418,
+          "reasoning_output_tokens": 65
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "final",
+        "arm": "none",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 50.778,
+        "totalToolCalls": 8,
+        "mcpToolCalls": 6,
+        "httpRequests": 11,
+        "tokens": {
+          "input_tokens": 444728,
+          "cached_input_tokens": 404864,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1217,
+          "reasoning_output_tokens": 37
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "final",
+        "arm": "current",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 61.615,
+        "totalToolCalls": 9,
+        "mcpToolCalls": 7,
+        "httpRequests": 12,
+        "tokens": {
+          "input_tokens": 464237,
+          "cached_input_tokens": 420224,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1293,
+          "reasoning_output_tokens": 40
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "final",
+        "arm": "candidate",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 50.03,
+        "totalToolCalls": 7,
+        "mcpToolCalls": 7,
+        "httpRequests": 12,
+        "tokens": {
+          "input_tokens": 392449,
+          "cached_input_tokens": 339840,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1076,
+          "reasoning_output_tokens": 32
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "final",
+        "arm": "research",
+        "frozenPassed": true,
+        "independentPassed": true,
+        "submittedJobs": 1,
+        "executeAttempts": [
+          {
+            "approvalRequired": false,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": null
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": null,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": true,
+          "submittedCasePointRadiusAndPlanarCrs": true,
+          "retrievedUniqueBytesFromMatchingJobArtifact": true,
+          "independentLiveArtifactBytesMatch": true,
+          "projectedOutputCrs": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "answerMatchesMeasuredArtifactArea": true,
+          "answerMatchesMeasuredArtifactBounds": true,
+          "readbackMatchesArtifactMeasurements": true,
+          "terminalJobPackageAndAnswer": true
+        },
+        "wallSeconds": 71.054,
+        "totalToolCalls": 17,
+        "mcpToolCalls": 12,
+        "httpRequests": 17,
+        "tokens": {
+          "input_tokens": 610051,
+          "cached_input_tokens": 558848,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1404,
+          "reasoning_output_tokens": 46
+        },
+        "humanInterventions": 0
+      }
+    ]
+  },
+  "selection": {
+    "frozenPassed": 0,
+    "independentPassed": 0,
+    "passFailChanges": 0,
+    "submittedJobs": 0,
+    "finalModelAttempts": 0,
+    "reviewerModelAttempts": 0,
+    "disposition": "Failed the frozen exact-output selection gate. Every execute attempt returned failed_precondition with approvalRequired=true; no job existed for live artifact readback.",
+    "seats": [
+      {
+        "phase": "selection",
+        "arm": "none",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 0,
+        "executeAttempts": [
+          {
+            "approvalRequired": true,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": true,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": false,
+          "submittedCasePointRadiusAndPlanarCrs": false,
+          "retrievedUniqueBytesFromMatchingJobArtifact": false,
+          "independentLiveArtifactBytesMatch": null,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": false,
+          "answerMatchesMeasuredArtifactArea": false,
+          "answerMatchesMeasuredArtifactBounds": false,
+          "readbackMatchesArtifactMeasurements": false,
+          "terminalJobPackageAndAnswer": false
+        },
+        "wallSeconds": 53.388,
+        "totalToolCalls": 8,
+        "mcpToolCalls": 6,
+        "httpRequests": 11,
+        "tokens": {
+          "input_tokens": 458734,
+          "cached_input_tokens": 418304,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 969,
+          "reasoning_output_tokens": 35
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "selection",
+        "arm": "current",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 0,
+        "executeAttempts": [
+          {
+            "approvalRequired": true,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": false
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": true,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": false,
+          "submittedCasePointRadiusAndPlanarCrs": false,
+          "retrievedUniqueBytesFromMatchingJobArtifact": false,
+          "independentLiveArtifactBytesMatch": null,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": false,
+          "answerMatchesMeasuredArtifactArea": false,
+          "answerMatchesMeasuredArtifactBounds": false,
+          "readbackMatchesArtifactMeasurements": false,
+          "terminalJobPackageAndAnswer": false
+        },
+        "wallSeconds": 77.43,
+        "totalToolCalls": 7,
+        "mcpToolCalls": 5,
+        "httpRequests": 10,
+        "tokens": {
+          "input_tokens": 477308,
+          "cached_input_tokens": 432512,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1048,
+          "reasoning_output_tokens": 53
+        },
+        "humanInterventions": 0
+      },
+      {
+        "phase": "selection",
+        "arm": "candidate",
+        "frozenPassed": false,
+        "independentPassed": false,
+        "submittedJobs": 0,
+        "executeAttempts": [
+          {
+            "approvalRequired": true,
+            "caseInputs": true,
+            "managedCollectionDeclares3857": true
+          }
+        ],
+        "checks": {
+          "caseDigestMatchesRegistration": true,
+          "seatPromptMatchesCase": true,
+          "seatPromptMatchesReceiptAndSavedPrompt": true,
+          "claimedOwnJobAndArtifact": false,
+          "submittedCasePointRadiusAndPlanarCrs": false,
+          "retrievedUniqueBytesFromMatchingJobArtifact": false,
+          "independentLiveArtifactBytesMatch": null,
+          "projectedOutputCrs": false,
+          "singleOrderedBufferRingOnRadius": false,
+          "answerMatchesMeasuredArtifactArea": false,
+          "answerMatchesMeasuredArtifactBounds": false,
+          "readbackMatchesArtifactMeasurements": false,
+          "terminalJobPackageAndAnswer": false
+        },
+        "wallSeconds": 44.203,
+        "totalToolCalls": 7,
+        "mcpToolCalls": 5,
+        "httpRequests": 11,
+        "tokens": {
+          "input_tokens": 303926,
+          "cached_input_tokens": 253696,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 950,
+          "reasoning_output_tokens": 52
+        },
+        "humanInterventions": 0
+      }
+    ]
+  },
+  "offlineControls": [
+    {
+      "synthetic": "valid",
+      "frozenAccepted": true,
+      "supplementalAccepted": true
+    },
+    {
+      "synthetic": "other-case",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "wrong-crs",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "hole",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "stale-answer",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "stale-retrieval",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "ideal-area",
+      "frozenAccepted": false,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "noncircular",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "backtrack",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "changed-bytes",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "wrong-submitted-point",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "wrong-case-digest",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    },
+    {
+      "synthetic": "missing-reread",
+      "frozenAccepted": true,
+      "supplementalAccepted": false
+    }
+  ]
+}

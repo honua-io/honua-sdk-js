@@ -1,0 +1,42 @@
+{
+  "full": {
+    "pass": true,
+    "expected": 135,
+    "received": 135,
+    "duplicates": 0,
+    "missing": 0,
+    "extra": 0,
+    "valid_ids": true,
+    "reported_count_consistent": true
+  },
+  "drop_last_page": {
+    "pass": false,
+    "expected": 135,
+    "received": 100,
+    "duplicates": 0,
+    "missing": 35,
+    "extra": 0,
+    "valid_ids": true,
+    "reported_count_consistent": true
+  },
+  "same_length_duplicate": {
+    "pass": false,
+    "expected": 135,
+    "received": 135,
+    "duplicates": 1,
+    "missing": 1,
+    "extra": 0,
+    "valid_ids": true,
+    "reported_count_consistent": true
+  },
+  "count_only": {
+    "pass": false,
+    "expected": 135,
+    "received": null,
+    "duplicates": 0,
+    "missing": 135,
+    "extra": 0,
+    "valid_ids": false,
+    "reported_count_consistent": true
+  }
+}

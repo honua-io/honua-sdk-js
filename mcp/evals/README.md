@@ -123,3 +123,5 @@ named surface and expect the same numbers.
 Seed data under `runs/2026-07-05/` is the first real cross-model run: Claude Opus
 4.6 8/8 and Nova 2 Lite 5/8 on the operator corpus against the authenticated live
 demo `/mcp`, with the deterministic control at 8/8.
+
+The [local discovery and paging evaluation](discovery-paging/README.md) covers fresh skill discovery, live MCP and SDK execution, and exact-set verification. [Measured results](discovery-paging/REPORT.md)

@@ -1,0 +1,306 @@
+{
+  "evidenceVersion": 1,
+  "registration": {
+    "base": "e0e6b1a368071c51ead0219990787d9ec2f83e11",
+    "sourceSha256": "a50312dbd4a0e1f6de75459030aaba248e816660738f8b622d4c71371f929122",
+    "frozenUtc": "2026-12-03T22:28:01.026876+00:00",
+    "armPolicy": "none and official current on the rebuilt baseline; candidate is identical current bundle on the rebuilt candidate; acceptance requires exact candidate + measurable correctness improvement and independent new-case confirmation. No new product edits after cases reserved.",
+    "caseHashes": {
+      "selection": "4c5a27213b0adf3eec4aed47c2497492ee89c12ec1b429e871f001d3dcc4287d",
+      "final": "db28e306732b3c06ae98e9337b5f898c021365dc51cf7dbe6ce3a205644bb584",
+      "reviewer": "28961d4c5ac87604b60a600ccedc75e3e12735a0cf302802bd2707ce5c231194"
+    }
+  },
+  "acceptanceDecision": "rejected_at_selection",
+  "finalModelCalls": 0,
+  "independentReviewerModelCalls": 0,
+  "publicPatchSha256": "b8e67e4a958e15161e3649c05f619c3aa0e37abd58ce334c8da7459af0346abb",
+  "experiment": {
+    "model": "gpt-6.1-sol",
+    "reasoningEffort": "low",
+    "codex": "0.173.0",
+    "surface": "native MCP",
+    "role": "admin-key",
+    "view": "analyze",
+    "arms": {
+      "none": "rebuilt baseline, empty skill bundle",
+      "current": "rebuilt baseline, official current operator bundle",
+      "candidate": "rebuilt proposed catalog, identical official current operator bundle"
+    },
+    "independentInstances": true,
+    "freshModelTrials": 3,
+    "modelTrialReruns": 0
+  },
+  "build": {
+    "serverRevision": "e0e6b1a368071c51ead0219990787d9ec2f83e11",
+    "releaseBaseImage": "ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2",
+    "historicalReleaseRevision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "runtime": "managed self-contained .NET 11 linux-x64; untrimmed, PostGIS/full/all",
+    "matchedAssemblyOnly": true,
+    "buildSeconds": {
+      "snapshot": 3,
+      "worktree_wait": 0,
+      "queue": 274,
+      "readiness": 12,
+      "sync": 43,
+      "execute": 335,
+      "copyback": 35
+    },
+    "candidatePublishArchiveSha256": "4571263cf074cfb89e0f68ffda014fb20a7c3d76be98c938f78785f3654c9c08",
+    "candidateAssemblySha256": "85a4e4de0811371a89a8ebac0b67c3fa023e327dff17be7ad430c8550605b371",
+    "baselineAssemblySha256": "33db262e91311f34a5afe8920c3ed4b880e5449e7f7c06b63d057093843a78ae",
+    "baselineImageId": "sha256:2c03d3d1183393668255fb75b2c374bb8a551a52c45220b17ac266e6fc4c8753",
+    "candidateImageId": "sha256:8150545ab5db080696d2092c80d4c9376f531c490391004affa9b870833c35dd"
+  },
+  "catalog": {
+    "historicalRelease": {
+      "collectionMember": false,
+      "contractVersion": false,
+      "knownSrid": false,
+      "distanceMeaning": false,
+      "outputInheritance": false
+    },
+    "none": {
+      "collectionMember": false,
+      "contractVersion": false,
+      "knownSrid": false,
+      "distanceMeaning": true,
+      "outputInheritance": false
+    },
+    "current": {
+      "collectionMember": false,
+      "contractVersion": false,
+      "knownSrid": false,
+      "distanceMeaning": true,
+      "outputInheritance": false
+    },
+    "candidate": {
+      "collectionMember": true,
+      "contractVersion": true,
+      "knownSrid": true,
+      "distanceMeaning": true,
+      "outputInheritance": true
+    }
+  },
+  "trials": [
+    {
+      "arm": "none",
+      "case": "selection",
+      "passed": false,
+      "checks": {
+        "ownJob": false,
+        "terminalJob": false,
+        "statusAnswer": false,
+        "retrievedArtifact": false,
+        "projectedCrs": false,
+        "expectedGeometry": false,
+        "boundsAnswer": false,
+        "areaAnswer": false
+      },
+      "jobsSubmitted": 0,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": null,
+      "artifactCount": null,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 53.388,
+      "usage": {
+        "input_tokens": 458734,
+        "cached_input_tokens": 418304,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 969,
+        "reasoning_output_tokens": 35
+      },
+      "tool_calls": {
+        "honua.list_mcp_resources": 1,
+        "honua.list_mcp_resource_templates": 1,
+        "honua.read_mcp_resource": 3,
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1
+      },
+      "failed_tools": {
+        "command_execution": 1,
+        "honua.honua_execute_plan": 1
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 8,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "executeAttempt": {
+        "managedBuffer": true,
+        "requestedPoint": true,
+        "requestedDistance": true,
+        "sourceCrsIsProjected": true,
+        "collectionDeclaresProjectedCrs": false,
+        "code": "failed_precondition",
+        "approvalRequired": true,
+        "policyRef": "operator.agent.plan-execute"
+      },
+      "promptSha256": "8f7f6b0fddc0dba759dd969e7027e5807c2fa9de9aceaa658646c37309e476ad",
+      "skillsSha256": {}
+    },
+    {
+      "arm": "current",
+      "case": "selection",
+      "passed": false,
+      "checks": {
+        "ownJob": false,
+        "terminalJob": false,
+        "statusAnswer": false,
+        "retrievedArtifact": false,
+        "projectedCrs": false,
+        "expectedGeometry": false,
+        "boundsAnswer": false,
+        "areaAnswer": false
+      },
+      "jobsSubmitted": 0,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": null,
+      "artifactCount": null,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 77.43,
+      "usage": {
+        "input_tokens": 477308,
+        "cached_input_tokens": 432512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1048,
+        "reasoning_output_tokens": 53
+      },
+      "tool_calls": {
+        "honua.list_mcp_resources": 1,
+        "honua.read_mcp_resource": 3,
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1
+      },
+      "failed_tools": {
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 7,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "executeAttempt": {
+        "managedBuffer": true,
+        "requestedPoint": true,
+        "requestedDistance": true,
+        "sourceCrsIsProjected": true,
+        "collectionDeclaresProjectedCrs": false,
+        "code": "failed_precondition",
+        "approvalRequired": true,
+        "policyRef": "operator.agent.plan-execute"
+      },
+      "promptSha256": "8f7f6b0fddc0dba759dd969e7027e5807c2fa9de9aceaa658646c37309e476ad",
+      "skillsSha256": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f",
+        "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+        "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+        "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+        "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+        "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+        "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+      }
+    },
+    {
+      "arm": "candidate",
+      "case": "selection",
+      "passed": false,
+      "checks": {
+        "ownJob": false,
+        "terminalJob": false,
+        "statusAnswer": false,
+        "retrievedArtifact": false,
+        "projectedCrs": false,
+        "expectedGeometry": false,
+        "boundsAnswer": false,
+        "areaAnswer": false
+      },
+      "jobsSubmitted": 0,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": null,
+      "artifactCount": null,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 44.203,
+      "usage": {
+        "input_tokens": 303926,
+        "cached_input_tokens": 253696,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 950,
+        "reasoning_output_tokens": 52
+      },
+      "tool_calls": {
+        "codex.list_mcp_resources": 1,
+        "honua.read_mcp_resource": 3,
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1
+      },
+      "failed_tools": {
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 8,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "executeAttempt": {
+        "managedBuffer": true,
+        "requestedPoint": true,
+        "requestedDistance": true,
+        "sourceCrsIsProjected": true,
+        "collectionDeclaresProjectedCrs": true,
+        "code": "failed_precondition",
+        "approvalRequired": true,
+        "policyRef": "operator.agent.plan-execute"
+      },
+      "promptSha256": "8f7f6b0fddc0dba759dd969e7027e5807c2fa9de9aceaa658646c37309e476ad",
+      "skillsSha256": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f",
+        "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+        "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+        "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+        "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+        "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+        "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+      }
+    }
+  ],
+  "infrastructure": {
+    "slotConflicts": 1,
+    "modelCallsOnConflictedSlot": 0,
+    "observerFirstAttempt": "The public JS package output was unavailable during a concurrent build. The original probe shared exit status 1 for missing runtime code and absent catalog wording. The baseline seats ran before a valid probe document was recorded; their catalogs were read successfully after the runs. The candidate catalog was verified before the candidate seat. Each valid read used the official MCP native streamable HTTP client against the same endpoint.",
+    "metricRecovery": "The current arm wrapper lost its redirected copy of the receipt after the model finished. The original per-seat metrics.json and retained trace were used without restarting the model."
+  },
+  "cleanup": {
+    "composeProjectsRetired": 14,
+    "remainingOwnedResources": {
+      "containers": 0,
+      "volumes": 0,
+      "networks": 0
+    }
+  }
+}

@@ -1,0 +1,884 @@
+{
+  "builtInRoles": [
+    "admin",
+    "editor",
+    "viewer"
+  ],
+  "profiles": [
+    {
+      "label": "data-reader",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 3
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "admin-reader",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "ops-reader",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "proposal-reader",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "agent-reader",
+      "kind": "agent",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 1
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 3
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 1
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "scoped-writer",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 0
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "tool-error",
+          "readErrorCode": "permission_denied"
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    },
+    {
+      "label": "admin-writer",
+      "kind": "standard",
+      "surfaces": [
+        {
+          "mode": "native",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 1
+        },
+        {
+          "mode": "standalone",
+          "views": {
+            "default": {
+              "count": 11,
+              "sha256": "27c744d6693c5ace936558c7815845dc38e78f45b2bf0f4e6d190e775db62938"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 3
+        },
+        {
+          "mode": "proxy",
+          "views": {
+            "default": {
+              "count": 12,
+              "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b"
+            },
+            "access": {
+              "count": 15,
+              "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd"
+            },
+            "analyze": {
+              "count": 12,
+              "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f"
+            },
+            "configure": {
+              "count": 33,
+              "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1"
+            },
+            "exports": {
+              "count": 5,
+              "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2"
+            },
+            "folders": {
+              "count": 6,
+              "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f"
+            },
+            "metadata": {
+              "count": 16,
+              "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36"
+            },
+            "operate": {
+              "count": 14,
+              "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917"
+            },
+            "review": {
+              "count": 2,
+              "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0"
+            },
+            "setup": {
+              "count": 45,
+              "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3"
+            },
+            "full": {
+              "count": 168,
+              "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83"
+            }
+          },
+          "discoveryListed": true,
+          "readResult": "returned",
+          "readRows": 1
+        }
+      ],
+      "createStatus": 201,
+      "revokeStatus": 200
+    }
+  ],
+  "rolesStatus": 200,
+  "customRoleCount": 0,
+  "identityRegistry": {
+    "oidc/providers": 0,
+    "oauth-clients": 0,
+    "users": 0
+  }
+}

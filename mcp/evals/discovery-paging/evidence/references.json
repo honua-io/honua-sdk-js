@@ -1,0 +1,205 @@
+{
+  "native-mcp": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 285.838,
+    "mcp_calls": 5,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "standalone-mcp": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 1012.508,
+    "mcp_calls": 5,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "standalone-grpc": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 1281.843,
+    "mcp_calls": 5,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "proxy-mcp": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 1094.415,
+    "mcp_calls": 5,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "javascript": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 249.026,
+    "http_calls": 7,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "python-checkout-v2": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 249.086,
+    "http_calls": 8,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "python-release-v2": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 140.811,
+    "http_calls": 8,
+    "page_sizes": [
+      100,
+      35
+    ]
+  },
+  "python-release": {
+    "grade": {
+      "pass": false,
+      "expected": 135,
+      "received": null,
+      "duplicates": 0,
+      "missing": 135,
+      "extra": 0,
+      "valid_ids": false,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 0.04,
+    "http_calls": 0,
+    "page_sizes": []
+  },
+  "dotnet": {
+    "grade": {
+      "pass": true,
+      "expected": 135,
+      "received": 135,
+      "duplicates": 0,
+      "missing": 0,
+      "extra": 0,
+      "valid_ids": true,
+      "reported_count_consistent": true
+    },
+    "elapsed_ms": 419.6714,
+    "http_calls": 47,
+    "page_sizes": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+    ],
+    "process_ms": 566.885602
+  }
+}

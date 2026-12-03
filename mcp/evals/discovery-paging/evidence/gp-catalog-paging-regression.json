@@ -1,0 +1,67 @@
+{
+  "server_image_id": "sha256:8150545ab5db080696d2092c80d4c9376f531c490391004affa9b870833c35dd",
+  "fixture": "final",
+  "trial": "deterministic paging regression after a server catalog edit",
+  "results": [
+    {
+      "surface": "sdk-js",
+      "exit": 0,
+      "grade": {
+        "pass": true,
+        "expected": 150,
+        "received": 150,
+        "duplicates": 0,
+        "missing": 0,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "elapsed": 2.248
+    },
+    {
+      "surface": "native",
+      "exit": 0,
+      "grade": {
+        "pass": true,
+        "expected": 150,
+        "received": 150,
+        "duplicates": 0,
+        "missing": 0,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "elapsed": 2.354
+    },
+    {
+      "surface": "standalone",
+      "exit": 0,
+      "grade": {
+        "pass": true,
+        "expected": 150,
+        "received": 150,
+        "duplicates": 0,
+        "missing": 0,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "elapsed": 2.914
+    },
+    {
+      "surface": "proxy",
+      "exit": 0,
+      "grade": {
+        "pass": true,
+        "expected": 150,
+        "received": 150,
+        "duplicates": 0,
+        "missing": 0,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "elapsed": 3.121
+    }
+  ]
+}

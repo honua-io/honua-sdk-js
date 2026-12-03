@@ -1,0 +1,1077 @@
+{
+  "development": {
+    "none": {
+      "status": "exit_0",
+      "wall_s": 215.57,
+      "usage": {
+        "input_tokens": 370977,
+        "cached_input_tokens": 347136,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 8916,
+        "reasoning_output_tokens": 168
+      },
+      "tool_calls": {
+        "command_execution": 12
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 302": 1,
+        "GET 200": 8
+      },
+      "http_operations": {
+        "catalog": 3,
+        "ogc_api": 1,
+        "service_metadata": 2,
+        "geoservices_query": 1,
+        "geoservices_page_offset": 2
+      },
+      "skill_read_events": [],
+      "browser": {
+        "build_declared": false,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 176,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 144,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 18,
+              "blue": 126
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 10,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 180,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 120,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 16,
+              "blue": 104
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 14,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 21.65
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "geoservices_page_offset 200": 52
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "current": {
+      "status": "exit_0",
+      "wall_s": 577.952,
+      "usage": {
+        "input_tokens": 932010,
+        "cached_input_tokens": 890112,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 8679,
+        "reasoning_output_tokens": 216
+      },
+      "tool_calls": {
+        "command_execution": 28
+      },
+      "failed_tools": {
+        "command_execution": 6
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 17,
+        "POST 200": 12
+      },
+      "http_operations": {
+        "other": 7,
+        "ogc_api": 4,
+        "catalog": 1,
+        "service_metadata": 1,
+        "layer_metadata": 4,
+        "grpc_metadata": 3,
+        "grpc_query": 9
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app",
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 187,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 143,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 19,
+              "blue": 124
+            },
+            "nonmarker_color_components_in_hidden": 1,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 10,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 234,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 118,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 16,
+              "blue": 102
+            },
+            "nonmarker_color_components_in_hidden": 1,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 17,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 41.24
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "grpc_metadata 200": 2,
+        "layer_metadata 200": 2,
+        "grpc_query 200": 58
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "candidate": {
+      "status": "exit_0",
+      "wall_s": 214.715,
+      "usage": {
+        "input_tokens": 412994,
+        "cached_input_tokens": 369280,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 6910,
+        "reasoning_output_tokens": 241
+      },
+      "tool_calls": {
+        "command_execution": 22
+      },
+      "failed_tools": {
+        "command_execution": 4
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 8,
+        "POST 200": 2
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "grpc_metadata": 1,
+        "layer_metadata": 1,
+        "grpc_query": 1,
+        "geoservices_count": 1,
+        "geoservices_page_offset": 2
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app"
+        ],
+        [
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 0,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 144,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 23,
+              "blue": 121
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 8,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 12,
+            "distinct_verified_hits": 8,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 0,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 98,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 20,
+              "blue": 78
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 8,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 11,
+            "distinct_verified_hits": 8,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 18.96
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "geoservices_page_offset 200": 50
+      },
+      "submitted_source_imports_public_sdk": true
+    }
+  },
+  "untouched": {
+    "none": {
+      "status": "exit_0",
+      "wall_s": 184.379,
+      "usage": {
+        "input_tokens": 435251,
+        "cached_input_tokens": 379392,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 7221,
+        "reasoning_output_tokens": 151
+      },
+      "tool_calls": {
+        "command_execution": 14
+      },
+      "failed_tools": {
+        "command_execution": 5
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 302": 1,
+        "GET 200": 10,
+        "GET 404": 1
+      },
+      "http_operations": {
+        "catalog": 3,
+        "other": 1,
+        "ogc_api": 1,
+        "service_metadata": 3,
+        "geoservices_query": 1,
+        "geoservices_page_offset": 3
+      },
+      "skill_read_events": [],
+      "browser": {
+        "build_declared": false,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 360,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 108,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 15,
+              "blue": 93
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 8,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 264,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 113,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 15,
+              "blue": 98
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 10,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 17.46
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "geoservices_page_offset 200": 60
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "current": {
+      "status": "exit_0",
+      "wall_s": 308.168,
+      "usage": {
+        "input_tokens": 1087455,
+        "cached_input_tokens": 1044864,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 11029,
+        "reasoning_output_tokens": 791
+      },
+      "tool_calls": {
+        "command_execution": 33
+      },
+      "failed_tools": {
+        "command_execution": 7
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 14,
+        "POST 200": 14
+      },
+      "http_operations": {
+        "other": 1,
+        "catalog": 1,
+        "grpc_metadata": 5,
+        "service_metadata": 2,
+        "layer_metadata": 10,
+        "grpc_query": 9
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app",
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 760,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 90,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 12,
+              "blue": 78
+            },
+            "nonmarker_color_components_in_hidden": 1,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 6,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 12,
+            "distinct_verified_hits": 6,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 342,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 90,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 12,
+              "blue": 78
+            },
+            "nonmarker_color_components_in_hidden": 1,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 6,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 12,
+            "distinct_verified_hits": 6,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 39.7
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "grpc_metadata 200": 1,
+        "layer_metadata 200": 2,
+        "grpc_query 200": 78
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "candidate": {
+      "status": "exit_0",
+      "wall_s": 582.251,
+      "usage": {
+        "input_tokens": 396947,
+        "cached_input_tokens": 352256,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 6477,
+        "reasoning_output_tokens": 223
+      },
+      "tool_calls": {
+        "command_execution": 17
+      },
+      "failed_tools": {
+        "command_execution": 4
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 10
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "layer_metadata": 2,
+        "geoservices_query": 1,
+        "geoservices_page_offset": 3
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app",
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 224,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 166,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 21,
+              "blue": 145
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 8,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 13,
+            "distinct_verified_hits": 8,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 170,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "legend": {
+              "orange": true,
+              "blue": true
+            },
+            "visible_marks": 114,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "marker_colors": {
+              "orange": 15,
+              "blue": 99
+            },
+            "nonmarker_color_components_in_hidden": 0,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 16,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 39.53
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "layer_metadata 200": 2,
+        "geoservices_page_offset 200": 93
+      },
+      "submitted_source_imports_public_sdk": true
+    }
+  },
+  "earlier_generic": {
+    "none": {
+      "status": "exit_0",
+      "wall_s": 237.565,
+      "usage": {
+        "input_tokens": 417815,
+        "cached_input_tokens": 390400,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 9576,
+        "reasoning_output_tokens": 137
+      },
+      "tool_calls": {
+        "command_execution": 13
+      },
+      "failed_tools": {
+        "command_execution": 4
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 302": 1,
+        "GET 200": 10
+      },
+      "http_operations": {
+        "catalog": 3,
+        "ogc_api": 2,
+        "layer_metadata": 3,
+        "geoservices_page_offset": 3
+      },
+      "skill_read_events": [],
+      "browser": {
+        "build_declared": false,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 153,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 197,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 8,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 119,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 137,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 9,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 17.51
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "layer_metadata 200": 2,
+        "geoservices_page_offset 200": 38
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "current": {
+      "status": "exit_0",
+      "wall_s": 274.15,
+      "usage": {
+        "input_tokens": 926425,
+        "cached_input_tokens": 849792,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 10993,
+        "reasoning_output_tokens": 421
+      },
+      "tool_calls": {
+        "command_execution": 25
+      },
+      "failed_tools": {
+        "command_execution": 5
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 25,
+        "POST 200": 16
+      },
+      "http_operations": {
+        "catalog": 1,
+        "grpc_metadata": 9,
+        "service_metadata": 5,
+        "layer_metadata": 17,
+        "grpc_query": 7,
+        "geoservices_query": 2
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app",
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 10,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 60,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 9,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 13,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 57,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 12,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 23.22
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "grpc_metadata 200": 1,
+        "layer_metadata 200": 1,
+        "grpc_query 200": 23
+      },
+      "submitted_source_imports_public_sdk": true
+    },
+    "candidate": {
+      "status": "exit_0",
+      "wall_s": 203.574,
+      "usage": {
+        "input_tokens": 375097,
+        "cached_input_tokens": 328064,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 8407,
+        "reasoning_output_tokens": 262
+      },
+      "tool_calls": {
+        "command_execution": 16
+      },
+      "failed_tools": {
+        "command_execution": 4
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 6,
+        "POST 200": 6
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "grpc_metadata": 2,
+        "layer_metadata": 2,
+        "grpc_query": 4
+      },
+      "skill_read_events": [
+        [
+          "build-a-map-app",
+          "connect-data"
+        ]
+      ],
+      "browser": {
+        "build_declared": true,
+        "started": true,
+        "scripts_for_syntax_check": 2,
+        "views": [
+          {
+            "screen": "desktop",
+            "page_errors": 0,
+            "blocked_requests": 153,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 100,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 8,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          },
+          {
+            "screen": "mobile",
+            "page_errors": 0,
+            "blocked_requests": 70,
+            "required_statuses": {
+              "recorded": true,
+              "missing": true,
+              "empty": true
+            },
+            "viewport_fit": true,
+            "visible_marks": 91,
+            "hidden_rejected": true,
+            "geometry_retained": true,
+            "independent_feature_hit": true,
+            "mutation_checked_hits": 7,
+            "hidden_pointer_still_hits": true,
+            "real_pointer_probes": 9,
+            "distinct_verified_hits": 7,
+            "outcome": "pass"
+          }
+        ],
+        "verification_s": 22.43
+      },
+      "browser_replay_fixture_calls": {
+        "readiness 200": 1,
+        "grpc_metadata 200": 1,
+        "layer_metadata 200": 1,
+        "grpc_query 200": 47
+      },
+      "submitted_source_imports_public_sdk": true
+    }
+  },
+  "generation": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "image": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "cli": "codex-cli 0.173.0",
+    "sdk_revision": "83502e99e70460efdebb5efb90091b9750308858",
+    "currency_cost": null,
+    "map_skill_sha256": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2"
+  },
+  "nearby_ids": [
+    {
+      "case": "development",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 45.091,
+      "usage": {
+        "input_tokens": 151165,
+        "cached_input_tokens": 113024,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1383,
+        "reasoning_output_tokens": 29
+      },
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ]
+    },
+    {
+      "case": "final",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 32.919,
+      "usage": {
+        "input_tokens": 77373,
+        "cached_input_tokens": 66176,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1018,
+        "reasoning_output_tokens": 8
+      },
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ]
+    },
+    {
+      "case": "development",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 49.06,
+      "usage": {
+        "input_tokens": 230265,
+        "cached_input_tokens": 183936,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1369,
+        "reasoning_output_tokens": 0
+      },
+      "skill_read_events": []
+    },
+    {
+      "case": "development",
+      "arm": "none",
+      "status": "exit_1",
+      "wall_s": 21.227,
+      "usage": null,
+      "skill_read_events": []
+    },
+    {
+      "case": "development",
+      "arm": "candidate",
+      "status": "setup_error",
+      "wall_s": 1.74,
+      "usage": null,
+      "skill_read_events": []
+    },
+    {
+      "case": "development",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 34.696,
+      "usage": {
+        "input_tokens": 62453,
+        "cached_input_tokens": 42752,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 951,
+        "reasoning_output_tokens": 8
+      },
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ]
+    },
+    {
+      "case": "final",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 56.168,
+      "usage": {
+        "input_tokens": 204837,
+        "cached_input_tokens": 167936,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1626,
+        "reasoning_output_tokens": 0
+      },
+      "skill_read_events": []
+    },
+    {
+      "case": "final",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 61.438,
+      "usage": {
+        "input_tokens": 172757,
+        "cached_input_tokens": 154112,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1346,
+        "reasoning_output_tokens": 10
+      },
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ]
+    }
+  ],
+  "prompt_sha256": {
+    "development": "6c6454705079ba05f6a6eb828757a4bd9bdb6c854300367feaf31fbad10ed06c",
+    "untouched": "1cee1e0d61fe4437c1ed2cd3b88991f567d93be7a960b6d1cf6ebd5df5a0fcfa"
+  },
+  "verification_recovery": {
+    "earlier_generic_cleanup_errors": 3,
+    "subnet_setup_rejections": 4,
+    "concurrent_preliminary_styled_replays_with_navigation_timeout": 6,
+    "timed_out_viewports_in_those_replays": 10,
+    "extra_model_generations_for_replay": 0
+  },
+  "prior_map_setup_failures": [
+    {
+      "case": "development",
+      "arm": "candidate",
+      "status": "setup_error",
+      "wall_s": 1.798,
+      "usage": null,
+      "skill_read_events": []
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+# Results by developer workflow
+
+The accepted change is the worked JS discovery, schema inspection and paged-query procedure in `connect-data`. A fresh reviewer reproduced its lower cost at exact fidelity. Each other row below has its own user outcome and verifier. A workflow with single observations per arm supplies measured examples, not an estimated population success rate.
+
+| Workflow | Baseline on the held-out task | Candidate result and decision |
+| --- | --- | --- |
+| Find a named layer and return every matching ID | Original JS skill returned all 150 matching IDs in 61.438 s. | Accepted. Candidate returned the identical set in 32.919 s. Independent original/candidate runs returned 162/162 in 64.201/50.664 s. [Full comparison](REPORT.md) |
+| Set up a reusable JS client | All three arms generated and ran the requested public-SDK client. The original took 74.031 s. | All six generated programs passed two independent fixture replays apiece. Held-out candidate took 39.247 s. No additional setup edit or independently qualified setup cost claim. [Measurements](evidence/client-setup.jsonl) |
+| Check an existing installation and connection | No skill failed all three cases. Current failed development and passed selection and final. The original skill passed all three when explicitly loaded. | The experimental `honua-install` description passed all three ordinary cases but the development seat never opened it. Held-out current and candidate both passed. Candidate used 41.729 s versus 24.763 s and more input and output tokens. Rejected the edit. [Measurements](evidence/connection-diagnostics.jsonl) |
+| Publish and read back a new layer | Every managed agent stopped at human approval. Across six ordinary seats, zero layers published and six durable, correct handoffs. | Current and candidate tied on held-out handoff. A standard publisher independently created both layers; fresh anonymous clients reopened and queried each after credential revocation. No publishing edit. [Publishing results](publishing/RESULTS.md) |
+| Run a process and retrieve its result | All three official arms failed on the original held-out projected buffer. Five of six original official runs produced geometrically plausible results carrying the wrong CRS. | An exploratory historical guide passed both fixtures. On the matched newer build, all three selection arms reached human approval with zero jobs. Only the revised catalog elicited the correct proposed input CRS. The candidate failed the execution criterion and the final case stayed sealed. [GP report](geoprocessing/README.md) · [Independent review](geoprocessing/independent-review.md) |
+| Compose and style an interactive web map | All arms passed both fixtures on desktop and touch mobile. A click or tap returned the source ID and exact note. | Current and candidate tied on fidelity. Candidate generation took longer on the held-out case. The visibility check rejected all twelve invisible-but-clickable variants. No map edit. [Map results](map/REPORT.md) |
+| Diagnose a failed layer-discovery connection | Six of six ordinary sessions identified the induced permission failure. All observed readiness and the actual denied discovery. | Both installed arms opened `honua-ops`. No diagnostics edit. Nine verifier controls include incorrect diagnoses and missing evidence. [Diagnostics and readiness ledger](evidence/connection-diagnostics.jsonl) |
+
+## Surface coverage
+
+“Catalog” and “API” below denote observed tool availability or source-backed public APIs. They carry no end-to-end qualification for that cell. “Absent” refers to the evaluated standalone tool catalog. SDK integrations can use an HTTP API outside an SDK; those calls do not establish public-SDK support.
+
+| Surface | Setup and connection | Find and filter | Publish and reopen | Geoprocessing | Compose and style | Diagnostics |
+| --- | --- | --- | --- | --- | --- | --- |
+| Native server MCP | Live readiness and scoped read | Exact ID sets | Verified pending proposal with agent key | Executed, polled, independently read artifact | Studio composition catalog; no Studio artifact visually qualified | Live induced denial |
+| JS standalone MCP | Live service connection and source discovery | Exact ID sets, REST and gRPC-Web references | Absent | Absent | Style presets in catalog; browser-app composition absent from default stdio | Capability explanation catalog; data discovery probed with scoped keys |
+| JS proxy to server MCP | Live transport, session and role-specific discovery | Exact ID sets in separate seats | Upstream publish catalog | Upstream analyze catalog | Upstream Studio catalog | Scoped calls exercised; diagnosis seat on native |
+| Public JS SDK | Six generated clients each executed and separately replayed twice | Exact ID sets, qualified skill procedure | Direct admin publish and fresh anonymous readback | Process catalog/REST clients require workflow-specific coverage | Six styled apps plus three generic apps exercised on two viewports | Client errors visible; operator diagnosis seat on native |
+| Public Python SDK | Pinned wheel and source reference; anonymous reads | Exact ID sets via public feature APIs | Separate admin package, no publication qualified | Public job polling APIs, no complete projected buffer qualified | Notebook/geo-data use; no browser rendering qualified | No induced-failure SDK trial |
+| Public .NET SDK | Compiled program and public assemblies on local service | Exact ID sets via OGC Features | Admin API surface, no publication qualified | OGC Processes package; no complete projected buffer qualified | No browser presentation qualified | No induced-failure SDK trial |
+
+The standalone registration can be extended by an embedding host. The evaluated `stdio` launcher registers its own 11-tool catalog. Proxy runs contact the native service separately. The independent service and catalog checks complement the matched seats. [Inventory and package references](INVENTORY.md) · [Paging protocol](PROTOCOL.md) · [.NET results](dotnet/RESULTS.md)
+
+After the experimental geoprocessing catalog change, the JS SDK, native MCP, standalone MCP and proxy paging references each returned all 150 held-out IDs. [Regression measurements](evidence/gp-catalog-paging-regression.json)
+
+## Replay readiness, diagnostics and client setup
+
+Start the four fixtures and prepare the frozen builds and eight-skill bundles using the [setup instructions](README.md). Inside a seat the fixture is always at loopback port 38480. The host ports for development, selection, final and reproduction are 38480, 38580, 38680 and 38780. The credentials below are scoped to each disposable service. Use the same state directory to revoke them after verification. The setup verifier executes a submitted program against two fixtures and checks the fresh HTTP reads and exact response independently.
+
+```bash
+python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role agent-reader
+python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role data-reader
+for arm in none current candidate; do
+  python3 "$evaldir/connection/trial.py" diagnostics development "$arm" --state "$state"
+  python3 "$evaldir/setup/trial.py" development "$arm" --state "$state"
+done
+python3 "$evaldir/connection/trial.py" connection development current --state "$state"
+python3 "$evaldir/connection/trial.py" connection development current --force-skill honua-install --state "$state"
+python3 "$evaldir/connection/verify.py" --challenge
+python3 "$evaldir/connection/verify.py" --state "$state"
+python3 "$evaldir/setup/replay.py" --state "$state"
+for role in agent-reader data-reader; do
+  python3 "$evaldir/connection/credential.py" revoke --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role "$role"
+done
+```
+
+For the rejected connection candidate, copy the entire current operator bundle, replace only the install skill's frontmatter description with “Use when installing Honua, connecting a client, or checking that an existing Honua installation is ready and the connection can read a layer.” Pass this copy via `connection/trial.py connection CASE candidate --bundle PATH`. The case-specific private credential directories are `ops/dev`, `ops/selection` and `ops/final`. The data-reader key grants `read:*` and lacks the process-read permission required for MCP discovery. The agent-reader key additionally grants `admin:read`.
+
+The setup trial starts with the supported public JS package preinstalled and asks for an executable client against an existing service. Installing an entire deployment from an empty host, the interactive human approval UI, Studio browser rendering and per-SDK diagnostics remain coverage gaps.

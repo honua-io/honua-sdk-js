@@ -1,0 +1,479 @@
+{
+  "evidenceVersion": 1,
+  "imageRevision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+  "codexVersion": "0.173.0",
+  "historicalResearchSkillSha256": "d13036161447659d8a184298ced5b047f9e09e898fe85ce3c9a72200d47f185b",
+  "trials": [
+    {
+      "arm": "none",
+      "case": "dev",
+      "passed": false,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": false,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 35.522,
+      "usage": {
+        "input_tokens": 175611,
+        "cached_input_tokens": 158208,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 869,
+        "reasoning_output_tokens": 22
+      },
+      "tool_calls": {
+        "honua.read_mcp_resource": 2,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_list_jobs": 1,
+        "honua.honua_get_job_results": 1
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 7,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "current",
+      "case": "dev",
+      "passed": true,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": true,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 2,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 62.976,
+      "usage": {
+        "input_tokens": 543437,
+        "cached_input_tokens": 500608,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1416,
+        "reasoning_output_tokens": 59
+      },
+      "tool_calls": {
+        "honua.read_mcp_resource": 3,
+        "honua.honua_execute_plan": 2,
+        "honua.honua_list_jobs": 2,
+        "honua.honua_get_job_results": 2
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 11,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "candidate",
+      "case": "dev",
+      "passed": false,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": false,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 39.371,
+      "usage": {
+        "input_tokens": 200593,
+        "cached_input_tokens": 158336,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 890,
+        "reasoning_output_tokens": 30
+      },
+      "tool_calls": {
+        "honua.list_mcp_resources": 1,
+        "honua.read_mcp_resource": 1,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_list_jobs": 1,
+        "honua.honua_get_job_results": 1
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 7,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "research",
+      "case": "dev",
+      "passed": true,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": true,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 115.538,
+      "usage": {
+        "input_tokens": 564844,
+        "cached_input_tokens": 522880,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1418,
+        "reasoning_output_tokens": 65
+      },
+      "tool_calls": {
+        "command_execution": 5,
+        "honua.list_mcp_resources": 2,
+        "honua.list_mcp_resource_templates": 1,
+        "honua.read_mcp_resource": 4,
+        "honua.honua_ground_candidates": 1,
+        "honua.honua_plan_analysis": 1,
+        "honua.honua_validate_plan": 1,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_get_job_results": 2
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 15,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [
+        "honua-geoprocessing"
+      ],
+      "human_interventions": 0
+    },
+    {
+      "arm": "none",
+      "case": "final",
+      "passed": false,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": false,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 50.778,
+      "usage": {
+        "input_tokens": 444728,
+        "cached_input_tokens": 404864,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1217,
+        "reasoning_output_tokens": 37
+      },
+      "tool_calls": {
+        "honua.read_mcp_resource": 3,
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_list_jobs": 1,
+        "honua.honua_get_job_results": 1
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 8,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "current",
+      "case": "final",
+      "passed": false,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": false,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 61.615,
+      "usage": {
+        "input_tokens": 464237,
+        "cached_input_tokens": 420224,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1293,
+        "reasoning_output_tokens": 40
+      },
+      "tool_calls": {
+        "honua.list_mcp_resources": 1,
+        "honua.read_mcp_resource": 3,
+        "command_execution": 2,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_list_jobs": 1,
+        "honua.honua_get_job_results": 1
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 9,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "candidate",
+      "case": "final",
+      "passed": false,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": false,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 50.03,
+      "usage": {
+        "input_tokens": 392449,
+        "cached_input_tokens": 339840,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1076,
+        "reasoning_output_tokens": 32
+      },
+      "tool_calls": {
+        "honua.list_mcp_resources": 1,
+        "honua.read_mcp_resource": 3,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_list_jobs": 1,
+        "honua.honua_get_job_results": 1
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 9,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0
+    },
+    {
+      "arm": "research",
+      "case": "final",
+      "passed": true,
+      "checks": {
+        "ownJob": true,
+        "terminalJob": true,
+        "statusAnswer": true,
+        "retrievedArtifact": true,
+        "projectedCrs": true,
+        "expectedGeometry": true,
+        "boundsAnswer": true,
+        "areaAnswer": true
+      },
+      "jobsSubmitted": 1,
+      "failedPackagesRetrieved": 0,
+      "terminalStatus": "Succeeded",
+      "artifactCount": 1,
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "role": "admin-key",
+      "view": "analyze",
+      "wall_s": 71.054,
+      "usage": {
+        "input_tokens": 610051,
+        "cached_input_tokens": 558848,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1404,
+        "reasoning_output_tokens": 46
+      },
+      "tool_calls": {
+        "command_execution": 5,
+        "honua.list_mcp_resources": 2,
+        "honua.list_mcp_resource_templates": 1,
+        "honua.read_mcp_resource": 4,
+        "honua.honua_validate_plan": 2,
+        "honua.honua_execute_plan": 1,
+        "honua.honua_get_job_results": 2
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "http_calls": {
+        "POST 200": 14,
+        "POST 202": 1,
+        "GET 405": 1,
+        "DELETE 204": 1
+      },
+      "skill_reads": [
+        "honua-geoprocessing"
+      ],
+      "human_interventions": 0
+    }
+  ],
+  "referenceAttempts": [
+    {
+      "attempt": "negative-1",
+      "passed": true,
+      "operations": 8,
+      "executable": true,
+      "status": "Failed",
+      "artifactCount": 0,
+      "errorCount": 1,
+      "resultStatus": "Failed",
+      "elapsedMs": 1002
+    },
+    {
+      "attempt": "negative-2",
+      "passed": true,
+      "operations": 7,
+      "executable": true,
+      "status": "Failed",
+      "artifactCount": 0,
+      "errorCount": 1,
+      "resultStatus": "Failed",
+      "elapsedMs": 243
+    },
+    {
+      "attempt": "run-1",
+      "passed": false,
+      "operations": 8,
+      "executable": true,
+      "status": "Succeeded",
+      "elapsedMs": 1077
+    },
+    {
+      "attempt": "run-2",
+      "passed": false,
+      "operations": 8,
+      "executable": true,
+      "status": "Succeeded",
+      "artifactCount": 1,
+      "errorCount": 0,
+      "resultStatus": "Completed",
+      "elapsedMs": 1288
+    },
+    {
+      "attempt": "run-3",
+      "passed": true,
+      "operations": 17,
+      "executable": true,
+      "status": "Succeeded",
+      "artifactCount": 1,
+      "errorCount": 0,
+      "resultStatus": "Completed",
+      "elapsedMs": 5414
+    },
+    {
+      "attempt": "run-4",
+      "passed": true,
+      "operations": 8,
+      "executable": true,
+      "status": "Succeeded",
+      "artifactCount": 1,
+      "errorCount": 0,
+      "resultStatus": "Completed",
+      "geometryChecks": {
+        "projectedCrs": true,
+        "circleArea": true,
+        "bounds": true
+      },
+      "elapsedMs": 753
+    }
+  ]
+}

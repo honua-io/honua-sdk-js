@@ -13,6 +13,43 @@ One client pattern across every protocol: `createHonua()` -> `connect(locator)` 
 `<honua-chart>`, `<honua-indicator>`, `<honua-map>`) instead of hand-writing
 `fetch` calls or imperative UI synchronization.
 
+## Find a named GeoServices layer and return all matching IDs
+
+For a catalog URL and layer title, use the public `HonuaClient` from `@honua/sdk-js`. Start with the server root as `baseUrl`. List the FeatureServer services once and match the layer title in their summaries. Fetch the selected layer's schema once to resolve the field name, object ID and page limit. This Node example accepts a layer title and the name or alias of a field whose value must be null.
+
+```js doc-test=skip reason="requires a running GeoServices server and caller-supplied arguments"
+import { HonuaClient } from "@honua/sdk-js";
+
+const [baseUrl, title, label] = process.argv.slice(2);
+const client = new HonuaClient({ baseUrl });
+const matches = [];
+for (const service of (await client.listServices()).services) {
+  if (service.type !== "FeatureServer") continue;
+  const metadata = await client.getFeatureServiceMetadata(service.name);
+  for (const layer of metadata.layers ?? []) {
+    if (layer.name === title) matches.push(client.featureLayer(service.name, layer.id));
+  }
+}
+if (matches.length !== 1) throw Error("Expected one layer with that title");
+const [layer] = matches;
+const schema = await layer.metadata();
+const oid = schema.objectIdField ?? schema.fields.find(f => f.type === "esriFieldTypeOID")?.name;
+const normalize = s => s?.toLowerCase().replace(/[_ ]/g, "");
+const fields = schema.fields.filter(f => [f.name, f.alias].some(s => normalize(s) === normalize(label)));
+if (!oid || fields.length !== 1 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(fields[0].name)) throw Error("Unresolved fields");
+const ids = [];
+for await (const page of layer.queryFeaturesStream({
+  where: `${fields[0].name} IS NULL`, outFields: [oid], returnGeometry: false,
+  pageSize: schema.maxRecordCount, orderByFields: `${oid} ASC`,
+})) {
+  ids.push(...page.map(row => row.attributes[oid]));
+}
+if (!ids.every(Number.isSafeInteger) || new Set(ids).size !== ids.length) throw Error("Invalid or repeated ID");
+console.log(JSON.stringify({ ids }));
+```
+
+For a different predicate, adapt the filter to the discovered field and requested comparison. SQL `IS NULL` preserves the distinction between an absent note and a recorded empty string.
+
 ## 1. Setup
 
 ```bash

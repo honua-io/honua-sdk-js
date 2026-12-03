@@ -1,0 +1,230 @@
+{
+  "qualification": "Operator bearer catalogs on a separate disposable deployment",
+  "serverSource": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+  "serverImage": "ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2",
+  "jsSource": "83502e99e70460efdebb5efb90091b9750308858",
+  "publicJsProxySha256": "11c1b048252e7aed5c6f490ad74541fc0f084c6391cb06a727755d11622cec97",
+  "identityProviderImage": "quay.io/keycloak/keycloak@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007",
+  "dataFixture": "unseeded",
+  "builtInRolesFromLiveAdminRegistry": [
+    "admin",
+    "editor",
+    "viewer"
+  ],
+  "liveOperatorRoles": [
+    "admin",
+    "editor",
+    "viewer"
+  ],
+  "sourceOnlyAmongBuiltInRoles": [],
+  "distinctAuthenticatedSubjects": 3,
+  "anonymousSessionUnauthenticated": true,
+  "readProbe": {
+    "tool": "honua_list_layers",
+    "arguments": {
+      "limit": 1
+    }
+  },
+  "catalogsByView": {
+    "default": {
+      "count": 12,
+      "sha256": "bf3ad1f5b815652cc938de378906ea800255cc9422f848865648476a0549908b",
+      "discoveryListed": true
+    },
+    "access": {
+      "count": 15,
+      "sha256": "58027b19545cb9b4f0ae3a526f1551da871d129464b457401c81b301f72bfedd",
+      "discoveryListed": false
+    },
+    "analyze": {
+      "count": 12,
+      "sha256": "983a0e1f3e313f5d7e903fc2d3e6bd5e294bc441c0166ee238f40185702c461f",
+      "discoveryListed": true
+    },
+    "configure": {
+      "count": 33,
+      "sha256": "43da9efbe1fc558a0c5ff2cf29965e8362cd4e87e5b1d7a8c91a280d96bef9d1",
+      "discoveryListed": true
+    },
+    "exports": {
+      "count": 5,
+      "sha256": "8af0920ee19fbfd7bb6b492b523add71b547e4bdff47a87bbf02e7ff07ca6bb2",
+      "discoveryListed": true
+    },
+    "folders": {
+      "count": 6,
+      "sha256": "fa98b3cfc3dc62333e1a1daf584ed0e943e9939cdda79d41907140d152a5214f",
+      "discoveryListed": false
+    },
+    "metadata": {
+      "count": 16,
+      "sha256": "01196cf3ec63b4d7a511946bbd32b73251b37f03097c079e0f8730a5c9919a36",
+      "discoveryListed": true
+    },
+    "operate": {
+      "count": 14,
+      "sha256": "495b53c911366a1954617068655189961be14e34ef689cf0541985053d428917",
+      "discoveryListed": false
+    },
+    "review": {
+      "count": 2,
+      "sha256": "e81513ec6b499d0dc1cb1fe1ffdcfc5d7e7ebcbabbae32c08dff954ca890c8d0",
+      "discoveryListed": false
+    },
+    "setup": {
+      "count": 45,
+      "sha256": "7805f4d6d7c4ceb847f390185a2032572729e0092ebe9dd85004696c935ba6a3",
+      "discoveryListed": true
+    },
+    "full": {
+      "count": 168,
+      "sha256": "a7109df21fd96e14c3eaa2cce8a7d5acd90382aca2e62b40c7c7b7b7cbabda83",
+      "discoveryListed": true
+    }
+  },
+  "roles": [
+    {
+      "role": "admin",
+      "browserRoleVerified": true,
+      "operatorBearerRoleVerified": true,
+      "bearerRejectedAfterLogout": true,
+      "surfaces": {
+        "native": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": false,
+            "rowCount": 0
+          }
+        },
+        "proxy": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": false,
+            "rowCount": 0
+          }
+        }
+      }
+    },
+    {
+      "role": "editor",
+      "browserRoleVerified": true,
+      "operatorBearerRoleVerified": true,
+      "bearerRejectedAfterLogout": true,
+      "surfaces": {
+        "native": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": true,
+            "code": "permission_denied"
+          }
+        },
+        "proxy": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": true,
+            "code": "permission_denied"
+          }
+        }
+      }
+    },
+    {
+      "role": "viewer",
+      "browserRoleVerified": true,
+      "operatorBearerRoleVerified": true,
+      "bearerRejectedAfterLogout": true,
+      "surfaces": {
+        "native": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": true,
+            "code": "permission_denied"
+          }
+        },
+        "proxy": {
+          "matchingCatalogsByView": [
+            "default",
+            "access",
+            "analyze",
+            "configure",
+            "exports",
+            "folders",
+            "metadata",
+            "operate",
+            "review",
+            "setup",
+            "full"
+          ],
+          "discoveryCall": {
+            "isError": true,
+            "code": "permission_denied"
+          }
+        }
+      }
+    }
+  ],
+  "cleanupRemaining": {
+    "containers": 0,
+    "volumes": 0,
+    "networks": 0
+  }
+}

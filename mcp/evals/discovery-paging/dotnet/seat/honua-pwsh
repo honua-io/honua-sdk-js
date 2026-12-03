@@ -1,0 +1,3 @@
+#!/bin/sh
+export XDG_CONFIG_HOME=/tmp/pwsh-config XDG_CACHE_HOME=/tmp/pwsh-cache XDG_DATA_HOME=/tmp/pwsh-data
+exec pwsh -NoLogo -NoProfile -NonInteractive -File /opt/honua/invoke.ps1 "$@"
