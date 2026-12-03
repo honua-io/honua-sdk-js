@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.7.0...mcp-server-v0.8.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp,cli:** @honua/sdk-js/cli no longer statically re-exports optional peer @honua/honua-migrate; import migration helpers directly from @honua/honua-migrate.
+* **sdk:** 1.0 canonical Query, unified errors, safe client defaults, and pruned subpath exports ([#2902](https://github.com/honua-io/honua-sdk-js/issues/2902))
+
+### Features
+
+* **sdk:** 1.0 canonical Query, unified errors, safe client defaults, and pruned subpath exports ([#2902](https://github.com/honua-io/honua-sdk-js/issues/2902)) ([0e28efa](https://github.com/honua-io/honua-sdk-js/commit/0e28efae1c016d1a838f5f8b3f84e88defa470da))
+
+
+### Bug Fixes
+
+* **mcp,cli:** advance SDK peer bridge to 0.6/0.7 and decouple /cli from optional honua-migrate ([#2919](https://github.com/honua-io/honua-sdk-js/issues/2919)) ([576301d](https://github.com/honua-io/honua-sdk-js/commit/576301d950dcdcfd8240a2a48efef87d877247b5))
+* **sdk:** harden receipt redaction, split packages, and native-first metadata ([#2887](https://github.com/honua-io/honua-sdk-js/issues/2887)) ([ab45b40](https://github.com/honua-io/honua-sdk-js/commit/ab45b40ac0722f38bbb92c759ade429e3647acff))
+* **security:** resolve CodeQL cache-poisoning, password-hash, and Scorecard token-permission alerts ([#2929](https://github.com/honua-io/honua-sdk-js/issues/2929)) ([73b4a1a](https://github.com/honua-io/honua-sdk-js/commit/73b4a1ad423a3246bea4021ed94ec221be619a0c))
+
 ## [0.7.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.6.4...mcp-server-v0.7.0) (2026-11-30)
 
 
