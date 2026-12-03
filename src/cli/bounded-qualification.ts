@@ -1,12 +1,13 @@
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 /**
  * Qualify the 2026.1 bounded setup: immutable local install, server-authored
  * workflow view, and published-layer style/render. The pinned manifest is the
  * enabled catalog. This module does not invent a profile switch or a 441-tool
  * success count.
  */
-import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { isRecord } from "../core/internal-guards.js";
 
 import { HonuaAdminClient } from "../control-plane/admin-client.js";
 import {
@@ -821,8 +822,4 @@ function stableJson(value: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

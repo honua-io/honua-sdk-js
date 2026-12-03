@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
 
 export interface TrackPositionCompat {
@@ -233,8 +234,4 @@ function getDefaultTrackProvider(): () => Promise<TrackPositionCompat> {
         },
       );
     });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

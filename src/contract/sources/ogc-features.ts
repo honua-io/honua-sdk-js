@@ -1,7 +1,14 @@
 import type { HonuaClient } from "../../core/client.js";
 import { ogcAggregateQuery } from "../../core/ogc-aggregate.js";
 import { HonuaOgcFeatureCollection } from "../../core/surfaces.js";
-import type { HonuaExtent } from "../../core/types.js";
+import type { HonuaExtent, HonuaOgcFeatureResponse, HonuaTypedFeature, OgcItemsRequest } from "../../core/types.js";
+import { canonicalizeQuery, queryIrSourceIdentity } from "../../query-planner/ir.js";
+import {
+  compileOgcApiFeaturesQuery,
+  ogcItemsRequestFromCompiled,
+  registerOgcCompiledPlanExecutor,
+} from "../../query-planner/ogc-features.js";
+import type { CanonicalQuery, OgcApiFeaturesCompiledQueryV1 } from "../../query-planner/types.js";
 import { normalizeCapabilityDescriptor } from "../source-capability-support.js";
 import {
   type AdapterKind,
@@ -24,11 +31,11 @@ import type { OgcFeaturesAggregateAdapter } from "../widget-source-figures.js";
 import { clientSideAggregate } from "./aggregation.js";
 import {
   applyQueryAllLimit,
-  buildCql2FilterParams,
   computeExtentFromFeatures,
-  extractEnvelopeTuple,
-  formatCql2SortBy,
   hasExtentFilter,
+  hasMoreCollectionPage,
+  ogcGeometryProperty,
+  queryFilterContext,
   withUnboundedMaxPages,
 } from "./query-helpers.js";
 import {
@@ -55,47 +62,74 @@ function ogcFeaturesLayoutMode(layout: SourceLocator["layout"]): "ogc-api" | "au
   return undefined;
 }
 
-function toOgcBboxParam<T>(spatialFilter: NonNullable<Query<T>["spatialFilter"]>): string | undefined {
-  if (spatialFilter.geometryType !== "esriGeometryEnvelope") {
-    throw new Error(
-      `ogc-features: spatialFilter.geometryType "${spatialFilter.geometryType}" is not supported; only "esriGeometryEnvelope" translates to OGC bbox. Convert the geometry to an envelope or use a GeoServices source.`,
-    );
-  }
-  const rel = spatialFilter.spatialRel;
-  if (rel !== undefined && rel !== "esriSpatialRelIntersects" && rel !== "esriSpatialRelEnvelopeIntersects") {
-    throw new Error(
-      `ogc-features: spatialFilter.spatialRel "${rel}" is not supported; the OGC bbox parameter only expresses envelope-intersects. Use a GeoServices source or convert to an intersects predicate.`,
-    );
-  }
-  const tuple = extractEnvelopeTuple(spatialFilter.geometry);
-  return tuple ? tuple.join(",") : undefined;
+/**
+ * Normalize through the planner's canonicalizer so direct execution and
+ * `explainQuery` validate and shape queries identically. Aggregation is
+ * evaluated locally after the fetch, and an empty `where` is the explicit
+ * empty-filter case `toOgcRequest` preserves on the wire.
+ */
+function toCanonicalOgcRuntimeQuery<T>(
+  request: Query<T> | undefined,
+  options: { readonly stripPagination?: boolean } = {},
+): CanonicalQuery {
+  if (!request) return {};
+  const { where, ...withoutWhere } = request;
+  const {
+    aggregation: _localAggregation,
+    pagination,
+    ...canonical
+  } = canonicalizeQuery(where === "" ? withoutWhere : request);
+  return pagination && !options.stripPagination ? { ...canonical, pagination } : canonical;
 }
 
-function toOgcRequest<T>(request: Query<T> | undefined, descriptor: SourceDescriptor): Record<string, unknown> {
+function compileOgcSourceRequest<T>(
+  request: Query<T> | undefined,
+  descriptor: SourceDescriptor,
+  options: { readonly operation?: "query" | "queryAll"; readonly stripPagination?: boolean } = {},
+): OgcApiFeaturesCompiledQueryV1 {
+  const sourceIdentity = queryIrSourceIdentity(descriptor);
+  const canonical = toCanonicalOgcRuntimeQuery(request, { stripPagination: options.stripPagination });
+  const filterCtx = queryFilterContext(descriptor, ogcGeometryProperty(descriptor));
+  const compiled = compileOgcApiFeaturesQuery(sourceIdentity, canonical, filterCtx);
+  if (options.operation === "queryAll" && compiled.limit !== undefined) {
+    return { ...compiled, limit: compiled.limit + 1 };
+  }
+  return compiled;
+}
+
+function toOgcRequest<T>(
+  request: Query<T> | undefined,
+  descriptor: SourceDescriptor,
+  options: { readonly operation?: "query" | "queryAll"; readonly stripPagination?: boolean } = {},
+): Omit<OgcItemsRequest, "collectionId"> {
   if (!request) return {};
-  const sortby = formatCql2SortBy(request.orderBy);
-  const bbox = request.spatialFilter ? toOgcBboxParam(request.spatialFilter) : undefined;
-  return {
-    ...buildCql2FilterParams(request, descriptor),
-    ...(request.ids && request.ids.length > 0 ? { ids: [...request.ids] } : {}),
-    ...(request.fields && request.fields.length > 0 ? { properties: [...request.fields] } : {}),
-    ...(request.crs !== undefined ? { crs: String(request.crs) } : {}),
-    ...(request.pagination?.limit !== undefined ? { limit: request.pagination.limit } : {}),
-    ...(request.pagination?.offset !== undefined ? { offset: request.pagination.offset } : {}),
-    ...(sortby !== undefined ? { sortby } : {}),
-    ...(bbox !== undefined ? { bbox } : {}),
-    ...(request.signal ? { signal: request.signal } : {}),
-  };
+  const compiled = compileOgcSourceRequest(request, descriptor, options);
+  const wire = ogcItemsRequestFromCompiled(compiled, request.signal);
+  // Preserve explicit empty `where: ""` filter parameter only when caller supplied no other filter.
+  if (request.where === "" && wire.filter === undefined) {
+    return { ...wire, filter: "", filterLang: "cql2-text" };
+  }
+  return wire;
 }
 
 function toOgcMaterializedRequest<T>(
   request: Query<T> | undefined,
   descriptor: SourceDescriptor,
-): Record<string, unknown> {
-  const { limit: _limit, offset: _offset, ...out } = toOgcRequest(request, descriptor);
-  void _limit;
-  void _offset;
-  return out;
+): Omit<OgcItemsRequest, "collectionId"> {
+  return toOgcRequest(request, descriptor, { stripPagination: true });
+}
+
+function mapOgcFeatures<T>(
+  rawFeatures: readonly HonuaOgcFeatureResponse[],
+  includeGeometry: boolean | undefined,
+): HonuaTypedFeature<T>[] {
+  if (includeGeometry === false) {
+    return rawFeatures.map((feature) => ({
+      attributes: (feature.properties ?? {}) as T,
+      geometry: null,
+    }));
+  }
+  return rawFeatures.map(toTypedFeatureFromGeoJson<T>);
 }
 
 async function applyOgcAdd<T>(
@@ -166,14 +200,50 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
     ensureCapabilityOrFallback({ descriptor, caps, capability, policy });
   }
 
+  public async executeCompiledPlan<U = T>(input: {
+    readonly compiled: OgcApiFeaturesCompiledQueryV1;
+    readonly operation: "query" | "queryAll";
+    readonly query: CanonicalQuery;
+    readonly signal?: AbortSignal;
+  }): Promise<Result<U>> {
+    this.cap("query");
+    const { collection } = this.deps;
+    const wire = ogcItemsRequestFromCompiled(input.compiled, input.signal);
+    if (input.operation === "query") {
+      const response = await collection.items(wire);
+      const features = mapOgcFeatures<U>(response.features, input.query.includeGeometry);
+      const totalCount = response.numberMatched;
+      const exceededTransferLimit = hasMoreCollectionPage({
+        returned: features.length,
+        totalCount,
+        offset: input.compiled.offset,
+        limit: input.compiled.limit,
+        links: response.links,
+      });
+      return { features, exceededTransferLimit, totalCount };
+    }
+    const all = await collection.itemsAll(withUnboundedMaxPages(wire));
+    const { features, exceededTransferLimit } = applyQueryAllLimit(
+      mapOgcFeatures<U>(all, input.query.includeGeometry),
+      input.query.pagination?.limit,
+    );
+    return { features, exceededTransferLimit, totalCount: features.length };
+  }
+
   public async query(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
     const { descriptor, collection } = this.deps;
     if (request?.aggregation) this.capOrFallback("queryAggregate");
     const response = await collection.items(toOgcRequest(request, descriptor));
-    const features = response.features.map(toTypedFeatureFromGeoJson<T>);
+    const features = mapOgcFeatures<T>(response.features, request?.includeGeometry);
     const totalCount = response.numberMatched;
-    const exceededTransferLimit = totalCount !== undefined && features.length < totalCount;
+    const exceededTransferLimit = hasMoreCollectionPage({
+      returned: features.length,
+      totalCount,
+      offset: request?.pagination?.offset,
+      limit: request?.pagination?.limit,
+      links: response.links,
+    });
     if (!request?.aggregation) return { features, exceededTransferLimit, totalCount };
     const degraded: DegradedReason[] = [
       {
@@ -197,18 +267,22 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
     this.cap("query");
     const { descriptor, collection } = this.deps;
     const limit = request?.pagination?.limit;
-    const ogcRequest = toOgcRequest(request, descriptor);
-    if (typeof limit === "number" && Number.isFinite(limit) && limit >= 0) ogcRequest.limit = limit + 1;
-    const all = await collection.itemsAll(withUnboundedMaxPages(ogcRequest));
-    const { features, exceededTransferLimit } = applyQueryAllLimit(all.map(toTypedFeatureFromGeoJson<T>), limit);
+    const ogcRequest = toOgcRequest(request, descriptor, { operation: "queryAll" });
+    const all = await collection.itemsAll(withUnboundedMaxPages(ogcRequest, request?.pagination?.maxPages));
+    const { features, exceededTransferLimit } = applyQueryAllLimit(
+      mapOgcFeatures<T>(all, request?.includeGeometry),
+      limit,
+    );
     return { features, exceededTransferLimit, totalCount: features.length };
   }
 
   public async queryAggregate(request: Query<T> & { aggregation: AggregationSpec }): Promise<Result<T>> {
     this.capOrFallback("queryAggregate");
     const { descriptor, collection } = this.deps;
-    const all = await collection.itemsAll(withUnboundedMaxPages(toOgcMaterializedRequest(request, descriptor)));
-    const features = all.map(toTypedFeatureFromGeoJson<T>);
+    const all = await collection.itemsAll(
+      withUnboundedMaxPages(toOgcMaterializedRequest(request, descriptor), request.pagination?.maxPages),
+    );
+    const features = mapOgcFeatures<T>(all, request.includeGeometry);
     return {
       features,
       exceededTransferLimit: false,
@@ -234,22 +308,32 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
       return { extent: { xmin: bbox[0], ymin: bbox[1], xmax: bbox[2], ymax: bbox[3] } };
     }
     return computeExtentFromFeatures(
-      await collection.itemsAll(withUnboundedMaxPages(toOgcMaterializedRequest(request, descriptor))),
+      await collection.itemsAll(
+        withUnboundedMaxPages(toOgcMaterializedRequest(request, descriptor), request?.pagination?.maxPages),
+      ),
     );
   }
 
   public async *stream(request?: Query<T>): AsyncGenerator<Result<T>, void, undefined> {
     this.cap("stream");
     const { descriptor, collection } = this.deps;
-    for await (const page of collection.itemsStream(withUnboundedMaxPages(toOgcRequest(request, descriptor)))) {
-      yield { features: page.map(toTypedFeatureFromGeoJson<T>), exceededTransferLimit: false };
+    const stream = collection.itemsStream(
+      withUnboundedMaxPages(toOgcRequest(request, descriptor), request?.pagination?.maxPages),
+    );
+    for await (const page of stream) {
+      yield { features: mapOgcFeatures<T>(page, request?.includeGeometry), exceededTransferLimit: false };
     }
   }
 
   public async queryObjectIds(request?: Query<T>): Promise<readonly FeatureId[]> {
     this.cap("queryObjectIds");
     const { descriptor, collection } = this.deps;
-    return extractFeatureIds(await collection.itemsAll(withUnboundedMaxPages(toOgcRequest(request, descriptor))));
+    return extractFeatureIds(
+      await collection.itemsAll(
+        withUnboundedMaxPages(toOgcRequest(request, descriptor), request?.pagination?.maxPages),
+      ),
+      request?.pagination?.limit,
+    );
   }
 
   public async applyEdits(envelope: EditEnvelope<T>): Promise<EditResult> {
@@ -290,11 +374,14 @@ export function ogcFeaturesSource<T>(
         collection.aggregate({ ...ogcAggregateQuery(toOgcRequest(query, normalized)), ...request }),
     } satisfies OgcFeaturesAggregateAdapter,
   };
-  return makeSource<T>({
+  const impl = new OgcFeaturesImpl<T>({ descriptor: normalized, caps, policy, collection });
+  const source = makeSource<T>({
     descriptor: normalized,
     caps,
     policy,
     adapters,
-    impl: new OgcFeaturesImpl<T>({ descriptor: normalized, caps, policy, collection }),
+    impl,
   });
+  registerOgcCompiledPlanExecutor(source, (input) => impl.executeCompiledPlan(input));
+  return source;
 }

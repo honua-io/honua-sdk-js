@@ -1,3 +1,5 @@
+import { isRecord } from "../core/internal-guards.js";
+
 /**
  * Shared provenance contract carried by AI-generated Studio packages
  * (map, dashboard, report, app, and the stub families) regardless of which
@@ -148,8 +150,4 @@ export function getPackageProvenance(pkg: unknown): HonuaPackageProvenance | und
   if (!isRecord(provenance)) return undefined;
   if (provenance.format !== HONUA_PACKAGE_PROVENANCE_FORMAT_V1) return undefined;
   return provenance as unknown as HonuaPackageProvenance;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

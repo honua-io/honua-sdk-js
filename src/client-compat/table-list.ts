@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   CompatEventBus,
   type CompatEventSubscription,
@@ -159,8 +160,4 @@ function extractTablesFromMap(map: unknown): unknown[] {
     return [...map.tables];
   }
   return [];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

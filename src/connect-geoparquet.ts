@@ -3,7 +3,8 @@
 import type { ConnectDiscoverySourceSnapshot, ConnectOptions, ConnectSourceSchemaProjection } from "./connect.js";
 import type { DiscoveryCacheIdentity, DiscoveryCapabilityEvidence, DiscoveryProvenance } from "./contract/discovery.js";
 import { type Capability, PROTOCOL_DEFAULT_CAPABILITIES, type SourceLocator } from "./contract/types.js";
-import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { HonuaDiscoveryError } from "./core/errors.js";
+import { throwIfAborted } from "./core/internal-guards.js";
 
 /**
  * GeoParquet's canonical adapter surface. Discovery evidence is scoped to this
@@ -216,8 +217,4 @@ function geoParquetSourceId(endpoint: string): string {
   const withoutExtension = last.replace(/\.[^.]+$/, "");
   const slug = withoutExtension.trim();
   return slug.length > 0 ? slug : "geoparquet";
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

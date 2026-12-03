@@ -1,4 +1,3 @@
-/** Focused PMTiles discovery orchestration for the /pmtiles entrypoint. */
 import { snapshotCacheData } from "./connect-cache-data.js";
 import {
   HONUA_CONNECT_ADAPTER_VERSION,
@@ -23,7 +22,9 @@ import type {
 import type { DiscoveryCacheIdentity } from "./contract/discovery.js";
 import { createDiscoveryCacheIdentity } from "./contract/discovery.js";
 import { HonuaClient } from "./core/client.js";
-import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { HonuaDiscoveryError } from "./core/errors.js";
+/** Focused PMTiles discovery orchestration for the /pmtiles entrypoint. */
+import { throwIfAborted } from "./core/internal-guards.js";
 
 export interface FocusedPmtilesDiscoveryContext {
   readonly limits?: PmtilesDiscoveryLimits;
@@ -106,8 +107,4 @@ export async function inspectPmtilesDiscovery(
   }
 
   return Object.freeze({ client, identity, snapshot, cacheStatus, limits });
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

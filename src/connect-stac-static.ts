@@ -8,6 +8,7 @@ import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import { honuaMetadataRequestHeaders } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { throwIfAborted } from "./core/internal-guards.js";
 
 const DEFAULT_MAX_DOCUMENTS = 32;
 const DEFAULT_MAX_DEPTH = 4;
@@ -1729,8 +1730,4 @@ async function sha256(value: string): Promise<`sha256:${string}`> {
   }
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError();
 }

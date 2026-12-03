@@ -1,4 +1,5 @@
 import { geometryToWkt } from "../../core/odata.js";
+import type { HonuaPageLimitBehavior } from "../../core/page-limit.js";
 import type { SpatialFilter } from "../../core/spatial-filter.js";
 import type { HonuaExtent } from "../../core/types.js";
 import {
@@ -13,36 +14,159 @@ import {
 } from "../query-filter.js";
 import type { Query, SourceDescriptor } from "../types.js";
 
-export function withUnboundedMaxPages<R extends object>(params: R): R & { maxPages: number } {
-  return { ...params, maxPages: Number.MAX_SAFE_INTEGER };
+/**
+ * Default finite ceiling on pages fetched by multi-page `Source` operations
+ * (`queryAll`, `queryExtent`, `queryObjectIds`, `queryAggregate`, `stream`)
+ * when the caller does not specify `pagination.maxPages`.
+ */
+export const DEFAULT_SOURCE_MAX_PAGES = 1_000;
+
+export function resolveSourceMaxPages(maxPages?: number): number {
+  if (maxPages === undefined) return DEFAULT_SOURCE_MAX_PAGES;
+  if (!Number.isSafeInteger(maxPages) || maxPages < 1) {
+    throw new RangeError("pagination.maxPages must be a positive safe integer.");
+  }
+  return maxPages;
 }
 
+interface SourcePageLimit {
+  readonly maxPages: number;
+  readonly onPageLimit: HonuaPageLimitBehavior;
+}
+
+/** Source reads never return a silently truncated result: hitting the page limit throws. */
+function sourcePageLimit(maxPages?: number): SourcePageLimit {
+  return { maxPages: resolveSourceMaxPages(maxPages), onPageLimit: "error" };
+}
+
+export function withUnboundedMaxPages<R extends object>(params: R, maxPages?: number): R & SourcePageLimit {
+  return { ...params, ...sourcePageLimit(maxPages) };
+}
+
+/**
+ * Pages for a row-limited read. When the pages needed for `limit + 1` rows fit
+ * inside the page limit, the read stops on its row budget and reaching that
+ * page count is expected; otherwise the page limit applies and throws.
+ */
 export function withPagingBounds<R extends object>(
   params: R,
   limit: number | undefined,
-): R & { pageSize?: number; maxPages: number } {
-  if (typeof limit !== "number" || limit < 0) return { ...params, maxPages: Number.MAX_SAFE_INTEGER };
+  maxPages?: number,
+): R & { pageSize?: number; maxPages: number; onPageLimit?: HonuaPageLimitBehavior } {
+  if (typeof limit !== "number" || limit < 0) return { ...params, ...sourcePageLimit(maxPages) };
   const pageSize = Math.max(1, Math.min(Math.max(limit, 1), 2000));
-  return { ...params, pageSize, maxPages: Math.max(1, Math.ceil((limit + 1) / pageSize)) };
+  const budgetPages = Math.max(1, Math.ceil((limit + 1) / pageSize));
+  const pageLimit = sourcePageLimit(maxPages);
+  return budgetPages <= pageLimit.maxPages
+    ? { ...params, pageSize, maxPages: budgetPages }
+    : { ...params, pageSize, ...pageLimit };
 }
 
 export function withRowBudget<R extends object>(
   params: R,
   limit: number | undefined,
-): R & { pageSize?: number; maxPages: number; maxRecords?: number } {
-  const bounded = withPagingBounds(params, limit);
+  maxPages?: number,
+): R & { pageSize?: number; maxPages: number; maxRecords?: number; onPageLimit?: HonuaPageLimitBehavior } {
+  const bounded = withPagingBounds(params, limit, maxPages);
   return typeof limit === "number" && limit >= 0
-    ? { ...bounded, maxPages: Number.MAX_SAFE_INTEGER, maxRecords: limit + 1 }
+    ? { ...bounded, ...sourcePageLimit(maxPages), maxRecords: limit + 1 }
     : bounded;
 }
 
 export function withStreamPageSize<R extends object>(
   params: R,
   limit: number | undefined,
-): R & { pageSize?: number; maxPages: number } {
-  const base = { ...params, maxPages: Number.MAX_SAFE_INTEGER };
+  maxPages?: number,
+): R & SourcePageLimit & { pageSize?: number } {
+  const base = { ...params, ...sourcePageLimit(maxPages) };
   if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 1) return base;
   return { ...base, pageSize: Math.max(1, Math.trunc(limit)) };
+}
+
+export interface CollectionPageHasMoreInput {
+  readonly returned: number;
+  readonly totalCount?: number;
+  readonly offset?: number;
+  readonly limit?: number;
+  readonly links?: ReadonlyArray<{
+    readonly rel?: string;
+    readonly href?: string;
+    readonly type?: string;
+    readonly body?: Record<string, unknown>;
+  }>;
+}
+
+function parseNextLinkOffset(href: string): number | undefined {
+  try {
+    const url = new URL(href, "https://placeholder.test");
+    const rawOffset =
+      url.searchParams.get("offset") ?? url.searchParams.get("startindex") ?? url.searchParams.get("startIndex");
+    if (rawOffset === null) return undefined;
+    const parsed = Number(rawOffset);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isAdvancingNextLink(
+  link: NonNullable<CollectionPageHasMoreInput["links"]>[number],
+  pageOffset: number,
+  matched: number | undefined,
+): boolean {
+  if (!link || typeof link !== "object" || link.rel !== "next") return false;
+  if (typeof link.type === "string" && link.type.toLowerCase().includes("html")) return false;
+  const hasBodyCursor =
+    link.body !== undefined &&
+    link.body !== null &&
+    typeof link.body === "object" &&
+    !Array.isArray(link.body) &&
+    Object.keys(link.body).length > 0;
+  if (hasBodyCursor) return true;
+  if (typeof link.href !== "string" || link.href.trim().length === 0) return false;
+  const nextOffset = parseNextLinkOffset(link.href);
+  if (nextOffset === undefined) return true;
+  if (nextOffset <= pageOffset) return false;
+  return matched === undefined || nextOffset < matched;
+}
+
+/**
+ * Determine whether more results exist after one OGC API Features, STAC, or
+ * OGC API Records page using `rel="next"` links, `numberMatched` with offset,
+ * and page-size fallback when neither hypermedia links nor `numberMatched`
+ * proves end-of-stream.
+ */
+export function hasMoreCollectionPage(input: CollectionPageHasMoreInput): boolean {
+  const returned = Math.max(0, Math.trunc(input.returned));
+  const pageOffset =
+    typeof input.offset === "number" && Number.isFinite(input.offset) && input.offset > 0
+      ? Math.trunc(input.offset)
+      : 0;
+  const requestedLimit =
+    typeof input.limit === "number" && Number.isFinite(input.limit) && input.limit >= 0
+      ? Math.trunc(input.limit)
+      : undefined;
+  const matched =
+    typeof input.totalCount === "number" && Number.isFinite(input.totalCount) && input.totalCount >= 0
+      ? Math.trunc(input.totalCount)
+      : undefined;
+  const hasNextLink = Array.isArray(input.links)
+    ? input.links.some((link) => isAdvancingNextLink(link, pageOffset, matched))
+    : false;
+
+  if (returned === 0 && requestedLimit !== 0) {
+    return false;
+  }
+  if (matched !== undefined) {
+    return pageOffset + returned < matched;
+  }
+  if (hasNextLink) {
+    return true;
+  }
+  if (Array.isArray(input.links)) {
+    return false;
+  }
+  return requestedLimit !== undefined && requestedLimit > 0 && returned >= requestedLimit;
 }
 
 export function applyQueryAllLimit<F>(

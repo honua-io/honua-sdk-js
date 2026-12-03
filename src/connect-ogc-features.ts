@@ -9,7 +9,8 @@ import type {
 import type { DiscoveryCacheIdentity, DiscoveryCapabilityEvidence, DiscoveryProvenance } from "./contract/discovery.js";
 import type { HonuaMetadataRequestOptions } from "./core/cache-state.js";
 import type { HonuaClient } from "./core/client.js";
-import { HonuaAbortError, HonuaDiscoveryError } from "./core/errors.js";
+import { HonuaDiscoveryError } from "./core/errors.js";
+import { throwIfDiscoveryAborted as throwIfAborted } from "./core/internal-guards.js";
 import { negotiateOgcCapabilities } from "./core/ogc-conformance.js";
 import { findOgcLink, ogcApiFeaturesLayout } from "./core/ogc-endpoint-layout.js";
 import type {
@@ -18,10 +19,6 @@ import type {
   HonuaOgcLandingResponse,
   OgcEndpointLayout,
 } from "./core/types.js";
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new HonuaAbortError("Connection discovery was aborted.", { cause: signal.reason });
-}
 
 export function selectOgcCollections(
   response: HonuaOgcCollectionsResponse,

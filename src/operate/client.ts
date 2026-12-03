@@ -1,6 +1,7 @@
 import { honuaCacheValidatorFromHeaders } from "../core/cache-state.js";
 import type { HonuaClient } from "../core/client.js";
 import { HonuaHttpError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { trimTrailingSlashes } from "../core/path-utils.js";
 import type { QueryMethod } from "../core/types.js";
 import {
@@ -614,10 +615,6 @@ function toProblemDetails(body: unknown): HonuaProblemDetails | undefined {
   if (!isRecord(body)) return undefined;
   const candidate = isRecord(body.problem) ? body.problem : body;
   return candidate as HonuaProblemDetails;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function stringValue(value: unknown): string | undefined {

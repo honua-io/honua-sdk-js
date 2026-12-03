@@ -17,6 +17,7 @@
  * @module
  */
 
+import { isRecord } from "../core/internal-guards.js";
 import { validateMapDocument } from "../runtime/map-package-validation.js";
 import { HONUA_MAP_DOCUMENT_FORMAT_V1 } from "../runtime/map-package.js";
 import { dashboardSchemaDiagnostics } from "./dashboard-package-validation.js";
@@ -288,8 +289,4 @@ function parseTimestamp(value: unknown): number | undefined {
 
 function hasErrors(diagnostics: readonly StudioPackageDiagnostic[]): boolean {
   return diagnostics.some((d) => d.severity === "error");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

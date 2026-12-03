@@ -1,5 +1,6 @@
 import type { HonuaClient } from "../core/client.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { numericPathSegment, restLayerPath } from "../core/path-utils.js";
 import type {
   ApplyEditsRequest,
@@ -944,10 +945,6 @@ function extentFromMetadata(metadata: unknown): HonuaExtent | undefined {
     ymax,
     ...(wkid === undefined ? {} : { spatialReference: { wkid } }),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function normalizeOpacity(opacity: number): number {

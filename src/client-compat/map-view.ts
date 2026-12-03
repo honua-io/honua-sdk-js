@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import { AttributionCompat, CompassCompat, ZoomCompat } from "./controls.js";
 import { CompatEventBus, resolveCompatEventBus } from "./event-bus.js";
 import { FeatureFilterCompat, type FeatureFilterCompatOptions } from "./feature-filter.js";
@@ -2226,10 +2227,6 @@ function safeInvokeListener(invoke: () => void): void {
   } catch {
     // Listener errors should not break compatibility flow.
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

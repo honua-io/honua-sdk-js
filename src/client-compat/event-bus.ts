@@ -1,3 +1,5 @@
+import { isRecord } from "../core/internal-guards.js";
+
 export interface CompatEvent<TPayload = unknown> {
   type: string;
   payload: TPayload;
@@ -157,8 +159,4 @@ export function safeInvokeCompatListener<TValue>(listener: (value: TValue) => vo
   } catch {
     // Listener errors should not break compatibility flow.
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

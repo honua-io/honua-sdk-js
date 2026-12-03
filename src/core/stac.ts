@@ -7,6 +7,7 @@
  * @module
  */
 
+import { enforcePageLimit, requestedPageLimitBehavior } from "./page-limit.js";
 import {
   type HonuaProtocolTransport,
   type HonuaProtocolTransportTarget,
@@ -239,7 +240,8 @@ export class HonuaStacSearch {
     const maxPages = request.maxPages ?? DEFAULT_STAC_MAX_PAGES;
     const items: HonuaStacItemResponse[] = [];
     let cursor: StacPageCursor = { offset: request.offset, next: request.next };
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await this.dispatchSearch({
         ...request,
         limit: pageSize,
@@ -256,6 +258,7 @@ export class HonuaStacSearch {
       if (!hasStacCursor(advanced) || stacCursorKey(advanced) === stacCursorKey(cursor)) break;
       cursor = advanced;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
     return items;
   }
 
@@ -265,7 +268,8 @@ export class HonuaStacSearch {
     const pageSize = request.pageSize ?? request.limit ?? DEFAULT_STAC_PAGE_SIZE;
     const maxPages = request.maxPages ?? DEFAULT_STAC_MAX_PAGES;
     let cursor: StacPageCursor = { offset: request.offset, next: request.next };
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response: HonuaStacItemCollectionResponse = await this.dispatchSearch({
         ...request,
         limit: pageSize,
@@ -280,6 +284,7 @@ export class HonuaStacSearch {
       if (!hasStacCursor(advanced) || stacCursorKey(advanced) === stacCursorKey(cursor)) break;
       cursor = advanced;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
   }
 }
 

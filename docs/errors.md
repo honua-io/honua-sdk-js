@@ -241,6 +241,7 @@ classification is conservatively non-retryable.
 | `core.attachment.rejected` | `core` | `protocol` | no | Server rejected the attachment operation |
 | `core.attachment.transport-failed` | `core` | `network` | no | Attachment transfer did not complete |
 | `core.exploration-context` | `core` | `validation` | no | Exploration context operation is invalid |
+| `core.page-limit-exceeded` | `core` | `validation` | no | Multi-page read reached its page limit while more results remained |
 | `core.wfs-exception` | `core` | `protocol` | no | WFS exception report |
 | `core.job-failed` | `core` | `protocol` | no | Remote job reached a failed terminal state |
 | `core.wms-capabilities-parse` | `core` | `protocol` | no | WMS capabilities document is invalid |
@@ -499,7 +500,7 @@ subset of these errors when configured:
 
 | Error | Retried by built-in `retry`? |
 |-------|-------------------------------|
-| `HonuaHttpError` with status in `retryStatuses` (default `[429, 502, 503, 504]`) | Yes — on replay-safe methods only (`GET` / `HEAD` / `PUT` / `DELETE`) |
+| `HonuaHttpError` with status in `retryStatuses` (default `[408, 429, 502, 503, 504]`) | Yes — on replay-safe methods only (`GET` / `HEAD` / `PUT` / `DELETE`) |
 | `HonuaNetworkError` | Yes |
 | `HonuaTimeoutError` | Yes |
 | `HonuaGrpcError` with a transient code (`4` / `8` / `10` / `14` — `deadline_exceeded`, `resource_exhausted`, `aborted`, `unavailable`) | Yes — replay-safe **unary** calls only, using the same backoff/jitter and `retry-after` handling as REST. Server-streaming calls are never retried (a stream cannot be safely replayed mid-iteration), and no attempt is made once the call's abort/`timeoutMs` deadline has fired. |
@@ -517,17 +518,17 @@ subset of these errors when configured:
 | `HonuaAgentSafetyError` / `HonuaAgentExecutionError` | **No automatic retry** — every agent-safety classification is conservatively non-retryable; the host must correct plan/policy/approval input or re-request approval explicitly. |
 | `HonuaGeneratedAppError` | **No automatic retry** — manifest/projection/load/render diagnostics are surfaced for the embedder to correct or retry explicitly. |
 
-### Retry defaults are narrower than the `retryable` classification
+### Retry defaults and `retryable` classifications
 
-The retry loop and the two HTTP error types use these status sets.
+The retry loop and the HTTP error types use these status sets.
 
 | Set | Value | Role |
 |-----|-------|------|
-| Retry-loop default (`DEFAULT_RETRY_STATUSES`) | `429, 502, 503, 504` | The statuses the opt-in retry loop replays when `retry` is configured and neither `retryStatuses` nor an explicit server retry hint overrides the defaults. |
+| Retry-loop default (`DEFAULT_RETRY_STATUSES`) | `408, 429, 502, 503, 504` | The statuses the opt-in retry loop replays when `retry` is configured and neither `retryStatuses` nor an explicit server retry hint overrides the defaults. |
 | Core HTTP transient classification (`core.http.transient`) | `408, 429, 502, 503, 504` | The HTTP statuses or numeric protocol error codes that yield `retryable: true` metadata for core HTTP errors without an explicit server retry hint. |
 | Query-tile transient classification (`runtime.query-tiles.transient`) | `408, 429, 500, 502, 503, 504` | The statuses whose query-tile errors carry `retryable: true` metadata. |
 
-Applications can explicitly add `408` or `500` to the retry status list with
+Applications can explicitly add `500` to (or narrow) the retry status list with
 `retry: { maxRetries: 2, retryStatuses: [408, 429, 500, 502, 503, 504] }`.
 
 For eligible requests, the retry loop honors an explicit server retryability

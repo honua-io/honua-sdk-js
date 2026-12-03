@@ -5,6 +5,7 @@ import {
   mergeHonuaErrorContext,
 } from "../core/error-envelope.js";
 import type { HonuaHttpError } from "../core/errors.js";
+import { isRecord } from "../core/internal-guards.js";
 import { ResponseBodyLimitError, readBoundedResponseBytes } from "../core/response-body.js";
 import { parseOwsExceptionXml } from "./ows-exception.js";
 
@@ -445,5 +446,3 @@ const optionalString = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
 const optionalInteger = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isSafeInteger(v) ? v : undefined;
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);

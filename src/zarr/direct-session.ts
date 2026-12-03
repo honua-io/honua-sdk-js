@@ -1,5 +1,6 @@
 import type { CogDataType, CogSampleArray } from "../cog/types.js";
 import { HonuaAbortError } from "../core/errors.js";
+import { throwIfAborted as throwIfSignalAborted } from "../core/internal-guards.js";
 import { type ParsedArray, type ParsedStore, axisRole, discoverZarrStore } from "./direct-metadata.js";
 import { ZarrObjectTransport } from "./direct-transport.js";
 import type {
@@ -1476,5 +1477,5 @@ function linkSignals(session: AbortSignal, call: AbortSignal | undefined): Abort
 }
 
 function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw new HonuaAbortError("Direct Zarr read was cancelled.");
+  throwIfSignalAborted(signal, "Direct Zarr read was cancelled.");
 }

@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import {
   CompatEventBus,
   type CompatEventSubscription,
@@ -875,8 +876,4 @@ function extractViewRotation(view: unknown): number | undefined {
   }
   const rotation = view.rotation;
   return typeof rotation === "number" && Number.isFinite(rotation) ? rotation : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

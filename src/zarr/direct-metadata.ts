@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import type { ZarrObjectTransport } from "./direct-transport.js";
 import type { ZarrAxisRole, ZarrDirectFormat, ZarrLayoutStatus } from "./direct-types.js";
 import { HonuaZarrError } from "./errors.js";
@@ -580,8 +581,4 @@ function singleArrayName(storeUrl: string): string {
 function record(value: unknown, message: string): Record<string, unknown> {
   if (!isRecord(value)) throw new HonuaZarrError("invalid-response", message);
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -225,8 +225,8 @@ describe("OGC API Features query planner", () => {
       expect.objectContaining({ reason: "invalid-query" }),
     );
 
-    expect(() => explainQuery({ descriptor: descriptor(), query: { includeGeometry: false } })).toThrowError(
-      /geometry-suppression/,
+    expect(explainQuery({ descriptor: descriptor(), query: { includeGeometry: false } }).warnings).toContainEqual(
+      expect.objectContaining({ code: "geometry-transfer-required", path: "$.steps[0].query.returnGeometry" }),
     );
     expect(() =>
       explainQuery({

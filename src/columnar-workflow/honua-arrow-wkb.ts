@@ -14,6 +14,7 @@ import {
   createGeoArrowBatch,
 } from "../columnar/index.js";
 import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
+import { isRecord } from "../core/internal-guards.js";
 
 const GEOARROW_WKB_EXTENSION = "geoarrow.wkb";
 const EXTENSION_NAME = "ARROW:extension:name";
@@ -143,9 +144,6 @@ function fail(
 const throwIfAborted = (signal?: AbortSignal): void => {
   if (signal?.aborted) fail("aborted", "Honua Arrow WKB decoding was aborted.", undefined, signal.reason);
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const metadataMap = (value: unknown, label: string): ReadonlyMap<string, string> => {
   if (value === undefined || value === null) return new Map();

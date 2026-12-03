@@ -4,7 +4,9 @@ import {
   compileTemporalFilterToOgcDatetime,
 } from "../contract/query-filter.js";
 import type { ExecutableCrsBinding, JsonValue, LogicalField, SourceSchemaV2 } from "../contract/schema.js";
+import type { Result, Source } from "../contract/types.js";
 import { geometryToWkt as esriGeometryToWkt } from "../core/odata.js";
+import type { OgcItemsRequest } from "../core/types.js";
 import { canonicalFilterParts } from "./canonical-filter.js";
 import { canonicalStringify, toJsonValue } from "./canonical.js";
 import {
@@ -160,14 +162,54 @@ const TEMPORAL_JSON = {
   "time-intersects": "t_intersects",
 } as const;
 
+export type OgcCompiledPlanExecutor = <T>(input: {
+  readonly compiled: OgcApiFeaturesCompiledQueryV1;
+  readonly operation: "query" | "queryAll";
+  readonly query: CanonicalQuery;
+  readonly signal?: AbortSignal;
+}) => Promise<Result<T>>;
+
+const ogcCompiledPlanExecutors = new WeakMap<object, OgcCompiledPlanExecutor>();
+
+/** @internal */
+export function registerOgcCompiledPlanExecutor<T>(source: Source<T>, executor: OgcCompiledPlanExecutor): void {
+  ogcCompiledPlanExecutors.set(source, executor);
+}
+
+/** @internal */
+export function getOgcCompiledPlanExecutor<T>(source: Source<T>): OgcCompiledPlanExecutor | undefined {
+  return ogcCompiledPlanExecutors.get(source);
+}
+
+/** Convert a compiled OGC API Features query artifact into the exact `/items` wire request. */
+export function ogcItemsRequestFromCompiled(
+  compiled: OgcApiFeaturesCompiledQueryV1,
+  signal?: AbortSignal,
+): Omit<OgcItemsRequest, "collectionId"> {
+  return {
+    ...(compiled.filter !== undefined ? { filter: compiled.filter } : {}),
+    ...(compiled.filterLang !== undefined ? { filterLang: compiled.filterLang } : {}),
+    ...(compiled.datetime !== undefined ? { datetime: compiled.datetime } : {}),
+    ...(compiled.ids && compiled.ids.length > 0 ? { ids: [...compiled.ids] } : {}),
+    ...(compiled.properties && compiled.properties.length > 0 ? { properties: [...compiled.properties] } : {}),
+    ...(compiled.sortby !== undefined ? { sortby: compiled.sortby } : {}),
+    ...(compiled.bbox !== undefined ? { bbox: compiled.bbox } : {}),
+    ...(compiled.crs !== undefined ? { crs: compiled.crs } : {}),
+    ...(compiled.offset !== undefined ? { offset: compiled.offset } : {}),
+    ...(compiled.limit !== undefined ? { limit: compiled.limit } : {}),
+    ...(signal ? { signal } : {}),
+  };
+}
+
 /**
  * Compile canonical query IR to an OGC API Features `/items` request. The
- * compiler is side-effect free and deliberately supports only semantics the
- * first-party OGC adapter can preserve exactly.
+ * compiler is side-effect free and shared with the OGC Features source adapter
+ * so `explainQuery` and runtime execution never diverge.
  */
 export function compileOgcApiFeaturesQuery(
   source: QueryIrSourceIdentity,
   query: CanonicalQuery,
+  filterContext?: Partial<QueryFilterContext>,
 ): OgcApiFeaturesCompiledQueryV1 {
   if (source.protocol !== "ogc-features") {
     throw new HonuaQueryPlanningError(
@@ -187,17 +229,12 @@ export function compileOgcApiFeaturesQuery(
       "OGC API Features does not provide remote aggregation; use degraded policy with an explicit bounded-local fallback",
     );
   }
-  if (query.includeGeometry === false) {
-    throw new HonuaQueryPlanningError(
-      "unsupported-query",
-      "OGC API Features /items has no portable geometry-suppression parameter; omit returnGeometry or select another protocol",
-    );
-  }
 
   const ctx: QueryFilterContext = {
     protocol: source.protocol,
     sourceId: source.id,
     geometryProperty: source.geometryProperty ?? "geometry",
+    ...filterContext,
   };
   const parts = canonicalFilterParts(query, ctx);
   const typedFilter = parts.expression
@@ -217,6 +254,7 @@ export function compileOgcApiFeaturesQuery(
   return {
     compiler: "ogc-api-features-query-v1",
     collectionId: source.collectionId,
+    ...(query.ids && query.ids.length > 0 ? { ids: [...query.ids] } : {}),
     ...(filter !== undefined ? { filter, filterLang: "cql2-text" as const } : {}),
     ...(parts.protocolTime ? { datetime: compileTemporalFilterToOgcDatetime(parts.protocolTime, ctx) } : {}),
     ...(query.fields && query.fields.length > 0 ? { properties: query.fields } : {}),
@@ -919,7 +957,7 @@ function compileBbox(spatialFilter: NonNullable<CanonicalQuery["spatialFilter"]>
   if (spatialFilter.geometryType !== "esriGeometryEnvelope") {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
-      `Source "${sourceId}" cannot compile spatial geometry "${spatialFilter.geometryType}" to OGC bbox`,
+      `Source "${sourceId}" cannot compile spatialFilter.geometryType "${spatialFilter.geometryType}" to OGC bbox; geometryType "${spatialFilter.geometryType}" is not supported`,
     );
   }
   if (
@@ -929,7 +967,7 @@ function compileBbox(spatialFilter: NonNullable<CanonicalQuery["spatialFilter"]>
   ) {
     throw new HonuaQueryPlanningError(
       "unsupported-query",
-      `Source "${sourceId}" cannot weaken spatial relationship "${spatialFilter.spatialRel}" to OGC envelope-intersects`,
+      `Source "${sourceId}" cannot weaken spatialFilter.spatialRel "${spatialFilter.spatialRel}" to OGC envelope-intersects; spatialRel "${spatialFilter.spatialRel}" is not supported`,
     );
   }
 

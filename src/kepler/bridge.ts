@@ -18,6 +18,7 @@
  * @module
  */
 
+import { isRecord } from "../core/internal-guards.js";
 import { projectArrowTableToKeplerDataset } from "./ingest-arrow.js";
 import { projectColumnarBatchToKeplerDataset } from "./ingest-columnar.js";
 import { projectRemoteSourceToKepler } from "./ingest-remote.js";
@@ -161,10 +162,6 @@ export function assertKeplerCompatibility(version: string): KeplerCompatibility 
 }
 
 const defaultImportModule = (specifier: string): Promise<unknown> => import(specifier);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function readFunction(module: Record<string, unknown>, name: string): ((...args: never[]) => unknown) | undefined {
   const value = module[name];

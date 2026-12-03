@@ -153,7 +153,9 @@ export function queryIrSourceIdentity(
   // carries either the caller's explicit pin or the value the adapter resolved
   // from DescribeFeatureType, and outranks descriptor schema evidence.
   const geometryProperty =
-    (descriptor.protocol === "wfs" ? descriptor.locator.geometryName : undefined) ??
+    (descriptor.protocol === "wfs" || descriptor.protocol === "ogc-features"
+      ? descriptor.locator.geometryName
+      : undefined) ??
     descriptor.schema?.fields?.find((field) => field.type === "geometry" || field.type === "esriFieldTypeGeometry")
       ?.name;
   const geoparquet =

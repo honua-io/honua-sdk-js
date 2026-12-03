@@ -8,6 +8,7 @@
  * @module
  */
 
+import { enforcePageLimit, requestedPageLimitBehavior } from "./page-limit.js";
 import {
   type HonuaProtocolTransport,
   type HonuaProtocolTransportTarget,
@@ -155,7 +156,8 @@ export class HonuaOgcRecords {
     const maxPages = request.maxPages ?? DEFAULT_RECORDS_MAX_PAGES;
     const records: HonuaOgcRecordResponse[] = [];
     let cursor: RecordsPageCursor = { offset: request.offset };
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await dispatchProtocolCall(
         this.client,
         "searchOgcRecords",
@@ -176,6 +178,7 @@ export class HonuaOgcRecords {
       // advertising a `rel=next` link, so a short page must not stop paging.
       if (cursor.offset === undefined) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
     return records;
   }
 
@@ -185,7 +188,8 @@ export class HonuaOgcRecords {
     const pageSize = request.pageSize ?? request.limit ?? DEFAULT_RECORDS_PAGE_SIZE;
     const maxPages = request.maxPages ?? DEFAULT_RECORDS_MAX_PAGES;
     let cursor: RecordsPageCursor = { offset: request.offset };
-    for (let page = 0; page < maxPages; page += 1) {
+    let page = 0;
+    for (; page < maxPages; page += 1) {
       const response = await dispatchProtocolCall(
         this.client,
         "searchOgcRecords",
@@ -204,6 +208,7 @@ export class HonuaOgcRecords {
       // next-link cursor and the maxPages cap.
       if (cursor.offset === undefined) break;
     }
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
   }
 }
 

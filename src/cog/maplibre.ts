@@ -1,3 +1,4 @@
+import { isRecord } from "../core/internal-guards.js";
 import { HonuaCogError, type HonuaCogErrorCode } from "./errors.js";
 import type { StacCogAssetSession } from "./session.js";
 import type {
@@ -1345,8 +1346,4 @@ function clamp(value: number, minimum: number, maximum: number): number {
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

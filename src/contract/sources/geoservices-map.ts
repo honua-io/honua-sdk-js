@@ -34,7 +34,13 @@ import {
   toFeatureLayerRequest,
   toRelatedRecordsRequest,
 } from "./geoservices-helpers.js";
-import { applyQueryAllLimit, extractExtentEnvelope, withRowBudget, withStreamPageSize } from "./query-helpers.js";
+import {
+  applyQueryAllLimit,
+  extractExtentEnvelope,
+  resolveSourceMaxPages,
+  withRowBudget,
+  withStreamPageSize,
+} from "./query-helpers.js";
 import { type SourceImplementation, ensureCapability, makeSource, toTypedFeature } from "./shared.js";
 
 class MapSourceImpl<T> implements Partial<SourceImplementation<T>> {
@@ -61,7 +67,11 @@ class MapSourceImpl<T> implements Partial<SourceImplementation<T>> {
 
   public async queryAll(request?: Query<T>): Promise<Result<T>> {
     this.cap("query");
-    const params = withRowBudget(toFeatureLayerRequest(request, this.descriptor), request?.pagination?.limit);
+    const params = withRowBudget(
+      toFeatureLayerRequest(request, this.descriptor),
+      request?.pagination?.limit,
+      request?.pagination?.maxPages,
+    );
     const typed = (await this.layer.queryFeaturesAll(params)).map(toTypedFeature<T>);
     const { features, exceededTransferLimit } = applyQueryAllLimit(typed, request?.pagination?.limit);
     return { features, exceededTransferLimit, totalCount: features.length };
@@ -84,7 +94,11 @@ class MapSourceImpl<T> implements Partial<SourceImplementation<T>> {
   public async *stream(request?: Query<T>): AsyncGenerator<Result<T>, void, undefined> {
     this.cap("stream");
     const stream = this.layer.queryFeaturesStream(
-      withStreamPageSize(toFeatureLayerRequest(request, this.descriptor), request?.pagination?.limit),
+      withStreamPageSize(
+        toFeatureLayerRequest(request, this.descriptor),
+        request?.pagination?.limit,
+        request?.pagination?.maxPages,
+      ),
     );
     for await (const page of stream) {
       yield { features: page.map(toTypedFeature<T>), exceededTransferLimit: false };
@@ -185,7 +199,8 @@ class ImageSourceImpl<T> implements Partial<SourceImplementation<T>> {
     const target = typeof limit === "number" && limit >= 0 ? limit + 1 : Number.POSITIVE_INFINITY;
     const collected: HonuaFeature[] = [];
     let lastFields: HonuaFieldInfo[] | undefined;
-    for (let page = 0; ; page += 1) {
+    const maxPages = resolveSourceMaxPages(request?.pagination?.maxPages);
+    for (let page = 0; page < maxPages; page += 1) {
       const response = await this.service.queryRasterCatalog({
         ...baseParams,
         resultOffset: startingOffset + page * pageSize,

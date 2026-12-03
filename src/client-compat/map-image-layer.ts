@@ -1,4 +1,5 @@
 import { HonuaClient } from "../core/client.js";
+import { isRecord } from "../core/internal-guards.js";
 import type {
   ExportMapRequest,
   HonuaApplyEditsResponse,
@@ -939,8 +940,4 @@ function extractFieldDefinitions(metadata: Record<string, unknown> | undefined):
     records.push(field as unknown as HonuaFieldInfo);
   }
   return records;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

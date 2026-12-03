@@ -75,6 +75,7 @@ export interface HonuaProtocolTransport {
     accept: string | undefined,
     init?: RequestInit,
     signal?: AbortSignal,
+    options?: { maxResponseBytes?: number },
   ): Promise<{ bytes: Uint8Array; contentType: string; empty: boolean }>;
 
   /**
