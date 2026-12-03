@@ -129,9 +129,22 @@ function packAndInstallSplitPackages(installTempRoot) {
   return {
     sdkRoot,
     compatRoot,
+    sdkPackageJson,
+    compatPackageJson,
     sdkCoordinate: { name: sdkPackageJson.name, version: sdkPackageJson.version },
     compatCoordinate: { name: compatPackageJson.name, version: compatPackageJson.version },
   };
+}
+
+function buildPackageImportMapEntries(packageJson, mountPath) {
+  const entries = {};
+  for (const [subpath, target] of Object.entries(packageJson.exports ?? {})) {
+    const resolved = typeof target === "string" ? target : (target?.import ?? target?.default);
+    if (typeof resolved !== "string") continue;
+    const specifier = subpath === "." ? packageJson.name : `${packageJson.name}/${subpath.replace(/^\.\//, "")}`;
+    entries[specifier] = `${mountPath}${resolved.replace(/^\.\//, "")}`;
+  }
+  return entries;
 }
 
 async function importInstalledCodemod() {
@@ -277,8 +290,8 @@ async function driveFixture(page, { fixtureName, fileExtension, expectedCallSite
 
     const importMapTag = `<script type="importmap">${JSON.stringify({
       imports: {
-        "@honua/sdk": "/pkg/sdk/index.js",
-        "@honua/sdk-client-compat": "/pkg/client-compat/index.js",
+        ...buildPackageImportMapEntries(installed.sdkPackageJson, "/pkg/sdk/"),
+        ...buildPackageImportMapEntries(installed.compatPackageJson, "/pkg/client-compat/"),
         ...vendors.imports,
       },
     })}</script>`;
