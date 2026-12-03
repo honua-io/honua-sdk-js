@@ -1,0 +1,292 @@
+{
+  "format": "honua.sdk.sample-packed-build-gate.v1",
+  "sampleId": "service-explorer",
+  "sourceRevision": "652d9a7684af3965f34c934a0b5ff0c1311e076e",
+  "command": [
+    "npm",
+    "run",
+    "demo:service-explorer:build"
+  ],
+  "sdkMode": "packed",
+  "packageTarballSha256": "1fa659dc85481e0d25d24e0844af50cf82aa49861c2cddd8fa0ac94220642117",
+  "packageTarball": "samples/evidence/service-explorer/runs/7c3a30c6-0adc-4704-8793-1ce669658984/artifacts/honua-sdk-js-0.7.0.tgz",
+  "packageTarballBytes": 3793312,
+  "sampleDistRoot": "samples/evidence/service-explorer/runs/7c3a30c6-0adc-4704-8793-1ce669658984/artifacts/packed-sample-dist",
+  "resolution": {
+    "format": "honua.sdk.sample-resolution.v1",
+    "schemaVersion": 1,
+    "mode": "packed",
+    "package": {
+      "name": "@honua/sdk-js",
+      "version": "0.7.0"
+    },
+    "entrypoints": [
+      {
+        "specifier": "@honua/sdk-js/contract",
+        "exportTarget": "./dist/src/contract/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "3f7bca5e3e11c1f3e241ef1a723bba6403ea44624e27a7aadef6419c889dc952"
+      },
+      {
+        "specifier": "@honua/sdk-js/runtime",
+        "exportTarget": "./dist/src/runtime/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "c3912cb35edb51b8383d6d5cf8be610d457d7edd1981579904c22ffb55576ede"
+      },
+      {
+        "specifier": "@honua/sdk-js/map",
+        "exportTarget": "./dist/src/map/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "c2dc493f5a0b3890422ab3da887cae7a4a508c4781b130af752aed7e07ad6f53"
+      },
+      {
+        "specifier": "@honua/sdk-js",
+        "exportTarget": "./dist/src/index.js",
+        "hashSubject": "packed-published-entrypoint-file",
+        "sha256": "8d23965653ed3a67d735bb6f4942505b77c3e20390e038d572920362283ddb21"
+      }
+    ],
+    "bundle": [
+      {
+        "fileName": "assets/index-BsixeD4G.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 2266723,
+        "sha256": "caa355f1d1d69d46a24e92595a88f809928a8de9c7440615d415c4885e8ab865"
+      },
+      {
+        "fileName": "assets/Cesium-DwESyebb.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 4976692,
+        "sha256": "7df6fa715fa623dffc577d55c16a8b7eb519c538009d250e27c66c52f908293c"
+      },
+      {
+        "fileName": "assets/connect-builtin-executors-BMxikweJ.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 453097,
+        "sha256": "460a3e07047c1c818e4a96e1045ace454bdbe2eb64fb65a21993cc52ce0b5cc0"
+      },
+      {
+        "fileName": "assets/dist-xzinIzEQ.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 124915,
+        "sha256": "20a070bec66a6c8d674d0fa5c79ce11686994d330decc7d1695a154c0cb2a74b"
+      },
+      {
+        "fileName": "assets/esm-Dxs7VMXh.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 18723,
+        "sha256": "bc1eb4fb1eab5603d623bb3c59d203dc93be5092cb1aa0436f92c6c836384844"
+      },
+      {
+        "fileName": "assets/grpc-aggregate-CrKumx8Z.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 4322,
+        "sha256": "59b771d7967888804a894eba7d46195797d5ba0cea77e756ff7ba2e44dffecdc"
+      },
+      {
+        "fileName": "assets/grpc-aggregate-zMJa_1Q1.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 4314,
+        "sha256": "9f0e1b441c1ee3168bb111e2f5da33046d731ce46d76528b4b177f23aec5f304"
+      },
+      {
+        "fileName": "assets/map-package-loader-BmA05nvS.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 296399,
+        "sha256": "8eca2f019cf29e9e596a8b56f4fcfb0b1d2d7c7630b811ad6ca75a436fecc853"
+      },
+      {
+        "fileName": "assets/native-helpers-DXqKe3sO.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 3187,
+        "sha256": "80ee6c85f5fbede411a22e4e8bf8c80bc8c63db8994bb61bcd5a4fa3675163e8"
+      },
+      {
+        "fileName": "assets/odata-edits-BB19-rSr.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 26693,
+        "sha256": "cd1d2a4eeea610205bfd6067af95f83ac88abab4c7b21061c09d29d34eab3a84"
+      },
+      {
+        "fileName": "assets/odata-edits-vDz3ArvW.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 26703,
+        "sha256": "322c74b081266ddbb31a1a51544a0e9a0e13ae2e3067cadb4117ebb5c31786f6"
+      },
+      {
+        "fileName": "assets/odata-query-CWwjSHC2.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 5066,
+        "sha256": "2464501dccb88697f1f9605539ff021fdb2c4f6f4e1863fe6502d6c5b3888eb4"
+      },
+      {
+        "fileName": "assets/odata-query-Foczygm_.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 5055,
+        "sha256": "3d9c0e6bb67d1d399b33e43738c44183b8f2008e8b0a56c7e68204e4aa9d85a7"
+      },
+      {
+        "fileName": "assets/query-engine-cS796ufp.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 121,
+        "sha256": "e650317679b9637ccb0f303692c3ef04b8bde668daaa3c2c59e21b2bed0bebb1"
+      },
+      {
+        "fileName": "assets/wfs-transaction-DV0vrfhv.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 3391,
+        "sha256": "abf7746a10da5adf15a57240fe62b1e2db03131955356f9f6790fadc73463f69"
+      },
+      {
+        "fileName": "assets/wfs-transaction-DpHkB0b5.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 3347,
+        "sha256": "3cee320c5c3d3cab47c8661e669930e2c3ce4053b595057ae486a6e4a85f63ec"
+      },
+      {
+        "fileName": "assets/zip-reader-Bf4qnIGv.js",
+        "kind": "chunk",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 83,
+        "sha256": "d1dce291e291e1f68f5b9ba3e732b661915c404b0eb7fd44945179299b2525a6"
+      },
+      {
+        "fileName": "assets/index-C4YKwQ2L.css",
+        "kind": "asset",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 109215,
+        "sha256": "528ed22d2b11166d7e201e9d24765052544d459a7df0e981c844a8c561fc7ffd"
+      },
+      {
+        "fileName": "assets/maplibre-gl-worker-CGxC2N6T.js",
+        "kind": "asset",
+        "hashSubject": "final-written-bundle-file",
+        "bytes": 550213,
+        "sha256": "8c80aa224d95986af20120d21f9f61cfe92e5541b37f7f9a7a73386b8b121cde"
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "assets/Cesium-DwESyebb.js",
+      "bytes": 4976692,
+      "sha256": "7df6fa715fa623dffc577d55c16a8b7eb519c538009d250e27c66c52f908293c"
+    },
+    {
+      "path": "assets/connect-builtin-executors-BMxikweJ.js",
+      "bytes": 453097,
+      "sha256": "460a3e07047c1c818e4a96e1045ace454bdbe2eb64fb65a21993cc52ce0b5cc0"
+    },
+    {
+      "path": "assets/dist-xzinIzEQ.js",
+      "bytes": 124915,
+      "sha256": "20a070bec66a6c8d674d0fa5c79ce11686994d330decc7d1695a154c0cb2a74b"
+    },
+    {
+      "path": "assets/esm-Dxs7VMXh.js",
+      "bytes": 18723,
+      "sha256": "bc1eb4fb1eab5603d623bb3c59d203dc93be5092cb1aa0436f92c6c836384844"
+    },
+    {
+      "path": "assets/grpc-aggregate-CrKumx8Z.js",
+      "bytes": 4322,
+      "sha256": "59b771d7967888804a894eba7d46195797d5ba0cea77e756ff7ba2e44dffecdc"
+    },
+    {
+      "path": "assets/grpc-aggregate-zMJa_1Q1.js",
+      "bytes": 4314,
+      "sha256": "9f0e1b441c1ee3168bb111e2f5da33046d731ce46d76528b4b177f23aec5f304"
+    },
+    {
+      "path": "assets/index-BsixeD4G.js",
+      "bytes": 2266723,
+      "sha256": "caa355f1d1d69d46a24e92595a88f809928a8de9c7440615d415c4885e8ab865"
+    },
+    {
+      "path": "assets/index-C4YKwQ2L.css",
+      "bytes": 109215,
+      "sha256": "528ed22d2b11166d7e201e9d24765052544d459a7df0e981c844a8c561fc7ffd"
+    },
+    {
+      "path": "assets/map-package-loader-BmA05nvS.js",
+      "bytes": 296399,
+      "sha256": "8eca2f019cf29e9e596a8b56f4fcfb0b1d2d7c7630b811ad6ca75a436fecc853"
+    },
+    {
+      "path": "assets/maplibre-gl-worker-CGxC2N6T.js",
+      "bytes": 550213,
+      "sha256": "8c80aa224d95986af20120d21f9f61cfe92e5541b37f7f9a7a73386b8b121cde"
+    },
+    {
+      "path": "assets/native-helpers-DXqKe3sO.js",
+      "bytes": 3187,
+      "sha256": "80ee6c85f5fbede411a22e4e8bf8c80bc8c63db8994bb61bcd5a4fa3675163e8"
+    },
+    {
+      "path": "assets/odata-edits-BB19-rSr.js",
+      "bytes": 26693,
+      "sha256": "cd1d2a4eeea610205bfd6067af95f83ac88abab4c7b21061c09d29d34eab3a84"
+    },
+    {
+      "path": "assets/odata-edits-vDz3ArvW.js",
+      "bytes": 26703,
+      "sha256": "322c74b081266ddbb31a1a51544a0e9a0e13ae2e3067cadb4117ebb5c31786f6"
+    },
+    {
+      "path": "assets/odata-query-CWwjSHC2.js",
+      "bytes": 5066,
+      "sha256": "2464501dccb88697f1f9605539ff021fdb2c4f6f4e1863fe6502d6c5b3888eb4"
+    },
+    {
+      "path": "assets/odata-query-Foczygm_.js",
+      "bytes": 5055,
+      "sha256": "3d9c0e6bb67d1d399b33e43738c44183b8f2008e8b0a56c7e68204e4aa9d85a7"
+    },
+    {
+      "path": "assets/query-engine-cS796ufp.js",
+      "bytes": 121,
+      "sha256": "e650317679b9637ccb0f303692c3ef04b8bde668daaa3c2c59e21b2bed0bebb1"
+    },
+    {
+      "path": "assets/wfs-transaction-DV0vrfhv.js",
+      "bytes": 3391,
+      "sha256": "abf7746a10da5adf15a57240fe62b1e2db03131955356f9f6790fadc73463f69"
+    },
+    {
+      "path": "assets/wfs-transaction-DpHkB0b5.js",
+      "bytes": 3347,
+      "sha256": "3cee320c5c3d3cab47c8661e669930e2c3ce4053b595057ae486a6e4a85f63ec"
+    },
+    {
+      "path": "assets/zip-reader-Bf4qnIGv.js",
+      "bytes": 83,
+      "sha256": "d1dce291e291e1f68f5b9ba3e732b661915c404b0eb7fd44945179299b2525a6"
+    },
+    {
+      "path": "honua-sample-sdk-resolution.json",
+      "bytes": 5810,
+      "sha256": "e04a7774d6d7afb576cd1e8878fa080bfa9468a32a525e0f7d2d42e1e0a5966d"
+    },
+    {
+      "path": "index.html",
+      "bytes": 11330,
+      "sha256": "cfa73dd52be76661c0f5376a9b9d64b017ba6f3772859e8063347966474e3fc2"
+    }
+  ]
+}
