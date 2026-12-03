@@ -328,13 +328,13 @@ generated from that measurement, tree-shake guards included:
 | `@honua/sdk-js/geocoding` | 11.2 KiB |
 | `@honua/sdk-js/style` | 29.1 KiB |
 | `@honua/sdk-js/map` | 61.5 KiB |
-| `@honua/sdk-js` (root) | 203.6 KiB |
-| `{ HonuaClient }` from the root (tree-shake guard) | 72.9 KiB |
-| `{ connect }` from the root (tree-shake guard) | 44.3 KiB |
-| `{ createHonua }` from the root (tree-shake guard) | 58.4 KiB |
+| `@honua/sdk-js` (root) | 200.7 KiB |
+| `{ HonuaClient }` from the root (tree-shake guard) | 72.6 KiB |
+| `{ connect }` from the root (tree-shake guard) | 42.2 KiB |
+| `{ createHonua }` from the root (tree-shake guard) | 56.4 KiB |
 
 The root is the whole reviewed kernel and the guards price its verbs honestly: importing `{ connect }`
-alone costs 44.3 KiB gzip and `{ createHonua }` 58.4 KiB against the 203.6 KiB root, so size-sensitive
+alone costs 42.2 KiB gzip and `{ createHonua }` 56.4 KiB against the 200.7 KiB root, so size-sensitive
 apps should import the focused subpaths rather than the root. Full per-entrypoint
 table (min + gzip, generated): [`docs/bundle-sizes.md`](./docs/bundle-sizes.md);
 refresh the table and this excerpt together with `npm run report:bundle-sizes`.
