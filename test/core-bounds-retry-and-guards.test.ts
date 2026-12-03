@@ -68,6 +68,12 @@ function createBoundedByteTransport() {
     retry: false,
     fetchFn: vi.fn(async (input) => {
       const url = new URL(String(input));
+      if (url.pathname === "/oversized-json") {
+        return new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json", "content-length": String(DEFAULT_MAX_RESPONSE_BYTES + 1) },
+        });
+      }
       if (url.pathname === "/oversized-default") {
         return new Response(new Uint8Array(16), {
           status: 200,
@@ -132,6 +138,13 @@ describe("finite default ceilings when callers omit overrides", () => {
       maxResponseBytes: 4_096,
     });
     expect(allowed.bytes.byteLength).toBe(2_048);
+  });
+});
+
+describe("default JSON byte ceiling", () => {
+  it("bounds requestJson bodies even when the caller passes no abort signal", async () => {
+    const transport = createBoundedByteTransport();
+    await expect(transport.requestJson("GET", "/oversized-json")).rejects.toBeInstanceOf(ResponseBodyLimitError);
   });
 });
 

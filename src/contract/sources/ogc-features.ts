@@ -2,7 +2,7 @@ import type { HonuaClient } from "../../core/client.js";
 import { ogcAggregateQuery } from "../../core/ogc-aggregate.js";
 import { HonuaOgcFeatureCollection } from "../../core/surfaces.js";
 import type { HonuaExtent, HonuaOgcFeatureResponse, HonuaTypedFeature, OgcItemsRequest } from "../../core/types.js";
-import { queryIrSourceIdentity } from "../../query-planner/ir.js";
+import { canonicalizeQuery, queryIrSourceIdentity } from "../../query-planner/ir.js";
 import {
   compileOgcApiFeaturesQuery,
   ogcItemsRequestFromCompiled,
@@ -62,52 +62,24 @@ function ogcFeaturesLayoutMode(layout: SourceLocator["layout"]): "ogc-api" | "au
   return undefined;
 }
 
-function normalizeNonNegativeInt(value: number | undefined): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
-}
-
-function toCanonicalOgcPagination<T>(pagination: Query<T>["pagination"]): CanonicalQuery["pagination"] {
-  if (!pagination) return undefined;
-  const offset = normalizeNonNegativeInt(pagination.offset);
-  const limit = normalizeNonNegativeInt(pagination.limit);
-  if (offset === undefined && limit === undefined) return undefined;
-  return { ...(offset !== undefined ? { offset } : {}), ...(limit !== undefined ? { limit } : {}) };
-}
-
-function toCanonicalOgcSpatialFilter<T>(spatialFilter: Query<T>["spatialFilter"]): CanonicalQuery["spatialFilter"] {
-  if (!spatialFilter) return undefined;
-  return {
-    geometry: spatialFilter.geometry as NonNullable<CanonicalQuery["spatialFilter"]>["geometry"],
-    geometryType: spatialFilter.geometryType,
-    ...(spatialFilter.spatialRel ? { spatialRel: spatialFilter.spatialRel } : {}),
-  };
-}
-
+/**
+ * Normalize through the planner's canonicalizer so direct execution and
+ * `explainQuery` validate and shape queries identically. Aggregation is
+ * evaluated locally after the fetch, and an empty `where` is the explicit
+ * empty-filter case `toOgcRequest` preserves on the wire.
+ */
 function toCanonicalOgcRuntimeQuery<T>(
   request: Query<T> | undefined,
   options: { readonly stripPagination?: boolean } = {},
 ): CanonicalQuery {
   if (!request) return {};
-  const pagination = options.stripPagination ? undefined : toCanonicalOgcPagination(request.pagination);
-  const spatialFilter = toCanonicalOgcSpatialFilter(request.spatialFilter);
-  const orderBy =
-    request.orderBy && request.orderBy.length > 0
-      ? request.orderBy.map((sort) => ({ field: sort.field, direction: sort.direction ?? "asc" }))
-      : undefined;
-  return {
-    ...(request.where !== undefined && request.where !== ""
-      ? { where: { kind: "source-native" as const, expression: request.where } }
-      : {}),
-    ...(request.filter !== undefined ? { filter: request.filter } : {}),
-    ...(request.temporalFilter !== undefined ? { temporalFilter: request.temporalFilter } : {}),
-    ...(spatialFilter ? { spatialFilter } : {}),
-    ...(request.fields && request.fields.length > 0 ? { fields: [...request.fields] } : {}),
-    ...(request.ids && request.ids.length > 0 ? { ids: [...request.ids] } : {}),
-    ...(orderBy ? { orderBy } : {}),
-    ...(pagination ? { pagination } : {}),
-    ...(request.includeGeometry !== undefined ? { includeGeometry: request.includeGeometry } : {}),
-    ...(request.crs !== undefined ? { crs: request.crs } : {}),
-  };
+  const { where, ...withoutWhere } = request;
+  const {
+    aggregation: _localAggregation,
+    pagination,
+    ...canonical
+  } = canonicalizeQuery(where === "" ? withoutWhere : request);
+  return pagination && !options.stripPagination ? { ...canonical, pagination } : canonical;
 }
 
 function compileOgcSourceRequest<T>(

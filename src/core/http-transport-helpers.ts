@@ -142,17 +142,11 @@ export async function parseSuccessfulJsonBody(
   response: Response,
   options: { readonly maxResponseBytes?: number; readonly signal?: AbortSignal } = {},
 ): Promise<unknown> {
+  const maxResponseBytes = options.maxResponseBytes ?? DEFAULT_JSON_RESPONSE_MAX_BYTES;
   const prepared = options.signal
-    ? bufferedResponse(
-        response,
-        await readBoundedResponseBytes(
-          response,
-          options.maxResponseBytes ?? DEFAULT_JSON_RESPONSE_MAX_BYTES,
-          options.signal,
-        ),
-      )
+    ? bufferedResponse(response, await readBoundedResponseBytes(response, maxResponseBytes, options.signal))
     : response;
-  return parseResponseBody(prepared, { maxResponseBytes: options.maxResponseBytes, mode: "strict-json" });
+  return parseResponseBody(prepared, { maxResponseBytes, mode: "strict-json" });
 }
 
 export function bufferedResponse(source: Response, bytes: Uint8Array): Response {
