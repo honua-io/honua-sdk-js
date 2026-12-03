@@ -32,7 +32,7 @@ As a release policy before removing or renaming any `stable`-tier API in a major
 
 ## 4. Package `exports` Encapsulation
 
-Consumers must import exclusively from the public subpath entrypoints declared in `package.json` `exports` (for example `@honua/sdk-js`, `@honua/sdk-js/map`, `@honua/sdk-js/runtime`, `@honua/sdk-js/cloud-native`, `@honua/sdk-js/react`, `@honua/sdk-js/web-components`).
+Consumers must import exclusively from the public subpath entrypoints declared in `package.json` `exports` (for example `@honua/sdk-js`, `@honua/sdk-js/map`, `@honua/sdk-js/runtime`, `@honua/sdk-js/cloud-native`, `@honua/sdk-js/react`, and `@honua/app-platform/web-components`).
 
 - Deep imports into `dist/src/*`, `src/*`, or unexported internal modules are unsupported and excluded from SemVer guarantees.
 - Split packages (`@honua/sdk`, `@honua/react`, `@honua/app-platform`) preserve the same subpath boundaries and are verified on every release via `npm run verify:split-packages:prepared`.
@@ -48,7 +48,7 @@ Consumers must import exclusively from the public subpath entrypoints declared i
 | Runtime / Tooling | Supported Floor | Source |
 | --- | --- | --- |
 | **Node.js** | `>= 22.12.0`, native ESM (CI pinned to `22.23.3`) | `package.json` (`engines.node`), `.nvmrc` |
-| **Browsers** | Modern evergreen Chromium, Firefox, and WebKit (ES2022) | `tsconfig.json`, Playwright browser suites |
+| **Browsers** | Modern evergreen Chromium, Firefox, and WebKit (ES2022) | `tsconfig.json`, Playwright suites (full suite on Chromium; First Map smoke lane on Chromium, Firefox, and WebKit) |
 | **TypeScript** | Strict-mode `.d.ts` declarations (`moduleResolution: "bundler"` or `"NodeNext"`) | `tsconfig.json`, `npm run typecheck` |
 | **Runtime Dependencies** | Zero required runtime dependencies (`dependencies: {}`); optional peer integrations (`maplibre-gl`, `@connectrpc/connect-web`, `@bufbuild/protobuf`, `pmtiles`, `react`, etc.) are explicitly caller-supplied | `package.json` (`dependencies`, `peerDependencies`) |
 

@@ -6,11 +6,12 @@
  */
 
 import { HOST_TEXT_TOKEN } from "../controls/theme-tokens.js";
+import { escapeHtml } from "../core/html-escape.js";
 import { renderCspSafeShadowHtml } from "./csp-styles.js";
 
 /** Escapes `value` for a double-quoted HTML attribute or element text. */
 export function escapeAttributeValue(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+  return escapeHtml(value);
 }
 
 /** Renders `body` (already escaped markup) inside a section named `label`. */

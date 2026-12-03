@@ -5,6 +5,7 @@
  */
 
 import type { PmtilesModuleLike } from "../contract/pmtiles.js";
+import { HTMLElementBase, globalDom } from "../controls/element-utils.js";
 import {
   type AttachedSessionLayer,
   type HonuaSessionLayer,
@@ -29,12 +30,6 @@ import type { HonuaLayerModel, HonuaWebComponentController } from "./types.js";
 
 export type { HonuaAddDataMessages, HonuaAddDataStatus } from "./add-data-view.js";
 export type { HonuaSessionLayer } from "./add-data-layers.js";
-
-const globalDom = globalThis as typeof globalThis & {
-  HTMLElement?: typeof HTMLElement;
-  CustomEvent?: typeof CustomEvent;
-};
-const HTMLElementBase: typeof HTMLElement = globalDom.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
 export interface HonuaAddDataChangeDetail {
   readonly status: HonuaAddDataStatus;

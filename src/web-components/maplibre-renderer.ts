@@ -1,6 +1,7 @@
 import type { FeatureId } from "../contract/index.js";
-import type { HonuaClient } from "../core/client.js";
+import { HonuaClient } from "../core/client.js";
 import type { HonuaMapDocument, HonuaMapRuntime, MaplibreMap } from "../runtime/index.js";
+import { loadMapDocument } from "../runtime/load-package.js";
 import { isMapPointerClaimed } from "./map-pointer-claim.js";
 import type {
   HonuaFeatureRecord,
@@ -130,10 +131,7 @@ export class HonuaMapLibreRenderer<T = Record<string, unknown>> {
     this.#removeOwnedMap();
 
     try {
-      const [{ loadMapDocument }, maplibregl] = await Promise.all([
-        import("../runtime/load-package.js"),
-        import("maplibre-gl") as unknown as Promise<MapLibreNamespace>,
-      ]);
+      const maplibregl = (await import("maplibre-gl")) as unknown as MapLibreNamespace;
       if (token !== this.#loadToken) return;
 
       // MapLibre 6 is ESM-only and publishes named exports; MapLibre 5 is
@@ -487,7 +485,6 @@ export class HonuaMapLibreRenderer<T = Record<string, unknown>> {
 }
 
 async function createDefaultClient(): Promise<HonuaClient> {
-  const { HonuaClient } = await import("../core/client.js");
   const origin = typeof window !== "undefined" && window.location?.origin ? window.location.origin : "http://localhost";
   return new HonuaClient({ baseUrl: origin });
 }

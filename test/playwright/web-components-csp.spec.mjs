@@ -24,7 +24,11 @@ test("web-component catalog renders without strict-CSP violations", async ({ pag
   const server = await startWebComponentsFixtureServer({ headers: { "content-security-policy": CSP } });
   try {
     await page.goto(`${server.url}?controls-layer-list=1`);
-    await page.waitForTimeout(500);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => Boolean(customElements.get("honua-map") && document.querySelector("honua-map")?.shadowRoot)),
+      )
+      .toBe(true);
     await page.evaluate(() => {
       const filter = document.createElement("honua-filter-builder");
       filter.draft = { ownerId: "csp", sourceId: "towns", fields: [{ name: "people", type: "number" }], rows: [{ field: "people", operator: "gte", value: "10" }] };
@@ -65,19 +69,20 @@ test("web-component catalog renders without strict-CSP violations", async ({ pag
       document.body.append(document.createElement("honua-coordinate-conversion"));
       document.body.append(document.createElement("honua-feature-table-records"));
     });
-    await page.waitForTimeout(100);
 
-    const result = await page.evaluate(() => ({
-      violations: window.__HONUA_CSP_VIOLATIONS__,
-      tags: [...document.querySelectorAll("*")]
-        .filter((element) => element.tagName.toLowerCase().startsWith("honua-") && element.shadowRoot)
-        .map((element) => element.tagName.toLowerCase()),
-      mounted: [...document.querySelectorAll("*")].filter(
-        (element) => element.tagName.toLowerCase().startsWith("honua-") && element.shadowRoot,
-      ).length,
-    }));
-    expect(result.mounted, JSON.stringify(result.tags)).toBeGreaterThanOrEqual(22);
-    expect(result.violations, JSON.stringify(result.violations, null, 2)).toEqual([]);
+    await expect(async () => {
+      const result = await page.evaluate(() => ({
+        violations: window.__HONUA_CSP_VIOLATIONS__,
+        tags: [...document.querySelectorAll("*")]
+          .filter((element) => element.tagName.toLowerCase().startsWith("honua-") && element.shadowRoot)
+          .map((element) => element.tagName.toLowerCase()),
+        mounted: [...document.querySelectorAll("*")].filter(
+          (element) => element.tagName.toLowerCase().startsWith("honua-") && element.shadowRoot,
+        ).length,
+      }));
+      expect(result.mounted, JSON.stringify(result.tags)).toBeGreaterThanOrEqual(22);
+      expect(result.violations, JSON.stringify(result.violations, null, 2)).toEqual([]);
+    }).toPass({ intervals: [50, 100], timeout: 5_000 });
   } finally {
     await server.close();
   }

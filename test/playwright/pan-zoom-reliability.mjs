@@ -28,14 +28,38 @@ async function dragMapCanvas(page, box, dragDelta) {
   await page.mouse.up();
 }
 
+async function waitAnimationFrames(page, frames = 2) {
+  await page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let remaining = count;
+        const step = () => {
+          remaining -= 1;
+          if (remaining <= 0) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    frames,
+  );
+}
+
+function cameraMoved(before, after) {
+  return (
+    Math.abs(after.lng - before.lng) > 1e-5 ||
+    Math.abs(after.lat - before.lat) > 1e-5 ||
+    Math.abs(after.zoom - before.zoom) > 1e-4
+  );
+}
+
 async function wheelZoomMapCanvas(page, box) {
   const centerX = box.x + box.width * 0.5;
   const centerY = box.y + box.height * 0.5;
   await page.mouse.move(centerX, centerY);
   await page.mouse.wheel(0, -180);
-  await page.waitForTimeout(250);
+  await waitAnimationFrames(page, 4);
   await page.mouse.wheel(0, 120);
-  await page.waitForTimeout(300);
+  await waitAnimationFrames(page, 4);
 }
 
 /**
@@ -58,16 +82,21 @@ export async function assertPanZoomReliability(page, options = {}) {
   try {
     const beforeCamera = options.getCamera ? await options.getCamera(page) : undefined;
     await dragMapCanvas(page, box, dragDelta);
-    await page.waitForTimeout(300);
+    if (options.getCamera && beforeCamera) {
+      await expect
+        .poll(async () => cameraMoved(beforeCamera, await options.getCamera(page)))
+        .toBe(true);
+    } else {
+      await waitAnimationFrames(page, 4);
+    }
     await wheelZoomMapCanvas(page, box);
 
     if (options.getCamera && beforeCamera) {
-      const afterCamera = await options.getCamera(page);
-      const movedCenter =
-        Math.abs(afterCamera.lng - beforeCamera.lng) > 1e-5 ||
-        Math.abs(afterCamera.lat - beforeCamera.lat) > 1e-5;
-      const movedZoom = Math.abs(afterCamera.zoom - beforeCamera.zoom) > 1e-4;
-      expect(movedCenter || movedZoom, "Expected real mouse drag/wheel to move map camera").toBe(true);
+      await expect
+        .poll(async () => cameraMoved(beforeCamera, await options.getCamera(page)), {
+          message: "Expected real mouse drag/wheel to move map camera",
+        })
+        .toBe(true);
     }
 
     if (options.assertPostPan) {

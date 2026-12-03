@@ -190,9 +190,15 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
   }
 
   public selectFeature(selection: HonuaSelectionState<T>): void {
-    const sourceId = selection.sourceId;
-    const sourceLayer = selection.sourceLayer;
-    const featureId = selection.featureId;
+    const targets = selection.targets?.map((target) => ({
+      ...(target.sourceId !== undefined ? { sourceId: target.sourceId } : {}),
+      ...(target.sourceLayer !== undefined ? { sourceLayer: target.sourceLayer } : {}),
+      featureId: target.featureId,
+    }));
+    const primary = targets?.[0];
+    const sourceId = selection.sourceId ?? primary?.sourceId;
+    const sourceLayer = selection.sourceLayer ?? primary?.sourceLayer;
+    const featureId = selection.featureId ?? primary?.featureId;
     const feature =
       selection.feature ??
       (sourceId !== undefined && featureId !== undefined
@@ -205,6 +211,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
         ...(sourceLayer !== undefined ? { sourceLayer } : {}),
         ...(featureId !== undefined ? { featureId } : {}),
         ...(feature ? { feature: copyFeature(feature) } : {}),
+        ...(targets && targets.length > 0 ? { targets } : {}),
       },
       ...(this.#state.editor
         ? {
@@ -685,6 +692,15 @@ function copySelection<T>(selection: HonuaSelectionState<T>): HonuaSelectionStat
     ...(selection.sourceLayer !== undefined ? { sourceLayer: selection.sourceLayer } : {}),
     ...(selection.featureId !== undefined ? { featureId: selection.featureId } : {}),
     ...(selection.feature ? { feature: copyFeature(selection.feature) } : {}),
+    ...(selection.targets && selection.targets.length > 0
+      ? {
+          targets: selection.targets.map((target) => ({
+            ...(target.sourceId !== undefined ? { sourceId: target.sourceId } : {}),
+            ...(target.sourceLayer !== undefined ? { sourceLayer: target.sourceLayer } : {}),
+            featureId: target.featureId,
+          })),
+        }
+      : {}),
   };
 }
 

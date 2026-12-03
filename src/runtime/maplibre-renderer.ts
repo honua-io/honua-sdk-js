@@ -14,7 +14,12 @@ import {
   explainAutomaticSourceToMapLibre,
   mountAutomaticSourceToMapLibre,
 } from "../map/automatic-source-strategy.js";
-import type { FeatureOverlaysMap, FeaturePopupRenderer, FeatureTooltipRenderer } from "../map/feature-overlays.js";
+import {
+  type FeatureOverlaysMap,
+  type FeaturePopupRenderer,
+  type FeatureTooltipRenderer,
+  attachFeatureOverlays,
+} from "../map/feature-overlays.js";
 import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
 import {
   type MountViewportQueryOption,
@@ -22,13 +27,12 @@ import {
   attachOptionalViewportQuery,
 } from "../map/viewport-query.js";
 import type { VisualizationPresetResult } from "../map/visualization-preset-types.js";
-import {
-  type OfflineRegionTileHandler,
-  ensureOfflineRegionProtocol,
-  styleUsesOfflineRegion,
-} from "./offline-region-protocol.js";
+import type { OfflineRegionTileHandler } from "./offline-region-protocol.js";
 import type { MaplibreProtocolRegistrar, PmtilesProtocolModuleLike } from "./pmtiles-protocol.js";
-import { ensurePmtilesProtocol } from "./pmtiles-protocol.js";
+import { registerMaplibreProtocol, styleUsesProtocolScheme } from "./protocol-registry-core.js";
+
+const OFFLINE_REGION_PROTOCOL_SCHEME = "honua-offline";
+const PMTILES_PROTOCOL_SCHEME = "pmtiles";
 
 /** MapLibre module slice consumed from the caller-injected optional peer. */
 export interface MapLibreRendererPeer {
@@ -123,15 +127,22 @@ export function maplibreRenderer(
       // map is constructed with it; registration is driven by the style's own
       // evidence, and a style that names the scheme without a handler fails here
       // rather than rendering blank tiles.
-      if (styleUsesOfflineRegion(request.style as { sources?: Record<string, unknown> } | undefined)) {
+      if (
+        styleUsesProtocolScheme(
+          request.style as { sources?: Record<string, unknown> } | undefined,
+          OFFLINE_REGION_PROTOCOL_SCHEME,
+        )
+      ) {
         const registrar = protocolRegistrar(maplibre);
-        if (rendererOptions.offlineRegion === undefined || registrar === undefined) {
+        const offlineRegion = rendererOptions.offlineRegion;
+        if (offlineRegion === undefined || registrar === undefined) {
           throw new TypeError(
             "Rendering an offline-region style requires caller-injected MapLibre and a rendererOptions.offlineRegion tile handler.",
           );
         }
-        await ensureOfflineRegionProtocol({
-          tileHandler: rendererOptions.offlineRegion.tileHandler,
+        await registerMaplibreProtocol({
+          scheme: OFFLINE_REGION_PROTOCOL_SCHEME,
+          createHandler: () => offlineRegion.tileHandler,
           maplibre: registrar,
         });
       }
@@ -239,7 +250,11 @@ async function registerPmtilesForMount(
       "PMTiles mounting requires caller-injected MapLibre and PMTiles protocol peers.",
     );
   }
-  await ensurePmtilesProtocol({ maplibre: registrar, pmtilesModule: pmtiles });
+  await registerMaplibreProtocol({
+    scheme: PMTILES_PROTOCOL_SCHEME,
+    maplibre: registrar,
+    createHandler: () => new pmtiles.Protocol({ metadata: true }).tile,
+  });
 }
 
 function viewportBaseQueryFromPlan<T>(plan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"]): {
@@ -296,7 +311,6 @@ async function attachOptionalOverlays(
   options: MapLibreRendererOptions,
 ): Promise<{ dispose(): void } | undefined> {
   if (!options.popup && !options.tooltip) return undefined;
-  const { attachFeatureOverlays } = await import("../map/feature-overlays.js");
   return attachFeatureOverlays(map as unknown as FeatureOverlaysMap, layerIds, {
     popup: options.popup,
     tooltip: options.tooltip,

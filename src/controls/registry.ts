@@ -92,7 +92,7 @@ async function registerWebComponentsEntry(
 ): Promise<void> {
   // `elements.js` is side-effect-free (see the module doc above); this only
   // ever defines `entry.tag`, never the other 15 tags the kit owns.
-  const webComponents = await import("../web-components/elements.js");
+  const webComponents = await import("./web-components-loader.js");
   webComponents.defineHonuaWebComponent(entry.tag, registry as CustomElementRegistry | undefined);
 }
 
