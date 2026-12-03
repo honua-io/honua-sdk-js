@@ -370,6 +370,7 @@ export type {
 } from "./map/index.js";
 export {
   HonuaHttpError,
+  HonuaRateLimitError,
   HonuaTimeoutError,
   HonuaNetworkError,
   HonuaAbortError,
@@ -388,6 +389,7 @@ export type {
   HonuaGeometryErrorCode,
   HonuaGrpcErrorOptions,
   HonuaHttpErrorOptions,
+  HonuaRateLimitErrorOptions,
 } from "./core/errors.js";
 export {
   HONUA_ERROR_KIND,
@@ -1486,6 +1488,8 @@ export type { HonuaOgcCollectionH3Request, HonuaOgcH3Request } from "./core/surf
 export * from "./core/version-management.js";
 export * from "./core/terrain.js";
 export * from "./core/vector-tiles.js";
+export * from "./core/spec.js";
+export * from "./core/telemetry.js";
 
 // Experimental app-controller / app-workspace / agent-tools / control-plane
 // surfaces are subpath-only — import them from their named subpaths:

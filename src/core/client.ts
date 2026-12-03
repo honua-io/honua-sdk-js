@@ -4,6 +4,7 @@ import type {
   DescribeServiceResponse,
   FeatureService,
 } from "../gen/geospatial/v1/feature_service_pb.js";
+import { HonuaSceneClient, type HonuaSceneClientOptions } from "../scenes/client.js";
 import type { HonuaMetadataRequestOptions } from "./cache-state.js";
 import { getCatalogItem, listCatalog } from "./catalog.js";
 import type { HonuaCatalogItem, HonuaCatalogPage, HonuaCatalogQuery, HonuaCatalogRequestOptions } from "./catalog.js";
@@ -62,6 +63,7 @@ import {
   listOgcCollectionTilesets,
   listOgcTileMatrixSets,
 } from "./ogc-tiles.js";
+import { PrintingClient, type PrintingClientOptions } from "./printing.js";
 import {
   type GeospatialGrpcProcessClient,
   type HonuaProcessAdapter,
@@ -73,6 +75,7 @@ import {
 } from "./process-runner.js";
 import type { HonuaProtocolTransport, HonuaProtocolTransportCarrier } from "./protocol-transport.js";
 import { assertDistinctServiceLayers } from "./service-edit-layers.js";
+import { HonuaSpecClient, type HonuaSpecClientOptions } from "./spec.js";
 import {
   HonuaStacSearch,
   getStacCollection,
@@ -81,6 +84,7 @@ import {
   listStacCollections,
   searchStac,
 } from "./stac.js";
+import { StaticMapClient, type StaticMapClientOptions } from "./static-map.js";
 import {
   HonuaFeatureLayer,
   HonuaGeometryService,
@@ -92,6 +96,8 @@ import {
   HonuaOgcFeatures,
   HonuaService,
 } from "./surfaces.js";
+import { HonuaTemporalClient, type TemporalClientOptions } from "./temporal.js";
+import { TerrainClient, type TerrainClientOptions } from "./terrain.js";
 import type {
   ApplyEditsRequest,
   ApplyServiceEditsRequest,
@@ -172,6 +178,8 @@ import type {
   QueryRelatedRecordsRequest,
   StacSearchRequest,
 } from "./types.js";
+import { VectorTileServerClient, type VectorTileServerClientOptions } from "./vector-tiles.js";
+import { VersionManagementClient, type VersionManagementClientOptions } from "./version-management.js";
 import { HonuaWfs } from "./wfs.js";
 import type { WmsCapabilities } from "./wms-capabilities.js";
 import type {
@@ -219,6 +227,12 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
   private serverCompatibilityCache: HonuaServerCompatibility | undefined;
   private readonly ogcLayoutCache = new Map<OgcApiLayoutMode, Promise<OgcEndpointLayout>>();
   private readonly wfsRootCache = new Map<string, HonuaWfs>();
+  private defaultTerrainClient: TerrainClient | undefined;
+  private defaultPrintingClient: PrintingClient | undefined;
+  private defaultStaticMapClient: StaticMapClient | undefined;
+  private defaultTemporalClient: HonuaTemporalClient | undefined;
+  private defaultScenesClient: HonuaSceneClient | undefined;
+  private defaultSpecClient: HonuaSpecClient | undefined;
 
   public constructor(options: HonuaClientOptions) {
     super(options);
@@ -373,6 +387,76 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
 
   public odata(entitySet: string, options: { basePath?: string } = {}): HonuaOdataEntitySet {
     return new HonuaOdataEntitySet({ client: this, entitySet, basePath: options.basePath });
+  }
+
+  /** Lazily create (and cache with default options) a Terrain-RGB / Quantized-Mesh client. */
+  public terrain(options?: TerrainClientOptions): TerrainClient {
+    if (!options) {
+      this.defaultTerrainClient ??= new TerrainClient(this);
+      return this.defaultTerrainClient;
+    }
+    return new TerrainClient(this, options);
+  }
+
+  /** Create a GeoServices `VectorTileServer` client bound to this client's transport. */
+  public vectorTiles(
+    serviceId: string,
+    options?: Omit<VectorTileServerClientOptions, "serviceId">,
+  ): VectorTileServerClient {
+    return new VectorTileServerClient(this, { ...options, serviceId });
+  }
+
+  /** Lazily create (and cache with default options) a `PrintingTools` GPServer client. */
+  public printing(options?: PrintingClientOptions): PrintingClient {
+    if (!options) {
+      this.defaultPrintingClient ??= new PrintingClient(this);
+      return this.defaultPrintingClient;
+    }
+    return new PrintingClient(this, options);
+  }
+
+  /** Lazily create (and cache with default options) a Static Map client sharing this client's transport. */
+  public staticMap(options?: Omit<StaticMapClientOptions, "baseUrl" | "client">): StaticMapClient {
+    if (!options) {
+      this.defaultStaticMapClient ??= new StaticMapClient({ baseUrl: this.baseUrl, client: this });
+      return this.defaultStaticMapClient;
+    }
+    return new StaticMapClient({ baseUrl: this.baseUrl, client: this, ...options });
+  }
+
+  /** Lazily create (and cache with default options) a Temporal Data History client. */
+  public temporal(options?: TemporalClientOptions): HonuaTemporalClient {
+    if (!options) {
+      this.defaultTemporalClient ??= new HonuaTemporalClient(this);
+      return this.defaultTemporalClient;
+    }
+    return new HonuaTemporalClient(this, options);
+  }
+
+  /** Create a GeoServices `VersionManagementServer` branch-versioning client. */
+  public versionManagement(
+    serviceId: string,
+    options?: Omit<VersionManagementClientOptions, "serviceId">,
+  ): VersionManagementClient {
+    return new VersionManagementClient(this, { ...options, serviceId });
+  }
+
+  /** Lazily create (and cache with default options) a zero-UI 3D Scene catalog & asset client. */
+  public scenes(options?: HonuaSceneClientOptions): HonuaSceneClient {
+    if (!options) {
+      this.defaultScenesClient ??= new HonuaSceneClient(this);
+      return this.defaultScenesClient;
+    }
+    return new HonuaSceneClient(this, options);
+  }
+
+  /** Lazily create (and cache with default options) a Spec plan/apply/status client (`/v1/spec/*`). */
+  public spec(options?: HonuaSpecClientOptions): HonuaSpecClient {
+    if (!options) {
+      this.defaultSpecClient ??= new HonuaSpecClient(this);
+      return this.defaultSpecClient;
+    }
+    return new HonuaSpecClient(this, options);
   }
 
   // ── Compatibility, migration scan & raw pipeline ────────────

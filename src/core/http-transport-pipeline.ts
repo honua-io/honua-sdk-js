@@ -20,6 +20,7 @@ import {
   sleep,
   toHttpError,
 } from "./request-pipeline.js";
+import { type HonuaTelemetryRecorder, applyTraceHeaders } from "./telemetry.js";
 import type { HonuaAuthCredentials, HonuaRequestContext, HonuaRequestInterceptor } from "./types.js";
 import { awaitAbortable } from "./wire-shared.js";
 
@@ -99,6 +100,7 @@ export interface HttpPipelineRuntime {
   readonly hasAuthProvider: boolean;
   readonly fetchWithSafeRedirects: (url: string, init: RequestInit, policy?: RedirectPolicy) => Promise<Response>;
   readonly refreshUnauthorizedAuth: () => Promise<HonuaAuthCredentials | undefined>;
+  readonly telemetry?: HonuaTelemetryRecorder;
 }
 
 /** Retry, deadline, interceptor, and auth-refresh pipeline for {@link HonuaHttpTransport}. */
@@ -111,9 +113,49 @@ export class HttpRequestExecutor {
 
   public async execute<T>(initialRequest: HonuaRequestContext, options: ExecuteRequestOptions<T>): Promise<T> {
     let request = await runBeforeInterceptors(this.runtime.baseUrl, this.runtime.interceptors, initialRequest);
+    const telemetrySpan = this.runtime.telemetry?.startRequest(request);
+    const opStartTime = telemetrySpan ? performance.now() : 0;
+    if (telemetrySpan) {
+      const nextHeaders = applyTraceHeaders(request.init.headers, telemetrySpan.traceHeaders);
+      if (nextHeaders) {
+        request = { ...request, init: { ...request.init, headers: nextHeaders } };
+      }
+    }
+    let lastStatusCode: number | undefined;
+    try {
+      return await this.runRetryLoop({
+        initialRequest,
+        startRequest: request,
+        options,
+        telemetrySpan,
+        opStartTime,
+        onStatus: (status) => {
+          lastStatusCode = status;
+        },
+      });
+    } catch (error) {
+      telemetrySpan?.recordError(error, performance.now() - opStartTime, lastStatusCode);
+      throw error;
+    } finally {
+      telemetrySpan?.end();
+    }
+  }
+
+  private async runRetryLoop<T>(input: {
+    readonly initialRequest: HonuaRequestContext;
+    readonly startRequest: HonuaRequestContext;
+    readonly options: ExecuteRequestOptions<T>;
+    readonly telemetrySpan?: ReturnType<HonuaTelemetryRecorder["startRequest"]>;
+    readonly opStartTime?: number;
+    readonly onStatus?: (status: number) => void;
+  }): Promise<T> {
+    const { initialRequest, options, telemetrySpan, opStartTime, onStatus } = input;
+    let request = input.startRequest;
     const readOnlyQuery = isReplayableReadOnlyQuery(initialRequest, request, options.readOnlyQuery);
     const retrySignal = options.callerSignal ?? request.init.signal ?? undefined;
     let refreshedAuth = false;
+    let lastStatusCode: number | undefined;
+    const started = opStartTime ?? 0;
 
     for (let attempt = 0; ; attempt += 1) {
       await options.beforeAttempt?.(cloneRequestContext(request), attempt);
@@ -129,7 +171,12 @@ export class HttpRequestExecutor {
         options,
       });
       if (fetched.replay) continue;
-      if ("value" in fetched) return fetched.value;
+      if ("value" in fetched) {
+        telemetrySpan?.recordSuccess(lastStatusCode ?? 200, performance.now() - started);
+        return fetched.value;
+      }
+      lastStatusCode = fetched.response.status;
+      onStatus?.(lastStatusCode);
       const outcome = await this.processResponseAttempt({
         request,
         response: fetched.response,
@@ -142,7 +189,10 @@ export class HttpRequestExecutor {
         timeout,
         options,
       });
-      if (!outcome.replay) return outcome.value;
+      if (!outcome.replay) {
+        telemetrySpan?.recordSuccess(lastStatusCode, performance.now() - started);
+        return outcome.value;
+      }
       if (outcome.nextRequest) request = outcome.nextRequest;
       if (outcome.refreshedAuth) refreshedAuth = true;
     }

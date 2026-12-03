@@ -83,6 +83,34 @@
       "note": "Tool definitions and JSON schemas (HONUA_AGENT_TOOL_NAMES) are local and discoverable client-side; discovery and execution against a live Honua MCP server requires the Honua facade (agent-tools-facade in config/support-manifest.v1.json)."
     },
     {
+      "key": "ai.spec-apply",
+      "status": "partial",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.spec()",
+        "HonuaSpecClient (@honua/sdk-js/honua)",
+        "createSpecClient (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/spec-client.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK provides typed HonuaSpecClient (validate, plan, apply SSE stream, status, cancel) on @honua/sdk-js/honua and HonuaClient.spec() against Honua Server /v1/spec/* endpoints; plan execution and guardrails remain server-side."
+    },
+    {
+      "key": "ai.spec-artifacts",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.spec()",
+        "HonuaSpecClient.getArtifact (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/spec-client.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
       "key": "alerts.evaluation",
       "status": "partial",
       "sinceVersion": "0.1.9-beta.0",
@@ -125,6 +153,19 @@
       "note": "The cloud-native discovery subpath normalizes authoritative Honua demo manifest links and direct cloud-object URLs into stable descriptors with separate client/server/end-to-end maturity. COG, STAC, PMTiles, and experimental GeoParquet client paths are represented; GeoArrow remains metadata-only, OGC Coverages/WCS remain server-advertisement-only, and Zarr/NetCDF are non-executable maturity markers pending later epic children."
     },
     {
+      "key": "editing.branch-versioning",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.versionManagement()",
+        "VersionManagementClient (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/version-management.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
       "key": "editing.featureserver-edits",
       "status": "covered",
       "sinceVersion": "0.1.0-beta.0",
@@ -158,6 +199,38 @@
       ],
       "source": "sdk-coverage-crosswalk",
       "note": "SDK implements client-side offline map-region download and session tracking (src/offline/region.ts); it does not implement field-form data collection or bidirectional field-data sync, which is the fieldops.forms capability the SDK does not touch."
+    },
+    {
+      "key": "format.geoarrow",
+      "status": "partial",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "@honua/sdk-js/cloud-native",
+        "@honua/sdk-js/geoparquet/node",
+        "src/columnar/geoarrow-serialization.ts",
+        "src/columnar/geoarrow.ts"
+      ],
+      "evidence": [
+        "test/apache-arrow-geoarrow.test.ts",
+        "test/geoarrow-batch.test.ts",
+        "test/geoarrow-serialization.test.ts",
+        "test/geoparquet-node.test.ts",
+        "test/geoparquet-source.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk",
+      "note": "SDK provides client-side GeoArrow batch decoding, serialization, reprojection, aggregation, and zero-copy deck.gl handoff (alongside browser/Node GeoParquet support in @honua/sdk-js/cloud-native and @honua/sdk-js/geoparquet/node); server-side Arrow encoding remains honua-server's responsibility."
+    },
+    {
+      "key": "geocoding.batch",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaGeocodingClient.batchGeocode (@honua/sdk-js/geocoding)"
+      ],
+      "evidence": [
+        "test/geocoding-batch.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
     },
     {
       "key": "geocoding.forward",
@@ -261,6 +334,32 @@
       "source": "sdk-coverage-crosswalk"
     },
     {
+      "key": "printing.layout-templates",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.printing()",
+        "PrintingClient.listTemplates (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/static-map-printing.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "printing.pdf-output",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.printing()",
+        "PrintingClient.exportMap (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/static-map-printing.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
       "key": "process.geoprocessing",
       "status": "covered",
       "sinceVersion": "0.1.0-beta.0",
@@ -277,6 +376,23 @@
         "test/process-runner.test.ts"
       ],
       "source": "support-manifest"
+    },
+    {
+      "key": "process.ogc-api-processes",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.ogcProcesses()",
+        "HonuaOgcProcessChain (@honua/sdk-js/honua)",
+        "HonuaOgcProcesses (@honua/sdk-js/honua)",
+        "discoverOgcProcesses()"
+      ],
+      "evidence": [
+        "test/connect-ogc-processes.test.ts",
+        "test/ogc-processes-fail-closed.test.ts",
+        "test/ogc-processes-fluent.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
     },
     {
       "key": "raster.cloud-cog-serving",
@@ -311,6 +427,21 @@
       ],
       "source": "sdk-coverage-crosswalk",
       "note": "Experimental Zarr v2/v3 coverage registration (@honua/sdk-js/admin createAdminZarrStoresClient), bounded datacube PNG tile handoff (@honua/sdk-js/zarr createZarrClient), and bounded direct Zarr chunk reads (openDirectZarrStore) are implemented; NetCDF4, HDF5, and GRIB client paths remain unavailable pending server ingestion and live fixture gates."
+    },
+    {
+      "key": "raster.terrain-rgb",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.terrain()",
+        "TerrainClient (@honua/sdk-js/honua)",
+        "decodeTerrainRgbElevation (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/terrain-elevation.test.ts",
+        "test/terrain.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
     },
     {
       "key": "routing.solve",
@@ -429,6 +560,19 @@
         "test/tile-layer-compat.test.ts"
       ],
       "source": "support-manifest"
+    },
+    {
+      "key": "serve.geoservices-vectortileserver",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.vectorTiles()",
+        "VectorTileServerClient (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/vector-tiles.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
     },
     {
       "key": "serve.grpc",
@@ -642,6 +786,46 @@
       "source": "support-manifest"
     },
     {
+      "key": "staticmap.high-dpi",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.staticMap()",
+        "StaticMapClient (@honua/sdk-js/honua)",
+        "buildStaticMapUrl (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/static-map-printing.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "staticmap.large-dimensions",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.staticMap()",
+        "StaticMapClient (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/static-map-printing.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "staticmap.rich-overlays",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.staticMap()",
+        "StaticMapClient (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/static-map-printing.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
       "key": "streaming.feature-subscriptions",
       "status": "partial",
       "sinceVersion": "0.1.0-beta.0",
@@ -667,6 +851,50 @@
       "evidence": [
         "test/runtime/ogc-styles.test.ts",
         "test/style.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "temporal.animation-api",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.temporal()",
+        "HonuaTemporalClient.timeline (@honua/sdk-js/honua)",
+        "createTemporalPlayback (@honua/sdk-js/map)"
+      ],
+      "evidence": [
+        "test/temporal-client.test.ts",
+        "test/temporal-playback.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "temporal.extent-discovery",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.temporal()",
+        "HonuaTemporalClient.capabilities (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/temporal-client.test.ts",
+        "test/temporal-contract.test.ts"
+      ],
+      "source": "sdk-coverage-crosswalk"
+    },
+    {
+      "key": "temporal.filtering",
+      "status": "covered",
+      "sinceVersion": "0.7.0",
+      "entrypoints": [
+        "HonuaClient.temporal()",
+        "HonuaTemporalClient.diff (@honua/sdk-js/honua)",
+        "HonuaTemporalClient.queryAsOf (@honua/sdk-js/honua)"
+      ],
+      "evidence": [
+        "test/temporal-client.test.ts",
+        "test/temporal-contract.test.ts"
       ],
       "source": "sdk-coverage-crosswalk"
     }

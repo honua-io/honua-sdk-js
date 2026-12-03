@@ -9,6 +9,7 @@
  * @module
  */
 
+import { type HonuaErrorOptions, HonuaSdkError } from "../core/error-envelope.js";
 import { trimLeadingSlashes, trimSurroundingSlashes, trimTrailingSlashes } from "../core/path-utils.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import {
@@ -19,6 +20,14 @@ import {
 } from "./analytics-sources.js";
 import type { AnalyticsSourceDescriptor } from "./analytics-sources.js";
 import type { FeatureId, Protocol, Query, Result, Source, SourceDescriptor, SourceId } from "./types.js";
+
+/** Thrown when a query-tile request, descriptor, or TileJSON contract payload is invalid. */
+export class HonuaTileContractError extends HonuaSdkError {
+  public constructor(message: string, options: HonuaErrorOptions = {}) {
+    super("core.tile-contract.invalid", message, options);
+    this.name = "HonuaTileContractError";
+  }
+}
 
 export type QueryTileFormat = "mvt" | "geojson";
 export type QueryTileScheme = "xyz" | "tms";
@@ -455,19 +464,19 @@ export function queryTileServerRequestParamsFromDescriptor<T = Record<string, un
 export function parseQueryTileJson(value: unknown): QueryTileJson {
   const record = expectRecord(value, "TileJSON response");
   if (record.tilejson !== "3.0.0") {
-    throw new Error('query tile TileJSON response must include tilejson: "3.0.0"');
+    throw new HonuaTileContractError('query tile TileJSON response must include tilejson: "3.0.0"');
   }
   if (!Array.isArray(record.tiles) || record.tiles.some((tile) => typeof tile !== "string" || tile.length === 0)) {
-    throw new Error("query tile TileJSON response must include non-empty tiles[] strings");
+    throw new HonuaTileContractError("query tile TileJSON response must include non-empty tiles[] strings");
   }
   if (record.vector_layers !== undefined) {
     if (!Array.isArray(record.vector_layers)) {
-      throw new Error("query tile TileJSON vector_layers must be an array when present");
+      throw new HonuaTileContractError("query tile TileJSON vector_layers must be an array when present");
     }
     for (const layer of record.vector_layers) {
       const layerRecord = expectRecord(layer, "query tile vector layer");
       if (typeof layerRecord.id !== "string" || layerRecord.id.length === 0) {
-        throw new Error("query tile vector layer id is required");
+        throw new HonuaTileContractError("query tile vector layer id is required");
       }
     }
   }
@@ -484,20 +493,20 @@ export function parseQueryTileFeatureDetailResponse<T = Record<string, unknown>>
 ): QueryTileFeatureDetailResponse<T> {
   const record = expectRecord(value, "query tile feature detail response");
   if (typeof record.contractVersion !== "number") {
-    throw new Error("query tile feature detail response contractVersion is required");
+    throw new HonuaTileContractError("query tile feature detail response contractVersion is required");
   }
   const identity = expectRecord(record.identity, "query tile feature detail identity");
   if (typeof identity.sourceId !== "string" || identity.sourceId.length === 0) {
-    throw new Error("query tile feature detail identity.sourceId is required");
+    throw new HonuaTileContractError("query tile feature detail identity.sourceId is required");
   }
   if (!isFeatureId(identity.id)) {
-    throw new Error("query tile feature detail identity.id is required");
+    throw new HonuaTileContractError("query tile feature detail identity.id is required");
   }
   if (typeof record.found !== "boolean") {
-    throw new Error("query tile feature detail response found flag is required");
+    throw new HonuaTileContractError("query tile feature detail response found flag is required");
   }
   if (record.feature !== null && (record.feature === undefined || typeof record.feature !== "object")) {
-    throw new Error("query tile feature detail response feature must be an object or null");
+    throw new HonuaTileContractError("query tile feature detail response feature must be an object or null");
   }
   validateDegradations(record.degraded);
   return record as unknown as QueryTileFeatureDetailResponse<T>;
@@ -507,17 +516,17 @@ export function parseQueryTileFeatureDetailResponse<T = Record<string, unknown>>
 export function parseQueryTileServerErrorResponse(value: unknown): QueryTileServerErrorResponse {
   const record = expectRecord(value, "query tile server error response");
   if (typeof record.contractVersion !== "number") {
-    throw new Error("query tile server error response contractVersion is required");
+    throw new HonuaTileContractError("query tile server error response contractVersion is required");
   }
   const error = expectRecord(record.error, "query tile server error");
   if (typeof error.code !== "string" || error.code.length === 0) {
-    throw new Error("query tile server error code is required");
+    throw new HonuaTileContractError("query tile server error code is required");
   }
   if (typeof error.message !== "string" || error.message.length === 0) {
-    throw new Error("query tile server error message is required");
+    throw new HonuaTileContractError("query tile server error message is required");
   }
   if (error.status !== undefined && typeof error.status !== "number") {
-    throw new Error("query tile server error status must be a number when present");
+    throw new HonuaTileContractError("query tile server error status must be a number when present");
   }
   validateDegradations(error.degraded);
   return record as unknown as QueryTileServerErrorResponse;
@@ -550,10 +559,10 @@ export function normalizeQueryTileSourceDescriptor<T = Record<string, unknown>>(
   descriptor: QueryTileSourceDescriptor<T>,
 ): QueryTileSourceDescriptor<T> {
   if (!descriptor.id || typeof descriptor.id !== "string") {
-    throw new Error("QueryTileSourceDescriptor.id is required");
+    throw new HonuaTileContractError("QueryTileSourceDescriptor.id is required");
   }
   if (!descriptor.sourceId || typeof descriptor.sourceId !== "string") {
-    throw new Error("QueryTileSourceDescriptor.sourceId is required");
+    throw new HonuaTileContractError("QueryTileSourceDescriptor.sourceId is required");
   }
   const protocol = descriptor.protocol ?? descriptor.source?.protocol;
   const analyticsSource = descriptor.analyticsSource
@@ -576,7 +585,7 @@ export function normalizeQueryTileKey(input: QueryTileKeyInput): QueryTileKey {
   const z = parseInteger(input.z ?? input.tileMatrix, "z");
   const x = parseInteger(input.x ?? input.tileCol, "x");
   const y = parseInteger(input.y ?? input.tileRow, "y");
-  if (z < 0) throw new Error("tile z must be >= 0");
+  if (z < 0) throw new HonuaTileContractError("tile z must be >= 0");
   const tileCount = 2 ** z;
   const wrappedX = ((x % tileCount) + tileCount) % tileCount;
   const clampedY = Math.min(tileCount - 1, Math.max(0, y));
@@ -684,7 +693,9 @@ export function buildQueryTileFeatureDetailQuery<T = Record<string, unknown>>(
       ? options.where(options.target)
       : (options.where ?? (idField ? `${idField} = ${sqlLiteral(options.target.id)}` : undefined));
   if (!detailWhere) {
-    throw new Error("query tile feature detail requires idField, descriptor.featureIdentity.idProperty, or where");
+    throw new HonuaTileContractError(
+      "query tile feature detail requires idField, descriptor.featureIdentity.idProperty, or where",
+    );
   }
   const base = options.baseQuery ?? {};
   return {
@@ -782,7 +793,7 @@ function serverParamValue(value: unknown): string | undefined {
 
 function expectRecord(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${label} must be an object`);
+    throw new HonuaTileContractError(`${label} must be an object`);
   }
   return value as Record<string, unknown>;
 }
@@ -790,46 +801,46 @@ function expectRecord(value: unknown, label: string): Record<string, unknown> {
 function validateQueryTileServerMetadata(value: unknown): void {
   const metadata = expectRecord(value, "query tile TileJSON honua:queryTiles metadata");
   if (typeof metadata.contractVersion !== "number") {
-    throw new Error("query tile TileJSON metadata contractVersion is required");
+    throw new HonuaTileContractError("query tile TileJSON metadata contractVersion is required");
   }
   if (typeof metadata.sourceId !== "string" || metadata.sourceId.length === 0) {
-    throw new Error("query tile TileJSON metadata sourceId is required");
+    throw new HonuaTileContractError("query tile TileJSON metadata sourceId is required");
   }
   if (typeof metadata.tileMatrixSet !== "string" || metadata.tileMatrixSet.length === 0) {
-    throw new Error("query tile TileJSON metadata tileMatrixSet is required");
+    throw new HonuaTileContractError("query tile TileJSON metadata tileMatrixSet is required");
   }
   if (metadata.format !== "mvt" && metadata.format !== "geojson") {
-    throw new Error("query tile TileJSON metadata format must be mvt or geojson");
+    throw new HonuaTileContractError("query tile TileJSON metadata format must be mvt or geojson");
   }
   if (metadata.spatialReference === undefined) {
-    throw new Error("query tile TileJSON metadata spatialReference is required");
+    throw new HonuaTileContractError("query tile TileJSON metadata spatialReference is required");
   }
   const identity = expectRecord(metadata.featureIdentity, "query tile TileJSON featureIdentity");
   if (typeof identity.sourceId !== "string" || identity.sourceId.length === 0) {
-    throw new Error("query tile TileJSON featureIdentity.sourceId is required");
+    throw new HonuaTileContractError("query tile TileJSON featureIdentity.sourceId is required");
   }
   if (typeof identity.idProperty !== "string" && !Array.isArray(identity.idProperty)) {
-    throw new Error("query tile TileJSON featureIdentity.idProperty is required");
+    throw new HonuaTileContractError("query tile TileJSON featureIdentity.idProperty is required");
   }
   if (typeof metadata.detailUrlTemplate !== "string" || metadata.detailUrlTemplate.length === 0) {
-    throw new Error("query tile TileJSON metadata detailUrlTemplate is required");
+    throw new HonuaTileContractError("query tile TileJSON metadata detailUrlTemplate is required");
   }
   validateDegradations(metadata.degraded);
 }
 
 function validateDegradations(value: unknown): void {
   if (value === undefined) return;
-  if (!Array.isArray(value)) throw new Error("query tile degraded must be an array when present");
+  if (!Array.isArray(value)) throw new HonuaTileContractError("query tile degraded must be an array when present");
   for (const item of value) {
     const degradation = expectRecord(item, "query tile degradation");
     if (typeof degradation.code !== "string" || degradation.code.length === 0) {
-      throw new Error("query tile degradation code is required");
+      throw new HonuaTileContractError("query tile degradation code is required");
     }
     if (!["info", "warning", "error"].includes(String(degradation.severity))) {
-      throw new Error("query tile degradation severity must be info, warning, or error");
+      throw new HonuaTileContractError("query tile degradation severity must be info, warning, or error");
     }
     if (typeof degradation.message !== "string" || degradation.message.length === 0) {
-      throw new Error("query tile degradation message is required");
+      throw new HonuaTileContractError("query tile degradation message is required");
     }
   }
 }
@@ -849,11 +860,11 @@ function normalizeProjection(projection: QueryTileProjectionDescriptor | undefin
 
 function parseInteger(value: number | string | undefined, label: string): number {
   if (value === undefined || value === null || value === "") {
-    throw new Error(`tile ${label} is required`);
+    throw new HonuaTileContractError(`tile ${label} is required`);
   }
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isInteger(parsed) || !Number.isFinite(parsed)) {
-    throw new Error(`tile ${label} must be an integer`);
+    throw new HonuaTileContractError(`tile ${label} must be an integer`);
   }
   return parsed;
 }

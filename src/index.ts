@@ -73,6 +73,7 @@ export {
   HonuaGeometryError,
   HonuaHttpError,
   HonuaNetworkError,
+  HonuaRateLimitError,
   HonuaTimeoutError,
   isHonuaError,
 } from "./core/errors.js";
@@ -109,6 +110,7 @@ export type {
   HonuaError,
   HonuaGrpcErrorOptions,
   HonuaHttpErrorOptions,
+  HonuaRateLimitErrorOptions,
 } from "./core/errors.js";
 
 export {

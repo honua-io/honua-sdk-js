@@ -776,7 +776,7 @@ function forwardCoreErrorsToSdkPeer(packageRoot) {
       "errors",
       "errors-local",
       [
-        'export { HonuaAbortError, HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError, HonuaGeometryError, HonuaGrpcError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError, isHonuaError } from "@honua/sdk";',
+        'export { HonuaAbortError, HonuaAuthError, HonuaCapabilityNotSupportedError, HonuaDiscoveryError, HonuaGeometryError, HonuaGrpcError, HonuaHttpError, HonuaNetworkError, HonuaRateLimitError, HonuaTimeoutError, isHonuaError } from "@honua/sdk";',
         'export { HonuaExplorationContextError, HonuaWfsExceptionError, createHttpAuthError, parseExplicitHttpRetryable } from "./errors-local.js";',
       ].join("\n") + "\n",
     ],

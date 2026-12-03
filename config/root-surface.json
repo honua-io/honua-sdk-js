@@ -58,6 +58,7 @@
       "HonuaNetworkError",
       "HonuaQueryPlanExecutionError",
       "HonuaQueryPlanningError",
+      "HonuaRateLimitError",
       "HonuaSdkError",
       "HonuaTimeoutError",
       "isHonuaError",
@@ -174,6 +175,8 @@
       "HonuaProtocolMetadata",
       "HonuaQueryPlanExecutionError",
       "HonuaQueryPlanningError",
+      "HonuaRateLimitError",
+      "HonuaRateLimitErrorOptions",
       "HonuaSdkError",
       "HonuaTerminalFailureReceipt",
       "HonuaTimeoutError",
@@ -604,6 +607,14 @@
     },
     {
       "symbol": "HonuaTransportPreference",
+      "kind": "type"
+    },
+    {
+      "symbol": "HonuaRateLimitError",
+      "kind": "runtime"
+    },
+    {
+      "symbol": "HonuaRateLimitErrorOptions",
       "kind": "type"
     }
   ],

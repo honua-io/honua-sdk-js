@@ -289,7 +289,7 @@
       "stableEntrypoints": 16,
       "rootRuntimeExports": 48,
       "rootTypeExports": 185,
-      "rootGzipBytes": 216894
+      "rootGzipBytes": 252204
     },
     "downstreamProjection": {
       "catalogOwner": "honua-io/honua-site",
