@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.7...create-honua-app-v0.3.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** 1.0 canonical Query, unified errors, safe client defaults, and pruned subpath exports ([#2902](https://github.com/honua-io/honua-sdk-js/issues/2902))
+
+### Features
+
+* **examples:** overhaul flagship demos, create-honua-app templates, and shared pan/zoom harness ([#2909](https://github.com/honua-io/honua-sdk-js/issues/2909)) ([ad8ac86](https://github.com/honua-io/honua-sdk-js/commit/ad8ac867fcb010e8f1e298df5de1a30559906772)), closes [#1751](https://github.com/honua-io/honua-sdk-js/issues/1751)
+* **sdk:** 1.0 canonical Query, unified errors, safe client defaults, and pruned subpath exports ([#2902](https://github.com/honua-io/honua-sdk-js/issues/2902)) ([0e28efa](https://github.com/honua-io/honua-sdk-js/commit/0e28efae1c016d1a838f5f8b3f84e88defa470da))
+
 ## [0.2.7](https://github.com/honua-io/honua-sdk-js/compare/create-honua-app-v0.2.6...create-honua-app-v0.2.7) (2026-12-01)
 
 
