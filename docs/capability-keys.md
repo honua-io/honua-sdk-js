@@ -67,8 +67,8 @@ platform capability to claim).
 link to relevant SDK samples.
 
 Validated by `npm run samples:verify` (folded into the existing catalog
-validation, not a separate gate); regenerate the catalog's derived fields with
-`npm run samples:generate`.
+validation, not a separate gate); `npm run samples:generate` refreshes the CI
+selection derived from the catalog.
 
 ## `sdk-coverage.v1.json` (#618)
 
