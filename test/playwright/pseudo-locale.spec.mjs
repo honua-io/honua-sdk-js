@@ -68,6 +68,36 @@ function componentIds() {
   return CATALOG_COMPONENTS.map(({ id }) => id);
 }
 
+async function waitForPseudoBaseElements(page) {
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        Boolean(
+          customElements.get("honua-map") &&
+            customElements.get("honua-controls-layer-list") &&
+            document.querySelector("honua-map")?.shadowRoot,
+        ),
+      ),
+    )
+    .toBe(true);
+}
+
+async function waitForPseudoHostShadows(page) {
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        [
+          "#pseudo-swipe",
+          "#pseudo-feature-editor",
+          "#pseudo-basemap-control",
+          "#pseudo-feature-inspection",
+          "#pseudo-controls-layer-list",
+        ].every((selector) => Boolean(document.querySelector(selector)?.shadowRoot)),
+      ),
+    )
+    .toBe(true);
+}
+
 test.describe("pseudo-locale component qualification", () => {
   test("renders every catalog component and exercises expanded labels", async ({ page }) => {
     const server = await startWebComponentsFixtureServer();
@@ -78,17 +108,7 @@ test.describe("pseudo-locale component qualification", () => {
       // flag depends on network-backed startup, so the component qualification
       // lane waits for the custom elements to mount rather than gating on demo
       // data readiness.
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            Boolean(
-              customElements.get("honua-map") &&
-                customElements.get("honua-controls-layer-list") &&
-                document.querySelector("honua-map")?.shadowRoot,
-            ),
-          ),
-        )
-        .toBe(true);
+      await waitForPseudoBaseElements(page);
 
       await page.evaluate(() => {
         const map = document.querySelector("honua-map");
@@ -119,19 +139,7 @@ test.describe("pseudo-locale component qualification", () => {
         controlsLayerList.overlays = [{ id: "incident-points", label: "Incident response halos", layers: ["incident-points"] }];
         document.body.append(controlsLayerList);
       });
-      await expect
-        .poll(async () =>
-          page.evaluate(() =>
-            [
-              "#pseudo-swipe",
-              "#pseudo-feature-editor",
-              "#pseudo-basemap-control",
-              "#pseudo-feature-inspection",
-              "#pseudo-controls-layer-list",
-            ].every((selector) => Boolean(document.querySelector(selector)?.shadowRoot)),
-          ),
-        )
-        .toBe(true);
+      await waitForPseudoHostShadows(page);
 
       const result = await page.evaluate(({ hosts, ids }) => {
         const localize = (value) => {

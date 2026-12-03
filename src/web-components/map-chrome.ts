@@ -145,65 +145,52 @@ function isCompatView(value: unknown): value is CompatView {
   return !!value && typeof value !== "object" ? false : !!value && !isMapLibreMap(value);
 }
 
+function readZoomButtonBounds(target: DuckMapLibreMap): { atMax: boolean; atMin: boolean } {
+  const zoom = target.getZoom?.();
+  const maxZoom = target.getMaxZoom?.();
+  const minZoom = target.getMinZoom?.();
+  return {
+    atMax: typeof zoom === "number" && typeof maxZoom === "number" && zoom >= maxZoom,
+    atMin: typeof zoom === "number" && typeof minZoom === "number" && zoom <= minZoom,
+  };
+}
+
 function createZoomControl(): IControl {
-  let container: HTMLDivElement | undefined;
-  let zoomInButton: HTMLButtonElement | undefined;
-  let zoomOutButton: HTMLButtonElement | undefined;
-  let boundMap: DuckMapLibreMap | undefined;
-  let onZoomIn: ((event: MouseEvent) => void) | undefined;
-  let onZoomOut: ((event: MouseEvent) => void) | undefined;
-  let updateButtons: (() => void) | undefined;
+  let cleanup: (() => void) | undefined;
 
   return {
     onAdd(map: MapLibreMap): HTMLElement {
       const target = map as unknown as DuckMapLibreMap;
-      boundMap = target;
-      container = document.createElement("div");
+      const container = document.createElement("div");
       container.className = "maplibregl-ctrl maplibregl-ctrl-group";
-
-      zoomInButton = createIconButton("maplibregl-ctrl-zoom-in", "Zoom in");
-      zoomOutButton = createIconButton("maplibregl-ctrl-zoom-out", "Zoom out");
-
-      onZoomIn = (event: MouseEvent) => {
-        target.zoomIn({}, { originalEvent: event });
-      };
-      onZoomOut = (event: MouseEvent) => {
-        target.zoomOut?.({}, { originalEvent: event });
-      };
-      zoomInButton.addEventListener("click", onZoomIn);
-      zoomOutButton.addEventListener("click", onZoomOut);
-
-      updateButtons = () => {
-        if (!zoomInButton || !zoomOutButton) return;
-        const zoom = target.getZoom?.();
-        const maxZoom = target.getMaxZoom?.();
-        const minZoom = target.getMinZoom?.();
-        const atMax = typeof zoom === "number" && typeof maxZoom === "number" && zoom >= maxZoom;
-        const atMin = typeof zoom === "number" && typeof minZoom === "number" && zoom <= minZoom;
+      const zoomInButton = createIconButton("maplibregl-ctrl-zoom-in", "Zoom in");
+      const zoomOutButton = createIconButton("maplibregl-ctrl-zoom-out", "Zoom out");
+      const onZoomIn = (event: MouseEvent) => target.zoomIn({}, { originalEvent: event });
+      const onZoomOut = (event: MouseEvent) => target.zoomOut?.({}, { originalEvent: event });
+      const updateButtons = () => {
+        const { atMax, atMin } = readZoomButtonBounds(target);
         zoomInButton.disabled = atMax;
         zoomInButton.setAttribute("aria-disabled", String(atMax));
         zoomOutButton.disabled = atMin;
         zoomOutButton.setAttribute("aria-disabled", String(atMin));
       };
 
+      zoomInButton.addEventListener("click", onZoomIn);
+      zoomOutButton.addEventListener("click", onZoomOut);
       target.on?.("zoom", updateButtons);
       updateButtons();
       container.append(zoomInButton, zoomOutButton);
+      cleanup = () => {
+        target.off?.("zoom", updateButtons);
+        zoomInButton.removeEventListener("click", onZoomIn);
+        zoomOutButton.removeEventListener("click", onZoomOut);
+        container.remove();
+      };
       return container;
     },
-    onRemove(map?: MapLibreMap): void {
-      const target = (map as unknown as DuckMapLibreMap | undefined) ?? boundMap;
-      if (updateButtons) target?.off?.("zoom", updateButtons);
-      if (zoomInButton && onZoomIn) zoomInButton.removeEventListener("click", onZoomIn);
-      if (zoomOutButton && onZoomOut) zoomOutButton.removeEventListener("click", onZoomOut);
-      container?.remove();
-      container = undefined;
-      zoomInButton = undefined;
-      zoomOutButton = undefined;
-      boundMap = undefined;
-      onZoomIn = undefined;
-      onZoomOut = undefined;
-      updateButtons = undefined;
+    onRemove(): void {
+      cleanup?.();
+      cleanup = undefined;
     },
   };
 }
@@ -246,58 +233,55 @@ function createScaleControl(options: {
   };
 }
 
+function readFullscreenButtonState(doc: Document, mapContainer: HTMLElement): { className: string; label: string } {
+  const active = doc.fullscreenElement === mapContainer;
+  return {
+    className: active ? "maplibregl-ctrl-shrink" : "maplibregl-ctrl-fullscreen",
+    label: active ? "Exit fullscreen" : "Enter fullscreen",
+  };
+}
+
+function toggleFullscreenState(doc: Document, mapContainer: HTMLElement): void {
+  if (doc.fullscreenElement === mapContainer) {
+    if (typeof doc.exitFullscreen === "function") void doc.exitFullscreen();
+    return;
+  }
+  const host = mapContainer instanceof HTMLElement ? mapContainer : doc.documentElement;
+  if (typeof host?.requestFullscreen === "function") void host.requestFullscreen();
+}
+
 function createFullscreenControl(): IControl {
-  let container: HTMLDivElement | undefined;
-  let button: HTMLButtonElement | undefined;
-  let onClick: (() => void) | undefined;
-  let onFullscreenChange: (() => void) | undefined;
-  let doc: Document | undefined;
+  let cleanup: (() => void) | undefined;
 
   return {
     onAdd(map: MapLibreMap): HTMLElement {
-      const target = map as unknown as DuckMapLibreMap;
-      const mapContainer = target.getContainer();
-      doc = mapContainer?.ownerDocument ?? document;
-      container = doc.createElement("div");
+      const mapContainer = (map as unknown as DuckMapLibreMap).getContainer();
+      const doc = mapContainer?.ownerDocument ?? document;
+      const container = doc.createElement("div");
       container.className = "maplibregl-ctrl maplibregl-ctrl-group";
-
-      button = createIconButton("maplibregl-ctrl-fullscreen", "Enter fullscreen", doc);
-
-      const syncButton = () => {
-        if (!button || !doc) return;
-        const active = doc.fullscreenElement === mapContainer;
-        button.className = active ? "maplibregl-ctrl-shrink" : "maplibregl-ctrl-fullscreen";
-        const label = active ? "Exit fullscreen" : "Enter fullscreen";
-        button.setAttribute("aria-label", label);
-        button.title = label;
+      const button = createIconButton("maplibregl-ctrl-fullscreen", "Enter fullscreen", doc);
+      const onFullscreenChange = () => {
+        const next = readFullscreenButtonState(doc, mapContainer);
+        button.className = next.className;
+        button.setAttribute("aria-label", next.label);
+        button.title = next.label;
       };
+      const onClick = () => toggleFullscreenState(doc, mapContainer);
 
-      onClick = () => {
-        if (!doc) return;
-        if (doc.fullscreenElement === mapContainer) {
-          if (typeof doc.exitFullscreen === "function") void doc.exitFullscreen();
-          return;
-        }
-        const host = mapContainer instanceof HTMLElement ? mapContainer : doc.documentElement;
-        if (typeof host?.requestFullscreen === "function") void host.requestFullscreen();
-      };
-
-      onFullscreenChange = syncButton;
       button.addEventListener("click", onClick);
       doc.addEventListener("fullscreenchange", onFullscreenChange);
-      syncButton();
+      onFullscreenChange();
       container.append(button);
+      cleanup = () => {
+        button.removeEventListener("click", onClick);
+        doc.removeEventListener("fullscreenchange", onFullscreenChange);
+        container.remove();
+      };
       return container;
     },
     onRemove(): void {
-      if (button && onClick) button.removeEventListener("click", onClick);
-      if (doc && onFullscreenChange) doc.removeEventListener("fullscreenchange", onFullscreenChange);
-      container?.remove();
-      container = undefined;
-      button = undefined;
-      onClick = undefined;
-      onFullscreenChange = undefined;
-      doc = undefined;
+      cleanup?.();
+      cleanup = undefined;
     },
   };
 }
@@ -375,7 +359,19 @@ function collectAttributions(customAttributions: readonly string[], target: Duck
 }
 
 function stripHtmlTags(value: string): string {
-  return value.replace(/<[^>]*>/g, "");
+  let result = "";
+  let inTag = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "<") {
+      inTag = true;
+    } else if (ch === ">") {
+      inTag = false;
+    } else if (!inTag) {
+      result += ch;
+    }
+  }
+  return result;
 }
 
 function haversineMeters(a: DuckMapLngLat, b: DuckMapLngLat): number {

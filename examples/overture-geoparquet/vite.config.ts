@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { type Plugin, defineConfig } from "vite";
 
+import { retainLocalSideEffects } from "../shared/vite-side-effects.js";
+
 import {
   PARQUET_EXTENSION_PROVENANCE,
   readPinnedParquetExtension,
@@ -71,10 +73,13 @@ export default defineConfig(async () => {
     root: exampleRoot,
     // Published samples also run beneath a versioned directory on the site.
     base: "./",
-    plugins: [selfHostDuckDb()],
+    plugins: [retainLocalSideEffects(), selfHostDuckDb()],
     resolve: {
       alias: [
-        { find: "@honua/app-platform/web-components", replacement: path.resolve(repoRoot, "src/web-components/index.ts") },
+        {
+          find: "@honua/app-platform/web-components",
+          replacement: path.resolve(repoRoot, "src/web-components/index.ts"),
+        },
         { find: "@honua/sdk-js/cloud-native", replacement: path.resolve(repoRoot, "src/geoparquet/index.ts") },
         { find: "@honua/sdk-js/contract", replacement: path.resolve(repoRoot, "src/contract/index.ts") },
         { find: "@honua/sdk-js/honua", replacement: path.resolve(repoRoot, "src/honua.ts") },

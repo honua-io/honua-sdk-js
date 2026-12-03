@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import {
   UNBOUNDED,
@@ -58,51 +58,45 @@ function sampleScatter() {
   });
 }
 
-describe("default analytics presentation className XSS hardening", () => {
-  const payload = 'evil" onclick="window.__xss=1" data-x="';
+const XSS_PAYLOAD = 'evil" onclick="window.__xss=1" data-x="';
 
-  it("sanitizes malicious options.className in renderAnalyticsTableHtml", () => {
-    const model = analyticsTableModel(sampleHistogram());
-    const html = renderAnalyticsTableHtml(model, { selectedMarkKeys: [] }, { className: payload });
+it("sanitizes malicious options.className in renderAnalyticsTableHtml", () => {
+  const model = analyticsTableModel(sampleHistogram());
+  const html = renderAnalyticsTableHtml(model, { selectedMarkKeys: [] }, { className: XSS_PAYLOAD });
 
+  expect(html).not.toContain("onclick");
+  expect(html).not.toContain("window.__xss");
+  expect(html).toContain('class="honua-analytics"');
+  expect(html).toContain('class="honua-analytics__mark"');
+});
+
+it("sanitizes malicious className in renderAnalyticsBrushHtml for histogram and scatter", () => {
+  const histHtml = renderAnalyticsBrushHtml(sampleHistogram(), { selectedMarkKeys: [] }, XSS_PAYLOAD);
+  const scatterHtml = renderAnalyticsBrushHtml(sampleScatter(), { selectedMarkKeys: [] }, XSS_PAYLOAD);
+
+  for (const html of [histHtml, scatterHtml]) {
     expect(html).not.toContain("onclick");
     expect(html).not.toContain("window.__xss");
-    expect(html).toContain('class="honua-analytics"');
-    expect(html).toContain('class="honua-analytics__mark"');
-  });
+  }
+  expect(histHtml).toContain('class="honua-analytics__brush"');
+  expect(scatterHtml).toContain('class="honua-analytics__rectangle"');
+});
 
-  it("sanitizes malicious className in renderAnalyticsBrushHtml for histogram and scatter", () => {
-    const histHtml = renderAnalyticsBrushHtml(sampleHistogram(), { selectedMarkKeys: [] }, payload);
-    const scatterHtml = renderAnalyticsBrushHtml(sampleScatter(), { selectedMarkKeys: [] }, payload);
+it("preserves valid custom className prefixes and mounts safely when given an injection payload", async () => {
+  const model = analyticsTableModel(sampleHistogram());
+  expect(renderAnalyticsTableHtml(model, { selectedMarkKeys: [] }, { className: "custom_chart-1" })).toContain(
+    'class="custom_chart-1__table"',
+  );
 
-    for (const html of [histHtml, scatterHtml]) {
-      expect(html).not.toContain("onclick");
-      expect(html).not.toContain("window.__xss");
-    }
-    expect(histHtml).toContain('class="honua-analytics__brush"');
-    expect(scatterHtml).toContain('class="honua-analytics__rectangle"');
-  });
+  const host = document.createElement("div");
+  const emit = vi.fn();
+  const adapter = createDefaultAnalyticsPresentation({ className: XSS_PAYLOAD });
+  const handle = await adapter.mount({ artifact: sampleHistogram(), target: host, host: { emit } });
 
-  it("preserves valid custom className prefixes and mounts safely when given an injection payload", async () => {
-    const model = analyticsTableModel(sampleHistogram());
-    expect(renderAnalyticsTableHtml(model, { selectedMarkKeys: [] }, { className: "custom_chart-1" })).toContain(
-      'class="custom_chart-1__table"',
-    );
-
-    const host = document.createElement("div");
-    const emit = vi.fn();
-    const adapter = createDefaultAnalyticsPresentation({ className: payload });
-    const handle = await adapter.mount({
-      artifact: sampleHistogram(),
-      target: host,
-      host: { emit },
-    });
-
-    expect(host.innerHTML).not.toContain("onclick");
-    const button = host.querySelector<HTMLButtonElement>(".honua-analytics__mark");
-    expect(button).toBeTruthy();
-    button?.click();
-    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ kind: "mark-select", markKeys: ["b0"] }));
-    await handle.dispose();
-  });
+  expect(host.innerHTML).not.toContain("onclick");
+  const button = host.querySelector<HTMLButtonElement>(".honua-analytics__mark");
+  expect(button).toBeTruthy();
+  button?.click();
+  expect(emit).toHaveBeenCalledWith(expect.objectContaining({ kind: "mark-select", markKeys: ["b0"] }));
+  await handle.dispose();
 });

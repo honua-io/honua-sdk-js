@@ -392,7 +392,6 @@ it("<honua-exploration> preserves multi-select targets in both directions betwee
     { sourceId: "parcels", id: 22 },
   ]);
 
-  // Clearing selection clears both sides.
   controller.clearSelection();
   await flush();
   expect(exploration.context.state.selection).toEqual([]);

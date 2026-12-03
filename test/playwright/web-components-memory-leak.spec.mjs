@@ -70,6 +70,30 @@ async function waitForDemoReady(page) {
     .toBe(true);
 }
 
+async function assertDetachedComponentCollectible(page, client, tag) {
+  await page.evaluate((elementTag) => {
+    const element = document.createElement(elementTag);
+    if (elementTag === "honua-filter-builder") {
+      element.draft = {
+        ownerId: "memory",
+        sourceId: "towns",
+        fields: [{ name: "people", type: "number" }],
+        rows: [{ field: "people", operator: "gte", value: "10" }],
+      };
+    }
+    if (elementTag !== "honua-map") element.setAttribute("for", "missing-memory-map");
+    document.body.append(element);
+    window.__HONUA_MEMORY_REF__ = new WeakRef(element);
+    element.remove();
+  }, tag);
+
+  await expect(async () => {
+    await client.send("HeapProfiler.collectGarbage");
+    const collected = await page.evaluate(() => window.__HONUA_MEMORY_REF__?.deref() === undefined);
+    expect(collected).toBe(true);
+  }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });
+}
+
 test("detached catalog components are collectible", async ({ page }) => {
   const server = await startWebComponentsFixtureServer();
   const client = await page.context().newCDPSession(page);
@@ -80,28 +104,8 @@ test("detached catalog components are collectible", async ({ page }) => {
 
     const failures = [];
     for (const [id, tag] of Object.entries(HOSTS)) {
-      await page.evaluate((elementTag) => {
-        const element = document.createElement(elementTag);
-        if (elementTag === "honua-filter-builder") {
-          element.draft = {
-            ownerId: "memory",
-            sourceId: "towns",
-            fields: [{ name: "people", type: "number" }],
-            rows: [{ field: "people", operator: "gte", value: "10" }],
-          };
-        }
-        if (elementTag !== "honua-map") element.setAttribute("for", "missing-memory-map");
-        document.body.append(element);
-        window.__HONUA_MEMORY_REF__ = new WeakRef(element);
-        element.remove();
-      }, tag);
-
       try {
-        await expect(async () => {
-          await client.send("HeapProfiler.collectGarbage");
-          const collected = await page.evaluate(() => window.__HONUA_MEMORY_REF__?.deref() === undefined);
-          expect(collected).toBe(true);
-        }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });
+        await assertDetachedComponentCollectible(page, client, tag);
       } catch {
         failures.push(id);
       }
@@ -114,6 +118,98 @@ test("detached catalog components are collectible", async ({ page }) => {
   }
 });
 
+const MAP_BOUND_LEAK_HARNESS_SCRIPT = `
+  window.__HONUA_LEAK_HARNESS__ = (() => {
+    const snapshotListeners = (map) => {
+      const counts = {};
+      for (const [event, list] of Object.entries(map._listeners ?? {})) {
+        if (Array.isArray(list) && list.length > 0) counts[event] = list.length;
+      }
+      return counts;
+    };
+    const createTrackedMap = () => {
+      const listeners = new Map();
+      const canvas = document.createElement("canvas");
+      const container = document.createElement("div");
+      return {
+        getCanvas: () => canvas,
+        getContainer: () => container,
+        zoomIn: () => {}, zoomOut: () => {},
+        getZoom: () => 11, setZoom: () => {}, getMinZoom: () => 0, getMaxZoom: () => 22,
+        getCenter: () => ({ lng: -157.86, lat: 21.3 }), getBearing: () => 0, getPitch: () => 0,
+        getBounds: () => ({ getWest: () => -158, getSouth: () => 21, getEast: () => -157.5, getNorth: () => 21.5 }),
+        jumpTo: () => {}, easeTo: () => {}, fitBounds: () => {},
+        unproject: ([x, y]) => ({ lng: -157.86 + x * 0.001, lat: 21.3 - y * 0.001 }),
+        queryRenderedFeatures: () => [],
+        getStyle: () => ({ sources: { secondary: { attribution: "Secondary Map" } } }),
+        on(event, fn) { (listeners.get(event) ?? listeners.set(event, new Set()).get(event)).add(fn); },
+        off(event, fn) { listeners.get(event)?.delete(fn); },
+        activeListenerCount: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
+      };
+    };
+    const bindControl = (el, tag, primary, secondary) => {
+      if (tag === "honua-compass") { el.view = { rotation: 15, goTo: () => primary.easeTo({ bearing: 0 }) }; return; }
+      if (tag === "honua-home") {
+        el.view = { goTo: () => primary.easeTo({ center: [-157.86, 21.3], zoom: 11 }) };
+        el.viewpoint = { center: [-157.86, 21.3], zoom: 11 };
+        return;
+      }
+      if (tag === "honua-split-map") { el.leftMap = primary; el.rightMap = secondary; return; }
+      if (tag === "honua-attribution") el.attributions = ["Memory Test"];
+      el.map = primary;
+    };
+    const rebindControl = (el, tag, secondary, tertiary) => {
+      if (tag === "honua-compass" || tag === "honua-home") { el.view = { rotation: 0, goTo: () => {} }; return; }
+      if (tag === "honua-split-map") { el.leftMap = secondary; el.rightMap = tertiary; return; }
+      el.map = secondary;
+    };
+    return { snapshotListeners, createTrackedMap, bindControl, rebindControl };
+  })();
+`;
+
+async function installMapBoundLeakHarness(page) {
+  await page.addScriptTag({ content: MAP_BOUND_LEAK_HARNESS_SCRIPT });
+}
+
+async function runMapBoundLeakCycle(page, tags) {
+  return page.evaluate((controlTags) => {
+    const h = window.__HONUA_LEAK_HARNESS__;
+    const liveMap = document.querySelector("honua-map")?.map;
+    if (!liveMap) throw new Error("Expected live MapLibre map on <honua-map>");
+    const baselineLiveListeners = h.snapshotListeners(liveMap);
+    const secondaryMap = h.createTrackedMap();
+    const tertiaryMap = h.createTrackedMap();
+    const host = document.createElement("div");
+    host.id = "memory-leak-map-bound-host";
+    document.body.append(host);
+
+    const mounted = controlTags.map((tag) => {
+      const el = document.createElement(tag);
+      host.append(el);
+      h.bindControl(el, tag, liveMap, secondaryMap);
+      return { tag, el, hasShadow: Boolean(el.shadowRoot && el.shadowRoot.children.length > 0) };
+    });
+    const refs = mounted.map(({ tag, el }) => ({ tag, ref: new WeakRef(el) }));
+    for (const { tag, el } of mounted) h.rebindControl(el, tag, secondaryMap, tertiaryMap);
+    const listenersAfterReassign = h.snapshotListeners(liveMap);
+    const secondaryCountBeforeUnmount = secondaryMap.activeListenerCount();
+    for (const { el } of mounted) el.remove();
+    host.remove();
+    window.__HONUA_MAP_BOUND_REFS__ = refs;
+    return {
+      mountedCount: mounted.length,
+      missingShadow: mounted.filter((entry) => !entry.hasShadow).map((entry) => entry.tag),
+      baselineLiveListeners,
+      listenersAfterReassign,
+      secondaryCountBeforeUnmount,
+      listenersAfterUnmount: h.snapshotListeners(liveMap),
+      secondaryAfterUnmount: secondaryMap.activeListenerCount(),
+      tertiaryAfterUnmount: tertiaryMap.activeListenerCount(),
+      remainingDomNodes: document.querySelectorAll("#memory-leak-map-bound-host").length,
+    };
+  }, tags);
+}
+
 test("map-bound chrome and classic controls release listeners, DOM nodes, and references on reassignment and unmount", async ({
   page,
 }) => {
@@ -123,134 +219,9 @@ test("map-bound chrome and classic controls release listeners, DOM nodes, and re
     await page.goto(`${server.url}?controls-layer-list=1`);
     await waitForDemoReady(page);
     await client.send("HeapProfiler.enable");
+    await installMapBoundLeakHarness(page);
 
-    const report = await page.evaluate((tags) => {
-      const liveMap = document.querySelector("honua-map")?.map;
-      if (!liveMap) throw new Error("Expected live MapLibre map on <honua-map>");
-
-      const snapshotMapListeners = (map) => {
-        const counts = {};
-        for (const [event, list] of Object.entries(map._listeners ?? {})) {
-          if (Array.isArray(list) && list.length > 0) counts[event] = list.length;
-        }
-        return counts;
-      };
-
-      const createTrackedMap = () => {
-        const listeners = new Map();
-        const canvas = document.createElement("canvas");
-        const container = document.createElement("div");
-        return {
-          getCanvas: () => canvas,
-          getContainer: () => container,
-          zoomIn: () => {},
-          zoomOut: () => {},
-          getZoom: () => 11,
-          setZoom: () => {},
-          getMinZoom: () => 0,
-          getMaxZoom: () => 22,
-          getCenter: () => ({ lng: -157.86, lat: 21.3 }),
-          getBearing: () => 0,
-          getPitch: () => 0,
-          getBounds: () => ({
-            getWest: () => -158,
-            getSouth: () => 21,
-            getEast: () => -157.5,
-            getNorth: () => 21.5,
-          }),
-          jumpTo: () => {},
-          easeTo: () => {},
-          fitBounds: () => {},
-          unproject: ([x, y]) => ({ lng: -157.86 + x * 0.001, lat: 21.3 - y * 0.001 }),
-          queryRenderedFeatures: () => [],
-          getStyle: () => ({ sources: { secondary: { attribution: "Secondary Map" } } }),
-          on(event, fn) {
-            let set = listeners.get(event);
-            if (!set) {
-              set = new Set();
-              listeners.set(event, set);
-            }
-            set.add(fn);
-          },
-          off(event, fn) {
-            listeners.get(event)?.delete(fn);
-          },
-          activeListenerCount() {
-            let total = 0;
-            for (const set of listeners.values()) total += set.size;
-            return total;
-          },
-        };
-      };
-
-      const baselineLiveListeners = snapshotMapListeners(liveMap);
-      const secondaryMap = createTrackedMap();
-      const tertiaryMap = createTrackedMap();
-      const host = document.createElement("div");
-      host.id = "memory-leak-map-bound-host";
-      document.body.append(host);
-
-      const refs = [];
-      const mounted = [];
-      for (const tag of tags) {
-        const el = document.createElement(tag);
-        host.append(el);
-        if (tag === "honua-compass") {
-          el.view = { rotation: 15, goTo: () => liveMap.easeTo({ bearing: 0 }) };
-        } else if (tag === "honua-home") {
-          el.view = { goTo: () => liveMap.easeTo({ center: [-157.86, 21.3], zoom: 11 }) };
-          el.viewpoint = { center: [-157.86, 21.3], zoom: 11 };
-        } else if (tag === "honua-split-map") {
-          el.leftMap = liveMap;
-          el.rightMap = secondaryMap;
-        } else {
-          if (tag === "honua-attribution") el.attributions = ["Memory Test"];
-          el.map = liveMap;
-        }
-        mounted.push({ tag, el, hasShadow: Boolean(el.shadowRoot && el.shadowRoot.children.length > 0) });
-        refs.push({ tag, ref: new WeakRef(el) });
-      }
-
-      const listenersWhileBoundToLive = snapshotMapListeners(liveMap);
-
-      // Reassign every map-bound control to secondary/tertiary maps and assert liveMap has 0 leaked listeners.
-      for (const { tag, el } of mounted) {
-        if (tag === "honua-compass" || tag === "honua-home") {
-          el.view = { rotation: 0, goTo: () => {} };
-        } else if (tag === "honua-split-map") {
-          el.leftMap = secondaryMap;
-          el.rightMap = tertiaryMap;
-        } else {
-          el.map = secondaryMap;
-        }
-      }
-      const listenersAfterReassign = snapshotMapListeners(liveMap);
-      const secondaryCountBeforeUnmount = secondaryMap.activeListenerCount();
-
-      // Unmount all elements and remove host container.
-      for (const { el } of mounted) el.remove();
-      host.remove();
-
-      const listenersAfterUnmount = snapshotMapListeners(liveMap);
-      const secondaryAfterUnmount = secondaryMap.activeListenerCount();
-      const tertiaryAfterUnmount = tertiaryMap.activeListenerCount();
-      const remainingDomNodes = document.querySelectorAll("#memory-leak-map-bound-host").length;
-
-      window.__HONUA_MAP_BOUND_REFS__ = refs;
-      return {
-        mountedCount: mounted.length,
-        missingShadow: mounted.filter((entry) => !entry.hasShadow).map((entry) => entry.tag),
-        baselineLiveListeners,
-        listenersWhileBoundToLive,
-        listenersAfterReassign,
-        secondaryCountBeforeUnmount,
-        listenersAfterUnmount,
-        secondaryAfterUnmount,
-        tertiaryAfterUnmount,
-        remainingDomNodes,
-      };
-    }, MAP_BOUND_TAGS);
-
+    const report = await runMapBoundLeakCycle(page, MAP_BOUND_TAGS);
     expect(report.mountedCount).toBe(MAP_BOUND_TAGS.length);
     expect(report.missingShadow).toEqual([]);
     expect(report.listenersAfterReassign).toEqual(report.baselineLiveListeners);
@@ -263,7 +234,7 @@ test("map-bound chrome and classic controls release listeners, DOM nodes, and re
     await expect(async () => {
       await client.send("HeapProfiler.collectGarbage");
       const retained = await page.evaluate(() =>
-        (window.__HONUA_MAP_BOUND_REFS__ ?? []).filter((entry) => entry.ref.deref() !== undefined).map((entry) => entry.tag),
+        (window.__HONUA_MAP_BOUND_REFS__ ?? []).filter((e) => e.ref.deref() !== undefined).map((e) => e.tag),
       );
       expect(retained, `retained map-bound components: ${retained.join(", ")}`).toEqual([]);
     }).toPass({ intervals: [50, 100, 100], timeout: 5_000 });

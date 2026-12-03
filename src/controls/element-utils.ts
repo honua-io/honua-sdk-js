@@ -102,20 +102,6 @@ function supportsAdoptedStyleSheets(root: ShadowRenderRoot): boolean {
   return typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot && root.adoptedStyleSheets != null;
 }
 
-function applyAdoptedStyleSheet(root: ShadowRenderRoot, cssText: string): boolean {
-  if (!supportsAdoptedStyleSheets(root)) return false;
-  const StyleSheet = globalDom.CSSStyleSheet;
-  if (!StyleSheet) return false;
-  let sheet = adoptedSheets.get(root);
-  if (!sheet) {
-    sheet = new StyleSheet();
-    adoptedSheets.set(root, sheet);
-    root.adoptedStyleSheets = [...(root.adoptedStyleSheets ?? []), sheet];
-  }
-  sheet.replaceSync(cssText);
-  return true;
-}
-
 function findStyleOpenTag(lower: string, html: string, start: number): number {
   let open = lower.indexOf("<style", start);
   while (open >= 0) {
@@ -158,7 +144,15 @@ function splitStyleBlocks(html: string): { markup: string; styles: string[] } {
 
 /** Render controls with a constructable stylesheet when CSP-safe DOM APIs exist. */
 export function renderShadowRoot(root: ShadowRenderRoot, cssText: string, markup: string): void {
-  if (applyAdoptedStyleSheet(root, cssText)) {
+  const StyleSheet = globalDom.CSSStyleSheet;
+  if (StyleSheet && supportsAdoptedStyleSheets(root)) {
+    let sheet = adoptedSheets.get(root);
+    if (!sheet) {
+      sheet = new StyleSheet();
+      adoptedSheets.set(root, sheet);
+      root.adoptedStyleSheets = [...(root.adoptedStyleSheets ?? []), sheet];
+    }
+    sheet.replaceSync(cssText);
     root.innerHTML = markup;
     return;
   }
@@ -172,9 +166,5 @@ export function renderShadowRoot(root: ShadowRenderRoot, cssText: string, markup
  */
 export function renderCspSafeShadowHtml(root: ShadowRoot | HTMLElement, html: string): void {
   const { markup, styles } = splitStyleBlocks(html);
-  if (applyAdoptedStyleSheet(root, styles.join("\n"))) {
-    root.innerHTML = markup;
-    return;
-  }
-  root.innerHTML = html;
+  renderShadowRoot(root, styles.join("\n"), markup);
 }

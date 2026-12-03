@@ -1,6 +1,5 @@
 import { HonuaClient } from "../../core/client.js";
 import type { MapDocumentLocator } from "../../runtime/index.js";
-import { fetchMapDocument } from "../../runtime/map-package-fetch.js";
 import { createHonuaWebComponentController } from "../controller.js";
 import { HonuaMapLibreRenderer } from "../maplibre-renderer.js";
 import type {
@@ -323,6 +322,7 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
     this.render();
     try {
       const client = this.#client ?? new HonuaClient({ baseUrl: browserOrigin() });
+      const { fetchMapDocument } = await import("../map-package-loader.js");
       const result = await fetchMapDocument(locator, {
         client,
         requireStyleRefResolution: false,

@@ -62,6 +62,14 @@ async function wheelZoomMapCanvas(page, box) {
   await waitAnimationFrames(page, 4);
 }
 
+async function waitForCameraSettlement(page, getCamera, beforeCamera, message) {
+  if (getCamera && beforeCamera) {
+    await expect.poll(async () => cameraMoved(beforeCamera, await getCamera(page)), message ? { message } : undefined).toBe(true);
+    return;
+  }
+  await waitAnimationFrames(page, 4);
+}
+
 /**
  * Exercise real mouse drag + wheel zoom on a MapLibre canvas and verify
  * camera movement, non-empty canvas bounds, zero runtime errors, and post-pan state.
@@ -82,27 +90,12 @@ export async function assertPanZoomReliability(page, options = {}) {
   try {
     const beforeCamera = options.getCamera ? await options.getCamera(page) : undefined;
     await dragMapCanvas(page, box, dragDelta);
-    if (options.getCamera && beforeCamera) {
-      await expect
-        .poll(async () => cameraMoved(beforeCamera, await options.getCamera(page)))
-        .toBe(true);
-    } else {
-      await waitAnimationFrames(page, 4);
-    }
+    await waitForCameraSettlement(page, options.getCamera, beforeCamera);
     await wheelZoomMapCanvas(page, box);
-
     if (options.getCamera && beforeCamera) {
-      await expect
-        .poll(async () => cameraMoved(beforeCamera, await options.getCamera(page)), {
-          message: "Expected real mouse drag/wheel to move map camera",
-        })
-        .toBe(true);
+      await waitForCameraSettlement(page, options.getCamera, beforeCamera, "Expected real mouse drag/wheel to move map camera");
     }
-
-    if (options.assertPostPan) {
-      await options.assertPostPan(page);
-    }
-
+    if (options.assertPostPan) await options.assertPostPan(page);
     expect(errors.pageErrors, "Expected zero page errors during pan/zoom").toEqual([]);
     expect(errors.consoleErrors, "Expected zero console errors during pan/zoom").toEqual([]);
   } finally {

@@ -1,7 +1,6 @@
 import type { FeatureId } from "../contract/index.js";
 import { HonuaClient } from "../core/client.js";
 import type { HonuaMapDocument, HonuaMapRuntime, MaplibreMap } from "../runtime/index.js";
-import { loadMapDocument } from "../runtime/load-package.js";
 import { isMapPointerClaimed } from "./map-pointer-claim.js";
 import type {
   HonuaFeatureRecord,
@@ -161,6 +160,7 @@ export class HonuaMapLibreRenderer<T = Record<string, unknown>> {
       });
       this.#map = map;
 
+      const { loadMapDocument } = await import("./map-package-loader.js");
       const runtime = await loadMapDocument(mapPackage, map, {
         client: this.#options.getClient() ?? (await createDefaultClient()),
         skipCompatibilityCheck: true,

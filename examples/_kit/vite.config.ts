@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { type UserConfig, defineConfig } from "vite";
 
+import { retainLocalSideEffects } from "../shared/vite-side-effects.js";
+
 export type SampleSdkMode = "source" | "packed";
 
 export interface SampleViteOptions {
@@ -302,6 +304,7 @@ export function createSampleViteConfig(metaUrl: string, options: SampleViteOptio
     },
     resolve: { alias: [...resolved.aliases, ...platformAliases, ...peerAliases] },
     plugins: [
+      retainLocalSideEffects(),
       {
         name: "honua-sample-declared-entrypoints",
         enforce: "pre",
