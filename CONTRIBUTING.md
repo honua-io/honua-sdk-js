@@ -54,36 +54,18 @@ Now:
   categories, SDK pins, qualified projects, catalog links, and README blocks
   remain checked; strict mode requires byte equality. The scheduled regeneration
   workflow refreshes only the decision artifact and then runs the strict check.
-- **After merge**, `.github/workflows/regenerate-derived-artifacts.yml`
-  (trunk-only, serialized) rebuilds every derived artifact, reseals sample
-  evidence **strictly bound to the trunk source digest**, and commits the result
-  back to trunk. Reproducibility is enforced there.
+- **Trunk CI runs relaxed too.** No workflow reseals or commits derived
+  artifacts back to trunk; refresh one deliberately, in its own PR, with its
+  generator command.
 
-So: do not run `samples:run -- evidence ...`, `samples:generate`, `docs:llms`,
-`docs:comparison`, `report:bundle-sizes`, `report:api`, `docs:error-codes`,
+So: do not run `samples:generate`, `docs:llms`, `docs:comparison`,
+`report:bundle-sizes`, `report:api`, `docs:error-codes`,
 `bench:references:source-tree:write`, or
-`demo:migration-workbench:artifacts:write` just to make CI green. If you commit
-stale derived artifacts by habit, it is harmless — trunk overwrites them.
-
-### If the sample publication contract fails on evidence freshness
-
-Golden-visual evidence carries a seven-day freshness window and is renewed by
-the six-hourly `regenerate-derived-artifacts` run. If that renewal stops, the
-windows expire on the calendar and the sample-publication contract fails on
-every branch at once, with a message naming the window, when it lapsed, and the
-fix (honua-io/honua-sdk-js#1266). This is **not** a defect in your PR:
-
-- renew it with `npm run samples:generate` (or
-  `gh workflow run regenerate-derived-artifacts.yml --repo honua-io/honua-sdk-js`,
-  which is the authority that reseals against the trunk source digest);
-- a `note: … inside the 24h renewal horizon` line in the gate output means the
-  renewal path has already stopped working — fix it before it expires.
-
-Two things follow from #1266 and should stay true: the contract gate is
-**reported early and enforced last** in the `JS SDK` job (`Enforce sample
-publication contract`), and the PR-fast tier runs all of its steps, so the test
-suites always run and report even when the contract gate is red. Never "fix" a
-freshness lapse by widening a window or deleting evidence.
+`demo:migration-workbench:artifacts:write` just to make CI green.
+`samples:generate` rewrites the sample CI selection
+(`samples/dist/sample-ci-selection.v2.json`) from `samples/catalog.v2.json`;
+the site projection under `samples/dist/` is a committed input that the docs
+gallery verifies against its consumer fixture.
 
 ### Bundle budgets stay a PR-time gate
 

@@ -49,8 +49,8 @@ None.
 
 | Skill | Use it when |
 | --- | --- |
-| [`build-a-map-app`](./build-a-map-app/SKILL.md) | Building a browser map app with @honua/sdk-js and MapLibre from zero, such as a Vite + TypeScript page that shows layers from a Honua server or any GeoServices / OGC API endpoint, stacks several layers on one map, renders a layer larger than the server transfer limit at every zoom, adds layer toggles, or shows feature details on click. |
-| [`connect-data`](./connect-data/SKILL.md) | Connecting code to geospatial data with @honua/sdk-js, such as querying a Honua server or any OGC API Features collection or GeoServices FeatureServer (attribute filters, spatial intersects between layers), reading PMTiles archive metadata, or writing a Node script or service that reports values from those sources. |
+| [`build-a-map-app`](./build-a-map-app/SKILL.md) | Building a browser map app with @honua/sdk-js, @honua/app-platform/web-components, and MapLibre from zero, including one-call honua.mount(), cartographic visualization presets, declarative <honua-map> and SDK controls, and linked multi-view <honua-exploration> apps. |
+| [`connect-data`](./connect-data/SKILL.md) | Connecting TypeScript or Node code to geospatial data with @honua/sdk-js and feeding connected sources into Honua SDK controls and <honua-exploration>, including OGC API Features, GeoServices FeatureServer, PMTiles/GeoParquet/COG cloud-native archives, attribute and spatial filters, and widget statistics. |
 
 ### 2026.1 terminal-stage coverage
 

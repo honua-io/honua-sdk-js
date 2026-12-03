@@ -40,7 +40,8 @@
   "overrides": [
     {
       "include": [
-        "test/**/*.ts"
+        "test/**/*.ts",
+        "test/**/*.tsx"
       ],
       "linter": {
         "rules": {
@@ -63,7 +64,9 @@
     "maxSize": 4194304,
     "include": [
       "src/**/*.ts",
+      "src/**/*.tsx",
       "test/**/*.ts",
+      "test/**/*.tsx",
       "bench/**/*.ts",
       "conformance/semantic-query/**/*.mjs",
       "conformance/semantic-query/**/*.mts",
@@ -90,8 +93,7 @@
       "src/studio/generated",
       "src/runtime/generated",
       "test/fixtures",
-      "examples/geoservices-source-app",
-      "samples/contract/v2/consumer-fixtures/honua-site-consumer-legacy-receipts.v2.json"
+      "examples/geoservices-source-app"
     ]
   }
 }

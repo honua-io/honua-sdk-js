@@ -6,7 +6,7 @@
   "artifact": "ts",
   "prompt": "Write a standalone TypeScript ESM program that turns the Esri GeoServices feature layer at <HONUA_EVAL_BASE_URL>/rest/services/EvalIncidents/FeatureServer/0 into a MapLibre geojson source specification, without a browser. Use HonuaClient and geoServicesFeatureToGeoJSON from @honua/sdk-js/honua to query serviceId \"EvalIncidents\" layerId 0 with outFields: [\"OBJECTID\", \"name\"] and build { type: \"geojson\", data: { type: \"FeatureCollection\", features } }. Print exactly one line to stdout: {\"type\": <spec.type>, \"featureCount\": <number of features in spec.data>}.",
   "context": {
-    "docs": ["llms.txt", "docs/maplibre-runtime.md", "docs/standalone-quickstart.md"],
+    "docs": ["skills/build-a-map-app/SKILL.md", "llms.txt", "docs/maplibre-runtime.md", "docs/standalone-quickstart.md"],
     "notes": "Golden workflow: mount-on-MapLibre exercised at the source-spec seam so it stays Node-safe and deterministic (mock lane)."
   },
   "execution": { "kind": "node", "timeoutMs": 30000, "env": ["HONUA_EVAL_BASE_URL"] },

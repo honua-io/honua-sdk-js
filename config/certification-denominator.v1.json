@@ -129,13 +129,13 @@
     },
     {
       "path": "config/release-artifacts.v1.json",
-      "bytes": 9344,
-      "sha256": "sha256:bce5df2f004e984e10e93827f2b18c1068f02af0433072a39db5515ba6f32237"
+      "bytes": 8922,
+      "sha256": "sha256:795b9b8d68f459c97a257520c78422fb20db2cb3ad696de527317ed7082197b1"
     },
     {
       "path": "release-please-config.json",
-      "bytes": 4190,
-      "sha256": "sha256:3ba38a12e0dee6c1738d02e44f4285286cca416a482337e4cfade92e82d392b5"
+      "bytes": 3676,
+      "sha256": "sha256:cc517844abd1f50adfb0fff6d767dff8c44678991d4930fdcc857ed8c5918bf7"
     },
     {
       "path": "config/sdk-coverage-crosswalk.v1.json",
@@ -540,7 +540,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:3540ef6bbd2438f1ec8e642bd8153b7270f4a6228a6fa1753d6e9f8ea98e7b7c",
+    "inputs": "sha256:2a78e7a05d277586a35127e39312770a0a690b682e8d6565f6af4d8eb423bd49",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
     "rows": "sha256:3a71a0e91853501cf4d6e02b22b418678a5c8435cec9b234754cf0950748f444"

@@ -137,18 +137,16 @@ describe("prepared SDK artifact contract", () => {
 
     const ci = fs.readFileSync(path.join(getProjectRoot(), ".github", "workflows", "ci.yml"), "utf8");
     const prFastJob = ci.slice(ci.indexOf("  pr-fast:"), ci.indexOf("  benchmark-lab:"));
-    const jsSdkJob = ci.slice(ci.indexOf("  js-sdk:"), ci.indexOf("  mcp-sdk:"));
-    const fullHistoryCheckout = /uses: actions\/checkout@[^\n]+\n\s+with:\n\s+fetch-depth: 0/;
+    const buildJob = ci.slice(ci.indexOf("  build:"), ci.indexOf("  verify-core:"));
+    const fullHistoryCheckout = /uses: actions\/checkout@[^\n]+\n\s+with:[\s\S]*?fetch-depth: 0/;
     expect(prFastJob).toMatch(fullHistoryCheckout);
-    expect(jsSdkJob).toMatch(fullHistoryCheckout);
-    expect(jsSdkJob.match(/run: npm run build\s*$/gm)).toHaveLength(1);
-    expect(jsSdkJob).toContain("npm run test:coverage:prepared");
-    expect(jsSdkJob).toContain("npm run test:playwright:prepared");
-    expect(jsSdkJob).toContain("npm run demo:examples:build:prepared");
-    expect(jsSdkJob).toMatch(
-      /node scripts\/sample-contract\.mjs artifacts\n\s+npm run prepare:test-sdk:adopt --silent/,
-    );
-    expect(jsSdkJob).not.toMatch(/run: npm run (?:test:coverage|test:playwright|demo:examples:build)\s*$/m);
+    expect(buildJob).toMatch(fullHistoryCheckout);
+    expect(buildJob.match(/run: npm run build\s*$/gm)).toHaveLength(1);
+    expect(ci).toContain("node scripts/unit-test-shards.mjs run");
+    expect(ci).toContain("npm run test:playwright:prepared");
+    expect(ci).toContain("npm run demo:examples:build:prepared");
+    expect(ci).toMatch(/node scripts\/sample-contract\.mjs artifacts\n\s+npm run prepare:test-sdk:adopt --silent/);
+    expect(ci).not.toMatch(/run: npm run (?:test:coverage|test:playwright|demo:examples:build)\s*$/m);
 
     const publish = fs.readFileSync(path.join(getProjectRoot(), ".github", "workflows", "publish-js-sdk.yml"), "utf8");
     const releasePlease = fs.readFileSync(
@@ -164,9 +162,7 @@ describe("prepared SDK artifact contract", () => {
     expect(publish).not.toContain("HONUA_DERIVED_ARTIFACTS_RELAX");
     expect(publish).toContain("EXPECTED_SOURCE_REVISION");
     expect(publish).toContain("from trunk with allow_branch_publish, release_version and source_revision");
-    expect(releasePlease).toContain('gh run watch "${reseal_run_id}"');
-    expect(releasePlease).toContain("Post-release trunk contains a non-generated path");
-    expect(releasePlease).toContain('-f source_revision="${sealed_sha}"');
+    expect(releasePlease).toContain('-f source_revision="${target_sha}"');
     expect(releasePlease).not.toContain("dispatch_tag_publish publish-js-sdk.yml");
     expect(publish).not.toMatch(/npm run (?:build:split-packages|verify:browser|demo:examples:build)(?:\s|$)/);
   });

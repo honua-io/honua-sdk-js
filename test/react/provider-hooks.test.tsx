@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  type SourceDescriptor,
   inspectDiscoveredSource,
   resolveDiscoveryCapabilities,
-  type SourceDescriptor,
 } from "../../src/contract/index.js";
 import type { HonuaClient } from "../../src/core/client.js";
 import {
@@ -40,10 +40,9 @@ describe("HonuaProvider / useHonuaClient", () => {
 
   it("exposes the client and a stable query cache", () => {
     const { client } = fakeClient();
-    const { result, rerender } = renderHook(
-      () => ({ client: useHonuaClient(), cache: useHonuaQueryCache() }),
-      { wrapper: wrapper(client) },
-    );
+    const { result, rerender } = renderHook(() => ({ client: useHonuaClient(), cache: useHonuaQueryCache() }), {
+      wrapper: wrapper(client),
+    });
     const firstCache = result.current.cache;
     expect(result.current.client).toBe(client);
     rerender();
@@ -65,10 +64,10 @@ describe("useDataset", () => {
 
   it("rebuilds the dataset when the source descriptors change", () => {
     const { client } = fakeClient();
-    const { result, rerender } = renderHook(
-      ({ id }: { id: string }) => useDataset({ id, sources: descriptors }),
-      { wrapper: wrapper(client), initialProps: { id: "ops" } },
-    );
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useDataset({ id, sources: descriptors }), {
+      wrapper: wrapper(client),
+      initialProps: { id: "ops" },
+    });
     const first = result.current;
     rerender({ id: "ops-2" });
     expect(result.current).not.toBe(first);

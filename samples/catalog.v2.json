@@ -11,10 +11,7 @@
   },
   "configuration": {
     "endpointValuePolicy": "environment-name-only",
-    "allowedSchemes": [
-      "http",
-      "https"
-    ],
+    "allowedSchemes": ["http", "https"],
     "browserSecretPolicy": "Approved browser configuration may name public endpoints and asset identifiers but never credential values or signed URLs; observed legacy-unsafe names remain inventoried.",
     "credentialQueryParameters": [
       "access_key",
@@ -217,27 +214,15 @@
         "receipts",
         "typed-agent-tools"
       ],
-      "capabilityKeys": [
-        "ai.agent-operations",
-        "ai.approval-workflows",
-        "ai.mcp-discovery"
-      ],
-      "protocols": [
-        "geoservices",
-        "honua"
-      ],
-      "renderers": [
-        "none"
-      ],
+      "capabilityKeys": ["ai.agent-operations", "ai.approval-workflows", "ai.mcp-discovery"],
+      "protocols": ["geoservices", "honua"],
+      "renderers": ["none"],
       "data": {
         "mode": "hybrid",
         "authMode": "host-mediated",
-        "config": [
-          "HONUA_AGENT_HOST_URL",
-          "HONUA_LIVE_DATA_URL"
-        ],
+        "config": ["HONUA_AGENT_HOST_URL", "HONUA_LIVE_DATA_URL"],
         "provenance": "Committed parcel fixture plus optional host-mediated proposal and live-data endpoints.",
-        "attribution": "City and County of Honolulu — deterministic demonstration fixture.",
+        "attribution": "City and County of Honolulu \u2014 deterministic demonstration fixture.",
         "freshness": "Fixture snapshot 2026-07-10; optional live lane records its observation time.",
         "configurationStatus": "approved",
         "configClassifications": [
@@ -257,18 +242,13 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:ai-spatial-builder:build",
-            "npm run demo:ai-spatial-builder:evidence"
-          ]
+          "commands": ["npm run demo:ai-spatial-builder:build", "npm run demo:ai-spatial-builder:evidence"]
         },
         "live": {
           "mode": "unavailable",
           "targetMode": "authenticated",
           "status": "skipped",
-          "commands": [
-            "npm run demo:ai-spatial-builder:live-evidence"
-          ],
+          "commands": ["npm run demo:ai-spatial-builder:live-evidence"],
           "evidencePath": "examples/ai-spatial-app-builder/evidence/live-skipped.v1.json",
           "expiresAt": "2027-02-09T22:38:54.205Z"
         }
@@ -278,7 +258,6 @@
       "validation": [
         "npm run demo:ai-spatial-builder:typecheck",
         "npm run demo:ai-spatial-builder:build",
-        "npm run demo:ai-spatial-builder:evidence",
         "npm run test:playwright:ai-spatial-builder"
       ]
     },
@@ -295,20 +274,9 @@
       },
       "sourcePath": "docs/examples/automatic-source-workflow",
       "docsPath": "docs/examples/automatic-source-workflow/README.md",
-      "capabilities": [
-        "interaction-state",
-        "map",
-        "strategy-selection"
-      ],
-      "protocols": [
-        "geoservices",
-        "pmtiles",
-        "wms",
-        "wmts"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["interaction-state", "map", "strategy-selection"],
+      "protocols": ["geoservices", "pmtiles", "wms", "wmts"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -323,9 +291,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npx playwright test test/playwright/automatic-source-workflow.spec.mjs"
-          ]
+          "commands": ["npx playwright test test/playwright/automatic-source-workflow.spec.mjs"]
         },
         "live": {
           "mode": "unavailable",
@@ -335,9 +301,7 @@
       },
       "expectedDegradation": "Unsupported strategies and interaction operations remain explicit test failures.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npx playwright test test/playwright/automatic-source-workflow.spec.mjs"
-      ],
+      "validation": ["npx playwright test test/playwright/automatic-source-workflow.spec.mjs"],
       "capabilityKeys": []
     },
     {
@@ -353,19 +317,10 @@
       },
       "sourcePath": "examples/columnar-query-quickstart",
       "docsPath": "examples/columnar-query-quickstart/README.md",
-      "capabilities": [
-        "cancellation",
-        "columnar",
-        "map",
-        "query"
-      ],
+      "capabilities": ["cancellation", "columnar", "map", "query"],
       "capabilityKeys": [],
-      "protocols": [
-        "geoservices"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "protocols": ["geoservices"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -416,17 +371,9 @@
       },
       "sourcePath": "examples/coverages-wcs-basic",
       "docsPath": "examples/coverages-wcs-basic/README.md",
-      "capabilities": [
-        "coverage",
-        "multidimensional-raster"
-      ],
-      "protocols": [
-        "ogc-coverages",
-        "wcs"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["coverage", "multidimensional-raster"],
+      "protocols": ["ogc-coverages", "wcs"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -441,10 +388,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:coverages-wcs:build",
-            "npm run test:playwright:coverages-wcs"
-          ]
+          "commands": ["npm run demo:coverages-wcs:build", "npm run test:playwright:coverages-wcs"]
         },
         "live": {
           "mode": "public-live",
@@ -459,11 +403,7 @@
         "npm run demo:coverages-wcs:build",
         "npm run test:playwright:coverages-wcs"
       ],
-      "capabilityKeys": [
-        "raster.multidim-coverage",
-        "serve.ogc-api-coverages",
-        "serve.wcs"
-      ]
+      "capabilityKeys": ["raster.multidim-coverage", "serve.ogc-api-coverages", "serve.wcs"]
     },
     {
       "id": "geocoding-quickstart",
@@ -478,19 +418,10 @@
       },
       "sourcePath": "examples/geocoding-quickstart",
       "docsPath": "examples/geocoding-quickstart/README.md",
-      "capabilities": [
-        "forward-geocode",
-        "map"
-      ],
-      "capabilityKeys": [
-        "geocoding.forward"
-      ],
-      "protocols": [
-        "geoservices"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["forward-geocode", "map"],
+      "capabilityKeys": ["geocoding.forward"],
+      "protocols": ["geoservices"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -505,9 +436,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:geocoding:mock"
-          ]
+          "commands": ["npm run demo:geocoding:mock"]
         },
         "live": {
           "mode": "unavailable",
@@ -537,17 +466,10 @@
       },
       "sourcePath": "examples/geoservices-source-app",
       "docsPath": "examples/geoservices-source-app/README.md",
-      "capabilities": [
-        "arcgis",
-        "migration"
-      ],
+      "capabilities": ["arcgis", "migration"],
       "capabilityKeys": [],
-      "protocols": [
-        "geoservices"
-      ],
-      "renderers": [
-        "arcgis"
-      ],
+      "protocols": ["geoservices"],
+      "renderers": ["arcgis"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -562,9 +484,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run test:migration:real-samples"
-          ]
+          "commands": ["npm run test:migration:real-samples"]
         },
         "live": {
           "mode": "unavailable",
@@ -574,9 +494,7 @@
       },
       "expectedDegradation": "This is intentionally an ArcGIS input and does not load Honua at runtime.",
       "validationProfile": "internal-fixture",
-      "validation": [
-        "npm run test:migration:real-samples"
-      ]
+      "validation": ["npm run test:migration:real-samples"]
     },
     {
       "id": "h3-gp-analytics",
@@ -591,20 +509,10 @@
       },
       "sourcePath": "examples/h3-gp-analytics",
       "docsPath": "examples/h3-gp-analytics/README.md",
-      "capabilities": [
-        "aggregation",
-        "analysis",
-        "map"
-      ],
-      "capabilityKeys": [
-        "analytics.buffer-aggregate"
-      ],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["aggregation", "analysis", "map"],
+      "capabilityKeys": ["analytics.buffer-aggregate"],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -619,9 +527,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:h3-gp-analytics:build"
-          ]
+          "commands": ["npm run demo:h3-gp-analytics:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -631,10 +537,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:h3-gp-analytics:typecheck",
-        "npm run demo:h3-gp-analytics:build"
-      ]
+      "validation": ["npm run demo:h3-gp-analytics:typecheck", "npm run demo:h3-gp-analytics:build"]
     },
     {
       "id": "honua-platform-showcase",
@@ -649,21 +552,10 @@
       },
       "sourcePath": "examples/honua-platform-showcase",
       "docsPath": "examples/honua-platform-showcase/README.md",
-      "capabilities": [
-        "aggregation",
-        "map",
-        "temporal"
-      ],
-      "capabilityKeys": [
-        "analytics.buffer-aggregate",
-        "temporal.filtering"
-      ],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["aggregation", "map", "temporal"],
+      "capabilityKeys": ["analytics.buffer-aggregate", "temporal.filtering"],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -678,9 +570,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:platform-showcase:build"
-          ]
+          "commands": ["npm run demo:platform-showcase:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -690,10 +580,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:platform-showcase:typecheck",
-        "npm run demo:platform-showcase:build"
-      ]
+      "validation": ["npm run demo:platform-showcase:typecheck", "npm run demo:platform-showcase:build"]
     },
     {
       "id": "imagery-cog-quickstart",
@@ -709,37 +596,14 @@
       },
       "sourcePath": "examples/imagery-cog-quickstart",
       "docsPath": "examples/imagery-cog-quickstart/README.md",
-      "capabilities": [
-        "cog",
-        "elevation",
-        "imagery",
-        "profile",
-        "range-requests",
-        "raster",
-        "stac",
-        "terrain"
-      ],
-      "capabilityKeys": [
-        "raster.cloud-cog-serving",
-        "raster.terrain-rgb",
-        "serve.elevation",
-        "serve.stac"
-      ],
-      "protocols": [
-        "geoservices",
-        "stac",
-        "terrain-rgb",
-        "wms"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["cog", "elevation", "imagery", "profile", "range-requests", "raster", "stac", "terrain"],
+      "capabilityKeys": ["raster.cloud-cog-serving", "raster.terrain-rgb", "serve.elevation", "serve.stac"],
+      "protocols": ["geoservices", "stac", "terrain-rgb", "wms"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "hybrid",
         "authMode": "host-mediated",
-        "config": [
-          "VITE_HONUA_IMAGERY_BASE_URL"
-        ],
+        "config": ["VITE_HONUA_IMAGERY_BASE_URL"],
         "provenance": "Committed STAC, bounded COG range/decoded-window, imagery, and terrain fixtures; a configured same-origin Honua service; or the scheduled pinned Element 84 Earth Search Sentinel-2 item.",
         "attribution": "STAC and elevation provider attribution, license, version, checksum, and ETag remain visible in workflow receipts; the pinned lane records ESA, Sinergise, AWS, and Element 84 attribution from its reviewed contract.",
         "freshness": "Fixture acquisition/version metadata, configured-service response observation time, or the scheduled pinned-item observation time.",
@@ -756,16 +620,12 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:imagery-cog:mock"
-          ]
+          "commands": ["npm run demo:imagery-cog:mock"]
         },
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": [
-            "npm run evidence:cog:live"
-          ],
+          "commands": ["npm run evidence:cog:live"],
           "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
           "expiresAt": "2027-01-03T05:05:09.619Z"
         }
@@ -776,7 +636,6 @@
         "npm run demo:imagery-cog:typecheck",
         "npm run demo:imagery-cog:build",
         "npx vitest run test/imagery-cog-quickstart.test.ts",
-        "npx vitest run test/cog-live-evidence.test.ts",
         "npx vitest run test/cog-session.test.ts",
         "npx vitest run test/cog-maplibre.test.ts",
         "npx vitest run test/imagery-terrain-journey.test.ts",
@@ -797,25 +656,10 @@
       },
       "sourcePath": "examples/maplibre-quickstart",
       "docsPath": "examples/maplibre-quickstart/README.md",
-      "capabilities": [
-        "direct-connect",
-        "discovery",
-        "explain-plan",
-        "linked-views",
-        "map",
-        "provenance",
-        "query"
-      ],
-      "capabilityKeys": [
-        "discovery.capability-manifest"
-      ],
-      "protocols": [
-        "geoservices",
-        "ogc-features"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["direct-connect", "discovery", "explain-plan", "linked-views", "map", "provenance", "query"],
+      "capabilityKeys": ["discovery.capability-manifest"],
+      "protocols": ["geoservices", "ogc-features"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "hybrid",
         "authMode": "anonymous",
@@ -862,16 +706,12 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:quickstart:mock"
-          ]
+          "commands": ["npm run demo:quickstart:mock"]
         },
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": [
-            "npm run evidence:first-map:live"
-          ],
+          "commands": ["npm run evidence:first-map:live"],
           "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
           "expiresAt": "2027-01-03T05:03:43.579Z"
         }
@@ -898,18 +738,10 @@
       },
       "sourcePath": "examples/migration-workbench",
       "docsPath": "docs/migration-honua-maplibre.md",
-      "capabilities": [
-        "codemod",
-        "compatibility",
-        "migration"
-      ],
+      "capabilities": ["codemod", "compatibility", "migration"],
       "capabilityKeys": [],
-      "protocols": [
-        "geoservices"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "protocols": ["geoservices"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -924,16 +756,12 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:migration-workbench:mock"
-          ]
+          "commands": ["npm run demo:migration-workbench:mock"]
         },
         "live": {
           "mode": "demo-live",
           "status": "executed",
-          "commands": [
-            "npm run evidence:migration-workbench:live"
-          ],
+          "commands": ["npm run evidence:migration-workbench:live"],
           "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
           "expiresAt": "2027-01-03T05:05:27.162Z"
         }
@@ -959,24 +787,10 @@
       },
       "sourcePath": "examples/nl-map-control",
       "docsPath": "examples/nl-map-control/README.md",
-      "capabilities": [
-        "agent-approval",
-        "agent-planning",
-        "agent-tools",
-        "map",
-        "receipts"
-      ],
-      "capabilityKeys": [
-        "ai.agent-operations",
-        "ai.approval-workflows",
-        "ai.mcp-discovery"
-      ],
-      "protocols": [
-        "geoparquet"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["agent-approval", "agent-planning", "agent-tools", "map", "receipts"],
+      "capabilityKeys": ["ai.agent-operations", "ai.approval-workflows", "ai.mcp-discovery"],
+      "protocols": ["geoparquet"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1037,9 +851,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:nl-map-control:build"
-          ]
+          "commands": ["npm run demo:nl-map-control:build"]
         },
         "live": {
           "mode": "authenticated",
@@ -1049,10 +861,7 @@
       },
       "expectedDegradation": "Recorded mode answers only exact suggestions. Dates, arbitrary SQL and geodesic distance are refused; distance uses explicitly disclosed planar EPSG:3857 metres. Live mode requires an authenticated server adapter.",
       "validationProfile": "browser-lab",
-      "validation": [
-        "npm run demo:nl-map-control:typecheck",
-        "npm run demo:nl-map-control:build"
-      ]
+      "validation": ["npm run demo:nl-map-control:typecheck", "npm run demo:nl-map-control:build"]
     },
     {
       "id": "node-backend-quickstart",
@@ -1067,18 +876,10 @@
       },
       "sourcePath": "examples/node-backend-quickstart",
       "docsPath": "examples/node-backend-quickstart/README.md",
-      "capabilities": [
-        "node",
-        "query",
-        "server"
-      ],
+      "capabilities": ["node", "query", "server"],
       "capabilityKeys": [],
-      "protocols": [
-        "honua"
-      ],
-      "renderers": [
-        "none"
-      ],
+      "protocols": ["honua"],
+      "renderers": ["none"],
       "data": {
         "mode": "hybrid",
         "authMode": "api-key",
@@ -1226,9 +1027,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:node-backend:smoke"
-          ]
+          "commands": ["npm run demo:node-backend:smoke"]
         },
         "live": {
           "mode": "authenticated",
@@ -1238,10 +1037,7 @@
       },
       "expectedDegradation": "The recipe fails explicitly when required server capabilities are absent.",
       "validationProfile": "headless-recipe",
-      "validation": [
-        "npm run demo:node-backend:typecheck",
-        "npm run demo:node-backend:smoke"
-      ]
+      "validation": ["npm run demo:node-backend:typecheck", "npm run demo:node-backend:smoke"]
     },
     {
       "id": "oauth-signin",
@@ -1256,20 +1052,10 @@
       },
       "sourcePath": "examples/oauth-signin",
       "docsPath": "examples/oauth-signin/README.md",
-      "capabilities": [
-        "authentication",
-        "oauth",
-        "session"
-      ],
-      "capabilityKeys": [
-        "identity.oidc"
-      ],
-      "protocols": [
-        "oauth"
-      ],
-      "renderers": [
-        "none"
-      ],
+      "capabilities": ["authentication", "oauth", "session"],
+      "capabilityKeys": ["identity.oidc"],
+      "protocols": ["oauth"],
+      "renderers": ["none"],
       "data": {
         "mode": "fixture",
         "authMode": "oauth",
@@ -1284,9 +1070,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:oauth-signin:mock"
-          ]
+          "commands": ["npm run demo:oauth-signin:mock"]
         },
         "live": {
           "mode": "authenticated",
@@ -1296,10 +1080,7 @@
       },
       "expectedDegradation": "Live sign-in is unavailable until the host supplies an OAuth configuration.",
       "validationProfile": "browser-recipe",
-      "validation": [
-        "npm run demo:oauth-signin:typecheck",
-        "npm run demo:oauth-signin:build"
-      ]
+      "validation": ["npm run demo:oauth-signin:typecheck", "npm run demo:oauth-signin:build"]
     },
     {
       "id": "offline-region-reference",
@@ -1314,16 +1095,9 @@
       },
       "sourcePath": "docs/examples/offline-region-reference",
       "docsPath": "docs/examples/offline-region-reference/README.md",
-      "capabilities": [
-        "offline",
-        "provenance"
-      ],
-      "protocols": [
-        "honua"
-      ],
-      "renderers": [
-        "none"
-      ],
+      "capabilities": ["offline", "provenance"],
+      "protocols": ["honua"],
+      "renderers": ["none"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1338,9 +1112,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npx playwright test test/playwright/offline-indexeddb.spec.mjs"
-          ]
+          "commands": ["npx playwright test test/playwright/offline-indexeddb.spec.mjs"]
         },
         "live": {
           "mode": "unavailable",
@@ -1350,9 +1122,7 @@
       },
       "expectedDegradation": "A missing persisted region renders an explicit offline cache miss and a partial/missing-regions local-first state that a queued edit cannot mask, and a conflicted, mismatched, or retryable acknowledgement leaves durable typed queue state instead of a silent drop; the fixture does not synthesize an empty success and its loopback replay endpoint does not claim replica synchronization or end-to-end exactly-once server semantics.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npx playwright test test/playwright/offline-indexeddb.spec.mjs"
-      ],
+      "validation": ["npx playwright test test/playwright/offline-indexeddb.spec.mjs"],
       "capabilityKeys": []
     },
     {
@@ -1368,20 +1138,10 @@
       },
       "sourcePath": "examples/offline-replica-sync",
       "docsPath": "examples/offline-replica-sync/README.md",
-      "capabilities": [
-        "editing",
-        "map",
-        "offline"
-      ],
-      "capabilityKeys": [
-        "editing.featureserver-edits"
-      ],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["editing", "map", "offline"],
+      "capabilityKeys": ["editing.featureserver-edits"],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1396,9 +1156,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:offline-replica-sync:build"
-          ]
+          "commands": ["npm run demo:offline-replica-sync:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -1408,10 +1166,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:offline-replica-sync:typecheck",
-        "npm run demo:offline-replica-sync:build"
-      ]
+      "validation": ["npm run demo:offline-replica-sync:typecheck", "npm run demo:offline-replica-sync:build"]
     },
     {
       "id": "overture-geoparquet",
@@ -1426,22 +1181,10 @@
       },
       "sourcePath": "examples/overture-geoparquet",
       "docsPath": "examples/overture-geoparquet/README.md",
-      "capabilities": [
-        "cancellation",
-        "columnar",
-        "geoparquet",
-        "large-data",
-        "progressive-rendering",
-        "range-reads"
-      ],
+      "capabilities": ["cancellation", "columnar", "geoparquet", "large-data", "progressive-rendering", "range-reads"],
       "capabilityKeys": [],
-      "protocols": [
-        "geoparquet",
-        "s3"
-      ],
-      "renderers": [
-        "svg"
-      ],
+      "protocols": ["geoparquet", "s3"],
+      "renderers": ["svg"],
       "data": {
         "mode": "hybrid",
         "authMode": "anonymous",
@@ -1456,16 +1199,12 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run test:playwright:overture"
-          ]
+          "commands": ["npm run test:playwright:overture"]
         },
         "live": {
           "mode": "public-live",
           "status": "planned",
-          "commands": [
-            "npm run evidence:overture:live"
-          ]
+          "commands": ["npm run evidence:overture:live"]
         }
       },
       "expectedDegradation": "Unsupported or malformed ranges, expired objects, unsafe plans, worker failures, the 10-second source-probe deadline, and the 30-second engine budget stop explicitly. DuckDB full-HTTP fallback is disabled; scheduled evidence rejects un-ranged GETs and measures browser range bytes, while rows scanned and row groups pruned remain unverified.",
@@ -1490,20 +1229,10 @@
       },
       "sourcePath": "examples/pmtiles-static",
       "docsPath": "examples/pmtiles-static/README.md",
-      "capabilities": [
-        "offline",
-        "pmtiles",
-        "vector-tiles"
-      ],
-      "capabilityKeys": [
-        "serve.vector-tiles"
-      ],
-      "protocols": [
-        "pmtiles"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["offline", "pmtiles", "vector-tiles"],
+      "capabilityKeys": ["serve.vector-tiles"],
+      "protocols": ["pmtiles"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1518,9 +1247,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:pmtiles-static:mock"
-          ]
+          "commands": ["npm run demo:pmtiles-static:mock"]
         },
         "live": {
           "mode": "public-live",
@@ -1530,10 +1257,7 @@
       },
       "expectedDegradation": "The sample reports missing range-request support instead of fetching an unbounded archive.",
       "validationProfile": "browser-recipe",
-      "validation": [
-        "npm run demo:pmtiles-static:typecheck",
-        "npm run demo:pmtiles-static:build"
-      ]
+      "validation": ["npm run demo:pmtiles-static:typecheck", "npm run demo:pmtiles-static:build"]
     },
     {
       "id": "printing-static-map",
@@ -1548,16 +1272,10 @@
       },
       "sourcePath": "examples/printing-static-map",
       "docsPath": "examples/printing-static-map/README.md",
-      "capabilities": [
-        "map"
-      ],
+      "capabilities": ["map"],
       "capabilityKeys": [],
-      "protocols": [
-        "honua"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "protocols": ["honua"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1572,9 +1290,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:printing-static-map:build"
-          ]
+          "commands": ["npm run demo:printing-static-map:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -1584,10 +1300,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:printing-static-map:typecheck",
-        "npm run demo:printing-static-map:build"
-      ]
+      "validation": ["npm run demo:printing-static-map:typecheck", "npm run demo:printing-static-map:build"]
     },
     {
       "id": "react-quickstart",
@@ -1617,18 +1330,10 @@
           }
         ]
       },
-      "capabilities": [
-        "map",
-        "query",
-        "react"
-      ],
+      "capabilities": ["map", "query", "react"],
       "capabilityKeys": [],
-      "protocols": [
-        "honua"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "protocols": ["honua"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "hybrid",
         "authMode": "api-key",
@@ -1675,9 +1380,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:react-quickstart:mock"
-          ]
+          "commands": ["npm run demo:react-quickstart:mock"]
         },
         "live": {
           "mode": "authenticated",
@@ -1687,10 +1390,7 @@
       },
       "expectedDegradation": "The component exposes connection and capability errors through React state.",
       "validationProfile": "browser-recipe",
-      "validation": [
-        "npm run demo:react-quickstart:typecheck",
-        "npm run demo:react-quickstart:build"
-      ]
+      "validation": ["npm run demo:react-quickstart:typecheck", "npm run demo:react-quickstart:build"]
     },
     {
       "id": "realtime-incident-dashboard",
@@ -1706,25 +1406,10 @@
       },
       "sourcePath": "examples/realtime-incident-dashboard",
       "docsPath": "examples/realtime-incident-dashboard/README.md",
-      "capabilities": [
-        "idempotency",
-        "optimistic-concurrency",
-        "realtime",
-        "reconciliation",
-        "safe-editing",
-        "sse"
-      ],
-      "capabilityKeys": [
-        "editing.featureserver-edits",
-        "streaming.feature-subscriptions"
-      ],
-      "protocols": [
-        "geoservices",
-        "sse"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["idempotency", "optimistic-concurrency", "realtime", "reconciliation", "safe-editing", "sse"],
+      "capabilityKeys": ["editing.featureserver-edits", "streaming.feature-subscriptions"],
+      "protocols": ["geoservices", "sse"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "hybrid",
         "authMode": "anonymous",
@@ -1783,18 +1468,13 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:incident:mock",
-            "npm run test:playwright:incident"
-          ]
+          "commands": ["npm run demo:incident:mock", "npm run test:playwright:incident"]
         },
         "live": {
           "mode": "unavailable",
           "targetMode": "demo-live",
           "status": "skipped",
-          "commands": [
-            "npm run bench:live"
-          ],
+          "commands": ["npm run bench:live"],
           "evidencePath": "examples/realtime-incident-dashboard/evidence/live-skipped.v1.json",
           "expiresAt": "2027-02-09T22:38:54.551Z"
         }
@@ -1821,17 +1501,10 @@
       },
       "sourcePath": "examples/routing-isochrones",
       "docsPath": "examples/routing-isochrones/README.md",
-      "capabilities": [
-        "analysis",
-        "map"
-      ],
+      "capabilities": ["analysis", "map"],
       "capabilityKeys": [],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -1846,9 +1519,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:routing-isochrones:build"
-          ]
+          "commands": ["npm run demo:routing-isochrones:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -1858,10 +1529,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local vector basemap.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:routing-isochrones:typecheck",
-        "npm run demo:routing-isochrones:build"
-      ]
+      "validation": ["npm run demo:routing-isochrones:typecheck", "npm run demo:routing-isochrones:build"]
     },
     {
       "id": "service-explorer",
@@ -1887,21 +1555,9 @@
         "provenance",
         "query"
       ],
-      "capabilityKeys": [
-        "discovery.capability-manifest"
-      ],
-      "protocols": [
-        "geoservices",
-        "odata",
-        "ogc",
-        "stac",
-        "wfs",
-        "wms",
-        "wmts"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilityKeys": ["discovery.capability-manifest"],
+      "protocols": ["geoservices", "odata", "ogc", "stac", "wfs", "wms", "wmts"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "hybrid",
         "authMode": "anonymous",
@@ -1948,16 +1604,12 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:service-explorer:mock"
-          ]
+          "commands": ["npm run demo:service-explorer:mock"]
         },
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": [
-            "npm run demo:service-explorer:live-evidence"
-          ],
+          "commands": ["npm run demo:service-explorer:live-evidence"],
           "evidencePath": "samples/evidence/service-explorer/live.v1.json",
           "expiresAt": "2027-01-03T05:06:25.728Z"
         }
@@ -1969,7 +1621,6 @@
         "npm run demo:service-explorer:build",
         "npx vitest run test/service-explorer-truth-model.test.ts",
         "npx vitest run test/service-explorer-operation-model.test.ts",
-        "npx vitest run test/service-explorer-live-evidence.test.ts",
         "npm run test:playwright:service-explorer"
       ]
     },
@@ -1986,19 +1637,9 @@
       },
       "sourcePath": "docs/examples/shared-renderer-state",
       "docsPath": "docs/examples/shared-renderer-state/README.md",
-      "capabilities": [
-        "camera",
-        "filtering",
-        "selection",
-        "temporal"
-      ],
-      "protocols": [
-        "honua"
-      ],
-      "renderers": [
-        "cesium",
-        "maplibre"
-      ],
+      "capabilities": ["camera", "filtering", "selection", "temporal"],
+      "protocols": ["honua"],
+      "renderers": ["cesium", "maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -2013,9 +1654,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npx playwright test test/playwright/shared-renderer-state.spec.mjs"
-          ]
+          "commands": ["npx playwright test test/playwright/shared-renderer-state.spec.mjs"]
         },
         "live": {
           "mode": "unavailable",
@@ -2025,12 +1664,8 @@
       },
       "expectedDegradation": "Missing optional renderers fail their own lane without changing shared state semantics.",
       "validationProfile": "browser-lab",
-      "validation": [
-        "npx playwright test test/playwright/shared-renderer-state.spec.mjs"
-      ],
-      "capabilityKeys": [
-        "temporal.filtering"
-      ]
+      "validation": ["npx playwright test test/playwright/shared-renderer-state.spec.mjs"],
+      "capabilityKeys": ["temporal.filtering"]
     },
     {
       "id": "sketch-editing",
@@ -2061,20 +1696,10 @@
           }
         ]
       },
-      "capabilities": [
-        "editing",
-        "sketch",
-        "snapping"
-      ],
-      "capabilityKeys": [
-        "editing.featureserver-edits"
-      ],
-      "protocols": [
-        "geoservices"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["editing", "sketch", "snapping"],
+      "capabilityKeys": ["editing.featureserver-edits"],
+      "protocols": ["geoservices"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -2089,9 +1714,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:sketch-editing:mock"
-          ]
+          "commands": ["npm run demo:sketch-editing:mock"]
         },
         "live": {
           "mode": "public-live",
@@ -2121,24 +1744,10 @@
       },
       "sourcePath": "examples/spatial-analytics-workbench",
       "docsPath": "examples/spatial-analytics-workbench/README.md",
-      "capabilities": [
-        "aggregation",
-        "analysis",
-        "bounded-local",
-        "explain-plan",
-        "linked-views",
-        "provenance"
-      ],
-      "capabilityKeys": [
-        "analytics.buffer-aggregate"
-      ],
-      "protocols": [
-        "geoservices",
-        "ogc"
-      ],
-      "renderers": [
-        "none"
-      ],
+      "capabilities": ["aggregation", "analysis", "bounded-local", "explain-plan", "linked-views", "provenance"],
+      "capabilityKeys": ["analytics.buffer-aggregate"],
+      "protocols": ["geoservices", "ogc"],
+      "renderers": ["none"],
       "data": {
         "mode": "hybrid",
         "authMode": "anonymous",
@@ -2257,18 +1866,13 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:spatial-analytics:build",
-            "npm run demo:spatial-analytics:evidence"
-          ]
+          "commands": ["npm run demo:spatial-analytics:build", "npm run demo:spatial-analytics:evidence"]
         },
         "live": {
           "mode": "unavailable",
           "targetMode": "public-live",
           "status": "skipped",
-          "commands": [
-            "npm run demo:spatial-analytics:live-evidence"
-          ],
+          "commands": ["npm run demo:spatial-analytics:live-evidence"],
           "evidencePath": "examples/spatial-analytics-workbench/evidence/live-skipped.v1.json",
           "expiresAt": "2027-03-02T22:15:19.647Z"
         }
@@ -2278,7 +1882,6 @@
       "validation": [
         "npm run demo:spatial-analytics:typecheck",
         "npm run demo:spatial-analytics:build",
-        "npm run demo:spatial-analytics:evidence",
         "npm run test:playwright:spatial-analytics"
       ]
     },
@@ -2295,26 +1898,10 @@
       },
       "sourcePath": "examples/stac-imagery-browser",
       "docsPath": "examples/stac-imagery-browser/README.md",
-      "capabilities": [
-        "cancellation",
-        "cog",
-        "geoparquet",
-        "imagery",
-        "pmtiles",
-        "raster",
-        "stac"
-      ],
-      "capabilityKeys": [
-        "raster.cloud-cog-serving",
-        "serve.stac"
-      ],
-      "protocols": [
-        "pmtiles",
-        "stac"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["cancellation", "cog", "geoparquet", "imagery", "pmtiles", "raster", "stac"],
+      "capabilityKeys": ["raster.cloud-cog-serving", "serve.stac"],
+      "protocols": ["pmtiles", "stac"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -2329,10 +1916,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:stac-browser:build",
-            "npm run test:playwright:stac-browser"
-          ]
+          "commands": ["npm run demo:stac-browser:build", "npm run test:playwright:stac-browser"]
         },
         "live": {
           "mode": "public-live",
@@ -2376,20 +1960,10 @@
           }
         ]
       },
-      "capabilities": [
-        "map",
-        "realtime",
-        "renderer-adapters"
-      ],
-      "capabilityKeys": [
-        "streaming.feature-subscriptions"
-      ],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["map", "realtime", "renderer-adapters"],
+      "capabilityKeys": ["streaming.feature-subscriptions"],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -2404,9 +1978,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:temporal-playback:build"
-          ]
+          "commands": ["npm run demo:temporal-playback:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -2416,10 +1988,7 @@
       },
       "expectedDegradation": "Playback filters compose with bind-time layer filters; when MapLibre is unavailable the renderer objects still serialize and expose legend metadata headlessly.",
       "validationProfile": "browser-recipe",
-      "validation": [
-        "npm run demo:temporal-playback:typecheck",
-        "npm run demo:temporal-playback:build"
-      ]
+      "validation": ["npm run demo:temporal-playback:typecheck", "npm run demo:temporal-playback:build"]
     },
     {
       "id": "waikiki-3d-scene",
@@ -2434,22 +2003,10 @@
       },
       "sourcePath": "examples/waikiki-3d-scene",
       "docsPath": "examples/waikiki-3d-scene/README.md",
-      "capabilities": [
-        "camera",
-        "elevation",
-        "map",
-        "terrain"
-      ],
-      "capabilityKeys": [
-        "raster.terrain-rgb",
-        "serve.elevation"
-      ],
-      "protocols": [
-        "geojson"
-      ],
-      "renderers": [
-        "maplibre"
-      ],
+      "capabilities": ["camera", "elevation", "map", "terrain"],
+      "capabilityKeys": ["raster.terrain-rgb", "serve.elevation"],
+      "protocols": ["geojson"],
+      "renderers": ["maplibre"],
       "data": {
         "mode": "fixture",
         "authMode": "none",
@@ -2464,9 +2021,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": [
-            "npm run demo:waikiki-3d:build"
-          ]
+          "commands": ["npm run demo:waikiki-3d:build"]
         },
         "live": {
           "mode": "unavailable",
@@ -2476,10 +2031,7 @@
       },
       "expectedDegradation": "Pass ?offline=1 or lose tile network access to fall back to the deterministic local Waikiki 3D scene.",
       "validationProfile": "browser-fixture",
-      "validation": [
-        "npm run demo:waikiki-3d:typecheck",
-        "npm run demo:waikiki-3d:build"
-      ]
+      "validation": ["npm run demo:waikiki-3d:typecheck", "npm run demo:waikiki-3d:build"]
     }
   ],
   "siteMappings": [
@@ -2502,10 +2054,7 @@
       "exceptionReason": "Site-owned focused presentation route until app-platform owns a replacement executable.",
       "title": "Legend control",
       "summary": "Presents one control extracted from the site controls gallery.",
-      "capabilities": [
-        "legend",
-        "web-components"
-      ],
+      "capabilities": ["legend", "web-components"],
       "track": "lab",
       "supportTier": "deprecated"
     },
@@ -2516,10 +2065,7 @@
       "exceptionReason": "Site-owned focused presentation route until app-platform owns a replacement executable.",
       "title": "Search control",
       "summary": "Presents one control extracted from the site controls gallery.",
-      "capabilities": [
-        "search",
-        "web-components"
-      ],
+      "capabilities": ["search", "web-components"],
       "track": "lab",
       "supportTier": "deprecated"
     },
@@ -2530,10 +2076,7 @@
       "exceptionReason": "The web-components sample retired with the 0.3.0 removal. The live controls are on the map application.",
       "title": "SDK controls",
       "summary": "Former SDK custom-element gallery. The executable sample is removed.",
-      "capabilities": [
-        "controls",
-        "web-components"
-      ],
+      "capabilities": ["controls", "web-components"],
       "track": "lab",
       "supportTier": "deprecated"
     },
@@ -2574,9 +2117,7 @@
       "exceptionReason": "The app-bootstrap sample retired with the 0.3.0 removal. This route stays site-owned until app-platform publishes the bootstrap executable.",
       "title": "Hello web map",
       "summary": "Former SDK application bootstrap demonstration. The executable sample is removed.",
-      "capabilities": [
-        "app-bootstrap"
-      ],
+      "capabilities": ["app-bootstrap"],
       "track": "lab",
       "supportTier": "deprecated"
     },

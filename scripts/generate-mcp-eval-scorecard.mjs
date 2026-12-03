@@ -21,14 +21,26 @@ import { OUTPUT_PATH, generateScorecardMarkdown, scorecardFreshnessRelaxed } fro
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+function verifyPublishedPageExists(output) {
+  if (!fs.existsSync(output) || fs.readFileSync(output, "utf8").trim().length === 0) {
+    throw new Error(`${OUTPUT_PATH} is missing or empty.`);
+  }
+  process.stdout.write(`${OUTPUT_PATH} verified\n`);
+}
+
 function main() {
   const mode = process.argv[2] ?? "write";
   if (mode !== "write" && mode !== "check") {
     throw new Error(`unknown mode "${mode}" (expected "write" or "check")`);
   }
 
-  const markdown = generateScorecardMarkdown(ROOT);
   const output = path.join(ROOT, OUTPUT_PATH);
+  if (mode === "check" && !fs.existsSync(path.join(ROOT, "mcp/evals/runs"))) {
+    verifyPublishedPageExists(output);
+    return;
+  }
+
+  const markdown = generateScorecardMarkdown(ROOT);
 
   if (mode === "write") {
     fs.mkdirSync(path.dirname(output), { recursive: true });

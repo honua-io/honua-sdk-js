@@ -21,8 +21,8 @@ import type { Query, Source } from "../contract/types.js";
 import type {
   DataToMapLibreMap,
   MountSourceOptions,
-  MountedSourceDiagnostics,
   MountSourcePopupOptions,
+  MountedSourceDiagnostics,
 } from "../map/data-to-map-bridge.js";
 import type { Renderer } from "../style/renderers.js";
 import { useHonuaMap } from "./external-map.js";
@@ -134,7 +134,8 @@ export function HonuaSourceLayer<T = Record<string, unknown>>(props: HonuaSource
   // the bridge's `renderer` option, diffed via setRenderer) or the
   // geometry-default styling bag (diffed via property setters).
   const rendererObject = isRendererObject(props.renderer) ? props.renderer : undefined;
-  const styleRenderer = rendererObject === undefined ? (props.renderer as HonuaSourceRenderer<T> | undefined) : undefined;
+  const styleRenderer =
+    rendererObject === undefined ? (props.renderer as HonuaSourceRenderer<T> | undefined) : undefined;
   const { handle, diagnostics } = useMountedSource<T>(map, props.source, {
     enabled: props.enabled,
     query: props.query,

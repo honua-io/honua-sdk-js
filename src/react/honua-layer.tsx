@@ -7,7 +7,7 @@
  * @module
  */
 
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import type { RuntimeLayerOrder, RuntimeLayerSpecification, RuntimeSourceSpecification } from "../runtime/index.js";
 import { useMapRuntime } from "./hooks.js";
@@ -41,6 +41,8 @@ export function HonuaLayer({ layer, source, order, onError }: HonuaLayerProps): 
   const runtime = useMapRuntime();
   const layerId = layer.id;
   const sourceId = source?.id;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!runtime) return;
@@ -52,7 +54,7 @@ export function HonuaLayer({ layer, source, order, onError }: HonuaLayerProps): 
       }
       runtime.addLayer(layer, order);
     } catch (error) {
-      onError?.(error);
+      onErrorRef.current?.(error);
     }
 
     return () => {
@@ -62,10 +64,9 @@ export function HonuaLayer({ layer, source, order, onError }: HonuaLayerProps): 
           runtime.removeSource(sourceId);
         }
       } catch (error) {
-        onError?.(error);
+        onErrorRef.current?.(error);
       }
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: re-run on runtime + identity of layer/source/order; onError is a stable-intent callback.
   }, [runtime, layer, source, order, layerId, sourceId]);
 
   return null;

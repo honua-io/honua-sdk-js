@@ -58,14 +58,7 @@ on:
         required: true
         default: true
         type: boolean
-      publish_leaderboard:
-        description: "Commit the run artifacts + regenerated leaderboard back to the branch"
-        required: true
-        default: true
-        type: boolean
 
-# Never grant more than read access at the top level; only the leaderboard-commit
-# job below widens to `contents: write`, and only for itself.
 permissions:
   contents: read
 
@@ -197,57 +190,3 @@ jobs:
           name: mcp-eval-live-${{ inputs.corpus }}-${{ matrix.slug }}
           path: mcp/staged/
           if-no-files-found: warn
-
-  publish-leaderboard:
-    name: Append runs + regenerate leaderboard
-    needs: mcp-eval-live
-    if: ${{ inputs.publish_leaderboard }}
-    runs-on: ubuntu-latest
-    # Scoped write: only this job commits the run artifacts + regenerated leaderboard.
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Download eval artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: mcp-eval-live-*
-          path: downloaded
-          merge-multiple: true
-
-      - name: Append runs to the committed corpus
-        run: |
-          set -euo pipefail
-          dest="mcp/evals/runs/$(date -u +%Y-%m-%d)"
-          mkdir -p "$dest"
-          if compgen -G "downloaded/*.json" > /dev/null; then
-            cp downloaded/*.json "$dest"/
-            cp downloaded/*.md "$dest"/ 2>/dev/null || true
-          fi
-
-      - name: Regenerate leaderboard
-        run: node mcp/scripts/render-leaderboard.mjs
-
-      # Keep the published docs-site scorecard in the same commit as the run it
-      # describes; its freshness is a trunk gate (#960). Dependency-free.
-      - name: Regenerate published scorecard
-        run: node scripts/generate-mcp-eval-scorecard.mjs write
-
-      - name: Commit leaderboard + run artifacts
-        run: |
-          set -euo pipefail
-          git config user.name "honua-ci[bot]"
-          git config user.email "ci@honua.io"
-          git add mcp/evals docs/generated/mcp-eval-scorecard.md
-          if git diff --cached --quiet; then
-            echo "No leaderboard changes to commit."
-            exit 0
-          fi
-          git commit -m "chore(mcp): publish live-eval run + regenerate leaderboard [skip ci]"
-          git push

@@ -44,11 +44,8 @@ export const SDK_VERIFICATION_CONTRACT = "honua.sdk-verification-graph.v1";
 /** Build evidence outlives a review round, not a working week. */
 export const DEFAULT_EVIDENCE_TTL_SECONDS = 24 * 60 * 60;
 /**
- * Ceiling, in seconds. Bounded by the artifact's own `retention-days: 3` in
- * .github/workflows/sdk-verification.yml: a TTL longer than the artifact lives
- * would let evidence claim to be admissible after the build it describes had
- * been deleted, so the policy would be promising something it cannot honour.
- * test/scripts/sdk-verification-workflow.test.mjs asserts the two stay tied.
+ * Ceiling, in seconds. Bounded by the artifact's `retention-days: 3` in
+ * .github/workflows/ci.yml so evidence never outlives its uploaded artifact.
  */
 export const MAX_EVIDENCE_TTL_SECONDS = 3 * 24 * 60 * 60;
 /**

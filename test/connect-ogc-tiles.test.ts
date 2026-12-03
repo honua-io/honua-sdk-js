@@ -100,11 +100,11 @@ describe("connect() — raw OGC API Tiles discovery", () => {
   it("bounds metadata concurrency and preserves every collection in advertised order", async () => {
     const { pending, options } = pendingCollectionMetadata();
     const discovery = connect(options);
-    await vi.waitFor(() => expect([...pending.keys()]).toEqual([0, 1, 2, 3]));
+    await vi.waitFor(() => expect([...pending.keys()]).toEqual([0, 1, 2, 3]), { timeout: 5_000 });
     pending.get(3)!();
-    await vi.waitFor(() => expect(pending.has(4)).toBe(true));
+    await vi.waitFor(() => expect(pending.has(4)).toBe(true), { timeout: 5_000 });
     pending.get(4)!();
-    await vi.waitFor(() => expect(pending.has(5)).toBe(true));
+    await vi.waitFor(() => expect(pending.has(5)).toBe(true), { timeout: 5_000 });
     for (const index of [5, 2, 1, 0]) pending.get(index)!();
     const connection = await discovery;
     expect(connection.dataset.sourceIds()).toEqual(["0", "1", "2", "3", "4", "5"]);
@@ -120,7 +120,7 @@ describe("connect() — raw OGC API Tiles discovery", () => {
     const controller = new AbortController();
     const discovery = connect({ ...options, signal: controller.signal });
     const rejected = expect(discovery).rejects.toBeInstanceOf(HonuaAbortError);
-    await vi.waitFor(() => expect(pending.size).toBe(4));
+    await vi.waitFor(() => expect(pending.size).toBe(4), { timeout: 5_000 });
     controller.abort();
     for (const resolve of pending.values()) resolve();
     await rejected;

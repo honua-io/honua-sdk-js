@@ -34,7 +34,12 @@ function Toolbar({ workbench }: { readonly workbench: HonuaWorkbench | undefined
   return (
     <div role="toolbar" aria-label="Map tools">
       {tools.map((tool) => (
-        <button key={tool.id} type="button" aria-pressed={tool.id === activeToolId} onClick={() => workbench?.activateTool(tool.id)}>
+        <button
+          key={tool.id}
+          type="button"
+          aria-pressed={tool.id === activeToolId}
+          onClick={() => workbench?.activateTool(tool.id)}
+        >
           {tool.label}
         </button>
       ))}
@@ -44,7 +49,10 @@ function Toolbar({ workbench }: { readonly workbench: HonuaWorkbench | undefined
 
 function Workbench({ lifecycle }: { readonly lifecycle: Lifecycle }) {
   const controller = useHonuaController(() => {
-    const created = createHonuaController({ adapter: createRecordingAdapter(), sourceIds: [HONUA_WORKBENCH_ELEMENT_SOURCE_ID] });
+    const created = createHonuaController({
+      adapter: createRecordingAdapter(),
+      sourceIds: [HONUA_WORKBENCH_ELEMENT_SOURCE_ID],
+    });
     lifecycle.controllers.push(created);
     return created;
   });
@@ -116,7 +124,6 @@ describe("controller and workbench hooks under StrictMode", () => {
     expect(lifecycle.toolChanges).toEqual(["point"]);
     expect(lifecycle.selections).toEqual([1]);
   });
-
 });
 
 describe("controller and workbench hooks: teardown", () => {

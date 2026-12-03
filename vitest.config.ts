@@ -2,7 +2,33 @@ import path from "node:path";
 
 import { defineConfig } from "vitest/config";
 
-const ci = Boolean(process.env.CI);
+const SERIAL_PREPARED_SPECS = [
+  "test/agent-safety-performance.test.ts",
+  "test/coding-agent-eval-harness.test.ts",
+  "test/columnar-absolute-measurement.test.ts",
+  "test/columnar-aggregate-bench.test.ts",
+  "test/columnar-data-plane-bench.test.ts",
+  "test/columnar-million-feature-bench.test.ts",
+  "test/columnar-producer-bench.test.ts",
+  "test/flagship-runtime-performance.test.ts",
+  "test/honua-dual-protocol-runtime.test.ts",
+  "test/migration-cli-content-webmap.test.ts",
+  "test/migration-cli-content.test.ts",
+  "test/migration-cli-corpus-evidence.test.ts",
+  "test/migration-cli-demo.test.ts",
+  "test/migration-cli-fixtures.test.ts",
+  "test/migration-cli-matrix.test.ts",
+  "test/migration-cli-reconcile.test.ts",
+  "test/migration-cli-target.test.ts",
+  "test/migration-e2e.test.ts",
+  "test/migration-esri-leaflet-runtime.test.ts",
+  "test/migration-feature-table-demo-runtime.test.ts",
+  "test/migration-real-sample-runtime.test.ts",
+  "test/migration-runtime-smoke.test.ts",
+  "test/migration-workbench-artifacts-security.test.ts",
+  "test/migration-workbench-artifacts.test.ts",
+  "test/prepared-sdk-artifacts.test.ts",
+];
 
 export default defineConfig({
   resolve: {
@@ -146,13 +172,11 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ["test/**/*.test.ts", "test/react/**/*.test.tsx"],
-    exclude: ["dist/**", "node_modules/**"],
     globalSetup: ["test/prepared-sdk-artifacts.global-setup.mjs"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
-      include: ["src/**/*.ts", "examples/maplibre-quickstart/src/**/*.ts"],
+      include: ["src/**/*.ts", "src/**/*.tsx", "examples/maplibre-quickstart/src/**/*.ts"],
       exclude: [
         "dist/**",
         "src/gen/**",
@@ -160,7 +184,6 @@ export default defineConfig({
         "src/*-entry.ts",
         "src/honua.ts",
         "src/migration/cli.ts",
-        "src/react/**",
         "examples/**/src/main.ts",
       ],
       thresholds: {
@@ -170,16 +193,31 @@ export default defineConfig({
         statements: 75,
       },
     },
-    // `--expose-gc` lets memory-sensitive harnesses take a collected baseline
-    // instead of one polluted by earlier garbage. The columnar data-plane
-    // benchmark fails closed without it rather than publishing a reading a
-    // mid-run collection may have deflated. Exposing the collector does not by
-    // itself change when V8 collects.
     execArgv: ["--expose-gc"],
-    // Migration CLI tests execute one prepared dist tree and serialize their
-    // child processes through the shared CLI lock. Keep file execution
-    // serialized so the run-scoped SDK artifact remains immutable.
-    fileParallelism: false,
-    maxWorkers: ci ? 1 : undefined,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    fileParallelism: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
+          exclude: ["dist/**", "node_modules/**", ...SERIAL_PREPARED_SPECS],
+          fileParallelism: true,
+          maxWorkers: 4,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "migration-cli",
+          include: SERIAL_PREPARED_SPECS,
+          exclude: ["dist/**", "node_modules/**"],
+          fileParallelism: false,
+          maxWorkers: 1,
+        },
+      },
+    ],
   },
 });

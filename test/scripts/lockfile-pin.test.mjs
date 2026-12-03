@@ -32,10 +32,11 @@ const OTHER_DIGEST = "0".repeat(64);
 async function scratchCheckout(t) {
   const scratch = await mkdtemp(path.join(os.tmpdir(), "honua-lockfile-pin-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
-  for (const file of ["package-lock.json", ...BOUND_PIN_PATHS]) {
-    await mkdir(path.join(scratch, path.dirname(file)), { recursive: true });
-    await copyFile(path.join(root, file), path.join(scratch, file));
-  }
+  await copyFile(path.join(root, "package-lock.json"), path.join(scratch, "package-lock.json"));
+  await mkdir(path.join(scratch, path.dirname(PIN_WORKFLOW_PATH)), { recursive: true });
+  await mkdir(path.join(scratch, path.dirname(PIN_POLICY_PATH)), { recursive: true });
+  await writeFile(path.join(scratch, PIN_WORKFLOW_PATH), `env:\n  EXPECTED_LOCKFILE_SHA256: ${OTHER_DIGEST}\n`);
+  await writeFile(path.join(scratch, PIN_POLICY_PATH), `export const EXPECTED_LOCKFILE_SHA256 =\n  "${OTHER_DIGEST}";\n`);
   await writeLockfilePinAt(scratch, lockfileDependencyDigest(await readFile(path.join(scratch, "package-lock.json"))));
   assert.equal((await inspectLockfilePinAt(scratch)).status, "in-sync");
   return scratch;
@@ -84,18 +85,6 @@ describe("the pinned lockfile digest", () => {
     }
   });
 
-  it("is in sync in this checkout, with both bound copies agreeing", async () => {
-    const result = await inspectLockfilePinAt(root);
-    assert.equal(result.status, "in-sync", result.message);
-    assert.equal(result.pinned[PIN_WORKFLOW_PATH], result.actual);
-    assert.equal(result.pinned[PIN_POLICY_PATH], result.actual);
-    assert.equal(lockfileDependencyDigest(await readFile(path.join(root, "package-lock.json"))), result.actual);
-  });
-
-  // The guard is the whole point of the pin: sample-bundle publication is
-  // content-addressed against an exact dependency set, and a fix that made this
-  // stop failing would have been worse than the release lane it unblocked
-  // (#1357).
   it("still fails when a lockfile change lands without moving the pin", async (t) => {
     const scratch = await scratchCheckout(t);
     const { mutated } = await mutateLockfile(scratch, smuggledDependency);

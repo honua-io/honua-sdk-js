@@ -25,7 +25,11 @@ describe("useCoordinateConversion", () => {
     const systems = createHonuaCoordinateSystems();
     const convert = vi.spyOn(systems, "convert");
     const { result, rerender } = renderHook(
-      ({ y }) => useCoordinateConversion({ sourceCrs: "CRS:84", targetCrs: "EPSG:4326", precision: 1, input: { x: 10, y } }, systems),
+      ({ y }) =>
+        useCoordinateConversion(
+          { sourceCrs: "CRS:84", targetCrs: "EPSG:4326", precision: 1, input: { x: 10, y } },
+          systems,
+        ),
       { initialProps: { y: 20 } },
     );
     expect(result.current).toMatchObject({ status: "converted", text: "20.0, 10.0" });
@@ -50,7 +54,9 @@ describe("useCoordinateConversion", () => {
   });
 
   it("returns the refusal instead of throwing", () => {
-    const { result } = renderHook(() => useCoordinateConversion({ targetCrs: "EPSG:4326", precision: 1, input: "0, 0" }));
+    const { result } = renderHook(() =>
+      useCoordinateConversion({ targetCrs: "EPSG:4326", precision: 1, input: "0, 0" }),
+    );
     expect(result.current).toMatchObject({ status: "refused", code: "crs-required" });
   });
 });

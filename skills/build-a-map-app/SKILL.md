@@ -1,170 +1,231 @@
 ---
 name: build-a-map-app
-description: Use when building a browser map app with @honua/sdk-js and MapLibre from zero, such as a Vite + TypeScript page that shows layers from a Honua server or any GeoServices / OGC API endpoint, stacks several layers on one map, renders a layer larger than the server transfer limit at every zoom, adds layer toggles, or shows feature details on click.
+description: Use when building a browser map app with @honua/sdk-js, @honua/app-platform/web-components, and MapLibre from zero, including one-call honua.mount(), cartographic visualization presets, declarative <honua-map> and SDK controls, and linked multi-view <honua-exploration> apps.
 release: "2026.1"
 stages: []
 ---
 
 # Build a map app with @honua/sdk-js
 
-One client pattern: `createHonua()` owns every connection, and each connection
-mounts onto one MapLibre map that you create. Data flows through the SDK. Do not
-hand-write `fetch` calls to the server.
+Start with the highest-level Honua primitive that fits the app instead of
+hand-wiring `new maplibregl.Map(...)`, `map.addSource(...)`, `map.addLayer(...)`,
+or `map.setLayoutProperty(...)`:
+
+1. **Single map + layer(s):** `honua.mount("map", { source, renderer, visualization, popup, tooltip, viewportQuery })`
+2. **Map + UI chrome (layer toggles, legend, table, search, overview, inspection):** `<honua-map>` + `@honua/app-platform/web-components` controls
+3. **Linked map + table + charts + filters + time slider:** `<honua-exploration>` shared state context
+
+Never hand-write `fetch` calls against geospatial services; route all discovery,
+queries, styling, and rendering through `@honua/sdk-js` and
+`@honua/app-platform/web-components`.
 
 ## 1. Project setup
 
 ```bash
-npm create vite@latest . -- --template vanilla-ts   # or start from an empty package.json
-npm install --save-exact @honua/sdk-js               # the published release, pinned exactly
-npm install maplibre-gl@^6.4.1                       # the SDK's MapLibre peer is ^6.4.1; 5.x fails to resolve
+npm create vite@latest . -- --template vanilla-ts
+npm install --save-exact @honua/sdk-js @honua/app-platform
+npm install maplibre-gl@^6.4.1
 ```
 
-Import only public entry points: `@honua/sdk-js` (createHonua, spatial helpers)
-and `@honua/sdk-js/runtime` (maplibreRenderer). Never import from `src/` or
-`dist/` paths, `@honua/sdk`, or `@honua/react`.
+Import only public package entry points:
+- `@honua/sdk-js` (`createHonua`, `queryFilter`, `spatialIntersects`)
+- `@honua/sdk-js/map` (`buildVisualizationPreset`)
+- `@honua/sdk-js/runtime` (`maplibreRenderer`)
+- `@honua/app-platform/web-components` (`defineHonuaWebComponents`, `createHonuaWebComponentController`, `<honua-map>`, `<honua-exploration>`, UI controls)
 
-MapLibre 6 under Vite needs its worker URL set, or every source fails with
-"Worker failed to load":
+Configure the MapLibre worker URL once in Vite browser apps:
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 ```
 
-Add a `vite-env.d.ts` next to your entry module with `/// <reference types="vite/client" />` so the
-`?worker&url` import typechecks. Top-level `await` needs `build.target: "es2022"`
-in `vite.config.ts`.
+## 2. Zero-to-map in one call: `honua.mount()`
 
-## 2. One map, many mounted layers
-
-Create the map yourself, wait for `load`, then mount each connection with
-`ownership: "borrowed"` so the SDK adds a source and layer to your map instead
-of creating its own:
+`honua.mount()` connects to the data source, creates and owns the MapLibre map,
+projects GeoServices/gRPC coordinates to WGS84 automatically, applies styling or
+presets, and wires declarative popups and tooltips:
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
 import { createHonua } from "@honua/sdk-js";
+import { buildVisualizationPreset } from "@honua/sdk-js/map";
 import { maplibreRenderer } from "@honua/sdk-js/runtime";
 
-const honua = createHonua();
-const map = new maplibregl.Map({
-  container: "map",
-  style: { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#eef2f3" } }] },
-  center: [-156.33, 20.8],
-  zoom: 9,
-});
-await new Promise((resolve) => map.once("load", resolve));
+const honua = createHonua({ baseUrl: "https://demo.honua.io" });
 const renderer = maplibreRenderer(maplibregl);
 
+const mounted = await honua.mount("map", {
+  source: honua.layer("maui-parcels", 0),
+  renderer,
+  center: [-156.33, 20.8],
+  zoom: 10,
+  visualization: buildVisualizationPreset({
+    kind: "choropleth",
+    field: "assessed_value",
+    breaks: [100_000, 350_000, 750_000, 1_500_000],
+  }),
+  popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value", "acres"] },
+  tooltip: "{tmk} ({zone})",
+  viewportQuery: { maxRecordCount: 2_000, debounceMs: 180 },
+});
+await mounted.ready;
+```
+
+- **Large layers:** Never write manual `offset` loops that convert Esri rings
+  into a giant in-memory GeoJSON `FeatureCollection`. Use `honua.pmtiles(url)`
+  when a tile archive exists, or pass `viewportQuery: { maxRecordCount: 2_000 }`
+  on `honua.mount()` so the SDK re-queries the active map extent with
+  cancellation and debouncing as the user pans and zooms.
+- **Additional layers on the same map:** Connect additional sources and mount
+  them onto `mounted.map` with `ownership: "borrowed"`:
+
+```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
 const zoning = await honua.connect("https://demo.honua.io/rest/services/maui-zoning/FeatureServer/2");
-const zoningLayer = await zoning.mount(map, {
+const zoningHandle = await zoning.mount(mounted.map, {
   renderer,
   ownership: "borrowed",
-  rendererOptions: { sourceId: "zoning", layerId: "zoning", geometry: "polygon", paint: { "fill-color": "#f4a261", "fill-opacity": 0.35 } },
+  rendererOptions: {
+    sourceId: "zoning",
+    layerId: "zoning-fill",
+    geometry: "polygon",
+    paint: { "fill-color": "#f4a261", "fill-opacity": 0.35 },
+  },
 });
-await zoningLayer.ready;
+await zoningHandle.ready;
 ```
 
-- Always pass `geometry` ("polygon", "line" or "point") when you pass `paint`.
-  With the default `"auto"` the renderer creates point, line and fill layers and
-  your fill paint fails validation on the first two.
-- Mount order is draw order: mount overlays first and the layer that should
-  receive clicks last (or pass `beforeId`).
-- Connect a GeoServices layer by its layer URL (`.../FeatureServer/<id>`). A
-  service root with several layers needs an explicit `sourceId`.
+## 3. One-line cartographic presets
 
-## 3. Large layers: page the query, then add one GeoJSON source
-
-A plain mount runs one bounded query and stops at the server's transfer limit
-(10,000 features on Honua), so a 50,000-feature layer silently shows only the
-first 10,000. Zoom in somewhere and the layer is empty. Page through the layer
-with the SDK and add the features to the map yourself:
+Use `buildVisualizationPreset()` from `@honua/sdk-js/map` instead of hand-authoring
+MapLibre step/interpolate expressions:
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-type Row = { attributes: Record<string, unknown>; geometry?: { rings?: number[][][] } };
-const PAGE = 10_000;
-const big = await honua.connect("<server>/rest/services/<service>/FeatureServer/<layer id>");
+import { buildVisualizationPreset } from "@honua/sdk-js/map";
 
-async function page(offset: number) {
-  const result = await big.query({
-    where: "1=1",
-    outFields: ["<key field>", "<label fields>"],
-    returnGeometry: true,
-    outSr: 4326,
-    orderBy: [{ field: "<object id field>", direction: "asc" }],   // stable order across pages
-    pagination: { offset, limit: PAGE },
-  });
-  const rows = result.features as Row[];
-  const features = rows.flatMap((row) => {
-    const rings = row.geometry?.rings;
-    if (!rings?.length) return [];
-    return [{ type: "Feature" as const, properties: { ...row.attributes }, geometry: { type: "Polygon" as const, coordinates: rings } }];
-  });
-  return { features, fetched: rows.length, more: result.exceededTransferLimit };
-}
+const clusters = buildVisualizationPreset({
+  kind: "cluster",
+  radius: 48,
+  maxZoom: 14,
+});
 
-const features = [];
-for (let offset = 0; ; ) {
-  const batch = await page(offset);
-  features.push(...batch.features);
-  offset += batch.fetched;                                        // the server may cap a page below PAGE
-  if (batch.fetched === 0 || (!batch.more && batch.fetched < PAGE)) break;   // count fetched rows, not drawable ones
-}
-map.addSource("big", { type: "geojson", data: { type: "FeatureCollection", features } });
-map.addLayer({ id: "big", type: "fill", source: "big", paint: { "fill-color": "#000", "fill-opacity": 0.05, "fill-outline-color": "#333" } });
+const density = buildVisualizationPreset({
+  kind: "heatmap",
+  weightField: "severity",
+  radius: 24,
+  intensity: 1.2,
+});
+
+const choropleth = buildVisualizationPreset({
+  kind: "choropleth",
+  field: "rate",
+  breaks: [10, 25, 50, 100],
+});
 ```
 
-- Esri polygon rings go straight into one GeoJSON `Polygon`; MapLibre sorts
-  outer rings and holes by winding.
-- Fetch pages in sequence or two at a time. Honua's demo server allows 60
-  requests a minute, and 51,000 features take six pages.
-- Do not use the server's OGC API Tiles for county scale: Honua answers
-  HTTP 413 for dense layers below zoom 13, and the SDK's automatic tile mount
-  writes the server root as the tile URL (honua-sdk-js#2391).
+Pass any preset directly as `visualization` in `honua.mount(target, { source, renderer, visualization })`.
 
-## 4. Toggles and click details
+## 4. Declarative `<honua-map>` and SDK controls
 
-Layer toggles: set visibility on every style layer whose `source` is the
-mounted `sourceId`. Do not rely on the layer id alone.
+For layer toggles, legends, search, zoom, overview maps, box selection, feature
+tables, and click inspection, register Honua Web Components instead of mutating
+MapLibre style layers by hand:
+
+```html
+<main class="workspace">
+  <honua-map id="main-map"></honua-map>
+  <honua-layer-list map="main-map"></honua-layer-list>
+  <honua-legend map="main-map"></honua-legend>
+  <honua-search map="main-map"></honua-search>
+  <honua-basemap-control map="main-map"></honua-basemap-control>
+  <honua-zoom-slider map="main-map"></honua-zoom-slider>
+  <honua-overview-map map="main-map"></honua-overview-map>
+  <honua-box-select map="main-map"></honua-box-select>
+  <honua-feature-inspection map="main-map"></honua-feature-inspection>
+  <honua-feature-table map="main-map"></honua-feature-table>
+</main>
+```
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-function setVisibility(sourceId: string, visibility: "visible" | "none") {
-  for (const layer of map.getStyle().layers) {
-    if ("source" in layer && layer.source === sourceId) map.setLayoutProperty(layer.id, "visibility", visibility);
-  }
-}
+import {
+  createHonuaWebComponentController,
+  defineHonuaWebComponents,
+} from "@honua/app-platform/web-components";
+
+defineHonuaWebComponents();
+
+const controller = createHonuaWebComponentController({
+  mapPackage,
+  featuresBySource: { parcels: parcelFeatures },
+});
+
+document.querySelector("honua-map")!.controller = controller;
 ```
 
-Click details: read the key from the clicked feature, query the feature
-service for the full record, then query overlays with the record's geometry:
+## 5. Linked multi-view apps with `<honua-exploration>`
+
+When a map, feature table, chart, filter bar, and time slider share selection,
+hover, extent, or attribute/temporal filters, bind them to one
+`<honua-exploration>` element by `id` instead of writing imperative event glue
+between components:
+
+```html
+<honua-exploration id="ops-view" dataset="incidents" sources="incidents">
+  <script type="application/json">
+    [
+      { "on": "select", "from": "map", "target": "table", "action": "highlight" },
+      { "on": "select", "from": "severity-chart", "target": "map", "action": "filter" }
+    ]
+  </script>
+</honua-exploration>
+
+<honua-map id="map" exploration="ops-view" exploration-layers="incidents-points"></honua-map>
+<honua-chart id="severity-chart" exploration="ops-view" filter-field="severity"></honua-chart>
+<honua-time-slider id="window" exploration="ops-view" time-field="reported_at"></honua-time-slider>
+<honua-feature-table id="table" exploration="ops-view"></honua-feature-table>
+```
+
+Every control with `exploration="ops-view"` automatically publishes and reacts
+to shared filters, selection, and time windows, and releases its subscriptions
+on disconnect.
+
+## 6. Cross-layer spatial enrichment
+
+When clicking or inspecting a feature requires attributes from intersecting
+overlay layers, combine `queryFilter` and `spatialIntersects`:
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
 import { queryFilter, spatialIntersects } from "@honua/sdk-js";
 
-map.on("click", "big", async (event) => {
-  const key = event.features?.[0]?.properties?.["<key field>"];
-  if (key === undefined) return;
-  const record = (await big.query({ filter: queryFilter.eq("<key field>", key), outFields: ["*"], outSr: 4326 })).features[0];
-  if (!record?.geometry) return;
-  const within = spatialIntersects({ ...record.geometry });
-  const overlay = await zoning.query({ spatialFilter: within, outFields: ["<overlay field>"], returnGeometry: false });
-  const values = overlay.features.map((f) => f.attributes["<overlay field>"]);
-});
+const parcel = (
+  await parcels.query({
+    filter: queryFilter.eq("tmk", selectedKey),
+    fields: ["tmk", "zone", "assessed_value"],
+    crs: 4326,
+  })
+).features[0];
+
+if (parcel?.geometry) {
+  const overlays = await zoning.query({
+    spatialFilter: spatialIntersects({ ...parcel.geometry }),
+    fields: ["zone_code"],
+    includeGeometry: false,
+  });
+  const zones = overlays.features.map((feature) => feature.attributes["zone_code"]);
+}
 ```
 
-A feature can intersect more than one overlay polygon. Show every value, not
-just the first.
+A polygon can intersect multiple overlay features; always surface every matching
+overlay value rather than only `features[0]`.
 
-## 5. Verify before you finish
+## 7. Verify before finishing
 
-1. `npm run build`, then `npx vite preview` and open the page.
-2. In the browser console, `map.queryRenderedFeatures()` should return
-   features from every layer both at county zoom (about 10) and at town zoom
-   (about 15). Zero features for a large layer at either zoom means it is
-   capped or tiled (step 3).
-3. Click each toggle and confirm only its own layer disappears.
-4. Click a known feature and confirm the details match the server's own
-   `/query` response.
-5. Honua's demo server rate-limits each client to 60 requests a minute. Mount
-   once and avoid per-frame queries.
+1. Run `npm run typecheck` and `npm run build`, then preview with `npx vite preview`.
+2. Confirm layers render cleanly at both regional zoom and street zoom with zero
+   console or worker errors.
+3. Exercise `<honua-layer-list>`, popups/tooltips, and any `<honua-exploration>`
+   filter/selection bindings to verify synchronized updates.
+4. Keep client requests bounded (`viewportQuery` debounce + single mount) so
+   public/demo endpoints stay well inside rate limits.

@@ -116,9 +116,7 @@ describe("useMountedSource", () => {
     const map = new FakeMap();
     const ctrl = fakeBridgeSource();
 
-    const view = render(
-      <Harness map={map} source={ctrl.source} paint={{ point: { "circle-color": "#ff0000" } }} />,
-    );
+    const view = render(<Harness map={map} source={ctrl.source} paint={{ point: { "circle-color": "#ff0000" } }} />);
     await waitFor(() => expect(map.sources.size).toBe(1));
     const addSourceCount = map.calls.filter((call) => call.startsWith("addSource")).length;
 

@@ -57,7 +57,7 @@ for (const sample of index.samples) {
   }
 }
 if (expected.size > 0) throw new Error(`Missing flagship samples: ${[...expected].join(", ")}`);
-if (!ci.includes("npm run bench:browser") || !ci.includes("npm run test:coverage") || !ci.includes("verify:bundle-budgets")) {
+if (!ci.includes("npm run bench:browser") || !ci.includes("unit-test-shards.mjs") || !ci.includes("verify:bundle-budgets")) {
   throw new Error("Flagship performance and bundle gates are not all wired into CI");
 }
 

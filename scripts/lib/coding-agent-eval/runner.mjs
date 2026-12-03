@@ -52,6 +52,33 @@ export function assertSdkBuilt(repoRoot) {
  * Materialize the scaffold package for one lane: generated sources under
  * `src/`, a tsconfig, and a node_modules link back to the repo root.
  */
+function linkWorkspacePackages(repoRoot, workDir) {
+  const moduleDir = path.join(workDir, "node_modules", "@honua");
+  mkdirSync(moduleDir, { recursive: true });
+  // "junction" works without elevation on Windows and degrades to a normal
+  // directory symlink elsewhere.
+  symlinkSync(repoRoot, path.join(moduleDir, "sdk-js"), "junction");
+  const appPlatformDir = path.join(repoRoot, "dist", "packages", "honua-app-platform");
+  if (existsSync(appPlatformDir)) {
+    symlinkSync(appPlatformDir, path.join(moduleDir, "app-platform"), "junction");
+    return;
+  }
+  const shimDir = path.join(moduleDir, "app-platform");
+  mkdirSync(shimDir, { recursive: true });
+  symlinkSync(path.join(repoRoot, "dist"), path.join(shimDir, "dist"), "junction");
+  const shimManifest = {
+    name: "@honua/app-platform",
+    type: "module",
+    exports: {
+      "./web-components": {
+        types: "./dist/src/web-components/index.d.ts",
+        default: "./dist/src/web-components/index.js",
+      },
+    },
+  };
+  writeFileSync(path.join(shimDir, "package.json"), `${JSON.stringify(shimManifest, null, 2)}\n`);
+}
+
 export function materializeScaffold({ repoRoot, workDir, generations }) {
   // The scaffold must live inside the repo: generated programs resolve their
   // ambient dependencies (react, @types/node, typescript) through the repo's
@@ -67,11 +94,7 @@ export function materializeScaffold({ repoRoot, workDir, generations }) {
     `${JSON.stringify({ name: "coding-agent-eval-scaffold", private: true, type: "module" }, null, 2)}\n`,
   );
   writeFileSync(path.join(workDir, "tsconfig.json"), `${JSON.stringify(SCAFFOLD_TSCONFIG, null, 2)}\n`);
-  const moduleDir = path.join(workDir, "node_modules", "@honua");
-  mkdirSync(moduleDir, { recursive: true });
-  // "junction" works without elevation on Windows and degrades to a normal
-  // directory symlink elsewhere.
-  symlinkSync(repoRoot, path.join(moduleDir, "sdk-js"), "junction");
+  linkWorkspacePackages(repoRoot, workDir);
   const files = new Map();
   for (const { task, code } of generations) {
     const fileName = `${task.id}.${task.artifact}`;

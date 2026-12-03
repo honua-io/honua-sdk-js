@@ -3,6 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { QueryTileSourceDescriptor } from "../../src/contract/tiles.js";
 import { sourceFeatureSelectionTarget } from "../../src/exploration/selection.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../../src/exploration/types.js";
 import {
@@ -15,7 +16,6 @@ import {
   useMapSelectionBinding,
   useSelection,
 } from "../../src/react/index.js";
-import type { QueryTileSourceDescriptor } from "../../src/contract/tiles.js";
 import { type BridgeAttrs, FakeMap, fakeBridgeSource } from "./map-support.js";
 
 afterEach(cleanup);

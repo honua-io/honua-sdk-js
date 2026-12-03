@@ -54,8 +54,6 @@
   ],
   "gate_inputs": {},
   "gate_input_directories": {
-    "samples/evidence/": "Temporary release-seal sample-gate-receipt inputs; migrate to digest-pinned release assets after RC in honua-io/honua-sdk-js#2339.",
-    "samples/dist/": "Temporary release-seal sample bundle and consumer-fixture digest inputs; migrate to digest-pinned release assets after RC in honua-io/honua-sdk-js#2339.",
-    "mcp/evals/runs/": "Temporary release-seal cohort and strict documentation scorecard inputs; migrate to digest-pinned release assets after RC in honua-io/honua-sdk-js#2339."
+    "samples/dist/": "Committed sample bundle and consumer-fixture projection directory."
   }
 }

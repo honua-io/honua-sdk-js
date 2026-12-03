@@ -24,13 +24,13 @@ which is the single most common way an agent gets stuck here.
 | Surface | 11 read-only discovery/query/style tools | the full operator catalog: planning, async jobs, Studio drafts, publishing |
 | Install | `npx -y -p @honua/mcp-server honua-mcp` | already running; connect to it |
 
-The package ships five binaries (`honua-mcp`, `honua-mcp-proxy`,
-`honua-zero-to-map-release`, `honua-agent-mcp`, and `honua-agent-gateway`).
+The package ships four binaries (`honua-mcp`, `honua-mcp-proxy`,
+`honua-agent-mcp`, and `honua-agent-gateway`).
 `honua-mcp` is the standalone server — no Honua server, no admin API, no `/mcp`
 catalog. `honua-mcp-proxy` bridges a Honua deployment's `/mcp` catalog to stdio
 for clients that only speak stdio; it does not add tools of its own. The other
-three binaries serve the unified agent connector (`honua-agent-mcp`,
-`honua-agent-gateway`) and release check (`honua-zero-to-map-release`).
+two binaries serve the unified agent connector (`honua-agent-mcp` and
+`honua-agent-gateway`).
 
 ## Install
 

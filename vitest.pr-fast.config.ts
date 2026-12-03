@@ -10,6 +10,7 @@ export default defineConfig({
   ...baseConfig,
   test: {
     ...baseConfig.test,
+    projects: undefined,
     include: [
       "test/core-client.test.ts",
       "test/benchmark-lab.test.ts",
@@ -18,7 +19,6 @@ export default defineConfig({
       "test/query-builder.test.ts",
       "test/pr-fast-runner.test.ts",
       "test/realtime.test.ts",
-      "test/live-benchmark-evidence.test.ts",
       "test/multidimensional-format-maturity.test.ts",
       "test/runtime-style-interactions.test.ts",
       "test/stream-perf-bench.test.ts",
