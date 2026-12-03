@@ -3,7 +3,21 @@ import { describe, expect, it } from "vitest";
 import { parseMapServiceUrl } from "../src/client-compat-entry.js";
 import { CompatEventBus, MapImageLayerCompat, MapImageSublayerCompat } from "../src/client-compat-entry.js";
 
+import { parseImageServiceUrl } from "../src/core/service-url.js";
+
 describe("parseMapServiceUrl", () => {
+  it("keeps folder-qualified MapServer and ImageServer identifiers", () => {
+    for (const [kind, parse] of [
+      ["MapServer", parseMapServiceUrl],
+      ["ImageServer", parseImageServiceUrl],
+    ] as const) {
+      expect(parse(`https://example.test/arcgis/rest/services/Environment/Water%20Quality/${kind}/4`)).toEqual({
+        baseUrl: "https://example.test/arcgis",
+        serviceId: "Environment/Water Quality",
+      });
+    }
+  });
+
   it("parses canonical map service URL", () => {
     const parsed = parseMapServiceUrl("https://example.test/rest/services/transport/MapServer");
     expect(parsed.baseUrl).toBe("https://example.test");

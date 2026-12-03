@@ -1,6 +1,7 @@
 import type { HonuaClient } from "@honua/sdk-js";
 import { PROTOCOL_DEFAULT_CAPABILITIES } from "@honua/sdk-js/contract";
 import { z } from "zod";
+import { discoverCatalogServices } from "../geoservices-catalog.js";
 import { jsonText, mapWithConcurrency } from "../helpers.js";
 import { withCapabilityHonesty } from "../neutral/errors.js";
 import { SOURCE_LAYOUTS, type SourceLayout, ogcLayoutFor } from "../neutral/source-ref.js";
@@ -63,9 +64,9 @@ function capabilitiesFor(protocol: keyof typeof PROTOCOL_DEFAULT_CAPABILITIES): 
 }
 
 async function discoverGeoServices(client: HonuaClient, maxServices: number): Promise<FamilyOutcome> {
-  let response: Awaited<ReturnType<HonuaClient["listServices"]>>;
+  let catalog: Awaited<ReturnType<typeof discoverCatalogServices>>;
   try {
-    response = await client.listServices();
+    catalog = await discoverCatalogServices(client, ["FeatureServer", "MapServer"], maxServices);
   } catch (err) {
     return {
       available: false,
@@ -74,12 +75,17 @@ async function discoverGeoServices(client: HonuaClient, maxServices: number): Pr
     };
   }
 
-  const services = (response.services ?? []).filter((s) => s.type === "FeatureServer" || s.type === "MapServer");
-  const expanded = services.slice(0, maxServices);
-  const perService = await mapWithConcurrency(expanded, METADATA_CONCURRENCY, async (service) => {
+  const unavailable: string[] = [];
+  const perService = await mapWithConcurrency(catalog.services, METADATA_CONCURRENCY, async (service) => {
     const protocol = service.type === "MapServer" ? "geoservices-map-service" : "geoservices-feature-service";
     try {
-      const meta = await client.getFeatureServiceMetadata(service.name);
+      const meta =
+        service.type === "MapServer"
+          ? await client.getMapServiceMetadata(service.name)
+          : await client.getFeatureServiceMetadata(service.name);
+      if (!Array.isArray(meta?.layers) && !Array.isArray(meta?.tables)) {
+        throw new Error("Expected layers or tables in service metadata.");
+      }
       const layers = [...(meta.layers ?? []), ...(meta.tables ?? [])];
       return layers.map((layer) => ({
         source: `${protocol}:${service.name}/${layer.id}`,
@@ -88,20 +94,17 @@ async function discoverGeoServices(client: HonuaClient, maxServices: number): Pr
         capabilities: capabilitiesFor(protocol),
       }));
     } catch {
-      // The service exists but its metadata is unreadable; still emit the
-      // conventional layer-0 reference rather than dropping the service.
-      return [
-        {
-          source: `${protocol}:${service.name}/0`,
-          protocol,
-          title: service.name,
-          capabilities: capabilitiesFor(protocol),
-        },
-      ];
+      unavailable.push(`${service.name}/${service.type}`);
+      return [];
     }
   });
 
-  return { available: true, sources: perService.flat() };
+  if (unavailable.length) catalog.warnings.push(`Unreadable service metadata: ${unavailable.sort().join(", ")}`);
+  return {
+    available: true,
+    sources: perService.flat(),
+    ...(catalog.warnings.length ? { reason: catalog.warnings.join(". ") } : {}),
+  };
 }
 
 async function discoverOgc(
@@ -166,7 +169,7 @@ export async function execute(client: HonuaClient, input: Input) {
         guidance:
           sources.length > 0
             ? "Pass a `source` value verbatim to honua_describe_layer / honua_query_features / honua_count_features / honua_get_extent / honua_statistics."
-            : 'No source catalog is published here. Address a known source directly, e.g. source="ogc-features:<collectionId>", "stac:<collectionId>", "wfs:<typeName>", "odata:<entitySet>", or "geoservices-feature-service:<serviceId>/<layerId>".',
+            : 'No layers or collections were discovered. Address a known source directly, e.g. source="ogc-features:<collectionId>", "stac:<collectionId>", "wfs:<typeName>", "odata:<entitySet>", or "geoservices-feature-service:<serviceId>/<layerId>".',
       },
       { untrustedData: true },
     );

@@ -1,5 +1,6 @@
 import type { HonuaClient } from "@honua/sdk-js";
 import { z } from "zod";
+import { discoverCatalogServices } from "../geoservices-catalog.js";
 import { jsonText, mapWithConcurrency, metadataErrorText } from "../helpers.js";
 
 /**
@@ -24,9 +25,9 @@ export type Input = z.infer<typeof schema>;
 const METADATA_CONCURRENCY = 8;
 
 export async function execute(client: HonuaClient, input: Input) {
-  let response: Awaited<ReturnType<HonuaClient["listServices"]>>;
+  let catalog: Awaited<ReturnType<typeof discoverCatalogServices>>;
   try {
-    response = await client.listServices();
+    catalog = await discoverCatalogServices(client, ["FeatureServer"]);
   } catch (err) {
     // Some targets expose no service catalog at `/rest/services` — e.g. a base
     // URL pointed straight at a single FeatureServer, or an OGC-only endpoint.
@@ -40,13 +41,15 @@ export async function execute(client: HonuaClient, input: Input) {
         "No /rest/services directory here — this tool only sees a GeoServices catalog. Call honua_list_sources, which probes every protocol family this endpoint may publish (OGC API Features included) and returns protocol-neutral source references.",
     });
   }
-  const services = (response.services ?? []).filter((s) => s.type === "FeatureServer");
+  const { services, warnings } = catalog;
+  const resultWithWarnings = (rows: unknown[]) => {
+    const result = jsonText(rows, { untrustedData: true });
+    if (warnings.length) result.content.push(...jsonText({ warnings }, { untrustedData: true }).content);
+    return result;
+  };
 
   if (!input.includeDetails) {
-    return jsonText(
-      services.map((s) => ({ serviceId: s.name, type: s.type })),
-      { untrustedData: true },
-    );
+    return resultWithWarnings(services.map((s) => ({ serviceId: s.name, type: s.type })));
   }
 
   const detailed = await mapWithConcurrency(services, METADATA_CONCURRENCY, async (s) => {
@@ -72,5 +75,5 @@ export async function execute(client: HonuaClient, input: Input) {
     }
   });
 
-  return jsonText(detailed, { untrustedData: true });
+  return resultWithWarnings(detailed);
 }

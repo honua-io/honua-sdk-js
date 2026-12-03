@@ -9,6 +9,7 @@ import { vi } from "vitest";
 
 export interface MockHonuaClient {
   listServices: ReturnType<typeof vi.fn<() => Promise<HonuaServicesResponse>>>;
+  getMapServiceMetadata: MockHonuaClient["getFeatureServiceMetadata"];
   getFeatureServiceMetadata: ReturnType<typeof vi.fn<(serviceId: string) => Promise<HonuaServiceMetadata>>>;
   getLayerMetadata: ReturnType<typeof vi.fn<(serviceId: string, layerId: number) => Promise<HonuaLayerMetadata>>>;
   queryFeatures: ReturnType<
@@ -64,6 +65,8 @@ export function createMockClient(overrides: Partial<MockHonuaClient> = {}): Mock
           { name: "Census", type: "FeatureServer" },
         ],
       }),
+    getMapServiceMetadata:
+      overrides.getMapServiceMetadata ?? vi.fn().mockResolvedValue({ layers: [{ id: 7, name: "Basemap layer" }] }),
     getFeatureServiceMetadata:
       overrides.getFeatureServiceMetadata ??
       vi.fn<(serviceId: string) => Promise<HonuaServiceMetadata>>().mockResolvedValue({

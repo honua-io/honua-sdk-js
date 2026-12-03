@@ -19,8 +19,9 @@ const PROTOCOL_RELATIVE_URL_RE = /^\/\//;
 const RELATIVE_URL_BASE = "https://honua.invalid";
 const FEATURE_LAYER_PATH_RE =
   /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+(?:\/[^/]+)*)\/FeatureServer\/(?<layerId>\d+)\/?$/;
-const MAP_SERVICE_PATH_RE = /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+)\/MapServer(?:\/\d+)?\/?$/;
-const IMAGE_SERVICE_PATH_RE = /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+)\/ImageServer(?:\/\d+)?\/?$/;
+const MAP_SERVICE_PATH_RE = /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+(?:\/[^/]+)*)\/MapServer(?:\/\d+)?\/?$/;
+const IMAGE_SERVICE_PATH_RE =
+  /^(?<prefix>.*)\/rest\/services\/(?<serviceId>[^/]+(?:\/[^/]+)*)\/ImageServer(?:\/\d+)?\/?$/;
 
 function formatBaseUrl(target: ParsedServiceUrl, prefix: string): string {
   return target.absolute

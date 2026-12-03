@@ -34,6 +34,30 @@ describe("honua_describe_layer", () => {
     expect(mock.getLayerMetadata).toHaveBeenCalledWith("Census", 3);
   });
 
+  it("uses the map sibling for both published metadata documents", async () => {
+    const layer = { id: 7, fields: [{ name: "key", domain: { type: "range", range: [0, 9] } }] };
+    const service = { layers: [{ id: 7, name: "map-only" }] };
+    const mock = {
+      ...createMockClient(),
+      getMapLayerMetadata: vi.fn().mockResolvedValue(layer),
+      getMapServiceMetadata: vi.fn().mockResolvedValue(service),
+    };
+    const parsed = parse(
+      await execute(
+        asClient(mock),
+        schema.parse({
+          source: "geoservices-map-service:Roads/7",
+          includeMigrationMetadata: true,
+        }),
+      ),
+    );
+    expect(parsed.migrationMetadata).toEqual({ service, layer });
+    expect(mock.getMapLayerMetadata).toHaveBeenCalledWith("Roads", 7);
+    expect(mock.getMapServiceMetadata).toHaveBeenCalledWith("Roads");
+    expect(mock.getLayerMetadata).not.toHaveBeenCalled();
+    expect(mock.getFeatureServiceMetadata).not.toHaveBeenCalled();
+  });
+
   it("passes correct serviceId and layerId to client", async () => {
     const mock = createMockClient();
     await execute(asClient(mock), schema.parse({ serviceId: "Census", layerId: 3 }));

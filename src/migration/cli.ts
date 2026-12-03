@@ -61,6 +61,8 @@ interface ParsedArgs {
   targetServiceId?: string;
   layerId?: number;
   sampleSize?: number;
+  targetLayerId?: number;
+  verifyObjectIds?: boolean;
   fixtureNames?: string[];
   fixtureName?: string;
   fixturesRoot?: string;
@@ -471,6 +473,7 @@ async function runContent(args: ParsedArgs): Promise<void> {
     [
       "contentReconcile",
       `hostedLayersPassed=${report.summary.hostedLayersPassed}`,
+      `hostedLayersManual=${report.summary.hostedLayersManual}`,
       `hostedLayersFailed=${report.summary.hostedLayersFailed}`,
       `webMapsPassed=${report.summary.webMapsPassed}`,
       `webMapsManual=${report.summary.webMapsManual}`,
@@ -956,25 +959,29 @@ function runCodemod(args: ParsedArgs): void {
 }
 
 async function runReconcile(args: ParsedArgs): Promise<void> {
-  if (
-    !args.sourceBaseUrl ||
-    !args.sourceServiceId ||
-    !args.targetBaseUrl ||
-    !args.targetServiceId ||
-    args.layerId === undefined
-  ) {
+  const source = args.sourceServiceUrl ? parseGeoservicesServiceUrl(args.sourceServiceUrl) : undefined;
+  if (args.sourceServiceUrl && !source) {
+    throw new Error("Expected a FeatureServer or MapServer URL for --source-service-url.");
+  }
+  const sourceBaseUrl = source?.baseUrl ?? args.sourceBaseUrl;
+  const sourceServiceId = source?.serviceId ?? args.sourceServiceId;
+  const layerId = args.layerId ?? source?.layerId;
+  if (!sourceBaseUrl || !sourceServiceId || !args.targetBaseUrl || !args.targetServiceId || layerId === undefined) {
     printUsage();
     process.exitCode = 1;
     return;
   }
 
   const report = await runLayerReconciliation({
-    sourceBaseUrl: args.sourceBaseUrl,
-    sourceServiceId: args.sourceServiceId,
+    sourceBaseUrl,
+    sourceServiceId,
+    sourceServiceType: source?.serviceType,
     targetBaseUrl: args.targetBaseUrl,
     targetServiceId: args.targetServiceId,
-    layerId: args.layerId,
+    layerId,
     sampleSize: args.sampleSize,
+    targetLayerId: args.targetLayerId,
+    verifyObjectIds: args.verifyObjectIds,
   });
 
   process.stdout.write(`${summarizeLayerReconciliation(report)}\n`);
@@ -1060,6 +1067,7 @@ async function runDemo(args: ParsedArgs): Promise<void> {
             sourceServiceUrl: args.sourceServiceUrl,
             layerId: resolvedLayerId,
             tableName: args.tableName,
+            serviceName: args.targetServiceId ?? args.tableName,
             pollIntervalMs: args.pollIntervalMs,
             timeoutMs:
               typeof args.timeoutSeconds === "number"
@@ -1078,10 +1086,13 @@ async function runDemo(args: ParsedArgs): Promise<void> {
         : {
             sourceBaseUrl,
             sourceServiceId,
+            sourceServiceType: sourceUrlDetails?.serviceType,
             targetBaseUrl,
             targetServiceId,
             layerId: resolvedLayerId,
             sampleSize: args.sampleSize,
+            targetLayerId: args.targetLayerId,
+            verifyObjectIds: args.verifyObjectIds,
           },
   });
 
@@ -1243,6 +1254,8 @@ function parseArgs(argv: string[]): ParsedArgs | undefined {
   let targetServiceId: string | undefined;
   let layerId: number | undefined;
   let sampleSize: number | undefined;
+  let targetLayerId: number | undefined;
+  let verifyObjectIds = false;
   let fixtureName: string | undefined;
   let fixturesRoot: string | undefined;
   let outputDir: string | undefined;
@@ -1677,6 +1690,16 @@ function parseArgs(argv: string[]): ParsedArgs | undefined {
       i += 1;
       continue;
     }
+    if (token === "--verify-object-ids") {
+      verifyObjectIds = true;
+      continue;
+    }
+    if (token === "--target-layer-id") {
+      const next = positional[++i];
+      if (!next || !/^\d+$/.test(next) || !Number.isSafeInteger(Number(next))) return undefined;
+      targetLayerId = Number(next);
+      continue;
+    }
     if (token === "--sample-size") {
       const next = positional[i + 1];
       if (!next) {
@@ -1791,6 +1814,8 @@ function parseArgs(argv: string[]): ParsedArgs | undefined {
     targetServiceId,
     layerId,
     sampleSize,
+    targetLayerId,
+    verifyObjectIds,
     fixtureNames,
     fixtureName,
     fixturesRoot,
@@ -1863,8 +1888,8 @@ function printUsage(): void {
       "  honua-migrate matrix [--report <file>]",
       "  honua-migrate runtime-matrix [--report <file>]",
       "  honua-migrate fixtures [<fixtures-root>] [--target <honua|honua-compat|honua-maplibre|esri-leaflet>] [--fixtures <name1,name2,...>] [--report <file>] [--fail-on-manual] [--fail-on-unhandled] [--fail-on-blocked] [--fail-on-no-usage] [--max-manual-ratio <0..1>] [--max-manual-intervention-ratio <0..1>]",
-      "  honua-migrate reconcile --source-base-url <url> --source-service-id <id> --target-base-url <url> --target-service-id <id> --layer-id <n> [--sample-size <n>] [--report <file>]",
-      "  honua-migrate demo [<fixture-name>] [--fixtures-root <dir>] [--output-dir <dir>] [--target <honua|honua-compat|honua-maplibre|esri-leaflet>] [--admin-base-url <url>] [--admin-api-key <key>] [--source-service-url <url>] [--layer-id <n>] [--table-name <name>] [--source-base-url <url>] [--source-service-id <id>] [--target-base-url <url>] [--target-service-id <id>] [--sample-size <n>] [--poll-interval-ms <n>] [--timeout-seconds <n>] [--skip-import] [--skip-reconcile] [--report <file>]",
+      "  honua-migrate reconcile (--source-service-url <FeatureServer-or-MapServer-layer-url> | --source-base-url <url> --source-service-id <id>) --target-base-url <url> --target-service-id <id> --layer-id <n> [--target-layer-id <n>] [--verify-object-ids] [--sample-size <n>] [--report <file>]",
+      "  honua-migrate demo [<fixture-name>] [--fixtures-root <dir>] [--output-dir <dir>] [--target <honua|honua-compat|honua-maplibre|esri-leaflet>] [--admin-base-url <url>] [--admin-api-key <key>] [--source-service-url <url>] [--layer-id <n>] [--table-name <name>] [--source-base-url <url>] [--source-service-id <id>] [--target-base-url <url>] [--target-service-id <id>] [--target-layer-id <n>] [--verify-object-ids] [--sample-size <n>] [--poll-interval-ms <n>] [--timeout-seconds <n>] [--skip-import] [--skip-reconcile] [--report <file>]",
       "  honua-migrate content scan --portal <url> [--token <token>] [--report <file>]",
       "  honua-migrate content export --portal <url> --output-dir <dir> [--token <token>] [--exclude-features] [--exclude-webmaps] [--exclude-hosted-layers] [--report <file>]",
       "  honua-migrate content import --source <dir> --target <url> [--admin-api-key <key>] [--output-dir <dir>] [--table-prefix <prefix>] [--source-url-prefix <url>] [--target-url-prefix <url>] [--exclude-webmaps] [--exclude-hosted-layers] [--report <file>]",

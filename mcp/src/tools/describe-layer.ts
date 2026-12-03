@@ -17,6 +17,10 @@ import { type ResolvedSource, ogcLayoutFor, resolveSource, sourceRefFields } fro
  */
 export const schema = z.object({
   ...sourceRefFields,
+  includeMigrationMetadata: z
+    .boolean()
+    .optional()
+    .describe("Include the published GeoServices service and layer documents for migration comparison."),
 });
 
 export type Input = z.infer<typeof schema>;
@@ -32,11 +36,28 @@ interface DescribeEnvelope {
   timeField?: string | null;
   schemaAvailable: boolean;
   schemaReason?: string;
+  migrationMetadata?: { service: unknown; layer: unknown };
 }
 
-async function describeGeoServices(client: HonuaClient, resolved: ResolvedSource): Promise<DescribeEnvelope> {
-  const { serviceId, layerId } = resolved.descriptor.locator;
-  const meta = await client.getLayerMetadata(serviceId as string, layerId as number);
+async function describeGeoServices(
+  client: HonuaClient,
+  resolved: ResolvedSource,
+  includeMigrationMetadata?: boolean,
+): Promise<DescribeEnvelope> {
+  const serviceId = resolved.descriptor.locator.serviceId as string;
+  const layerId = resolved.descriptor.locator.layerId as number;
+  const isMap = resolved.descriptor.protocol === "geoservices-map-service";
+  const meta = isMap
+    ? await client.getMapLayerMetadata(serviceId, layerId)
+    : await client.getLayerMetadata(serviceId, layerId);
+  const migrationMetadata = includeMigrationMetadata
+    ? {
+        service: isMap
+          ? await client.getMapServiceMetadata(serviceId)
+          : await client.getFeatureServiceMetadata(serviceId),
+        layer: meta,
+      }
+    : undefined;
   return {
     name: meta.name ?? null,
     description: meta.description ?? null,
@@ -45,7 +66,9 @@ async function describeGeoServices(client: HonuaClient, resolved: ResolvedSource
     extent: meta.extent ?? null,
     spatialReference: meta.spatialReference ?? null,
     relationships: meta.relationships ?? [],
-    schemaAvailable: true,
+    schemaAvailable: Array.isArray(meta.fields),
+    ...(Array.isArray(meta.fields) ? {} : { schemaReason: "The layer document omits its field schema." }),
+    ...(migrationMetadata ? { migrationMetadata } : {}),
   };
 }
 
@@ -120,7 +143,7 @@ export async function execute(client: HonuaClient, input: Input) {
     const protocol = resolved.descriptor.protocol;
     const envelope =
       protocol === "geoservices-feature-service" || protocol === "geoservices-map-service" || protocol === "grpc"
-        ? await describeGeoServices(client, resolved)
+        ? await describeGeoServices(client, resolved, input.includeMigrationMetadata)
         : protocol === "ogc-features" || protocol === "ogc-records"
           ? await describeOgcCollection(client, resolved)
           : describeFromDescriptorOnly(resolved);
