@@ -5,12 +5,12 @@
   "lane": "live",
   "status": "executed",
   "reason": null,
-  "observedAt": "2026-12-03T05:06:48.872Z",
+  "observedAt": "2026-12-03T06:43:11.375Z",
   "authMode": "anonymous",
   "sdk": {
     "package": "@honua/sdk-js",
     "version": "0.7.0",
-    "gitCommit": "e405ccfe7f3fb9f11e5e8173770e38ac8c9110f1"
+    "gitCommit": "1023da4e92a25ffca9967b29a3612da2f4dcaef5"
   },
   "source": {
     "provider": "honua-demo",
@@ -21,7 +21,7 @@
   },
   "provenance": {
     "sourceId": "geoservices-feature-service:1",
-    "observedAt": "2026-12-03T05:06:49.878Z",
+    "observedAt": "2026-12-03T06:43:12.760Z",
     "validAt": null,
     "state": "live",
     "attribution": "maui-parcels"
@@ -45,8 +45,8 @@
     ]
   },
   "timing": {
-    "totalMs": 514,
-    "firstSuccessfulInteractionMs": 514
+    "totalMs": 601,
+    "firstSuccessfulInteractionMs": 601
   },
   "degradation": {
     "state": "none",
@@ -60,8 +60,8 @@
     },
     {
       "kind": "live-screenshot",
-      "path": "samples/evidence/maplibre-quickstart/runs/78357580-f337-4a21-a335-7fba68ed6e7d/artifacts/live-evidence.png",
-      "sha256": "cc22c2141359dcda09504f0a211ca109ed183375876e295a80db327728f2d2bb"
+      "path": "samples/evidence/maplibre-quickstart/runs/1be337f3-1c87-4ef1-b0a8-31eb6cb70447/artifacts/live-evidence.png",
+      "sha256": "2193f8e89c4385ef708beb72791a4e210fc5027c8cd078eb7c0a7cc9a112fd3e"
     }
   ]
 }
