@@ -355,31 +355,29 @@ it("agent tools on the same context: lets an agent filter and select the state t
   expect(controller.getState().viewport.bbox).toEqual([5, 6, 7, 8]);
 });
 
+const MULTI_SELECT_INPUT = [
+  { sourceId: "parcels", id: 10 },
+  { sourceId: "parcels", id: 11, sourceLayer: "lots" },
+  { sourceId: "parcels", id: 12 },
+];
+
+const MULTI_SELECT_TARGETS = [
+  { sourceId: "parcels", featureId: 10 },
+  { sourceId: "parcels", sourceLayer: "lots", featureId: 11 },
+  { sourceId: "parcels", featureId: 12 },
+];
+
 it("<honua-exploration> preserves multi-select targets in both directions between context and controller", async () => {
   const { exploration, controller } = await workspace();
 
-  // Exploration context -> controller preserves every target, not just targets[0].
-  exploration.context.dispatch({
-    kind: "select",
-    ids: [
-      { sourceId: "parcels", id: 10 },
-      { sourceId: "parcels", id: 11, sourceLayer: "lots" },
-      { sourceId: "parcels", id: 12 },
-    ],
-    replace: true,
-  });
+  exploration.context.dispatch({ kind: "select", ids: MULTI_SELECT_INPUT, replace: true });
   await flush();
   expect(controller.getState().selection).toEqual({
     sourceId: "parcels",
     featureId: 10,
-    targets: [
-      { sourceId: "parcels", featureId: 10 },
-      { sourceId: "parcels", sourceLayer: "lots", featureId: 11 },
-      { sourceId: "parcels", featureId: 12 },
-    ],
+    targets: MULTI_SELECT_TARGETS,
   });
 
-  // Controller -> exploration context publishes every target in selection.targets.
   controller.selectFeature({
     targets: [
       { sourceId: "parcels", featureId: 21 },

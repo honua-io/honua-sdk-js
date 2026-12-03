@@ -62,7 +62,7 @@ async function wheelZoomMapCanvas(page, box) {
   await waitAnimationFrames(page, 4);
 }
 
-async function waitForCameraSettlement(page, getCamera, beforeCamera, message) {
+async function waitForCameraSettlement(page, { getCamera, beforeCamera, message }) {
   if (getCamera && beforeCamera) {
     await expect.poll(async () => cameraMoved(beforeCamera, await getCamera(page)), message ? { message } : undefined).toBe(true);
     return;
@@ -90,10 +90,10 @@ export async function assertPanZoomReliability(page, options = {}) {
   try {
     const beforeCamera = options.getCamera ? await options.getCamera(page) : undefined;
     await dragMapCanvas(page, box, dragDelta);
-    await waitForCameraSettlement(page, options.getCamera, beforeCamera);
+    await waitForCameraSettlement(page, { getCamera: options.getCamera, beforeCamera });
     await wheelZoomMapCanvas(page, box);
     if (options.getCamera && beforeCamera) {
-      await waitForCameraSettlement(page, options.getCamera, beforeCamera, "Expected real mouse drag/wheel to move map camera");
+      await waitForCameraSettlement(page, { getCamera: options.getCamera, beforeCamera, message: "Expected real mouse drag/wheel to move map camera" });
     }
     if (options.assertPostPan) await options.assertPostPan(page);
     expect(errors.pageErrors, "Expected zero page errors during pan/zoom").toEqual([]);
