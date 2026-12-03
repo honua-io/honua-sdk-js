@@ -253,7 +253,9 @@ describe("OGC API Features explainQuery vs execution parity", () => {
     expect(planned.result.features.every((f) => f.geometry === null)).toBe(true);
     expect(direct.features.every((f) => f.geometry === null)).toBe(true);
   });
+});
 
+describe("OGC API Features explainQuery vs execution aggregation parity", () => {
   it("agrees on bounded-local aggregation HTTP request between explainQuery and executeQueryPlan", async () => {
     const { descriptor, source, observedUrls } = createOgcParityHarness(["query", "queryAggregate"]);
     const plan = explainQuery({

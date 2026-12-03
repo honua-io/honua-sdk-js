@@ -66,11 +66,8 @@ function normalizeNonNegativeInt(value: number | undefined): number | undefined 
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
 }
 
-function toCanonicalOgcPagination<T>(
-  pagination: Query<T>["pagination"],
-  stripPagination?: boolean,
-): CanonicalQuery["pagination"] {
-  if (stripPagination || !pagination) return undefined;
+function toCanonicalOgcPagination<T>(pagination: Query<T>["pagination"]): CanonicalQuery["pagination"] {
+  if (!pagination) return undefined;
   const offset = normalizeNonNegativeInt(pagination.offset);
   const limit = normalizeNonNegativeInt(pagination.limit);
   if (offset === undefined && limit === undefined) return undefined;
@@ -91,7 +88,7 @@ function toCanonicalOgcRuntimeQuery<T>(
   options: { readonly stripPagination?: boolean } = {},
 ): CanonicalQuery {
   if (!request) return {};
-  const pagination = toCanonicalOgcPagination(request.pagination, options.stripPagination);
+  const pagination = options.stripPagination ? undefined : toCanonicalOgcPagination(request.pagination);
   const spatialFilter = toCanonicalOgcSpatialFilter(request.spatialFilter);
   const orderBy =
     request.orderBy && request.orderBy.length > 0

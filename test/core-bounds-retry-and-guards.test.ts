@@ -11,28 +11,31 @@ import { isPlainRecord, isRecord, throwIfAborted, throwIfDiscoveryAborted } from
 import { ResponseBodyLimitError } from "../src/core/response-body.js";
 import { HonuaOgcFeatureCollection } from "../src/core/surfaces.js";
 
+function endlessTwoFeaturePage(url: URL, pageNumber: number): Response {
+  const offset = Number(url.searchParams.get("offset") ?? "0");
+  const features = [1, 2].map((n) => ({
+    type: "Feature" as const,
+    id: `item-${pageNumber * 10 + n}`,
+    geometry: { type: "Point" as const, coordinates: [-157.8, 21.3] },
+    properties: { id: pageNumber * 10 + n },
+  }));
+  return new Response(
+    JSON.stringify({
+      type: "FeatureCollection",
+      features,
+      links: [{ rel: "next", href: `${url.origin}${url.pathname}?offset=${offset + 2}&limit=2` }],
+    }),
+    { status: 200, headers: { "content-type": "application/geo+json" } },
+  );
+}
+
 function createInfiniteOgcSource() {
   let pageRequests = 0;
   const client = new HonuaClient({
     baseUrl: "https://example.test",
     fetchFn: vi.fn(async (input) => {
-      const url = new URL(String(input));
       pageRequests += 1;
-      const offset = Number(url.searchParams.get("offset") ?? "0");
-      const features = [1, 2].map((n) => ({
-        type: "Feature" as const,
-        id: `item-${pageRequests * 10 + n}`,
-        geometry: { type: "Point" as const, coordinates: [-157.8, 21.3] },
-        properties: { id: pageRequests * 10 + n },
-      }));
-      return new Response(
-        JSON.stringify({
-          type: "FeatureCollection",
-          features,
-          links: [{ rel: "next", href: `${url.origin}${url.pathname}?offset=${offset + 2}&limit=2` }],
-        }),
-        { status: 200, headers: { "content-type": "application/geo+json" } },
-      );
+      return endlessTwoFeaturePage(new URL(String(input)), pageRequests);
     }),
   });
   const source = createDataset({
@@ -100,7 +103,9 @@ describe("finite default ceilings and caller overrides", () => {
 
     await expect(source.queryAll({ pagination: { maxPages: 0 } })).rejects.toThrow(RangeError);
   });
+});
 
+describe("finite default ceilings when callers omit overrides", () => {
   it("defaults omitted pagination.maxPages to DEFAULT_SOURCE_MAX_PAGES", async () => {
     const { source } = createInfiniteOgcSource();
     const spy = vi.spyOn(HonuaOgcFeatureCollection.prototype, "itemsAll").mockResolvedValue([]);
