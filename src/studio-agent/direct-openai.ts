@@ -1,3 +1,4 @@
+import type { SseFrame } from "../core/sse-parser.js";
 /**
  * OpenAI-compatible Chat Completions wire format for
  * {@link DirectProviderTransport}: `POST {baseUrl}/chat/completions` with
@@ -25,7 +26,6 @@ import {
   toolCallStopEvent,
   truncatedStreamEvent,
 } from "./direct-provider-adapter.js";
-import type { SseFrame } from "./sse-parser.js";
 
 const STOP_REASONS: Readonly<Record<string, StudioAiStopReason>> = {
   stop: "EndTurn",

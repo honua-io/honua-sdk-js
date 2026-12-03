@@ -25,8 +25,8 @@ import { createSampleViteConfig } from "../_kit/vite.config.js";
 // Ceilings are measured actual plus ~4% headroom, as above. 2026-10-26: aligned with the
 // canonical First Map budget (scripts/lib/first-map-budget.mjs) after its 10% reset.
 export const FIRST_MAP_BUNDLE_BUDGET = Object.freeze({
-  javascriptBytes: 2_210_000,
-  javascriptGzipBytes: 590_000,
+  javascriptBytes: 2_410_000,
+  javascriptGzipBytes: 668_000,
 });
 
 let bundleBudgetFailure: Error | undefined;

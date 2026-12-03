@@ -150,6 +150,7 @@ function writeMigratedTsConfig(workingCopy: string): void {
   const tsconfig = {
     compilerOptions: {
       target: "ES2022",
+      lib: ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
       module: "ESNext",
       moduleResolution: "Bundler",
       strict: true,

@@ -19,7 +19,16 @@
  * @module
  */
 
+import { type HonuaErrorOptions, HonuaSdkError } from "./error-envelope.js";
 import { HonuaWfsExceptionError } from "./errors.js";
+
+/** Thrown when a WFS XML capabilities, schema, or response document is malformed or invalid. */
+export class HonuaWfsCapabilitiesParseError extends HonuaSdkError {
+  public constructor(message: string, options: HonuaErrorOptions = {}) {
+    super("core.wfs-capabilities-parse", message, options);
+    this.name = "HonuaWfsCapabilitiesParseError";
+  }
+}
 
 /**
  * Feature type entry parsed out of `wfs:FeatureTypeList`. Only the fields the
@@ -169,7 +178,7 @@ export function parseWfsCapabilities(xml: string): WfsCapabilitiesSnapshot {
       const report = parseExceptionFromRoot(root);
       throw new HonuaWfsExceptionError(report.exceptionCode, report.message, report.locator);
     }
-    throw new Error(`WFS GetCapabilities: expected <WFS_Capabilities>, got <${root.qname}>`);
+    throw new HonuaWfsCapabilitiesParseError(`WFS GetCapabilities: expected <WFS_Capabilities>, got <${root.qname}>`);
   }
 
   const version = root.attributes.version;
@@ -353,7 +362,7 @@ function immutableFilterCapabilities(value: WfsFilterCapabilities): WfsFilterCap
 export function parseWfsExceptionReport(xml: string): WfsExceptionReport {
   const root = parseXml(xml);
   if (root.local !== "ExceptionReport") {
-    throw new Error(`WFS ExceptionReport: expected <ExceptionReport>, got <${root.qname}>`);
+    throw new HonuaWfsCapabilitiesParseError(`WFS ExceptionReport: expected <ExceptionReport>, got <${root.qname}>`);
   }
   return parseExceptionFromRoot(root);
 }
@@ -429,7 +438,9 @@ export function parseListStoredQueriesResponse(xml: string): readonly string[] {
       const report = parseExceptionFromRoot(root);
       throw new HonuaWfsExceptionError(report.exceptionCode, report.message, report.locator);
     }
-    throw new Error(`WFS ListStoredQueries: expected <ListStoredQueriesResponse>, got <${root.qname}>`);
+    throw new HonuaWfsCapabilitiesParseError(
+      `WFS ListStoredQueries: expected <ListStoredQueriesResponse>, got <${root.qname}>`,
+    );
   }
   const ids: string[] = [];
   for (const sq of findChildren(root, "StoredQuery")) {
@@ -484,7 +495,7 @@ export function parseWfsDescribeFeatureTypeGeometry(xml: string, typeName: strin
       const report = parseExceptionFromRoot(root);
       throw new HonuaWfsExceptionError(report.exceptionCode, report.message, report.locator);
     }
-    throw new Error(`WFS DescribeFeatureType: expected <schema>, got <${root.qname}>`);
+    throw new HonuaWfsCapabilitiesParseError(`WFS DescribeFeatureType: expected <schema>, got <${root.qname}>`);
   }
   const declaration = findFeatureTypeDeclaration(root, stripPrefix(typeName));
   if (!declaration) return Object.freeze([]);
@@ -558,7 +569,7 @@ export function parseWfsTransactionResponse(xml: string): WfsTransactionSummary 
       const report = parseExceptionFromRoot(root);
       throw new HonuaWfsExceptionError(report.exceptionCode, report.message, report.locator);
     }
-    throw new Error(`WFS Transaction: expected <TransactionResponse>, got <${root.qname}>`);
+    throw new HonuaWfsCapabilitiesParseError(`WFS Transaction: expected <TransactionResponse>, got <${root.qname}>`);
   }
   const summary = findChild(root, "TransactionSummary");
   const totalInserted = summary ? parseIntOrZero(findChild(summary, "totalInserted")?.text) : 0;
@@ -604,10 +615,12 @@ function parseIntOrZero(value: string | undefined): number {
  */
 export function parseXml(xml: string): ElementNode {
   if (typeof xml !== "string" || xml.length === 0) {
-    throw new Error("WFS XML parser: empty document");
+    throw new HonuaWfsCapabilitiesParseError("WFS XML parser: empty document");
   }
   if (utf8Length(xml) > WFS_XML_LIMITS.maxBytes) {
-    throw new Error(`WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxBytes}-byte limit`);
+    throw new HonuaWfsCapabilitiesParseError(
+      `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxBytes}-byte limit`,
+    );
   }
 
   // XXE / external-entity defense: refuse documents that declare a DOCTYPE
@@ -617,107 +630,120 @@ export function parseXml(xml: string): ElementNode {
   // we want to read here.
   const lower = xml.toLowerCase();
   if (lower.includes("<!doctype") || lower.includes("<!entity")) {
-    throw new Error("WFS XML parser: DOCTYPE / ENTITY declarations are rejected");
+    throw new HonuaWfsCapabilitiesParseError("WFS XML parser: DOCTYPE / ENTITY declarations are rejected");
   }
 
   const stripped = stripPrologAndComments(xml);
-  const len = stripped.length;
+  const walker = new WfsXmlDocumentBuilder();
   let i = 0;
-  const stack: ElementNode[] = [];
-  let root: ElementNode | undefined;
-  const budget: XmlBudget = { elements: 0, textBytes: 0 };
-
-  while (i < len) {
+  while (i < stripped.length) {
     if (stripped[i] === "<") {
-      if (stripped.startsWith("<?", i)) {
-        const end = stripped.indexOf("?>", i + 2);
-        if (end === -1) throw new Error("WFS XML parser: unterminated processing instruction");
-        i = end + 2;
-        continue;
-      }
-      if (stripped.startsWith("<!--", i)) {
-        const end = stripped.indexOf("-->", i + 4);
-        if (end === -1) throw new Error("WFS XML parser: unterminated comment");
-        i = end + 3;
-        continue;
-      }
-      if (stripped.startsWith("<![CDATA[", i)) {
-        const end = stripped.indexOf("]]>", i + 9);
-        if (end === -1) throw new Error("WFS XML parser: unterminated CDATA");
-        const text = stripped.slice(i + 9, end);
-        const top = stack[stack.length - 1];
-        if (top) appendXmlText(top, text, budget);
-        i = end + 3;
-        continue;
-      }
-      // Closing tag.
-      if (stripped[i + 1] === "/") {
-        const end = stripped.indexOf(">", i + 2);
-        if (end === -1) throw new Error("WFS XML parser: unterminated closing tag");
-        const closing = stripped.slice(i + 2, end).trim();
-        const top = stack[stack.length - 1];
-        if (!top) throw new Error(`WFS XML parser: stray closing tag </${closing}>`);
-        if (top.qname !== closing) {
-          throw new Error(`WFS XML parser: mismatched closing tag </${closing}> (expected </${top.qname}>)`);
-        }
-        stack.pop();
-        i = end + 1;
-        continue;
-      }
-      // Opening (or self-closing) tag.
-      const end = findTagEnd(stripped, i);
-      if (end === -1) throw new Error("WFS XML parser: unterminated opening tag");
-      const inner = stripped.slice(i + 1, end);
-      const selfClosing = inner.endsWith("/");
-      const tagBody = selfClosing ? inner.slice(0, -1).trim() : inner.trim();
-      const { name, attributes } = parseTagBody(tagBody);
-      budget.elements += 1;
-      if (budget.elements > WFS_XML_LIMITS.maxElements) {
-        throw new Error(`WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxElements}-element limit`);
-      }
-      if (stack.length + 1 > WFS_XML_LIMITS.maxDepth) {
-        throw new Error(`WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxDepth}-level depth limit`);
-      }
-      const local = stripPrefix(name);
-      const parent = stack[stack.length - 1];
-      const namespaces = Object.assign(Object.create(null) as Attributes, parent?.namespaces);
-      for (const [attributeName, value] of Object.entries(attributes)) {
-        if (attributeName === "xmlns") namespaces[""] = value;
-        else if (attributeName.startsWith("xmlns:")) namespaces[attributeName.slice("xmlns:".length)] = value;
-      }
-      const node: ElementNode = {
-        local,
-        qname: name,
-        attributes,
-        namespaces,
-        children: [],
-        text: "",
-      };
-      if (parent) parent.children.push(node);
-      else if (root) {
-        throw new Error("WFS XML parser: multiple root elements");
-      } else {
-        root = node;
-      }
-      if (!selfClosing) stack.push(node);
-      i = end + 1;
+      i = walker.consumeMarkupAt(stripped, i);
       continue;
     }
-    // Text node — accumulate against the current top, decoding entities.
     const next = stripped.indexOf("<", i);
-    const text = stripped.slice(i, next === -1 ? len : next);
-    const top = stack[stack.length - 1];
-    if (top) appendXmlText(top, decodeXmlEntities(text), budget);
-    i = next === -1 ? len : next;
+    const end = next === -1 ? stripped.length : next;
+    walker.appendDecodedText(decodeXmlEntities(stripped.slice(i, end)));
+    i = end;
+  }
+  return walker.finish();
+}
+
+class WfsXmlDocumentBuilder {
+  readonly #stack: ElementNode[] = [];
+  readonly #budget: XmlBudget = { elements: 0, textBytes: 0 };
+  #root: ElementNode | undefined;
+
+  appendDecodedText(decoded: string): void {
+    const top = this.#stack[this.#stack.length - 1];
+    if (top) appendXmlText(top, decoded, this.#budget);
   }
 
-  if (stack.length > 0) {
-    throw new Error(`WFS XML parser: unclosed element <${stack[stack.length - 1].qname}>`);
+  finish(): ElementNode {
+    if (this.#stack.length > 0) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: unclosed element <${this.#stack[this.#stack.length - 1].qname}>`,
+      );
+    }
+    if (!this.#root) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: no root element");
+    return this.#root;
   }
-  if (!root) {
-    throw new Error("WFS XML parser: no root element");
+
+  consumeMarkupAt(stripped: string, i: number): number {
+    if (stripped.startsWith("<?", i)) {
+      const end = stripped.indexOf("?>", i + 2);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated processing instruction");
+      return end + 2;
+    }
+    if (stripped.startsWith("<!--", i)) {
+      const end = stripped.indexOf("-->", i + 4);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated comment");
+      return end + 3;
+    }
+    if (stripped.startsWith("<![CDATA[", i)) {
+      const end = stripped.indexOf("]]>", i + 9);
+      if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated CDATA");
+      this.appendDecodedText(stripped.slice(i + 9, end));
+      return end + 3;
+    }
+    if (stripped[i + 1] === "/") return this.#consumeClosingTag(stripped, i);
+    return this.#consumeOpeningTag(stripped, i);
   }
-  return root;
+
+  #consumeClosingTag(stripped: string, i: number): number {
+    const end = stripped.indexOf(">", i + 2);
+    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated closing tag");
+    const closing = stripped.slice(i + 2, end).trim();
+    const top = this.#stack[this.#stack.length - 1];
+    if (!top) throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: stray closing tag </${closing}>`);
+    if (top.qname !== closing) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: mismatched closing tag </${closing}> (expected </${top.qname}>)`,
+      );
+    }
+    this.#stack.pop();
+    return end + 1;
+  }
+
+  #consumeOpeningTag(stripped: string, i: number): number {
+    const end = findTagEnd(stripped, i);
+    if (end === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: unterminated opening tag");
+    const inner = stripped.slice(i + 1, end);
+    const selfClosing = inner.endsWith("/");
+    const tagBody = selfClosing ? inner.slice(0, -1).trim() : inner.trim();
+    const { name, attributes } = parseTagBody(tagBody);
+    this.#enforceElementBudgets();
+    const parent = this.#stack[this.#stack.length - 1];
+    const node = createWfsElementNode(name, attributes, parent?.namespaces);
+    if (parent) parent.children.push(node);
+    else if (this.#root) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: multiple root elements");
+    else this.#root = node;
+    if (!selfClosing) this.#stack.push(node);
+    return end + 1;
+  }
+
+  #enforceElementBudgets(): void {
+    this.#budget.elements += 1;
+    if (this.#budget.elements > WFS_XML_LIMITS.maxElements) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxElements}-element limit`,
+      );
+    }
+    if (this.#stack.length + 1 > WFS_XML_LIMITS.maxDepth) {
+      throw new HonuaWfsCapabilitiesParseError(
+        `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxDepth}-level depth limit`,
+      );
+    }
+  }
+}
+
+function createWfsElementNode(name: string, attributes: Attributes, parentNamespaces?: Attributes): ElementNode {
+  const namespaces = Object.assign(Object.create(null) as Attributes, parentNamespaces);
+  for (const [attributeName, value] of Object.entries(attributes)) {
+    if (attributeName === "xmlns") namespaces[""] = value;
+    else if (attributeName.startsWith("xmlns:")) namespaces[attributeName.slice("xmlns:".length)] = value;
+  }
+  return { local: stripPrefix(name), qname: name, attributes, namespaces, children: [], text: "" };
 }
 
 function stripPrologAndComments(xml: string): string {
@@ -748,12 +774,12 @@ function findTagEnd(xml: string, start: number): number {
 
 function parseTagBody(body: string): { name: string; attributes: Attributes } {
   const trimmed = body.trim();
-  if (!trimmed) throw new Error("WFS XML parser: empty tag");
+  if (!trimmed) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: empty tag");
   // Tag name runs to the first whitespace; attributes follow.
   let i = 0;
   while (i < trimmed.length && !/\s/.test(trimmed[i])) i += 1;
   const name = trimmed.slice(0, i);
-  if (!name) throw new Error("WFS XML parser: missing tag name");
+  if (!name) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: missing tag name");
   const attributes = Object.create(null) as Attributes;
   let attributeCount = 0;
   let attributeBytes = 0;
@@ -762,32 +788,33 @@ function parseTagBody(body: string): { name: string; attributes: Attributes } {
     while (j < trimmed.length && /\s/.test(trimmed[j])) j += 1;
     if (j >= trimmed.length) break;
     const eq = trimmed.indexOf("=", j);
-    if (eq === -1) throw new Error("WFS XML parser: attribute lacks '='");
+    if (eq === -1) throw new HonuaWfsCapabilitiesParseError("WFS XML parser: attribute lacks '='");
     const attrName = trimmed.slice(j, eq).trim();
     if (attrName.length === 0 || /\s/.test(attrName)) {
-      throw new Error("WFS XML parser: invalid attribute name");
+      throw new HonuaWfsCapabilitiesParseError("WFS XML parser: invalid attribute name");
     }
     attributeCount += 1;
     if (attributeCount > WFS_XML_LIMITS.maxAttributesPerElement) {
-      throw new Error("WFS XML parser: element exceeds the bounded attribute count");
+      throw new HonuaWfsCapabilitiesParseError("WFS XML parser: element exceeds the bounded attribute count");
     }
     let k = eq + 1;
     while (k < trimmed.length && /\s/.test(trimmed[k])) k += 1;
     const quote = trimmed[k];
     if (quote !== '"' && quote !== "'") {
-      throw new Error(`WFS XML parser: attribute "${attrName}" must be quoted`);
+      throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: attribute "${attrName}" must be quoted`);
     }
     const close = trimmed.indexOf(quote, k + 1);
-    if (close === -1) throw new Error(`WFS XML parser: unterminated attribute value for "${attrName}"`);
+    if (close === -1)
+      throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: unterminated attribute value for "${attrName}"`);
     const rawValue = trimmed.slice(k + 1, close);
     const normalizedName = attrName.startsWith("xmlns:") ? attrName : stripPrefix(attrName);
     const value = decodeXmlEntities(rawValue);
     attributeBytes += utf8Length(attrName) + utf8Length(value);
     if (attributeBytes > WFS_XML_LIMITS.maxAttributeBytesPerElement) {
-      throw new Error("WFS XML parser: element exceeds the bounded attribute-byte limit");
+      throw new HonuaWfsCapabilitiesParseError("WFS XML parser: element exceeds the bounded attribute-byte limit");
     }
     if (Object.hasOwn(attributes, normalizedName)) {
-      throw new Error(`WFS XML parser: repeated attribute "${normalizedName}"`);
+      throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: repeated attribute "${normalizedName}"`);
     }
     attributes[normalizedName] = value;
     j = close + 1;
@@ -799,7 +826,9 @@ function appendXmlText(node: ElementNode, value: string, budget: XmlBudget): voi
   if (value.length === 0) return;
   budget.textBytes += utf8Length(value);
   if (budget.textBytes > WFS_XML_LIMITS.maxTextBytes) {
-    throw new Error(`WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxTextBytes}-byte text limit`);
+    throw new HonuaWfsCapabilitiesParseError(
+      `WFS XML parser: document exceeds the ${WFS_XML_LIMITS.maxTextBytes}-byte text limit`,
+    );
   }
   node.text += value;
 }
@@ -833,7 +862,7 @@ function findChild(node: ElementNode | undefined, local: string): ElementNode | 
 
 function findChildOrThrow(node: ElementNode, local: string): ElementNode {
   const found = findChild(node, local);
-  if (!found) throw new Error(`WFS XML parser: missing child <${local}> on <${node.qname}>`);
+  if (!found) throw new HonuaWfsCapabilitiesParseError(`WFS XML parser: missing child <${local}> on <${node.qname}>`);
   return found;
 }
 

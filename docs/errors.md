@@ -403,6 +403,12 @@ classification is conservatively non-retryable.
 | `core.coordinate.invalid-text` | `core` | `validation` | no | Coordinate text could not be read in the named system |
 | `core.pbf-decode` | `core` | `protocol` | no | FeaturePBuffer payload could not be decoded |
 | `core.portal.error` | `core` | `protocol` | no | Portal facade returned an error envelope |
+| `core.spec.transient` | `core` | `protocol` | yes | Retryable spec endpoint response failure |
+| `core.spec.rejected` | `core` | `protocol` | no | Spec request was rejected by the server |
+| `core.spec.invalid-request` | `core` | `validation` | no | Spec request payload or argument is invalid |
+| `core.capabilities-xml.parse` | `core` | `protocol` | no | OGC XML capabilities document is malformed or invalid |
+| `core.wfs-capabilities-parse` | `core` | `protocol` | no | WFS capabilities document is invalid |
+| `core.tile-contract.invalid` | `core` | `validation` | no | Tile contract request, descriptor, or template is invalid |
 | `core.admin.transient` | `core` | `protocol` | yes | Retryable admin API response failure |
 | `core.admin.rejected` | `core` | `protocol` | no | Non-retryable admin API response failure |
 | `core.geoparquet.where-clause` | `core` | `validation` | no | GeoParquet WHERE filter expression is invalid |

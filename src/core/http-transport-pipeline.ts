@@ -20,6 +20,7 @@ import {
   sleep,
   toHttpError,
 } from "./request-pipeline.js";
+import { type HonuaTelemetryRecorder, applyTraceHeaders } from "./telemetry.js";
 import type { HonuaAuthCredentials, HonuaRequestContext, HonuaRequestInterceptor } from "./types.js";
 import { awaitAbortable } from "./wire-shared.js";
 
@@ -99,9 +100,28 @@ export interface HttpPipelineRuntime {
   readonly hasAuthProvider: boolean;
   readonly fetchWithSafeRedirects: (url: string, init: RequestInit, policy?: RedirectPolicy) => Promise<Response>;
   readonly refreshUnauthorizedAuth: () => Promise<HonuaAuthCredentials | undefined>;
+  readonly telemetry?: HonuaTelemetryRecorder;
 }
 
 /** Retry, deadline, interceptor, and auth-refresh pipeline for {@link HonuaHttpTransport}. */
+interface SingleAttemptInput<T> {
+  readonly request: HonuaRequestContext;
+  readonly attempt: number;
+  readonly readOnlyQuery: boolean;
+  readonly retrySignal: AbortSignal | undefined;
+  readonly refreshedAuth: boolean;
+  readonly options: ExecuteRequestOptions<T>;
+  readonly onAttemptStatus?: (status: number | undefined) => void;
+}
+
+type SingleAttemptStep<T> =
+  | { readonly kind: "done"; readonly value: T; readonly status?: number }
+  | {
+      readonly kind: "replay";
+      readonly nextRequest?: HonuaRequestContext;
+      readonly refreshedAuth?: boolean;
+    };
+
 export class HttpRequestExecutor {
   private readonly runtime: HttpPipelineRuntime;
 
@@ -111,41 +131,102 @@ export class HttpRequestExecutor {
 
   public async execute<T>(initialRequest: HonuaRequestContext, options: ExecuteRequestOptions<T>): Promise<T> {
     let request = await runBeforeInterceptors(this.runtime.baseUrl, this.runtime.interceptors, initialRequest);
+    const telemetrySpan = this.runtime.telemetry?.startRequest(request);
+    const opStartTime = telemetrySpan ? performance.now() : 0;
+    if (telemetrySpan) {
+      const nextHeaders = applyTraceHeaders(request.init.headers, telemetrySpan.traceHeaders);
+      if (nextHeaders) {
+        request = { ...request, init: { ...request.init, headers: nextHeaders } };
+      }
+    }
+    let terminalStatusCode: number | undefined;
+    try {
+      return await this.runRetryLoop({
+        initialRequest,
+        startRequest: request,
+        options,
+        telemetrySpan,
+        opStartTime,
+        onAttemptStatus: (status) => {
+          terminalStatusCode = status;
+        },
+      });
+    } catch (error) {
+      telemetrySpan?.recordError(error, performance.now() - opStartTime, terminalStatusCode);
+      throw error;
+    } finally {
+      telemetrySpan?.end();
+    }
+  }
+
+  private async runRetryLoop<T>(input: {
+    readonly initialRequest: HonuaRequestContext;
+    readonly startRequest: HonuaRequestContext;
+    readonly options: ExecuteRequestOptions<T>;
+    readonly telemetrySpan?: ReturnType<HonuaTelemetryRecorder["startRequest"]>;
+    readonly opStartTime?: number;
+    readonly onAttemptStatus?: (status: number | undefined) => void;
+  }): Promise<T> {
+    const { initialRequest, options, telemetrySpan, opStartTime, onAttemptStatus } = input;
+    let request = input.startRequest;
     const readOnlyQuery = isReplayableReadOnlyQuery(initialRequest, request, options.readOnlyQuery);
     const retrySignal = options.callerSignal ?? request.init.signal ?? undefined;
     let refreshedAuth = false;
+    const started = opStartTime ?? 0;
 
     for (let attempt = 0; ; attempt += 1) {
-      await options.beforeAttempt?.(cloneRequestContext(request), attempt);
-      const timeout = createTimeoutSignal(options.callerSignal ?? request.init.signal, this.runtime.timeoutMs);
-      const startTime = performance.now();
-      const fetched = await this.performFetchAttempt({
+      const step = await this.executeSingleAttempt({
         request,
         attempt,
         readOnlyQuery,
         retrySignal,
-        timeout,
-        startTime,
-        options,
-      });
-      if (fetched.replay) continue;
-      if ("value" in fetched) return fetched.value;
-      const outcome = await this.processResponseAttempt({
-        request,
-        response: fetched.response,
-        attempt,
-        startTime,
-        durationMs: performance.now() - startTime,
         refreshedAuth,
-        readOnlyQuery,
-        retrySignal,
-        timeout,
         options,
+        onAttemptStatus,
       });
-      if (!outcome.replay) return outcome.value;
-      if (outcome.nextRequest) request = outcome.nextRequest;
-      if (outcome.refreshedAuth) refreshedAuth = true;
+      if (step.kind === "done") {
+        telemetrySpan?.recordSuccess(step.status ?? 200, performance.now() - started);
+        return step.value;
+      }
+      if (step.nextRequest) request = step.nextRequest;
+      if (step.refreshedAuth) refreshedAuth = true;
     }
+  }
+
+  private async executeSingleAttempt<T>(input: SingleAttemptInput<T>): Promise<SingleAttemptStep<T>> {
+    const { request, attempt, readOnlyQuery, retrySignal, refreshedAuth, options } = input;
+    await options.beforeAttempt?.(cloneRequestContext(request), attempt);
+    input.onAttemptStatus?.(undefined);
+    const timeout = createTimeoutSignal(options.callerSignal ?? request.init.signal, this.runtime.timeoutMs);
+    const startTime = performance.now();
+    const fetched = await this.performFetchAttempt({
+      request,
+      attempt,
+      readOnlyQuery,
+      retrySignal,
+      timeout,
+      startTime,
+      options,
+    });
+    if (fetched.replay) return { kind: "replay" };
+    if ("value" in fetched) return { kind: "done", value: fetched.value };
+    const status = fetched.response.status;
+    input.onAttemptStatus?.(status);
+    const durationMs = performance.now() - startTime;
+    const outcome = await this.processResponseAttempt({
+      request,
+      response: fetched.response,
+      attempt,
+      startTime,
+      durationMs,
+      refreshedAuth,
+      readOnlyQuery,
+      retrySignal,
+      timeout,
+      options,
+    });
+    if (!outcome.replay) return { kind: "done", value: outcome.value, status };
+    return { kind: "replay", nextRequest: outcome.nextRequest, refreshedAuth: outcome.refreshedAuth };
   }
 
   private async performFetchAttempt<T>(
