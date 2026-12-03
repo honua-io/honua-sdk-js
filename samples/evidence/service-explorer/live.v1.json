@@ -6,12 +6,12 @@
   "lane": "live",
   "status": "executed",
   "reason": null,
-  "observedAt": "2026-12-03T05:09:32.587Z",
+  "observedAt": "2026-12-03T10:58:27.751Z",
   "authMode": "anonymous",
   "sdk": {
     "package": "@honua/sdk-js",
     "version": "0.7.0",
-    "gitCommit": "e405ccfe7f3fb9f11e5e8173770e38ac8c9110f1"
+    "gitCommit": "226c645e7483e5a254b82041ce6990d43ff93acf"
   },
   "source": {
     "provider": "honua-demo-and-pygeoapi-demo",
@@ -22,7 +22,7 @@
   },
   "provenance": {
     "sourceId": "canonical-anonymous-geoservices+canonical-anonymous-ogc-features",
-    "observedAt": "2026-12-03T05:09:32.587Z",
+    "observedAt": "2026-12-03T10:58:27.751Z",
     "validAt": null,
     "state": "live",
     "attribution": "Esri sample services and the pygeoapi development team."
@@ -42,8 +42,8 @@
     ]
   },
   "timing": {
-    "totalMs": 1683.832991,
-    "firstSuccessfulInteractionMs": 414.502796
+    "totalMs": 1712.3544200000001,
+    "firstSuccessfulInteractionMs": 441.4411140000001
   },
   "degradation": {
     "state": "none",

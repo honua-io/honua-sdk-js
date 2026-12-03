@@ -13,8 +13,8 @@
     "schemaPath": "samples/contract/v2/schemas/site-consumer-handoff.schema.json",
     "format": "honua.site.sdk-sample-consumer-handoff.v1",
     "schemaVersion": 1,
-    "bytes": 327205,
-    "sha256": "b0218eb4b5c9d71f3ccc34d706bd33c743072ae4b153dfa44c173e018d12d594",
+    "bytes": 327219,
+    "sha256": "f654d3e3fc7c80b7a9ac56d128e7b57f46836161fdc10de176a96f9b867cd286",
     "schemaBytes": 28368,
     "schemaSha256": "669043ca11eb2913fa4ba7bf743fb1c933e5d9b174a4e9b383c241b1822eb21d"
   },

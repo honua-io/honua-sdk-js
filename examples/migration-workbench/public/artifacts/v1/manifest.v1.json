@@ -20,10 +20,10 @@
     "transformationEngine": {
       "path": "dist/src/migration/cli.js",
       "preparedArtifactFormat": "honua.prepared-sdk-artifact.v1",
-      "buildInputsSha256": "a1827350298ccbabacab4214a58da7e4e1c42132b2ed7eaccea55af5643f29ca",
-      "buildInputFileCount": 3345,
-      "distSrcSha256": "13c648377f3758dcacb36ddf96db7435f164ccd83bc9ef0d3a8f8f20f0731183",
-      "distSrcFileCount": 3234,
+      "buildInputsSha256": "6713d5b9e8a12833e2b751951a392296cf07c71b1a28c140bd2c05115fe76645",
+      "buildInputFileCount": 3405,
+      "distSrcSha256": "3a37ccf2e783d508f91c5c7245fcef4f55ae9d7852fecaba971d1590b2490c31",
+      "distSrcFileCount": 3381,
       "digestScope": "Complete prepared SDK build inputs plus verified canonical dist/src transformation entries; adopted outputs outside dist/src are excluded."
     },
     "generatedTargetExecution": {
@@ -117,13 +117,13 @@
       "repositoryPath": "examples/migration-workbench/public/artifacts/v1/maplibre-assessment.v1.json",
       "mediaType": "application/json",
       "bytes": 52226,
-      "sha256": "4d071406bd49b24a29955a2aee9a35e48885064a46eb066709e40f4e628bb55f"
+      "sha256": "9597c56b4612331bb446c195e9bf5d70ebd22aa2d43576e481a06ea0374ce924"
     },
     {
       "repositoryPath": "examples/migration-workbench/public/artifacts/v1/migration-report.v1.json",
       "mediaType": "application/json",
       "bytes": 63200,
-      "sha256": "4e9b48628f3511a10a9050b2993d4dedeb77e80c51408009fe572fd6fd936218"
+      "sha256": "3699d73a78251c1926d0b33acefb5064cc9a2f0403616d066b98a3f810d3e3a2"
     },
     {
       "repositoryPath": "examples/migration-workbench/public/artifacts/v1/migration.v1.patch",

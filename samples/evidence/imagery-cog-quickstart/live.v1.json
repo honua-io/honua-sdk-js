@@ -5,12 +5,12 @@
   "lane": "live",
   "status": "executed",
   "reason": null,
-  "observedAt": "2026-12-03T05:08:15.313Z",
+  "observedAt": "2026-12-03T10:56:29.465Z",
   "authMode": "anonymous",
   "sdk": {
     "package": "@honua/sdk-js",
     "version": "0.7.0",
-    "gitCommit": "e405ccfe7f3fb9f11e5e8173770e38ac8c9110f1"
+    "gitCommit": "226c645e7483e5a254b82041ce6990d43ff93acf"
   },
   "source": {
     "provider": "Element 84 Earth Search",
@@ -21,7 +21,7 @@
   },
   "provenance": {
     "sourceId": "sentinel-2-l2a/S2B_21WWV_20260706_0_L2A/visual",
-    "observedAt": "2026-12-03T05:08:15.313Z",
+    "observedAt": "2026-12-03T10:56:29.465Z",
     "validAt": "2026-07-06T16:02:45.822000Z",
     "state": "live",
     "attribution": "ESA; Sinergise; AWS; Element 84"
@@ -39,8 +39,8 @@
     ]
   },
   "timing": {
-    "totalMs": 1964.837466,
-    "firstSuccessfulInteractionMs": 1964.837466
+    "totalMs": 3006.727976,
+    "firstSuccessfulInteractionMs": 3006.727976
   },
   "degradation": {
     "state": "none",
@@ -308,8 +308,8 @@
     },
     "freshness": {
       "acquisitionAt": "2026-07-06T16:02:45.822000Z",
-      "probedAt": "2026-12-03T05:08:15.313Z",
-      "validUntil": "2026-12-11T05:08:15.313Z",
+      "probedAt": "2026-12-03T10:56:29.465Z",
+      "validUntil": "2026-12-11T10:56:29.465Z",
       "cadenceDays": 7
     }
   }
