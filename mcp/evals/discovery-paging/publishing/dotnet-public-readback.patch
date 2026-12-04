@@ -1,0 +1,7 @@
+--- a/honua-services/SKILL.md
++++ b/honua-services/SKILL.md
+@@ -9,0 +10,4 @@
++For a registered table and a standard publisher using .NET, match the connection with `HonuaAdminClient.ListConnectionsAsync` and call `PublishLayerAsync` once. Check the enabled receipt against the requested service and table.
++
++For public readback, open a fresh `HonuaClient` without credentials and enable `UseGeoServices`. Resolve the layer title to its public index in the service's FeatureServer metadata (`HonuaFeatureServerClient.GetServiceMetadataAsync`). Open `client.Layer(service, index, FeatureProtocolIds.GeoServicesFeatureServer)` and return the IDs from `QueryObjectIdsAsync(new SourceQuery { Where = predicate })`. For an already published layer, start with public readback. Managed-agent publication follows the approval steps below.
++

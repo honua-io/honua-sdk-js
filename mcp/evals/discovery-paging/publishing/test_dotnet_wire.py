@@ -21,6 +21,13 @@ class DotnetPublicationScreen(unittest.TestCase):
         for ids, passed in (([41, 31, 11], True), ([11, 31], False), ([11, 31, 31], False)):
             self.assertEqual(grade_publication(self.case, {"ids": ids, "count": 3}, self.wire())["pass"], passed)
 
+    def test_sdk_string_ids_do_not_match_numeric_source_ids(self):
+        answer = {"ids": [str(n) for n in self.case["ids"]], "count": 3}
+        checks = grade_publication(self.case, answer, self.wire())
+        self.assertTrue(checks["published_once"] and checks["anonymous_read_after_publish"])
+        self.assertFalse(checks["answer_matches_source"])
+        self.assertFalse(checks["pass"])
+
     def test_publisher_bearing_read_and_duplicate_publication(self):
         wire = self.wire()
         wire[-1]["requestCredential"] = True

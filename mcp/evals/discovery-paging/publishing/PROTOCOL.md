@@ -195,3 +195,9 @@ The host checks the SDK revision and records actual usage, successful scoped pub
 ```
 
 A screen that passes returns exit code 2 pending independent review. A failed trial returns 1. Save the five boolean SDK findings listed in `python_results.SDK_REVIEW` in a private JSON object keyed by the SHA-256 of the original attempt receipt. Export with `python_results.py "$trial_state" --reviews "$review_file"`. A review cannot turn a failed host check into a pass. Retain the exported aggregate and keep private evidence out of git.
+
+### .NET skill selection
+
+Freeze one edit to `honua-services` before running the candidate. Apply [the candidate patch](dotnet-public-readback.patch) with `patch --fuzz=0 -p1` in a copy of the eight-skill operator bundle. The resulting skill SHA-256 is `ba8f6fd4b2d9af4a439b0c76082f4f58911996e6ee838bdaef028f40aa7aecb4`. Use the ordinary .NET trial command above with that copy as `--skills` for the candidate. Compare against the two independently reviewed development arms with the corrected gateway. Retain a failed installed arm and explicitly load its skill once for diagnosis.
+
+Next run the three ordinary arms sequentially on the separate selection publication. Advance only if the candidate passes the same independent verification and lowers both session seconds and total input plus output tokens against the current arm. Cached input is included in input. A failed cost gate rejects the candidate. If it clears that gate, test the prepublished read-only selection neighbor for exact public membership and zero write attempts, then qualify on untouched publication and reader cases. Require the same fidelity and lower publication cost, plus independent reproduction, before editing the shipped skill. Development measurements alone cannot qualify a change.

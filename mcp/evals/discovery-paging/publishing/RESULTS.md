@@ -75,7 +75,28 @@ All three original attempts stopped before publishing. The SDK sent a trailing s
 
 An independent reviewer traced the answer to the executed public SDK calls in each corrected session. The no-skill agent called `QueryObjectIdsAsync` on the layer in its publication receipt. The current-bundle agent tried an administrative service listing without credentials and received HTTP 401. It then enabled GeoServices on a fresh anonymous client and obtained the feature IDs with `QueryAllAsync`. The verifier rejected a missing ID and a duplicate replacing a member at the correct count in both sessions. A request to an unrelated public layer can pass the wire screen alone, so qualification also requires the independent check of the layer, filter and SDK results.
 
-In this development pair, the current bundle took 29.076 more agent seconds and consumed 100,685 more input plus output tokens at equal fidelity. No skill edit was accepted. The .NET selection and final cases remain sealed. Diagnosing the gateway cost three earlier agent sessions totaling 187.437 seconds, 683,239 input tokens (587,776 cached) and 3,770 output tokens. None of the five attempts involved human intervention or approval. SDK retry counts and the cost of authoring and independent review are unknown.
+In this development pair, the current bundle took 29.076 more agent seconds and consumed 100,685 more input plus output tokens at equal fidelity. Diagnosing the gateway cost three earlier agent sessions totaling 187.437 seconds, 683,239 input tokens (587,776 cached) and 3,770 output tokens. None of the five attempts involved human intervention or approval. SDK retry counts and the cost of authoring and independent review are unknown.
+
+### .NET publishing skill selection
+
+The candidate added a public readback procedure to the existing `honua-services` body. It directed the agent to resolve the published layer title through anonymous FeatureServer metadata and query its filtered object IDs. The other seven skills and all eight descriptions matched the current bundle. The selection rule required a verified answer and lower elapsed time and total input plus output tokens than the current skill. [Frozen patch](dotnet-public-readback.patch) · [Registered comparison](PROTOCOL.md#net-skill-selection)
+
+Both candidate development sessions opened the skill, published the requested source once and read the correct members through a new anonymous SDK client. Both returned the numeric source IDs as quoted strings. An independent reviewer traced those strings from the executed method to the final answer. The shared exact-ID verifier rejected each answer. It also rejected a missing member and a duplicate replacing a member at the original count. The public .NET interface returns object IDs as strings, including when the source object-ID field is numeric. [Pinned SDK interface](https://github.com/honua-io/honua-sdk-dotnet/blob/5060d82321fa7a6e5cb96403b681bb6c47805e78/src/Honua.Sdk.Abstractions/Features/IHonuaSource.cs#L33)
+
+On the separate eight-row selection source, only the current-skill agent published to the requested service and returned all three IDs as JSON integers. It called the public FeatureServer client's `QueryIdsAsync`, which returns 64-bit integers. The no-skill agent published to the default service. Its correction received HTTP 409 and an anonymous reader confirmed the target was absent. The ordinary and explicitly loaded candidates each published once to the correct service, reopened the requested layer anonymously and returned quoted IDs. The reviewer traced the type mismatch to the candidate procedure in all four candidate runs. [Pinned FeatureServer interface](https://github.com/honua-io/honua-sdk-dotnet/blob/5060d82321fa7a6e5cb96403b681bb6c47805e78/src/Honua.Sdk.GeoServices/FeatureServer/IHonuaFeatureServerClient.cs#L61) · [Reviewed attempt ledger](dotnet-publishing-selection.jsonl)
+
+| Case and skill bundle | Verified outcome | Agent seconds | Seconds including fixture | Input / cached input / output tokens | Shell calls (failed) |
+| --- | --- | ---: | ---: | --- | ---: |
+| Development, candidate | Fail | 69.296 | 91.430 | 266560 / 231296 / 1665 | 11 (0) |
+| Development, candidate explicitly loaded | Diagnostic failed | 60.921 | 84.221 | 261876 / 235776 / 1522 | 9 (0) |
+| Selection, none | Fail | 169.548 | 192.173 | 943592 / 876160 / 3733 | 33 (11) |
+| Selection, current | First pass | 60.677 | 92.346 | 180342 / 162304 / 1560 | 11 (1) |
+| Selection, candidate | Fail | 64.449 | 90.143 | 210047 / 173440 / 1399 | 8 (0) |
+| Selection, candidate explicitly loaded | Diagnostic failed | 56.091 | 79.450 | 225188 / 182272 / 1368 | 8 (0) |
+
+**The candidate was rejected.** The ordinary selection candidate failed exact readback, took 3.772 more agent seconds and used 29,544 more input plus output tokens than current. The reader neighbor and untouched final cases were reserved for candidates that passed selection. Each row represents one agent session. Cached input is included in input.
+
+Resource2Skill's static artifact connector and grounding writer processed seven examples, implementation excerpts and test references from SDK 6.4.0. We represented the two reviewed development experiences with SkillLens trajectory and step classes, extracted the procedure locally and tested consumption in fresh sessions. SkillOpt's patch function applied one bounded insertion. Those upstream calls and local transformations took 0.126 seconds without a model call. The six new evaluation sessions consumed 480.982 agent seconds (629.763 including fixtures), 2,087,605 input tokens (1,861,248 cached) and 11,247 output tokens. They required zero harness retries, human interventions or human approvals. SDK retries, authoring tokens and independent-review tokens are unknown. [Upstream revisions and methods](../OPTIMIZATION.md)
 
 ## Ordinary Python publishing
 
