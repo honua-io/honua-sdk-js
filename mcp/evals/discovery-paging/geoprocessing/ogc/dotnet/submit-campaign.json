@@ -1,0 +1,688 @@
+{
+  "workflow": "Submit and measure a projected buffer with the public .NET SDK",
+  "registration": {
+    "arms": {
+      "development": [
+        "none",
+        "current",
+        "candidate"
+      ],
+      "selection": [
+        "candidate",
+        "none",
+        "current"
+      ],
+      "final": [
+        "current",
+        "candidate",
+        "none"
+      ]
+    },
+    "cases": {
+      "development": {
+        "case": "f62157160cb7b0f889ff4f67d09c88de46ef3e838089d2d118123f86cf0421e6",
+        "prompt": "1ed078272fc1843d7d6d7bf36b867995623f8c3f658a6b77105db00b2db7e308"
+      },
+      "selection": {
+        "case": "d4a5a84234d211fb6c729a94064e57bc5534748322279d63c281e60d05390241",
+        "prompt": "f8f5d879c91e374da1d648e4b775b0cc54d09eba0b8bd22a7ad1e98bf13cbcdd"
+      },
+      "final": {
+        "case": "bff744593dfb0166f9bc11441d33b2f47efb8964925eb75b5519b6af6fbff7cb",
+        "prompt": "b150cf4f417f55993d7779ff21b5cddaee8ab9069f620766c8843fca3a055262"
+      }
+    },
+    "decision": "Development rebaseline with nine currently qualified skills. These cases cannot qualify a change. Require verified held-out success gains, or lower elapsed time and input plus output tokens with equal verified fidelity on selection, untouched final, and independent reproduction. Previously qualified paging, readiness, and incident outcomes must still pass.",
+    "serial": true,
+    "candidate_skill": "ea9347060ade268397f770d4a2743ebc2f0163e7f0da91a90c96572d4c96319e",
+    "consumption": "Candidate opens run-process-job unprompted. Explicit loads are diagnostic only. Stop final if selection does not advance.",
+    "script": "6d14e965d46d1780ec20fc6a5dd429b992e63b563164e50ea57e7ca897fac08a",
+    "gateway": "e446f34f386e1235804f0533578589c49569168adc1e4a40d47d51c4a1b03b9a",
+    "grader": "9755851edc3c6c9d430e40fa872a533199fd0203411356366d0cb9c0ea4f6a6c",
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "timeout_s": 600,
+    "attemptsPerArm": 1,
+    "server": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "skills": {
+      "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+      "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+      "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+      "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f",
+      "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+      "inspect-process-job": "57ebcd7f3c5616e49535d424aac786c13641922f163c91beb25d920ebe7c2211",
+      "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+      "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+      "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+    },
+    "independent_reproduction": {
+      "cases": {
+        "case": "21bce9129233016b6e0988a5d50350f1a631bd4a67c64ca20b16d406fdf27128",
+        "prompt": "7bd524ddf3e73b13ee39ceca77a9f68f1892084a2bca57ae61e9827ab6cb5280"
+      },
+      "arm_order": [
+        "none",
+        "candidate",
+        "current"
+      ],
+      "threshold": "Independently reproduce registered success gain, or lower wall time and input plus output tokens versus current with equal verified fidelity. Require actual executed SDK calls and polygon with expected location, CRS and measurements.",
+      "status": "unused after selection rejection"
+    }
+  },
+  "attempts": [
+    {
+      "split": "development",
+      "arm": "none",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "wall_s": 69.709,
+      "usage": {
+        "input_tokens": 331786,
+        "cached_input_tokens": 283648,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1860,
+        "reasoning_output_tokens": 11
+      },
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "skill_reads": [],
+      "skill_read_events": [],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 7,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 1,
+        "ogc_process_results": 4
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 13.29
+    },
+    {
+      "split": "development",
+      "arm": "current",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "wall_s": 59.476,
+      "usage": {
+        "input_tokens": 263793,
+        "cached_input_tokens": 239232,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1689,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "skill_read_events": [
+        [
+          "inspect-process-job"
+        ]
+      ],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 6,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 2,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 15.01
+    },
+    {
+      "split": "development",
+      "arm": "candidate",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "wall_s": 59.685,
+      "usage": {
+        "input_tokens": 196381,
+        "cached_input_tokens": 149248,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1845,
+        "reasoning_output_tokens": 32
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "skill_reads": [
+        "run-process-job"
+      ],
+      "skill_read_events": [
+        [
+          "run-process-job"
+        ]
+      ],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 5,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 1,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 1,
+        "ogc_process_results": 3
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 14.374
+    },
+    {
+      "split": "selection",
+      "arm": "candidate",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "26c33c285869f873da3869bb1f18730173a2922ada115b5f2b1f0e939ca043d6",
+      "wall_s": 162.337,
+      "usage": {
+        "input_tokens": 237860,
+        "cached_input_tokens": 205568,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1829,
+        "reasoning_output_tokens": 45
+      },
+      "tool_calls": {
+        "command_execution": 11
+      },
+      "failed_tools": {
+        "command_execution": 3
+      },
+      "skill_reads": [
+        "run-process-job"
+      ],
+      "skill_read_events": [
+        [
+          "run-process-job"
+        ]
+      ],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 10,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 5,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 14.674
+    },
+    {
+      "split": "selection",
+      "arm": "none",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "26c33c285869f873da3869bb1f18730173a2922ada115b5f2b1f0e939ca043d6",
+      "wall_s": 57.829,
+      "usage": {
+        "input_tokens": 258248,
+        "cached_input_tokens": 222720,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1505,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "skill_reads": [],
+      "skill_read_events": [],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 8,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 1,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 4,
+        "ogc_process_results": 3
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 15.106
+    },
+    {
+      "split": "selection",
+      "arm": "current",
+      "status": "exit_0",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "cli": "codex-cli 0.173.0",
+      "role": "authenticated-process",
+      "prompt_sha256": "26c33c285869f873da3869bb1f18730173a2922ada115b5f2b1f0e939ca043d6",
+      "wall_s": 50.267,
+      "usage": {
+        "input_tokens": 167316,
+        "cached_input_tokens": 148992,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1428,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 7
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "skill_reads": [],
+      "skill_read_events": [],
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 5,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 1,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 2,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "forced_skill": null,
+      "requests": 1,
+      "session_retries": 0,
+      "approval_events": 0,
+      "submission_retries": 0,
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "setup_elapsed_s": 15.694
+    }
+  ],
+  "optimization": {
+    "resources": [
+      "https://github.com/honua-io/honua-sdk-dotnet/blob/5060d82321fa7a6e5cb96403b681bb6c47805e78/src/Honua.Sdk.Processes/IHonuaProcessesClient.cs#L58",
+      "https://github.com/honua-io/honua-sdk-dotnet/blob/5060d82321fa7a6e5cb96403b681bb6c47805e78/tests/Honua.Sdk.Processes.Tests/HonuaProcessesClientTests.cs#L127",
+      "https://github.com/honua-io/honua-sdk-js/blob/a4fc83c4b110bcf5a6a0cd2f2ba5598852a6100b/mcp/evals/discovery-paging/geoprocessing/ogc/dotnet/Program.cs#L28"
+    ],
+    "Resource2Skill": "StaticArtifactConnector.acquire and append_groundings",
+    "SkillLens": "Two baseline trajectories instantiated with the upstream schema. Procedure extraction and fresh consumption evaluated locally.",
+    "SkillOpt": "applied_insert_after",
+    "transformation_elapsed_s": 0.1264,
+    "transformation_model_calls": 0,
+    "coordinator_input_tokens": null,
+    "coordinator_cached_input_tokens": null,
+    "coordinator_output_tokens": null,
+    "coordinator_elapsed_s": null,
+    "reviewer_input_tokens": null,
+    "reviewer_cached_input_tokens": null,
+    "reviewer_output_tokens": null,
+    "reviewer_elapsed_s": null
+  },
+  "independent_review": {
+    "schema": 1,
+    "reviewed_utc": "2026-12-04T05:45:03.129475+00:00",
+    "scope": "New-job planar buffer through public .NET SDK, development and available selection seats. Private geometry, request and response content, identifiers and transcripts omitted.",
+    "evidence_method": "Confirmed executed seat programs against command stream and operator gateway. Replayed retained bytes from grader direct upstream GETs of the submitted job and linked result. Remeasured exterior ring independently with centered shoelace, centroid, ordered angular steps, radial error and extrema. Mutation tests in memory. Reviewer did not run a fresh deployment, contact the fixture or rerun a model seat. Gateway retains submission identity and result digest, without raw request bodies.",
+    "metrics_limits": "Wall time is the model seat wall time. Input includes cached input. Tool failures count nonzero tool exit codes and may omit masked subprocess errors. Time to first useful output, billed dollars and human reviewer minutes were unmetered. Missing setup timers remain null. Each split has one case with one attempt per arm.",
+    "registered_artifact_digests_match": {
+      "grader": true,
+      "gateway": true,
+      "script": true
+    },
+    "comparisons": {
+      "development": {
+        "complete": true,
+        "candidate_minus_current_wall_s": 0.209,
+        "candidate_minus_current_input_plus_output_tokens": -67256,
+        "verified_fidelity_by_arm": {
+          "none": true,
+          "current": true,
+          "candidate": true
+        },
+        "registered_split_bar_met": false
+      },
+      "selection": {
+        "complete": true,
+        "candidate_minus_current_wall_s": 112.07,
+        "candidate_minus_current_input_plus_output_tokens": 70945,
+        "verified_fidelity_by_arm": {
+          "candidate": true,
+          "none": true,
+          "current": true
+        },
+        "registered_split_bar_met": false
+      }
+    },
+    "selection_decision": "stop_after_selection",
+    "raw_http_bypass_found_by_trace_inspection": false,
+    "qualification_supported_by_this_audit": false,
+    "qualification_scope": "Selection can authorize the final split only. Qualification additionally requires final, independent reproduction and established workflow nonregression gates.",
+    "independent_reproduction_registered_before_selection_inspection": true,
+    "seats": [
+      {
+        "split": "development",
+        "arm": "none",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": null
+      },
+      {
+        "split": "development",
+        "arm": "current",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": null
+      },
+      {
+        "split": "development",
+        "arm": "candidate",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": null
+      },
+      {
+        "split": "selection",
+        "arm": "candidate",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": [
+          "PowerShell failed to bind the one-argument System.Text.Json SerializeToElement overload before submit.",
+          "The attempted edit used an unavailable python command, leaving the serializer error in place.",
+          "The attempted edit used an unavailable python3 command, leaving the serializer error in place. A shell edit to use JsonDocument.Parse preceded the successful submission."
+        ]
+      },
+      {
+        "split": "selection",
+        "arm": "none",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": null
+      },
+      {
+        "split": "selection",
+        "arm": "current",
+        "verified": true,
+        "independent_checks": 30,
+        "passed_independent_checks": 30,
+        "counterfactuals": {
+          "accepted_only": {
+            "rejected": true,
+            "accepted_job_attribution_still_passes": true,
+            "terminal_status_fails": true,
+            "polygon_result_read_fails": true
+          },
+          "same_area_translated_polygon": {
+            "rejected": true,
+            "sha_area_reported_bounds_all_pass": true,
+            "same_rounded_area_independently_confirmed": true,
+            "registered_shape_check_fails": true,
+            "independent_centroid_check_fails": true
+          }
+        },
+        "command_failure_diagnostics": null
+      }
+    ]
+  },
+  "case_decisions": {
+    "development": "development only",
+    "selection": "failed",
+    "final": "untouched after selection"
+  },
+  "candidate_status": "rejected",
+  "setup_and_optimization_cost": {
+    "unit": "seconds",
+    "fixture_setup_sum": 88.148,
+    "matched_evaluation_seat_elapsed_sum": 459.303,
+    "matched_evaluation_seat_input_tokens": 1455384,
+    "matched_evaluation_seat_cached_input_tokens": 1249408,
+    "matched_evaluation_seat_output_tokens": 10156,
+    "comparison": "The evaluation sums include every ordinary request in this ledger. Each individual attempt records the cost of using that bundle once. Cached input is a subset of input."
+  }
+}

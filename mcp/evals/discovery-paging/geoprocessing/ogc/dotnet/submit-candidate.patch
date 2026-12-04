@@ -1,0 +1,21 @@
+--- /dev/null
++++ b/skills/run-process-job/SKILL.md
+@@ -0,0 +1,18 @@
++---
++name: run-process-job
++description: Use when a developer wants to submit a new background geoprocessing analysis with the Honua .NET SDK, wait for completion, and use its returned output.
++---
++
++# Run a process job with the .NET SDK
++
++Create a `Honua.Sdk.Processes.HonuaProcessesClient` with a configured `HttpClient` whose base address is the server origin. Read the process description with `GetProcessAsync(processId)` for its input names and types.
++
++For a planar `geometry.buffer`, serialize the projected point as base64 WKB with NetTopologySuite’s `WKBWriter`. Use the point’s EPSG code for `srid`, the requested distance in its linear units, and `false` for `geodesic`. Supply each advertised string as a JSON string in a `Dictionary<string, JsonElement>`. In PowerShell, load the installed `NetTopologySuite.dll` from the SDK assembly directory before using its geometry types.
++
++```csharp
++var submitted = await processes.SubmitJobAsync(processId, inputs);
++var terminal = await processes.WaitForTerminalAsync(submitted.JobId, timeout, pollingInterval);
++var outputs = (await processes.GetJobResultsAsync(terminal.JobId)).Outputs;
++```
++
++Retain the acknowledged ID if waiting times out. On failure, read that job’s status and message. On success, use the returned output member name and its media type. For a GeoJSON Feature, measure the returned `value.geometry` in the requested CRS. Keep those results for subsequent measurements in the same request.
