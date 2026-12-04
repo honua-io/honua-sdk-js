@@ -76,4 +76,28 @@ describe("query-pagination result integrity", () => {
     ]);
     expect(contract?.status).toBe("failed");
   });
+  it.each([undefined, null, "", " ", true, {}, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects an invalid feature identifier %s",
+    async (id) => {
+      const { contract } = await queryPagination([
+        featurePage(1, "one"),
+        { structuredContent: { features: [{ id }] } },
+      ]);
+      expect(contract?.status).toBe("failed");
+    },
+  );
+
+  it("rejects missing identifiers in JSON text pages", async () => {
+    const { contract } = await queryPagination([
+      featurePage(1, "one"),
+      { content: [{ type: "text", text: JSON.stringify({ features: [{}] }) }] },
+    ]);
+    expect(contract?.status).toBe("failed");
+  });
+  it("skips a single valid text page without an identifier projection", async () => {
+    const { contract } = await queryPagination([
+      { content: [{ type: "text", text: JSON.stringify({ features: [{ attributes: { label: "entry" } }] }) }] },
+    ]);
+    expect(contract?.status).toBe("skipped");
+  });
 });
