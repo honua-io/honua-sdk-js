@@ -69,6 +69,59 @@ describe("query-pagination result integrity", () => {
     });
   });
 
+  it("rejects repeated neutral IDs even when objectid attributes change", async () => {
+    const { contract } = await queryPagination(
+      [
+        { features: [{ id: "same", attributes: { objectid: 1 } }], nextCursor: "one" },
+        { features: [{ id: "same", attributes: { objectid: 2 } }] },
+      ].map((page) => ({ content: [{ type: "text", text: JSON.stringify(page) }] })),
+      "ogc-features:observations",
+    );
+    expect(contract?.status).toBe("failed");
+  });
+
+  it("prefers valid neutral IDs over empty objectid attributes", async () => {
+    const { contract } = await queryPagination(
+      [
+        { structuredContent: { features: [{ id: "first", attributes: { objectid: "" } }], nextCursor: "one" } },
+        { structuredContent: { features: [{ id: "second", attributes: { objectid: "" } }] } },
+      ],
+      "ogc-features:observations",
+    );
+    expect(contract?.status).toBe("passed");
+  });
+
+  it("falls back to valid native feature IDs when objectid is invalid", async () => {
+    const { contract } = await queryPagination([
+      { structuredContent: { features: [{ id: 1, attributes: { objectid: "" } }], nextCursor: "one" } },
+      { structuredContent: { features: [{ id: 2, attributes: { objectid: true } }] } },
+    ]);
+    expect(contract?.status).toBe("passed");
+  });
+
+  it("preserves native objectid identity when explicit IDs differ", async () => {
+    const { contract } = await queryPagination([
+      { structuredContent: { features: [{ id: "first", attributes: { OBJECTID: 3 } }], nextCursor: "one" } },
+      { structuredContent: { features: [{ id: "second", attributes: { OBJECTID: 3 } }] } },
+    ]);
+    expect(contract?.status).toBe("failed");
+  });
+
+  it("preserves the resolved scratch target and native layer key", async () => {
+    const callTool = vi.fn().mockResolvedValue({ structuredContent: { features: [] } });
+    await runDeepContracts({
+      client: { callTool } as unknown as Client,
+      advertisedToolNames: new Set(["honua_query_features"]),
+      layerKey: "serviceLayerIndex",
+      isDisposableBackend: false,
+      env: { HONUA_MCP_EDIT_SERVICE_ID: "scratch", HONUA_MCP_EDIT_LAYER_ID: "7" },
+    });
+    expect(callTool).toHaveBeenCalledWith({
+      name: "honua_query_features",
+      arguments: { serviceId: "scratch", serviceLayerIndex: 7, limit: 2 },
+    });
+  });
+
   it("rejects a first-page tool error instead of skipping pagination", async () => {
     const { contract } = await queryPagination([{ isError: true }]);
     expect(contract?.status).toBe("failed");

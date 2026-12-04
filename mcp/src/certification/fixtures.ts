@@ -49,6 +49,15 @@ export function resolveRoundTripEnv(env: NodeJS.ProcessEnv = process.env): Round
   };
 }
 
+export function buildSourceArguments(
+  target: EditTarget,
+  addressing: Pick<RoundTripEnv, "sourceRef" | "layerKey">,
+): Record<string, unknown> {
+  return addressing.sourceRef
+    ? { source: addressing.sourceRef }
+    : { serviceId: target.serviceId, [addressing.layerKey ?? "layerId"]: target.layerId };
+}
+
 /**
  * Build the read-only round-trip argument map keyed by advertised tool name.
  * Tools without a fixture entry are still discovered, schema/conformance/output
@@ -56,12 +65,12 @@ export function resolveRoundTripEnv(env: NodeJS.ProcessEnv = process.env): Round
  * listed here.
  */
 export function buildRoundTripInputs(env: RoundTripEnv): Record<string, Record<string, unknown>> {
-  const { serviceId, layerId, address } = env;
+  const { address } = env;
   // Source-addressed tools round-trip through the protocol-neutral reference
   // when the target provides one (#1005), and otherwise through the deprecated
   // GeoServices pair — so both addressing modes stay certified.
-  const layerRef: Record<string, unknown> = { serviceId, [env.layerKey ?? "layerId"]: layerId };
-  const target: Record<string, unknown> = env.sourceRef ? { source: env.sourceRef } : layerRef;
+  const layerRef = buildSourceArguments(env, { ...(env.layerKey ? { layerKey: env.layerKey } : {}) });
+  const target = buildSourceArguments(env, env);
   const statisticField = env.statisticField ?? "OBJECTID";
   return {
     // ── Platform-free standalone surface tools (issues #369, #1005). Round-tripped
