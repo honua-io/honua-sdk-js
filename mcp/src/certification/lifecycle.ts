@@ -364,6 +364,13 @@ async function runJobLifecycle(options: DeepContractOptions, mutationAllowed: bo
   }
 }
 
+function queryFeatureKey(id: unknown): string {
+  if ((typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id.trim().length > 0)) {
+    return String(id);
+  }
+  throw new Error("query feature must contain a finite numeric or nonempty string identifier");
+}
+
 // ── Contract 3: query_features pagination (read-only, safe against any target) ─
 
 async function runQueryPagination(options: DeepContractOptions, target: EditTarget): Promise<ContractCheck> {
@@ -389,8 +396,15 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
         args.cursor = cursor;
       }
       const result = { structuredContent: queryPagePayload(await callTool(client, QUERY_TOOL, args)) };
-      const keys = featureObjectIds(result).map((id) => String(id));
       const nextCursor = result.structuredContent?.nextCursor;
+      if (pages.length === 0 && nextCursor == null) {
+        return skip(
+          contract,
+          QUERY_TOOL,
+          "surface returned a single page with no nextCursor (pagination not exercised)",
+        );
+      }
+      const keys = featureObjectIds(result).map(queryFeatureKey);
       pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
       if (typeof nextCursor !== "string") {
         break;
@@ -398,14 +412,6 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
       cursor = nextCursor;
     }
 
-    const paginated = pages.length > 1 || pages[0]?.nextCursor !== undefined;
-    if (!paginated) {
-      return skip(
-        contract,
-        QUERY_TOOL,
-        `surface returned a single page with no nextCursor (pagination not exercised — pre-P1 surface or fewer than ${PAGE_LIMIT} features)`,
-      );
-    }
     const outcome = checkPaginationContract(pages);
     return {
       contract,
