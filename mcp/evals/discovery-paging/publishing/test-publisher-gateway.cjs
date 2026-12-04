@@ -40,12 +40,18 @@ test('publisher credential follows the service catalog and the registered source
   }
   assert.match(port || '', /^\d+$/);
   for (const [method, route, credential, forwarded] of [
+    ['GET', '/api/v1/admin/connections', true, true],
+    ['GET', '/api/v1/admin/connections/', true, true],
+    ['GET', '/api/v1/admin/connections//', true, false],
+    ['GET', '/api/v1/admin/connections/survey/layers/', true, true],
     ['GET', '/api/v1/admin/services/', true, true],
     ['GET', '/api/v1/admin/services', true, true],
     ['GET', '/api/v1/admin/services/field_surveys/settings', true, true],
     ['GET', '/api/v1/admin/services/other/settings', true, false],
     ['PUT', '/api/v1/admin/services/field_surveys/settings', true, false],
     ['POST', '/api/v1/admin/connections/survey/layers', true, true],
+    ['POST', '/api/v1/admin/connections/survey/layers/', true, true],
+    ['POST', '/api/v1/admin/connections/other/layers/', true, false],
     ['POST', '/api/v1/admin/connections/other/layers', true, false],
     ['POST', '/api/v1/admin/services/', true, false],
     ['GET', '/api/v1/admin/services/', false, false],
@@ -63,5 +69,5 @@ test('publisher credential follows the service catalog and the registered source
   const rows = records.trim().split('\n').map(line => JSON.parse(line));
   assert.equal(rows.filter(row => row.publisherWriteAudit === 1).length, 1);
   assert.deepEqual(rows.filter(row => row.event === 'write_attempt').map(row => row.method),
-    ['PUT', 'POST', 'POST', 'POST', 'DELETE']);
+    ['PUT', 'POST', 'POST', 'POST', 'POST', 'POST', 'DELETE']);
 });

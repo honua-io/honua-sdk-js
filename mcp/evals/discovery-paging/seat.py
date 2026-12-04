@@ -77,10 +77,11 @@ def task(layer, kind):
 
 def add_packages(args, cmd):
     if getattr(args, "publisher_profile", None):
-        cmd.extend(mount(args.publisher_profile / "packages", "/opt/honua/publisher"))
-        cmd.extend(["-e", "PYTHONPATH=/opt/honua/publisher", "-e", "PYTHONDONTWRITEBYTECODE=1",
-                    "-e", "HONUA_SDK_WITNESS=/work/.sdk-events.jsonl", "-e", f"HONUA_BASE_URL={BASE}",
-                    "-e", "HONUA_API_KEY=local-publisher"])
+        cmd.extend(["-e", f"HONUA_BASE_URL={BASE}", "-e", "HONUA_API_KEY=local-publisher"])
+        if args.surface == "sdk-python":
+            cmd.extend(mount(args.publisher_profile / "packages", "/opt/honua/publisher"))
+            cmd.extend(["-e", "PYTHONPATH=/opt/honua/publisher", "-e", "PYTHONDONTWRITEBYTECODE=1",
+                        "-e", "HONUA_SDK_WITNESS=/work/.sdk-events.jsonl"])
     if args.surface in ("sdk-python", "sdk-dotnet"):
         return  # These SDKs and their dependencies are installed in the image.
     sdk = "/work/node_modules/@honua/sdk-js"
@@ -137,8 +138,9 @@ def prepare(args, run):
     profile.mkdir()
     instructions = policy(args.surface, args.minimal_sdk_policy)
     if getattr(args, "publisher_profile", None):
-        instructions = ("Use the installed public Honua Python SDKs. HONUA_BASE_URL contains the "
-                        "service origin and HONUA_API_KEY holds the publisher credential.")
+        if args.surface == "sdk-python":
+            instructions = "Use the installed public Honua Python SDKs."
+        instructions += " HONUA_BASE_URL contains the service origin and HONUA_API_KEY holds the publisher credential."
     (work / "AGENTS.md").write_text(instructions + "\n")
     # Each profile starts authenticated with no inherited sessions, skills, config or MCP servers.
     shutil.copyfile(args.auth, profile / "auth.json")
@@ -376,7 +378,7 @@ def main():
     parser.add_argument("--force-skill", help="Name an installed skill in a diagnostic prompt")
     parser.add_argument("--mcp-key-file", type=Path, help="Gateway-only secret file for the native and proxy MCP roles")
     parser.add_argument("--process-key-file", type=Path, help="Gateway-only role key for SDK OGC Processes requests")
-    parser.add_argument("--publisher-profile", type=Path, help="Private pinned Python packages and connection-scoped publisher role")
+    parser.add_argument("--publisher-profile", type=Path, help="Private connection-scoped publisher role and any surface-specific packages")
     parser.add_argument("--js-build", type=Path, default=REPO, help="Root of a prepared public JS build snapshot")
     parser.add_argument("--source", type=Path, help="Private paired observations for the host verifier")
     parser.add_argument("--upstream", default="http://honua:8080")
@@ -388,10 +390,12 @@ def main():
     args = parser.parse_args()
     if args.publisher_profile:
         args.publisher_profile = args.publisher_profile.resolve()
-        if (args.surface != "sdk-python" or not args.role_label or args.process_key_file or args.mcp_key_file
-                or not all((args.publisher_profile / name).is_file() for name in
-                           ("connection", "service", "publisher.key", "packages/sitecustomize.py"))):
-            parser.error("--publisher-profile requires sdk-python, --role-label and the prepared publisher profile")
+        required = ["connection", "service", "publisher.key"]
+        if args.surface == "sdk-python":
+            required.append("packages/sitecustomize.py")
+        if (args.surface not in ("sdk-python", "sdk-dotnet") or not args.role_label or args.process_key_file
+                or args.mcp_key_file or not all((args.publisher_profile / name).is_file() for name in required)):
+            parser.error("--publisher-profile requires a supported SDK, --role-label and its prepared profile")
     if args.process_key_file:
         if not args.surface.startswith("sdk-") or not args.role_label or not args.process_key_file.is_file():
             parser.error("--process-key-file requires an SDK surface, existing key file and --role-label")
@@ -447,7 +451,7 @@ def main():
             subprocess.run(["docker", "rm", "-f", names[2]], capture_output=True)
             with (run / "http.jsonl").open("wb") as out, (run / "relay-stderr").open("wb") as err:
                 log_result = subprocess.run(["docker", "logs", names[1]], stdout=out, stderr=err)
-                if args.task == "python-public-readback":
+                if args.task == "python-public-readback" or (args.surface == "sdk-dotnet" and args.publisher_profile):
                     metrics["gateway_log_complete"] = log_result.returncode == 0
             subprocess.run(["docker", "rm", "-f", names[1]], capture_output=True)
             subprocess.run(["docker", "network", "rm", names[0]], capture_output=True)

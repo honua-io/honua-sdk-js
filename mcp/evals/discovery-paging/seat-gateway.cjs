@@ -8,9 +8,10 @@ const processKey = process.env.PROCESS_KEY_FILE ? readFileSync(process.env.PROCE
 const publisherKey = process.env.PUBLISHER_KEY_FILE ? readFileSync(process.env.PUBLISHER_KEY_FILE, 'utf8').trim() : null;
 const connections = '/api/v1/admin/connections';
 const connection = connections + '/' + process.env.PUBLISHER_CONNECTION;
+const layerCollection = connection + '/layers';
 const services = '/api/v1/admin/services';
 const publisherReads = new Set([
-  connections, connection, connection + '/tables', connection + '/layers',
+  connections, connections + '/', connection, connection + '/tables', layerCollection, layerCollection + '/',
   services, services + '/', services + '/' + encodeURIComponent(process.env.PUBLISHER_SERVICE) + '/settings',
 ]);
 const processRoute = /^\/ogc\/processes(?:\/(?:conformance|processes(?:\/[a-zA-Z0-9._-]+(?:\/execution)?)?|jobs\/[a-zA-Z0-9_-]+(?:\/results)?))?$/;
@@ -33,7 +34,7 @@ const gateway = http.createServer((req, res) => {
   delete headers['x-honua-eval-call'];
   const path = req.url.split('?', 1)[0];
   const publishRoute = (req.method === 'GET' && publisherReads.has(path)) ||
-    (req.method === 'POST' && path === connection + '/layers');
+    (req.method === 'POST' && (path === layerCollection || path === layerCollection + '/'));
   const publisherApplied = Boolean(publisherKey && req.headers['x-api-key'] === 'local-publisher' && publishRoute);
   if (publisherApplied) headers['x-api-key'] = publisherKey;
   if (mcpKey && path === '/mcp') headers['x-api-key'] = mcpKey;

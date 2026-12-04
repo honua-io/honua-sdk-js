@@ -57,7 +57,25 @@ An independent reviewer repeated publication on fresh instances of both builds. 
 
 Removing one ID or replacing it with a duplicate failed verification on both genuine responses. A separate simulated server returned HTTP 200 with the wrong schema, the wrong primary key or an unsuccessful receipt. The compiled client and verifier rejected all three and accepted the valid receipt. The grader also rejected a modified admin DLL and a receipt missing the pinned Git revision. The ledger includes the initial failed mock setup.
 
-These scripted development runs used the SDK built from pinned source. The packaged NuGet consumer path, ordinary-request skill discovery and held-out cost for .NET publishing remain unmeasured.
+The compiled examples used assemblies from the pinned SDK source. Installation from the public NuGet feed remains untested.
+
+## Ordinary .NET publishing
+
+Two fresh agents each found the registered source, published it once and reopened the layer through a new anonymous .NET SDK client. Both returned the three qualifying IDs on their first attempt. After credential revocation, a separate anonymous reader matched the IDs to the independent source oracle. Each fixture retained the same 181 control records and had zero proposals. The two agents used identical development fixtures, SDK assemblies, model settings, gateway and permissions. The current-bundle agent discovered and opened `honua-services`. [Registered trial](PROTOCOL.md#ordinary-net-publishing-development-trial) · [Five attempt records](dotnet-agent-measurements.jsonl)
+
+| Gateway | Skill bundle | Verified outcome | Agent seconds | Seconds including fixture | Input / cached input / output tokens | Shell calls (failed) |
+| --- | --- | --- | ---: | ---: | --- | ---: |
+| Original | None | Fail | 89.301 | 108.175 | 364657 / 329600 / 1870 | 17 (6) |
+| Original | Current | Fail | 50.000 | 70.722 | 213809 / 183680 / 1252 | 12 (3) |
+| Original | Current, explicitly loaded | Diagnostic failed | 48.136 | 66.334 | 104773 / 74496 / 648 | 5 (1) |
+| Corrected | None | First pass | 53.746 | 72.105 | 221843 / 199552 / 1291 | 12 (0) |
+| Corrected | Current | First pass | 82.822 | 101.813 | 322018 / 284288 / 1801 | 15 (2) |
+
+All three original attempts stopped before publishing. The SDK sent a trailing slash on the connection-list request. The evaluation gateway withheld the registered publisher credential on that spelling and the server returned HTTP 401. Explicitly loading the skill reproduced the failure. Correcting the gateway's scoped route check allowed both ordinary arms to publish on fresh fixtures.
+
+An independent reviewer traced the answer to the executed public SDK calls in each corrected session. The no-skill agent called `QueryObjectIdsAsync` on the layer in its publication receipt. The current-bundle agent tried an administrative service listing without credentials and received HTTP 401. It then enabled GeoServices on a fresh anonymous client and obtained the feature IDs with `QueryAllAsync`. The verifier rejected a missing ID and a duplicate replacing a member at the correct count in both sessions. A request to an unrelated public layer can pass the wire screen alone, so qualification also requires the independent check of the layer, filter and SDK results.
+
+In this development pair, the current bundle took 29.076 more agent seconds and consumed 100,685 more input plus output tokens at equal fidelity. No skill edit was accepted. The .NET selection and final cases remain sealed. Diagnosing the gateway cost three earlier agent sessions totaling 187.437 seconds, 683,239 input tokens (587,776 cached) and 3,770 output tokens. None of the five attempts involved human intervention or approval. SDK retry counts and the cost of authoring and independent review are unknown.
 
 ## Ordinary Python publishing
 

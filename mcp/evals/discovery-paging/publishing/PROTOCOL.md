@@ -178,3 +178,20 @@ done
 ```
 
 For a failed installed arm, repeat its command with `--force-skill honua-services` and the same bundle. Export the content-free receipts using `"$py" -B "$lane/python_results.py" "$trial_state"`. Each receipt records agent elapsed time and end-to-end time including setup and grading.
+
+## Ordinary .NET publishing development trial
+
+Use the same ordinary publication request, development fixture, baseline server, model, and eight-skill operator bundle as the Python trial. Set the SDK surface to .NET. Run the no-skill and current arms sequentially. Repeat a failed current arm with honua-services explicitly loaded. A forced run is diagnostic. Leave selection and final sources sealed.
+
+For SDK 6.4.0 the gateway must forward the registered publisher credential on the connection collection and on the registered connection's layer collection with either spelling of the trailing slash. Run `node --test publishing/test-publisher-gateway.cjs` from the discovery-paging directory before the seats. If a gateway defect affected an arm, retain all its attempts. Repeat both ordinary arms with the corrected gateway on fresh fixtures and compare only arms with the same gateway digest.
+
+The host checks the SDK revision and records actual usage, successful scoped publication, an anonymous data read after publication, and an exact answer against the private source. A separate anonymous process checks exact public membership after credential revocation. Those wire checks alone cannot establish SDK use. For every passing screen, an independent reviewer must inspect the executed script and corresponding gateway requests, verify public .NET methods discovered and published the requested source, confirm that a fresh anonymous SDK client reopened the specific layer, and trace every returned ID to its data. A raw HTTP substitution, publisher-bearing read, missing page, or duplicate replacing a member fails. Record the review separately. Keep the raw evidence private.
+
+```bash
+"$py" -B "$lane/python_trial.py" development none --sdk dotnet --slot 11 \
+  --state "$trial_state" --server-repo "$server_repo"
+"$py" -B "$lane/python_trial.py" development current --sdk dotnet --slot 11 \
+  --skills "$state/current-operator" --state "$trial_state" --server-repo "$server_repo"
+```
+
+A screen that passes returns exit code 2 pending independent review. A failed trial returns 1. Save the five boolean SDK findings listed in `python_results.SDK_REVIEW` in a private JSON object keyed by the SHA-256 of the original attempt receipt. Export with `python_results.py "$trial_state" --reviews "$review_file"`. A review cannot turn a failed host check into a pass. Retain the exported aggregate and keep private evidence out of git.
