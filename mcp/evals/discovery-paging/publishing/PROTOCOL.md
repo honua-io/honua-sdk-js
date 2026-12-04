@@ -66,7 +66,24 @@ Run each arm from a fresh fixture on the baseline build with the same model, set
 
 Credit first-pass success only when executed Python SDK calls discover the connection, publish the requested table, and reopen the public target in a new client. Bind the returned IDs to that read. The independent grader must also confirm that the target was absent initially, the control is stable, the typed receipt matches, and a fresh anonymous process after key revocation reads the exact source membership with no duplicates. Reject an answer copied from the source, a pending proposal presented as a publication, and a correct count with a missing or substituted ID.
 
-Freeze any candidate on development before comparing matched no-skill, current and candidate runs on separate selection and untouched cases. Include a neighboring request to inspect an already published layer without writing. Require an independent reproduction of any gain, and report elapsed time and tokens separately. The current recorded Python publication runs are direct capability checks.
+Use the pinned interpreter from the standard publisher reference and the eight-skill current operator bundle from the [seat setup](../README.md). Run each arm sequentially. The runner writes a private attempt receipt even if independent verification fails.
+
+```bash
+py="$state/python-publisher/bin/python"
+"$py" -B "$lane/python_trial.py" development none --slot 11 \
+  --state "$state" --server-repo "$server_repo"
+"$py" -B "$lane/python_trial.py" development current --skills "$state/current-operator" \
+  --slot 11 --state "$state" --server-repo "$server_repo"
+"$py" -B -m unittest discover -s "$lane" -p 'test_*.py'
+node --test "$lane/test-publisher-gateway.cjs"
+python3 -B "$lane/python_results.py" "$state" > "$lane/python-agent-measurements.jsonl"
+```
+
+The host correlates successful SDK method returns with gateway requests, including whether the publisher credential was applied. It checks the submitted filter, member IDs and target index against the independent read. A public reader can use the index from publication directly or look it up again in the catalog. The runner saves the post-revocation readback in private state before grading the agent. Session wall time covers the agent invocation. Total elapsed time includes setup, grading and teardown.
+
+The gateway supplies the real publisher credential for connection discovery, the registered connection's reads and publication, the service catalog, and the named service's settings read. Public data reads use an anonymous request. A second successful publication to the connection fails verification even if the final readback looks correct. Compare ordinary runs on the same gateway revision. To diagnose a failed current run, repeat the current command with `--force-skill honua-services`. The forced prompt has its own fingerprint and is ineligible for first-pass success. Export from a private state directory dedicated to these trials.
+
+Freeze any candidate on development before comparing matched no-skill, current and candidate runs on separate selection and untouched cases. Include a neighboring request to inspect an already published layer without writing. Require an independent reproduction of any gain, and report elapsed time and tokens separately.
 
 ## Correction and approval
 

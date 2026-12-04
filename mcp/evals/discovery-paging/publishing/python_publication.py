@@ -59,7 +59,8 @@ def read_public(origin, case):
         query = urlencode({"f": "json", "where": f"{field} = '{value}'", "returnIdsOnly": "true"})
         reply = reader.get(f"{base}/{matches[0]}/query?{query}")
         ids = reply[1].get("objectIds") if isinstance(reply[1], dict) else None
-        result.update(exact=members_match(reply, expected), matchingCount=len(ids) if isinstance(ids, list) else None)
+        result.update(public_index=matches[0], exact=members_match(reply, expected),
+                      matchingCount=len(ids) if isinstance(ids, list) else None)
     return {**result, "reads": reader.calls}
 
 

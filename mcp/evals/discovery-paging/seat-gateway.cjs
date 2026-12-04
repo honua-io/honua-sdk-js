@@ -5,6 +5,14 @@ const {createHash} = require('node:crypto');
 const {readFileSync, writeFileSync} = require('node:fs');
 const mcpKey = process.env.MCP_KEY_FILE ? readFileSync(process.env.MCP_KEY_FILE, 'utf8').trim() : null;
 const processKey = process.env.PROCESS_KEY_FILE ? readFileSync(process.env.PROCESS_KEY_FILE, 'utf8').trim() : null;
+const publisherKey = process.env.PUBLISHER_KEY_FILE ? readFileSync(process.env.PUBLISHER_KEY_FILE, 'utf8').trim() : null;
+const connections = '/api/v1/admin/connections';
+const connection = connections + '/' + process.env.PUBLISHER_CONNECTION;
+const services = '/api/v1/admin/services';
+const publisherReads = new Set([
+  connections, connection, connection + '/tables', connection + '/layers',
+  services, services + '/', services + '/' + encodeURIComponent(process.env.PUBLISHER_SERVICE) + '/settings',
+]);
 const processRoute = /^\/ogc\/processes(?:\/(?:conformance|processes(?:\/[a-zA-Z0-9._-]+(?:\/execution)?)?|jobs\/[a-zA-Z0-9_-]+(?:\/results)?))?$/;
 const allowed = new Set(['chatgpt.com:443', 'auth.openai.com:443', 'api.openai.com:443']);
 const gateway = http.createServer((req, res) => {
@@ -17,7 +25,12 @@ const gateway = http.createServer((req, res) => {
   delete headers.cookie;
   delete headers['proxy-authorization'];
   delete headers['x-api-key'];
+  delete headers['x-honua-eval-call'];
   const path = req.url.split('?', 1)[0];
+  const publishRoute = (req.method === 'GET' && publisherReads.has(path)) ||
+    (req.method === 'POST' && path === connection + '/layers');
+  const publisherApplied = Boolean(publisherKey && req.headers['x-api-key'] === 'local-publisher' && publishRoute);
+  if (publisherApplied) headers['x-api-key'] = publisherKey;
   if (mcpKey && path === '/mcp') headers['x-api-key'] = mcpKey;
   const processPath = processKey && processRoute.test(path) && !path.split('/').some(p => p === '..' || p === '.');
   if (processPath) {
@@ -29,6 +42,14 @@ const gateway = http.createServer((req, res) => {
   }, incoming => {
     res.writeHead(incoming.statusCode, incoming.headers);
     const row = {method: req.method, url: req.url, path, status: incoming.statusCode};
+    if (publisherKey) {
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      row.requestCredential = ['authorization', 'cookie', 'x-api-key'].some(key => key in req.headers) ||
+        [...params.keys()].some(key => /^(?:token|access_token|api_key|apikey)$/i.test(key));
+      row.publisherApplied = publisherApplied;
+      const call = req.headers['x-honua-eval-call'];
+      if (typeof call === 'string' && /^[a-f0-9]{32}$/.test(call)) row.sdk_call = call;
+    }
     if (processPath && req.method === 'POST' && path.endsWith('/execution') && row.status >= 200 && row.status < 300) {
       const chunks = [];
       let bytes = 0;

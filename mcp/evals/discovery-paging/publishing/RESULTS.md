@@ -40,9 +40,22 @@ The public Python admin SDK published the development layer on both pinned serve
 | `786dc6e3` | 1.369 s | 1.667 s | 18.38 s |
 | `c701f8b7` | 1.899 s | 2.142 s | 28.05 s |
 
-On each build the reviewer substituted a different member, duplicated a member while keeping the right count, and removed the catalog entry. All three failed verification. Reordering the correct IDs passed. Each replay used one typed publication call with SDK retries disabled. The JavaScript reference also passed its existing count check. These are scripted capability results. First-pass success and cost from an ordinary Python publishing request remain unmeasured. [All attempts and measurement scope](python-direct-results.json)
+On each build the reviewer substituted a different member, duplicated a member while keeping the right count, and removed the catalog entry. All three failed verification. Reordering the correct IDs passed. Each replay used one typed publication call with SDK retries disabled. The JavaScript reference also passed its existing count check. The scripted results establish capability on the two builds. [All attempts and measurement scope](python-direct-results.json)
 
-Final review found that the verifier checked four receipt fields and could accept an incorrect schema or primary key. The replay now verifies those two fields as well. Before deployment it also checks each installed Python package's version, Git revision and package subdirectory. A fresh independent replay passed on both builds in 1.513 s and 2.052 s from publication through verification, or 19.98 s and 28.26 s including setup, source checks and teardown. The reviewer challenged both receipt fields and each package's revision, subdirectory and installation metadata. All eight incorrect cases failed. The next trial measures how often a fresh agent discovers the publishing procedure and completes the same readback from an ordinary request. [Registered trial](PROTOCOL.md#ordinary-python-publishing-trial)
+Final review found that the verifier checked four receipt fields and could accept an incorrect schema or primary key. The replay now verifies those two fields as well. Before deployment it also checks each installed Python package's version, Git revision and package subdirectory. A fresh independent replay passed on both builds in 1.513 s and 2.052 s from publication through verification, or 19.98 s and 28.26 s including setup, source checks and teardown. The reviewer challenged both receipt fields and each package's revision, subdirectory and installation metadata. All eight incorrect cases failed. [Recorded scripted attempts](python-direct-results.json)
+
+## Ordinary Python publishing
+
+Two fresh agents each published the requested five-row table and returned the three active IDs from one ordinary request. The current-bundle agent discovered and opened `honua-services`. Each seat made one successful publication. After the harness revoked its publisher key, a separate anonymous process found the new layer, verified all three IDs against the seed rows and confirmed the 181-record control. The administrative check found zero proposals. Both runs used the same development fixture, publisher permissions, gateway revision, model, settings and public SDK packages. [Registered trial](PROTOCOL.md#ordinary-python-publishing-trial)
+
+| Skill bundle | First pass | Agent seconds | Seconds including fixture | Input / cached input / output tokens | Shell calls (failed) | HTTP reads / writes |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| None | Pass | 56.216 | 74.277 | 193383 / 161280 / 1236 | 9 (2) | 6 / 1 |
+| Current | Pass | 54.657 | 72.311 | 282759 / 255872 / 1334 | 11 (1) | 12 / 1 |
+
+Both runs finished without human intervention. The current bundle took 1.559 fewer agent seconds and consumed 89,376 more input tokens in this pair. With one development run per arm, the result supports a publishing baseline. Candidate selection, the routing neighbor and held-out Python agent performance remain open. [All nine attempts](python-agent-measurements.jsonl)
+
+The ledger preserves seven earlier attempts. One no-skill seat reached the service, but host grading stopped before the independent readback was saved. On two earlier gateway revisions the current agent opened the intended skill and encountered HTTP 401 when the harness withheld its publisher credential from supported service reads. Both forced-load diagnostics succeeded on their respective revisions. Two ordinary no-skill runs also passed on those revisions. These attempts explain the gateway corrections. The matched pair uses the gateway that permits reading the service list and target service settings. Model usage for optimization and independent review is unknown. Each attempt's usage and verification are reported separately. [Verifier and replay commands](PROTOCOL.md#ordinary-python-publishing-trial)
 
 ## Withdraw an original publication and reopen the correction
 
