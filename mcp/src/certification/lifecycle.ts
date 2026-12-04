@@ -9,6 +9,7 @@ import {
   checkPaginationContract,
 } from "./contracts.js";
 import { type EditTarget, resolveEditTarget } from "./fixtures.js";
+import { queryPagePayload } from "./tool-result.js";
 
 /**
  * Deep, stateful certification contracts (A5 provability): the mutating-tool
@@ -387,7 +388,7 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
       if (cursor) {
         args.cursor = cursor;
       }
-      const result = await callTool(client, QUERY_TOOL, args);
+      const result = { structuredContent: queryPagePayload(await callTool(client, QUERY_TOOL, args)) };
       const keys = featureObjectIds(result).map((id) => String(id));
       const nextCursor = result.structuredContent?.nextCursor;
       pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
