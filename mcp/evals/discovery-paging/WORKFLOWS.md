@@ -13,6 +13,14 @@ The accepted change is the worked JS discovery, schema inspection and paged-quer
 | Compose and style an interactive web map | All arms passed both fixtures on desktop and touch mobile. A click or tap returned the source ID and exact note. | Current and candidate tied on fidelity. Candidate generation took longer on the held-out case. The visibility check rejected all twelve invisible-but-clickable variants. No map edit. [Map results](map/REPORT.md) |
 | Diagnose a failed layer-discovery connection | Six of six ordinary sessions identified the induced permission failure. All observed readiness and the actual denied discovery. | Both installed arms opened `honua-ops`. No diagnostics edit. Nine verifier controls include incorrect diagnoses and missing evidence. [Diagnostics and readiness ledger](evidence/connection-diagnostics.jsonl) |
 
+## Qualification goal
+
+A developer, analyst, publisher or operator should be able to describe a geospatial project once and obtain a result that a second person can reopen and use. One qualifying journey could start with a publisher making observations available, continue with an analyst running a projected buffer through the public SDK, and finish with a colleague opening a map in a fresh session and identifying a feature from the analysis. Each handoff needs evidence from the receiving client. Record required approvals as their own outcomes.
+
+Test the same journey after an interruption and across a pinned baseline and a second identified build. Check that recovery preserves prior edits, creates the intended number of jobs or artifacts, and delivers the same usable result. The planned local replay command should report the outcome, client, role, deployment mode and version, with the owning repository for any gap. A fresh agent must complete an untouched case from one request, and an independent verifier must reject a plausible false success. Compare cost only at equal fidelity.
+
+The first milestone is the registered projected-buffer comparison and independent polygon readback, followed by replay of the accepted paging case. The table above records results as they are verified.
+
 ## Surface coverage
 
 “Catalog” and “API” below denote observed tool availability or source-backed public APIs. They carry no end-to-end qualification for that cell. “Absent” refers to the evaluated standalone tool catalog. SDK integrations can use an HTTP API outside an SDK; those calls do not establish public-SDK support.
