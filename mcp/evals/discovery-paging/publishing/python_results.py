@@ -12,6 +12,10 @@ def public_attempt(record):
         "session_errors", "transport_reconnects", "http_calls", "sdk_retries", "harness_retries",
         "human_interventions", "human_approvals", "public_checks", "sdk_checks", "qualified", "first_pass",
     )}
+    if record.get("task") == "python-public-readback":
+        measurements["task"] = record["task"]
+    if "witness_sha256" in record:
+        measurements["witness_sha256"] = record["witness_sha256"]
     if "seat_status" in record:
         measurements["seat_status"] = record["seat_status"]
     return measurements

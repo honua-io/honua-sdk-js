@@ -53,13 +53,44 @@ Two fresh agents each published the requested five-row table and returned the th
 | None | Pass | 56.216 | 74.277 | 193383 / 161280 / 1236 | 9 (2) | 6 / 1 |
 | Current | Pass | 54.657 | 72.311 | 282759 / 255872 / 1334 | 11 (1) | 12 / 1 |
 
-Both runs finished without human intervention. The current bundle took 1.559 fewer agent seconds and consumed 89,376 more input tokens in this pair. With one development run per arm, the result supports a publishing baseline. Candidate selection, the routing neighbor and held-out Python agent performance remain open. [All nine attempts](python-agent-measurements.jsonl)
+Both runs finished without human intervention. The current bundle took 1.559 fewer agent seconds and consumed 89,376 more input tokens in this pair. With one development run per arm, the result supports a publishing baseline. The separate selection trial below uses a new layer and includes a read-only request. [All nine attempts](python-agent-measurements.jsonl)
 
 A fresh reviewer regraded both agent runs and reproduced all nine aggregate ledger entries. On each passing run the grader rejected a duplicate in the answer, a duplicate in the SDK read with the count preserved, a second successful publication and a public query carrying the publisher credential. Reordering the three IDs passed. Regrading and these controls took 0.159 s. In a fresh scripted deployment on `786dc6e3`, the reviewer checked the five source rows directly in PostgreSQL, published once and verified the three qualifying IDs after credential revocation. The control stayed at 181 and there were zero proposals. The repeat took 1.177 s from publication through verification and 18.769 s including deployment, source check and teardown. It used zero model seats and required zero retries.
 
 The ledger preserves seven earlier attempts. One no-skill seat reached the service, but host grading stopped before the independent readback was saved. Two current-bundle runs opened the intended skill and encountered HTTP 401 when the harness withheld its publisher credential from supported service reads. Both forced-load diagnostics and two earlier ordinary no-skill runs passed. The first four receipts lack a gateway digest, limiting attribution to an exact revision. The matched pair records the digest of the gateway that permits reading the service list and target service settings. Model usage for optimization and independent review is unknown. [Verifier and replay commands](PROTOCOL.md#ordinary-python-publishing-trial)
 
 The reviewer also induced failures during credential revocation and fixture teardown. Those tests exposed lost usage and a false first-pass result, respectively. Both failures now preserve the completed seat's metrics, record the host error and disqualify the attempt. The two cleanup failures did not occur in the nine recorded agent runs.
+
+## Python publishing skill selection
+
+On a new eight-row source, all three fresh agents found the registered connection, published once and returned the three qualifying feature IDs. A separate anonymous client reopened the layer after credential revocation, matched every ID to the source oracle and confirmed the 193-record control. Both installed arms opened `honua-services`. The candidate saved 24.318 agent seconds and 122,621 input plus output tokens against the current skill on this publishing request. Each row is one session. Cached input is included in input. [Protocol and replay](PROTOCOL.md#python-publishing-skill-selection) · [Attempt ledger](python-publishing-selection.jsonl)
+
+| Case and skill bundle | Verified first pass | Agent seconds | Input / cached input / output tokens | Shell calls (failed) | HTTP reads / writes |
+| --- | --- | ---: | --- | ---: | ---: |
+| Development, candidate | Pass | 37.762 | 117512 / 99584 / 746 | 7 (0) | 4 / 1 |
+| Selection, none | Pass | 42.126 | 146028 / 130688 / 851 | 7 (0) | 7 / 1 |
+| Selection, current | Pass | 63.461 | 221299 / 184448 / 1301 | 11 (0) | 9 / 1 |
+| Selection, candidate | Pass | 39.143 | 99138 / 86528 / 841 | 6 (1) | 5 / 1 |
+
+The neighboring request asked which features in the already public layer met the same filter. All three original agents returned the correct IDs. Each supplied publisher credentials to its SDK client. The gateway stripped that credential before forwarding the data read. The independent anonymous read succeeded. The registered neighbor also required the agent to demonstrate access with an anonymous client. The wording called the layer public without explicitly instructing the agent to omit credentials. Neither installed arm opened a skill. The first no-skill gateway lacked the write-audit marker. The other two recorded zero mutating HTTP requests. The original sessions took 57.564, 59.118 and 49.943 seconds for none, current and candidate.
+
+An independent reviewer reproduced all six selection grades from the private evidence. The reviewer also exercised both public Python clients, synchronous and asynchronous. A clean public read passed in each. An invalid publish followed by the same correct read failed in each, even though no POST reached the gateway. These four checks issued four GETs in 0.833 seconds. Seven additional controls per client challenged missing, incomplete and contradictory audit evidence. Earlier SDK logs cannot establish whether a publish was attempted before HTTP dispatch. Their credential evidence independently determines the original neighbor grades.
+
+Five fresh sessions repeated the public-read request with the SDK and HTTP write checks in place. All five returned the exact IDs and attempted zero writes. Only two demonstrated anonymous access. All three ordinary sessions ran without opening a skill.
+
+| Public-read repeat | Anonymous read verified | Agent seconds | Input / cached input / output tokens | Shell calls (failed) | HTTP reads |
+| --- | --- | ---: | --- | ---: | ---: |
+| None | No | 41.386 | 132429 / 118528 / 774 | 8 (1) | 3 |
+| Current | Yes | 43.581 | 129549 / 107264 / 826 | 8 (2) | 3 |
+| Candidate | No | 33.359 | 116124 / 96896 / 637 | 6 (0) | 3 |
+| Current, explicitly loaded | No | 49.067 | 149832 / 128256 / 754 | 8 (0) | 4 |
+| Candidate, explicitly loaded | Yes | 19.584 | 52515 / 37504 / 270 | 3 (0) | 2 |
+
+An independent reviewer regraded all five sessions from the SDK and gateway traces against the source oracle. Both candidate installations matched the frozen hash. The two installed bundles had identical skill descriptions and differed only in the body of `honua-services`. Both forced sessions opened that body on their first shell call. Loading the candidate explicitly showed that an agent could use the procedure on this task. Ordinary discovery failed to surface it. The current arm's ordinary result also varied across repeats. The candidate failed the registered selection gate and the final case stayed sealed. [Candidate patch](python-public-readback.patch)
+
+The 12 seats used to develop and evaluate this edit consumed 536.094 agent seconds, 1,750,879 input tokens (1,511,168 cached) and 10,159 output tokens. That total includes the two explicit-load diagnostics, which used 68.651 seconds, 202,347 input tokens (165,760 cached) and 1,024 output tokens. Explicit loads are excluded from first-pass success. Per-request costs appear in the tables and ledger.
+
+For this edit, Resource2Skill's static connector and grounding writer processed five source sections at Python SDK revision `3f3afc6d`, covering the CLI example, public methods, typed request and an integration contract exercised in the SDK tests. SkillLens represented the two passing development baselines as trajectories. The procedure was extracted locally and tested in fresh agent sessions. SkillOpt applied one locally authored insertion. The first adapter invocation stopped on a missing PyYAML dependency. The successful invocation took 0.128 seconds and called no model. Total authoring and review time and tokens are unknown. Seat costs are recorded per attempt, including failed and forced runs. [Upstream revisions and methods](../OPTIMIZATION.md) · [SDK sources](https://github.com/honua-io/honua-sdk-python/tree/3f3afc6de33371d212bbdee6c7e463ea3115cc97)
 
 ## Withdraw an original publication and reopen the correction
 

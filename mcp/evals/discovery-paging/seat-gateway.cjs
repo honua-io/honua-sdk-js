@@ -15,7 +15,12 @@ const publisherReads = new Set([
 ]);
 const processRoute = /^\/ogc\/processes(?:\/(?:conformance|processes(?:\/[a-zA-Z0-9._-]+(?:\/execution)?)?|jobs\/[a-zA-Z0-9_-]+(?:\/results)?))?$/;
 const allowed = new Set(['chatgpt.com:443', 'auth.openai.com:443', 'api.openai.com:443']);
+if (publisherKey) console.log(JSON.stringify({publisherWriteAudit: 1}));
 const gateway = http.createServer((req, res) => {
+  // Record write attempts before validation or upstream I/O, including requests that never receive a response.
+  if (publisherKey && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    console.log(JSON.stringify({event: 'write_attempt', method: req.method}));
+  }
   if (!req.url.startsWith('/') || req.url.startsWith('//')) {
     res.writeHead(403).end();
     return;

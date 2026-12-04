@@ -14,18 +14,22 @@ test('publisher credential follows the service catalog and the registered source
   const keyFile = path.join(folder, 'key');
   const portFile = path.join(folder, 'port');
   await fs.writeFile(keyFile, 'synthetic-test-publisher', {mode: 0o600});
-  const upstream = http.createServer((req, res) =>
-    res.end(JSON.stringify(req.headers['x-api-key'] === 'synthetic-test-publisher')));
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/disconnect') return req.socket.destroy();
+    res.end(JSON.stringify(req.headers['x-api-key'] === 'synthetic-test-publisher'));
+  });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => upstream.close());
   const child = spawn(process.execPath, [path.resolve(__dirname, '../seat-gateway.cjs')], {
     env: {UPSTREAM: 'http://127.0.0.1:' + upstream.address().port, PUBLISHER_CONNECTION: 'survey',
       PUBLISHER_SERVICE: 'field_surveys', PUBLISHER_KEY_FILE: keyFile, HONUA_SEAT_LISTEN_FILE: portFile},
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  let records = '';
+  child.stdout.setEncoding('utf8').on('data', chunk => { records += chunk; });
   const closed = once(child, 'exit');
-  t.after(async () => { child.kill(); await closed; });
+  t.after(async () => { if (child.exitCode === null) child.kill(); await closed; });
   let port;
   const deadline = Date.now() + 5000;
   while (!port && child.exitCode === null && Date.now() < deadline) {
@@ -51,4 +55,13 @@ test('publisher credential follows the service catalog and the registered source
     const response = await fetch('http://127.0.0.1:' + port + route, {method, headers});
     assert.equal(await response.json(), forwarded, method + ' ' + route);
   }
+  const failed = await fetch('http://127.0.0.1:' + port + '/disconnect', {method: 'DELETE'});
+  assert.equal(failed.status, 502);
+  const drained = once(child.stdout, 'end');
+  child.kill();
+  await drained;
+  const rows = records.trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(rows.filter(row => row.publisherWriteAudit === 1).length, 1);
+  assert.deepEqual(rows.filter(row => row.event === 'write_attempt').map(row => row.method),
+    ['PUT', 'POST', 'POST', 'POST', 'DELETE']);
 });

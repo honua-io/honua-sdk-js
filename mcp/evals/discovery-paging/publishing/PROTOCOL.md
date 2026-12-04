@@ -114,3 +114,37 @@ python3 -B "$lane/revision_readback.py" "$oracle" --origin "$origin" --ca "$ca" 
 python3 -B "$lane/revision_readback.py" "$oracle" --origin "$origin" --ca "$ca" \
   --expect withdrawn --replacement-index "$replacement_index"
 ```
+
+## Python publishing skill selection
+
+Freeze the development candidate before selection. Its only edit adds a Python procedure to the current eight-skill bundle's `honua-services` body. Candidate skill SHA-256 is `9923435511c667ec8aa7b54771d2207522be55f5613cec14a3bfc6c07b275b67`. Use the existing SDK package pins, baseline server image, gateway, standard-publisher role, default model and effort. Restart both the local deployment and agent for every attempt. Compare none, current and candidate in that order on the selection source. Then compare the same three arms on a nearby request to read an already published layer. The host publishes and revokes its setup key before starting that request. No agent write attempt is permitted, including a rejected one. Discovery on the neighbor requires no administrative operation. The installed connect-data procedure targets TypeScript, so record actual skill reads without assigning it as the Python winner.
+
+A selection candidate must pass the exact readback on both prompts, retain current first-pass success, and lower both ordinary publishing seat elapsed time and total input plus output tokens against the current skill. Report cached input as a subset. Re-run failed installed arms with the intended skill explicitly loaded and retain the original failure. An explicit load is diagnostic only. If the candidate qualifies, compare the arms on the unused reproduction source and have a fresh reviewer reproduce any gain before promotion. Otherwise stop this candidate at selection. Report single-run cost differences as observations. Host setup, optimizer calls, forced runs and reviews are separate costs.
+
+The read-only verifier requires a complete gateway log, a startup marker from the write-audited gateway and zero mutating requests. The gateway records attempts before connecting upstream, including requests that later lose their connection. The SDK witness logs entry into the public layer-publishing operation before it validates a request. A caught SDK exception can therefore disqualify the run even if the request never reaches the gateway. Read the SDK and gateway logs strictly. Missing or malformed evidence disqualifies a run. An SDK query with publisher credentials can return the right IDs but fails the anonymous readback check. Keep that distinction in the results.
+
+Replay the frozen candidate from the original bundle in private state. The base skill SHA-256 is `9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653`.
+
+```bash
+trial_state=$(mktemp -d "$state/python-publish-selection-XXXXXXXX")
+patchfile="$(realpath "$lane/python-public-readback.patch")"
+cp -R "$state/current-operator" "$trial_state/candidate"
+(cd "$trial_state/candidate" && patch --fuzz=0 -p1 < "$patchfile")
+sha256sum "$trial_state/candidate/honua-services/SKILL.md"
+for task in publish read; do
+  for arm in none current candidate; do
+    args=()
+    if [[ $arm == current ]]; then args+=(--skills "$state/current-operator"); fi
+    if [[ $arm == candidate ]]; then args+=(--skills "$trial_state/candidate"); fi
+    if [[ $task == read ]]; then args+=(--read-only); fi
+    if "$py" -B "$lane/python_trial.py" selection "$arm" --slot 11 --state "$trial_state" \
+      --server-repo "$server_repo" "${args[@]}"; then
+      echo "$task $arm passed"
+    else
+      echo "$task $arm failed (see the saved attempt)"
+    fi
+  done
+done
+```
+
+For a failed installed arm, repeat its command with `--force-skill honua-services` and the same bundle. Export the content-free receipts using `"$py" -B "$lane/python_results.py" "$trial_state"`. Each receipt records agent elapsed time and end-to-end time including setup and grading.

@@ -1,0 +1,7 @@
+--- a/honua-services/SKILL.md
++++ b/honua-services/SKILL.md
+@@ -9,0 +10,4 @@
++For Python with a provisioned standard publisher credential and an existing registered table, use `honua_admin.HonuaAdminClient`. Match the named connection in `list_connections()`. Use `discover_tables(connection_id)` for unknown column names. Call `publish_layer(connection_id, PublishLayerRequest(schema=..., table=..., layer_name=..., service_name=..., primary_key=..., geometry_column=...))` once. Import the request from `honua_admin`. Confirm the enabled receipt names the intended source and service. For a disposable loopback HTTP deployment, set `allow_insecure_http=True` on the admin client.
++
++For public readback, open a fresh `honua_sdk.HonuaClient(base_url)` without credentials. Match the layer title in `client.feature_server(service).metadata()["layers"]` for its public index. Request `client.query_features(service, index, where=predicate, extra_params={"returnIdsOnly":"true"})` and read `objectIds`. Check transfer limits and duplicate IDs. For a layer already published, begin with public readback. Managed-agent publishing follows the approval procedure below.
++

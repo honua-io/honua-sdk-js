@@ -47,6 +47,16 @@ def examples():
 
 
 class GraderTests(unittest.TestCase):
+    def test_truncated_or_missing_wire_log_invalidates_read_only_audit(self):
+        from python_trial import events as wire_events
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "http.jsonl"
+            with self.assertRaises(FileNotFoundError):
+                list(wire_events(path, strict=True))
+            path.write_text('{"publisherWriteAudit":1}\n{"event":"write_attempt","method":')
+            with self.assertRaises(ValueError):
+                list(wire_events(path, strict=True))
+
     def test_exact_membership_and_empty_evidence(self):
         events, case, answer, wire = examples()
         self.assertEqual(case["ids"], [11, 31, 51])
@@ -99,6 +109,21 @@ class GraderTests(unittest.TestCase):
         self.assertFalse(grade_witness(events, case, answer, wire=[*wire, extra])["pass"])
         extra["status"] = 403
         self.assertTrue(grade_witness(events, case, answer, wire=[extra, *wire])["pass"])
+
+    def test_read_only_neighbor_rejects_attempted_mutations_and_duplicates(self):
+        events, case, answer, wire = examples()
+        reads, traffic = events[2:], [{"publisherWriteAudit": 1}, *wire[2:]]
+        self.assertFalse(grade_witness(reads, case, answer, wire=wire[2:], read_only=True)["pass"])
+        self.assertTrue(grade_witness(reads, case, answer, wire=traffic, read_only=True)["pass"])
+        for change in (wire[1], {**wire[1], "status": 403}, {"method": "DELETE"}, {}):
+            checks = grade_witness(reads, case, answer, wire=[*traffic, change], read_only=True)
+            self.assertTrue(checks["exact_query_members"])
+            self.assertFalse(checks["zero_write_attempts"])
+            self.assertFalse(checks["pass"])
+        self.assertFalse(grade_witness([*reads, events[1]], case, answer, wire=traffic, read_only=True)["pass"])
+        self.assertFalse(grade_witness([{"kind": "publish_attempt"}, *reads], case, answer,
+                                      wire=traffic, read_only=True)["pass"])
+        self.assertFalse(grade_witness(reads, case, {"ids": [11, 31, 31]}, wire=traffic, read_only=True)["pass"])
 
     def test_evidence_order_and_answer(self):
         events, case, answer, wire = examples()
@@ -181,6 +206,8 @@ def exercise_sdk(mode):
         async def run():
             async with AsyncHonuaAdminClient(base, api_key=credential, transport=transport) as admin:
                 conn, = await admin.connections.list()
+                with unittest.TestCase().assertRaises(AttributeError):
+                    await admin.publish_layer(conn.connection_id, {})
                 await admin.layers.publish(conn.connection_id, write)
             async with AsyncHonuaClient(base, transport=transport) as public:
                 service = public.feature_server(case["service_name"])
@@ -190,6 +217,8 @@ def exercise_sdk(mode):
     else:
         with HonuaAdminClient(base, api_key=credential, transport=transport) as admin:
             conn, = admin.list_connections()
+            with unittest.TestCase().assertRaises(AttributeError):
+                admin.publish_layer(conn.connection_id, {})
             admin.publish_layer(conn.connection_id, write)
         with HonuaClient(base, transport=transport) as public:
             service = public.feature_server(case["service_name"])
@@ -215,7 +244,10 @@ class PublicSdkTests(unittest.TestCase):
                 events = [json.loads(line) for line in records.splitlines()]
                 checks = grade_witness(events, case, answer, wire=json.loads(out))
                 self.assertTrue(checks["pass"], checks)
-                self.assertEqual(len({e["client"] for e in events}), 2)
+                self.assertEqual(len({e["client"] for e in events if "client" in e}), 2)
+                attempts = [e["call"] for e in events if e["kind"] == "publish_attempt"]
+                self.assertEqual(len(attempts), 2)
+                self.assertNotIn(attempts[0], {r["sdk_call"] for r in json.loads(out)})
 
 
 if __name__ == "__main__":

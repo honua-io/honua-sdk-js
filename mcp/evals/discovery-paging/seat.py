@@ -239,7 +239,12 @@ def run_model(args, run, names):
     return {"status": status, "wall_s": round(time.monotonic() - start, 3)}
 
 
-def events(path):
+def events(path, *, strict=False):
+    if strict:
+        with path.open(encoding="utf-8") as stream:
+            for line in stream:
+                yield json.loads(line)
+        return
     if path.exists():
         for line in path.read_text(errors="replace").splitlines():
             try:
@@ -441,7 +446,9 @@ def main():
         if gateway_attempted:
             subprocess.run(["docker", "rm", "-f", names[2]], capture_output=True)
             with (run / "http.jsonl").open("wb") as out, (run / "relay-stderr").open("wb") as err:
-                subprocess.run(["docker", "logs", names[1]], stdout=out, stderr=err)
+                log_result = subprocess.run(["docker", "logs", names[1]], stdout=out, stderr=err)
+                if args.task == "python-public-readback":
+                    metrics["gateway_log_complete"] = log_result.returncode == 0
             subprocess.run(["docker", "rm", "-f", names[1]], capture_output=True)
             subprocess.run(["docker", "network", "rm", names[0]], capture_output=True)
         metrics.update(counters(run, skills))

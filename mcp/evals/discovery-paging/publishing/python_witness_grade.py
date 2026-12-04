@@ -72,12 +72,19 @@ def target_index(event, case):
     return None
 
 
-def grade_witness(events, case, answer, *, wire=()):
+def grade_witness(events, case, answer, *, wire=(), read_only=False):
     """Return only booleans. All SDK reads and writes require matching host HTTP evidence."""
     publish_path = f"/api/v1/admin/connections/{quote(case['connection'], safe='')}/layers"
     rows = defaultdict(list)
     successful_writes = 0
+    safe_reads_only = True
+    audit_markers = 0
     for row in wire:
+        if row == {"publisherWriteAudit": 1}:
+            audit_markers += 1
+            continue
+        if not isinstance(row, dict) or row.get("method") not in ("GET", "HEAD", "OPTIONS"):
+            safe_reads_only = False
         if not isinstance(row, dict):
             continue
         if (row.get("method") == "POST" and row.get("path") == publish_path
@@ -86,9 +93,12 @@ def grade_witness(events, case, answer, *, wire=()):
         if isinstance(row.get("sdk_call"), str):
             rows[row["sdk_call"]].append(row)
     expected = set(case["ids"])
-    checks = dict(discovered_connection=False, published_requested_source=False, typed_receipt_matches=False,
-                  fresh_anonymous_client=False, reopened_public_target=False, exact_query_members=False,
+    checks = dict(fresh_anonymous_client=False, reopened_public_target=False, exact_query_members=False,
                   answer_matches_source=grade(expected, answer)["pass"], answer_bound_to_public_read=False)
+    if read_only:
+        checks["zero_write_attempts"] = safe_reads_only and audit_markers == 1
+    else:
+        checks.update(discovered_connection=False, published_requested_source=False, typed_receipt_matches=False)
     admin_path = "/api/v1/admin/connections"
     service = "/rest/services/" + quote(case["service_name"], safe="") + "/FeatureServer"
     readers = set()
@@ -96,12 +106,18 @@ def grade_witness(events, case, answer, *, wire=()):
     layers = {}
     pages = {}
     for event in events:
+        if read_only and isinstance(event, dict) and event.get("kind") == "publish_attempt":
+            checks["zero_write_attempts"] = False
         if not isinstance(event, dict) or not isinstance(event.get("client"), str) or not event["client"]:
             continue
         kind, client = event.get("kind"), event["client"]
         if kind in ("connections", "publish"):
             seen_clients.add(client)
             readers.discard(client)
+            if read_only:
+                if kind == "publish":
+                    checks["zero_write_attempts"] = False
+                continue
         if kind == "connections":
             if event.get("typed") is not True or not grade_wire(event, rows, "GET", admin_path, publisher=True):
                 continue
@@ -119,7 +135,8 @@ def grade_witness(events, case, answer, *, wire=()):
                     checks["typed_receipt_matches"] = True
         elif kind == "client":
             readers.discard(client)
-            if (client not in seen_clients and checks["typed_receipt_matches"] and event.get("anonymous") is True):
+            if (client not in seen_clients and (read_only or checks["typed_receipt_matches"])
+                    and event.get("anonymous") is True):
                 readers.add(client)
                 checks["fresh_anonymous_client"] = True
             seen_clients.add(client)

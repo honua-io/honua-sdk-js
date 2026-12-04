@@ -34,6 +34,12 @@ def install(path):
         original = getattr(cls, name)
         signature = inspect.signature(original)
 
+        def start():
+            call = uuid.uuid4().hex
+            if name == "publish":
+                emit({"kind": "publish_attempt", "call": call})
+            return call
+
         def completed(call, args, kwargs, result):
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
@@ -42,7 +48,7 @@ def install(path):
         if inspect.iscoroutinefunction(original):
             @functools.wraps(original)
             async def wrapped(*args, **kwargs):
-                call = uuid.uuid4().hex
+                call = start()
                 token = active_call.set(call)
                 try:
                     result = await original(*args, **kwargs)
@@ -53,7 +59,7 @@ def install(path):
         else:
             @functools.wraps(original)
             def wrapped(*args, **kwargs):
-                call = uuid.uuid4().hex
+                call = start()
                 token = active_call.set(call)
                 try:
                     result = original(*args, **kwargs)
