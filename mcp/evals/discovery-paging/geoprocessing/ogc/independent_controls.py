@@ -36,7 +36,7 @@ class Fixture:
         self.read["responseSha256"] = self.digest()
         self.events = [self.post, self.read]
         self.gets = []
-        self.target = grade.Readback("http://127.0.0.1:41164", "").target
+        self.target = grade.Readback("http://127.0.0.1:41164", {}).target
 
     def get(self, path):
         self.gets.append(path)

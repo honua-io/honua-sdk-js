@@ -74,7 +74,7 @@ Two fresh agents each received an ordinary request to recover the interrupted wo
 | None | Yes | 68.191 s | 452,669 (409,984) | 1,644 | 14 (2) | 7 |
 | Current two | Yes | 67.088 s | 351,685 (324,352) | 1,645 | 14 (2) | 9 |
 
-Both sessions used the public JavaScript SDK to repeat the original submission once with the same key, retrieve its status and results, and save the exact returned Feature. The current arm opened `connect-data`. The reviewer rejected six substitutions for each arm, including each neighboring receipt, a displaced vertex and a registry with the correct count but a different job. Neither arm needed human intervention. Each made one unsuccessful OpenAPI request. These measurements cover one development case on `c701f8b7` using the bootstrap credential. Candidate and held-out trials were not run. Scoped operator authorization remains open. [Measurements, methods and review](recovery-evidence.json)
+Both sessions used the public JavaScript SDK to repeat the original submission once with the same key, retrieve its status and results, and save the exact returned Feature. The current arm opened `connect-data`. The reviewer rejected six substitutions for each arm, including each neighboring receipt, a displaced vertex and a registry with the correct count but a different job. Neither arm needed human intervention. Each made one unsuccessful OpenAPI request. These measurements cover one development case on `c701f8b7` using the bootstrap credential. Candidate and held-out trials were not run. [Measurements, methods and review](recovery-evidence.json)
 
 To prepare another seat, add `--prepare-seat --operation-key "$PRIVATE_OPERATION_KEY_FILE"` to the replay command above. Use an empty registry for each arm and the same preregistered inputs and operation key across arms. Give the agent only the private `outbox.json`, SDK access and an observed relay to its service. Keep the seed directory and expected job IDs with the evaluator. To recheck the exact Feature and receipt that a receiver saved, run this while the service is still live. The traffic file must come from the evaluator’s relay and include method, path, status and response digest for each read.
 
@@ -84,3 +84,19 @@ python3 -B geoprocessing/ogc/handoff/verify_recovery.py \
   --case "$CURRENT_CASE" --case-sha256 "$REGISTERED_CURRENT_SHA256" \
   --traffic "$OBSERVED_HTTP" --receipt "$SAVED_RECEIPT" --artifact "$SAVED_FEATURE"
 ```
+
+## Scoped operator recovery
+
+An operator service account recovered its own job on both server builds. The same operation key recovered the original job after the relay dropped the HTTP 201 acknowledgement. A different key created one additional job with an identical polygon. A fresh reviewer registered a second case, reran the public JavaScript client and independently checked both polygons and the full set of visible job IDs. Its verifier rejected a wrong receipt for an equivalent polygon and a registry with the expected count and one substituted member. [Aggregate results for both builds](scoped-recovery-evidence.json)
+
+To reproduce, configure a loopback deployment to trust the identity provider’s TLS certificate, issuer and token audience. Create separate operator and reader service accounts. Register their custom roles through `/api/v1/admin/roles`, set each role’s permission rows through `/api/v1/admin/roles/{roleId}/permissions` and read them back. Grant the operator `Process/*/Execute` and `Job/*/Read`, and the reader `Job/*/Read`. The fixture issued client-credentials tokens with the corresponding role claim and audience. The operator’s scopes were `honua.mcp.execute honua.mcp.read` and the reader’s scope was `honua.mcp.read`. Supply the two tokens in private files and use an unused evidence directory.
+
+```bash
+python3 -B replay.py lost-ack --origin "$ORIGIN" \
+  --bearer-file "$OPERATOR_TOKEN_FILE" --peer-bearer-file "$READER_TOKEN_FILE" \
+  --js-modules "$NODE_WORKSPACE/node_modules" \
+  --case "$CURRENT_CASE" --case-sha256 "$REGISTERED_CURRENT_SHA256" \
+  --state "$PRIVATE_EVIDENCE"
+```
+
+Each reader could list its own registry. Reads of the operator’s two jobs and both result documents returned HTTP 404. Submitting the operator’s valid request under the reader’s identity returned HTTP 403. A separate administrator check confirmed that the entire registry retained the same members after that attempt. This records the access available to those roles on builds `786dc6e3` and `c701f8b7`. The next transfer test needs a published artifact that a different organization can open using its own account. The scoped runs were scripted development cases. Fresh-agent skill cost and held-out success remain unmeasured for this role.

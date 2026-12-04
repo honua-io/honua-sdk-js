@@ -97,7 +97,7 @@ def observed_read(events, path, digest):
 
 
 class Readback:
-    def __init__(self, origin, key):
+    def __init__(self, origin, auth_headers):
         value = urlsplit(origin)
         if (value.scheme != "http" or value.hostname != "127.0.0.1" or not value.port
                 or value.username or value.password or value.query or value.fragment
@@ -105,7 +105,7 @@ class Readback:
             raise ValueError("Use the disposable loopback upstream origin")
         self.origin = f"http://127.0.0.1:{value.port}"
         self.port = value.port
-        self.key = key
+        self.auth_headers = auth_headers
 
     def target(self, href, base_path):
         value = urlsplit(urljoin(self.origin + base_path, href))
@@ -117,7 +117,7 @@ class Readback:
     def get(self, path):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
-            connection.request("GET", path, headers={"X-API-Key": self.key, "Accept-Encoding": "identity"})
+            connection.request("GET", path, headers={**self.auth_headers, "Accept-Encoding": "identity"})
             response = connection.getresponse()
             body = response.read(8 * 1024 * 1024 + 1)
             if len(body) > 8 * 1024 * 1024:
@@ -239,7 +239,7 @@ def main():
         digest_ok = sha256(case_bytes) == args.case_sha256 if args.case_sha256 is not None else None
         answer = parse(args.answer.read_bytes()) if args.answer.is_file() else {}
         events = [parse(line) for line in args.receipt.read_bytes().splitlines() if line.strip()]
-        reader = Readback(args.origin, args.key.read_text().strip())
+        reader = Readback(args.origin, {"X-API-Key": args.key.read_text().strip()})
         report = audit(case, answer, events, reader, private, digest_ok)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         report = {"passed": False, "stage": "configuration", "errorType": type(exc).__name__}

@@ -1,0 +1,261 @@
+{
+  "workflow": "public JS SDK projected buffer recovery after a lost acknowledgement",
+  "scope": "Scripted development references with signed client-credentials bearer tokens on disposable loopback services.",
+  "publicSdk": "@honua/sdk-js 0.7.0",
+  "node": "22.23.3",
+  "identityProvider": "Keycloak 26.4.7",
+  "authorizations": {
+    "operator": {
+      "permissionRows": [
+        "Process/*/Execute",
+        "Job/*/Read"
+      ],
+      "tokenScopes": [
+        "honua.mcp.execute",
+        "honua.mcp.read"
+      ]
+    },
+    "peer": {
+      "permissionRows": [
+        "Job/*/Read"
+      ],
+      "tokenScopes": [
+        "honua.mcp.read"
+      ]
+    },
+    "checks": [
+      "Distinct actors and disjoint custom roles",
+      "Registered permission rows read back exactly",
+      "Administrator separately reconciled the entire job registry before and after the denied peer submission"
+    ]
+  },
+  "preregistration": {
+    "developmentCaseSha256": "cbdbc28e1dec695f528a50e24e27ecb043d9408880570ecb2d259a28ad08f65c",
+    "independentCaseSha256": "0823a7a83e460484974fade9a67b20cc6d9a7753a252f9c5bb51ca2043521e28",
+    "expectedNewJobsAfterLossRetryAndControl": [
+      1,
+      1,
+      2
+    ]
+  },
+  "builds": {
+    "release": {
+      "serverRevision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+      "scopedOperator": {
+        "passed": true,
+        "elapsedSeconds": 2.62,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 8,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ]
+      },
+      "operatorWithReadOnlyPeer": {
+        "passed": true,
+        "elapsedSeconds": 2.492,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 9,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ],
+        "peer": {
+          "jobReads": {
+            "status": [
+              404,
+              404
+            ],
+            "results": [
+              404,
+              404
+            ]
+          },
+          "submitStatus": 403,
+          "httpCalls": 7
+        }
+      },
+      "bootstrapRegression": {
+        "passed": true,
+        "elapsedSeconds": 2.205,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 8,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ]
+      },
+      "separateRoleChecks": {
+        "reviewerVisibleJobs": 0,
+        "operatorJobsVisibleToReviewer": 0,
+        "operatorRegistryMatchesCompleteAdminSnapshot": true,
+        "reviewerPeerStatusHttp": [
+          404,
+          404
+        ],
+        "reviewerPeerResultsHttp": [
+          404,
+          404
+        ],
+        "reviewerSubmitHttp": 403,
+        "globalRegistryUnchangedAfterDeniedSubmission": true,
+        "httpCalls": 9,
+        "elapsedSeconds": 0.171
+      },
+      "independentReproduction": {
+        "passed": true,
+        "elapsedHarnessSeconds": 2.676,
+        "elapsedIncludingIndependentReadbackSeconds": 2.922,
+        "sdkPostCalls": 3,
+        "harnessGetCalls": 8,
+        "independentGetCalls": 8,
+        "operatorRegistrySizes": [
+          2,
+          3,
+          3,
+          4
+        ],
+        "independentlyCheckedPolygons": 2
+      }
+    },
+    "replay": {
+      "serverRevision": "c701f8b79b50b02aaf22437111e342342720d74d",
+      "scopedOperator": {
+        "passed": true,
+        "elapsedSeconds": 3.021,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 8,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ]
+      },
+      "operatorWithReadOnlyPeer": {
+        "passed": true,
+        "elapsedSeconds": 2.394,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 9,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ],
+        "peer": {
+          "jobReads": {
+            "status": [
+              404,
+              404
+            ],
+            "results": [
+              404,
+              404
+            ]
+          },
+          "submitStatus": 403,
+          "httpCalls": 7
+        }
+      },
+      "bootstrapRegression": {
+        "passed": true,
+        "elapsedSeconds": 2.301,
+        "sdkPostCalls": 3,
+        "verifierGetCalls": 8,
+        "newJobsByPhase": [
+          1,
+          1,
+          2
+        ]
+      },
+      "separateRoleChecks": {
+        "reviewerVisibleJobs": 0,
+        "operatorJobsVisibleToReviewer": 0,
+        "operatorRegistryMatchesCompleteAdminSnapshot": true,
+        "reviewerPeerStatusHttp": [
+          404,
+          404
+        ],
+        "reviewerPeerResultsHttp": [
+          404,
+          404
+        ],
+        "reviewerSubmitHttp": 403,
+        "globalRegistryUnchangedAfterDeniedSubmission": true,
+        "httpCalls": 9,
+        "elapsedSeconds": 0.109
+      },
+      "independentReproduction": {
+        "passed": true,
+        "elapsedHarnessSeconds": 2.678,
+        "elapsedIncludingIndependentReadbackSeconds": 2.911,
+        "sdkPostCalls": 3,
+        "harnessGetCalls": 8,
+        "independentGetCalls": 8,
+        "operatorRegistrySizes": [
+          2,
+          3,
+          3,
+          4
+        ],
+        "independentlyCheckedPolygons": 2
+      }
+    }
+  },
+  "independentChecks": [
+    "Both result polygons checked against projected coordinates, signed area, radius, angular spacing, ring closure and bounds",
+    "Wrong valid receipt with equivalent geometry rejected",
+    "Substitution of a registry member with preserved count and correct retry ID rejected"
+  ],
+  "attemptAccounting": {
+    "perRecoveryReplay": {
+      "sameKeyRetries": 1,
+      "intentionalNewKeySubmissions": 1,
+      "humanInterventionsDuringReplay": 0
+    },
+    "preparationFailures": [
+      {
+        "stage": "Identity provider import",
+        "observations": "Both deployments failed to start with the original realm filename.",
+        "recovery": "Used a filename matching the realm, then restarted."
+      },
+      {
+        "stage": "Token issuance",
+        "observations": "A request preceded identity provider readiness.",
+        "recovery": "Waited for provider discovery and issued tokens."
+      },
+      {
+        "stage": "Node startup",
+        "observations": "The initial runtime command referenced an unavailable shell wrapper.",
+        "recovery": "Used the installed Node 22 executable."
+      }
+    ],
+    "preparationElapsedSeconds": "unknown",
+    "preparationToolCalls": "unknown",
+    "orchestrationAndReviewerUsage": {
+      "inputTokens": "unknown",
+      "cachedInputTokens": "unknown",
+      "outputTokens": "unknown",
+      "cost": "unknown"
+    }
+  },
+  "qualification": {
+    "newSupportComparedAcrossBuilds": 0,
+    "regressionsComparedAcrossBuilds": 0,
+    "scope": "These credential and recovery cases only, one complete registry page per actor.",
+    "gap": "The tested read-only role cannot retrieve peer-owned jobs or their results. Publication and independent readback of a shared derived artifact remain to be tested.",
+    "owner": "honua-server for job visibility and publication contracts",
+    "matchedFreshAgentArms": 0,
+    "candidateEdits": 0,
+    "heldOutSkillResult": "unmeasured",
+    "upstreamOptimizationToolInvocations": {
+      "Resource2Skill": 0,
+      "SkillLens": 0,
+      "SkillOpt": 0
+    },
+    "candidateOptimizationCost": "not applicable",
+    "resultingSkillUsageCost": "unmeasured"
+  }
+}

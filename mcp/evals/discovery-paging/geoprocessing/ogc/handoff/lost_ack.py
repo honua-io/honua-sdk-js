@@ -40,7 +40,7 @@ def registry(reader):
 def observed_submission(args, lane, operation):
     evidence = private_directory(args.state / lane)
     ack = evidence / "ack.json"
-    with relay(args.reader.port, args.reader.key, evidence, lane) as origin:
+    with relay(args.reader.port, args.reader.auth_headers, evidence, lane) as origin:
         try:
             execute(["node", "--preserve-symlinks", args.state / "submit.mjs", origin,
                      args.case.resolve(), ack, operation], "sdk", evidence)
@@ -122,6 +122,34 @@ def prepare_seat(args):
     args.report.update(stage="seatPrepared", passed=True, seededJobs=len(ids))
 
 
+def check_read_only_peer(args, jobs):
+    peer = JobReadback(args.origin, {"Authorization": "Bearer " + args.peer_bearer_file.read_text().strip()})
+    if peer.auth_headers == args.reader.auth_headers:
+        raise ValueError("Use a separate read-only actor")
+    before = registry(peer)
+    reads = {}
+    for label, suffix in (("status", ""), ("results", "/results")):
+        reads[label] = [
+            peer.get("/ogc/processes/jobs/" + job + suffix)[0] for job in jobs]
+    connection = http.client.HTTPConnection("127.0.0.1", peer.port, timeout=10)
+    try:
+        headers = {**peer.auth_headers, "Content-Type": "application/json",
+                   "Prefer": "respond-async", "Idempotency-Key": str(uuid4())}
+        connection.request("POST", "/ogc/processes/processes/geometry.buffer/execution",
+                           (args.state / "lost-ack" / "submission.request").read_bytes(), headers)
+        response = connection.getresponse()
+        denied = response.status
+        response.read()
+    finally:
+        connection.close()
+    after = registry(peer)
+    args.report["readOnlyPeer"] = {"jobReads": reads, "submitStatus": denied,
+                                   "httpCalls": peer.calls + sum(map(len, reads.values())) + 1}
+    return {"operatorJobsHiddenFromPeer": before.isdisjoint(jobs) and all(
+                code == 404 for codes in reads.values() for code in codes),
+            "peerSubmissionDenied": denied == 403, "peerRegistryUnchanged": before == after}
+
+
 def replay(args):
     registered = args.registered
     operation = args.state / "operation.key"
@@ -151,23 +179,35 @@ def replay(args):
         "equivalentResultWithWrongReceiptRejected": not recovered_once(before, after, accepted, duplicate),
         "extraJobWithCorrectReceiptRejected": not recovered_once(before, end, accepted, retried),
     }
+    if args.peer_bearer_file:
+        args.report["stage"] = "readOnlyPeer"
+        checks.update(check_read_only_peer(args, (accepted, duplicate)))
+        checks["operatorRegistryUnchangedAfterPeerAttempt"] = registry(args.reader) == end
     args.report.update(stage="complete", passed=all(checks.values()))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("state", "case", "key", "js-modules"):
+    for name in ("state", "case", "js-modules"):
         parser.add_argument("--" + name, required=True, type=Path)
+    credential = parser.add_mutually_exclusive_group(required=True)
+    credential.add_argument("--key", type=Path, help="Private file containing a Honua API key")
+    credential.add_argument("--bearer-file", type=Path, help="Private file containing an operator access token")
+    parser.add_argument("--peer-bearer-file", type=Path, help="Check owner isolation with a separate read-only actor")
     for name in ("origin", "case-sha256"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--prepare-seat", action="store_true", help="Seed three live jobs and write the outgoing work order")
     parser.add_argument("--operation-key", type=Path, help="Private, preassigned operation key for matched seats")
     args = parser.parse_args()
+    if args.peer_bearer_file and (not args.bearer_file or args.prepare_seat):
+        parser.error("--peer-bearer-file requires an operator bearer and a reference replay")
     if bool(args.operation_key) != args.prepare_seat:
         parser.error("--prepare-seat requires --operation-key and vice versa")
     os.umask(0o077)
     args.state = private_directory(args.state)
-    args.reader = JobReadback(args.origin, args.key.read_text().strip())
+    secret = (args.bearer_file or args.key).read_text().strip()
+    auth_headers = {"Authorization": "Bearer " + secret} if args.bearer_file else {"X-API-Key": secret}
+    args.reader = JobReadback(args.origin, auth_headers)
     args.report = {"workflow": "js-buffer-lost-ack", "kind": "development-reference", "passed": False,
                    "stage": "preparation", "sdkHttpCalls": {}, "sdkSubmissions": {}}
     started = time.monotonic()

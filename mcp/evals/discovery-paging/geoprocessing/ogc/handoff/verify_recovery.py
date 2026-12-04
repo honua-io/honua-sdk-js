@@ -14,7 +14,7 @@ from saved_footprint import verify
 def verify_recovery(args):
     initial = read(args.seed / "initial.json")
     accepted = read(args.seed / "lost-ack" / "submission.response")["jobID"]
-    reader = JobReadback(args.origin, args.key.read_text().strip())
+    reader = JobReadback(args.origin, {"X-API-Key": args.key.read_text().strip()})
     jobs = initial["jobs"]
     if (set(jobs) != {"older", "lost-ack", "newer"} or len(set(jobs.values())) != 3
             or not ID.fullmatch(accepted) or jobs["lost-ack"] != accepted

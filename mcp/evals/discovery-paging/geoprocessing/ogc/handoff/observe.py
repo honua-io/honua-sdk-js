@@ -19,7 +19,7 @@ def save(path, obj):
 
 
 @contextmanager
-def relay(upstream_port, key, evidence, lane):
+def relay(upstream_port, auth_headers, evidence, lane):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -31,7 +31,8 @@ def relay(upstream_port, key, evidence, lane):
                 self.send_error(404)
                 return
             headers = {h: self.headers[h] for h in ("Accept", "Content-Type", "Prefer", "Idempotency-Key") if h in self.headers}
-            headers.update({"X-API-Key": key, "Accept-Encoding": "identity"})
+            headers.update(auth_headers)
+            headers["Accept-Encoding"] = "identity"
             upstream = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=15)
             request = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             try:
@@ -101,8 +102,8 @@ def observe(args, case, evidence):
     helper = Path(__file__).resolve().parent
     shutil.copyfile(helper / "submit.mjs", evidence / "submit.mjs")
     (evidence / "node_modules").symlink_to(args.js_modules.resolve(), target_is_directory=True)
-    key = args.key.read_text().strip()
-    with relay(args.port, key, evidence, "javascript") as js, relay(args.port, key, evidence, "python") as py:
+    auth_headers = {"X-API-Key": args.key.read_text().strip()}
+    with relay(args.port, auth_headers, evidence, "javascript") as js, relay(args.port, auth_headers, evidence, "python") as py:
         execute(["node", "--preserve-symlinks", evidence / "submit.mjs", js, case.resolve(), evidence / "ack.json"],
                 "javascript", evidence)
         job_id = json.loads((evidence / "ack.json").read_text())["jobId"]

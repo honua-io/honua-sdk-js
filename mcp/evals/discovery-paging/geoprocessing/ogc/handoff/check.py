@@ -141,7 +141,7 @@ def main():
               "passed": False, "stage": "preparation", "cases": {}}
     started = time.monotonic()
     try:
-        reader = Readback(args.origin, args.key.read_text().strip())
+        reader = Readback(args.origin, {"X-API-Key": args.key.read_text().strip()})
         args.port = reader.port
         replay(args, reader, report)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, IndexError, struct.error,
