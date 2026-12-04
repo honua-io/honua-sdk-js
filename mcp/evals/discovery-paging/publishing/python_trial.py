@@ -54,12 +54,9 @@ def run_seat(args, source, profile):
         key_file.write_text(key)
         try:
             with (source.private / "seat-output").open("w") as output:
-                finished = subprocess.run(command, stdout=output)
+                return subprocess.run(command, stdout=output).returncode
         finally:
             key_file.unlink(missing_ok=True)
-    run, = (source.private / "runs").iterdir()
-    metrics = json.loads((run / "metrics.json").read_text())
-    return run, metrics, finished.returncode
 
 
 def measure(args, result):
@@ -71,9 +68,16 @@ def measure(args, result):
         prepare_packages(profile)
         (profile / "connection").write_text(source.connection)
         (profile / "service").write_text(case["service_name"])
-        run, metrics, exit_code = run_seat(args, source, profile)
-        # A setup failure can still produce a seat metrics file with billable usage.
-        result.update(metrics)
+        try:
+            exit_code = run_seat(args, source, profile)
+        finally:
+            # The seat can finish and incur usage before key revocation fails.
+            receipts = list(source.private.glob("runs/*/metrics.json"))
+            if len(receipts) == 1:
+                result.update(json.loads(receipts[0].read_bytes()))
+        if len(receipts) != 1:
+            raise RuntimeError("Expected one seat receipt for this disposable source")
+        run = receipts[0].parent
         after = fresh_read(source.origin, args.case)
         if "public_index" in after:
             case["public_index"] = after["public_index"]
@@ -85,9 +89,10 @@ def measure(args, result):
         result.update(server=fixture.REV, public_checks=public)
         checks = grade_witness(list(events(run / "workspace/.sdk-events.jsonl")), case, read_answer(run),
                                wire=list(events(run / "http.jsonl")))
-        passed = (exit_code == 0 and metrics["status"] == "exit_0" and all(public.values())
+        passed = (exit_code == 0 and result["status"] == "exit_0" and all(public.values())
                   and checks["pass"])
-        result.update(sdk_checks=checks, qualified=passed, first_pass=passed and args.force_skill is None)
+        result["sdk_checks"] = checks
+    result.update(qualified=passed, first_pass=passed and args.force_skill is None)
 
 
 def main():
@@ -120,7 +125,10 @@ def main():
         verify_python_packages()
         measure(args, result)
     except Exception as exc:
-        result["error_kind"] = type(exc).__name__
+        if "run" in result:
+            result["seat_status"] = result["status"]
+            result["status"] = "host_error"
+        result.update(error_kind=type(exc).__name__, qualified=False, first_pass=False)
         raise
     finally:
         result["total_elapsed_s"] = round(time.monotonic() - start, 3)

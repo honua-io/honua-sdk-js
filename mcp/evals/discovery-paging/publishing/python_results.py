@@ -5,13 +5,16 @@ from pathlib import Path
 
 
 def public_attempt(record):
-    return {key: record.get(key) for key in (
+    measurements = {key: record.get(key) for key in (
         "case", "build", "server", "surface", "role", "arm", "forced_skill", "skill_reads",
         "gateway_sha256", "prompt_sha256", "skills_sha256", "model", "effort", "cli", "image",
         "status", "error_kind", "wall_s", "total_elapsed_s", "usage", "tool_calls", "failed_tools",
         "session_errors", "transport_reconnects", "http_calls", "sdk_retries", "harness_retries",
         "human_interventions", "human_approvals", "public_checks", "sdk_checks", "qualified", "first_pass",
     )}
+    if "seat_status" in record:
+        measurements["seat_status"] = record["seat_status"]
+    return measurements
 
 
 def main():

@@ -1,6 +1,6 @@
 # Results by developer workflow
 
-Active qualification covers native server MCP, standalone JS MCP, the JS proxy and the public JavaScript, Python and .NET SDKs. It follows connection, discovery and paging, programmatic editing and styling, publishing and readback, geoprocessing and recovery, and diagnostics. Archived repositories, field and mobile preview products, and the separate Esri migration are outside this evaluation.
+Active qualification covers native server MCP, standalone JS MCP, the JS proxy and the public JavaScript, Python and .NET SDKs. It follows connection, discovery and paging, programmatic editing and styling, publishing and readback, geoprocessing and recovery, and diagnostics. Use the active repositories for work tracking, fixtures and replay instructions. Archived repositories, field and mobile preview products, and the separate Esri migration are outside this evaluation.
 
 Two changes reduced cost at verified first-pass fidelity. The JS `connect-data` skill covers layer discovery and paging. The .NET `inspect-process-job` skill covers diagnosing an existing failed job. Fresh reviewers reproduced each result. Each other row below has its own user outcome and verifier. Each time and token comparison describes the recorded sessions.
 
