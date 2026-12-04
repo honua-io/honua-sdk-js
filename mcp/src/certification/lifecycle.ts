@@ -8,7 +8,7 @@ import {
   checkJobLifecycle,
   checkPaginationContract,
 } from "./contracts.js";
-import { type EditTarget, resolveEditTarget } from "./fixtures.js";
+import { type EditTarget, buildSourceArguments, resolveEditTarget } from "./fixtures.js";
 import { queryPagePayload } from "./tool-result.js";
 
 /**
@@ -110,12 +110,14 @@ function featureAttributes(result: ToolResult): Record<string, unknown>[] {
 }
 
 // The offline mock names the identifier OBJECTID; honua-server returns objectid plus a feature id.
+function featureObjectId(feature: ResultFeature): unknown {
+  const attributes = feature.attributes ?? {};
+  const key = Object.keys(attributes).find((name) => name.toLowerCase() === "objectid");
+  return (key === undefined ? undefined : attributes[key]) ?? feature.id;
+}
+
 function featureObjectIds(result: ToolResult): unknown[] {
-  return resultFeatures(result).map((feature) => {
-    const attributes = feature.attributes ?? {};
-    const key = Object.keys(attributes).find((name) => name.toLowerCase() === "objectid");
-    return (key === undefined ? undefined : attributes[key]) ?? feature.id;
-  });
+  return resultFeatures(result).map(featureObjectId);
 }
 
 // ── Contract 1: mutating-tool insert→verify→update→verify→delete→verify ──────
@@ -365,11 +367,18 @@ async function runJobLifecycle(options: DeepContractOptions, mutationAllowed: bo
   }
 }
 
-function queryFeatureKey(id: unknown): string {
-  if ((typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id.trim().length > 0)) {
-    return String(id);
+function isFeatureIdentifier(id: unknown): id is string | number {
+  return (typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id.trim().length > 0);
+}
+
+function queryFeatureKey(feature: ResultFeature, preference: "feature-id" | "object-id"): string {
+  const objectId = featureObjectId(feature);
+  const candidates = preference === "feature-id" ? [feature.id, objectId] : [objectId, feature.id];
+  const id = candidates.find(isFeatureIdentifier);
+  if (id === undefined) {
+    throw new Error("query feature must contain a finite numeric or nonempty string identifier");
   }
-  throw new Error("query feature must contain a finite numeric or nonempty string identifier");
+  return String(id);
 }
 
 // ── Contract 3: query_features pagination (read-only, safe against any target) ─
@@ -389,9 +398,7 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
     let cursor: string | undefined;
     for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
       const args: Record<string, unknown> = {
-        ...(options.sourceRef
-          ? { source: options.sourceRef }
-          : { serviceId: target.serviceId, [options.layerKey ?? "layerId"]: target.layerId }),
+        ...buildSourceArguments(target, options),
         limit: PAGE_LIMIT,
       };
       if (cursor) {
@@ -406,7 +413,8 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
           "surface returned a single page with no nextCursor (pagination not exercised)",
         );
       }
-      const keys = featureObjectIds(result).map(queryFeatureKey);
+      const preference = options.sourceRef ? "feature-id" : "object-id";
+      const keys = resultFeatures(result).map((feature) => queryFeatureKey(feature, preference));
       pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
       if (typeof nextCursor !== "string") {
         break;
