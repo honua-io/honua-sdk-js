@@ -40,4 +40,27 @@ python3 -B geoprocessing/ogc/handoff/saved_footprint.py \
   --results "$PRIVATE_CURRENT_RESULTS" --artifact "$PRIVATE_SAVED_FOOTPRINT"
 ```
 
-This check compares the saved Feature with the returned Feature and with the registered 32-vertex planar buffer on the tested build. The reviewer also ran it with the older Feature against each results response. Both substitutions exited nonzero. Recovery when the sender loses its acknowledgement before saving the job ID and authorization under a scoped server credential remain open.
+This check compares the saved Feature with the returned Feature and with the registered 32-vertex planar buffer on the tested build. The reviewer also ran it with the older Feature against each results response. Both substitutions exited nonzero.
+
+## Lost acknowledgement
+
+On server `c701f8b7`, a fresh JavaScript SDK process recovered the original buffer job by reusing the operation key saved before submission. The relay received a successful upstream response and closed the socket before sending any response bytes to the first process. That process exited with an error and left no job ID. The retry returned the same ID. A third process used the same inputs with a new key. It created a distinct successful job with the same polygon. The verifier rejected both the duplicate job's receipt and a claim that only one job existed after the duplicate was created.
+
+Use the dedicated loopback fixture and frozen public JS SDK 0.7.0 described above. Record the digest of a synthetic case before execution. The command generates private operation keys and compares the job registry before submission, after the lost response, after retry, and after the duplicate control. It also checks the returned polygons against the registered center, radius and projected CRS.
+
+```bash
+python3 -B replay.py lost-ack --origin "$ORIGIN" --key "$FIXTURE/mcp.key" \
+  --js-modules "$NODE_WORKSPACE/node_modules" \
+  --case "$CURRENT_CASE" --case-sha256 "$REGISTERED_CURRENT_SHA256" \
+  --state "$PRIVATE_EVIDENCE"
+```
+
+| Development run | Elapsed | SDK submissions | Verifier reads | New jobs after loss / retry / control | Result |
+| --- | ---: | ---: | ---: | --- | --- |
+| Initial reference | 2.494 s | 3 | Unknown | 1 / 1 / 2 | Passed |
+| Reference with request-body comparison and read counts | 2.373 s | 3 | 9 | 1 / 1 / 2 | Passed |
+| Independent implementation on a fresh deployment | 1.802 s | 3 | 8 | 1 / 1 / 2 | Passed |
+
+The independent reviewer used three fresh JS processes with automatic retries disabled and a separately implemented relay. The three requests had identical bodies. Four registry reads, two status reads and two result reads established both job identities and both projected polygons. Each run included one recovery attempt, one deliberate duplicate, and zero human interventions. The saved-acknowledgement JS-to-Python regression replay passed all 24 independent artifact checks and both stale substitutions in 4.031 seconds.
+
+These are scripted development runs with the fixture bootstrap credential. Agent first-pass success, actual model token usage and optimization cost for this recovery workflow are unknown. The next qualification needs fresh matched agents. Scoped service authorization and a second server build also remain open.

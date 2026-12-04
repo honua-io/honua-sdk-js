@@ -200,6 +200,8 @@ def compare(baseline, comparison):
 
 
 def main():
+    if sys.argv[1:2] == ["lost-ack"]:
+        return subprocess.call([sys.executable, "-B", HERE / "geoprocessing/ogc/handoff/lost_ack.py", *sys.argv[2:]])
     if sys.argv[1:2] == ["handoff"]:
         return subprocess.call([sys.executable, "-B", HERE / "geoprocessing/ogc/handoff/check.py", *sys.argv[2:]])
     if sys.argv[1:2] == ["projected-buffer"]:
@@ -208,6 +210,7 @@ def main():
     subs = parser.add_subparsers(dest="workflow", required=True)
     sub = subs.add_parser("paging", help="Provision a disposable deployment and run all paging references")
     subs.add_parser("handoff", help="Recover a JavaScript job with Python and challenge its result with a live older job")
+    subs.add_parser("lost-ack", help="Retry an accepted JavaScript job after losing its acknowledgement")
     diff = subs.add_parser("compare", help="Compare two matched, completed paging reports")
     diff.add_argument("baseline", type=Path)
     diff.add_argument("comparison", type=Path)

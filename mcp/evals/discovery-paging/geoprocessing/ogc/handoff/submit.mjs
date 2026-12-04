@@ -12,7 +12,7 @@ if (!entryPath || entryPath === ".." || entryPath.startsWith(".." + sep) || isAb
 }
 const { HonuaClient } = await import(entry);
 
-const [origin, casePath, acknowledgementPath] = process.argv.slice(2);
+const [origin, casePath, acknowledgementPath, operationKeyPath] = process.argv.slice(2);
 const { x, y, radius } = JSON.parse(readFileSync(casePath, "utf8"));
 if (![x, y, radius].every(Number.isFinite) || radius <= 0) throw Error("Invalid point or radius");
 const point = Buffer.alloc(21);
@@ -24,6 +24,7 @@ point.writeDoubleLE(y, 13);
 const processes = new HonuaClient({ baseUrl: origin }).ogcProcesses();
 const job = await processes.execute({
   processId: "geometry.buffer", mode: "async",
+  headers: operationKeyPath ? { "Idempotency-Key": readFileSync(operationKeyPath, "utf8").trim() } : undefined,
   inputs: { wkb: point.toString("base64"), srid: "3857", distance: String(radius), geodesic: "false" },
 });
 if (!job.id) throw Error("A durable job ID is required");

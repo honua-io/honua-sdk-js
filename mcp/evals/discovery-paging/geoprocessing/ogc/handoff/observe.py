@@ -30,7 +30,7 @@ def relay(upstream_port, key, evidence, lane):
                     stream.write(json.dumps(dict(lane=lane, method=self.command, path=self.path, status=404)) + "\n")
                 self.send_error(404)
                 return
-            headers = {h: self.headers[h] for h in ("Accept", "Content-Type", "Prefer") if h in self.headers}
+            headers = {h: self.headers[h] for h in ("Accept", "Content-Type", "Prefer", "Idempotency-Key") if h in self.headers}
             headers.update({"X-API-Key": key, "Accept-Encoding": "identity"})
             upstream = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=15)
             request = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -52,8 +52,15 @@ def relay(upstream_port, key, evidence, lane):
                     (evidence / "submission.response").write_bytes(body)
                 submission = json.loads(body) if status == 201 else {}
                 row.update(jobId=submission.get("jobID"), acknowledgedStatus=submission.get("status"))
+                if "Idempotency-Key" in headers:
+                    row["operationKeySha256"] = hashlib.sha256(headers["Idempotency-Key"].encode()).hexdigest()
+                row["requestSha256"] = hashlib.sha256(request).hexdigest()
+                row["acknowledgementDropped"] = status == 201 and lane == "lost-ack"
             with (evidence/"traffic.jsonl").open("a") as stream:
                 stream.write(json.dumps(row)+"\n")
+            if row.get("acknowledgementDropped"):
+                self.close_connection = True
+                return
             self.send_response(status)
             for name, value in relay_headers.items():
                 self.send_header(name, value)
