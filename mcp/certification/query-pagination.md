@@ -2,7 +2,9 @@
 
 The read-only `query-pagination` contract calls the advertised `honua_query_features`
 tool with bounded pages. A tool error or a missing feature array fails the contract,
-including errors encountered after earlier successful pages. A non-null cursor must
+including errors encountered after earlier successful pages. When pagination is
+exercised, feature identifiers must be finite numbers or nonempty strings; missing
+identifiers cannot count as distinct rows. A non-null cursor must
 be a nonempty string; malformed cursors cannot stand in for terminal pages.
 
 The contract reads `structuredContent` when present, otherwise JSON text content.
