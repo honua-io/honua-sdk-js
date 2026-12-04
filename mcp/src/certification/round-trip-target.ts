@@ -1,5 +1,6 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { RoundTripEnv } from "./fixtures.js";
+import { toolResultPayload } from "./tool-result.js";
 
 /**
  * Round-trip target discovery for a freshly booted candidate.
@@ -75,26 +76,6 @@ export function firstPublishedLayer(payload: unknown): { serviceId: string; laye
   return undefined;
 }
 
-function payloadOf(result: { structuredContent?: unknown; content?: unknown }): unknown {
-  if (result.structuredContent !== undefined) {
-    return result.structuredContent;
-  }
-  if (Array.isArray(result.content)) {
-    for (const part of result.content) {
-      const text =
-        (part as { type?: string; text?: unknown }).type === "text" ? (part as { text?: unknown }).text : undefined;
-      if (typeof text === "string") {
-        try {
-          return JSON.parse(text);
-        } catch {
-          // not JSON; keep looking
-        }
-      }
-    }
-  }
-  return undefined;
-}
-
 /** Ask the candidate for its first published layer. Never throws. */
 export async function discoverRoundTripTarget(
   client: Pick<Client, "callTool">,
@@ -115,7 +96,7 @@ export async function discoverRoundTripTarget(
     if (result.isError) {
       return { status: "blocked", detail: `${LIST_LAYERS_TOOL} returned isError=true; no published layer discovered` };
     }
-    const layer = firstPublishedLayer(payloadOf(result));
+    const layer = firstPublishedLayer(toolResultPayload(result));
     if (!layer) {
       return {
         status: "blocked",
