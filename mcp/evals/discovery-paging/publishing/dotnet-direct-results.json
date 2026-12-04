@@ -1,0 +1,147 @@
+{
+  "workflow": "Publish a registered table with the public .NET admin client and reopen it anonymously",
+  "case": "development",
+  "role": "standard publisher",
+  "reader": "fresh anonymous HTTP client",
+  "dotnet_sdk_source_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+  "compiler_sdk": "11.0.100",
+  "local_runtime": "11.0.0",
+  "source_sha256": {
+    "Program.cs": "3c588e85a20dbd9b177894377d391bcbfc5b99a970fc4056788407c5f265964d",
+    "PublishLayer.csproj": "c048ae7be024a8b130122b39a0b3e2fa8d6dc466516e25f16a4affa9c2f0b386"
+  },
+  "build_cost": {
+    "attempts": 1,
+    "elapsed_s": 638.58,
+    "shared_queue_s": 517,
+    "remote_command_s": 46
+  },
+  "reference_cost_per_run": {
+    "model_sessions": 0,
+    "input_tokens": 0,
+    "cached_input_tokens": 0,
+    "output_tokens": 0,
+    "agent_tool_calls": 0,
+    "harness_retries": 0,
+    "human_interventions": 0,
+    "human_approvals": 0,
+    "logical_sdk_publish_calls": 1,
+    "transport_retries": null
+  },
+  "optimization_and_review_cost": {
+    "elapsed_s": null,
+    "input_tokens": null,
+    "cached_input_tokens": null,
+    "output_tokens": null,
+    "tool_calls": null
+  },
+  "builds": {
+    "baseline": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "comparison": "c701f8b79b50b02aaf22437111e342342720d74d"
+  },
+  "runs": [
+    {
+      "phase": "reference",
+      "build": "baseline",
+      "pass": true,
+      "publish_through_readback_s": 1.689,
+      "including_setup_and_teardown_s": 22.86
+    },
+    {
+      "phase": "reference",
+      "build": "comparison",
+      "pass": true,
+      "publish_through_readback_s": 1.254,
+      "including_setup_and_teardown_s": 33.85
+    }
+  ],
+  "admin_assembly_version": "6.4.0+5060d82321fa7a6e5cb96403b681bb6c47805e78",
+  "build_artifact_sha256": {
+    "Honua.Sdk.Admin.dll": "ebc39cc1029debc40b93c49672b20d7e31b228f454589c0e57bbff3770c72ec7",
+    "PublishLayer": "4a83fb76f85a2d4bdd0ba7ce90b42f55a0572c5a2439549049fe12e43cc1f775",
+    "PublishLayer.deps.json": "83b702be3311c4e181fe6dd540a7ca4c58ce78112083895e4e4d23a74baca048",
+    "PublishLayer.dll": "2f0f0f62a1904de3b7f7aaa6818715ebbb739181fbf94f1e475d2d15eb5fa97d",
+    "PublishLayer.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+  },
+  "shared_verification": {
+    "source_rows": 5,
+    "source_filtered_count": 3,
+    "exact_ids_after_revocation": true,
+    "previously_unpublished": true,
+    "control_count_before_and_after": 181,
+    "proposals_after": 0,
+    "receipt_fields": [
+      "enabled",
+      "service",
+      "layer_name",
+      "schema",
+      "table",
+      "primary_key"
+    ],
+    "anonymous_http_reads_before": 2,
+    "anonymous_http_reads_after": 3
+  },
+  "independent_live_attempts": [
+    {
+      "build": "baseline",
+      "pass": false,
+      "failure_stage": "reviewer observer setup before publication",
+      "logical_sdk_publish_calls": 0,
+      "including_setup_and_teardown_s": 21.74
+    },
+    {
+      "build": "baseline",
+      "pass": true,
+      "logical_sdk_publish_calls": 1,
+      "publish_through_harness_readback_s": 0.738,
+      "publish_through_independent_readback_s": 0.798,
+      "including_setup_and_teardown_s": 18.32
+    },
+    {
+      "build": "comparison",
+      "pass": true,
+      "logical_sdk_publish_calls": 1,
+      "publish_through_harness_readback_s": 1.268,
+      "publish_through_independent_readback_s": 1.333,
+      "including_setup_and_teardown_s": 28.59
+    }
+  ],
+  "independent_live_checks_on_each_success": {
+    "expected_ids_source": "separate SQL query",
+    "published_layers_before": 0,
+    "published_layers_after": 1,
+    "matching_id_count": 3,
+    "unique_matching_id_count": 3,
+    "exact_membership": true,
+    "control_count_before_and_after": 181,
+    "proposals_after": 0,
+    "protected_read_before_revocation_http_status": 200,
+    "protected_read_after_revocation_http_status": 401,
+    "missing_id_injection_rejected": true,
+    "count_preserving_duplicate_injection_rejected": true
+  },
+  "independent_receipt_controls": {
+    "fixture": "simulated loopback HTTP server, actual compiled SDK client",
+    "attempts": [
+      {
+        "pass": false,
+        "failure_stage": "mock server did not read chunked body for positive control",
+        "elapsed_s": 0.792
+      },
+      {
+        "pass": true,
+        "logical_sdk_publish_calls": 4,
+        "elapsed_s": 3.031
+      }
+    ],
+    "correct_receipt_accepted": true,
+    "http_200_wrong_schema_rejected": true,
+    "http_200_wrong_primary_key_rejected": true,
+    "http_200_unsuccessful_receipt_rejected": true,
+    "wrong_assembly_identity_rejected": true,
+    "missing_assembly_revision_rejected": true,
+    "matching_receipt_without_exact_readback_rejected": true,
+    "modified_admin_dll_rejected_against_returned_archive": true
+  },
+  "dotnet_dependency_source": "pinned public SDK source project"
+}

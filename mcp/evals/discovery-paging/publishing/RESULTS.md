@@ -44,6 +44,21 @@ On each build the reviewer substituted a different member, duplicated a member w
 
 Final review found that the verifier checked four receipt fields and could accept an incorrect schema or primary key. The replay now verifies those two fields as well. Before deployment it also checks each installed Python package's version, Git revision and package subdirectory. A fresh independent replay passed on both builds in 1.513 s and 2.052 s from publication through verification, or 19.98 s and 28.26 s including setup, source checks and teardown. The reviewer challenged both receipt fields and each package's revision, subdirectory and installation metadata. All eight incorrect cases failed. [Recorded scripted attempts](python-direct-results.json)
 
+## .NET standard publisher
+
+A compiled example using public `Honua.Sdk.Admin` 6.4.0 published the five-row transect table once on each pinned server build. The typed receipt matched the requested service, display name, schema, table and primary key and showed the new layer as enabled. After the fixture revoked the publisher key, a new anonymous HTTP client found the layer by name and returned all three active feature IDs. The unrelated control held at 181 records and the proposal list stayed empty. [Replay instructions](PROTOCOL.md#net-standard-publisher-reference) · [Measurements](dotnet-direct-results.json)
+
+| Server build | Publication through independent readback | Including setup and teardown |
+| --- | ---: | ---: |
+| Baseline `786dc6e` | 1.689 s | 22.86 s |
+| Comparison `c701f8b` | 1.254 s | 33.85 s |
+
+An independent reviewer repeated publication on fresh instances of both builds. A protected read returned HTTP 200 with the publisher key before revocation and HTTP 401 afterward. A fresh anonymous reader matched all three IDs from a separate SQL query. The reviewer measured 0.798 s from publication through independent readback on the baseline and 1.333 s on the comparison. One earlier baseline attempt stopped during reviewer setup before it called the SDK.
+
+Removing one ID or replacing it with a duplicate failed verification on both genuine responses. A separate simulated server returned HTTP 200 with the wrong schema, the wrong primary key or an unsuccessful receipt. The compiled client and verifier rejected all three and accepted the valid receipt. The grader also rejected a modified admin DLL and a receipt missing the pinned Git revision. The ledger includes the initial failed mock setup.
+
+These scripted development runs used the SDK built from pinned source. The packaged NuGet consumer path, ordinary-request skill discovery and held-out cost for .NET publishing remain unmeasured.
+
 ## Ordinary Python publishing
 
 Two fresh agents each published the requested five-row table and returned the three active IDs from one ordinary request. The current-bundle agent discovered and opened `honua-services`. Each seat made one successful publication. After the harness revoked its publisher key, a separate anonymous process found the new layer, verified all three IDs against the seed rows and confirmed the 181-record control. The administrative check found zero proposals. Both runs used the same development fixture, publisher permissions, gateway revision, model, settings and public SDK packages. [Registered trial](PROTOCOL.md#ordinary-python-publishing-trial)

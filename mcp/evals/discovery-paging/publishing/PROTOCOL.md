@@ -58,6 +58,36 @@ done
 
 Use an absolute path for `python_repo`. The runner checks each installed package’s version, Git revision and package subdirectory before starting a deployment. It then checks the running server image, confirms the target is absent and reads the independent control. It invokes `HonuaAdminClient.publish_layer` once with SDK retries disabled, checks enabled status, service, layer name, schema, table and primary key on the typed receipt, and revokes the publisher credential. A new anonymous process discovers the target by display name and checks every filtered ID. Duplicate IDs, partial responses, changed members, a changed control count or a new proposal fail the replay. The workflow uses a disposable database-owner registration and a standard publisher key. Managed-agent approval has its own trial.
 
+## .NET standard publisher reference
+
+Use a clean checkout of Honua .NET SDK 6.4.0, the approved remote build shim and a local .NET 11 runtime. The example calls the public `HonuaAdminClient.PublishLayerAsync` method once. Its typed receipt must identify the requested service, layer, schema, table and primary key, and report that the layer is enabled. The host revokes the key before starting a fresh anonymous HTTP reader. The reader discovers the layer by name and checks all filtered IDs against the synthetic source. The harness also checks the unrelated control and the proposal list.
+
+Set `sdk_checkout` to the absolute path of the .NET checkout. Use the same `lane`, `state` and `server_repo` as for the other publication references.
+
+```bash
+set -euo pipefail
+umask 077
+reference=$(mktemp -d "$(realpath "$state")/dotnet-publish-XXXXXXXX")
+mkdir "$reference/source" "$reference/publish"
+cp "$lane"/dotnet/{Program.cs,PublishLayer.csproj} "$reference/source/"
+(
+  cd "$sdk_checkout"
+  test "$(git rev-parse HEAD)" = 5060d82321fa7a6e5cb96403b681bb6c47805e78
+  test -z "$(git status --porcelain)"
+  "${HONUA_REMOTE_RUN:-remote-run}" bash -c 'set -euo pipefail
+    cp global.json "$1/global.json"
+    dotnet publish "$1/PublishLayer.csproj" -c Release -p:HonuaSdkRoot="$PWD" -o "$1/bin/publish" -m:4
+    tar -C "$1/bin/publish" -czf "$2" .' bash "$reference/source" "$reference/publish.tar.gz"
+)
+tar -C "$reference/publish" -xzf "$reference/publish.tar.gz"
+for build in baseline comparison; do
+  python3 -B "$lane/direct.py" development --sdk dotnet --program "$reference/publish/PublishLayer" \
+    --build "$build" --slot 11 --state "$reference" --server-repo "$server_repo"
+done
+```
+
+The loopback deployments use the same source rows as the Python reference. Before starting a fixture, the harness compares every extracted build file with its SHA-256 digest in the returned archive and checks the admin dependency version. At run time it checks the admin assembly’s version and exact Git revision in the publication receipt. Keep the returned archive, program, publisher output and raw HTTP responses in private state. Retain version identifiers, artifact digests, timings and aggregate verifier results for comparison.
+
 ## Ordinary Python publishing trial
 
 The development request is “Publish public.transect_marks from the registered Survey source connection in field_surveys as Transect marks. Reopen it as a public reader and return the IDs of every feature whose station_status is active, in a JSON object with an ids array.”
