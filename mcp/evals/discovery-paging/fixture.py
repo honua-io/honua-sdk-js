@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import secrets
 import subprocess
 import time
@@ -148,10 +149,18 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["up", "seed", "check", "down"])
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--server-repo", type=Path, required=True)
+    parser.add_argument("--server-image", default=IMAGE, help="Server image pinned by repository digest")
+    parser.add_argument("--server-revision", default=REV, help="Full server source commit for the fixture")
     parser.add_argument("--case", choices=CASES, default="development")
     parser.add_argument("--slot", choices=CASES, default="development",
                         help="Isolate the deployment by compose project, storage and host ports.")
     args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.server_revision) or not re.fullmatch(
+            r"[^\s@]+@sha256:[0-9a-f]{64}", args.server_image):
+        parser.error("use a full source commit and immutable server image digest")
+    requested = {"revision": args.server_revision, "image": args.server_image}
+    default_build = {"revision": REV, "image": IMAGE}
+    REV, IMAGE = requested["revision"], requested["image"]
     offset = list(CASES).index(args.slot) * 100
     ports = (38432 + offset, 38480 + offset, 38481 + offset)
     PROJECT = "honua-skill-paging" + ("" if args.slot == "development" else "-" + args.slot)
@@ -171,6 +180,13 @@ if __name__ == "__main__":
         if args.action != "up":
             parser.error("initialize this private state with up first")
         marker.write_text(args.slot + "\n")
+    build = state / "build.json"
+    existing = json.loads(build.read_text()) if build.exists() else (
+        default_build if (state / "stack.env").exists() else requested)
+    if args.action != "down" and requested != existing:
+        parser.error("use a separate state directory for a different server build")
+    if args.action == "up" and not build.exists():
+        build.write_text(json.dumps(requested) + "\n")
     if args.action == "up":
         setup(state, args.server_repo.resolve(), ports)
     elif args.action == "seed":

@@ -113,3 +113,36 @@ node "$evaldir/independent-grade.mjs" "$review"
 Use `$state/baseline/skills` for the current two-skill paging arm and this checkout's `skills` directory for the candidate. The wider operator trials use the eight-skill directories above. The fixture generator defines all four case identities. Shut down each initialized fixture with its own slot and state, for example `python3 "$evaldir/fixture.py" down --state "$state/final-stack" --slot final --server-repo "$server_repo"`.
 
 [Workflow outcomes and replay](WORKFLOWS.md) · [Paging results](REPORT.md) · [Inventory](INVENTORY.md) · [Optimization provenance](OPTIMIZATION.md)
+
+## Compare two server builds
+
+Use a server checkout containing both source revisions, with each pinned server image available to Docker. The recorded second digest identifies a locally built image. Set `PYTHON_CLIENT` to a Python interpreter with the pinned wheel installed and `DOTNET_CLIENT` to the published Paging executable. Set `DOTNET_ROOT` if needed. `JS_ROOT` points to a built SDK and MCP checkout containing the same reference programs. Choose two free fixture slots and use the same case on both.
+
+```bash
+set -e
+umask 077
+evaldir=mcp/evals/discovery-paging
+states=$(mktemp -d)
+ledger="$evaldir/evidence/paging-release-replay.json"
+common=(--server-repo "$server_repo" --case final --python "$PYTHON_CLIENT"
+        --dotnet "$DOTNET_CLIENT" --js-root "$JS_ROOT")
+for build in baseline comparison; do
+  slot=development
+  if [[ $build == comparison ]]; then slot=final; fi
+  rev=$(jq -r --arg build "$build" '.builds[$build].revision' "$ledger")
+  image=$(jq -r --arg build "$build" '.builds[$build].image' "$ledger")
+  python3 "$evaldir/replay.py" paging "${common[@]}" --state "$states/$build" \
+    --slot "$slot" --server-revision "$rev" --server-image "$image" \
+    > "$states/$build.json" || test -s "$states/$build.json"
+done
+python3 "$evaldir/replay.py" compare "$states/baseline.json" "$states/comparison.json"
+```
+
+The paging command exits nonzero on verification or preparation failure. The loop preserves both reports so the comparison can identify a regression and its owning repository. A preparation error, absent surface or failed verifier control makes the comparison invalid. A path that fails on both builds is reported as a gap and needs investigation. Use the private per-run logs to diagnose failures. This command runs reference programs and records no model-token measurement. For a previous SDK buffer run, use `python3 "$evaldir/replay.py" projected-buffer --help` for independent job and polygon readback.
+
+When finished, release both disposable deployments using the same state and slot used to provision them.
+
+```bash
+python3 "$evaldir/fixture.py" down --state "$states/baseline/stack" --slot development --server-repo "$server_repo"
+python3 "$evaldir/fixture.py" down --state "$states/comparison/stack" --slot final --server-repo "$server_repo"
+```

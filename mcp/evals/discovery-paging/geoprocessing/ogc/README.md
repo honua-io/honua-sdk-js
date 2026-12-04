@@ -7,7 +7,7 @@ Two fresh agents ran the same ordinary-language development request on separate 
 | No skill | 12/12 result checks, 8/8 SDK trace checks | 93.828 s | 236,869 | 216,064 | 1,365 | 10 | 2 |
 | Current JS skills | 12/12 result checks, 8/8 SDK trace checks | 58.518 s | 207,272 | 178,048 | 1,202 | 8 | 0 |
 
-The current arm opened `connect-data` without a hint. Both agents read large package declarations and printed the full process catalog. Each made two catalog requests, submitted once, polled twice, then retrieved results once. Both passed on the development case. Candidate selection, final cases and a reproducible cost gain remain open. Cached input is included in input. Tool-call retries and the optimization and review costs are unknown. The ledger records SDK-use costs separately. [Content-free measurements and version fingerprints](evidence.json)
+The current arm opened `connect-data` without a hint. Both agents read large package declarations and printed the full process catalog. Each made two catalog requests, submitted once, polled twice, then retrieved results once. Both passed on the development case. The candidate subsequently passed the development case in 44.642 seconds using 155,603 total tokens. Cached input is included in input. The original ledger records the two baseline seats. [Content-free measurements and version fingerprints](evidence.json)
 
 The disposable gateway forwarded the fixture bootstrap credential to the OGC Processes routes. This qualifies authenticated public SDK execution with that credential. Least-privilege process execution needs its own run. Native MCP approval handoff is a separate outcome. See the [native geoprocessing evaluation](../README.md) and [surface matrix](../../WORKFLOWS.md).
 
@@ -47,4 +47,16 @@ python3 geoprocessing/ogc/independent_controls.py
 
 For a deterministic public SDK reference, copy `reference.mjs` and `terminal-failure.mjs` into a separate private Node workspace with the recorded public package installed. On a dedicated reference instance, run `HONUA_KEY_FILE="$STATE/mcp.key" node reference.mjs "$origin" "$CASE_FILE"` and `HONUA_KEY_FILE="$STATE/mcp.key" node terminal-failure.mjs "$origin"`. Redirect outputs to private state. Keep the reference jobs off the model-seat instances.
 
-This checkpoint used the local experience and independent consumption tests. No upstream optimization tools ran for this checkpoint. The previous paging study records exactly which Resource2Skill, SkillLens and SkillOpt components ran there. The next comparison tests whether a focused procedure avoids reading the whole declarations file and catalog at equal artifact fidelity. [Optimization provenance](../../OPTIMIZATION.md)
+## Registered comparison and decision
+
+Keep the current skill. All three candidate runs passed the strict response parser, the 12 independent artifact checks and the eight public SDK checks. The current skill passed the same three cases. At equal success the registered rule required both lower elapsed time and fewer total tokens on selection, final and independent reproduction. The reproduction took 6.498 seconds longer with the candidate, despite saving 57,546 tokens.
+
+| Case | No skill, seconds / tokens | Current, seconds / tokens | Candidate, seconds / tokens |
+| --- | ---: | ---: | ---: |
+| Selection | 46.788 / 215,146 | 70.342 / 234,976 | 47.398 / 173,182 |
+| Final | 49.602 / 226,244 **failed** | 58.688 / 318,168 | 50.559 / 198,216 |
+| Independent reproduction | 59.024 / 286,297 | 47.798 / 251,615 | 54.296 / 194,069 |
+
+Each cell represents one fresh agent answering one ordinary-language request. All had zero human interventions. The final no-skill agent retrieved and measured the correct polygon but wrapped its JSON in Markdown fences. The answer failed the registered parser. The reviewer separately decoded the fenced answer and verified all 20 artifact and SDK checks. An explicit-load diagnostic on a new final-case fixture passed all checks in 52.117 seconds using 246,372 tokens. The candidate recovered from calling an unavailable status method on both held-out cases. The final candidate fixture used a different host port for database administration after a collision before the trial. Its agent-facing service address, server image and SDK matched the other runs. [Measurement ledger, controls and review](campaign.json)
+
+Resource2Skill's static connector and grounding writer processed six version-pinned SDK, server and reference sources. SkillLens represented the two development experiences as trajectories. The evaluation team extracted a procedure locally and fresh seats tested its use. SkillOpt applied one bounded insertion to the skill. These upstream components took 0.337 seconds in the local transformation script and invoked zero optimization models. Total curation and reviewer costs are unknown. The ledger records selection, final and reproduction seat usage separately, including cached input, output, calls and failed attempts. For reproduction, apply the research patch to a private copy of the registered current bundle and verify its candidate hash before loading it. [Candidate patch](candidate.patch) · [Source versions and cost accounting](campaign.json)

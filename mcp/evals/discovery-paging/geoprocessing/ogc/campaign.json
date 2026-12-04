@@ -1,0 +1,607 @@
+{
+  "schemaVersion": 1,
+  "workflow": "projected-buffer",
+  "surface": "public JS SDK",
+  "versions": {
+    "server_revision": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "server_image": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+    "seat_image": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "harness_base_revision": "44193f88dd507a0c2961c12d316945bd6406e030",
+    "sdk_version": "0.7.0",
+    "sdk_ogc_module_sha256": "e2051f4ca39967be7dffbb2a75964b33d4e01005d2a8fcc65a4d3f094cd6e0b1",
+    "grader_sha256": "2eb69e20def3b2f58c8dcbc911b8518f10039885a10661effc22068390352a80",
+    "geometry_verifier_sha256": "740f193d56bbfc25913cef1dcc4901e99fa1204aedc9e7271b65b56ee2e1de9b"
+  },
+  "conditions": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "cli": "codex-cli 0.173.0"
+  },
+  "role": "authenticated-process",
+  "registration": {
+    "registeredAtUtc": "2026-12-04T00:29:26.050884+00:00",
+    "registrationSha256": "9faa314cd8725281a812b97f44e8346e37002181a64f8a5d784d90bb64f12c0d",
+    "protocolSha256": "81727319ed95eb0633800d9cff544aaec3570827fe112f8beb980b5bbf33bd54",
+    "cases": {
+      "selection": {
+        "caseSha256": "8dad2196a3593c7024a3af86bf4780d071a71da43445a31f71d47ca31127cbb6",
+        "promptSha256": "455cc2a410d070dcb392f06b83ac5f079c4af5263309a43e43ba04dc933eabee"
+      },
+      "final": {
+        "caseSha256": "2626f89bc6f4a96fcbc416edda91fbbebc29b7733780f7ab5cc9d6b81774dc13",
+        "promptSha256": "868983fb18462f8cbaddd989fd21007ae30944db60160b597f1a15d74c8f80af"
+      },
+      "reproduction": {
+        "caseSha256": "9bff43e0167ae8dd4d86f6b4aff53333dae60ea023cb79ef0559104aeabbe13f",
+        "promptSha256": "3297f8bea450b02be9d9989a47c83dabdf1e2ec9606b3bb36a8de32fc992d072"
+      }
+    }
+  },
+  "skillFileSha256": {
+    "current": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f",
+    "candidate": "939f0fe6b0dc49a44400ca420240aee68061be54e7bb7b4476444efa316b347c"
+  },
+  "acceptanceRule": "Require all independent result and SDK use checks. Prefer any held-out and reproduced first-pass gain at equal or higher fidelity. At tied success require lower elapsed and total input plus output tokens than current in selection, final and fresh reproduction, and retain prior paging success. A selection miss rejects this candidate and keeps final sealed. Distinguish unsupported and approval handoffs.",
+  "developmentBaselines": "evidence.json",
+  "additionalAttempts": [
+    {
+      "stage": "development",
+      "arm": "candidate",
+      "product_revision": "d560aabbc6de3c16ece5309f45e06daffd90a10d",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 44.642,
+      "usage": {
+        "input_tokens": 154273,
+        "cached_input_tokens": 127872,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1330,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 7
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 10,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 4,
+        "ogc_process_results": 3
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": true
+    },
+    {
+      "stage": "selection",
+      "arm": "current",
+      "product_revision": "362551101052ee4b5a1b43da381920feeee76d8c",
+      "prompt_sha256": "cf9def9a8126cde86416ccc8181f8de87583cce620ba74570c12d4b41ef111d9",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 70.342,
+      "usage": {
+        "input_tokens": 233642,
+        "cached_input_tokens": 211456,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1334,
+        "reasoning_output_tokens": 6
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 4,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "selection",
+      "arm": "candidate",
+      "product_revision": "362551101052ee4b5a1b43da381920feeee76d8c",
+      "prompt_sha256": "cf9def9a8126cde86416ccc8181f8de87583cce620ba74570c12d4b41ef111d9",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 47.398,
+      "usage": {
+        "input_tokens": 171850,
+        "cached_input_tokens": 145920,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1332,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 8,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": true
+    },
+    {
+      "stage": "selection",
+      "arm": "none",
+      "product_revision": "362551101052ee4b5a1b43da381920feeee76d8c",
+      "prompt_sha256": "cf9def9a8126cde86416ccc8181f8de87583cce620ba74570c12d4b41ef111d9",
+      "forced_skill": null,
+      "skill_reads": [],
+      "status": "exit_0",
+      "wall_s": 46.788,
+      "usage": {
+        "input_tokens": 213863,
+        "cached_input_tokens": 192384,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1283,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 8,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "final",
+      "arm": "none",
+      "product_revision": "362551101052ee4b5a1b43da381920feeee76d8c",
+      "prompt_sha256": "957ccdf3342650fb49e5cc38097eba25c7e1adfb3e99f93cba2aa486805cb068",
+      "forced_skill": null,
+      "skill_reads": [],
+      "status": "exit_0",
+      "wall_s": 49.602,
+      "usage": {
+        "input_tokens": 224928,
+        "cached_input_tokens": 182784,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1316,
+        "reasoning_output_tokens": 18
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 7,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": false,
+      "strictGraderStage": "configuration",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "final",
+      "arm": "candidate",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "957ccdf3342650fb49e5cc38097eba25c7e1adfb3e99f93cba2aa486805cb068",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 50.559,
+      "usage": {
+        "input_tokens": 196861,
+        "cached_input_tokens": 170240,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1355,
+        "reasoning_output_tokens": 13
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 10,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 5,
+        "ogc_process_results": 3
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": true
+    },
+    {
+      "stage": "final",
+      "arm": "current",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "957ccdf3342650fb49e5cc38097eba25c7e1adfb3e99f93cba2aa486805cb068",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 58.688,
+      "usage": {
+        "input_tokens": 316670,
+        "cached_input_tokens": 288896,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1498,
+        "reasoning_output_tokens": 7
+      },
+      "tool_calls": {
+        "command_execution": 11
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 7,
+        "GET 404": 1,
+        "POST 201": 1,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 5,
+        "ogc_process_submit": 2,
+        "ogc_process_status": 2,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "reproduction",
+      "arm": "current",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "6f36543fc89710cd1fbb66a85e709e0e6a5ba4d95749ba232c35c7226e4f5bf4",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 47.798,
+      "usage": {
+        "input_tokens": 250271,
+        "cached_input_tokens": 218624,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1344,
+        "reasoning_output_tokens": 6
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {
+        "command_execution": 3
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 8,
+        "GET 404": 1,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 4,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "reproduction",
+      "arm": "none",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "6f36543fc89710cd1fbb66a85e709e0e6a5ba4d95749ba232c35c7226e4f5bf4",
+      "forced_skill": null,
+      "skill_reads": [],
+      "status": "exit_0",
+      "wall_s": 59.024,
+      "usage": {
+        "input_tokens": 284995,
+        "cached_input_tokens": 233728,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1302,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 7,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    },
+    {
+      "stage": "reproduction",
+      "arm": "candidate",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "6f36543fc89710cd1fbb66a85e709e0e6a5ba4d95749ba232c35c7226e4f5bf4",
+      "forced_skill": null,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 54.296,
+      "usage": {
+        "input_tokens": 192648,
+        "cached_input_tokens": 156544,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1421,
+        "reasoning_output_tokens": 18
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 10,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 4,
+        "ogc_process_results": 3
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": true
+    },
+    {
+      "stage": "explicit-load-final",
+      "arm": "current",
+      "product_revision": "a02d53f9e44d9717f8698ed5c157a8bf32106f4f",
+      "prompt_sha256": "5bdc342f9e7546e3936fa9c61fae33c3c98287650ed314e581ff43b94f1bdf64",
+      "forced_skill": "connect-data",
+      "skill_reads": [
+        "connect-data"
+      ],
+      "status": "exit_0",
+      "wall_s": 52.117,
+      "usage": {
+        "input_tokens": 245028,
+        "cached_input_tokens": 210304,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1344,
+        "reasoning_output_tokens": 17
+      },
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_calls": {
+        "GET 200": 7,
+        "GET 404": 1,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 3,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 3,
+        "ogc_process_results": 2
+      },
+      "human_interventions": 0,
+      "agent_tool_retries": null,
+      "strictFirstPassVerified": true,
+      "strictGraderStage": "complete",
+      "artifactChecksPassed": 12,
+      "sdkChecksPassed": 8,
+      "recoveredStatusCallTypeError": false
+    }
+  ],
+  "optimization": {
+    "provenance": [
+      {
+        "upstream": "Resource2Skill",
+        "revision": "1d562f932f65a7fe7ecfc40f946ad97b4b4dc866",
+        "executed": "StaticArtifactConnector.acquire and append_groundings",
+        "sources": [
+          "https://github.com/honua-io/honua-sdk-js/blob/d560aabbc6de3c16ece5309f45e06daffd90a10d/docs/geoprocessing.md#L28",
+          "https://github.com/honua-io/honua-sdk-js/blob/d560aabbc6de3c16ece5309f45e06daffd90a10d/docs/geoprocessing.md#L76",
+          "https://github.com/honua-io/honua-sdk-js/blob/d560aabbc6de3c16ece5309f45e06daffd90a10d/src/core/ogc-processes.ts#L433",
+          "https://github.com/honua-io/honua-sdk-js/blob/d560aabbc6de3c16ece5309f45e06daffd90a10d/test/ogc-processes-fluent.test.ts#L144",
+          "https://github.com/honua-io/honua-server/blob/c701f8b79b50b02aaf22437111e342342720d74d/src/Honua.Geoprocessing/Core/Features/Geoprocessing/BuiltInProcessCatalog.cs#L56",
+          "https://github.com/honua-io/honua-sdk-js/blob/d560aabbc6de3c16ece5309f45e06daffd90a10d/mcp/evals/discovery-paging/geoprocessing/ogc/reference.mjs#L12"
+        ]
+      },
+      {
+        "upstream": "SkillLens",
+        "revision": "471e833f4d507caf62f3ae00ac88ce335057bd49",
+        "executed": "Trajectory and Step",
+        "developmentExperiences": 2,
+        "localAdaptation": "Curated procedure from successful development traces and tested consumption in separate fresh seats."
+      },
+      {
+        "upstream": "SkillOpt",
+        "revision": "1729976294d07511131d391063da5fce22353d60",
+        "executed": "apply_patch_with_report",
+        "operation": "insert_after",
+        "appliedEdits": 1
+      }
+    ],
+    "transformSeconds": 0.336877933004871,
+    "optimizationModelCalls": 0,
+    "coordinatorTokens": null,
+    "reviewerTokens": null,
+    "curationSeconds": null,
+    "currencyCost": null,
+    "additionalEvaluationSeatCostsByStage": {
+      "development": {
+        "seat_seconds": 44.642,
+        "input_tokens": 154273,
+        "cached_input_tokens": 127872,
+        "output_tokens": 1330
+      },
+      "selection": {
+        "seat_seconds": 164.528,
+        "input_tokens": 619355,
+        "cached_input_tokens": 549760,
+        "output_tokens": 3949
+      },
+      "final": {
+        "seat_seconds": 158.849,
+        "input_tokens": 738459,
+        "cached_input_tokens": 641920,
+        "output_tokens": 4169
+      },
+      "reproduction": {
+        "seat_seconds": 161.118,
+        "input_tokens": 727914,
+        "cached_input_tokens": 608896,
+        "output_tokens": 4067
+      },
+      "explicit-load-final": {
+        "seat_seconds": 52.117,
+        "input_tokens": 245028,
+        "cached_input_tokens": 210304,
+        "output_tokens": 1344
+      }
+    },
+    "originalDevelopmentCosts": "evidence.json"
+  },
+  "review": {
+    "checks": {
+      "registeredCaseAndPromptHashes": true,
+      "candidateSkillHash": true,
+      "currentSkillHash": true,
+      "graderHash": true,
+      "registrationHash": true,
+      "sameServerImageOnAllSevenFixtures": true,
+      "loopbackHttpServiceAddressPerSlot": true,
+      "isolatedProjectsOwnedBySlot": true
+    },
+    "beforeSeatStarted": "One final fixture required a different host port for database administration. All application endpoints and seat settings matched.",
+    "traceReview": "The reviewer included inline Node execution and evidence written before a later command error. The registered artifact grader stayed frozen. The final no-skill answer passed artifact and SDK checks only after separate diagnostic parsing of fenced JSON.",
+    "selectedSkill": "current",
+    "candidateAccepted": false,
+    "reason": "Tied verified success with current. Candidate reproduction consumed 57546 fewer tokens and took 6.498 seconds longer."
+  }
+}

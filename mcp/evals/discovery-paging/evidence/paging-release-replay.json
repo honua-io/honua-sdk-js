@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 1,
+  "workflow": "discovery-paging",
+  "kind": "release-comparison",
+  "baseline": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+  "comparison": "c701f8b79b50b02aaf22437111e342342720d74d",
+  "sourceSha256": "ca456a66a06a3ab7c2f4779c8f12f85dec178f3c2e5d7b25859c27536f6303f1",
+  "results": [
+    {
+      "surface": "native",
+      "role": "admin-key",
+      "owner": "honua-server",
+      "outcome": "retained"
+    },
+    {
+      "surface": "standalone-rest",
+      "role": "anonymous",
+      "owner": "honua-sdk-js",
+      "outcome": "retained"
+    },
+    {
+      "surface": "standalone-grpc-web",
+      "role": "anonymous",
+      "owner": "honua-sdk-js",
+      "outcome": "retained"
+    },
+    {
+      "surface": "proxy",
+      "role": "admin-key",
+      "owner": "honua-sdk-js",
+      "outcome": "retained"
+    },
+    {
+      "surface": "javascript",
+      "role": "anonymous",
+      "owner": "honua-sdk-js",
+      "outcome": "retained"
+    },
+    {
+      "surface": "python",
+      "role": "anonymous",
+      "owner": "honua-sdk-python",
+      "outcome": "retained"
+    },
+    {
+      "surface": "dotnet",
+      "role": "anonymous",
+      "owner": "honua-sdk-dotnet",
+      "outcome": "retained"
+    }
+  ],
+  "clients": {
+    "javascript": {
+      "version": "0.7.0",
+      "sha256": "6c2120798e1046229c69b19dd05f2ef7e159634f1f4c1a6c60ae3877acaaac5e"
+    },
+    "mcp": {
+      "version": "0.8.0",
+      "sha256": "97adaae6611709438e6ca7ee522e79b023dace8bfe6412807ab1574d85a40866"
+    },
+    "dotnet": {
+      "sha256": "e14ded38e67ac48b810dd5faff0a3f5a2531874c94b8963c8ae53f9d7468a575"
+    },
+    "python": {
+      "version": "0.5.1",
+      "sha256": "94f5e8c006d3f4963a9d63b2f32825bcf5044ded7419f158274ab0df97d7a25d"
+    }
+  },
+  "controls": {
+    "full": true,
+    "drop_last_page": false,
+    "same_length_duplicate": false,
+    "count_only": false
+  },
+  "builds": {
+    "baseline": {
+      "revision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+      "image": "ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2",
+      "runningImageId": "sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2",
+      "referenceMeasurements": {
+        "native": {
+          "passed": true,
+          "elapsedSeconds": 1.118,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "standalone-rest": {
+          "passed": true,
+          "elapsedSeconds": 1.971,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "standalone-grpc-web": {
+          "passed": true,
+          "elapsedSeconds": 1.87,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "proxy": {
+          "passed": true,
+          "elapsedSeconds": 2.022,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "javascript": {
+          "passed": true,
+          "elapsedSeconds": 0.416
+        },
+        "python": {
+          "passed": true,
+          "elapsedSeconds": 0.717,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "httpCalls": 8
+        },
+        "dotnet": {
+          "passed": true,
+          "elapsedSeconds": 0.417,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "sdkVersion": "6.4.0+5060d82321fa7a6e5cb96403b681bb6c47805e78",
+          "httpCalls": 4
+        }
+      },
+      "independentReview": {
+        "sourcesMatched": true,
+        "revisionLabelMatched": true,
+        "separatelyGradedAnswers": 7,
+        "publicClientReruns": [
+          "javascript",
+          "standalone-rest",
+          "standalone-grpc-web"
+        ],
+        "sourceRows": 201,
+        "emptyNotes": 26,
+        "expectedCount": 150,
+        "idSetSha256": "551fb4e7144ae9a0c96590e070aaa97795a676772945a1e22fa4a1dbce6c30eb",
+        "controls": {
+          "dropped": false,
+          "duplicate": false
+        },
+        "wire": {
+          "grpc-web": {
+            "grpc-query.200": 2,
+            "rest-other.200": 8
+          },
+          "rest": {
+            "rest-other.200": 8,
+            "rest-query.200": 2
+          }
+        }
+      }
+    },
+    "comparison": {
+      "revision": "c701f8b79b50b02aaf22437111e342342720d74d",
+      "image": "honua-workflows@sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+      "runningImageId": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+      "referenceMeasurements": {
+        "native": {
+          "passed": true,
+          "elapsedSeconds": 1.772,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "standalone-rest": {
+          "passed": true,
+          "elapsedSeconds": 2.222,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "standalone-grpc-web": {
+          "passed": true,
+          "elapsedSeconds": 1.569,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "proxy": {
+          "passed": true,
+          "elapsedSeconds": 1.518,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "mcpCalls": 5
+        },
+        "javascript": {
+          "passed": true,
+          "elapsedSeconds": 0.265
+        },
+        "python": {
+          "passed": true,
+          "elapsedSeconds": 0.516,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "httpCalls": 8
+        },
+        "dotnet": {
+          "passed": true,
+          "elapsedSeconds": 0.515,
+          "pageSizes": [
+            100,
+            50
+          ],
+          "sdkVersion": "6.4.0+5060d82321fa7a6e5cb96403b681bb6c47805e78",
+          "httpCalls": 4
+        }
+      },
+      "independentReview": {
+        "sourcesMatched": true,
+        "revisionLabelMatched": true,
+        "separatelyGradedAnswers": 7,
+        "publicClientReruns": [
+          "javascript",
+          "standalone-rest",
+          "standalone-grpc-web"
+        ],
+        "sourceRows": 201,
+        "emptyNotes": 26,
+        "expectedCount": 150,
+        "idSetSha256": "551fb4e7144ae9a0c96590e070aaa97795a676772945a1e22fa4a1dbce6c30eb",
+        "controls": {
+          "dropped": false,
+          "duplicate": false
+        },
+        "wire": {
+          "grpc-web": {
+            "grpc-query.200": 2,
+            "rest-other.200": 8
+          },
+          "rest": {
+            "rest-other.200": 8,
+            "rest-query.200": 2
+          }
+        }
+      }
+    }
+  },
+  "modelAttempts": 0
+}

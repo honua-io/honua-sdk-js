@@ -1,0 +1,25 @@
+--- a/skills/connect-data/SKILL.md
++++ b/skills/connect-data/SKILL.md
+@@ -12,5 +12,22 @@
+ `<honua-exploration>` and Honua SDK controls (`<honua-feature-table>`,
+ `<honua-chart>`, `<honua-indicator>`, `<honua-map>`) instead of hand-writing
+ `fetch` calls or imperative UI synchronization.
++
++## Run an OGC process and read its output in Node
++
++Use `new HonuaClient({ baseUrl }).ogcProcesses()` from `@honua/sdk-js`. Filter `(await processes.list()).processes` by ID or title and call `processes.describe(processId)` for the selected process. Read its inputs, outputs and job controls. For a projected point buffer whose schema requests `wkb`, encode the point in its input CRS:
++
++```js doc-test=skip reason="caller supplies point coordinates, SRID and buffer distance in metres"
++const point = Buffer.alloc(21);
++point[0] = 1; // little-endian WKB
++point.writeUInt32LE(1, 1); // Point type
++point.writeDoubleLE(x, 5);
++point.writeDoubleLE(y, 13);
++const inputs = { wkb: point.toString("base64"), srid: String(srid), distance: String(metres), geodesic: "false" };
++const job = await processes.execute({ processId, inputs, mode: "async" });
++const { outputs } = await job.results({ deadlineMs: 60_000, pollIntervalMs: 300 });
++```
++
++Retain `job.id` and the returned output member name. For an inline polygon feature, read the member's `value`, its `honua:spatialReference` and its coordinate rings. Measure the returned geometry in the requested units. Propagate a failed terminal job.
+
+ ## Find a named GeoServices layer and return all matching IDs
