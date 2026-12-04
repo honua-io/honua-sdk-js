@@ -98,6 +98,29 @@ On the separate eight-row selection source, only the current-skill agent publish
 
 Resource2Skill's static artifact connector and grounding writer processed seven examples, implementation excerpts and test references from SDK 6.4.0. We represented the two reviewed development experiences with SkillLens trajectory and step classes, extracted the procedure locally and tested consumption in fresh sessions. SkillOpt's patch function applied one bounded insertion. Those upstream calls and local transformations took 0.126 seconds without a model call. The six new evaluation sessions consumed 480.982 agent seconds (629.763 including fixtures), 2,087,605 input tokens (1,861,248 cached) and 11,247 output tokens. They required zero harness retries, human interventions or human approvals. SDK retries, authoring tokens and independent-review tokens are unknown. [Upstream revisions and methods](../OPTIMIZATION.md)
 
+### Numeric IDs in .NET publishing readback
+
+**Rejected at selection.** All three agents published the requested table once and returned its four qualifying integer IDs. The revised skill took 25.321 fewer agent seconds and used 243,697 fewer input plus output tokens than current. On the neighboring request to read an already public layer, the ordinary candidate returned the correct IDs but sent publisher credentials. The current and no-skill agents used anonymous clients. The final and reproduction cases stayed sealed. [Registered comparison](PROTOCOL.md#numeric-net-publishing-readback) · [All eight reviewed attempts](dotnet-publishing-numeric.jsonl)
+
+| Request and bundle | Verified outcome | Agent seconds | Seconds including fixture | Input / cached input / output tokens | Shell calls (failed) |
+| --- | --- | ---: | ---: | --- | ---: |
+| Development publish, candidate | First pass | 59.936 | 82.930 | 174288 / 142336 / 1374 | 9 (0) |
+| Selection publish, none | First pass | 55.865 | 79.917 | 248050 / 196096 / 1450 | 12 (0) |
+| Selection publish, current | First pass | 76.631 | 99.417 | 380496 / 331648 / 1828 | 16 (3) |
+| Selection publish, candidate | First pass | 51.310 | 77.143 | 137256 / 123520 / 1371 | 9 (2) |
+| Selection public read, none | First pass | 30.302 | 52.004 | 121435 / 95872 / 652 | 6 (0) |
+| Selection public read, current | First pass | 24.979 | 45.765 | 93829 / 81152 / 535 | 5 (0) |
+| Selection public read, candidate | Failed anonymous read | 34.404 | 54.021 | 120870 / 96256 / 685 | 6 (1) |
+| Selection public read, candidate explicitly loaded | Diagnostic passed | 36.262 | 57.591 | 118559 / 90368 / 903 | 7 (0) |
+
+Each row is one fresh session. Cached input is included in input. Both installed publishing agents opened `honua-services`. The revised procedure uses the public FeatureServer client's `QueryIdsAsync` to preserve numeric keys. All four publication attempts passed independent SDK review and post-revocation readback. For each attempt the reviewer removed one ID, replaced a member with a duplicate at the original count, and quoted the IDs. Every alteration failed exact verification. [Frozen procedure](dotnet-numeric-readback.patch)
+
+None of the three ordinary readers opened a skill. The candidate attached its available publisher credential to both catalog reads and the filtered query. The gateway stripped the credential before forwarding the requests. When explicitly loaded, the candidate opened the named layer with a new anonymous SDK client and returned the exact IDs. All four reader sessions left the publication and control intact and attempted zero writes. This localizes the observed failure to ordinary skill discovery and client setup. One session per arm cannot establish its frequency.
+
+The reviewer also challenged the verifier with a correct answer paired with a read of an unrelated OGC collection. The original HTTP check accepted it. The corrected check requires the resolved public layer index on both supported query routes. Regrading all four recorded reader attempts gave identical verdicts. The independent SDK review checks the executed predicate and traces the final answer to the query output. It also rejects an attempted SDK write that fails before any request reaches the gateway. [Reader checks and controls](test_dotnet_wire.py)
+
+Resource2Skill's static artifact connector and grounding writer processed seven references from the pinned .NET SDK. Six previously reviewed trajectories supplied the SkillLens experience and extraction inputs. Procedure extraction was local and fresh sessions tested consumption. SkillOpt's patch function applied one bounded insertion. Those transformations took 0.140 s with zero model calls. The eight evaluation sessions used 369.689 agent seconds (548.788 including fixtures), 1,394,783 input tokens (1,157,248 cached) and 8,798 output tokens. Harness retries, human interventions and approvals were zero. SDK retries and coordinator and reviewer time and tokens are unknown. [Upstream versions and method](../OPTIMIZATION.md)
+
 ## Ordinary Python publishing
 
 Two fresh agents each published the requested five-row table and returned the three active IDs from one ordinary request. The current-bundle agent discovered and opened `honua-services`. Each seat made one successful publication. After the harness revoked its publisher key, a separate anonymous process found the new layer, verified all three IDs against the seed rows and confirmed the 181-record control. The administrative check found zero proposals. Both runs used the same development fixture, publisher permissions, gateway revision, model, settings and public SDK packages. [Registered trial](PROTOCOL.md#ordinary-python-publishing-trial)

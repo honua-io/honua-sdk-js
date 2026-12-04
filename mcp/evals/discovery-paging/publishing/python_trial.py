@@ -16,7 +16,7 @@ from python_witness_grade import grade_witness, register_case
 from standard_fixture import disposable_source
 from trial import CASES, HERE, fixture, read_answer
 from seat import events, product_revision
-from dotnet_wire import grade_publication
+from dotnet_wire import grade_publication, grade_reader
 from direct import DOTNET_REVISION
 
 
@@ -107,7 +107,8 @@ def measure(args, result):
                                                                   "checks": public}))
         result.update(server=fixture.REV, public_checks=public)
         if args.sdk == "dotnet":
-            checks = grade_publication(case, read_answer(run), events(run / "http.jsonl", strict=True))
+            screen = grade_reader if args.read_only else grade_publication
+            checks = screen(case, read_answer(run), events(run / "http.jsonl", strict=True))
         else:
             checks = grade_witness(events(run / "workspace/.sdk-events.jsonl", strict=args.read_only), case, read_answer(run),
                                    wire=events(run / "http.jsonl", strict=args.read_only), read_only=args.read_only)
@@ -135,8 +136,6 @@ def main():
     parser.add_argument("--read-only", action="store_true", help="Query a layer prepublished by the host")
     args = parser.parse_args()
     args.state = args.state.resolve()
-    if args.sdk == "dotnet" and args.read_only:
-        parser.error("The .NET publication grader requires an initially unpublished target")
     if args.state.is_relative_to(HERE.parents[3]) or bool(args.skills) != (args.arm != "none"):
         parser.error("Use private state outside this checkout and provide the installed arm bundle")
     if args.force_skill and (not args.skills or not (args.skills / args.force_skill / "SKILL.md").is_file()):
@@ -154,7 +153,7 @@ def main():
     else:
         result.update(task="dotnet-publishing", surface="sdk-dotnet")
     if args.read_only:
-        result["task"] = "python-public-readback"
+        result["task"] = args.sdk + "-public-readback"
     start = time.monotonic()
     try:
         if args.sdk == "python":

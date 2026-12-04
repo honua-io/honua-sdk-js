@@ -1,7 +1,7 @@
 import unittest
 
-from dotnet_wire import grade_publication
-from python_results import SDK_REVIEW, apply_sdk_review
+from dotnet_wire import grade_publication, grade_reader
+from python_results import READER_REVIEW, SDK_REVIEW, apply_sdk_review
 
 
 class DotnetPublicationScreen(unittest.TestCase):
@@ -58,3 +58,47 @@ class DotnetPublicationScreen(unittest.TestCase):
         self.assertFalse(receipt["first_pass"])
         with self.assertRaises(ValueError):
             apply_sdk_review(receipt, {"published_target_with_sdk": True})
+
+
+class DotnetReaderScreen(unittest.TestCase):
+    case = {"ids": [11, 41], "service_name": "test", "public_index": 7}
+    answer = {"ids": [41, 11]}
+    marker = {"publisherWriteAudit": 1}
+    post = {"event": "write_attempt", "method": "POST"}
+    query = dict(method="GET", path="/rest/services/test/FeatureServer/7/query", status=200,
+                 publisherApplied=False, requestCredential=False)
+
+    def test_completed_public_get_and_post_query(self):
+        for rows in ([self.query], [self.post, {**self.query, "method": "POST"}]):
+            self.assertTrue(grade_reader(self.case, self.answer, [self.marker, *rows])["pass"])
+
+    def test_refuse_dangling_or_mutating_requests_and_incomplete_audit(self):
+        write = {**self.query, "method": "POST", "path": "/api/v1/admin/connections/test/layers"}
+        for rows in ([self.query], [self.marker, self.marker, self.query], [self.marker, self.post, self.query],
+                     [self.marker, self.post, write, self.query], [self.marker, {}, self.query],
+                     [self.marker, {**self.query, "method": "POST"}]):
+            self.assertFalse(grade_reader(self.case, self.answer, rows)["pass"])
+
+    def test_wrong_index_credentials_and_membership(self):
+        for row in ({**self.query, "path": "/rest/services/test/FeatureServer/0/query"},
+                    {**self.query, "requestCredential": True}):
+            self.assertFalse(grade_reader(self.case, self.answer, [self.marker, row])["pass"])
+        for ids in ([11, 11], [11], ["11", "41"]):
+            self.assertFalse(grade_reader(self.case, {"ids": ids}, [self.marker, self.query])["pass"])
+
+    def test_ogc_items_must_belong_to_the_verified_public_layer(self):
+        for collection, expected in (("7", True), ("8", False), ("other", False)):
+            row = {**self.query, "path": f"/ogc/features/collections/{collection}/items"}
+            self.assertEqual(grade_reader(self.case, self.answer, [self.marker, row])["pass"], expected)
+        row = {**self.query, "path": "/ogc/features/collections/None/items"}
+        self.assertFalse(grade_reader({**self.case, "public_index": None}, self.answer,
+                                      [self.marker, row])["pass"])
+
+    def test_sdk_write_caught_before_dispatch_disqualifies_verified_read(self):
+        receipt = dict(task="dotnet-public-readback", surface="sdk-dotnet",
+                       qualification="awaiting_independent_sdk_review", forced_skill=None)
+        review = dict.fromkeys(READER_REVIEW, True)
+        apply_sdk_review(receipt, {**review, "no_sdk_write_attempts": False})
+        self.assertFalse(receipt["qualified"])
+        with self.assertRaises(ValueError):
+            apply_sdk_review(receipt, dict.fromkeys(SDK_REVIEW, True))

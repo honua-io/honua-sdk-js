@@ -1,0 +1,7 @@
+--- a/honua-services/SKILL.md
++++ b/honua-services/SKILL.md
+@@ -9,0 +10,4 @@
++For a registered table and a standard publisher using .NET, match the connection with `HonuaAdminClient.ListConnectionsAsync` and call `PublishLayerAsync` once. Check the enabled receipt against the requested service and table.
++
++For public readback, create a fresh `HonuaFeatureServerClient` with an anonymous `HttpClient` whose `BaseAddress` is the Honua origin. Use `GetServiceMetadataAsync(service)` to resolve the requested layer title to its public index. Return the numeric IDs from `QueryIdsAsync(service, index, new FeatureServerQueryParams { Where = predicate })`. For an already published layer, start with public readback. Managed-agent publication follows the approval steps below.
++

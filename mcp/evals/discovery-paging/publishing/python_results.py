@@ -7,12 +7,15 @@ from pathlib import Path
 
 SDK_REVIEW = ("discovered_source_with_sdk", "published_target_with_sdk", "new_anonymous_sdk_client",
               "reopened_requested_layer", "answer_from_exact_filtered_read")
+READER_REVIEW = ("new_anonymous_sdk_client", "reopened_requested_layer", "answer_from_exact_filtered_read",
+                 "no_sdk_write_attempts")
 
 
 def apply_sdk_review(measurements, review):
     if measurements.get("surface") != "sdk-dotnet":
         raise ValueError("Expected a .NET publishing receipt")
-    if set(review) != set(SDK_REVIEW) or any(type(value) is not bool for value in review.values()):
+    required = READER_REVIEW if measurements.get("task") == "dotnet-public-readback" else SDK_REVIEW
+    if set(review) != set(required) or any(type(value) is not bool for value in review.values()):
         raise ValueError("Incomplete independent SDK review")
     measurements["independent_sdk_review"] = review
     if measurements.get("qualification") == "awaiting_independent_sdk_review":
@@ -31,7 +34,7 @@ def public_attempt(record):
     )}
     if record.get("surface") == "sdk-dotnet":
         measurements.update(qualification=record.get("qualification"), product_revision=record.get("product_revision"))
-    if record.get("task") in ("python-public-readback", "dotnet-publishing"):
+    if record.get("task") in ("python-public-readback", "dotnet-public-readback", "dotnet-publishing"):
         measurements["task"] = record["task"]
     if "witness_sha256" in record:
         measurements["witness_sha256"] = record["witness_sha256"]

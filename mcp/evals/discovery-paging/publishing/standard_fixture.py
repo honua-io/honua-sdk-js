@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import uuid
 
+from cases import control_case
 from trial import HERE, fixture, get, request, seed_source
 
 
@@ -50,7 +51,8 @@ def disposable_source(args, public_read):
     try:
         fixture.setup(stack, args.server_repo, ports)
         fixture.check_running_image(stack, build["runningImageId"])
-        fixture.seed(stack, args.server_repo, args.case)
+        control = control_case(args.case)
+        fixture.seed(stack, args.server_repo, control)
         env = dict(line.split("=", 1) for line in (stack / "stack.env").read_text().splitlines())
         bootstrap = env["HONUA_ADMIN_PASSWORD"]
         owner = fixture.compose(stack, "exec", "-T", "postgres", "printenv", "POSTGRES_USER",
@@ -58,7 +60,7 @@ def disposable_source(args, public_read):
         connection = seed_source(stack, args.case, port, bootstrap, (owner, env["POSTGRES_PASSWORD"]))
         before = public_read(origin, args.case)
         source = PublicationFixture(private, origin, port, project, connection, bootstrap, before)
-        if before["published"] or before["controlCount"] != fixture.CASES[args.case][1] or source.proposals():
+        if before["published"] or before["controlCount"] != fixture.CASES[control][1] or source.proposals():
             raise RuntimeError("Fresh fixture precondition failed")
         yield source
     finally:

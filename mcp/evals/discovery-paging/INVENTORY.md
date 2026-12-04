@@ -1,6 +1,6 @@
 # Discovery and paging across six Honua surfaces
 
-The inventory covers the native server MCP, standalone JS MCP, JS proxy, public JavaScript, Python and .NET SDKs, and shared skills used by those surfaces. Archived repositories, preview field and mobile products, and the separate Esri migration are outside its scope.
+The inventory covers the native server MCP, standalone JS MCP, JS proxy, public JavaScript, Python and .NET SDKs, and shared skills used by those surfaces. Work tracking and replay use active repositories only. Field and mobile products are in preview and deferred. Esri migration proceeds separately.
 
 The development reference runs resolved a layer by its display name, inspected its schema and returned feature IDs for a null attribute. The middle column records the public route each run exercised. The last column points to other workflows advertised by the same checkout. The [workflow matrix](WORKFLOWS.md) distinguishes live results from API or catalog evidence.
 

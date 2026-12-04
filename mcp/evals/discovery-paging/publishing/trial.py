@@ -12,7 +12,7 @@ import time
 from urllib.request import Request, urlopen
 import uuid
 
-from cases import CASES, prompt
+from cases import CASES, control_case, prompt
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -133,14 +133,15 @@ def main():
     start = time.monotonic()
     try:
         fixture.setup(stack, a.server_repo, ports)
-        fixture.seed(stack, a.server_repo, a.case)
+        control = control_case(a.case)
+        fixture.seed(stack, a.server_repo, control)
         env = dict(line.split("=", 1) for line in (stack / "stack.env").read_text().splitlines())
         bootstrap = env["HONUA_ADMIN_PASSWORD"]
         connection_id = seed_source(stack, a.case, port, bootstrap)
         if get(port, "proposals", bootstrap)["proposals"]:
             raise ValueError("Fresh fixture contained proposals")
         before = readback(origin, a.case)
-        if before["published"] or before["controlCount"] != fixture.CASES[a.case][1]:
+        if before["published"] or before["controlCount"] != fixture.CASES[control][1]:
             raise ValueError("Unpublished target or public control precondition failed")
         expires = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=2)
         issued = request(port, "api-keys", {"permissions": ["admin:read", "admin:write", "read:*"],
