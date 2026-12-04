@@ -8,6 +8,7 @@ const nestedViewport = { type: "object", properties: { viewport }, additionalPro
 describe("shared argument validation policies", () => {
   it.each<[HonuaAgentJsonSchema, unknown, string]>([
     [viewport, { zoom: undefined }, "zoom"],
+    [{ type: "object", properties: { optional: {} } }, { optional: undefined }, "optional"],
     [nestedViewport, { viewport: { zoom: undefined } }, "viewport.zoom"],
     [nestedViewport, { viewport: { unexpected: true } }, "viewport.unexpected"],
   ])("rejects invalid declared or additional properties during proposal: %j %j", (schema, args, path) => {
