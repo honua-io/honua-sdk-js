@@ -1,11 +1,21 @@
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
 from direct import check_publication
-from python_publication import read_public
+from python_publication import read_public, receipt_matches
 
 
 class PythonPublicationTests(TestCase):
+    def test_receipt_binds_the_source_and_key(self):
+        fields = dict(enabled=True, service_name="surveys", table="marks", layer_name="Marks",
+                      schema="public", primary_key="id")
+        target = SimpleNamespace(**fields)
+        self.assertTrue(receipt_matches(SimpleNamespace(**fields), target))
+        for field, other in (("schema", "staging"), ("primary_key", "old_id")):
+            with self.subTest(field=field):
+                self.assertFalse(receipt_matches(SimpleNamespace(**{**fields, field: other}), target))
+
     def verdict(self, layers, ids, receipt_matches=True):
         replies = [(200, {"layers": layers}), (200, {"count": 181}), (200, {"objectIds": ids})]
         with patch("python_publication.PublicReader") as factory:

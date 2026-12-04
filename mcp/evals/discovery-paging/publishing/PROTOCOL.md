@@ -46,15 +46,27 @@ Use Python with the public `honua-admin` and `honua-sdk` packages from the same 
 
 ```bash
 uv venv "$state/python-publisher"
+revision=3f3afc6de33371d212bbdee6c7e463ea3115cc97
 uv pip install --python "$state/python-publisher/bin/python" \
-  "$python_repo/packages/honua-sdk" "$python_repo/packages/honua-admin"
+  "honua-sdk @ git+file://$python_repo@$revision#subdirectory=packages/honua-sdk" \
+  "honua-admin @ git+file://$python_repo@$revision#subdirectory=packages/honua-admin"
 for build in baseline comparison; do
   "$state/python-publisher/bin/python" -B "$lane/direct.py" development --sdk python \
     --build "$build" --slot 10 --state "$state" --server-repo "$server_repo" || exit 1
 done
 ```
 
-The runner checks the running image against the registered build. It checks that the target is absent and the independent control is readable, invokes `HonuaAdminClient.publish_layer` once with SDK retries disabled, verifies the typed receipt, and revokes the publisher credential. A new anonymous process discovers the target by display name and checks every filtered ID. Duplicate IDs, partial responses, changed members, a changed control count or a new proposal fail the replay. The workflow uses a disposable database-owner registration and a standard publisher key. Managed-agent approval has its own trial.
+Use an absolute path for `python_repo`. The runner checks each installed package’s version, Git revision and package subdirectory before starting a deployment. It then checks the running server image, confirms the target is absent and reads the independent control. It invokes `HonuaAdminClient.publish_layer` once with SDK retries disabled, checks enabled status, service, layer name, schema, table and primary key on the typed receipt, and revokes the publisher credential. A new anonymous process discovers the target by display name and checks every filtered ID. Duplicate IDs, partial responses, changed members, a changed control count or a new proposal fail the replay. The workflow uses a disposable database-owner registration and a standard publisher key. Managed-agent approval has its own trial.
+
+## Ordinary Python publishing trial
+
+The development request is “Publish public.transect_marks from the registered Survey source connection in field_surveys as Transect marks. Reopen it as a public reader and return the IDs of every feature whose station_status is active, in a JSON object with an ids array.”
+
+Run each arm from a fresh fixture on the baseline build with the same model, settings, pinned Python packages, tool catalog and permissions. The seat can use the public Python SDKs and a standard publisher credential for the registered connection. The readback runs anonymously. Keep the independent source and expected IDs outside the seat. Start with no skills and the current installed bundle. If the ordinary request fails, rerun with the intended skill explicitly loaded to diagnose the failure. Record every arm and its actual usage even when publication fails.
+
+Credit first-pass success only when executed Python SDK calls discover the connection, publish the requested table, and reopen the public target in a new client. Bind the returned IDs to that read. The independent grader must also confirm that the target was absent initially, the control is stable, the typed receipt matches, and a fresh anonymous process after key revocation reads the exact source membership with no duplicates. Reject an answer copied from the source, a pending proposal presented as a publication, and a correct count with a missing or substituted ID.
+
+Freeze any candidate on development before comparing matched no-skill, current and candidate runs on separate selection and untouched cases. Include a neighboring request to inspect an already published layer without writing. Require an independent reproduction of any gain, and report elapsed time and tokens separately. The current recorded Python publication runs are direct capability checks.
 
 ## Correction and approval
 

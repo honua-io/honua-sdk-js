@@ -9,7 +9,7 @@ import sys
 import time
 import uuid
 
-from python_publication import fresh_read
+from python_publication import fresh_read, verify_python_packages
 from trial import CASES, HERE, fixture, get, readback, request, seed_source
 
 
@@ -32,6 +32,8 @@ def main():
     parser.add_argument("--sdk", choices=("javascript", "python"), default="javascript")
     parser.add_argument("--build", choices=("baseline", "comparison"), default="baseline")
     args = parser.parse_args()
+    if args.sdk == "python":
+        verify_python_packages()
     public_read = fresh_read if args.sdk == "python" else readback
     command = ([sys.executable, "-B", HERE / "python_publication.py", "publish"]
                if args.sdk == "python" else ["node", HERE / "direct.mjs"])

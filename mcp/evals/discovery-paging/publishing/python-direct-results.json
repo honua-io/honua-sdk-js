@@ -30,13 +30,60 @@
     "sdk_retries": 0,
     "logical_anonymous_reads_before": 2,
     "logical_anonymous_reads_after": 3,
-    "typed_receipt_matches_request": true
+    "receipt_fields_checked_in_every_run": ["enabled", "service_name", "table", "layer_name"],
+    "typed_receipt_matched_checked_fields": true
   },
   "optimization_and_review_cost": {
     "wall_s": null,
     "model_input_tokens": null,
     "model_cached_input_tokens": null,
     "model_output_tokens": null
+  },
+  "strengthened_replay": {
+    "additional_receipt_fields": ["schema", "primary_key"],
+    "package_origin_checks": ["version", "git_commit", "package_subdirectory"],
+    "controls": {
+      "incorrect_schema_rejected": true,
+      "incorrect_primary_key_rejected": true,
+      "local_directory_install_without_commit_rejected_before_deployment": true
+    },
+    "independent_control_wall_s": 0.5908,
+    "independent_pinned_install_wall_s": 0.16,
+    "independent_controls": {
+      "correct": {
+        "accepted": true
+      },
+      "wrong_schema": {
+        "accepted": false
+      },
+      "wrong_key": {
+        "accepted": false
+      },
+      "honua-admin-wrong_commit": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0886
+      },
+      "honua-admin-wrong_subdirectory": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0787
+      },
+      "honua-admin-non_vcs": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0924
+      },
+      "honua-sdk-wrong_commit": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0775
+      },
+      "honua-sdk-wrong_subdirectory": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0776
+      },
+      "honua-sdk-non_vcs": {
+        "rejected_before_deployment": true,
+        "wall_s": 0.0812
+      }
+    }
   },
   "runs": [
     {
@@ -131,6 +178,78 @@
       "publish_through_verification_s": 1.353,
       "including_setup_s": null,
       "including_teardown_s": null
+    },
+    {
+      "phase": "strengthened_replay",
+      "client": "python",
+      "build": "baseline",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 2.150,
+      "including_setup_s": null,
+      "including_teardown_s": 21.59
+    },
+    {
+      "phase": "strengthened_replay",
+      "client": "python",
+      "build": "comparison",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 2.120,
+      "including_setup_s": null,
+      "including_teardown_s": 32.76
+    },
+    {
+      "phase": "independent_strengthened_replay",
+      "client": "python",
+      "build": "baseline",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 1.513,
+      "including_setup_s": null,
+      "including_teardown_s": 19.98,
+      "observer": {
+        "checks": {
+          "source_exact": true,
+          "substitution_rejected_with_count_intact": true,
+          "duplicate_rejected_with_count_intact": true,
+          "missing_target_rejected": true,
+          "reordering_accepted": true,
+          "live_target_absent_before": true
+        },
+        "source_rows": 5,
+        "selected_rows": 3,
+        "anonymous_control_count": 181,
+        "independent_source_sql_calls": 1,
+        "independent_anonymous_http_calls": 3,
+        "pass": true
+      }
+    },
+    {
+      "phase": "independent_strengthened_replay",
+      "client": "python",
+      "build": "comparison",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 2.052,
+      "including_setup_s": null,
+      "including_teardown_s": 28.26,
+      "observer": {
+        "checks": {
+          "source_exact": true,
+          "substitution_rejected_with_count_intact": true,
+          "duplicate_rejected_with_count_intact": true,
+          "missing_target_rejected": true,
+          "reordering_accepted": true,
+          "live_target_absent_before": true
+        },
+        "source_rows": 5,
+        "selected_rows": 3,
+        "anonymous_control_count": 181,
+        "independent_source_sql_calls": 1,
+        "independent_anonymous_http_calls": 3,
+        "pass": true
+      }
     }
   ]
 }
