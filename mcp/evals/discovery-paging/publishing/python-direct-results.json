@@ -1,0 +1,136 @@
+{
+  "workflow": "Direct publication and fresh public readback",
+  "case": "development",
+  "build_revisions": {
+    "baseline": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "comparison": "c701f8b79b50b02aaf22437111e342342720d74d"
+  },
+  "python_source_revision": "3f3afc6de33371d212bbdee6c7e463ea3115cc97",
+  "python_package_versions": {
+    "honua-admin": "0.4.3",
+    "honua-sdk": "0.5.1"
+  },
+  "all_attempts": {
+    "model_seats": 0,
+    "agent_tool_calls": 0,
+    "model_input_tokens": 0,
+    "model_cached_input_tokens": 0,
+    "model_output_tokens": 0,
+    "human_interventions": 0,
+    "human_approvals": 0,
+    "publish_calls": 1,
+    "harness_retries": 0,
+    "total_wire_requests": null,
+    "source_filtered_count": 3,
+    "control_count_before_and_after": 181,
+    "proposals_after": 0,
+    "revoked_before_public_readback": true
+  },
+  "all_python_attempts": {
+    "sdk_retries": 0,
+    "logical_anonymous_reads_before": 2,
+    "logical_anonymous_reads_after": 3,
+    "typed_receipt_matches_request": true
+  },
+  "optimization_and_review_cost": {
+    "wall_s": null,
+    "model_input_tokens": null,
+    "model_cached_input_tokens": null,
+    "model_output_tokens": null
+  },
+  "runs": [
+    {
+      "phase": "initial_probe",
+      "client": "python",
+      "build": "baseline",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 1.128576,
+      "including_setup_s": 16.892218,
+      "including_teardown_s": 18.748225
+    },
+    {
+      "phase": "reusable_replay",
+      "client": "python",
+      "build": "baseline",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 1.369,
+      "including_setup_s": null,
+      "including_teardown_s": null
+    },
+    {
+      "phase": "independent_replay",
+      "client": "python",
+      "build": "baseline",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 1.667,
+      "including_setup_s": null,
+      "including_teardown_s": 18.38,
+      "observer": {
+        "checks": {
+          "source_exact": true,
+          "substitution_rejected_with_count_intact": true,
+          "duplicate_rejected_with_count_intact": true,
+          "missing_target_rejected": true,
+          "reordering_accepted": true,
+          "live_target_absent_before": true
+        },
+        "source_rows": 5,
+        "selected_rows": 3,
+        "anonymous_control_count": 181,
+        "independent_source_sql_calls": 1,
+        "independent_anonymous_http_calls": 3,
+        "pass": true
+      }
+    },
+    {
+      "phase": "reusable_replay",
+      "client": "python",
+      "build": "comparison",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 1.899,
+      "including_setup_s": null,
+      "including_teardown_s": null
+    },
+    {
+      "phase": "independent_replay",
+      "client": "python",
+      "build": "comparison",
+      "verification": "exact_ids",
+      "pass": true,
+      "publish_through_verification_s": 2.142,
+      "including_setup_s": null,
+      "including_teardown_s": 28.05,
+      "observer": {
+        "checks": {
+          "source_exact": true,
+          "substitution_rejected_with_count_intact": true,
+          "duplicate_rejected_with_count_intact": true,
+          "missing_target_rejected": true,
+          "reordering_accepted": true,
+          "live_target_absent_before": true
+        },
+        "source_rows": 5,
+        "selected_rows": 3,
+        "anonymous_control_count": 181,
+        "independent_source_sql_calls": 1,
+        "independent_anonymous_http_calls": 3,
+        "pass": true
+      }
+    },
+    {
+      "phase": "existing_reference_regression",
+      "client": "javascript",
+      "build": "baseline",
+      "verification": "filtered_count",
+      "http_status": 201,
+      "pass": true,
+      "publish_through_verification_s": 1.353,
+      "including_setup_s": null,
+      "including_teardown_s": null
+    }
+  ]
+}

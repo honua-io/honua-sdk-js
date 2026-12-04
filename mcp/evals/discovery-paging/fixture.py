@@ -31,6 +31,13 @@ def compose(state, *args, **kwargs):
     files = [] if "-f" in COMPOSE else ["-f", "docker-compose.yml", "-f", "docker-compose.override.yml"]
     return subprocess.run([*COMPOSE, *files, *args], env=env, cwd=state, check=True, **kwargs)
 
+def check_running_image(stack, expected):
+    container = compose(stack, "ps", "-q", "honua", capture_output=True, text=True).stdout.strip()
+    image_id = subprocess.check_output(["docker", "inspect", "-f", "{{.Image}}", container], text=True).strip()
+    if image_id != expected:
+        raise RuntimeError("Running image differs from the registered build")
+
+
 def check_slot_owner(state, project):
     containers = subprocess.check_output([
         "docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={project}"], text=True).split()

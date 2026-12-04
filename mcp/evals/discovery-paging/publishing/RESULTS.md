@@ -31,6 +31,17 @@ A follow-up used the [Console build from CI](https://github.com/honua-io/honua-c
 
 Three pre-model failures occurred in the original agent trials. The first host setup expected the wrong field name in a connection registration response. Two seat setups encountered an exhausted default Docker network address pool. The receipts preserve null usage for all three. The first fixture completed after correction of the response field, and both seats were subsequently run from fresh fixtures with explicitly allocated internal networks. The first two development handoffs were initially scored incorrect because the verifier compared a different spelling of the server status. Regrading the retained proposal details against `AwaitingApproval` recovered both. The positive handoff verifier independently rejected seven altered responses or proposal states for each run. [Setup receipts](setup-errors.jsonl) · [Replay protocol](PROTOCOL.md)
 
+## Python standard publisher
+
+The public Python admin SDK published the development layer on both pinned server builds. After the publisher key was revoked, a fresh anonymous HTTP client discovered the layer by name and returned all three qualifying IDs. The control held at 181 records, and both deployments had zero proposals. An independent reviewer installed the public packages from the pinned source and checked the three IDs against the five-row PostgreSQL table on each build. [Replay instructions](PROTOCOL.md#python-standard-publisher-reference)
+
+| Build | Publish through verification | Independent repeat | Independent run including setup, source check and teardown |
+| --- | ---: | ---: | ---: |
+| `786dc6e3` | 1.369 s | 1.667 s | 18.38 s |
+| `c701f8b7` | 1.899 s | 2.142 s | 28.05 s |
+
+On each build the reviewer substituted a different member, duplicated a member while keeping the right count, and removed the catalog entry. All three failed verification. Reordering the correct IDs passed. Each replay used one typed publication call with SDK retries disabled. The JavaScript reference also passed its existing count check. These are scripted capability results. First-pass success and cost from an ordinary Python publishing request remain unmeasured. [All attempts and measurement scope](python-direct-results.json)
+
 ## Withdraw an original publication and reopen the correction
 
 The original and corrected source each have three active features. One feature left the set and another joined. A fresh anonymous client checked the service catalog and the URL saved from the original publication receipt. Publishing the correction alone exposed both revisions, so the withdrawal check failed even though the new query already returned the correct IDs. After a standard publisher disabled the original and its key was revoked, the old URL returned Honua's layer-not-found error, the catalog listed only the corrected revision of the target, and its query returned the exact preregistered members.

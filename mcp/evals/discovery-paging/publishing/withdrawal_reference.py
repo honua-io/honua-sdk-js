@@ -43,10 +43,7 @@ def replay(stack, project, ports, server_repo, build, result):
     fixture.COMPOSE = ["docker", "compose", "--env-file", "stack.env", "-p", project]
     fixture.REV, fixture.IMAGE = build["revision"], build["image"]
     fixture.setup(stack, server_repo, ports)
-    container = fixture.compose(stack, "ps", "-q", "honua", capture_output=True, text=True).stdout.strip()
-    image_id = subprocess.check_output(["docker", "inspect", "-f", "{{.Image}}", container], text=True).strip()
-    if image_id != build["runningImageId"]:
-        raise RuntimeError("Running image differs from the registered build")
+    fixture.check_running_image(stack, build["runningImageId"])
     fixture.seed(stack, server_repo, "development")
     config = dict(line.split("=", 1) for line in (stack / "stack.env").read_text().splitlines())
     bootstrap = config["HONUA_ADMIN_PASSWORD"]

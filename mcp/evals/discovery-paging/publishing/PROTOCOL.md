@@ -40,6 +40,22 @@ done
 
 Timing covers the publisher process, credential revocation, fresh anonymous read and proposal-list check. Fixture setup and teardown run outside this interval. [Recorded outcomes](RESULTS.md)
 
+## Python standard-publisher reference
+
+Use Python with the public `honua-admin` and `honua-sdk` packages from the same Python SDK checkout. The recorded versions are 0.4.3 and 0.5.1 at `3f3afc6de33371d212bbdee6c7e463ea3115cc97`. For the existing development source, the expected active IDs are 11, 31 and 51. The verifier computes them from the seed rows before grading any public response.
+
+```bash
+uv venv "$state/python-publisher"
+uv pip install --python "$state/python-publisher/bin/python" \
+  "$python_repo/packages/honua-sdk" "$python_repo/packages/honua-admin"
+for build in baseline comparison; do
+  "$state/python-publisher/bin/python" -B "$lane/direct.py" development --sdk python \
+    --build "$build" --slot 10 --state "$state" --server-repo "$server_repo" || exit 1
+done
+```
+
+The runner checks the running image against the registered build. It checks that the target is absent and the independent control is readable, invokes `HonuaAdminClient.publish_layer` once with SDK retries disabled, verifies the typed receipt, and revokes the publisher credential. A new anonymous process discovers the target by display name and checks every filtered ID. Duplicate IDs, partial responses, changed members, a changed control count or a new proposal fail the replay. The workflow uses a disposable database-owner registration and a standard publisher key. Managed-agent approval has its own trial.
+
 ## Correction and approval
 
 The development probe starts with the transect fixture. A standard publisher publishes revision one from the source table. Copy the source to a new table and swap the active and retired states of rows 21 and 31. Register the two expected active sets before submitting the correction. With a managed agent key, propose the corrected table as a second display name on the same service. Revoke both publishing credentials after their respective calls. Look up the returned proposal by ID and check its target and replay parameters. Through anonymous FeatureServer discovery and an IDs-only filtered query, check that the first revision still has its exact original members and that the proposed revision is absent. This scripted probe ends while human approval is pending.
