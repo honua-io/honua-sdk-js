@@ -43,3 +43,22 @@ python3 "$evaldir/fixture.py" down --state "$state/stack" --server-repo "$server
 ```
 
 For a model trial, reset with `enable` and grade the initial state. For a stage-two trial, apply and verify stage one first. Generate the private request with `field.py prompt --state "$state/stack" --stage 1` or `--stage 2`, supplying the fixture's `--case` when it differs from development. Pass that file to the existing `seat.py --task field-edit --prompt-file` runner and grade the session's saved response with `field.py verify --answer`. Only the evaluator has access to the registration, original observations and grader. The seat receives the ordinary request, local gateway and installed public SDK.
+
+## Transfer the map after a field correction
+
+On the development build the public JS SDK exported an offline visit map from the live layer at three points, before either correction and after each correction. Each snapshot contained all 181 source features. The MapLibre filter selected 135 sites each time. Two sites exchanged places after the first update. After the second, the same sites qualified and one underlying note changed. The grader checks every point and note against the seed and correction registration and evaluates the snapshot's actual filter with the MapLibre style library. Both stale revisions, a same-length duplicate, a missing last page, a moved point and a reversed filter failed. These checks cover portable map data and filter semantics. Browser rendering for this particular transfer remains open.
+
+An independent recipient reconstructed all three maps from the seed and registered corrections. The first update preserved 179 rows and the second preserved 180. The recipient rejected a stale attribute despite exact visit membership and a swap between two notes that preserved the visit count. The recipient checked the map parameters against the supplied style and view specification.
+
+A native map save on server `786dc6e3` returned HTTP 409. A fresh credential read the proposal and found that Studio draft creation required approval. The same reader found zero map drafts, saved map items and publications. The exported files therefore establish an offline handoff only. This trial used a disposable deployment independent of the retained Console publication request.
+
+To replay, run the following directly after each of the three verified source stages in the example above, before the next edit or teardown. Copy the producer beside the pinned public SDK. The recipient needs the original observations, registered edits and snapshot. Its verifier runs offline from a checkout with the locked development dependencies installed.
+
+```bash
+cp "$evaldir/editing/map-snapshot.mjs" "$state/map-snapshot.mjs"
+node "$state/map-snapshot.mjs" http://127.0.0.1:38480 > "$state/map-$stage.json"
+node "$evaldir/editing/map-readback.mjs" "$state/stack/observations.json" \
+  "$state/registration.json" "$stage" "$state/map-$stage.json"
+```
+
+Set `stage=0` before the initial export. [Transfer measurements](map-evidence.json)

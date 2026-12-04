@@ -1,0 +1,43 @@
+{
+  "case": "development",
+  "workflow": "field correction and offline map readback",
+  "server_revision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+  "public_js_sdk_revision": "44193f88dd507a0c2961c12d316945bd6406e030",
+  "source_exports": {
+    "attempts": 3, "completed": 3, "rows_per_export": 181, "wall_s": null,
+    "http_calls": null, "retries": null
+  },
+  "offline_maplibre_grader": [
+    { "case": "initial", "pass": true, "rows": 181, "visits": 135, "wall_s": 0.083 },
+    { "case": "membership_correction", "pass": true, "rows": 181, "visits": 135, "wall_s": 0.098 },
+    { "case": "attribute_correction", "pass": true, "rows": 181, "visits": 135, "wall_s": 0.090 },
+    { "case": "stale_after_membership_change", "pass": false, "wall_s": 0.073 },
+    { "case": "stale_after_attribute_change", "pass": false, "wall_s": 0.074 },
+    { "case": "same_length_duplicate", "pass": false, "wall_s": 0.066 },
+    { "case": "wrong_filter", "pass": false, "wall_s": 0.072 },
+    { "case": "changed_point", "pass": false, "wall_s": 0.063 },
+    { "case": "missing_last_page", "pass": false, "wall_s": 0.064 }
+  ],
+  "native_save": {
+    "attempts": 1, "http_status": 409, "saved": false, "wall_s": 0.0508,
+    "fresh_reader_http_calls": 5, "fresh_reader_http_200": 5, "fresh_reader_wall_s": 0.051,
+    "draft_creation_proposals_awaiting_approval": 1, "map_drafts": 0, "saved_map_items": 0,
+    "publication_registry_rows": 0, "human_approvals": 0
+  },
+  "independent_offline_reader": {
+    "verified_revisions": 3, "verified_rows_per_revision": 181,
+    "visits_by_revision": [135, 135, 135], "valid_empty_notes_by_revision": [23, 23, 22],
+    "changed_rows_per_update": [2, 1], "unaffected_rows_per_update": [179, 180],
+    "package_style_view_checks_per_revision": 15,
+    "stale_with_exact_membership_rejected": true, "same_count_wrong_membership_rejected": true,
+    "file_read_and_grading_wall_s": 0.00425, "file_read_and_grading_cpu_s": 0.00425,
+    "source_independence": "Expected data came from seed and registered corrections. The author supplied the map view and style specification."
+  },
+  "ordinary_model_trials": 0, "human_interventions": 0,
+  "optimization_input_tokens": null, "optimization_cached_input_tokens": null,
+  "optimization_output_tokens": null, "optimization_tool_calls": null,
+  "optimization_elapsed_s": null, "optimization_retries": null,
+  "reviewer_input_tokens": null, "reviewer_cached_input_tokens": null,
+  "reviewer_output_tokens": null, "reviewer_tool_calls": null, "reviewer_retries": null,
+  "held_out": false, "rendered_in_browser": false
+}
