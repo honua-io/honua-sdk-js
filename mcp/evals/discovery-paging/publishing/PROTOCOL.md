@@ -47,3 +47,25 @@ The development probe starts with the transect fixture. A standard publisher pub
 The approved supersession trial needs a signed-in Console approver. Look up the claimed proposal at `GET /api/v1/admin/proposals/{id}`, including after it leaves the active list. Match its requester, connection, service and replay parameters, and verify the recorded approver and decision time. Follow its operation handle to terminal success and match the service and service layer index in the result to the public catalog. A second client must reopen the intended publication, recover the independently registered revised members and confirm the established supersession or withdrawal of the old revision. Reject a visible older layer with the same count.
 
 For the human trial, serve Console and the API on the same HTTPS origin. The scripted proposal fixture uses loopback HTTP. Server `786dc6e3` checks HTTPS, origin and antiforgery on browser session writes. Console `96bd5db4` sends a plain approval request. Console `a854066c` implements the current review and approve sequence, and its transport test exercises that sequence against a fake server. Live approval and fresh readback on this pairing remain unverified. [Server browser-session checks](https://github.com/honua-io/honua-server/blob/786dc6e3094dab77dd2a8c98d297524e97bd3980/src/Honua.Server/Features/Admin/BrowserSessionSecurity.cs#L33-L63) · [Earlier Console client](https://github.com/honua-io/honua-console/blob/96bd5db47e42a80e12932579186a33bf36a501ba/src/Honua.Console.Shell/Services/HttpConsoleProposalsClient.cs#L100-L110) · [Newer Console transport test](https://github.com/honua-io/honua-console/blob/a854066c97594562943a1c7909e9ffc21a5fefb1/tests/Honua.Console.IntegrationTests/BrowserProposalApprovalTests.cs#L16-L59)
+
+## Reopen a saved bookmark after withdrawal
+
+Run the development reference with a prepared public JS build resolvable as `@honua/sdk-js` from the private state's `node_modules`. The reference seeds both source tables on a new local deployment and registers their expected filtered IDs before publication. It publishes both revisions under a standard publisher credential and confirms that a withdrawal claim fails while both revisions are readable. It then calls the public SDK operation `setLayerEnabled` with the original receipt's `storageLayerId`, the service name and `enabled: false`. After revocation of the publisher credential, a fresh anonymous Python process checks both saved public URLs. Each URL uses the service's `layerId`. The reference also checks for an empty proposal list. Timing includes deployment through the final read and excludes teardown.
+
+```bash
+for build in baseline comparison; do
+  python3 -B "$lane/withdrawal_reference.py" --build "$build" --slot 14 \
+    --state "$state" --server-repo "$server_repo"
+done
+python3 -B -m unittest discover -s "$lane" -p test_revision_readback.py
+```
+
+The two builds use the source revisions and immutable image identifiers from the [paging comparison](../evidence/paging-release-replay.json). The replay checks the running container's image ID before publication.
+
+To check the public state on the review deployment, supply a private JSON file containing `service`, `where`, `original_name`, `replacement_name`, the original publication receipt's `original_index` and the independently registered arrays `original_ids` and `replacement_ids`. While the proposal is pending, the original catalog entry and bookmark must agree and return every original ID exactly once. After a recorded publication and withdrawal, take `replacement_index` from the successful publication receipt. The corrected catalog entry and its bookmarked URL must agree and return every revised ID exactly once. The old index and name must be absent from the catalog and the original URL must return Honua's specific layer-not-found error. A generic 404, an authorization error or an empty result fails this check. Approval and terminal operation status require their own records.
+
+```bash
+python3 -B "$lane/revision_readback.py" "$oracle" --origin "$origin" --ca "$ca" --expect original-only
+python3 -B "$lane/revision_readback.py" "$oracle" --origin "$origin" --ca "$ca" \
+  --expect withdrawn --replacement-index "$replacement_index"
+```
