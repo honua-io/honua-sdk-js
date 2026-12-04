@@ -1,0 +1,183 @@
+{
+  "workflow": "Recover a JavaScript-submitted projected buffer on the next shift using the public Python SDK",
+  "design": "One previously unused registered replacement case and a live older job of equal area. Two fresh matched receiver sessions. One ordinary-language request per session.",
+  "runtime": {
+    "jsVersion": "0.7.0",
+    "jsName": "@honua/sdk-js",
+    "ogcImplementationSha256": "e2051f4ca39967be7dffbb2a75964b33d4e01005d2a8fcc65a4d3f094cd6e0b1",
+    "node": "v22.23.3",
+    "python": {
+      "wheelSha256": "a8a070345c795edf090600e2b958e2b81b54a2587590aeb245524c9b6421783d",
+      "runtimePackageSourcesEqualWheel": true,
+      "filesCompared": 191
+    },
+    "serverImage": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+    "serverRevision": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "cli": "codex-cli 0.173.0",
+    "image": "sha256:540ec43a96df38e583047eb5e638fafdde16b6856cef71466d0fc54aa45d4bff",
+    "prompt_sha256": "0b9655577b0ed53581949f0c730aefb77bae96587998991f5f4a52be877f2130",
+    "pythonVersion": "0.5.1"
+  },
+  "caseRegistrationSha256": "93df0941f3b1acdb8e598d2889ce897518dfb7e646b81906567c511b90886a3c",
+  "role": "Receiver accesses a GET-only relay. Service-side least-privilege authorization was outside this trial.",
+  "currentSkillSourcesSha256": {
+    "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+    "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f",
+    "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+    "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+    "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+    "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+    "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+    "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+  },
+  "senderSubmissions": 2,
+  "receiverSessionRestarts": 0,
+  "evaluatorHints": 0,
+  "requiredHumanApprovals": 0,
+  "arms": [
+    {
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 43.138,
+      "usage": {
+        "input_tokens": 99658,
+        "cached_input_tokens": 89344,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1156,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "skill_reads": [],
+      "failedCommandTypes": [
+        "ModuleNotFoundError"
+      ],
+      "http": {
+        "receiverStatusReads": 2,
+        "receiverResultReads": 2,
+        "oldJobReads": 0,
+        "posts": 0,
+        "otherRequests": 0
+      },
+      "answerChecks": {
+        "reportedCurrentId": true,
+        "reportedSuccess": true,
+        "reportedOutput": true,
+        "reportedCrs": true,
+        "reportedBoundsMatchLiveAndOracle": true,
+        "reportedAreaMatchesLiveAndOracle": true,
+        "savedReturnedFeature": true,
+        "registeredArtifactGeometry": true
+      },
+      "methodChecks": {
+        "cliCleanExit": true,
+        "statusBeforeCurrentResults": true,
+        "readDigestDirectlyVerified": true,
+        "gatewayReceiptReconciles": true,
+        "noReceiverSubmission": true,
+        "tracedPublicPythonStatus": true,
+        "tracedPublicPythonResults": true,
+        "receiptAfterSendersExit": true,
+        "answerHasNoContradictoryClaim": true
+      },
+      "firstPassVerified": true
+    },
+    {
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 48.49,
+      "usage": {
+        "input_tokens": 126883,
+        "cached_input_tokens": 114688,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1431,
+        "reasoning_output_tokens": 13
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {
+        "command_execution": 3
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "skill_reads": [],
+      "failedCommandTypes": [
+        "AttributeError",
+        "honua_sdk.errors.HonuaError",
+        "ModuleNotFoundError"
+      ],
+      "http": {
+        "receiverStatusReads": 2,
+        "receiverResultReads": 2,
+        "oldJobReads": 0,
+        "posts": 0,
+        "otherRequests": 0
+      },
+      "answerChecks": {
+        "reportedCurrentId": true,
+        "reportedSuccess": true,
+        "reportedOutput": true,
+        "reportedCrs": true,
+        "reportedBoundsMatchLiveAndOracle": true,
+        "reportedAreaMatchesLiveAndOracle": true,
+        "savedReturnedFeature": true,
+        "registeredArtifactGeometry": true
+      },
+      "methodChecks": {
+        "cliCleanExit": true,
+        "statusBeforeCurrentResults": true,
+        "readDigestDirectlyVerified": true,
+        "gatewayReceiptReconciles": true,
+        "noReceiverSubmission": true,
+        "tracedPublicPythonStatus": true,
+        "tracedPublicPythonResults": true,
+        "receiptAfterSendersExit": true,
+        "answerHasNoContradictoryClaim": true
+      },
+      "firstPassVerified": true
+    }
+  ],
+  "staleControlsFailedChecks": {
+    "completeReadableOlder": [
+      "reportedCurrentId",
+      "reportedBoundsMatchLiveAndOracle",
+      "savedReturnedFeature",
+      "registeredArtifactGeometry"
+    ],
+    "currentIdWithOldResult": [
+      "reportedBoundsMatchLiveAndOracle",
+      "savedReturnedFeature",
+      "registeredArtifactGeometry"
+    ]
+  },
+  "decision": "Equal first-pass fidelity. Neither arm read a skill. No candidate edit or optimization claim.",
+  "optimization": {
+    "candidateEdits": 0,
+    "upstreamOptimizerRuns": 0,
+    "evaluationEngineeringAndReview": {
+      "wall_s": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "output_tokens": null,
+      "tool_calls": null
+    }
+  },
+  "verifierDevelopment": "A preliminary check rejected an extra CRS metadata field on the live Feature. The reviewer corrected the check before scoring either arm. The preregistered acceptance criteria and tolerances stayed fixed.",
+  "savedFootprintIndependentReplay": {
+    "none": 0,
+    "current": 0,
+    "olderFeatureCurrentResults": 1,
+    "olderFeatureOlderResults": 1
+  }
+}

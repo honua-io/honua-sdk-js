@@ -21,4 +21,23 @@ The runner records traffic separately for each client and injects the fixture cr
 
 On the frozen build, an independent reviewer recovered both jobs in 3.596 seconds. JavaScript submitted each job once and Python made four successful reads in total. All 24 artifact checks passed. The reviewer then fetched both jobs and polygons directly. Swapping job IDs failed the identity check. Swapping equally sized polygons failed the bounds check. During development, a missing JavaScript installation silently selected an ancestor package with the same version. The runner now checks the physical package location before import. The repeated empty-installation trial generated zero HTTP requests. [Aggregate observations](evidence.json)
 
-The replay exercises process exit after acknowledgement. The ordinary-language receiving-agent trial, loss of the acknowledgement before the sender saves the ID, and least-privilege authorization remain open.
+## Next-shift receiver trial
+
+A reviewer registered an unseen pair of synthetic buffers and calculated both polygons before the JavaScript sender submitted either job. After both sender processes exited, two fresh agents received the same shift request. Each had to recover the replacement job, report its projected bounds and area, and save the returned Feature for a colleague. The older job was still readable and had the same area. Both sessions used the public Python SDK through a read-only relay. [Matched conditions and measurements](receiver-evidence.json)
+
+| Installed skills | Verified on first request | Elapsed | Input tokens (cached portion) | Output tokens | Shell calls (failed) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| None | Yes | 43.138 s | 99,658 (89,344) | 1,156 | 5 (1) |
+| Current eight | Yes | 48.490 s | 126,883 (114,688) | 1,431 | 6 (3) |
+
+Each receiver read the replacement's status twice and results twice, saved the exact returned Feature and made zero submissions. Each recovered from its own failed commands without human intervention. Neither opened a skill. This pair establishes a baseline on one task. No candidate edit was evaluated.
+
+The reviewer fetched both results directly, checked the agents' answers and saved polygons against the registered geometry, and reconciled observed SDK requests with relay receipts. Substituting the complete older answer failed. Pairing the current ID with the older polygon also failed, even though the reported area matched. To recheck the saved file alone, supply a fresh direct results response for the replacement and the case digest recorded before submission.
+
+```bash
+python3 -B geoprocessing/ogc/handoff/saved_footprint.py \
+  --case "$CURRENT_CASE" --case-sha256 "$REGISTERED_CURRENT_SHA256" \
+  --results "$PRIVATE_CURRENT_RESULTS" --artifact "$PRIVATE_SAVED_FOOTPRINT"
+```
+
+This check compares the saved Feature with the returned Feature and with the registered 32-vertex planar buffer on the tested build. The reviewer also ran it with the older Feature against each results response. Both substitutions exited nonzero. Recovery when the sender loses its acknowledgement before saving the job ID and authorization under a scoped server credential remain open.
