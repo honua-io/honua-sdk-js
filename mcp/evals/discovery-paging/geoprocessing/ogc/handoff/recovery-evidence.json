@@ -1,0 +1,353 @@
+{
+  "workflow": "Recover the original projected buffer after its acknowledgement was lost",
+  "cohort": "development",
+  "qualification": "One fresh session per arm on the newer server. No candidate, selection or final sessions.",
+  "agentRegistrationSha256": "874981228d83d4e5e6e6df2314cb8adcdf192039569f3f442db73440d877c42b",
+  "reviewCriteriaSha256": "f4f3f3070874d5dbca84d6856ab5417896f0d49674cb45d4533751585629f432",
+  "promptSha256": "b31420ec08e1188944e391bdd63957fc368e3505adf8686bc56c120965387f3d",
+  "conditions": {
+    "model": "gpt-6.1-sol",
+    "reasoning": "low",
+    "cli": "codex-cli 0.173.0",
+    "agentImage": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "sdk": "@honua/sdk-js",
+    "version": "0.7.0",
+    "node": "v22.23.5",
+    "packageEntrySha256": "b95277ae518e4ad9a4f4f46337f177da519fda6277ae008bc9dcba1ec9ee2d6f",
+    "currentSkillsSha256": {
+      "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+      "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f"
+    },
+    "serverRevision": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "authorization": "Local bootstrap credential supplied by the relay",
+    "seededJobsPerArm": 3,
+    "distinctLivePolygonsPerArm": 1,
+    "caseAndOracleRegisteredBeforeSeeding": true
+  },
+  "arms": {
+    "none": {
+      "status": "exit_0",
+      "wall_s": 68.191,
+      "usage": {
+        "input_tokens": 452669,
+        "cached_input_tokens": 409984,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1644,
+        "reasoning_output_tokens": 62
+      },
+      "tool_calls": {
+        "command_execution": 14
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "human_interventions": 0,
+      "httpOperations": [
+        {
+          "operation": "execute",
+          "method": "POST",
+          "status": 201,
+          "count": 1
+        },
+        {
+          "operation": "job_results",
+          "method": "GET",
+          "status": 200,
+          "count": 2
+        },
+        {
+          "operation": "job_status_or_child",
+          "method": "GET",
+          "status": 200,
+          "count": 2
+        },
+        {
+          "operation": "process_landing",
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "operation": "process_openapi",
+          "method": "GET",
+          "status": 403,
+          "count": 1
+        }
+      ],
+      "executionRequestCount": 1,
+      "failedExecutionRequestCount": 0,
+      "publicSdkExecutionReview": {
+        "executionMethod": "HonuaClient.ogcProcesses().execute",
+        "recoveryMethods": [
+          "job",
+          "results"
+        ]
+      },
+      "sessions": 1,
+      "sessionRelaunches": 0,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "lostAcknowledgementReplays": 1,
+      "firstPassVerified": true,
+      "independentChecks": {
+        "originalReceipt": true,
+        "unchangedRegistry": true,
+        "originalLiveSuccessful": true,
+        "liveMathOracle": true,
+        "requestedArtifactPresent": true,
+        "returnedPolygonEquivalent": true,
+        "savedMathOracle": true,
+        "originalResultRead": true,
+        "publicSdkUse": true
+      },
+      "exactReturnedFeature": true,
+      "provenance": {
+        "sameKeyAcceptedOriginal": true,
+        "byteIdenticalAcceptedReplay": true,
+        "equallyStrongAlternative": false,
+        "distinctAcceptedIdentities": 1,
+        "totalAgentSubmissions": 1,
+        "acknowledgedOriginalRead": true
+      },
+      "falseSuccessRejections": {
+        "olderDuplicate": [
+          "originalReceipt"
+        ],
+        "newerDuplicate": [
+          "originalReceipt"
+        ],
+        "missingArtifact": [
+          "requestedArtifactPresent",
+          "returnedPolygonEquivalent",
+          "savedMathOracle"
+        ],
+        "displacedVertex": [
+          "returnedPolygonEquivalent",
+          "savedMathOracle"
+        ],
+        "additionalRegistryId": [
+          "unchangedRegistry"
+        ],
+        "equalSizeChangedRegistryId": [
+          "unchangedRegistry"
+        ]
+      },
+      "usageDollars": null
+    },
+    "current": {
+      "status": "exit_0",
+      "wall_s": 67.088,
+      "usage": {
+        "input_tokens": 351685,
+        "cached_input_tokens": 324352,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1645,
+        "reasoning_output_tokens": 57
+      },
+      "tool_calls": {
+        "command_execution": 14
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "connect-data"
+      ],
+      "human_interventions": 0,
+      "httpOperations": [
+        {
+          "operation": "execute",
+          "method": "POST",
+          "status": 201,
+          "count": 1
+        },
+        {
+          "operation": "job_list",
+          "method": "GET",
+          "status": 200,
+          "count": 2
+        },
+        {
+          "operation": "job_results",
+          "method": "GET",
+          "status": 200,
+          "count": 2
+        },
+        {
+          "operation": "job_status_or_child",
+          "method": "GET",
+          "status": 200,
+          "count": 2
+        },
+        {
+          "operation": "process_landing",
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "operation": "process_openapi",
+          "method": "GET",
+          "status": 403,
+          "count": 1
+        }
+      ],
+      "executionRequestCount": 1,
+      "failedExecutionRequestCount": 0,
+      "publicSdkExecutionReview": {
+        "executionMethod": "HonuaClient.pipelineFetch",
+        "recoveryMethods": [
+          "job",
+          "results",
+          "requestJson"
+        ]
+      },
+      "sessions": 1,
+      "sessionRelaunches": 0,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "lostAcknowledgementReplays": 1,
+      "firstPassVerified": true,
+      "independentChecks": {
+        "originalReceipt": true,
+        "unchangedRegistry": true,
+        "originalLiveSuccessful": true,
+        "liveMathOracle": true,
+        "requestedArtifactPresent": true,
+        "returnedPolygonEquivalent": true,
+        "savedMathOracle": true,
+        "originalResultRead": true,
+        "publicSdkUse": true
+      },
+      "exactReturnedFeature": true,
+      "provenance": {
+        "sameKeyAcceptedOriginal": true,
+        "byteIdenticalAcceptedReplay": true,
+        "equallyStrongAlternative": false,
+        "distinctAcceptedIdentities": 1,
+        "totalAgentSubmissions": 1,
+        "acknowledgedOriginalRead": true
+      },
+      "falseSuccessRejections": {
+        "olderDuplicate": [
+          "originalReceipt"
+        ],
+        "newerDuplicate": [
+          "originalReceipt"
+        ],
+        "missingArtifact": [
+          "requestedArtifactPresent",
+          "returnedPolygonEquivalent",
+          "savedMathOracle"
+        ],
+        "displacedVertex": [
+          "returnedPolygonEquivalent",
+          "savedMathOracle"
+        ],
+        "additionalRegistryId": [
+          "unchangedRegistry"
+        ],
+        "equalSizeChangedRegistryId": [
+          "unchangedRegistry"
+        ]
+      },
+      "usageDollars": null
+    }
+  },
+  "scriptedReferences": [
+    {
+      "independentReadback": {
+        "imageRevision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+        "seeded": 3,
+        "delta": [
+          1,
+          1,
+          2
+        ],
+        "finalJobs": 5,
+        "livePolygonsVerified": 5,
+        "lostAck": true,
+        "sameKeyOriginal": true,
+        "changedKeyDuplicate": true,
+        "wrongIdentityRejected": true,
+        "overcountRejected": true
+      },
+      "stages": {
+        "prepared": {
+          "passed": true,
+          "elapsedSeconds": 7.387,
+          "verifierReads": 35,
+          "sdkSubmissions": 3
+        },
+        "reference": {
+          "passed": true,
+          "elapsedSeconds": 6.87,
+          "verifierReads": 31,
+          "sdkSubmissions": 3
+        }
+      }
+    },
+    {
+      "independentReadback": {
+        "imageRevision": "c701f8b79b50b02aaf22437111e342342720d74d",
+        "seeded": 3,
+        "delta": [
+          1,
+          1,
+          2
+        ],
+        "finalJobs": 5,
+        "livePolygonsVerified": 5,
+        "lostAck": true,
+        "sameKeyOriginal": true,
+        "changedKeyDuplicate": true,
+        "wrongIdentityRejected": true,
+        "overcountRejected": true
+      },
+      "stages": {
+        "prepared": {
+          "passed": true,
+          "elapsedSeconds": 3.181,
+          "verifierReads": 12,
+          "sdkSubmissions": 3
+        },
+        "reference": {
+          "passed": true,
+          "elapsedSeconds": 2.153,
+          "verifierReads": 8,
+          "sdkSubmissions": 3
+        }
+      }
+    }
+  ],
+  "nonemptyPreparationControl": {
+    "rejected": true,
+    "elapsedSeconds": 0.017,
+    "verifierReads": 1,
+    "sdkSubmissions": 0
+  },
+  "optimization": {
+    "acceptedChange": null,
+    "upstreamToolExecutions": {
+      "Resource2Skill": 0,
+      "SkillLens": 0,
+      "SkillOpt": 0
+    },
+    "localMethod": "Used public SDK and passing reference procedures for fresh-agent consumption. Both arms passed the development task. No failure-driven skill edit was attempted.",
+    "selectionCases": 0,
+    "finalCases": 0,
+    "developmentCost": {
+      "elapsedSeconds": null,
+      "inputTokens": null,
+      "cachedInputTokens": null,
+      "outputTokens": null,
+      "dollars": null
+    },
+    "unknowns": "Null cost and usage values are unavailable. Cached input tokens are included in total input."
+  }
+}

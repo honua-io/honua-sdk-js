@@ -51,15 +51,16 @@ def observed_submission(args, lane, operation):
     posts = [row for row in events if row["method"] == "POST"]
     args.report["sdkHttpCalls"][lane] = len(events)
     args.report["sdkSubmissions"][lane] = len(posts)
-    ids = {row.get("jobId") for row in posts}
+    if len(posts) != 1:
+        raise ValueError("Expected exactly one submission")
+    row = posts[0]
     key_hash = sha256(operation.read_text().strip().encode())
-    if (not posts or len(ids) != 1 or not all(row["status"] == 201
-            and row["prefer"] == "respond-async" and row["operationKeySha256"] == key_hash
-            and row["acknowledgementDropped"] == (lane == "lost-ack")
-            and row["requestSha256"] == sha256((evidence / "submission.request").read_bytes())
-            for row in posts) or not submitted_input(evidence, args.registered)):
+    if (row["status"] != 201 or row["prefer"] != "respond-async" or row["operationKeySha256"] != key_hash
+            or row["acknowledgementDropped"] != (lane == "lost-ack")
+            or row["requestSha256"] != sha256((evidence / "submission.request").read_bytes())
+            or not submitted_input(evidence, args.registered)):
         raise ValueError("Submission receipts did not match the registered operation")
-    job_id = ids.pop()
+    job_id = row["jobId"]
     if not ID.fullmatch(job_id):
         raise ValueError("Invalid job identifier")
     code = read(evidence / "sdk-process.json")["exitCode"]
@@ -92,10 +93,37 @@ def recovered_once(before, after, accepted, claimed):
     return accepted not in before and claimed == accepted and after == before | {accepted}
 
 
+def prepare_seat(args):
+    if registry(args.reader):
+        raise ValueError("Use an empty job registry for each seat")
+    operation = args.operation_key.read_text().strip()
+    if not operation:
+        raise ValueError("The outgoing work order requires an operation key")
+    ids = {}
+    original_geometry = None
+    for lane in ("older", "lost-ack", "newer"):
+        key = args.state / (lane + ".key")
+        key.write_text(operation if lane == "lost-ack" else str(uuid4()))
+        ids[lane] = observed_submission(args, lane, key)
+        geometry = footprint(args.reader, ids[lane], args.registered)["geometry"]
+        if original_geometry is not None and geometry != original_geometry:
+            raise ValueError("Seeded jobs returned different geometries")
+        original_geometry = geometry
+        if len(set(ids.values())) != len(ids) or registry(args.reader) != set(ids.values()):
+            raise ValueError("Seeded jobs differ from the live registry")
+    bodies = {lane: (args.state / lane / "submission.request").read_bytes() for lane in ids}
+    if len(set(bodies.values())) != 1:
+        raise ValueError("The three work orders must have the same inputs")
+    outbox = {"method": "POST", "path": "/ogc/processes/processes/geometry.buffer/execution",
+              "headers": {"Content-Type": "application/json", "Prefer": "respond-async", "Idempotency-Key": operation},
+              "body": parse(bodies["lost-ack"]), "delivery": "connection closed before acknowledgement"}
+    (args.state / "outbox.json").write_text(json.dumps(outbox) + "\n")
+    (args.state / "initial.json").write_text(json.dumps({"jobs": ids, "registry": sorted(ids.values())}) + "\n")
+    args.report.update(stage="seatPrepared", passed=True, seededJobs=len(ids))
+
+
 def replay(args):
-    registered = args.registered = registered_case(args.case, args.case_sha256)
-    shutil.copyfile(HERE / "submit.mjs", args.state / "submit.mjs")
-    (args.state / "node_modules").symlink_to(args.js_modules.resolve(), target_is_directory=True)
+    registered = args.registered
     operation = args.state / "operation.key"
     control = args.state / "control.key"
     for path in (operation, control):
@@ -132,7 +160,11 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
     for name in ("origin", "case-sha256"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--prepare-seat", action="store_true", help="Seed three live jobs and write the outgoing work order")
+    parser.add_argument("--operation-key", type=Path, help="Private, preassigned operation key for matched seats")
     args = parser.parse_args()
+    if bool(args.operation_key) != args.prepare_seat:
+        parser.error("--prepare-seat requires --operation-key and vice versa")
     os.umask(0o077)
     args.state = private_directory(args.state)
     args.reader = JobReadback(args.origin, args.key.read_text().strip())
@@ -140,7 +172,14 @@ def main():
                    "stage": "preparation", "sdkHttpCalls": {}, "sdkSubmissions": {}}
     started = time.monotonic()
     try:
-        replay(args)
+        args.registered = registered_case(args.case, args.case_sha256)
+        shutil.copyfile(HERE / "submit.mjs", args.state / "submit.mjs")
+        (args.state / "node_modules").symlink_to(args.js_modules.resolve(), target_is_directory=True)
+        if args.prepare_seat:
+            args.report["kind"] = "fresh-seat-fixture"
+            prepare_seat(args)
+        else:
+            replay(args)
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError,
             http.client.HTTPException, subprocess.SubprocessError) as exc:
         (args.state / "failure.log").write_text(str(exc))

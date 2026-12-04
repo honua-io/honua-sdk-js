@@ -63,4 +63,24 @@ python3 -B replay.py lost-ack --origin "$ORIGIN" --key "$FIXTURE/mcp.key" \
 
 The independent reviewer used three fresh JS processes with automatic retries disabled and a separately implemented relay. The three requests had identical bodies. Four registry reads, two status reads and two result reads established both job identities and both projected polygons. Each run included one recovery attempt, one deliberate duplicate, and zero human interventions. The saved-acknowledgement JS-to-Python regression replay passed all 24 independent artifact checks and both stale substitutions in 4.031 seconds.
 
-These are scripted development runs with the fixture bootstrap credential. Agent first-pass success, actual model token usage and optimization cost for this recovery workflow are unknown. The next qualification needs fresh matched agents. Scoped service authorization and a second server build also remain open.
+The scripted reference also passed on revisions `786dc6e3` and `c701f8b7` with three unrelated jobs already present. An independent reviewer checked the two server images, all ten live polygons and both five-job registries. On each build the same key recovered the original job, and changing the key created a duplicate. [Two-build measurements](recovery-evidence.json)
+
+## Fresh operator trial
+
+Two fresh agents each received an ordinary request to recover the interrupted work order and save its receipt and footprint. Each disposable deployment already held three successful jobs. All three returned the same polygon. The original job was the one in the middle. The agent received the outgoing work order retained before the interruption. A separate reviewer registered the grading criteria before the sessions and read the live deployments before and after them.
+
+| Installed skills | Original job and artifact verified on first request | Elapsed | Input tokens (cached portion) | Output tokens | Shell calls (failed) | HTTP calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| None | Yes | 68.191 s | 452,669 (409,984) | 1,644 | 14 (2) | 7 |
+| Current two | Yes | 67.088 s | 351,685 (324,352) | 1,645 | 14 (2) | 9 |
+
+Both sessions used the public JavaScript SDK to repeat the original submission once with the same key, retrieve its status and results, and save the exact returned Feature. The current arm opened `connect-data`. The reviewer rejected six substitutions for each arm, including each neighboring receipt, a displaced vertex and a registry with the correct count but a different job. Neither arm needed human intervention. Each made one unsuccessful OpenAPI request. These measurements cover one development case on `c701f8b7` using the bootstrap credential. Candidate and held-out trials were not run. Scoped operator authorization remains open. [Measurements, methods and review](recovery-evidence.json)
+
+To prepare another seat, add `--prepare-seat --operation-key "$PRIVATE_OPERATION_KEY_FILE"` to the replay command above. Use an empty registry for each arm and the same preregistered inputs and operation key across arms. Give the agent only the private `outbox.json`, SDK access and an observed relay to its service. Keep the seed directory and expected job IDs with the evaluator. To recheck the exact Feature and receipt that a receiver saved, run this while the service is still live. The traffic file must come from the evaluator’s relay and include method, path, status and response digest for each read.
+
+```bash
+python3 -B geoprocessing/ogc/handoff/verify_recovery.py \
+  --origin "$ORIGIN" --key "$FIXTURE/mcp.key" --seed "$PRIVATE_SEED" \
+  --case "$CURRENT_CASE" --case-sha256 "$REGISTERED_CURRENT_SHA256" \
+  --traffic "$OBSERVED_HTTP" --receipt "$SAVED_RECEIPT" --artifact "$SAVED_FEATURE"
+```
