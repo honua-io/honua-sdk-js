@@ -1,0 +1,197 @@
+{
+  "scope": "recipient-owned MapLibre browser reference on synthetic handoffs",
+  "engine": "Chromium 145.0.7632.6",
+  "maplibre": "6.19.0",
+  "playwright": "1.58.2",
+  "viewports": {
+    "desktop": "1280x720, mouse, DPR 1",
+    "touch": "390x844, emulated touch, DPR 2"
+  },
+  "disabledExternalNetwork": true,
+  "ordinaryTrials": 0,
+  "physicalDevices": 0,
+  "nativeSaveReopenTests": 0,
+  "priceUsd": null,
+  "attempts": [
+    {
+      "attempt": 1,
+      "change": "First local recipient check with opacity and two stale snapshot controls. Per-case timer and loopback request counter were absent.",
+      "contexts": 12,
+      "positiveCasesPassed": 6,
+      "positivePixelsMatchedEach": 25,
+      "positivePixelsSampledEach": 25,
+      "expectedControlOutcomes": 6,
+      "controls": {
+        "invisible": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-membership": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 1,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-note": {
+          "desktop": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          },
+          "touch": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          }
+        }
+      },
+      "pageErrors": 0,
+      "externalRequests": 0,
+      "loopbackRequests": null,
+      "browserWallSeconds": null,
+      "screenshotsPrivate": 12
+    },
+    {
+      "attempt": 2,
+      "change": "Clean replay with a missing-handler control, trusted pointer observation, loopback request counter and timing.",
+      "contexts": 14,
+      "positiveCasesPassed": 6,
+      "positivePixelsMatchedEach": 25,
+      "positivePixelsSampledEach": 25,
+      "expectedControlOutcomes": 8,
+      "controls": {
+        "invisible": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "no-handler": {
+          "desktop": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-membership": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 1,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-note": {
+          "desktop": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          },
+          "touch": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          }
+        }
+      },
+      "pageErrors": 0,
+      "externalRequests": 0,
+      "loopbackRequests": 84,
+      "browserWallSeconds": 9.524,
+      "screenshotsPrivate": 20
+    },
+    {
+      "attempt": 3,
+      "change": "Clean replay of the standalone checker using an explicit private viewer directory. It also required the detail to be visible within the viewport and unchanged for the missing-handler control.",
+      "contexts": 14,
+      "positiveCasesPassed": 6,
+      "positivePixelsMatchedEach": 25,
+      "positivePixelsSampledEach": 25,
+      "expectedControlOutcomes": 8,
+      "controls": {
+        "invisible": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "no-handler": {
+          "desktop": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-membership": {
+          "desktop": {
+            "paintPixelsOf25": 0,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          },
+          "touch": {
+            "paintPixelsOf25": 1,
+            "idAndNoteMatch": false,
+            "changedSourceNoteMatches": true
+          }
+        },
+        "stale-note": {
+          "desktop": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          },
+          "touch": {
+            "paintPixelsOf25": 25,
+            "idAndNoteMatch": true,
+            "changedSourceNoteMatches": false
+          }
+        }
+      },
+      "pageErrors": 0,
+      "externalRequests": 0,
+      "loopbackRequests": 84,
+      "browserWallSeconds": 8.802,
+      "screenshotsPrivate": 20
+    }
+  ]
+}

@@ -1,0 +1,817 @@
+{
+  "plan_sha256": "dbc632d7f65b668ebb21228584a6cacb30e4d65fe4464190d0a885e5efc8d040",
+  "public_sdk_revision": "44193f88dd507a0c2961c12d316945bd6406e030",
+  "cases": {
+    "selection": {
+      "registration_sha256": "ea20e37c43236230d41d4fb88d6606f3dbe6bb39d103c2a99dd3ea49cb7394f1",
+      "source_sha256": "be7302994ebec9abcd16ed93f61c0f4988918b1079db26d07bac0d2961b1a096",
+      "rows": 193,
+      "server": {
+        "revision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+        "image": "ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2"
+      },
+      "controls": [
+        {
+          "stage": 1,
+          "ids_full": true,
+          "missing_last_page_rejected": true,
+          "count_preserving_duplicate_rejected": true,
+          "preceding_row_snapshot_rejected": true,
+          "preceding_rows_with_wrong_data": 2
+        },
+        {
+          "stage": 2,
+          "ids_full": true,
+          "missing_last_page_rejected": true,
+          "count_preserving_duplicate_rejected": true,
+          "preceding_row_snapshot_rejected": true,
+          "preceding_rows_with_wrong_data": 1
+        }
+      ],
+      "ordinary_prompt_sha256_by_stage": {
+        "1": "7b0ec5fba89b731ea3ab2dc28e1acfa1ec88b45ca67ef4e4047321db34c6fda9",
+        "2": "fe58083f453ac0238d82e91b7a6bc3bb8dcf9c6cc95696f00f3467ebebd9a5f5"
+      }
+    },
+    "final": {
+      "registration_sha256": "826e6eb9e15e2526e0cbf55456a7a6be7a5b97d2ba749e633b167a376a552e61",
+      "source_sha256": "ca456a66a06a3ab7c2f4779c8f12f85dec178f3c2e5d7b25859c27536f6303f1",
+      "rows": 201,
+      "server": {
+        "revision": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+        "image": "ghcr.io/honua-io/honua-server@sha256:f3010ae672447e74061b66c2a6bbec9478d22e57507f50790657056f62e087f2"
+      },
+      "controls": [
+        {
+          "stage": 1,
+          "ids_full": true,
+          "missing_last_page_rejected": true,
+          "count_preserving_duplicate_rejected": true,
+          "preceding_row_snapshot_rejected": true,
+          "preceding_rows_with_wrong_data": 2
+        },
+        {
+          "stage": 2,
+          "ids_full": true,
+          "missing_last_page_rejected": true,
+          "count_preserving_duplicate_rejected": true,
+          "preceding_row_snapshot_rejected": true,
+          "preceding_rows_with_wrong_data": 1
+        }
+      ],
+      "ordinary_prompt_sha256_by_stage": {
+        "1": "5bbb1b0ee847171fb92335109344a16cd681258b97f041031fe61d009eceb81d",
+        "2": "245b7ab876e8244f512dc19cad02f7a68c5c5bada06922e0432665e01da0e77a"
+      }
+    }
+  },
+  "agent_attempts": [
+    {
+      "run": "2fbaa4dfacd74b64b9e36dd10cdc3bbc",
+      "case": "selection",
+      "arm": "none",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 48.092,
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 6,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 1,
+        "other": 1,
+        "geoservices_query": 2,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 189885,
+      "cached_input_tokens": 159104,
+      "output_tokens": 1469,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "eded12f177be494f9977a5efa9408b99",
+      "case": "selection",
+      "arm": "current",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 63.692,
+      "tool_calls": {
+        "command_execution": 14
+      },
+      "failed_tools": {
+        "command_execution": 3
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "POST 200": 4,
+        "GET 200": 14
+      },
+      "http_operations": {
+        "grpc_metadata": 3,
+        "service_metadata": 3,
+        "catalog": 1,
+        "layer_metadata": 5,
+        "geoservices_query": 3,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 312374,
+      "cached_input_tokens": 284672,
+      "output_tokens": 1940,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "619a157d3bfc4148a3901d499ff02509",
+      "case": "selection",
+      "arm": "candidate",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 40.294,
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 9,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "layer_metadata": 1,
+        "geoservices_query": 2,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 96415,
+      "cached_input_tokens": 81024,
+      "output_tokens": 1282,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "ffe482c567ea416bb434fd66597d8eb6",
+      "case": "selection",
+      "arm": "candidate",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 43.451,
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 9,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "layer_metadata": 1,
+        "geoservices_query": 2,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 131310,
+      "cached_input_tokens": 114432,
+      "output_tokens": 1405,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "789eac885e6242959c085bad36fdb8fa",
+      "case": "selection",
+      "arm": "none",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 64.1,
+      "tool_calls": {
+        "command_execution": 12
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 7,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 1,
+        "geoservices_query": 2,
+        "layer_metadata": 1,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 241322,
+      "cached_input_tokens": 199680,
+      "output_tokens": 1716,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "dbf5d4c7b5ae44759d8ef621fde7fe7a",
+      "case": "selection",
+      "arm": "current",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 50.556,
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 7,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 1,
+        "layer_metadata": 1,
+        "geoservices_query": 2,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 175329,
+      "cached_input_tokens": 147456,
+      "output_tokens": 1569,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 193,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 144,
+          "received": 144,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "6fa134de6a174be5bf793deedd41770c",
+      "case": "final",
+      "arm": "current",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 53.932,
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 7,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "other": 1,
+        "geoservices_page_offset": 3
+      },
+      "human_interventions": 0,
+      "input_tokens": 182028,
+      "cached_input_tokens": 161408,
+      "output_tokens": 1627,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "14326af1c5644c8b98be094fa06d5d8b",
+      "case": "final",
+      "arm": "candidate",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 42.126,
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 10,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 2,
+        "service_metadata": 3,
+        "layer_metadata": 1,
+        "geoservices_query": 2,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 147878,
+      "cached_input_tokens": 128384,
+      "output_tokens": 1480,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "a594b4365f9449ff872ef4ba390eced1",
+      "case": "final",
+      "arm": "none",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 41.308,
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 6,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "other": 1,
+        "geoservices_query": 1,
+        "geoservices_ids": 1
+      },
+      "human_interventions": 0,
+      "input_tokens": 187904,
+      "cached_input_tokens": 166400,
+      "output_tokens": 1181,
+      "model_action_retries": null,
+      "stage": 1,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "37736b6601ff4a2e88296369354b1f61",
+      "case": "final",
+      "arm": "none",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 53.207,
+      "tool_calls": {
+        "command_execution": 11
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 7,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 1,
+        "geoservices_query": 3,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 208570,
+      "cached_input_tokens": 184192,
+      "output_tokens": 1659,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "c80b0373f560484a80c88587a91185cd",
+      "case": "final",
+      "arm": "current",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 55.07,
+      "tool_calls": {
+        "command_execution": 11
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 7,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 1,
+        "geoservices_query": 2,
+        "layer_metadata": 1,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 227254,
+      "cached_input_tokens": 192896,
+      "output_tokens": 1761,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    },
+    {
+      "run": "516a51429ef44664b2f1b0826c6becbe",
+      "case": "final",
+      "arm": "candidate",
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 36.258,
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_read_events": [
+        [
+          "connect-data"
+        ]
+      ],
+      "http_calls": {
+        "GET 200": 9,
+        "POST 200": 1
+      },
+      "http_operations": {
+        "catalog": 1,
+        "service_metadata": 3,
+        "layer_metadata": 1,
+        "geoservices_query": 2,
+        "other": 1,
+        "geoservices_page_offset": 2
+      },
+      "human_interventions": 0,
+      "input_tokens": 91206,
+      "cached_input_tokens": 80000,
+      "output_tokens": 1236,
+      "model_action_retries": null,
+      "stage": 2,
+      "mode": "ordinary",
+      "preflight_pass": true,
+      "approvals": 0,
+      "verifier": {
+        "rows": {
+          "pass": true,
+          "received": 201,
+          "missing": 0,
+          "incorrect_or_duplicate": 0
+        },
+        "answer": {
+          "pass": true,
+          "expected": 150,
+          "received": 150,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        }
+      },
+      "verified": true
+    }
+  ],
+  "optimization": {
+    "new_skill_edits": 0,
+    "upstream_optimization_tools_run_this_comparison": [],
+    "engineering_elapsed_s": null,
+    "engineering_model_tokens": null,
+    "reviewer_model_tokens": null,
+    "upstream_method_evidence": "../OPTIMIZATION.md",
+    "monetary_cost": null
+  },
+  "conditions": {
+    "surface": "sdk-js",
+    "task": "field-edit",
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "role": "anonymous",
+    "view": "default",
+    "cli": "codex-cli 0.173.0",
+    "image": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "seat_harness_revision": "74da4152b5a29c9bb7e09d101525b2950c511e42",
+    "fixture_access": "anonymous with Update on the synthetic service and target layer",
+    "cached_input_included_in_input": true,
+    "skills_sha256_by_arm": {
+      "none": {},
+      "current": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f",
+        "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+        "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+        "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+        "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+        "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+        "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+      },
+      "candidate": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f",
+        "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+        "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+        "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+        "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+        "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+        "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+      }
+    }
+  }
+}

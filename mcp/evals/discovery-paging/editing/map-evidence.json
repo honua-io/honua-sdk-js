@@ -39,5 +39,6 @@
   "optimization_elapsed_s": null, "optimization_retries": null,
   "reviewer_input_tokens": null, "reviewer_cached_input_tokens": null,
   "reviewer_output_tokens": null, "reviewer_tool_calls": null, "reviewer_retries": null,
-  "held_out": false, "rendered_in_browser": false
+  "held_out": false, "rendered_in_browser": true,
+  "independent_recipient_browser_evidence": "browser-attempts.json"
 }
