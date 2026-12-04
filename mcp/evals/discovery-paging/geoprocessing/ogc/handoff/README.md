@@ -99,4 +99,52 @@ python3 -B replay.py lost-ack --origin "$ORIGIN" \
   --state "$PRIVATE_EVIDENCE"
 ```
 
-Each reader could list its own registry. Reads of the operator’s two jobs and both result documents returned HTTP 404. Submitting the operator’s valid request under the reader’s identity returned HTTP 403. A separate administrator check confirmed that the entire registry retained the same members after that attempt. This records the access available to those roles on builds `786dc6e3` and `c701f8b7`. The next transfer test needs a published artifact that a different organization can open using its own account. The scoped runs were scripted development cases. Fresh-agent skill cost and held-out success remain unmeasured for this role.
+Each reader could list its own registry. Reads of the operator’s two jobs and both result documents returned HTTP 404. Submitting the operator’s valid request under the reader’s identity returned HTTP 403. A separate administrator check confirmed that the entire registry retained the same members after that attempt. This records the access available to those roles on builds `786dc6e3` and `c701f8b7`. The cross-deployment trial below exercised access to the published result. The scoped runs were scripted development cases. Fresh-agent skill cost and held-out success remain unmeasured for this role.
+
+## Read a published footprint on a second deployment
+
+A reviewer opened the transferred polygon on a receiving deployment with a separate database, API keys and network while the sending HTTP service was stopped. For three registered inputs the reviewer confirmed the projected geometry, source job and revision. Anonymous feature queries returned error 499 with zero features. Each publisher used a standard key. Separate approval, replacement of an existing publication, routing from a natural-language request and cross-build equivalence remain open. [Aggregate results](publication-evidence.json)
+
+The original analytic verifier failed the second case. The polygon had 32 correct vertices, each within 6.47 nanometres of its registered position. Its area differed from the analytic area by 0.000008252 square metres. The fixed 0.000001 square metre allowance contradicted the existing one-micrometre vertex allowance. The revised verifier uses the perimeter to bound the area error implied by that same vertex allowance. The reviewer registered a third case before the revision was frozen and disclosed the input afterwards. On that untouched case both verifiers agreed, and the reviewer rejected six false successes covering the receiving deployment, geometry, job, revision, read credential and geometry readback.
+
+### Replay
+
+Use two disposable instances of the pinned build with different databases and loopback HTTP origins. Each needs its own registered database connection and standard publisher key with admin read, admin write and data read. Enable API-key enforcement for the feature query. Issue separate data-reader credentials on both sites. On each deployment the registered connection must select the table created by the dataset import. Supply the identifier returned at connection registration in a private file. [Publishing fixture](../../../publishing/PROTOCOL.md) · [Public SDK setup and job submission](../README.md)
+
+Register a private JSON case containing numeric `x`, `y` and positive `radius` in EPSG:3857 metres, and retain its SHA-256 before submitting it to the sender's planar buffer process. Save the acknowledged job ID as a private JSON object with a `jobId` field. Keep receipt, credentials, connection identifiers, feature payloads and generated workspaces outside the repository. The receipt used for verification must come from the submission.
+
+Copy `publish-footprint.mjs` next to the installed public package's `node_modules`. Each invocation reads its configuration from standard input and prints only request counts, elapsed time and the outcome. For the first invocation use this configuration shape with real private paths and a fresh service and table name.
+
+```json
+{
+  "mode": "job",
+  "source": {"origin": "http://127.0.0.1:8001", "keyFile": "/private/job-owner.key"},
+  "destination": {
+    "origin": "http://127.0.0.1:8001",
+    "keyFile": "/private/sender-publisher.key",
+    "connectionFile": "/private/sender-connection"
+  },
+  "receiptFile": "/private/ack.json",
+  "revision": 1,
+  "table": "analysis_footprint",
+  "service": "analysis",
+  "layer": "Analysis Footprint"
+}
+```
+
+For the second invocation use mode `transfer`, the sender's data-reader key as the source, and the receiving deployment's origin, publisher key and connection file as the destination. Keep the service and layer names. The receiver imports the source's published geometry and provenance. Omit `receiptFile` and `revision` from the transfer configuration.
+
+```bash
+node "$NODE_WORKSPACE/publish-footprint.mjs" < "$PRIVATE/job-publication.json"
+node "$NODE_WORKSPACE/publish-footprint.mjs" < "$PRIVATE/peer-transfer.json"
+```
+
+Stop only the sender's HTTP service and confirm its loopback listener refuses connections. From the discovery-paging directory run the readback with the independent receiver key. It discovers the layer, compares filtered and unfiltered reads of the projected geometry against the registered input and source receipt, and tries the feature query anonymously.
+
+```bash
+python3 -B replay.py published-footprint --sender "$SENDER" --peer "$PEER" \
+  --service "$SERVICE" --layer "$LAYER" --case "$CASE" --case-sha256 "$DIGEST" \
+  --receipt "$ACK" --revision "$REVISION" --reader-key "$PEER_READER"
+```
+
+A second invocation with a valid receipt from a different job must exit nonzero. The replay also rejects a prior revision number or a receiving origin substituted for the stopped sender. The case digest protects the registered geometry. The operator retains the original trusted acknowledgement separately.

@@ -10,24 +10,32 @@ from check import read, registered_case
 from independent import measure
 
 
-def verify(case, results, saved):
-    member = results["outputFeatureLayer"]
+def matches_buffer(case, saved):
     geometry_ok, srid, area, _ = measure(json.dumps(saved, allow_nan=False), case)
     if not geometry_ok or srid != 3857 or saved["type"] != "Feature":
         return False
     ring = saved["geometry"]["coordinates"][0][:-1]
     # This build's planar buffer uses eight segments per quadrant.
     vertices = 32
+    vertex_tolerance_m = 1e-6
     x, y, radius = (case[name] for name in ("x", "y", "radius"))
     expected = [(x + radius * math.cos(i * math.tau / vertices),
                  y + radius * math.sin(i * math.tau / vertices)) for i in range(vertices)]
     regular = len(ring) == vertices and any(
-        all(math.dist(point, ring[(start + direction * i) % vertices]) <= 1e-6
+        all(math.dist(point, ring[(start + direction * i) % vertices]) <= vertex_tolerance_m
             for i, point in enumerate(expected))
         for start in range(vertices) for direction in (-1, 1))
     expected_area = 0.5 * vertices * radius ** 2 * math.sin(math.tau / vertices)
+    perimeter = 2 * vertices * radius * math.sin(math.pi / vertices)
+    # Moving every vertex by at most e changes the shoelace area by at most P*e + n*e²/2.
+    area_tolerance_m2 = perimeter * vertex_tolerance_m + vertices * vertex_tolerance_m ** 2 / 2
+    return regular and abs(area - expected_area) <= area_tolerance_m2
+
+
+def verify(case, results, saved):
+    member = results["outputFeatureLayer"]
     return (member["mediaType"] == "application/geo+json" and saved == member["value"]
-            and regular and abs(area - expected_area) <= 1e-6)
+            and matches_buffer(case, saved))
 
 
 def main():

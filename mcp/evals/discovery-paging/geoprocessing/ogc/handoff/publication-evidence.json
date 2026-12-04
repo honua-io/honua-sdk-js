@@ -1,0 +1,79 @@
+{
+  "workflow": "Reopen a projected-buffer publication on an independently administered deployment while the sender is offline",
+  "design": "Three synthetic cases on one pair of disposable deployments. A reviewer registered the inputs for cases two and three separately. The case-two first verdict is retained. Case three was withheld until the revised analytic verifier and publishing program were frozen.",
+  "serverRevisionBothDeployments": "c701f8b79b50b02aaf22437111e342342720d74d",
+  "serverImageBothDeployments": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+  "writerRuntime": {"package": "@honua/sdk-js", "version": "0.7.0", "node": "22.23.3"},
+  "writerSha256CasesTwoAndThree": "39e2fd816d9ebbcd90fdb6037f069a0bf983884150bfefe1a4b7828b36715c18",
+  "repositoryWriter": {"sha256": "0ea8906cc9aa82c288663c1b42694eda939463db5943ab40e45d8fd141ee9d8a", "differenceFromFrozenWriter": "Removed one trailing blank line."},
+  "readbackSha256": "39440894f8b06fda05bc48005ce1e999b5e85481befd2c797cb2176eeac343a6",
+  "revisedGeometryCheckSha256": "65059fa32c6715868ce86ed5aecac8e7927fbca7daded69ba965b6dcc1102867",
+  "separation": "Separate PostGIS, networks, standard publishing keys and data-reader keys. Submission used a sender bootstrap identity. The sender HTTP listener refused connections during receiving readback.",
+  "methods": {
+    "upstreamOptimizerExecutionsThisTrial": [],
+    "localMethods": "Extracted the public procedure from the installed SDK, existing publishing fixture and successful projected-buffer trials. A fresh reader reconstructed the answer through public HTTP. Revised one analytic check after an observed false rejection and tested another withheld case.",
+    "skillArmComparison": "No matched skill seats for this transfer. No change to a skill and no claim about agent cost or success."
+  },
+  "developmentRecovery": [
+    "Initial connection registration used the wrong database account. Repeated with the disposable fixture account.",
+    "A fixture metadata query used a different database account and failed. Repeated against the fixture account.",
+    "Two preliminary OGC submissions returned 401. One was anonymous and one supplied an unsupported SDK constructor option. Neither produced a job. The supported apiKey option succeeded."
+  ],
+  "publicationTimingDefinition": "Writer process wall seconds after module import. Each object counts HTTP requests made through that process's source and destination clients. It excludes submission, fixture setup and reviewer time.",
+  "cases": [
+    {
+      "phase": "development",
+      "caseSha256": "4e115337395ecc0ebefaaf4f0a5c18159073fc6513bd25bc6c559cf179e092a1",
+      "publication": {"sender": null, "receiver": null},
+      "independentOutcome": "pass",
+      "reviewerReads": {"authenticated": 4, "anonymous": 1, "senderOffline": 1},
+      "reviewerControlsRejected": 5,
+      "reviewerElapsedSeconds": null,
+      "initialGrader": {"passed": true, "checksPassed": 4, "checksTotal": 4, "elapsedSeconds": 0.028},
+      "revisedGraderReplay": {"passed": true, "elapsedSeconds": 0.022}
+    },
+    {
+      "phase": "untouched for original verifier, diagnostic for revised verifier",
+      "caseSha256": "d11149fdbafd66620015dc6bfb6477796fbd5f6e840626dd8d5661e285abd0ac",
+      "publication": {
+        "sender": {"elapsedSeconds": 1.268773646, "sourceRequests": 2, "destinationRequests": 2},
+        "receiver": {"elapsedSeconds": 1.002121689, "sourceRequests": 2, "destinationRequests": 2}
+      },
+      "independentOutcome": "pass",
+      "reviewerReads": {"authenticated": 4, "anonymous": 1, "senderOffline": 1},
+      "reviewerControlsRejected": 6,
+      "reviewerElapsedSeconds": 24.082,
+      "reviewerRetries": 0,
+      "initialGrader": {"passed": false, "checksPassed": 2, "checksTotal": 4, "elapsedSeconds": 0.03, "coordinatorReplaySeconds": 0.025},
+      "failure": "Both polygon checks rejected the serialized publication. Maximum vertex error was below 6.47e-9 metres. Area error was 8.252e-6 square metres against a fixed tolerance of 1e-6 square metres.",
+      "revisedGraderReplay": {"passed": true, "elapsedSeconds": 0.02}
+    },
+    {
+      "phase": "untouched for revised verifier",
+      "caseSha256": "ba46adceed4639bc6345ac36b27333951e69ab59a82f3bfd132b2c9264e8bb4d",
+      "publication": {
+        "sender": {"elapsedSeconds": 1.205635328, "sourceRequests": 2, "destinationRequests": 2},
+        "receiver": {"elapsedSeconds": 0.803040475, "sourceRequests": 2, "destinationRequests": 2}
+      },
+      "independentOutcome": "pass",
+      "reviewerReads": {"authenticated": 4, "anonymous": 1, "senderOffline": 2},
+      "reviewerControlsRejected": 6,
+      "reviewerElapsedSeconds": 0.40994619,
+      "reviewerElapsedScope": "Combined command for receiving queries, anonymous classification, sender probes and analytic verdict. The second case used a different timing boundary.",
+      "reviewerRetries": 0,
+      "revisedGraderFirstInvocation": {"passed": true, "checksPassed": 4, "checksTotal": 4, "elapsedSeconds": 0.022, "coordinatorSeconds": 0.021},
+      "coordinatorLiveNegativeControls": [
+        {"change": "Previously valid receipt with current geometry", "accepted": false, "elapsedSeconds": 0.023},
+        {"change": "Earlier expected revision with current receipt", "accepted": false, "elapsedSeconds": 0.021},
+        {"change": "Receiver substituted for offline sender", "accepted": false, "elapsedSeconds": 0.0}
+      ]
+    }
+  ],
+  "independentControls": ["Different deployment", "Translated polygon of equal area", "Other source job", "Missing reader identity", "Metadata without feature readback", "Earlier revision (cases two and three)"],
+  "regressionChecks": {"previousSavedFootprintsAccepted": 2, "staleSwapsRejected": 4},
+  "interventions": {"humanUserEdits": 0, "separateHumanApprovalEvents": 0, "automatedSetupRetries": "see developmentRecovery"},
+  "agentUsage": {"inputTokens": null, "cachedInputTokens": null, "outputTokens": null, "toolCalls": null, "elapsedSeconds": null},
+  "optimizationCost": {"inputTokens": null, "cachedInputTokens": null, "outputTokens": null, "elapsedSeconds": null, "currencyCost": null},
+  "unknownMeasurements": "null",
+  "scope": "Scripted transfer and independent readback on one build. Scoped keys and publication establish receiving access. Recorded approval, replacement of an older publication, durable authorization history, two-build behavior and fresh natural-language operator success require separate trials."
+}
