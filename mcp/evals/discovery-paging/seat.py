@@ -162,6 +162,9 @@ def create_gateway(args, names):
     role_mount = []
     if args.surface in ("native", "proxy"):
         role_mount = [*mount(args.mcp_key_file, "/run/secrets/mcp-key"), "-e", "MCP_KEY_FILE=/run/secrets/mcp-key"]
+    elif args.process_key_file:
+        role_mount = [*mount(args.process_key_file, "/run/secrets/process-key"),
+                      "-e", "PROCESS_KEY_FILE=/run/secrets/process-key"]
     docker("run", "-d", "--name", gateway, "--network", args.fixture_network,
            "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user", f"{os.getuid()}:{os.getgid()}",
            *mount(HERE / "seat-gateway.cjs", "/gateway.cjs"), *role_mount,
@@ -271,6 +274,14 @@ def http_operation(url):
         return "readiness"
     if route.endswith("/mcp"):
         return "mcp"
+    if route.startswith("/ogc/processes/"):
+        if route.endswith("/execution"):
+            return "ogc_process_submit"
+        if route.endswith("/results"):
+            return "ogc_process_results"
+        if "/jobs/" in route:
+            return "ogc_process_status"
+        return "ogc_process_catalog"
     if "/collections" in route:
         return "ogc_api"
     return "other"
@@ -344,6 +355,7 @@ def main():
     parser.add_argument("--skills", type=Path, help="Selected bundle directory containing skill directories")
     parser.add_argument("--force-skill", help="Name an installed skill in a diagnostic prompt")
     parser.add_argument("--mcp-key-file", type=Path, help="Gateway-only secret file for the native and proxy MCP roles")
+    parser.add_argument("--process-key-file", type=Path, help="Gateway-only role key for SDK OGC Processes requests")
     parser.add_argument("--js-build", type=Path, default=REPO, help="Root of a prepared public JS build snapshot")
     parser.add_argument("--source", type=Path, help="Private paired observations for the host verifier")
     parser.add_argument("--upstream", default="http://honua:8080")
@@ -353,6 +365,10 @@ def main():
     parser.add_argument("--auth", type=Path, default=Path.home() / ".codex/auth.json")
     parser.add_argument("--timeout", type=int, default=600)
     args = parser.parse_args()
+    if args.process_key_file:
+        if not args.surface.startswith("sdk-") or not args.role_label or not args.process_key_file.is_file():
+            parser.error("--process-key-file requires an SDK surface, existing key file and --role-label")
+        args.process_key_file = args.process_key_file.resolve()
     if args.minimal_sdk_policy and args.surface not in ("sdk-python", "sdk-dotnet"):
         parser.error("--minimal-sdk-policy supports sdk-python and sdk-dotnet")
     if bool(args.skills) != (args.arm != "none") or (args.task == "ids" and not args.source):

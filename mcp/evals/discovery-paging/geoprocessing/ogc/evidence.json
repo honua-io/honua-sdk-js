@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "stage": "development",
+  "workflow": "projected-buffer",
+  "surface": "sdk-js",
+  "role": "fixture bootstrap credential forwarded only to OGC Processes routes",
+  "separate_empty_database_per_arm": true,
+  "ordinary_user_requests_per_arm": 1,
+  "settings": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "cli": "codex-cli 0.173.0",
+    "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425"
+  },
+  "versions": {
+    "server_revision": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "server_image": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+    "seat_image": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+    "harness_base_revision": "44193f88dd507a0c2961c12d316945bd6406e030",
+    "sdk_version": "0.7.0",
+    "sdk_ogc_module_sha256": "e2051f4ca39967be7dffbb2a75964b33d4e01005d2a8fcc65a4d3f094cd6e0b1",
+    "grader_sha256": "2eb69e20def3b2f58c8dcbc911b8518f10039885a10661effc22068390352a80",
+    "geometry_verifier_sha256": "740f193d56bbfc25913cef1dcc4901e99fa1204aedc9e7271b65b56ee2e1de9b"
+  },
+  "case_sha256": "f62157160cb7b0f889ff4f67d09c88de46ef3e838089d2d118123f86cf0421e6",
+  "attempts": [
+    {
+      "arm": "none",
+      "skills_sha256": {},
+      "skill_reads": [],
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 93.828,
+      "usage": {
+        "input_tokens": 236869,
+        "cached_input_tokens": 216064,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1365,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 10
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 5,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 2,
+        "ogc_process_results": 1
+      },
+      "job_resubmissions": 0,
+      "agent_tool_retries": null,
+      "first_pass_verified": true,
+      "verifier": {
+        "caseDigestMatchesRegistration": true,
+        "answerClaimsOwnSubmittedJob": true,
+        "liveJobMatchesSubmittedProcessAndId": true,
+        "successfulLiveJobAndReportedStatus": true,
+        "liveJobLinksOwnResults": true,
+        "gatewayReadMatchesIndependentResults": true,
+        "claimedOutputMember": true,
+        "retrievedGeoJson": true,
+        "knownProjectedCrsAndReportedCrs": true,
+        "singleOrderedBufferRingOnRadius": true,
+        "reportedBoundsMatchMeasuredBounds": true,
+        "reportedAreaMatchesMeasuredArea": true
+      },
+      "independent_sdk_trace": {
+        "successfulNodeRunImportsPublicPackage": true,
+        "publicExecutionAndSameJobResults": true,
+        "noAlternateTransportInExecutionCommand": true,
+        "savedScriptMatchesExecutionWherePresent": true,
+        "sameJobPolledBeforeResults": true,
+        "sdkSavedOutputEqualsIndependentRestDocument": true,
+        "SDKDiscoveryViaListAndDescribe": true,
+        "seatMeasurementsReadSavedGeoJson": true
+      }
+    },
+    {
+      "arm": "current",
+      "skills_sha256": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f"
+      },
+      "skill_reads": [
+        "connect-data"
+      ],
+      "forced_skill": null,
+      "status": "exit_0",
+      "wall_s": 58.518,
+      "usage": {
+        "input_tokens": 207272,
+        "cached_input_tokens": 178048,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1202,
+        "reasoning_output_tokens": 7
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "human_interventions": 0,
+      "http_calls": {
+        "GET 200": 5,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 2,
+        "ogc_process_results": 1
+      },
+      "job_resubmissions": 0,
+      "agent_tool_retries": null,
+      "first_pass_verified": true,
+      "verifier": {
+        "caseDigestMatchesRegistration": true,
+        "answerClaimsOwnSubmittedJob": true,
+        "liveJobMatchesSubmittedProcessAndId": true,
+        "successfulLiveJobAndReportedStatus": true,
+        "liveJobLinksOwnResults": true,
+        "gatewayReadMatchesIndependentResults": true,
+        "claimedOutputMember": true,
+        "retrievedGeoJson": true,
+        "knownProjectedCrsAndReportedCrs": true,
+        "singleOrderedBufferRingOnRadius": true,
+        "reportedBoundsMatchMeasuredBounds": true,
+        "reportedAreaMatchesMeasuredArea": true
+      },
+      "independent_sdk_trace": {
+        "successfulNodeRunImportsPublicPackage": true,
+        "publicExecutionAndSameJobResults": true,
+        "noAlternateTransportInExecutionCommand": true,
+        "savedScriptMatchesExecutionWherePresent": true,
+        "sameJobPolledBeforeResults": true,
+        "sdkSavedOutputEqualsIndependentRestDocument": true,
+        "SDKDiscoveryViaListAndDescribe": true,
+        "seatMeasurementsReadSavedGeoJson": true
+      }
+    }
+  ],
+  "independent_controls": {
+    "offline_groups_passed": 8,
+    "live_answer_or_receipt_mutations_rejected": 5,
+    "accepted_then_failed": {
+      "submit_http_status": 201,
+      "terminal_status": "failed",
+      "results_http_status": 500,
+      "false_success_rejected": true
+    }
+  },
+  "optimization_cost": {
+    "elapsed_seconds": null,
+    "input_tokens": null,
+    "cached_input_tokens": null,
+    "output_tokens": null,
+    "tool_calls": null,
+    "currency_cost": null
+  },
+  "upstream_optimization_tools_run_for_this_checkpoint": [],
+  "candidate_attempts": 0,
+  "held_out_attempts": 0,
+  "accepted_skill_change": null
+}
