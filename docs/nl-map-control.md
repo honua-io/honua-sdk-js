@@ -16,7 +16,7 @@ typed, serializable, inspectable plan over the existing
 [`agent-tools`](../src/agent-tools/index.ts) surface, and executes only
 reviewed plans. It composes three things the SDK already ships:
 
-- **agent-tools** — the ten bounded JSON-Schema map/runtime tools
+- **agent-tools** — the sixteen bounded JSON-Schema map/runtime tools
   (`inspectMap`, `listSources`, `setViewport`, `addLayer`, `setFilter`,
   `selectFeature`, `runWidgetQuery`, `explainCapabilityGap`, …),
 - **query-planner** — the canonical query IR that data operations are
@@ -49,10 +49,14 @@ code uses.
    and verified (signature, expiry, policy, bindings, and per-step parameter
    digests) before anything runs. An approval issued for one plan does not
    verify against another.
-5. **Receipts.** Every execution — auto or approved — emits an
-   `NlMapPlanReceipt` recording the plan identity, mode, per-step tool
+5. **Receipts.** When `execute()` resolves — auto or approved — its
+   `NlMapPlanExecution.receipt` records the plan identity, mode, per-step tool
    status, and outcome. Receipts are content-addressed (`receiptDigest`) and
-   optionally signed with a host-provided `receiptSigner`.
+   optionally signed with a host-provided `receiptSigner`. Preflight rejection
+   or cancellation can throw before a receipt exists. Signing can also fail
+   after tools have run; an exception does not establish rollback. A successful
+   receipt records tool status; independently verify requested data, rendering or
+   persisted changes before reporting completion.
 6. **BYO LLM.** The model transport is a caller-provided callback
    `(request: NlCompletionRequest) => Promise<NlCompletionResponse>`. The SDK
    depends on no model-vendor SDK, sends the model only the bounded tool
@@ -132,9 +136,8 @@ completions, so it is deterministic with no API key.
 
 ## The MCP path
 
-The NL layer's tool surface is published through the same agent-tools
-exporters used by `@honua/mcp-server`, so the capability works in-app and
-over the Model Context Protocol:
+The NL layer exports tool definitions in MCP and OpenAI formats. Exporting
+definitions does not register a host in a running MCP server:
 
 ```ts doc-test=skip reason="illustrative tool publication snippet"
 import {
@@ -142,7 +145,7 @@ import {
   toNlMapControlOpenAiToolDefinitions,
 } from "@honua/sdk-js/agent-tools";
 
-// proposeMapPlan + executeMapPlan + the ten agent tools
+// proposeMapPlan + executeMapPlan + the sixteen agent tools
 const mcpTools = toNlMapControlMcpToolDefinitions();
 const openAiTools = toNlMapControlOpenAiToolDefinitions();
 ```
@@ -150,8 +153,11 @@ const openAiTools = toNlMapControlOpenAiToolDefinitions();
 `proposeMapPlan` is a read tool (planning only); `executeMapPlan` is an
 action tool that requires opt-in and accepts a serialized plan plus the
 approval bundle indicated by the proposal's `approvalRequired` field.
-`@honua/mcp-server` hosts these definitions through
-`createNlMapControlMcpHost` and `createServer(client, { nlMapControl })`. The
+`@honua/mcp-server` registers only `proposeMapPlan` and `executeMapPlan` through
+`createNlMapControlMcpHost` and `createServer(client, { nlMapControl })`.
+This embedding is opt-in; the default standalone catalog does not include the
+NL tools. Discover the native server's selected catalog through its native or
+proxy transport; the proxy forwards its upstream session's catalog. The
 MCP boundary additionally requires an atomic approval-use consumer, matches
 transport authorization scopes to the exact signed source binding, verifies the
 approval before inspecting its requested scopes, propagates cancellation, and
@@ -187,7 +193,8 @@ adapter when a question needs user input. Clarification is not an executable
 plan. The sample shows explicit loading, review, empty, refused, cancelled and
 failed outcomes.
 
-The default request bound is 15 seconds; `timeoutMs` accepts 1–120,000 milliseconds.
+Proposal and execution each have a separate 15-second default bound;
+`timeoutMs` accepts 1–120,000 milliseconds. Human review time is outside these bounds.
 The factory's `AbortSignal` spans proposal and execution, including the host's
 query runtime. The existing LLM callback receives an optional second argument
 `{ signal }`, so authenticated transports can abort network requests. A callback
@@ -231,9 +238,12 @@ agent safety it composes. The subpath and its bundle ceiling stay as they are.
 
 ## Errors
 
-All failures are typed `HonuaNlMapControlError`s with a `code`:
+Control validation failures use `HonuaNlMapControlError` with a typed `reason`
+(the error envelope's `code` is `agent.nl-map-control`). Cancellation and model,
+host or signer callback errors can propagate directly.
 
-| Code | Meaning |
+
+| Reason | Meaning |
 |------|---------|
 | `refusal` | The model declined the instruction. Not retried. |
 | `retries-exhausted` | No valid plan within the self-correction budget; `issues` carries the typed reasons (including `explainCapabilityGap` output). |
