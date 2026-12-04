@@ -75,3 +75,24 @@ describe("NL map control integer argument admission", () => {
     });
   });
 });
+
+describe("NL viewport argument admission", () => {
+  function viewportControl(args: Readonly<Record<string, unknown>>) {
+    return createNlMapControl({
+      tools: { runtime: {}, tools: ["setViewport"] },
+      llm: async () => ({ toolCalls: [{ name: "setViewport", arguments: args }] }),
+      policy: { maxSelfCorrections: 0 },
+    });
+  }
+
+  it("rejects an explicit undefined optional viewport argument", async () => {
+    await expect(viewportControl({ center: [0, 0], zoom: undefined }).propose("Center the map")).rejects.toMatchObject({
+      issues: [expect.objectContaining({ code: "invalid-arguments" })],
+    });
+  });
+
+  it("admits an omitted optional viewport argument", async () => {
+    const plan = await viewportControl({ center: [0, 0] }).propose("Center the map");
+    expect(plan.steps[0].call.args).toEqual({ center: [0, 0] });
+  });
+});
