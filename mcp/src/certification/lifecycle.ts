@@ -39,6 +39,7 @@ const MAX_FEATURE_PAGES = 20;
 
 export interface DeepContractOptions {
   client: Client;
+  sourceRef?: string;
   /** Layer-index argument name the target advertises (see `advertisedLayerKey`). */
   layerKey?: "layerId" | "serviceLayerIndex";
   advertisedToolNames: Set<string>;
@@ -388,8 +389,9 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
     let cursor: string | undefined;
     for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
       const args: Record<string, unknown> = {
-        serviceId: target.serviceId,
-        [options.layerKey ?? "layerId"]: target.layerId,
+        ...(options.sourceRef
+          ? { source: options.sourceRef }
+          : { serviceId: target.serviceId, [options.layerKey ?? "layerId"]: target.layerId }),
         limit: PAGE_LIMIT,
       };
       if (cursor) {

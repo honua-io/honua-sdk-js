@@ -282,6 +282,7 @@ export async function certify(options: CertifyOptions): Promise<CertificationRep
     advertisedToolNames: advertisedNames,
     isDisposableBackend: options.backend === "mock-upstream",
     layerKey: roundTripEnv.layerKey,
+    sourceRef: roundTripEnv.sourceRef,
     connectUnauthenticated: options.connectUnauthenticated,
     env,
     ...(targetResolution?.status === "blocked" ? { targetUnavailable: targetResolution.detail } : {}),

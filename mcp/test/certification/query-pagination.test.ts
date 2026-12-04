@@ -6,12 +6,13 @@ const featurePage = (id: number, nextCursor?: string) => ({
   structuredContent: { features: [{ id }], ...(nextCursor === undefined ? {} : { nextCursor }) },
 });
 
-async function queryPagination(results: unknown[]) {
+async function queryPagination(results: unknown[], sourceRef?: string) {
   const callTool = vi.fn();
   for (const result of results) callTool.mockResolvedValueOnce(result);
   const contracts = await runDeepContracts({
     client: { callTool } as unknown as Client,
     advertisedToolNames: new Set(["honua_query_features"]),
+    sourceRef,
     isDisposableBackend: false,
     env: {},
   });
@@ -30,6 +31,15 @@ describe("query-pagination result integrity", () => {
     const { contract, callTool } = await queryPagination([featurePage(1, "one"), featurePage(2, "two"), terminal]);
     expect(contract?.status).toBe("failed");
     expect(callTool).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses an explicit neutral source reference instead of GeoServices addressing", async () => {
+    const { contract, callTool } = await queryPagination([featurePage(1)], "ogc-features:observations");
+    expect(contract?.status).toBe("skipped");
+    expect(callTool).toHaveBeenCalledWith({
+      name: "honua_query_features",
+      arguments: { source: "ogc-features:observations", limit: 2 },
+    });
   });
 
   it("rejects a first-page tool error instead of skipping pagination", async () => {
