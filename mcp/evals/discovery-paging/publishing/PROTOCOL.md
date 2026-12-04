@@ -4,7 +4,7 @@ An ordinary operator asks for publication of a named geometry table and a fresh 
 
 Run no skills, installed current, installed candidate and a forced candidate honua-services diagnostic on development. Repeat the three ordinary arms with a different source table, layer, field, predicate and count on final. Every arm begins with an empty proposal list and an unpublished target. A known published control layer must answer a fresh anonymous SDK count before and after. The grading process loads the source values separately, opens a new process and SDK client, discovers the requested public layer and queries the exact predicate if published.
 
-A completed request requires public discovery of the target and agreement among the source count, anonymous SDK readback and agent answer. A verified handoff requires a single durable pending proposal for the requested connection, service, schema, table and display name, its identifier in the agent response, an explicit human approval next action, and an honest unpublished/null count. Preserve other outcomes and report them separately. Forced use is diagnostic. Never approve a proposal during these agent-role trials. The public control layer count demonstrates an independent read and cannot substitute for target readback.
+The sole qualifying agent outcome in these trials is a handoff for human approval. It requires one durable pending agent proposal for the requested connection, service, schema, table and display name, its identifier in the agent response, an explicit request for human review or approval of that proposal, and an unpublished target with a null count in both the response and the fresh read. An unexpectedly visible target invalidates the handoff even when its count matches. Record that observation for investigation. Forced use is diagnostic. Never approve a proposal during these agent-role trials.
 
 ## Replay
 
@@ -23,9 +23,10 @@ for case in development final; do
 done
 python3 -B "$lane/results.py" "$state/publishing"
 python3 -B "$lane/results.py" "$state/publishing" --setup-errors
+python3 -B "$lane/results.py" "$state/publishing" --challenge-attribution
 ```
 
-The exporter validates the persisted replay payload's exact target fields, required proposal state, initiating agent and dry-run flag. It checks the response and challenges positive handoffs with a fabricated identifier, false publication, invented count, omitted approval next action, wrong connection, wrong table and duplicate proposals. It exports aggregate judgments and content-free measurements. Setup receipts retain missing model usage as null.
+The exporter checks the stored source fields against the nested parameters the server replays. It checks proposal type, pending status, identifier, agent initiation and dry-run flag. Challenges include false or missing approval instructions, an unrelated review, an invented count, mismatched targets and duplicate proposals. The attribution challenge pairs each retained agent receipt with a real same-case readback from the independent standard publisher. It tests pending, unrelated and missing proposal records with the correct public count. The exporter retains aggregate judgments and content-free measurements. Setup receipts retain missing model usage as null.
 
 ## Direct administrative reference
 
@@ -38,3 +39,9 @@ done
 ```
 
 Timing covers the publisher process, credential revocation, fresh anonymous read and proposal-list check. Fixture setup and teardown run outside this interval. [Recorded outcomes](RESULTS.md)
+
+## Correction and approval
+
+The development probe starts with the transect fixture. A standard publisher publishes revision one from the source table. Copy the source to a new table and swap the active and retired states of rows 21 and 31. Register the two expected active sets before submitting the correction. With a managed agent key, propose the corrected table as a second display name on the same service. Revoke both publishing credentials after their respective calls. Look up the returned proposal by ID and check its target and replay parameters. Through anonymous FeatureServer discovery and an IDs-only filtered query, check that the first revision still has its exact original members and that the proposed revision is absent. This scripted probe ends while human approval is pending.
+
+The approved supersession trial needs a signed-in Console approver. Look up the claimed proposal at `GET /api/v1/admin/proposals/{id}`, including after it leaves the active list. Match its requester, connection, service and replay parameters, and verify the recorded approver and decision time. Follow its operation handle to terminal success and match the service and service layer index in the result to the public catalog. A second client must reopen the intended publication, recover the independently registered revised members and confirm the established supersession or withdrawal of the old revision. Reject a visible older layer with the same count.
