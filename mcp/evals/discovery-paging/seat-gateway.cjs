@@ -2,7 +2,7 @@
 const http = require('node:http');
 const net = require('node:net');
 const {createHash} = require('node:crypto');
-const {readFileSync} = require('node:fs');
+const {readFileSync, writeFileSync} = require('node:fs');
 const mcpKey = process.env.MCP_KEY_FILE ? readFileSync(process.env.MCP_KEY_FILE, 'utf8').trim() : null;
 const processKey = process.env.PROCESS_KEY_FILE ? readFileSync(process.env.PROCESS_KEY_FILE, 'utf8').trim() : null;
 const processRoute = /^\/ogc\/processes(?:\/(?:conformance|processes(?:\/[a-zA-Z0-9._-]+(?:\/execution)?)?|jobs\/[a-zA-Z0-9_-]+(?:\/results)?))?$/;
@@ -68,4 +68,11 @@ gateway.on('connect', (request, downstream, head) => {
   upstream.on('error', () => downstream.destroy());
   downstream.on('error', () => upstream.destroy());
 });
-gateway.listen(38480, '0.0.0.0');
+const portFile = process.env.HONUA_SEAT_LISTEN_FILE;
+if (portFile) {
+  gateway.listen(0, '127.0.0.1', () => {
+    writeFileSync(portFile, String(gateway.address().port), {flag: 'wx', mode: 0o600});
+  });
+} else {
+  gateway.listen(38480, '0.0.0.0');
+}

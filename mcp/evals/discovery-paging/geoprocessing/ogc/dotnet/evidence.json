@@ -1,0 +1,572 @@
+{
+  "workflow": "public .NET SDK projected buffer",
+  "split": "development",
+  "registration": {
+    "split": "development",
+    "script": "6d14e965d46d1780ec20fc6a5dd429b992e63b563164e50ea57e7ca897fac08a",
+    "gateway": "e446f34f386e1235804f0533578589c49569168adc1e4a40d47d51c4a1b03b9a",
+    "grader": "9755851edc3c6c9d430e40fa872a533199fd0203411356366d0cb9c0ea4f6a6c",
+    "case": "f62157160cb7b0f889ff4f67d09c88de46ef3e838089d2d118123f86cf0421e6",
+    "prompt": "1ed078272fc1843d7d6d7bf36b867995623f8c3f658a6b77105db00b2db7e308",
+    "skills": {
+      "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+      "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f"
+    },
+    "server": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "timeout_s": 600,
+    "attemptsPerArm": 1
+  },
+  "setup_elapsed_seconds": {
+    "none": 15.16,
+    "current": 14.98
+  },
+  "attempts": [
+    {
+      "surface": "sdk-dotnet",
+      "case": "dotnet-process-development",
+      "task": "projected-buffer",
+      "arm": "none",
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "human_interventions": 0,
+      "skills_sha256": {},
+      "forced_skill": null,
+      "role": "authenticated-process",
+      "view": "default",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "cli": "codex-cli 0.173.0",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "status": "exit_0",
+      "wall_s": 50.157,
+      "usage": {
+        "input_tokens": 199235,
+        "cached_input_tokens": 181248,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1396,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 8
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 3,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 1,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "first_pass_verified": true,
+      "user_requests": 1,
+      "session_retries": 0,
+      "submissions_retried": 0,
+      "recovered_failed_commands": 1,
+      "cost_class": "using_skill_or_baseline"
+    },
+    {
+      "surface": "sdk-dotnet",
+      "case": "dotnet-process-development",
+      "task": "projected-buffer",
+      "arm": "current",
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "human_interventions": 0,
+      "skills_sha256": {
+        "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+        "connect-data": "304848ca4cddf4bc0f75f23fb4b2382276a74d6c38d464bc9cec416012e2c93f"
+      },
+      "forced_skill": null,
+      "role": "authenticated-process",
+      "view": "default",
+      "prompt_sha256": "5289310edf50987d5f120c26bc2e67540fa4b9b11151d35ccd4f614998d50425",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "cli": "codex-cli 0.173.0",
+      "product_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+      "status": "exit_0",
+      "wall_s": 58.236,
+      "usage": {
+        "input_tokens": 255915,
+        "cached_input_tokens": 229504,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 1435,
+        "reasoning_output_tokens": 7
+      },
+      "tool_calls": {
+        "command_execution": 9
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "skill_read_events": [],
+      "http_calls": {
+        "GET 200": 6,
+        "POST 201": 1
+      },
+      "http_operations": {
+        "ogc_process_catalog": 2,
+        "ogc_process_submit": 1,
+        "ogc_process_status": 1,
+        "ogc_process_results": 3
+      },
+      "grade": {
+        "checks": {
+          "answerClaimsOwnSubmittedJob": true,
+          "caseDigestMatchesRegistration": true,
+          "claimedOutputMember": true,
+          "gatewayReadMatchesIndependentResults": true,
+          "knownProjectedCrsAndReportedCrs": true,
+          "liveJobLinksOwnResults": true,
+          "liveJobMatchesSubmittedProcessAndId": true,
+          "reportedAreaMatchesMeasuredArea": true,
+          "reportedBoundsMatchMeasuredBounds": true,
+          "retrievedGeoJson": true,
+          "singleOrderedBufferRingOnRadius": true,
+          "successfulLiveJobAndReportedStatus": true
+        },
+        "passed": true,
+        "stage": "complete"
+      },
+      "first_pass_verified": true,
+      "user_requests": 1,
+      "session_retries": 0,
+      "submissions_retried": 0,
+      "recovered_failed_commands": 1,
+      "cost_class": "using_skill_or_baseline"
+    }
+  ],
+  "independent_model_attempt_review": {
+    "seats_passed": 2,
+    "fresh_http_reads": 4,
+    "http_200": 4,
+    "public_sdk_methods_confirmed": true,
+    "reported_fields_remeasured_per_attempt": 6,
+    "vertices_per_polygon": 32,
+    "false_success_rejected_for_each": [
+      "translation_preserving_area_and_reported_bounds_consistency",
+      "incorrect_area",
+      "accepted_job_without_terminal_results",
+      "forged_job_id"
+    ],
+    "recovered_command_error_in_both": "PowerShell failed to resolve a NetTopologySuite type",
+    "elapsed_seconds": null,
+    "token_usage": null
+  },
+  "optimization_cost": {
+    "candidate_edits": 0,
+    "upstream_optimization_tools_run": [],
+    "local_adaptations": [
+      "fresh ordinary language experience collection and independent consumption check"
+    ],
+    "fixture_preparation_recorded_separately": true,
+    "authoring_and_review_tokens": null,
+    "authoring_and_review_elapsed_seconds": null,
+    "reference_build_attempts": [
+      {
+        "outcome": "Build shim exited before compilation because its build state directory was unset",
+        "wall_seconds": null
+      },
+      {
+        "outcome": "Published the pinned .NET project and copied back its compiled files",
+        "stage_seconds": {
+          "snapshot": 0,
+          "worktree_wait": 0,
+          "queue": 974,
+          "readiness": 10,
+          "sync": 58,
+          "execute": 22,
+          "copyback": 25
+        }
+      }
+    ]
+  },
+  "selection_attempts": 0,
+  "held_out_model_attempts": 0,
+  "candidate_decision": "none evaluated",
+  "compiled_reference": {
+    "cost_class": "reference_validation",
+    "dotnet_runtime": "11.0.0",
+    "sdk_version": "6.4.0",
+    "sdk_revision": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+    "artifact_hashes": {
+      "Program.cs": "9769931c237ee783d5c19cabe28b1d6222aed4844451daeb31e61cd7a912365b",
+      "ProjectedBuffer.csproj": "123b1eeb39297027447dea176174c6f3eb9362be6cb51e14f4edfe985fff88fa",
+      "ProjectedBuffer.dll": "de9f4c38b83bba67afe26ec68f8ad16ff53085771a5e1f4587adaca5e8afcde5",
+      "replay.py": "6bbc4889439597b16f275b44b8867462fa311e4f66d7e6049a5c0fd8125161a3"
+    },
+    "registered_case_sha256": "ed1b3a49cc1f3950d4e18f76526b10bcc362503a0cdc5d477fa2e4c2bee4bab8",
+    "runs": [
+      {
+        "build": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+        "grading": "terminal and geometry",
+        "verified": true,
+        "attempts": [
+          {
+            "mode": "buffer",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 12,
+            "exitCode": 0,
+            "clientElapsedSeconds": 1.468,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 200,
+            "geometryVerified": true,
+            "equalAreaShiftRejected": true,
+            "sdkReadMatchesIndependentResult": true
+          },
+          {
+            "mode": "conflicting-crs",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 9,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.966,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 500,
+            "failedResultConfirmed": true
+          }
+        ]
+      },
+      {
+        "build": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+        "grading": "terminal, geometry and embedded/declared SRID failure reason",
+        "verified": true,
+        "attempts": [
+          {
+            "mode": "buffer",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 6,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.465,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 200,
+            "geometryVerified": true,
+            "equalAreaShiftRejected": true,
+            "sdkReadMatchesIndependentResult": true
+          },
+          {
+            "mode": "conflicting-crs",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 9,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.916,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 500,
+            "reportedSridConflict": true,
+            "failedResultConfirmed": true
+          }
+        ]
+      },
+      {
+        "build": "c701f8b79b50b02aaf22437111e342342720d74d",
+        "grading": "terminal and geometry",
+        "verified": true,
+        "attempts": [
+          {
+            "mode": "buffer",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 5,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.877,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 200,
+            "geometryVerified": true,
+            "equalAreaShiftRejected": true,
+            "sdkReadMatchesIndependentResult": true
+          },
+          {
+            "mode": "conflicting-crs",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 6,
+            "exitCode": 0,
+            "clientElapsedSeconds": 1.025,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 500,
+            "failedResultConfirmed": true
+          }
+        ]
+      },
+      {
+        "build": "c701f8b79b50b02aaf22437111e342342720d74d",
+        "grading": "terminal, geometry and embedded/declared SRID failure reason",
+        "verified": true,
+        "attempts": [
+          {
+            "mode": "buffer",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 6,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.465,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 200,
+            "geometryVerified": true,
+            "equalAreaShiftRejected": true,
+            "sdkReadMatchesIndependentResult": true
+          },
+          {
+            "mode": "conflicting-crs",
+            "verified": true,
+            "readbackCalls": 2,
+            "sdkHttpCalls": 9,
+            "exitCode": 0,
+            "clientElapsedSeconds": 0.916,
+            "submissions": 1,
+            "ownAcknowledgementVerified": true,
+            "discoveryVerified": true,
+            "pollVerified": true,
+            "terminalConfirmed": true,
+            "resultsHttpStatus": 500,
+            "reportedSridConflict": true,
+            "failedResultConfirmed": true
+          }
+        ]
+      }
+    ],
+    "comparison": "Both controls passed on both builds. Poll counts and wall times are descriptive.",
+    "independent_reference": {
+      "registered_case_sha256": "7b559a9b4dc48c5fbd9d60cb1c4db857e9d8f373278918c9503e116540f8ec27",
+      "runs": [
+        {
+          "build": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+          "geometry": {
+            "vertices": 32,
+            "area_relative_to_expected": 0.9935868511442624,
+            "center_error_over_radius": 0.0,
+            "worst_vertex_radius_relative_error": 1.7076340341759533e-12,
+            "max_angular_step": 0.1963495408504543,
+            "single_winding": true
+          },
+          "translated_area_conserved": true,
+          "translated_geometry_rejected": true,
+          "failed_job_with_good_polygon_rejected": true,
+          "failed_job_artifact_absent": true,
+          "failure_message_identified_srid": true,
+          "buffer": {
+            "returncode": 0,
+            "wall_ms": 617.572,
+            "sdk_calls": 5,
+            "submission_http": 201,
+            "terminal": "successful",
+            "status_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 6.038
+            },
+            "results_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 11.409
+            },
+            "sdk_http_statuses": [
+              200,
+              200,
+              201,
+              200,
+              200
+            ],
+            "sdk_route_counts": {
+              "catalog": 1,
+              "description": 1,
+              "submit": 1,
+              "job": 1,
+              "results": 1
+            }
+          },
+          "conflicting-crs": {
+            "returncode": 0,
+            "wall_ms": 918.485,
+            "sdk_calls": 7,
+            "submission_http": 201,
+            "terminal": "failed",
+            "status_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 6.642
+            },
+            "results_readback": {
+              "code": 500,
+              "media": "application/json",
+              "wall_ms": 9.645
+            },
+            "sdk_http_statuses": [
+              200,
+              200,
+              201,
+              200,
+              200,
+              200,
+              200
+            ],
+            "sdk_route_counts": {
+              "catalog": 1,
+              "description": 1,
+              "submit": 1,
+              "job": 4
+            }
+          }
+        },
+        {
+          "build": "c701f8b79b50b02aaf22437111e342342720d74d",
+          "geometry": {
+            "vertices": 32,
+            "area_relative_to_expected": 0.9935868511442624,
+            "center_error_over_radius": 0.0,
+            "worst_vertex_radius_relative_error": 1.7076340341759533e-12,
+            "max_angular_step": 0.1963495408504543,
+            "single_winding": true
+          },
+          "translated_area_conserved": true,
+          "translated_geometry_rejected": true,
+          "failed_job_with_good_polygon_rejected": true,
+          "failed_job_artifact_absent": true,
+          "failure_message_identified_srid": true,
+          "buffer": {
+            "returncode": 0,
+            "wall_ms": 2179.656,
+            "sdk_calls": 6,
+            "submission_http": 201,
+            "terminal": "successful",
+            "status_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 9.731
+            },
+            "results_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 18.122
+            },
+            "sdk_http_statuses": [
+              200,
+              200,
+              201,
+              200,
+              200,
+              200
+            ],
+            "sdk_route_counts": {
+              "catalog": 1,
+              "description": 1,
+              "submit": 1,
+              "job": 2,
+              "results": 1
+            }
+          },
+          "conflicting-crs": {
+            "returncode": 0,
+            "wall_ms": 1072.411,
+            "sdk_calls": 7,
+            "submission_http": 201,
+            "terminal": "failed",
+            "status_readback": {
+              "code": 200,
+              "media": "application/json",
+              "wall_ms": 7.146
+            },
+            "results_readback": {
+              "code": 500,
+              "media": "application/json",
+              "wall_ms": 13.61
+            },
+            "sdk_http_statuses": [
+              200,
+              200,
+              201,
+              200,
+              200,
+              200,
+              200
+            ],
+            "sdk_route_counts": {
+              "catalog": 1,
+              "description": 1,
+              "submit": 1,
+              "job": 4
+            }
+          }
+        }
+      ],
+      "comparison": {
+        "registered_inputs_identical": true,
+        "compiled_dll_matches_newer_run": true,
+        "source_oracle_identical": true,
+        "four_distinct_jobs": true,
+        "saved_feature_equal": true,
+        "saved_feature_bytes_identical": false,
+        "json_property_order_identical": true,
+        "json_numeric_lexemes_identical": false,
+        "independently_refetched_feature_equal": true,
+        "geometry_metrics_equal": true,
+        "buffer_matches": true,
+        "conflicting-crs_matches": true
+      },
+      "reviewer_tokens": null,
+      "reviewer_elapsed_seconds": null
+    }
+  }
+}

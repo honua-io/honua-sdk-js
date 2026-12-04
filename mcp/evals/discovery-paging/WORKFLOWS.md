@@ -1,25 +1,88 @@
 # Results by developer workflow
 
+Active qualification covers native server MCP, standalone JS MCP, the JS proxy and the public JavaScript, Python and .NET SDKs. It follows connection, discovery and paging, programmatic editing and styling, publishing and readback, geoprocessing and recovery, and diagnostics. Field and mobile are preview products. Archived repositories and the separate Esri migration are outside this evaluation.
+
 The accepted change is the worked JS discovery, schema inspection and paged-query procedure in `connect-data`. A fresh reviewer reproduced its lower cost at exact fidelity. Each other row below has its own user outcome and verifier. A workflow with single observations per arm supplies measured examples, not an estimated population success rate.
 
-| Workflow | Baseline on the held-out task | Candidate result and decision |
+| Workflow | Verified baseline | Candidate result and decision |
 | --- | --- | --- |
 | Find a named layer and return every matching ID | Original JS skill returned all 150 matching IDs in 61.438 s. | Accepted. Candidate returned the identical set in 32.919 s. Independent original/candidate runs returned 162/162 in 64.201/50.664 s. [Full comparison](REPORT.md) |
-| Correct field observations and refresh the visit list | On the original development fixture three fresh sessions returned the expected count with one gauge missing and one extra. | After repairing the fixture, all six fresh sessions passed the two development tasks. On a second build a reviewer verified all 217 rows after each correction and caught a stale note with exact ID membership. Held-out editing remains open. [Field editing evidence](editing/README.md) |
-| Transfer the visit map after field corrections | Three offline maps from the public JS SDK each contained 181 features and 135 visits. One update changed visit membership and another changed only an attribute. | Both stale revisions failed readback. A fresh native reader found the draft-creation proposal awaiting approval and zero saved or published maps. Held-out transfer and post-approval readback remain open. [Map transfer](editing/README.md#transfer-the-map-after-a-field-correction) |
 | Set up a reusable JS client | All three arms generated and ran the requested public-SDK client. The original took 74.031 s. | All six generated programs passed two independent fixture replays apiece. Held-out candidate took 39.247 s. No additional setup edit or independently qualified setup cost claim. [Measurements](evidence/client-setup.jsonl) |
 | Check an existing installation and connection | No skill failed all three cases. Current failed development and passed selection and final. The original skill passed all three when explicitly loaded. | The experimental `honua-install` description passed all three ordinary cases but the development seat never opened it. Held-out current and candidate both passed. Candidate used 41.729 s versus 24.763 s and more input and output tokens. Rejected the edit. [Measurements](evidence/connection-diagnostics.jsonl) |
 | Publish and read back a new layer | Every managed agent stopped at human approval. Across six ordinary seats, zero layers published and six durable, correct handoffs. | Current and candidate tied on held-out handoff. A standard publisher independently created both layers; fresh anonymous clients reopened and queried each after credential revocation. No publishing edit. [Publishing results](publishing/RESULTS.md) |
 | Withdraw a published revision and reopen its replacement | Publishing both revisions left the old bookmarked filter readable. The withdrawal check rejected the claim on both pinned builds. | On both builds, a standard publisher disabled the original and a fresh client verified the retired bookmark and exact replacement membership. An independent reviewer reproduced both. The managed-agent correction is awaiting a human decision. [Withdrawal results](publishing/RESULTS.md#withdraw-an-original-publication-and-reopen-the-correction) |
 | Run a process through native MCP and retrieve its result | All three official arms failed on the original held-out projected buffer. Five of six original official runs produced geometrically plausible results carrying the wrong CRS. | An exploratory historical guide passed both fixtures. On the matched newer build, all three selection arms reached human approval with zero jobs. Only the revised catalog elicited the correct proposed input CRS. The candidate failed the execution criterion and the final case stayed sealed. [GP report](geoprocessing/README.md) · [Independent review](geoprocessing/independent-review.md) |
 | Run a projected buffer through the public JS SDK | Current and candidate passed all 12 independent artifact checks and all eight public SDK checks on final and reproduction. Final no-skill retrieved the polygon but failed the response format. | Rejected. Candidate saved 57,546 tokens on reproduction but took 54.296 s versus 47.798 s. A real accepted job later failed and the verifier rejected a success claim. [JS SDK results and reproduction](geoprocessing/ogc/README.md) |
+| Run a projected buffer through the public .NET SDK | Both fresh development sessions submitted one job and retrieved its polygon. Each passed all 12 checks. A compiled example reproduced success and an accepted-then-failed job on both server builds. | A fresh reviewer re-read both agents’ jobs and rejected four false successes per attempt. Neither agent opened a skill. No candidate or held-out cost comparison yet. [.NET evidence](geoprocessing/ogc/dotnet/README.md#ordinary-language-baseline) |
 | Recover a colleague’s finished analysis after a shift change | Both fresh Python sessions recovered the correct JavaScript job and saved the verified Feature from one request. The older job remained readable with the same area. | Equal fidelity with no skill and the current bundle. Neither agent opened a skill. No candidate edit. [Receiver trial](geoprocessing/ogc/handoff/README.md#next-shift-receiver-trial) |
 | Recover a submitted job when the acknowledgement was lost | Two fresh JS sessions recovered the original job despite an older and a newer job returning the identical polygon. | No skill and the current bundle tied on this development case. The current arm opened `connect-data`. No candidate advanced. [Recovery trial](geoprocessing/ogc/handoff/README.md#fresh-operator-trial) |
 | Reopen a published analysis on a separately administered deployment | A receiver could read its own job registry. Another operator’s private jobs returned HTTP 404. | A reviewer reopened all three published polygons with the sender offline. The first verifier falsely rejected the second polygon. The revised verifier passed the untouched third case and the reviewer rejected six false successes. This qualifies the scripted transfer on one build. [Publication and readback](geoprocessing/ogc/handoff/README.md#read-a-published-footprint-on-a-second-deployment) |
-| Compose and style an interactive web map | All arms passed both fixtures on desktop and touch mobile. A click or tap returned the source ID and exact note. | Current and candidate tied on fidelity. Candidate generation took longer on the held-out case. The visibility check rejected all twelve invisible-but-clickable variants. No map edit. [Map results](map/REPORT.md) |
 | Diagnose a failed layer-discovery connection | Six of six ordinary sessions identified the induced permission failure. All observed readiness and the actual denied discovery. | Both installed arms opened `honua-ops`. No diagnostics edit. Nine verifier controls include incorrect diagnoses and missing evidence. [Diagnostics and readiness ledger](evidence/connection-diagnostics.jsonl) |
+| Compose and style an interactive web map with the JS SDK | All arms passed both fixtures in a desktop browser. Clicking the visible feature returned its source ID and note. | Current and candidate tied on fidelity. The held-out candidate took longer. The grader rejected all twelve invisible-but-clickable variants across the recorded viewports. [Map results](map/REPORT.md) |
 
-## Qualification goal
+## Server and SDK qualification
+
+A developer, analyst, publisher or operator should be able to describe a geospatial project once and obtain a result that a second person can reopen and use. One qualifying journey could start with a publisher making observations available, continue with an analyst running a projected buffer through the public SDK, and finish with a colleague opening a map in a fresh session and identifying a feature from the analysis. Each handoff needs evidence from the receiving client. Record required approvals as their own outcomes.
+
+Test the same journey after an interruption and across a pinned baseline and a second identified build. Check that recovery preserves prior edits, creates the intended number of jobs or artifacts, and delivers the same usable result. The local paging replay command reports the outcome, client, role, deployment mode and version, with the owning repository for any gap. A fresh agent must complete an untouched case from one request, and an independent verifier must reject a plausible false success. Compare cost only at equal fidelity.
+
+The registered JS projected-buffer comparison and independent polygon readback are complete. The accepted paging procedure passed a reference replay on both server builds. Two fresh Python sessions recovered a JavaScript-submitted job after the sender exited. Two fresh JS sessions recovered an accepted job after losing its acknowledgement. A scoped operator service account also recovered its own job on both builds in scripted replays. A second account with ordinary job-read permission could see its own registry, but the operator’s job and result returned HTTP 404. An ordinary reader on a separate deployment subsequently reopened three published analysis results with the source offline. Direct publisher withdrawal and fresh readback passed on both pinned builds. The managed-agent path is awaiting human approval. [Scoped recovery and role evidence](geoprocessing/ogc/handoff/README.md#scoped-operator-recovery)
+
+## Surface coverage
+
+“Catalog” and “API” below denote observed tool availability or source-backed public APIs. They carry no end-to-end qualification for that cell. “Absent” refers to the evaluated standalone tool catalog. SDK integrations can use an HTTP API outside an SDK; those calls do not establish public-SDK support.
+
+| Surface | Setup and connection | Find and filter | Publish and reopen | Geoprocessing | Compose and style | Diagnostics |
+| --- | --- | --- | --- | --- | --- | --- |
+| Native server MCP | Live readiness and scoped read | Exact ID sets | Verified pending proposal with agent key | Executed, polled, independently read artifact | Studio composition catalog; no Studio artifact visually qualified | Live induced denial |
+| JS standalone MCP | Live service connection and source discovery | Exact ID sets, REST and gRPC-Web references | Absent | Absent | Style presets in catalog; browser-app composition absent from default stdio | Capability explanation catalog; data discovery probed with scoped keys |
+| JS proxy to server MCP | Live transport, session and role-specific discovery | Exact ID sets in separate seats | Upstream publish catalog | Upstream analyze catalog | Upstream Studio catalog | Scoped calls exercised; diagnosis seat on native |
+| Public JS SDK | Six generated clients each executed and separately replayed twice | Exact ID sets, qualified skill procedure | Direct admin publish and fresh anonymous readback | Authenticated OGC process discovery, execution, polling and independent projected polygon readback on final and reproduction cases | Six styled apps plus three generic apps exercised on two viewports | Client errors visible; operator diagnosis seat on native |
+| Public Python SDK | Pinned wheel and source reference; anonymous reads | Exact ID sets via public feature APIs | Separate admin package, no publication qualified | Two fresh receivers recovered a JavaScript job and saved its independently verified projected polygon | Notebook/geo-data use; no browser rendering qualified | No induced-failure SDK trial |
+| Public .NET SDK | Compiled program and public assemblies on local service | Exact ID sets via OGC Features | Admin API surface, no publication qualified | Two development agents completed a projected buffer. Compiled example passed on both server builds with independent polygon readback | No browser presentation qualified | Scripted conflicting-SRID job reached terminal failure after acceptance on both builds. Agent diagnosis remains open |
+
+The standalone registration can be extended by an embedding host. The evaluated `stdio` launcher registers its own 11-tool catalog. Proxy runs contact the native service separately. The independent service and catalog checks complement the matched seats. [Inventory and package references](INVENTORY.md) · [Paging protocol](PROTOCOL.md) · [.NET results](dotnet/RESULTS.md)
+
+After the experimental geoprocessing catalog change, the JS SDK, native MCP, standalone MCP and proxy paging references each returned all 150 held-out IDs. [Regression measurements](evidence/gp-catalog-paging-regression.json)
+
+On server builds `786dc6e3` and `c701f8b7`, seven paging references per build returned the same 150 distinct IDs. These cover native MCP, standalone REST and gRPC-Web, the JS proxy and the public JS, Python and .NET SDKs. The reviewer independently graded all 14 outputs and reran three clients per build. It confirmed the standalone gRPC-Web client used REST for discovery and gRPC-Web for both query pages. Both builds rejected a missing page and a count-preserving duplicate. All seven matched paths retained their result, with zero newly passing paths or regressions. This compares deterministic client behavior across releases. The timed agent study is recorded separately above. [Versioned release comparison](evidence/paging-release-replay.json) · [Local replay command](README.md#compare-two-server-builds)
+
+## Preview evidence
+
+These completed field and browser observations are retained for reference. Further field and mobile trials are deferred.
+
+| Workflow | Baseline | Recorded result |
+| --- | --- | --- |
+| Correct field observations and refresh the visit list | On the original development fixture three fresh sessions returned the expected count with one gauge missing and one extra. | After repairing the fixture, all six fresh sessions passed the two development tasks. On a second build a reviewer verified all 217 rows after each correction and caught a stale note with exact ID membership. All six selection and six held-out seats passed the primary grader. A reviewer independently regraded their ID sets. The editing speedup awaits independent timing. [Field editing evidence](editing/README.md) |
+| Transfer the visit map after field corrections | Three offline maps from the public JS SDK each contained 181 features and 135 visits. One update changed visit membership and another changed only an attribute. | A fresh reviewer verified all three revisions on desktop and emulated mobile and rejected eight visibility, interaction and freshness controls. A native reader found the draft proposal awaiting approval and zero saved or published maps. Held-out transfer and post-approval readback remain open. [Map transfer](editing/README.md#transfer-the-map-after-a-field-correction) |
+
+## Replay readiness, diagnostics and client setup
+
+Start the four fixtures and prepare the frozen builds and eight-skill bundles using the [setup instructions](README.md). Inside a seat the fixture is always at loopback port 38480. The host ports for development, selection, final and reproduction are 38480, 38580, 38680 and 38780. The credentials below are scoped to each disposable service. Use the same state directory to revoke them after verification. The setup verifier executes a submitted program against two fixtures and checks the fresh HTTP reads and exact response independently.
+
+```bash
+python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role agent-reader
+python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role data-reader
+for arm in none current candidate; do
+  python3 "$evaldir/connection/trial.py" diagnostics development "$arm" --state "$state"
+  python3 "$evaldir/setup/trial.py" development "$arm" --state "$state"
+done
+python3 "$evaldir/connection/trial.py" connection development current --state "$state"
+python3 "$evaldir/connection/trial.py" connection development current --force-skill honua-install --state "$state"
+python3 "$evaldir/connection/verify.py" --challenge
+python3 "$evaldir/connection/verify.py" --state "$state"
+python3 "$evaldir/setup/replay.py" --state "$state"
+for role in agent-reader data-reader; do
+  python3 "$evaldir/connection/credential.py" revoke --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role "$role"
+done
+```
+
+For the rejected connection candidate, copy the entire current operator bundle, replace only the install skill's frontmatter description with “Use when installing Honua, connecting a client, or checking that an existing Honua installation is ready and the connection can read a layer.” Pass this copy via `connection/trial.py connection CASE candidate --bundle PATH`. The case-specific private credential directories are `ops/dev`, `ops/selection` and `ops/final`. The data-reader key grants `read:*` and lacks the process-read permission required for MCP discovery. The agent-reader key additionally grants `admin:read`.
+
+The setup trial starts with the supported public JS package preinstalled and asks for an executable client against an existing service. Installing an entire deployment from an empty host, the interactive human approval UI, Studio browser rendering and per-SDK diagnostics remain coverage gaps.
+
+<details>
+<summary>Deferred community project scenarios from the earlier qualification plan</summary>
 
 Communities should be able to govern a shared public service from funding through delivery, appeal and renewal. Each community sets its rules, approves its commitments and can withdraw. Residents can trace a decision to the observations behind it, see who benefited and where evidence is missing, and challenge the decision. A successor team can operate the service from the members’ published records.
 
@@ -53,52 +116,4 @@ After those trials qualify, simulate three communities jointly operating a servi
 
 Give a successor ordinary read access to each member’s published records. Ask it to reconstruct who agreed to each round, what work was completed or is still owed, how the appeal changed the assignment, and each member’s balance. Check each answer against the independently registered history. The verifier must reject a ledger that balances overall but charges the former member for work first authorized after its withdrawal. This simulation remains pending.
 
-A developer, analyst, publisher or operator should be able to describe a geospatial project once and obtain a result that a second person can reopen and use. One qualifying journey could start with a publisher making observations available, continue with an analyst running a projected buffer through the public SDK, and finish with a colleague opening a map in a fresh session and identifying a feature from the analysis. Each handoff needs evidence from the receiving client. Record required approvals as their own outcomes.
-
-Test the same journey after an interruption and across a pinned baseline and a second identified build. Check that recovery preserves prior edits, creates the intended number of jobs or artifacts, and delivers the same usable result. The local paging replay command reports the outcome, client, role, deployment mode and version, with the owning repository for any gap. A fresh agent must complete an untouched case from one request, and an independent verifier must reject a plausible false success. Compare cost only at equal fidelity.
-
-The registered JS projected-buffer comparison and independent polygon readback are complete. The accepted paging procedure passed a reference replay on both server builds. Two fresh Python sessions recovered a JavaScript-submitted job after the sender exited. Two fresh JS sessions recovered an accepted job after losing its acknowledgement. A scoped operator service account also recovered its own job on both builds in scripted replays. A second account with ordinary job-read permission could see its own registry, but the operator’s job and result returned HTTP 404. An ordinary reader on a separate deployment subsequently reopened three published analysis results with the source offline. The next publishing milestone is to record approval, supersede an older revision and verify which revision a second client sees. [Scoped recovery and role evidence](geoprocessing/ogc/handoff/README.md#scoped-operator-recovery)
-
-## Surface coverage
-
-“Catalog” and “API” below denote observed tool availability or source-backed public APIs. They carry no end-to-end qualification for that cell. “Absent” refers to the evaluated standalone tool catalog. SDK integrations can use an HTTP API outside an SDK; those calls do not establish public-SDK support.
-
-| Surface | Setup and connection | Find and filter | Publish and reopen | Geoprocessing | Compose and style | Diagnostics |
-| --- | --- | --- | --- | --- | --- | --- |
-| Native server MCP | Live readiness and scoped read | Exact ID sets | Verified pending proposal with agent key | Executed, polled, independently read artifact | Studio composition catalog; no Studio artifact visually qualified | Live induced denial |
-| JS standalone MCP | Live service connection and source discovery | Exact ID sets, REST and gRPC-Web references | Absent | Absent | Style presets in catalog; browser-app composition absent from default stdio | Capability explanation catalog; data discovery probed with scoped keys |
-| JS proxy to server MCP | Live transport, session and role-specific discovery | Exact ID sets in separate seats | Upstream publish catalog | Upstream analyze catalog | Upstream Studio catalog | Scoped calls exercised; diagnosis seat on native |
-| Public JS SDK | Six generated clients each executed and separately replayed twice | Exact ID sets, qualified skill procedure | Direct admin publish and fresh anonymous readback | Authenticated OGC process discovery, execution, polling and independent projected polygon readback on final and reproduction cases | Six styled apps plus three generic apps exercised on two viewports | Client errors visible; operator diagnosis seat on native |
-| Public Python SDK | Pinned wheel and source reference; anonymous reads | Exact ID sets via public feature APIs | Separate admin package, no publication qualified | Two fresh receivers recovered a JavaScript job and saved its independently verified projected polygon | Notebook/geo-data use; no browser rendering qualified | No induced-failure SDK trial |
-| Public .NET SDK | Compiled program and public assemblies on local service | Exact ID sets via OGC Features | Admin API surface, no publication qualified | OGC Processes package; no complete projected buffer qualified | No browser presentation qualified | No induced-failure SDK trial |
-
-The standalone registration can be extended by an embedding host. The evaluated `stdio` launcher registers its own 11-tool catalog. Proxy runs contact the native service separately. The independent service and catalog checks complement the matched seats. [Inventory and package references](INVENTORY.md) · [Paging protocol](PROTOCOL.md) · [.NET results](dotnet/RESULTS.md)
-
-After the experimental geoprocessing catalog change, the JS SDK, native MCP, standalone MCP and proxy paging references each returned all 150 held-out IDs. [Regression measurements](evidence/gp-catalog-paging-regression.json)
-
-On server builds `786dc6e3` and `c701f8b7`, seven paging references per build returned the same 150 distinct IDs. These cover native MCP, standalone REST and gRPC-Web, the JS proxy and the public JS, Python and .NET SDKs. The reviewer independently graded all 14 outputs and reran three clients per build. It confirmed the standalone gRPC-Web client used REST for discovery and gRPC-Web for both query pages. Both builds rejected a missing page and a count-preserving duplicate. All seven matched paths retained their result, with zero newly passing paths or regressions. This compares deterministic client behavior across releases. The timed agent study is recorded separately above. [Versioned release comparison](evidence/paging-release-replay.json) · [Local replay command](README.md#compare-two-server-builds)
-
-## Replay readiness, diagnostics and client setup
-
-Start the four fixtures and prepare the frozen builds and eight-skill bundles using the [setup instructions](README.md). Inside a seat the fixture is always at loopback port 38480. The host ports for development, selection, final and reproduction are 38480, 38580, 38680 and 38780. The credentials below are scoped to each disposable service. Use the same state directory to revoke them after verification. The setup verifier executes a submitted program against two fixtures and checks the fresh HTTP reads and exact response independently.
-
-```bash
-python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role agent-reader
-python3 "$evaldir/connection/credential.py" issue --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role data-reader
-for arm in none current candidate; do
-  python3 "$evaldir/connection/trial.py" diagnostics development "$arm" --state "$state"
-  python3 "$evaldir/setup/trial.py" development "$arm" --state "$state"
-done
-python3 "$evaldir/connection/trial.py" connection development current --state "$state"
-python3 "$evaldir/connection/trial.py" connection development current --force-skill honua-install --state "$state"
-python3 "$evaldir/connection/verify.py" --challenge
-python3 "$evaldir/connection/verify.py" --state "$state"
-python3 "$evaldir/setup/replay.py" --state "$state"
-for role in agent-reader data-reader; do
-  python3 "$evaldir/connection/credential.py" revoke --state "$state/ops/dev" --stack "$state/stack" --port 38480 --role "$role"
-done
-```
-
-For the rejected connection candidate, copy the entire current operator bundle, replace only the install skill's frontmatter description with “Use when installing Honua, connecting a client, or checking that an existing Honua installation is ready and the connection can read a layer.” Pass this copy via `connection/trial.py connection CASE candidate --bundle PATH`. The case-specific private credential directories are `ops/dev`, `ops/selection` and `ops/final`. The data-reader key grants `read:*` and lacks the process-read permission required for MCP discovery. The agent-reader key additionally grants `admin:read`.
-
-The setup trial starts with the supported public JS package preinstalled and asks for an executable client against an existing service. Installing an entire deployment from an empty host, the interactive human approval UI, Studio browser rendering and per-SDK diagnostics remain coverage gaps.
+</details>
