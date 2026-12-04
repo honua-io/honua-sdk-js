@@ -92,23 +92,35 @@ function validateNode(schema: HonuaAgentJsonSchema, value: unknown, ctx: Validat
   return [...issues, ...validateObjectProperties(schema, value, ctx)];
 }
 
+function propertyContext(ctx: ValidationContext, key: string): ValidationContext {
+  const prefix = ctx.path === "$" ? "" : `${ctx.path}.`;
+  return { ...ctx, path: `${prefix}${key}`, depth: ctx.depth + 1 };
+}
+
 function validateObjectProperties(
   schema: HonuaAgentJsonSchema,
   value: Record<string, unknown>,
   ctx: ValidationContext,
 ): AgentArgValidationIssue[] {
   const issues: AgentArgValidationIssue[] = [];
-  const prefix = ctx.path === "$" ? "" : `${ctx.path}.`;
   for (const requiredKey of schema.required ?? []) {
     if (value[requiredKey] === undefined) {
-      issues.push({ path: `${prefix}${requiredKey}`, message: `Missing required property "${requiredKey}".` });
+      issues.push({
+        path: propertyContext(ctx, requiredKey).path,
+        message: `Missing required property "${requiredKey}".`,
+      });
     }
   }
   const properties = schema.properties ?? {};
   for (const [key, propSchema] of Object.entries(properties)) {
     const child = value[key];
     if (child === undefined && (ctx.policy === "executor" || !Object.hasOwn(value, key))) continue;
-    issues.push(...validateNode(propSchema, child, { ...ctx, path: `${prefix}${key}`, depth: ctx.depth + 1 }));
+    const childContext = propertyContext(ctx, key);
+    if (child === undefined) {
+      issues.push({ path: childContext.path, message: "Declared property must not be undefined." });
+    } else {
+      issues.push(...validateNode(propSchema, child, childContext));
+    }
   }
   if (ctx.policy === "proposal") {
     issues.push(...validateAdditionalProperties(schema, value, ctx));
@@ -121,15 +133,14 @@ function validateAdditionalProperties(
   value: Record<string, unknown>,
   ctx: ValidationContext,
 ): AgentArgValidationIssue[] {
-  const prefix = ctx.path === "$" ? "" : `${ctx.path}.`;
   return Object.entries(value).flatMap(([key, child]) => {
     if (Object.hasOwn(schema.properties ?? {}, key)) return [];
-    const path = `${prefix}${key}`;
+    const childContext = propertyContext(ctx, key);
     if (schema.additionalProperties === false) {
-      return [{ path, message: `Unknown property "${key}".` }];
+      return [{ path: childContext.path, message: `Unknown property "${key}".` }];
     }
     if (typeof schema.additionalProperties === "object") {
-      return validateNode(schema.additionalProperties, child, { ...ctx, path, depth: ctx.depth + 1 });
+      return validateNode(schema.additionalProperties, child, childContext);
     }
     return [];
   });
