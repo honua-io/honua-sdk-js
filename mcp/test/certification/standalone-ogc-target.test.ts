@@ -36,7 +36,9 @@ describe("MCP certification — non-GeoServices (OGC API Features) target", () =
 
   it("certifies the non-GeoServices surface GREEN (no failures)", () => {
     expect(report.protocol.targetMode).toBe("standalone-ogc");
-    expect(report.summary.failures).toBe(0);
+    expect(report.summary.failures, JSON.stringify(report.contracts.filter((check) => check.status === "failed"))).toBe(
+      0,
+    );
     expect(report.summary.pass).toBe(true);
   });
 
