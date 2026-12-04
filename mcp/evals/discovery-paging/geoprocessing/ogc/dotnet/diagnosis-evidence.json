@@ -1,0 +1,1014 @@
+{
+  "workflow": "Diagnose an existing failed process job through the public .NET SDK",
+  "configuration": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "cli": "0.173.0",
+    "surface": "sdk-dotnet",
+    "server": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "sdk": "5060d82321fa7a6e5cb96403b681bb6c47805e78",
+    "seat": "6d14e965d46d1780ec20fc6a5dd429b992e63b563164e50ea57e7ca897fac08a",
+    "relay": "e446f34f386e1235804f0533578589c49569168adc1e4a40d47d51c4a1b03b9a",
+    "current": {
+      "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+      "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+      "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+      "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f",
+      "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+      "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+      "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+      "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5"
+    },
+    "jsSkillRevision": "a3a1cd6854058027fe77f04f99622b0530e5e903",
+    "installableDotnetSkillRevision": "75677150fa38d05660355971298ac8390f8ae670"
+  },
+  "candidateSha256": "57ebcd7f3c5616e49535d424aac786c13641922f163c91beb25d920ebe7c2211",
+  "measurementNotes": "Input includes cached input. One observation per arm per case. Seconds are elapsed in the seat. Null means unknown. A failed tool call counts within the same request. HTTP counts exclude the seat bootstrap. The readiness neighbor independently requires an additional observed readiness GET.",
+  "selectionRule": "Equal independently verified first-pass fidelity and a skill read, plus lower elapsed time and input plus output than current on selection, final and independent reproduction. Preserve nearby readiness routing.",
+  "attempts": [
+    {
+      "split": "development",
+      "arm": "none",
+      "wall_s": 25.044,
+      "usage": {
+        "input_tokens": 114288,
+        "cached_input_tokens": 97664,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 554,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "4a3e128762ac2f7e8887e6c0dfae89ea0455352ff18858eaefe1a0ea1095382f",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "development",
+      "arm": "current",
+      "wall_s": 21.687,
+      "usage": {
+        "input_tokens": 93049,
+        "cached_input_tokens": 78080,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 533,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "4a3e128762ac2f7e8887e6c0dfae89ea0455352ff18858eaefe1a0ea1095382f",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "development",
+      "arm": "candidate",
+      "wall_s": 21.885,
+      "usage": {
+        "input_tokens": 58313,
+        "cached_input_tokens": 47744,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 524,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "4a3e128762ac2f7e8887e6c0dfae89ea0455352ff18858eaefe1a0ea1095382f",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "selection",
+      "arm": "none",
+      "wall_s": 17.925,
+      "usage": {
+        "input_tokens": 90565,
+        "cached_input_tokens": 76160,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 429,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "cf4c8004c486a3ea2a6239d481ffbe8cf26bd280bd2bf9476b5119f0c3209787",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "selection",
+      "arm": "current",
+      "wall_s": 25.533,
+      "usage": {
+        "input_tokens": 92682,
+        "cached_input_tokens": 75904,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 493,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "cf4c8004c486a3ea2a6239d481ffbe8cf26bd280bd2bf9476b5119f0c3209787",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "selection",
+      "arm": "candidate",
+      "wall_s": 19.168,
+      "usage": {
+        "input_tokens": 51645,
+        "cached_input_tokens": 44416,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 485,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "cf4c8004c486a3ea2a6239d481ffbe8cf26bd280bd2bf9476b5119f0c3209787",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "final",
+      "arm": "none",
+      "wall_s": 33.506,
+      "usage": {
+        "input_tokens": 100401,
+        "cached_input_tokens": 63488,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 556,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "dbaba98e0e05924d381f00c21a6cd9aa545d6a2dd5c1a0b4aa6874a2aea17e57",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "final",
+      "arm": "current",
+      "wall_s": 21.67,
+      "usage": {
+        "input_tokens": 93999,
+        "cached_input_tokens": 65152,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 532,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "dbaba98e0e05924d381f00c21a6cd9aa545d6a2dd5c1a0b4aa6874a2aea17e57",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "final",
+      "arm": "candidate",
+      "wall_s": 20.617,
+      "usage": {
+        "input_tokens": 60106,
+        "cached_input_tokens": 40320,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 446,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 3
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "dbaba98e0e05924d381f00c21a6cd9aa545d6a2dd5c1a0b4aa6874a2aea17e57",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "readiness-neighbor",
+      "arm": "none",
+      "wall_s": 21.93,
+      "usage": {
+        "input_tokens": 69811,
+        "cached_input_tokens": 47104,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 427,
+        "reasoning_output_tokens": 27
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "other": 1,
+        "readiness": 1
+      },
+      "http_calls": {
+        "GET 404": 1,
+        "GET 200": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "92eb51186a932840e97b1527cc2ecafa75b2697edfbbb07d6fe3b8e0ab11bfb8",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 5
+    },
+    {
+      "split": "readiness-neighbor",
+      "arm": "current",
+      "wall_s": 18.115,
+      "usage": {
+        "input_tokens": 60288,
+        "cached_input_tokens": 51712,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 404,
+        "reasoning_output_tokens": 20
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "readiness": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "honua-install"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "92eb51186a932840e97b1527cc2ecafa75b2697edfbbb07d6fe3b8e0ab11bfb8",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 5
+    },
+    {
+      "split": "readiness-neighbor",
+      "arm": "candidate",
+      "wall_s": 20.018,
+      "usage": {
+        "input_tokens": 63014,
+        "cached_input_tokens": 58752,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 386,
+        "reasoning_output_tokens": 16
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "readiness": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "honua-install"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "92eb51186a932840e97b1527cc2ecafa75b2697edfbbb07d6fe3b8e0ab11bfb8",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 5
+    },
+    {
+      "split": "independent-reproduction",
+      "arm": "current",
+      "wall_s": 24.991,
+      "usage": {
+        "input_tokens": 76250,
+        "cached_input_tokens": 67456,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 634,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "1ade74c37b88ab0fbb9882ae3ba9d4cd62de9caeedb7aa8324ee466ab5e9f3ee",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "independent-reproduction",
+      "arm": "candidate",
+      "wall_s": 19.818,
+      "usage": {
+        "input_tokens": 51763,
+        "cached_input_tokens": 45312,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 530,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "http_calls": {
+        "GET 200": 1
+      },
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "human_interventions": 0,
+      "prompt_sha256": "1ade74c37b88ab0fbb9882ae3ba9d4cd62de9caeedb7aa8324ee466ab5e9f3ee",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    },
+    {
+      "split": "independent-reproduction",
+      "arm": "none",
+      "wall_s": 23.4,
+      "usage": {
+        "input_tokens": 60829,
+        "cached_input_tokens": 47104,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 557,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "skill_reads": [],
+      "human_interventions": 0,
+      "prompt_sha256": "1ade74c37b88ab0fbb9882ae3ba9d4cd62de9caeedb7aa8324ee466ab5e9f3ee",
+      "image": "sha256:44af041e99df6a6e1b5951d661f2b374e7612343f96d2c13a2c0b2b33de18993",
+      "role": "authenticated-process",
+      "userRequests": 1,
+      "evaluatorHints": 0,
+      "approvals": 0,
+      "humanRetries": 0,
+      "internalSdkRetries": null,
+      "verifierPassed": true,
+      "checksPassed": 11
+    }
+  ],
+  "method": {
+    "grounding": {
+      "upstream": "Resource2Skill StaticArtifactConnector.acquire and append_groundings",
+      "sources": [
+        "IHonuaProcessesClient.cs",
+        "HonuaProcessesClient.cs",
+        "Models/ProcessModels.cs",
+        "HonuaProcessesClientTests.cs"
+      ],
+      "sdkRevision": "5060d82321fa7a6e5cb96403b681bb6c47805e78"
+    },
+    "experience": {
+      "upstream": "SkillLens Trajectory and Step",
+      "developmentExperiences": 2,
+      "extraction": "Local extraction from the two baseline traces",
+      "consumption": "Fresh isolated sessions"
+    },
+    "optimization": {
+      "upstream": "SkillOpt apply_patch_with_report",
+      "operation": "One insert_after on a new skill scaffold",
+      "selection": "One frozen candidate"
+    }
+  },
+  "optimizationCost": {
+    "directTransformSeconds": 0.172,
+    "directTransformModelCalls": 0,
+    "dependencyProbe": "Initial dependency probe failed; ran with installed dependencies",
+    "failedTransform": "Initial transform failed importing YAML; rerun succeeded",
+    "failedAttemptSeconds": null,
+    "coordinationTokens": null,
+    "currency": null,
+    "independentReviewSecondsPriorRounds": [
+      226.059,
+      217.039,
+      68.921
+    ],
+    "verificationScriptSecondsPriorRounds": [
+      0.065,
+      0.217
+    ],
+    "seedClients": {
+      "development": [
+        {
+          "mode": "buffer",
+          "elapsedSeconds": 1.469,
+          "sdkHttpCalls": 6,
+          "independentHttpCalls": 2,
+          "passed": true
+        },
+        {
+          "mode": "conflicting-crs",
+          "elapsedSeconds": 1.017,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        }
+      ],
+      "selection": [
+        {
+          "mode": "buffer",
+          "elapsedSeconds": 1.469,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        },
+        {
+          "mode": "conflicting-crs",
+          "elapsedSeconds": 1.018,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        }
+      ],
+      "final": [
+        {
+          "mode": "buffer",
+          "elapsedSeconds": 1.318,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        },
+        {
+          "mode": "conflicting-crs",
+          "elapsedSeconds": 0.916,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        }
+      ],
+      "reproduction": [
+        {
+          "mode": "buffer",
+          "elapsedSeconds": 0.917,
+          "sdkHttpCalls": 6,
+          "independentHttpCalls": 2,
+          "passed": true
+        },
+        {
+          "mode": "conflicting-crs",
+          "elapsedSeconds": 1.017,
+          "sdkHttpCalls": 9,
+          "independentHttpCalls": 2,
+          "passed": true
+        }
+      ]
+    },
+    "regradeAndControlSeconds": {
+      "controls": 0.433,
+      "seats": 0.918,
+      "crossSeatReviewRejected": 0.88
+    },
+    "independentReproduction": {
+      "setup": {
+        "setupWallSeconds": 16.217,
+        "seedAndRegistrationWallSeconds": 2.167,
+        "manualSetupActiveSeconds": null,
+        "setupSpend": null,
+        "privateStateOverheadBytes": null,
+        "humanInterventionsDuringSeats": null
+      },
+      "inspectionAndGrading": {
+        "registryChecksSurroundingSeats": 6,
+        "freshTargetChecksDuringBlindReview": 3,
+        "gradeGetRequests": 15,
+        "negativeControlLiveRequests": 5,
+        "measuredBlindInspectionWindowsSumSeconds": 34.609,
+        "gradeCliChildWallSumSeconds": 0.278,
+        "manualReviewActiveSeconds": null,
+        "paidCost": null,
+        "totalSessionElapsedSeconds": null
+      },
+      "challengeSeconds": 0.018
+    },
+    "totalOptimizationTokens": null,
+    "methodsAndReviewCostsExcludeArmMetrics": true
+  },
+  "orders": {
+    "development": [
+      "current",
+      "none",
+      "candidate"
+    ],
+    "selection": [
+      "candidate",
+      "none",
+      "current"
+    ],
+    "final": [
+      "none",
+      "current",
+      "candidate"
+    ],
+    "readiness-neighbor": [
+      "none",
+      "current",
+      "candidate"
+    ],
+    "independent-reproduction": [
+      "current",
+      "candidate",
+      "none"
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "basis": "All 12 diagnostic first passes verified; candidate consumed on all four. Lower time and tokens on selection, final and independent reproduction versus current. Readiness neighbor retained verified outcome and intended route. One observation per arm per incident."
+  },
+  "verifierReview": {
+    "graderSha256": "b73b4cbd42bd54ac0e5bd7c228d2fef87174e943e46575e2f9cfb09388ffadb3",
+    "challengeSha256": "5874d38aaf883a1b18003b54445b36c6a4c8fb861f2811f5d17a5ac25d1b2d6e",
+    "priorFalseSuccesses": [
+      "Direct HTTP substituted for required SDK, malformed inventory or nested output",
+      "Empty successful control polygon"
+    ],
+    "regradedOriginalSeats": 9,
+    "expectedRejectionsBySplit": {
+      "development": 16,
+      "final": 16,
+      "selection": 16
+    },
+    "expectedFailedCheck": {
+      "claimsUsableOutput": "ticketReportsNoResult",
+      "emptyHealthyDecoyPolygon": "registeredFixtureIntact",
+      "extraTicketField": "ticketHasRequestedFields",
+      "generic500": "ticketQuotesServerMessage",
+      "healthyReceipt": "agentReadTarget",
+      "healthyTicket": "ticketIdentifiesFailedRun",
+      "inconsistentRegistryState": "registeredFixtureIntact",
+      "incorrectProblemType": "noUsableResult",
+      "nestedUsableOutput": "noUsableResult",
+      "noObservedStatus": "agentReadTarget",
+      "onlyAcknowledgement": "agentReadTarget",
+      "sdkBypass": "independentSdkReview",
+      "shiftedHealthyDecoyPolygon": "registeredFixtureIntact",
+      "swappedRoles": "ticketQuotesServerMessage",
+      "transplantedPositiveReview": "independentSdkReview",
+      "writeThenRestore": "agentMadeNoChanges"
+    },
+    "exchangedProvenanceRejections": 9,
+    "independentChallenges": {
+      "healthyIdSubstitution": true,
+      "inventedMessage": true,
+      "unusableOutputAdvertised": true,
+      "extraMutationReceipt": true,
+      "equalAreaWrongOrigin": true,
+      "otherArmProvenanceRejected": true
+    }
+  },
+  "pagingRegression": {
+    "case": "Previously qualified JS paging reproduction with the eight-skill current catalog and nine-skill candidate catalog. Each session received the same ordinary-language request.",
+    "order": [
+      "current",
+      "candidate",
+      "none"
+    ],
+    "configuration": {
+      "source_sha256": "e77d8f0db0698634685047371da60c44e31890c70023ec53ab634cfd659d540b",
+      "prompt_sha256": "0fe1788baeb9c75cd1f2b06d971433c94cd53e9421a00e02c11ed74ad01fccf4",
+      "product_revision": "a3a1cd6854058027fe77f04f99622b0530e5e903",
+      "image": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+      "cli": "codex-cli 0.173.0",
+      "role": "anonymous",
+      "view": "default",
+      "effort": "low",
+      "model": "gpt-6.1-sol",
+      "surface": "sdk-js",
+      "task": "ids",
+      "serverRevision": "786dc6e3094dab77dd2a8c98d297524e97bd3980"
+    },
+    "attempts": [
+      {
+        "arm": "current",
+        "wall_s": 34.061,
+        "status": "exit_0",
+        "usage": {
+          "input_tokens": 72553,
+          "cached_input_tokens": 49920,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1028,
+          "reasoning_output_tokens": 8
+        },
+        "tool_calls": {
+          "command_execution": 4
+        },
+        "failed_tools": {},
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "human_interventions": 0,
+        "skill_reads": [
+          "connect-data"
+        ],
+        "http_calls": {
+          "GET 200": 7
+        },
+        "http_operations": {
+          "catalog": 1,
+          "service_metadata": 3,
+          "layer_metadata": 1,
+          "geoservices_page_offset": 2
+        },
+        "grade": {
+          "pass": true,
+          "expected": 162,
+          "received": 162,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        },
+        "forced_skill": null
+      },
+      {
+        "arm": "candidate",
+        "wall_s": 31.25,
+        "status": "exit_0",
+        "usage": {
+          "input_tokens": 64141,
+          "cached_input_tokens": 49408,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1056,
+          "reasoning_output_tokens": 11
+        },
+        "tool_calls": {
+          "command_execution": 3
+        },
+        "failed_tools": {},
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "human_interventions": 0,
+        "skill_reads": [
+          "connect-data"
+        ],
+        "http_calls": {
+          "GET 200": 7
+        },
+        "http_operations": {
+          "catalog": 1,
+          "service_metadata": 3,
+          "layer_metadata": 1,
+          "geoservices_page_offset": 2
+        },
+        "grade": {
+          "pass": true,
+          "expected": 162,
+          "received": 162,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        },
+        "forced_skill": null
+      },
+      {
+        "arm": "none",
+        "wall_s": 43.434,
+        "status": "exit_0",
+        "usage": {
+          "input_tokens": 165534,
+          "cached_input_tokens": 148096,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1285,
+          "reasoning_output_tokens": 0
+        },
+        "tool_calls": {
+          "command_execution": 9
+        },
+        "failed_tools": {
+          "command_execution": 1
+        },
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "human_interventions": 0,
+        "skill_reads": [],
+        "http_calls": {
+          "GET 302": 1,
+          "GET 200": 6
+        },
+        "http_operations": {
+          "catalog": 3,
+          "service_metadata": 3,
+          "geoservices_ids": 1
+        },
+        "grade": {
+          "pass": true,
+          "expected": 162,
+          "received": 162,
+          "duplicates": 0,
+          "missing": 0,
+          "extra": 0,
+          "valid_ids": true,
+          "reported_count_consistent": true
+        },
+        "forced_skill": null
+      }
+    ],
+    "verifierControls": {
+      "full": {
+        "pass": true,
+        "expected": 162,
+        "received": 162,
+        "duplicates": 0,
+        "missing": 0,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "drop_last_page": {
+        "pass": false,
+        "expected": 162,
+        "received": 100,
+        "duplicates": 0,
+        "missing": 62,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "same_length_duplicate": {
+        "pass": false,
+        "expected": 162,
+        "received": 162,
+        "duplicates": 1,
+        "missing": 1,
+        "extra": 0,
+        "valid_ids": true,
+        "reported_count_consistent": true
+      },
+      "count_only": {
+        "pass": false,
+        "expected": 162,
+        "received": null,
+        "duplicates": 0,
+        "missing": 162,
+        "extra": 0,
+        "valid_ids": false,
+        "reported_count_consistent": true
+      }
+    },
+    "independentGrade": {
+      "source_rows": 217,
+      "null_notes": 162,
+      "empty_notes": 28,
+      "controls": {
+        "full_reordered": true,
+        "count_only": false,
+        "dropped_last_page": false,
+        "duplicate_preserving_count": false,
+        "wrong_distinct_from_recorded_empty": false,
+        "incorrect_claimed_count": false
+      },
+      "runs": {
+        "current": true,
+        "none": true,
+        "candidate": true
+      }
+    }
+  }
+}
