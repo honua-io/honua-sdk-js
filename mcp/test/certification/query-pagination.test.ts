@@ -19,6 +19,33 @@ async function queryPagination(results: unknown[]) {
 }
 
 describe("query-pagination result integrity", () => {
+  it.each([null, [], 7, "feature"].map((feature) => ({ feature })))(
+    "rejects malformed first-page feature $feature before skipping",
+    async ({ feature }) => {
+      const { contract, callTool } = await queryPagination([{ structuredContent: { features: [feature] } }]);
+      expect(contract?.status).toBe("failed");
+      expect(callTool).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([null, [], 7, "feature"].map((feature) => ({ feature })))(
+    "rejects malformed later-page feature $feature",
+    async ({ feature }) => {
+      const { contract } = await queryPagination([
+        featurePage(1, "one"),
+        { structuredContent: { features: [feature] } },
+      ]);
+      expect(contract?.status).toBe("failed");
+    },
+  );
+
+  it("skips a valid structured single feature without an identifier projection", async () => {
+    const { contract } = await queryPagination([
+      { structuredContent: { features: [{ attributes: { label: "entry" } }] } },
+    ]);
+    expect(contract?.status).toBe("skipped");
+  });
+
   it.each([
     ["tool error", { isError: true, structuredContent: { code: "permission_denied" } }],
     ["error with features", { isError: true, ...featurePage(3) }],

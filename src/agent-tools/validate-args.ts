@@ -6,6 +6,13 @@ export interface AgentArgValidationIssue {
   readonly message: string;
 }
 
+type ValidationPolicy = "executor" | "proposal";
+interface ValidationContext {
+  readonly path: string;
+  readonly depth: number;
+  readonly policy: ValidationPolicy;
+}
+
 const MAX_SCHEMA_DEPTH = 16;
 
 function matchesJsonType(value: unknown, expected: string): boolean {
@@ -64,11 +71,7 @@ function checkScalarConstraints(schema: HonuaAgentJsonSchema, value: unknown, pa
   return issues;
 }
 
-function validateNode(
-  schema: HonuaAgentJsonSchema,
-  value: unknown,
-  ctx: { readonly path: string; readonly depth: number },
-): AgentArgValidationIssue[] {
+function validateNode(schema: HonuaAgentJsonSchema, value: unknown, ctx: ValidationContext): AgentArgValidationIssue[] {
   if (ctx.depth > MAX_SCHEMA_DEPTH) return [];
   const typeIssue = checkTypeConstraint(schema, value, ctx.path);
   if (typeIssue) return [typeIssue];
@@ -78,6 +81,7 @@ function validateNode(
       ...issues,
       ...value.flatMap((item, index) =>
         validateNode(schema.items as HonuaAgentJsonSchema, item, {
+          ...ctx,
           path: `${ctx.path}[${index}]`,
           depth: ctx.depth + 1,
         }),
@@ -91,7 +95,7 @@ function validateNode(
 function validateObjectProperties(
   schema: HonuaAgentJsonSchema,
   value: Record<string, unknown>,
-  ctx: { readonly path: string; readonly depth: number },
+  ctx: ValidationContext,
 ): AgentArgValidationIssue[] {
   const issues: AgentArgValidationIssue[] = [];
   const prefix = ctx.path === "$" ? "" : `${ctx.path}.`;
@@ -103,10 +107,32 @@ function validateObjectProperties(
   const properties = schema.properties ?? {};
   for (const [key, propSchema] of Object.entries(properties)) {
     const child = value[key];
-    if (child === undefined) continue;
-    issues.push(...validateNode(propSchema, child, { path: `${prefix}${key}`, depth: ctx.depth + 1 }));
+    if (child === undefined && (ctx.policy === "executor" || !Object.hasOwn(value, key))) continue;
+    issues.push(...validateNode(propSchema, child, { ...ctx, path: `${prefix}${key}`, depth: ctx.depth + 1 }));
+  }
+  if (ctx.policy === "proposal") {
+    issues.push(...validateAdditionalProperties(schema, value, ctx));
   }
   return issues;
+}
+
+function validateAdditionalProperties(
+  schema: HonuaAgentJsonSchema,
+  value: Record<string, unknown>,
+  ctx: ValidationContext,
+): AgentArgValidationIssue[] {
+  const prefix = ctx.path === "$" ? "" : `${ctx.path}.`;
+  return Object.entries(value).flatMap(([key, child]) => {
+    if (Object.hasOwn(schema.properties ?? {}, key)) return [];
+    const path = `${prefix}${key}`;
+    if (schema.additionalProperties === false) {
+      return [{ path, message: `Unknown property "${key}".` }];
+    }
+    if (typeof schema.additionalProperties === "object") {
+      return validateNode(schema.additionalProperties, child, { ...ctx, path, depth: ctx.depth + 1 });
+    }
+    return [];
+  });
 }
 
 export const SHALLOW_INTERACTION_ARGS_SCHEMA: HonuaAgentJsonSchema = {
@@ -118,9 +144,10 @@ export const SHALLOW_INTERACTION_ARGS_SCHEMA: HonuaAgentJsonSchema = {
 export function validateToolArgsAgainstSchema(
   schema: HonuaAgentJsonSchema,
   rawArgs: unknown,
+  policy: ValidationPolicy = "executor",
 ): ReadonlyArray<AgentArgValidationIssue> {
   if (!isPlainObject(rawArgs)) {
     return [{ path: "$", message: "Tool arguments must be a plain JSON object." }];
   }
-  return validateNode(schema, rawArgs, { path: "$", depth: 0 });
+  return validateNode(schema, rawArgs, { path: "$", depth: 0, policy });
 }

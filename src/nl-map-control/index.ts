@@ -547,29 +547,9 @@ function assertNlMapPlan(input: unknown): NlMapPlan {
 
 function schemaIssues(schema: HonuaAgentJsonSchema, value: unknown, path: string): string[] {
   const wrappedSchema: HonuaAgentJsonSchema = { type: "object", properties: { value: schema } };
-  const issues = validateToolArgsAgainstSchema(wrappedSchema, { value }).map(
+  return validateToolArgsAgainstSchema(wrappedSchema, { value }, "proposal").map(
     (issue) => `${path}${issue.path.slice("value".length)}: ${issue.message}`,
   );
-  return [...issues, ...additionalPropertyIssues(schema, value, path)];
-}
-
-function additionalPropertyIssues(schema: HonuaAgentJsonSchema, value: unknown, path: string): string[] {
-  if (Array.isArray(value) && schema.items) {
-    return value.flatMap((entry, index) =>
-      additionalPropertyIssues(schema.items as HonuaAgentJsonSchema, entry, `${path}[${index}]`),
-    );
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
-  return Object.entries(value).flatMap(([key, entry]) => {
-    const childPath = `${path}.${key}`;
-    const propertySchema = schema.properties?.[key];
-    if (propertySchema) return additionalPropertyIssues(propertySchema, entry, childPath);
-    if (schema.additionalProperties === false) return [`${path}: unknown property "${key}"`];
-    if (typeof schema.additionalProperties === "object") {
-      return schemaIssues(schema.additionalProperties, entry, childPath);
-    }
-    return [];
-  });
 }
 
 // ── Propose: completion parsing into a typed plan ─────────────────────────
