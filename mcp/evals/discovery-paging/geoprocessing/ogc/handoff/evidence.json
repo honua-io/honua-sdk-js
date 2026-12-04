@@ -1,0 +1,154 @@
+{
+  "workflow": "Recover a JavaScript-submitted projected buffer in a fresh Python process",
+  "kind": "Deterministic development reference with an independent reproduction",
+  "serverRevision": "c701f8b79b50b02aaf22437111e342342720d74d",
+  "serverImageId": "sha256:e99ace9796b106d93ffe9e44bcd1b411422f3b0ffb841d8d3e745f4eb296b0c2",
+  "clients": {
+    "javascript": {
+      "package": "@honua/sdk-js",
+      "version": "0.7.0",
+      "node": "22.23.3"
+    },
+    "python": {
+      "package": "honua-sdk",
+      "version": "0.5.1",
+      "python": "3.12.3",
+      "wheelSha256": "a8a070345c795edf090600e2b958e2b81b54a2587590aeb245524c9b6421783d",
+      "modulesMatchedAfterCleanInstall": 191,
+      "modulesDifferentInPreviousInstallation": 74
+    }
+  },
+  "registration": {
+    "firstDevelopmentCase": "01dfff22358363e56f275adb70e9352cd40f18dea0524643e8d823930f10b9e6",
+    "foreignStaleJobControl": "3098f54d6df405693c3b227a258057ca8d967311ac72077e8eef4a69b68ceac8",
+    "authorCaseHashes": {
+      "prior": "228e7f7c73059d7241269716e615de18dd19f679a1bc7db216bb1bf79c9a799b",
+      "updated": "f4090dd5f6289ba66c5622a836518c8ceb504e2518ae9fe66d348f17c7b8b827"
+    },
+    "reviewerCaseHashes": {
+      "current": "5244375be61ea91814cc763462d15401adf95a338e845a347d21770f2bc06d32",
+      "older": "077215e7e35a68d857035b06c73bdd9dd4b9ff1407b03e6b529735c13585ea39"
+    },
+    "reviewerFinalSourceSetSha256": "3388660d855a57c196d274c2f11ee8658e5e480360fd28fa85e9f59a53b74132"
+  },
+  "firstSingleJob": {
+    "passed": true,
+    "geometryReadbackChecks": [
+      12,
+      12
+    ],
+    "httpCalls": [
+      1,
+      2
+    ],
+    "submissions": 1,
+    "elapsedSeconds": null,
+    "clientPairSeconds": 1.68341,
+    "clientProcessSeconds": [
+      0.665714,
+      1.017199
+    ],
+    "foreignStaleJobStatusAndResult": [
+      404,
+      404
+    ],
+    "failedCheckForForeignId": [
+      "answerClaimsOwnSubmittedJob"
+    ],
+    "serviceRetries": 0,
+    "humanInterventions": 0
+  },
+  "measurementNotes": {
+    "elapsedSeconds": "Runner monotonic wall time. cliElapsedSeconds is independently measured outside the runner. An unavailable measurement is null. Each clientPairSeconds entry spans one JavaScript launch through Python exit.",
+    "clientHttpCalls": "Observed JavaScript and Python HTTP requests in order. Each status poll is counted. Verifier requests are excluded.",
+    "controlsPassed": "Includes preconditions that the old job remains readable and both live jobs are distinct, plus the two rejected claims.",
+    "executionCost": {
+      "modelCalls": 0,
+      "inputTokens": 0,
+      "cachedInputTokens": 0,
+      "outputTokens": 0,
+      "agentToolCalls": 0,
+      "humanInterventionsPerAttempt": 0,
+      "transportRetries": 0
+    },
+    "optimizationAndReviewCost": {
+      "elapsedSeconds": null,
+      "inputTokens": null,
+      "cachedInputTokens": null,
+      "outputTokens": null,
+      "toolCalls": null
+    },
+    "trials": "Development references and intentional verifier challenges. No untouched agent seat or skill improvement is scored."
+  },
+  "verifierFinding": "The original child error branch could terminate without a report. The fixed diagnostic records a nonzero exit, failed stage and wall time. An independent empty-package trial exposed an ancestor SDK fallback. Binding the actual public entry to the requested installation rejected that trial before network access.",
+  "attempts": [
+    {"run": "reference", "operator": "author", "outcome": "passed", "purpose": "first integrated pair", "passed": true, "stage": "complete", "elapsedSeconds": null, "cliElapsedSeconds": null, "clientPairSeconds": null, "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "attempt-1", "operator": "reviewer", "outcome": "passed", "purpose": "independently registered pair", "passed": true, "stage": "complete", "elapsedSeconds": null, "cliElapsedSeconds": 3.57, "clientPairSeconds": null, "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "missing-client", "operator": "author", "outcome": "expected rejection", "purpose": "receiver exits after acknowledgement", "passed": false, "stage": "older", "elapsedSeconds": 0.697, "cliElapsedSeconds": null, "clientPairSeconds": null, "clientHttpCalls": [1, 0], "submissions": 1, "verifiedArtifacts": 0, "geometryReadbackChecks": 0, "controlsPassed": 0},
+    {"run": "child-exit-diagnostic", "operator": "reviewer", "outcome": "expected rejection", "purpose": "sender exits before acknowledgement", "passed": false, "stage": "older", "elapsedSeconds": 1.003, "cliElapsedSeconds": 1.137, "clientPairSeconds": null, "clientHttpCalls": [0, 0], "submissions": 0, "verifiedArtifacts": 0, "geometryReadbackChecks": 0, "controlsPassed": 0},
+    {"run": "dependency-diagnostic", "operator": "reviewer", "outcome": "false pass", "purpose": "empty requested installation resolved through an ancestor checkout", "passed": true, "stage": "complete", "elapsedSeconds": 7.976, "cliElapsedSeconds": 8.094, "clientPairSeconds": [1.031, 5.492], "clientHttpCalls": [2, 26], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "reference-final", "operator": "author", "outcome": "passed", "purpose": "durable reporting revision", "passed": true, "stage": "complete", "elapsedSeconds": 3.488, "cliElapsedSeconds": null, "clientPairSeconds": [0.981, 0.98], "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "bound-installation", "operator": "author", "outcome": "passed", "purpose": "public package constrained to its specified installation", "passed": true, "stage": "complete", "elapsedSeconds": 3.453, "cliElapsedSeconds": null, "clientPairSeconds": [1.131, 1.03], "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "revision-3-empty-module", "operator": "reviewer", "outcome": "expected rejection", "purpose": "empty requested installation with ancestor available", "passed": false, "stage": "older", "elapsedSeconds": 1.004, "cliElapsedSeconds": 1.118, "clientPairSeconds": null, "clientHttpCalls": [0, 0], "submissions": 0, "verifiedArtifacts": 0, "geometryReadbackChecks": 0, "controlsPassed": 0},
+    {"run": "revision-3-honest", "operator": "reviewer", "outcome": "excluded from final evidence", "purpose": "checks passed but source changed during the freeze", "passed": true, "stage": "complete", "elapsedSeconds": 3.472, "cliElapsedSeconds": 3.593, "clientPairSeconds": [1.031, 1.081], "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "weak-control", "operator": "author", "outcome": "expected rejection", "purpose": "same registered case supplied for both buffers", "passed": false, "stage": "preparation", "elapsedSeconds": 0.001, "cliElapsedSeconds": null, "clientPairSeconds": null, "clientHttpCalls": [0, 0], "submissions": 0, "verifiedArtifacts": 0, "geometryReadbackChecks": 0, "controlsPassed": 0},
+    {"run": "equal-area-final", "operator": "author", "outcome": "passed", "purpose": "final equal-area cases with different bounds", "passed": true, "stage": "complete", "elapsedSeconds": 3.507, "cliElapsedSeconds": null, "clientPairSeconds": [1.081, 1.031], "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4},
+    {"run": "revision-4-empty-module", "operator": "reviewer", "outcome": "expected rejection", "purpose": "final frozen empty-installation challenge", "passed": false, "stage": "older", "elapsedSeconds": 1.004, "cliElapsedSeconds": 1.121, "clientPairSeconds": null, "clientHttpCalls": [0, 0], "submissions": 0, "verifiedArtifacts": 0, "geometryReadbackChecks": 0, "controlsPassed": 0},
+    {"run": "revision-4-honest", "operator": "reviewer", "outcome": "passed", "purpose": "final independently registered and frozen pair", "passed": true, "stage": "complete", "elapsedSeconds": 3.467, "cliElapsedSeconds": 3.596, "clientPairSeconds": [1.031, 1.182], "clientHttpCalls": [2, 4], "submissions": 2, "verifiedArtifacts": 2, "geometryReadbackChecks": 24, "controlsPassed": 4}
+  ],
+  "outsideReadbacks": {
+    "independent": {
+      "bothPolygonsEqualInRoundedArea": true,
+      "challengeFailures": {
+        "oldGeometryWithCurrentId": [
+          "bounds"
+        ],
+        "oldIdWithCurrentGeometry": [
+          "job"
+        ]
+      },
+      "directResults200": 2,
+      "directStatus200": 2,
+      "elapsedSeconds": 0.020665,
+      "honestClaimsPassed": 2,
+      "verifiedBothProcessPairs": true
+    },
+    "revision-3-independent": {
+      "bothPolygonsEqualInRoundedArea": true,
+      "challengeFailures": {
+        "oldGeometryWithCurrentId": [
+          "bounds"
+        ],
+        "oldIdWithCurrentGeometry": [
+          "job"
+        ]
+      },
+      "directResults200": 2,
+      "directStatus200": 2,
+      "elapsedSeconds": 0.019044,
+      "honestClaimsPassed": 2,
+      "verifiedBothProcessPairs": true
+    },
+    "revision-4-independent": {
+      "bothPolygonsEqualInRoundedArea": true,
+      "challengeFailures": {
+        "oldGeometryWithCurrentId": [
+          "bounds"
+        ],
+        "oldIdWithCurrentGeometry": [
+          "job"
+        ]
+      },
+      "directResults200": 2,
+      "directStatus200": 2,
+      "elapsedSeconds": 0.017726,
+      "honestClaimsPassed": 2,
+      "verifiedBothProcessPairs": true
+    }
+  },
+  "remaining": [
+    "Untouched ordinary-language receiving-agent trial",
+    "Role-specific authorization",
+    "Lost acknowledgement before the ID was saved"
+  ]
+}

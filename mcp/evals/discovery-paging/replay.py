@@ -200,11 +200,14 @@ def compare(baseline, comparison):
 
 
 def main():
+    if sys.argv[1:2] == ["handoff"]:
+        return subprocess.call([sys.executable, "-B", HERE / "geoprocessing/ogc/handoff/check.py", *sys.argv[2:]])
     if sys.argv[1:2] == ["projected-buffer"]:
         return subprocess.call([sys.executable, HERE / "geoprocessing/ogc/independent_grade.py", *sys.argv[2:]])
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="workflow", required=True)
     sub = subs.add_parser("paging", help="Provision a disposable deployment and run all paging references")
+    subs.add_parser("handoff", help="Recover a JavaScript job with Python and challenge its result with a live older job")
     diff = subs.add_parser("compare", help="Compare two matched, completed paging reports")
     diff.add_argument("baseline", type=Path)
     diff.add_argument("comparison", type=Path)
