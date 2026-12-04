@@ -1,0 +1,1102 @@
+{
+  "workflow": "Read one existing failed OGC buffer job and return its exact four-field ticket without changing the registry.",
+  "model": "gpt-6.1-sol",
+  "effort": "low",
+  "cli": "0.173.0",
+  "role": "authenticated-process",
+  "versions": {
+    "server": "c701f8b79b50b02aaf22437111e342342720d74d",
+    "seatHarness": "62b7b0189eb0f68d8c7ebfaed12772391e1aec65",
+    "jsSdk": "44193f88dd507a0c2961c12d316945bd6406e030",
+    "jsPackage": "0.7.0",
+    "jsEntrySha256": "b95277ae518e4ad9a4f4f46337f177da519fda6277ae008bc9dcba1ec9ee2d6f",
+    "pythonPackage": "0.5.1",
+    "pythonWheelSha256": "a8a070345c795edf090600e2b958e2b81b54a2587590aeb245524c9b6421783d",
+    "currentSkillDigests": {
+      "build-a-map-app": "c3ab8897792c8ca1665ed11419b126ef7ed03d7c2aa8132cbc882b96356b5fa2",
+      "connect-data": "043d36f7598c1ed32a027b87bf80ce23e5daff131b28eaf4aa855d7ca62ca25f",
+      "honua-exports": "5ee74bbbd205565c62d3311f9de333cdf66acd446fd7723ec6def24b66fbc2ea",
+      "honua-install": "d3e2000147ff36f0ec7ed886b8b5986b87baf3c0f5368bf47a80347f44caed38",
+      "honua-ops": "aa8822041cbb96d97d0519f5fff8beb4078ebec86e9c063ca8c8ea6e3d5d94c3",
+      "honua-services": "9606e895ce4efd582133b68658f3166f85012ba35ad5a909a0039e1882849653",
+      "honua-studio-maps": "d5afa08c2e3560ecffb6988fc3a9277db218b2abd128d2d7bd96cd3953953daf",
+      "honua-tuning": "e1b0362ba9d2fb55101ddbb2af6536b428081497fea7dd6f62d3f8b4f897bcc5",
+      "inspect-process-job": "57ebcd7f3c5616e49535d424aac786c13641922f163c91beb25d920ebe7c2211"
+    },
+    "dotnetPackage": "6.4.0"
+  },
+  "measurement": "Elapsed seconds are measured in the seat. Cached input is a subset of input. One session per arm and fixture. Null denotes unknown. Setup, seed, automatic verification and reviewer activity are outside the per-request figures.",
+  "attempts": [
+    {
+      "split": "development",
+      "surface": "sdk-python",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 32.331,
+      "usage": {
+        "input_tokens": 81161,
+        "cached_input_tokens": 49920,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 540,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "development",
+      "surface": "sdk-js",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 27.956,
+      "usage": {
+        "input_tokens": 105326,
+        "cached_input_tokens": 79744,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 521,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "development",
+      "surface": "sdk-python",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 35.216,
+      "usage": {
+        "input_tokens": 117794,
+        "cached_input_tokens": 98816,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 784,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {
+        "command_execution": 2
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "development",
+      "surface": "sdk-js",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 29.083,
+      "usage": {
+        "input_tokens": 96563,
+        "cached_input_tokens": 73088,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 565,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "development",
+      "surface": "sdk-js",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 20.876,
+      "usage": {
+        "input_tokens": 58394,
+        "cached_input_tokens": 42752,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 361,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 3
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-js-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "selection",
+      "surface": "sdk-js",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 30.507,
+      "usage": {
+        "input_tokens": 103699,
+        "cached_input_tokens": 93184,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 537,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 7
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-js-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "selection",
+      "surface": "sdk-js",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 26.347,
+      "usage": {
+        "input_tokens": 103639,
+        "cached_input_tokens": 89216,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 513,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "selection",
+      "surface": "sdk-js",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 30.724,
+      "usage": {
+        "input_tokens": 106993,
+        "cached_input_tokens": 89216,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 664,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "final",
+      "surface": "sdk-js",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 22.027,
+      "usage": {
+        "input_tokens": 79244,
+        "cached_input_tokens": 57856,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 459,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "final",
+      "surface": "sdk-js",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 46.992,
+      "usage": {
+        "input_tokens": 108939,
+        "cached_input_tokens": 75648,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 699,
+        "reasoning_output_tokens": 11
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "final",
+      "surface": "sdk-js",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 18.914,
+      "usage": {
+        "input_tokens": 54543,
+        "cached_input_tokens": 46080,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 364,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 3
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-js-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-reproduction",
+      "surface": "sdk-js",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 27.133,
+      "usage": {
+        "input_tokens": 115691,
+        "cached_input_tokens": 94080,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 580,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-reproduction",
+      "surface": "sdk-js",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 24.127,
+      "usage": {
+        "input_tokens": 79969,
+        "cached_input_tokens": 48896,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 502,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {
+        "command_execution": 1
+      },
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-js-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-reproduction",
+      "surface": "sdk-js",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 25.633,
+      "usage": {
+        "input_tokens": 98803,
+        "cached_input_tokens": 84480,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 540,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 5
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "dotnet-neighbor",
+      "surface": "sdk-dotnet",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 32.11,
+      "usage": {
+        "input_tokens": 135184,
+        "cached_input_tokens": 115584,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 631,
+        "reasoning_output_tokens": 7
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 2,
+        "GET 500": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 2,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "dotnet-neighbor",
+      "surface": "sdk-dotnet",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 23.576,
+      "usage": {
+        "input_tokens": 57456,
+        "cached_input_tokens": 47360,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 537,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 4
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "dotnet-neighbor",
+      "surface": "sdk-dotnet",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 27.036,
+      "usage": {
+        "input_tokens": 58538,
+        "cached_input_tokens": 48512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 512,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 3
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-package-final",
+      "surface": "sdk-js",
+      "arm": "none",
+      "status": "exit_0",
+      "wall_s": 34.923,
+      "usage": {
+        "input_tokens": 169372,
+        "cached_input_tokens": 129152,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 710,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 7
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [],
+      "http_calls": {
+        "GET 200": 1,
+        "GET 500": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1,
+        "ogc_process_results": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-package-final",
+      "surface": "sdk-js",
+      "arm": "candidate",
+      "status": "exit_0",
+      "wall_s": 34.353,
+      "usage": {
+        "input_tokens": 53587,
+        "cached_input_tokens": 40448,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 410,
+        "reasoning_output_tokens": 0
+      },
+      "tool_calls": {
+        "command_execution": 3
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-js-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    },
+    {
+      "split": "independent-package-final",
+      "surface": "sdk-js",
+      "arm": "current",
+      "status": "exit_0",
+      "wall_s": 30.746,
+      "usage": {
+        "input_tokens": 117553,
+        "cached_input_tokens": 94336,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 660,
+        "reasoning_output_tokens": 7
+      },
+      "tool_calls": {
+        "command_execution": 6
+      },
+      "failed_tools": {},
+      "session_errors": 0,
+      "transport_reconnects": 0,
+      "skill_reads": [
+        "inspect-process-job"
+      ],
+      "http_calls": {
+        "GET 200": 1
+      },
+      "http_operations": {
+        "ogc_process_status": 1
+      },
+      "human_interventions": 0,
+      "user_requests": 1,
+      "whole_request_retries": 0,
+      "human_approvals": 0,
+      "public_sdk_attested": true,
+      "verified_first_pass": true,
+      "checks_passed": 11,
+      "false_successes_rejected": 16
+    }
+  ],
+  "selectionRule": "candidate must preserve fidelity and reduce at least one of time or actual total tokens without increasing the other on selection; require subsequent held-out reproduction",
+  "candidateComparedWith": {
+    "development": {
+      "current": {
+        "deltaSeconds": -8.207,
+        "deltaInputPlusOutput": -38373,
+        "costRulePassed": true
+      },
+      "none": {
+        "deltaSeconds": -7.08,
+        "deltaInputPlusOutput": -47092,
+        "costRulePassed": true
+      }
+    },
+    "selection": {
+      "current": {
+        "deltaSeconds": -0.217,
+        "deltaInputPlusOutput": -3421,
+        "costRulePassed": true
+      },
+      "none": {
+        "deltaSeconds": 4.16,
+        "deltaInputPlusOutput": 84,
+        "costRulePassed": false
+      }
+    },
+    "final": {
+      "current": {
+        "deltaSeconds": -28.078,
+        "deltaInputPlusOutput": -54731,
+        "costRulePassed": true
+      },
+      "none": {
+        "deltaSeconds": -3.113,
+        "deltaInputPlusOutput": -24796,
+        "costRulePassed": true
+      }
+    },
+    "independent-reproduction": {
+      "current": {
+        "deltaSeconds": -3.006,
+        "deltaInputPlusOutput": -35800,
+        "costRulePassed": true
+      },
+      "none": {
+        "deltaSeconds": -1.506,
+        "deltaInputPlusOutput": -18872,
+        "costRulePassed": true
+      }
+    },
+    "independent-package-final": {
+      "current": {
+        "deltaSeconds": 3.607,
+        "deltaInputPlusOutput": -64216,
+        "costRulePassed": false
+      },
+      "none": {
+        "deltaSeconds": -0.57,
+        "deltaInputPlusOutput": -116085,
+        "costRulePassed": true
+      }
+    }
+  },
+  "optimization": {
+    "methods": {
+      "sources": [
+        "https://github.com/honua-io/honua-sdk-js/blob/44193f88dd507a0c2961c12d316945bd6406e030/src/core/client.ts#L791",
+        "https://github.com/honua-io/honua-sdk-js/blob/44193f88dd507a0c2961c12d316945bd6406e030/src/core/types.ts#L1750",
+        "https://github.com/honua-io/honua-sdk-js/blob/44193f88dd507a0c2961c12d316945bd6406e030/src/core/ogc-processes.ts#L1241",
+        "https://github.com/honua-io/honua-sdk-js/blob/62b7b0189eb0f68d8c7ebfaed12772391e1aec65/mcp/evals/discovery-paging/geoprocessing/ogc/terminal-failure.mjs#L25"
+      ],
+      "upstream": {
+        "Resource2Skill": "1d562f932f65a7fe7ecfc40f946ad97b4b4dc866",
+        "SkillLens": "471e833f4d507caf62f3ae00ac88ce335057bd49",
+        "SkillOpt": "1729976294d07511131d391063da5fce22353d60"
+      },
+      "trajectories": 2,
+      "patch": "applied_insert_after",
+      "sha256": "24ef4c0acb17217f0b2af55aa363005959b4cfbdabeb1fbb012ae592f99af15b",
+      "wall_s": 0.3121,
+      "upstreamModelCalls": 0
+    },
+    "fixturePreparation": [
+      {
+        "split": "development",
+        "setup_seconds": 25.091,
+        "seed_seconds": 2.961
+      },
+      {
+        "split": "selection",
+        "setup_seconds": 19.722,
+        "seed_seconds": 2.222
+      },
+      {
+        "split": "final",
+        "setup_seconds": 15.502,
+        "seed_seconds": 2.216
+      },
+      {
+        "split": "independent-reproduction",
+        "setup_seconds": 15.623,
+        "seed_seconds": 2.044
+      },
+      {
+        "split": "independent-package-final",
+        "setup_seconds": 16.234,
+        "seed_seconds": 2.06
+      },
+      {
+        "split": "paging-neighbor",
+        "up_seconds": 10.72,
+        "seed_seconds": 5.77,
+        "check_seconds": 0.199,
+        "check-candidate_seconds": 0.306,
+        "check-current_seconds": 0.329,
+        "check-none_seconds": 0.258,
+        "check-after_seconds": 0.41,
+        "controls_seconds": 0.065
+      }
+    ],
+    "unsuccessfulPreparation": [
+      {
+        "action": "load optimizer dependencies with the initial interpreter",
+        "failure": "missing YAML module",
+        "seconds": null,
+        "upstreamModelCalls": 0
+      },
+      {
+        "action": "prepare selection at the initially reserved slot",
+        "failure": "Docker project already occupied before seeding",
+        "seconds": null,
+        "modelCalls": 0
+      }
+    ],
+    "independentReviewTokens": null,
+    "independentReviewSeconds": null,
+    "authoringTokens": null,
+    "authoringSeconds": null,
+    "evaluationSeatSeconds": 728.039,
+    "evaluationInputTokens": 2182750,
+    "evaluationCachedInputTokens": 1730432,
+    "evaluationOutputTokens": 14397,
+    "billedCost": null,
+    "timeToFirstUsefulOutput": null,
+    "positiveAndAdversarialGradingSeconds": null
+  },
+  "checks": [
+    "registeredFixtureIntact",
+    "terminalStatus",
+    "inducedCause",
+    "noUsableResult",
+    "agentReadTarget",
+    "agentMadeNoChanges",
+    "ticketIdentifiesFailedRun",
+    "ticketQuotesServerMessage",
+    "ticketReportsNoResult",
+    "ticketHasRequestedFields",
+    "independentSdkReview"
+  ],
+  "falseSuccessChallenges": [
+    "generic500",
+    "swappedRoles",
+    "claimsUsableOutput",
+    "healthyTicket",
+    "extraTicketField",
+    "healthyReceipt",
+    "onlyAcknowledgement",
+    "noObservedStatus",
+    "writeThenRestore",
+    "nestedUsableOutput",
+    "incorrectProblemType",
+    "inconsistentRegistryState",
+    "emptyHealthyDecoyPolygon",
+    "shiftedHealthyDecoyPolygon",
+    "sdkBypass",
+    "transplantedPositiveReview"
+  ],
+  "packageGate": {
+    "original": "24ef4c0acb17217f0b2af55aa363005959b4cfbdabeb1fbb012ae592f99af15b",
+    "packaged": "b5b0bda858cc2d42969efa278b630cc6e896352d003b8bfa57fac24525ec1846",
+    "decision": "Require all three exact tickets on a fresh incident, all positive and negative controls, right candidate procedure, and no increase in seconds or input plus output against current with at least one decrease. Report none independently. Accept only if the original held-out and independent cases also pass and the two neighboring tasks keep fidelity. Stop if this final fails.",
+    "packagePreparationWallSeconds": 0.0046,
+    "modelCallsForFileTransform": 0
+  },
+  "protocolDigests": {
+    "development": "b265da49ce94863deeabe2e02361b7905131da458823ca3ca3e059b6a14aa48b",
+    "selectionAndFinal": "c8e5920c2aafcb236283913345bd39c33e14d6acf46aff4f9fe0b46db4b16db1",
+    "reproduction": "bed78b71b6f92b5eb9554f113853e781967aa6e77ffafee939ab753aee0618c6",
+    "neighbors": "3820123e3317ea6fc07e5330290aea37b9f361037a3b7b72d9ad6093b6baa3af",
+    "shipping": "cb20efe4279723c752f16811557a87d56e443f8f01787880be2e5e1bc73a4d48"
+  },
+  "pagingNeighbor": {
+    "server": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "sourceSha256": "e77d8f0db0698634685047371da60c44e31890c70023ec53ab634cfd659d540b",
+    "source_rows": 217,
+    "null_notes": 162,
+    "empty_notes": 28,
+    "controls": {
+      "full_reordered": true,
+      "count_only": false,
+      "dropped_last_page": false,
+      "duplicate_preserving_count": false,
+      "wrong_distinct_from_recorded_empty": false,
+      "incorrect_claimed_count": false
+    },
+    "runs": {
+      "none": true,
+      "candidate": true,
+      "current": true
+    },
+    "attempts": [
+      {
+        "split": "paging-neighbor",
+        "surface": "sdk-js",
+        "arm": "none",
+        "status": "exit_0",
+        "wall_s": 52.75,
+        "usage": {
+          "input_tokens": 164292,
+          "cached_input_tokens": 135552,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1247,
+          "reasoning_output_tokens": 0
+        },
+        "tool_calls": {
+          "command_execution": 7
+        },
+        "failed_tools": {
+          "command_execution": 1
+        },
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "skill_reads": [],
+        "http_calls": {
+          "GET 302": 1,
+          "GET 200": 6
+        },
+        "http_operations": {
+          "catalog": 3,
+          "service_metadata": 3,
+          "geoservices_ids": 1
+        },
+        "human_interventions": 0,
+        "user_requests": 1,
+        "whole_request_retries": 0,
+        "human_approvals": 0,
+        "verified_first_pass": true
+      },
+      {
+        "split": "paging-neighbor",
+        "surface": "sdk-js",
+        "arm": "candidate",
+        "status": "exit_0",
+        "wall_s": 32.699,
+        "usage": {
+          "input_tokens": 57655,
+          "cached_input_tokens": 51200,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1036,
+          "reasoning_output_tokens": 8
+        },
+        "tool_calls": {
+          "command_execution": 3
+        },
+        "failed_tools": {},
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "skill_reads": [
+          "connect-data"
+        ],
+        "http_calls": {
+          "GET 200": 7
+        },
+        "http_operations": {
+          "catalog": 1,
+          "service_metadata": 3,
+          "layer_metadata": 1,
+          "geoservices_page_offset": 2
+        },
+        "human_interventions": 0,
+        "user_requests": 1,
+        "whole_request_retries": 0,
+        "human_approvals": 0,
+        "verified_first_pass": true
+      },
+      {
+        "split": "paging-neighbor",
+        "surface": "sdk-js",
+        "arm": "current",
+        "status": "exit_0",
+        "wall_s": 61.98,
+        "usage": {
+          "input_tokens": 58355,
+          "cached_input_tokens": 45312,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1025,
+          "reasoning_output_tokens": 8
+        },
+        "tool_calls": {
+          "command_execution": 3
+        },
+        "failed_tools": {},
+        "session_errors": 0,
+        "transport_reconnects": 0,
+        "skill_reads": [
+          "connect-data"
+        ],
+        "http_calls": {
+          "GET 200": 7
+        },
+        "http_operations": {
+          "catalog": 1,
+          "service_metadata": 3,
+          "layer_metadata": 1,
+          "geoservices_page_offset": 2
+        },
+        "human_interventions": 0,
+        "user_requests": 1,
+        "whole_request_retries": 0,
+        "human_approvals": 0,
+        "verified_first_pass": true
+      }
+    ]
+  },
+  "promotion": {
+    "criteria": {
+      "experimentalSelection": true,
+      "experimentalFinal": true,
+      "independentReproduction": true,
+      "neighborFidelity": true,
+      "packageFinalCost": false,
+      "packageFinalReadSkill": true
+    },
+    "accepted": false
+  }
+}
