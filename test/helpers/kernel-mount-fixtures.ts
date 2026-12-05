@@ -23,7 +23,7 @@ export class FakeMap implements MapLibreRendererMap {
   }
 
   getStyle(): unknown {
-    return { version: 8, sources: {}, layers: [] };
+    return this.styleLoaded ? { version: 8, sources: {}, layers: [] } : undefined;
   }
 
   getSource(id: string): unknown {

@@ -54,6 +54,7 @@ export interface MapLibreRendererMap extends SourceToMapLibreMap {
   loaded?(): boolean;
   /** Mirrors MapLibre v5, which returns void after the style has been destroyed. */
   isStyleLoaded?(): boolean | void;
+  isSourceLoaded?(sourceId: string): boolean | void;
   getStyle?(): unknown;
   once?(event: string, listener: () => void): unknown;
   on?(event: string, listener: () => void): unknown;
@@ -73,7 +74,7 @@ export interface MapLibreRendererFactoryOptions {
 export interface MapLibreRendererOptions extends Omit<ExplainAutomaticMapLibreOptions, "queryPlan" | "visualization"> {
   /** Map-constructor options for an owned selector/element target; invalid for an existing map host. */
   readonly mapOptions?: Readonly<Record<string, unknown>>;
-  /** Defaults to `render`, the first frame that can contain the mounted layer. */
+  /** Defaults to `render`; GeoJSON mounts wait for their source when the host exposes source readiness. */
   readonly firstFrameEvent?: "render" | "idle";
   /**
    * Tile handler for a style that addresses a persisted offline region.
@@ -209,16 +210,18 @@ export function maplibreRenderer(
           }, host);
           return disposePromise;
         };
-        const ready = firstUsableFrame(map, rendererOptions.firstFrameEvent ?? "render", request.signal).catch(
-          async (error: unknown) => {
-            try {
-              await dispose();
-            } catch (cleanupError) {
-              throw new AggregateError([error, cleanupError], "MapLibre readiness and rollback failed");
-            }
-            throw error;
-          },
-        );
+        const frame = {
+          event: rendererOptions.firstFrameEvent ?? "render",
+          sourceId: mounted.strategy === "geojson-query" ? mounted.sourceId : undefined,
+        } as const;
+        const ready = firstUsableFrame(map, frame, request.signal).catch(async (error: unknown) => {
+          try {
+            await dispose();
+          } catch (cleanupError) {
+            throw new AggregateError([error, cleanupError], "MapLibre readiness and rollback failed");
+          }
+          throw error;
+        });
         return {
           raw: map,
           diagnostics: mounted.diagnostics as readonly AutomaticMapLibreDiagnostic[],
@@ -227,7 +230,7 @@ export function maplibreRenderer(
             const signal = combineSignals(request.signal, refreshOptions.signal);
             throwIfAborted(signal);
             await mounted.refresh({ ...request.execution, signal });
-            await firstUsableFrame(map, rendererOptions.firstFrameEvent ?? "render", signal);
+            await firstUsableFrame(map, frame, signal);
           },
           dispose,
         };
@@ -475,6 +478,13 @@ async function waitUntilStyleReady(map: MapLibreRendererMap, signal: AbortSignal
   throwIfAborted(signal);
   assertReadinessHost(map);
   const event = owned ? "load" : "style.load";
+  if (typeof map.getStyle === "function") {
+    // MapLibre exposes the parsed style before its sources and tiles are idle.
+    const canMutate = (): boolean => map.getStyle?.() != null;
+    const events = owned ? [event, "style.load"] : [event, "data"];
+    while (!canMutate()) await waitForAnyEvent(map, events, signal, canMutate);
+    return;
+  }
   if (typeof map.isStyleLoaded === "function") {
     const isReady = (): boolean => map.isStyleLoaded?.() === true;
     while (!isReady()) {
@@ -489,13 +499,12 @@ async function waitUntilStyleReady(map: MapLibreRendererMap, signal: AbortSignal
     while (!isReady()) await waitForEvent(map, event, signal, isReady);
     return;
   }
-  if (!owned && typeof map.getStyle === "function" && map.getStyle() !== undefined) return;
   await waitForEvent(map, event, signal);
 }
 
 async function firstUsableFrame(
   map: MapLibreRendererMap,
-  event: "render" | "idle",
+  { event, sourceId }: { readonly event: "render" | "idle"; readonly sourceId: string | undefined },
   signal: AbortSignal,
 ): Promise<void> {
   throwIfAborted(signal);
@@ -503,6 +512,9 @@ async function firstUsableFrame(
   const frame = waitForEvent(map, event, signal);
   map.triggerRepaint();
   await frame;
+  while (sourceId !== undefined && map.isSourceLoaded?.(sourceId) === false) {
+    await waitForEvent(map, event, signal);
+  }
 }
 
 function waitForEvent(
