@@ -563,10 +563,10 @@ async function mountRendererSource<T>(
   },
 ): Promise<{ mounted: MountedAutomaticMapLibreSource; sourceMap: MapLibreRendererMap }> {
   const { map } = host;
+  const sourceMap = trackMapLibreArtifacts(map);
   if (plan.selected?.strategy !== "geojson-query") {
-    return { mounted: await mountAutomaticSourceToMapLibre(map, source, plan, options), sourceMap: map };
+    return { mounted: await mountAutomaticSourceToMapLibre(sourceMap, source, plan, options), sourceMap };
   }
-  const sourceMap = trackGeoJsonArtifacts(map);
   const staged: {
     specification?: Pick<MapLibreArtifactMountSpec, "sourceId" | "source">;
     layers: Readonly<Record<string, unknown>>[];
@@ -652,7 +652,7 @@ async function applyGeoJsonProjection(
   };
   try {
     while (!applied && !attempt()) {
-      await waitForMapEvent(host, signal, { events: ["style.load", "load"], isReady: attempt });
+      await waitForMapEvent(host, signal, { events: ["style.load", "load", "data"], isReady: attempt });
     }
     throwIfAborted(signal);
   } catch (error) {
@@ -691,7 +691,7 @@ function trackArtifactLookup(kind: "source" | "layer", read: (id: string) => unk
   };
 }
 
-function trackGeoJsonArtifacts(map: MapLibreRendererMap): MapLibreRendererMap {
+function trackMapLibreArtifacts(map: MapLibreRendererMap): MapLibreRendererMap {
   const sources = trackArtifactLookup("source", map.getSource.bind(map));
   const layers = trackArtifactLookup("layer", map.getLayer.bind(map));
   return {
