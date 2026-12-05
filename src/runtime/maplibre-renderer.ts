@@ -190,6 +190,13 @@ export function maplibreRenderer(
           ...request.execution,
           signal: request.signal,
         });
+        const frame = {
+          event: rendererOptions.firstFrameEvent ?? "render",
+          source:
+            mounted.strategy === "geojson-query"
+              ? { id: mounted.sourceId, handle: map.getSource(mounted.sourceId) }
+              : undefined,
+        } as const;
         const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
         const viewportHandle =
           mounted.strategy === "geojson-query"
@@ -206,14 +213,12 @@ export function maplibreRenderer(
           disposePromise = disposeMapLibreSession(() => {
             overlays?.dispose();
             viewportHandle?.dispose();
-            mounted.dispose();
+            if (host.owned || frame.source === undefined || map.getSource(frame.source.id) === frame.source.handle) {
+              mounted.dispose();
+            }
           }, host);
           return disposePromise;
         };
-        const frame = {
-          event: rendererOptions.firstFrameEvent ?? "render",
-          sourceId: mounted.strategy === "geojson-query" ? mounted.sourceId : undefined,
-        } as const;
         const ready = firstUsableFrame(map, frame, request.signal).catch(async (error: unknown) => {
           try {
             await dispose();
@@ -229,6 +234,7 @@ export function maplibreRenderer(
           async refresh(refreshOptions = {}) {
             const signal = combineSignals(request.signal, refreshOptions.signal);
             throwIfAborted(signal);
+            if (frame.source !== undefined) assertFrameSource(map, frame.source);
             await mounted.refresh({ ...request.execution, signal });
             await firstUsableFrame(map, frame, signal);
           },
@@ -527,26 +533,38 @@ function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
 
 async function firstUsableFrame(
   map: MapLibreRendererMap,
-  { event, sourceId }: { readonly event: "render" | "idle"; readonly sourceId: string | undefined },
+  {
+    event,
+    source,
+  }: {
+    readonly event: "render" | "idle";
+    readonly source: { readonly id: string; readonly handle: unknown } | undefined;
+  },
   signal: AbortSignal,
 ): Promise<void> {
   throwIfAborted(signal);
   assertReadinessHost(map);
-  const frame = waitForMapEvent(map, signal, {
+  await waitForMapEvent(map, signal, {
     events: [event],
+    requestEvent: () => map.triggerRepaint(),
     acceptEvent: () => {
-      if (sourceId === undefined || typeof map.isSourceLoaded !== "function") return true;
-      if (map.getSource(sourceId) == null) {
-        throw new HonuaAutomaticMapLibreStrategyError(
-          "map-mutation-failed",
-          `Mounted source "${sourceId}" was removed before rendering.`,
-        );
-      }
-      return map.isSourceLoaded(sourceId) === true;
+      if (source === undefined || typeof map.isSourceLoaded !== "function") return true;
+      assertFrameSource(map, source);
+      return map.isSourceLoaded(source.id) === true;
     },
   });
-  map.triggerRepaint();
-  await frame;
+}
+
+function assertFrameSource(
+  map: MapLibreRendererMap,
+  { id, handle }: { readonly id: string; readonly handle: unknown },
+): void {
+  if (handle == null || map.getSource(id) !== handle) {
+    throw new HonuaAutomaticMapLibreStrategyError(
+      "map-mutation-failed",
+      `Mounted source "${id}" changed before rendering.`,
+    );
+  }
 }
 
 function waitForMapEvent(
@@ -556,10 +574,12 @@ function waitForMapEvent(
     events,
     isReady,
     acceptEvent,
+    requestEvent,
   }: {
     readonly events: readonly string[];
     readonly isReady?: () => boolean;
     readonly acceptEvent?: () => boolean;
+    readonly requestEvent?: () => void;
   },
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -616,6 +636,7 @@ function waitForMapEvent(
       }
       if (isReady?.()) completed();
       if (signal.aborted) aborted();
+      if (!settled) requestEvent?.();
     } catch (error) {
       failed(error);
     }

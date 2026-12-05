@@ -473,9 +473,24 @@ describe("connection MapLibre mount", () => {
     await refreshed;
     expect(query).toHaveBeenCalledTimes(2);
 
+    const repaint = vi.spyOn(map, "triggerRepaint").mockImplementationOnce(() => {
+      throw new Error("Repaint failed");
+    });
+    await expect(mounted.refresh()).rejects.toThrow("Repaint failed");
+    expect(map.listeners.get("render")?.size ?? 0).toBe(0);
+    repaint.mockRestore();
+
+    const finalRefresh = mounted.refresh();
+    const rejectedRefresh = expect(finalRefresh).rejects.toThrow('Mounted source "honua-incidents" changed');
+    await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
+    const replacement = {};
+    map.sources.set("honua-incidents", replacement);
+    map.emit("render");
+    await rejectedRefresh;
+
     await kernel.dispose();
-    expect(map.sources.size).toBe(0);
-    expect(map.layers.size).toBe(0);
+    expect(map.getSource("honua-incidents")).toBe(replacement);
+    expect(map.removeCount).toBe(0);
   });
 
   it("mounts an accepted plan against its bound source on an otherwise ambiguous connection", async () => {
