@@ -269,9 +269,10 @@ vector, PMTiles, and raster strategies fail closed instead of displaying the
 unfiltered source. Use `mounted.raw("maplibre")` only for renderer-specific
 escape hatches.
 
-Mounting starts once the style is initialized, even while other sources or
-basemap tiles load. For GeoJSON queries, `mounted.ready` and `refresh()` wait
-for a frame with that source loaded when the host exposes `isSourceLoaded()`.
+With the MapLibre peer, mounting starts once the style is initialized, even
+while other sources or basemap tiles load. For GeoJSON queries, `mounted.ready`
+and `refresh()` wait for a frame with that source loaded when the host exposes
+`isSourceLoaded()`.
 Use `firstFrameEvent: "idle"` in `rendererOptions` when the workflow needs
 the whole map to settle.
 

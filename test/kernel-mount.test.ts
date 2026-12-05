@@ -195,7 +195,7 @@ describe("connection MapLibre mount", () => {
     await kernel.dispose();
   });
 
-  it("mounts on an initialized borrowed style while unrelated tiles are still loading", async () => {
+  it.each(["MapLibre peer", "structural host"])("uses the correct borrowed style boundary for a %s", async (kind) => {
     const descriptor: SourceDescriptor = {
       id: "imagery",
       protocol: "maplibre-raster",
@@ -211,9 +211,12 @@ describe("connection MapLibre mount", () => {
     const map = new FakeMap();
     map.fullyLoaded = false;
     map.styleLoaded = false;
+    const style = map.getStyle();
     const snapshot = vi.spyOn(map, "getStyle");
+    const peer = kind === "MapLibre peer" ? { Map: FakeMap, getVersion: () => "6.19.0" } : {};
+    if (kind === "MapLibre peer") snapshot.mockReturnValue(undefined);
 
-    const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
+    const mounting = connection.mount(map, { renderer: maplibreRenderer(peer) });
     await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
     expect(map.calls).toEqual([]);
 
@@ -221,9 +224,9 @@ describe("connection MapLibre mount", () => {
     await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
     expect(map.calls).toEqual([]);
 
-    snapshot.mockReturnValue({ version: 8, sources: {}, layers: [] });
+    snapshot.mockReturnValue(kind === "MapLibre peer" ? style : undefined);
+    map.styleLoaded = kind === "structural host";
     map.emit("style.load");
-    expect(map.isStyleLoaded()).toBe(false);
     const mounted = await mounting;
     expect(map.calls).toContain("addSource:honua-imagery");
 
@@ -391,19 +394,24 @@ describe("connection MapLibre mount", () => {
     );
     const reportedReady = vi.fn();
     void mounted.ready.then(reportedReady);
+    map.once("render", () => isSourceLoaded.mockReturnValue(true));
     map.emit("render");
     await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
+    await Promise.resolve();
     expect(reportedReady).not.toHaveBeenCalled();
-    isSourceLoaded.mockReturnValue(true);
     map.emit("render");
     await mounted.ready;
 
     isSourceLoaded.mockReset().mockReturnValue(false);
     const refreshed = mounted.refresh();
+    const reportedRefresh = vi.fn();
+    void refreshed.then(reportedRefresh);
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    map.once("render", () => isSourceLoaded.mockReturnValue(true));
     map.emit("render");
     await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
-    isSourceLoaded.mockReturnValue(true);
+    await Promise.resolve();
+    expect(reportedRefresh).not.toHaveBeenCalled();
     map.emit("render");
     await refreshed;
 
@@ -777,35 +785,47 @@ describe("connection MapLibre mount", () => {
     await kernel.dispose();
   });
 
-  it("aborts first-frame readiness and rolls back the adopted borrowed-map resources", async () => {
-    const descriptor: SourceDescriptor = {
-      id: "imagery",
-      protocol: "maplibre-raster",
-      locator: { url: "https://tiles.example.test/imagery/{z}/{x}/{y}.png" },
-      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
-    };
-    const data = fixture<Record<string, unknown>>(
-      descriptor,
-      vi.fn(async () => emptyResult<Record<string, unknown>>()),
-    );
-    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
-    const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
-    const map = new FakeMap();
-    const controller = new AbortController();
-    const mounted = await connection.mount(map, {
-      renderer: maplibreRenderer({}),
-      signal: controller.signal,
-    });
-    const readiness = expect(mounted.ready).rejects.toBeInstanceOf(Error);
+  it.each(["maplibre-raster", "ogc-features"] as const)(
+    "aborts pending %s frame readiness and rolls back",
+    async (protocol) => {
+      const descriptor: SourceDescriptor = {
+        id: "imagery",
+        protocol,
+        locator:
+          protocol === "maplibre-raster"
+            ? { url: "https://tiles.example.test/imagery/{z}/{x}/{y}.png" }
+            : { url: "https://features.example.test/ogc", collectionId: "imagery" },
+        capabilities: PROTOCOL_DEFAULT_CAPABILITIES[protocol],
+      };
+      const data = fixture<Record<string, unknown>>(
+        descriptor,
+        vi.fn(async () => emptyResult<Record<string, unknown>>()),
+      );
+      const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+      const connection = await kernel.connect(descriptor.locator.url, { protocol });
+      const isSourceLoaded = vi.fn(() => false);
+      const map = Object.assign(new FakeMap(), { isSourceLoaded });
+      const controller = new AbortController();
+      const mounted = await connection.mount(map, {
+        renderer: maplibreRenderer({}),
+        signal: controller.signal,
+      });
+      const readiness = expect(mounted.ready).rejects.toBeInstanceOf(Error);
 
-    controller.abort();
-    await readiness;
-    expect(map.sources.size).toBe(0);
-    expect(map.layers.size).toBe(0);
-    expect(map.removeCount).toBe(0);
-    await expect(mounted.dispose()).resolves.toBeUndefined();
-    await kernel.dispose();
-  });
+      if (protocol === "ogc-features") {
+        map.emit("render");
+        await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-imagery"));
+      }
+      controller.abort();
+      await readiness;
+      expect(map.sources.size).toBe(0);
+      expect(map.layers.size).toBe(0);
+      expect(map.removeCount).toBe(0);
+      expect(map.listeners.get("render")?.size ?? 0).toBe(0);
+      await expect(mounted.dispose()).resolves.toBeUndefined();
+      await kernel.dispose();
+    },
+  );
 
   it("observes readiness rejection when connection disposal precedes the first frame", async () => {
     const descriptor: SourceDescriptor = {
