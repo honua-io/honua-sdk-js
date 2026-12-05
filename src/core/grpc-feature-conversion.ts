@@ -154,6 +154,8 @@ function convertAttributeValue(attr: AttributeValue): unknown {
       return attr.value.value;
     case "nullValue":
       return null;
+    case "jsonValue":
+      return JSON.parse(attr.value.value);
     case "dateValue":
     case "timeValue":
     case "timestampOffsetValue":
