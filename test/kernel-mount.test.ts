@@ -507,11 +507,10 @@ describe("connection MapLibre mount", () => {
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
     const map = new FakeMap();
-    Object.assign(map, { isSourceLoaded });
-    vi.spyOn(map, "getSource").mockImplementation((id) => {
-      const handle = map.sources.get(id);
-      return handle ? { ...(handle as object) } : undefined;
-    });
+    Object.assign(map, { isSourceLoaded, style: { map, _checkLoaded: () => undefined } });
+    const facade = (handle: unknown) => (handle ? { ...(handle as object) } : undefined);
+    vi.spyOn(map, "getSource").mockImplementation((id) => facade(map.sources.get(id)));
+    vi.spyOn(map, "getLayer").mockImplementation((id) => facade(map.layers.get(id)));
     try {
       const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
       map.emit("render");
@@ -550,37 +549,126 @@ describe("connection MapLibre mount", () => {
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
     const map = new FakeMap();
-    Object.assign(map, { isSourceLoaded: () => true, style: { map, _checkLoaded: () => undefined } });
-    const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
-    map.emit("render");
-    await mounted.ready;
-    const refresh = mounted.refresh();
-    let refreshSettled = false;
-    void refresh.then(
-      () => {
-        refreshSettled = true;
-      },
-      () => {
-        refreshSettled = true;
-      },
-    );
-    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    Object.assign(map, { isSourceLoaded: () => true, style: { map: new FakeMap(), _checkLoaded: () => undefined } });
     const replacement = { setData: vi.fn() };
-    map.sources.set("honua-replaced", replacement);
-    const layerId = [...map.layers.keys()][0]!;
-    const replacementLayer = { id: layerId, source: "honua-replaced" };
-    map.layers.set(layerId, replacementLayer);
-    finishQuery(result);
+    const sourceId = "honua-replaced";
+    const replacementLayer = { id: `${sourceId}-point`, source: sourceId };
     try {
+      const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
+      map.emit("render");
+      await mounted.ready;
+      const refresh = mounted.refresh();
+      let refreshSettled = false;
+      void refresh.then(
+        () => {
+          refreshSettled = true;
+        },
+        () => {
+          refreshSettled = true;
+        },
+      );
+      await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+      expect(map.layers.has(replacementLayer.id)).toBe(true);
+      map.sources.set(sourceId, replacement);
+      map.layers.set(replacementLayer.id, replacementLayer);
+      finishQuery(result);
       await vi.waitFor(() => expect(refreshSettled || map.listeners.get("render")?.size === 1).toBe(true));
       map.emit("render");
       await expect(refresh).rejects.toThrow(/Mounted source "honua-replaced"/);
       expect(replacement.setData).not.toHaveBeenCalled();
     } finally {
+      finishQuery(result);
       await kernel.dispose();
     }
-    expect(map.getSource("honua-replaced")).toBe(replacement);
+    expect(map.getSource(sourceId)).toBe(replacement);
     expect([...map.layers.values()]).toEqual([replacementLayer]);
+  });
+
+  it("mounts GeoJSON after the style reloads during the initial query", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "reloading",
+      protocol: "ogc-features",
+      locator: { url: "https://features.example.test/ogc", collectionId: "reloading" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+    };
+    const map = new FakeMap();
+    const checkLoaded = () => {
+      if (!map.styleLoaded) throw new Error("Style is not done loading.");
+    };
+    Object.assign(map, { style: { map, _checkLoaded: checkLoaded } });
+    const addSource = map.addSource.bind(map);
+    vi.spyOn(map, "addSource").mockImplementation((id, spec) => {
+      checkLoaded();
+      addSource(id, spec);
+    });
+    const result = emptyResult<Record<string, unknown>>();
+    const query = vi
+      .fn(async () => result)
+      .mockImplementationOnce(async () => {
+        map.styleLoaded = false;
+        return result;
+      });
+    const data = fixture(descriptor, query);
+    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+    const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
+    let mountingFailed = false;
+    void mounting.catch(() => {
+      mountingFailed = true;
+    });
+    try {
+      await vi.waitFor(() => expect(mountingFailed || map.listeners.get("style.load")?.size === 1).toBe(true));
+      expect(mountingFailed).toBe(false);
+      expect(map.sources.size).toBe(0);
+      map.styleLoaded = true;
+      map.emit("style.load");
+      const mounted = await mounting;
+      map.emit("render");
+      await mounted.ready;
+      expect(map.sources.size).toBe(1);
+    } finally {
+      await kernel.dispose();
+    }
+  });
+
+  it.each(["mount", "refresh"])("settles a direct renderer's pending %s frame on disposal", async (phase) => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/imagery/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const { source } = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    const map = new FakeMap();
+    const controller = new AbortController();
+    const direct = await maplibreRenderer({}).mount(map, {
+      source,
+      ownership: "borrowed",
+      signal: controller.signal,
+      queryIntent: "default",
+      execution: {},
+      planQuery: async () => {
+        throw new Error("Unexpected query plan");
+      },
+    });
+    try {
+      if (phase === "refresh") {
+        map.emit("render");
+        await direct.ready;
+      }
+      const pending = phase === "mount" ? direct.ready : direct.refresh();
+      const outcome = vi.fn();
+      void pending.then(outcome, outcome);
+      await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
+      await direct.dispose();
+      await vi.waitFor(() => expect(outcome).toHaveBeenCalledWith(expect.any(Error)));
+      expect(map.listeners.get("render")?.size ?? 0).toBe(0);
+      expect(map.sources.size).toBe(0);
+      expect(map.layers.size).toBe(0);
+    } finally {
+      controller.abort();
+      await direct.dispose();
+    }
   });
 
   it("mounts an accepted plan against its bound source on an otherwise ambiguous connection", async () => {
