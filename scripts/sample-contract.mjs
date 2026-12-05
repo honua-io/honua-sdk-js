@@ -20,7 +20,9 @@ const JSON_SCHEMA_VALIDATORS = new Map();
 const CATALOG_PATH = "samples/catalog.v2.json";
 const CATALOG_SCHEMA_PATH = "samples/contract/v2/schemas/sample-catalog.schema.json";
 const CAPABILITY_CROSSWALK_PATH = "config/capability-crosswalk.v1.json";
-const CI_SELECTION_PATH = "samples/dist/sample-ci-selection.v2.json";
+// The sample runner derives the selection from the catalog on every run; this
+// copy is an inspection aid and stays out of the committed tree.
+const CI_SELECTION_PATH = ".artifacts/sample-ci-selection.v2.json";
 const CI_SELECTION_SCHEMA_PATH = "samples/contract/v2/schemas/sample-ci-selection.schema.json";
 const SITE_PROJECTION_SCHEMA_BY_FORMAT = new Map([
   [
@@ -536,6 +538,7 @@ async function main(argv) {
     const catalog = await readJson(CATALOG_PATH);
     const selection = generateCiSelection(catalog);
     await validateCiSelection(selection);
+    await mkdir(path.dirname(path.join(PROJECT_ROOT, CI_SELECTION_PATH)), { recursive: true });
     await writeFile(path.join(PROJECT_ROOT, CI_SELECTION_PATH), stableJson(selection), "utf8");
     process.stdout.write(`Projected ${selection.samples.length} samples to ${CI_SELECTION_PATH}\n`);
     return;

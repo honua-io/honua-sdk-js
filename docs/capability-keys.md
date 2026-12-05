@@ -67,8 +67,9 @@ platform capability to claim).
 link to relevant SDK samples.
 
 Validated by `npm run samples:verify` (folded into the existing catalog
-validation, not a separate gate); `npm run samples:generate` refreshes the CI
-selection derived from the catalog.
+validation, not a separate gate). `scripts/sample-runner.mjs` derives the CI
+selection from the catalog on every run; `npm run samples:generate` writes an
+inspection copy to `.artifacts/sample-ci-selection.v2.json`.
 
 ## `sdk-coverage.v1.json` (#618)
 

@@ -2,7 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -28,7 +28,6 @@ import {
 } from "./lib/process-tree.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SELECTION_PATH = path.join(PROJECT_ROOT, "samples/dist/sample-ci-selection.v2.json");
 const CATALOG_PATH = path.join(PROJECT_ROOT, "samples/catalog.v2.json");
 const KIT_PATH = path.join(PROJECT_ROOT, "examples/_kit/manifest.v1.json");
 const PACKAGE_PATH = path.join(PROJECT_ROOT, "package.json");
@@ -204,6 +203,8 @@ function validateCommandGroup(group, execution, scripts, label) {
   for (const command of group.commands) {
     const argv = parseSampleCommand(command);
     if (argv[0] === "npm" && !Object.hasOwn(scripts, argv[2])) fail(`${label} references unknown npm script ${argv[2]}`);
+    const testFile = argv.find((argument) => argument.startsWith("test/"));
+    if (testFile && !existsSync(path.join(PROJECT_ROOT, testFile))) fail(`${label} names missing test file ${testFile}`);
   }
 }
 
@@ -245,6 +246,8 @@ export async function validateSelection(selection, options = {}) {
     }
     if (!isPlainRecord(sample.commandPlan)) fail(`${sample.id}: command plan is invalid`);
     validateCommandGroup(sample.commandPlan.validation, "automatic", scripts, `${sample.id}.validation`);
+    validateCommandGroup(sample.commandPlan.fixtureEvidence, "orchestrated", scripts, `${sample.id}.fixtureEvidence`);
+    validateCommandGroup(sample.commandPlan.liveEvidence, "scheduled-only", scripts, `${sample.id}.liveEvidence`);
     if (options.checkPaths !== false) {
       const root = path.resolve(options.projectRoot ?? PROJECT_ROOT);
       const lexical = path.resolve(root, sourcePath);

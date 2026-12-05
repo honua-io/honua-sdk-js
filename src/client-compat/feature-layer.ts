@@ -1,6 +1,7 @@
 import type { HonuaClient } from "../core/client.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import { isRecord } from "../core/internal-guards.js";
+import { HonuaResultTruncatedError } from "../core/page-limit.js";
 import { numericPathSegment, restLayerPath } from "../core/path-utils.js";
 import type {
   ApplyEditsRequest,
@@ -73,6 +74,22 @@ export type FeatureLayerQueryAllOptions = FeatureLayerQueryOptions & {
   pageSize?: number;
   maxPages?: number;
 };
+
+function objectIdsFromResponse(response: HonuaQueryResponse & { objectIds?: unknown[] }): number[] {
+  if (Array.isArray(response.objectIds)) {
+    return response.objectIds.map((value) => Number(value)).filter((value) => Number.isFinite(value));
+  }
+  return (response.features ?? [])
+    .map((feature) => extractObjectId(feature))
+    .filter((value): value is number => value !== undefined);
+}
+
+const DEFAULT_QUERY_ALL_PAGE_SIZE = 2000;
+const DEFAULT_QUERY_ALL_MAX_PAGES = 100;
+
+function positiveIntegerOr(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(1, Math.trunc(value)) : fallback;
+}
 
 export interface FeatureLayerEditsOptions {
   adds?: unknown[];
@@ -569,40 +586,8 @@ export class FeatureLayerCompat {
   }
 
   public async queryFeaturesAll(options: FeatureLayerQueryAllOptions = {}): Promise<HonuaFeature[]> {
-    const { pageSize: requestedPageSize, maxPages: requestedMaxPages, ...queryOptions } = options;
-    const pageSize =
-      typeof requestedPageSize === "number" && Number.isFinite(requestedPageSize)
-        ? Math.max(1, Math.trunc(requestedPageSize))
-        : 2000;
-    const maxPages =
-      typeof requestedMaxPages === "number" && Number.isFinite(requestedMaxPages)
-        ? Math.max(1, Math.trunc(requestedMaxPages))
-        : 100;
-
     const features: HonuaFeature[] = [];
-    let offset = 0;
-    for (let page = 0; page < maxPages; page += 1) {
-      const response = await this.queryFeatures({
-        ...queryOptions,
-        extraParams: {
-          ...(queryOptions.extraParams ?? {}),
-          resultOffset: offset,
-          resultRecordCount: pageSize,
-        },
-      });
-
-      const pageFeatures = response.features ?? [];
-      if (pageFeatures.length === 0) {
-        break;
-      }
-
-      features.push(...pageFeatures);
-      offset += pageFeatures.length;
-      if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) {
-        break;
-      }
-    }
-
+    for await (const page of this.queryFeaturesStream(options)) features.push(...page);
     return features;
   }
 
@@ -610,14 +595,8 @@ export class FeatureLayerCompat {
     options: FeatureLayerQueryAllOptions = {},
   ): AsyncGenerator<HonuaFeature[], void, undefined> {
     const { pageSize: requestedPageSize, maxPages: requestedMaxPages, ...queryOptions } = options;
-    const pageSize =
-      typeof requestedPageSize === "number" && Number.isFinite(requestedPageSize)
-        ? Math.max(1, Math.trunc(requestedPageSize))
-        : 2000;
-    const maxPages =
-      typeof requestedMaxPages === "number" && Number.isFinite(requestedMaxPages)
-        ? Math.max(1, Math.trunc(requestedMaxPages))
-        : 100;
+    const pageSize = positiveIntegerOr(requestedPageSize, DEFAULT_QUERY_ALL_PAGE_SIZE);
+    const maxPages = positiveIntegerOr(requestedMaxPages, DEFAULT_QUERY_ALL_MAX_PAGES);
 
     let offset = 0;
     for (let page = 0; page < maxPages; page += 1) {
@@ -631,15 +610,12 @@ export class FeatureLayerCompat {
       });
 
       const pageFeatures = response.features ?? [];
-      if (pageFeatures.length === 0) {
-        break;
-      }
+      if (pageFeatures.length === 0) break;
 
       yield pageFeatures;
       offset += pageFeatures.length;
-      if (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize) {
-        break;
-      }
+      const serverReportedEnd = response.exceededTransferLimit === false;
+      if (serverReportedEnd || (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize)) break;
     }
   }
 
@@ -663,17 +639,9 @@ export class FeatureLayerCompat {
         returnIdsOnly: true,
       },
     })) as HonuaQueryResponse & { objectIds?: unknown[] };
-
-    if (Array.isArray(response.objectIds)) {
-      return response.objectIds.map((value) => Number(value)).filter((value) => Number.isFinite(value));
-    }
-
-    const features = response.features;
-    if (!features) {
-      return [];
-    }
-
-    return features.map((feature) => extractObjectId(feature)).filter((value): value is number => value !== undefined);
+    const ids = objectIdsFromResponse(response);
+    if (responseExceededTransferLimit(response)) throw new HonuaResultTruncatedError({ itemsRead: ids.length });
+    return ids;
   }
 
   public async queryFeatureCount(options: FeatureLayerQueryCountOptions = {}): Promise<number> {

@@ -20,6 +20,7 @@
  */
 export const WMS_LATLON_GEOGRAPHIC_EPSG: ReadonlySet<number> = new Set([
   4326, // WGS 84
+  4979, // WGS 84 (3D)
   4258, // ETRS89
   4269, // NAD83
   4267, // NAD27

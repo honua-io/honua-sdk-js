@@ -157,6 +157,12 @@ export const HONUA_ERROR_CODE_REGISTRY = Object.freeze({
     false,
     "Multi-page read reached its page limit while more results remained",
   ),
+  "core.result-truncated": classification(
+    "core",
+    "protocol",
+    false,
+    "Server stopped paging before returning every matching result",
+  ),
   "core.wfs-exception": classification("core", "protocol", false, "WFS exception report"),
   "core.job-failed": classification("core", "protocol", false, "Remote job reached a failed terminal state"),
   "core.wms-capabilities-parse": classification("core", "protocol", false, "WMS capabilities document is invalid"),
