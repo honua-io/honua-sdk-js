@@ -81,7 +81,9 @@ describe("OGC Features source returns longitude-first positions for latitude-fir
       ymax: HONOLULU.lat + 1,
     });
   });
+});
 
+describe("OGC Features axis swap covers 3D and leaves projected CRSs alone", () => {
   it("swaps 3D EPSG:4979 positions and geometry and feature bounds", async () => {
     const source = ogcSource(() => ({
       type: "FeatureCollection",
@@ -113,28 +115,62 @@ describe("OGC Features source returns longitude-first positions for latitude-fir
   });
 });
 
-describe("paging that the server cuts short fails instead of returning a partial result", () => {
-  const matched = 1_000_000;
+const MATCHED_BY_CAPPED_SERVER = 1_000_000;
 
-  function serverCappedAfterOnePage(url: URL) {
-    const offset = Number(url.searchParams.get("offset") ?? "0");
-    const limit = Number(url.searchParams.get("limit"));
-    const features = Array.from({ length: limit }, (_, index) => ({
+function serverCappedAfterOnePage(url: URL) {
+  const offset = Number(url.searchParams.get("offset") ?? "0");
+  const limit = Number(url.searchParams.get("limit"));
+  const features = Array.from({ length: limit }, (_, index) => ({
+    type: "Feature",
+    id: offset + index + 1,
+    geometry: { type: "Point", coordinates: [0, 0] },
+    properties: {},
+  }));
+  const links =
+    offset === 0 ? [{ rel: "next", href: `${url.origin}${url.pathname}?offset=${limit}&limit=${limit}` }] : [];
+  return { type: "FeatureCollection", features, links, numberMatched: MATCHED_BY_CAPPED_SERVER };
+}
+
+function linkedServer(input: {
+  readonly offsetParam: string;
+  readonly pageSizes: readonly number[];
+  readonly matched: number;
+}) {
+  return (url: URL) => {
+    const offset = Number(url.searchParams.get(input.offsetParam) ?? "0");
+    const pageIndex = input.pageSizes.findIndex(
+      (_, index) => input.pageSizes.slice(0, index).reduce((sum, size) => sum + size, 0) === offset,
+    );
+    const size = input.pageSizes[pageIndex] ?? 0;
+    const features = Array.from({ length: size }, (_, index) => ({
       type: "Feature",
       id: offset + index + 1,
-      geometry: { type: "Point", coordinates: [0, 0] },
+      geometry: null,
       properties: {},
     }));
     const links =
-      offset === 0 ? [{ rel: "next", href: `${url.origin}${url.pathname}?offset=${limit}&limit=${limit}` }] : [];
-    return { type: "FeatureCollection", features, links, numberMatched: matched };
-  }
+      pageIndex < input.pageSizes.length - 1
+        ? [{ rel: "next", href: `${url.origin}${url.pathname}?${input.offsetParam}=${offset + size}` }]
+        : [];
+    return { type: "FeatureCollection", features, links, numberMatched: input.matched };
+  };
+}
 
+function compatLayer(respond: (params: URLSearchParams) => unknown) {
+  const client = new HonuaClient({
+    baseUrl: BASE_URL,
+    retry: false,
+    fetchFn: async (input) => Response.json(respond(new URL(String(input)).searchParams)),
+  });
+  return new FeatureLayerCompat({ url: `${BASE_URL}/rest/services/Parcels/FeatureServer/0`, client });
+}
+
+describe("paging that the server cuts short fails instead of returning a partial result", () => {
   it("OGC queryAll and stream throw when next links stop while numberMatched reports more", async () => {
     const source = ogcSource(serverCappedAfterOnePage);
     const failure = await source.queryAll().catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(HonuaResultTruncatedError);
-    expect(failure).toMatchObject({ code: "core.result-truncated", itemsMatched: matched });
+    expect(failure).toMatchObject({ code: "core.result-truncated", itemsMatched: MATCHED_BY_CAPPED_SERVER });
 
     const streamed = (async () => {
       for await (const _page of source.stream()) {
@@ -143,32 +179,9 @@ describe("paging that the server cuts short fails instead of returning a partial
     })();
     await expect(streamed).rejects.toBeInstanceOf(HonuaResultTruncatedError);
   });
+});
 
-  function linkedServer(input: {
-    readonly offsetParam: string;
-    readonly pageSizes: readonly number[];
-    readonly matched: number;
-  }) {
-    return (url: URL) => {
-      const offset = Number(url.searchParams.get(input.offsetParam) ?? "0");
-      const pageIndex = input.pageSizes.findIndex(
-        (_, index) => input.pageSizes.slice(0, index).reduce((sum, size) => sum + size, 0) === offset,
-      );
-      const size = input.pageSizes[pageIndex] ?? 0;
-      const features = Array.from({ length: size }, (_, index) => ({
-        type: "Feature",
-        id: offset + index + 1,
-        geometry: null,
-        properties: {},
-      }));
-      const links =
-        pageIndex < input.pageSizes.length - 1
-          ? [{ rel: "next", href: `${url.origin}${url.pathname}?${input.offsetParam}=${offset + size}` }]
-          : [];
-      return { type: "FeatureCollection", features, links, numberMatched: input.matched };
-    };
-  }
-
+describe("OGC linked paging checks the read position against numberMatched", () => {
   it("OGC queryAll counts the read position from the next link's offset", async () => {
     const source = ogcSource(linkedServer({ offsetParam: "startIndex", pageSizes: [3, 3], matched: 6 }));
     expect((await source.queryAll()).features).toHaveLength(6);
@@ -183,7 +196,9 @@ describe("paging that the server cuts short fails instead of returning a partial
     const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 0], matched: 8 }));
     await expect(source.queryAll()).rejects.toMatchObject({ code: "core.result-truncated", itemsRead: 3 });
   });
+});
 
+describe("bounded OGC reads fail only when they lack requested rows", () => {
   it("OGC queryAll with a limit returns the requested features from shortened pages", async () => {
     const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 8 }));
     const result = await source.queryAll({ pagination: { limit: 5 } });
@@ -202,16 +217,9 @@ describe("paging that the server cuts short fails instead of returning a partial
     const result = await ogcSource(serverCappedAfterOnePage).queryAll({ pagination: { limit: 4 } });
     expect(result.features).toHaveLength(4);
   });
+});
 
-  function compatLayer(respond: (params: URLSearchParams) => unknown) {
-    const client = new HonuaClient({
-      baseUrl: BASE_URL,
-      retry: false,
-      fetchFn: async (input) => Response.json(respond(new URL(String(input)).searchParams)),
-    });
-    return new FeatureLayerCompat({ url: `${BASE_URL}/rest/services/Parcels/FeatureServer/0`, client });
-  }
-
+describe("client-compat paging reports cut-short reads", () => {
   it("client-compat queryFeaturesAll honours onPageLimit: error", async () => {
     const layer = compatLayer((params) => ({
       features: [{ attributes: { objectid: Number(params.get("resultOffset") ?? "0") + 1 } }],

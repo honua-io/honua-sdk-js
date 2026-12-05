@@ -53,7 +53,6 @@ export async function* drainOgcItemPages(
   options: OgcItemsDrainOptions,
 ): AsyncGenerator<HonuaOgcFeatureResponse[], void, undefined> {
   const { pageSize, maxPages, startOffset, totalLimit } = options;
-  const requiredItems = totalLimit === undefined ? undefined : totalLimit - (options.lookaheadRows ?? 0);
   const seenCursorKeys = new Set<string>();
   const seenPageKeys = new Set<string>();
   let cursor: OgcItemsCursor | undefined;
@@ -67,13 +66,10 @@ export async function* drainOgcItemPages(
     const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
     const pageFeatures = extractOgcFeatures(response);
     if (pageFeatures.length === 0) {
-      if (requiredItems === undefined || emitted < requiredItems) assertLinkedReadComplete(response, cursor, 0);
+      assertNeededItemsRead({ response, cursor, itemsInPage: 0, emitted, options });
       break;
     }
-
-    const pageKey = ogcPageIdentityKey(pageFeatures);
-    if (pageKey !== undefined && seenPageKeys.has(pageKey)) break;
-    if (pageKey !== undefined) seenPageKeys.add(pageKey);
+    if (isRepeatedPage(seenPageKeys, pageFeatures)) break;
 
     yield pageFeatures;
     emitted += pageFeatures.length;
@@ -86,13 +82,19 @@ export async function* drainOgcItemPages(
       continue;
     }
     if (cursor === undefined && pageFeatures.length >= limit) continue;
-    if (requiredItems === undefined || emitted < requiredItems) {
-      assertLinkedReadComplete(response, cursor, pageFeatures.length);
-    }
+    assertNeededItemsRead({ response, cursor, itemsInPage: pageFeatures.length, emitted, options });
     break;
   }
   const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
   enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
+}
+
+function isRepeatedPage(seenPageKeys: Set<string>, pageFeatures: readonly HonuaOgcFeatureResponse[]): boolean {
+  const pageKey = ogcPageIdentityKey(pageFeatures);
+  if (pageKey === undefined) return false;
+  if (seenPageKeys.has(pageKey)) return true;
+  seenPageKeys.add(pageKey);
+  return false;
 }
 
 function cursorOffset(cursor: OgcItemsCursor): number | undefined {
@@ -105,15 +107,21 @@ function cursorOffset(cursor: OgcItemsCursor): number | undefined {
   return offset !== undefined && Number.isSafeInteger(offset) && offset >= 0 ? offset : undefined;
 }
 
-function assertLinkedReadComplete(
-  response: HonuaOgcFeatureCollectionResponse,
-  cursor: OgcItemsCursor | undefined,
-  pageLength: number,
-): void {
-  const pageOffset = cursor === undefined ? undefined : cursorOffset(cursor);
-  const matched = response.numberMatched;
+interface ReadEnd {
+  readonly response: HonuaOgcFeatureCollectionResponse;
+  readonly cursor: OgcItemsCursor | undefined;
+  readonly itemsInPage: number;
+  readonly emitted: number;
+  readonly options: OgcItemsDrainOptions;
+}
+
+function assertNeededItemsRead(end: ReadEnd): void {
+  const { totalLimit, lookaheadRows = 0 } = end.options;
+  if (totalLimit !== undefined && end.emitted >= totalLimit - lookaheadRows) return;
+  const pageOffset = end.cursor === undefined ? undefined : cursorOffset(end.cursor);
+  const matched = end.response.numberMatched;
   if (pageOffset === undefined || typeof matched !== "number") return;
-  const itemsRead = pageOffset + pageLength;
+  const itemsRead = pageOffset + end.itemsInPage;
   if (matched > itemsRead) throw new HonuaResultTruncatedError({ itemsRead, itemsMatched: matched });
 }
 
