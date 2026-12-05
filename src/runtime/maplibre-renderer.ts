@@ -669,7 +669,15 @@ async function applyGeoJsonProjection(
 
 function trackArtifactLookup(kind: "source" | "layer", read: (id: string) => unknown) {
   const installed = new Map<string, unknown>();
+  const callerOwned = Symbol();
   return {
+    beforeInsert(id: string) {
+      if (read(id)) {
+        installed.set(id, callerOwned);
+        throw new Error(`MapLibre ${kind} "${id}" already exists.`);
+      }
+      installed.delete(id);
+    },
     remember(id: string) {
       const handle = read(id);
       if (!handle) throw new Error(`MapLibre did not install ${kind} "${id}".`);
@@ -688,12 +696,15 @@ function trackGeoJsonArtifacts(map: MapLibreRendererMap): MapLibreRendererMap {
   const layers = trackArtifactLookup("layer", map.getLayer.bind(map));
   return {
     addSource(id, source) {
+      sources.beforeInsert(id);
       map.addSource(id, source);
       sources.remember(id);
     },
     addLayer(layer, beforeId) {
+      const id = String((layer as { readonly id: unknown }).id);
+      layers.beforeInsert(id);
       map.addLayer(layer, beforeId);
-      layers.remember(String((layer as { readonly id: unknown }).id));
+      layers.remember(id);
     },
     getSource: sources.get,
     getLayer: layers.get,
