@@ -522,7 +522,8 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
-function mapLibreMutationGuard(map: MapLibreRendererMap): (() => void) | undefined {
+function styleReadyForMutation(map: MapLibreRendererMap): boolean {
+  if (map.isStyleLoaded?.() === true) return true;
   const style = "style" in map ? map.style : undefined;
   if (
     typeof style !== "object" ||
@@ -532,30 +533,22 @@ function mapLibreMutationGuard(map: MapLibreRendererMap): (() => void) | undefin
     !("_checkLoaded" in style) ||
     typeof style._checkLoaded !== "function"
   ) {
-    return undefined;
+    return false;
   }
-  return style._checkLoaded.bind(style);
-}
-
-function styleReadyForMutation(map: MapLibreRendererMap): boolean {
-  if (map.isStyleLoaded?.() === true) return true;
-  const checkLoaded = mapLibreMutationGuard(map);
-  if (!checkLoaded) return false;
   // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
   try {
-    checkLoaded();
+    style._checkLoaded();
     return true;
   } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "message" in error &&
-      error.message === "Style is not done loading."
-    ) {
-      return false;
-    }
+    if (isStyleLoadingError(error)) return false;
     throw error;
   }
+}
+
+function isStyleLoadingError(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && "message" in error && error.message === "Style is not done loading."
+  );
 }
 
 async function mountRendererSource<T>(
@@ -574,7 +567,6 @@ async function mountRendererSource<T>(
     return { mounted: await mountAutomaticSourceToMapLibre(map, source, plan, options), sourceMap: map };
   }
   const sourceMap = trackGeoJsonArtifacts(map);
-  const canInspectStyle = typeof map.isStyleLoaded === "function" && mapLibreMutationGuard(map) !== undefined;
   const staged: {
     specification?: Pick<MapLibreArtifactMountSpec, "sourceId" | "source">;
     layers: Readonly<Record<string, unknown>>[];
@@ -596,32 +588,43 @@ async function mountRendererSource<T>(
   );
   const { specification, layers } = staged;
   if (!specification) throw new Error("The GeoJSON mount did not supply a source.");
-  if (canInspectStyle) {
-    do {
-      await waitUntilStyleReady(host, options.signal);
-      throwIfAborted(options.signal);
-    } while (!styleReadyForMutation(map));
-  }
-  throwIfAborted(options.signal);
-  applyGeoJsonProjection(sourceMap, { ...specification, layers, beforeId: options.beforeId });
+  await applyGeoJsonProjection(
+    sourceMap,
+    { ...specification, layers, beforeId: options.beforeId },
+    { host: map, signal: options.signal },
+  );
   return { mounted, sourceMap };
 }
 
-function applyGeoJsonProjection(map: SourceToMapLibreMap, specification: MapLibreArtifactMountSpec): void {
+async function applyGeoJsonProjection(
+  map: SourceToMapLibreMap,
+  specification: MapLibreArtifactMountSpec,
+  { host, signal }: { readonly host: MapLibreRendererMap; readonly signal: AbortSignal },
+): Promise<void> {
+  assertReadinessHost(host);
   const { sourceId, layers } = specification;
-  const conflict = findMapLibreArtifactConflict(
-    map,
-    sourceId,
-    layers.map((layer) => String(layer.id)),
-  );
-  if (conflict) {
-    throw new HonuaMapLibreSourceAdapterError(
-      conflict.kind === "source" ? "source-conflict" : "layer-conflict",
-      `MapLibre ${conflict.kind} "${conflict.id}" already exists.`,
-    );
-  }
-  const result = mountMapLibreArtifactsTransactional(map, specification);
-  if (!result.ok) {
+  const layerIds = layers.map((layer) => String(layer.id));
+  const currentStyle = {
+    ...map,
+    getSource: (id: string) => host.getSource(id) || undefined,
+    getLayer: (id: string) => host.getLayer(id) || undefined,
+  };
+  while (true) {
+    throwIfAborted(signal);
+    const conflict = findMapLibreArtifactConflict(currentStyle, sourceId, layerIds);
+    if (conflict) {
+      throw new HonuaMapLibreSourceAdapterError(
+        conflict.kind === "source" ? "source-conflict" : "layer-conflict",
+        `MapLibre ${conflict.kind} "${conflict.id}" already exists.`,
+      );
+    }
+    const result = mountMapLibreArtifactsTransactional(map, specification);
+    if (result.ok) return;
+    // A full style reload can interrupt the initial query even on a host that only forwards public methods.
+    if (isStyleLoadingError(result.cause) && result.rollbackFailures.length === 0) {
+      await waitForMapEvent(host, signal, { events: ["style.load", "load"] });
+      continue;
+    }
     throw new HonuaMapLibreSourceAdapterError(
       "map-mutation-failed",
       `Failed to mount source "${sourceId}" transactionally.`,

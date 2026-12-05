@@ -272,11 +272,11 @@ escape hatches.
 With the MapLibre peer, mounting starts once the style is initialized, even
 while other sources or basemap tiles load. For GeoJSON queries, `mounted.ready`
 and `refresh()` wait for a frame with that source loaded when the host exposes
-`isSourceLoaded()`. Refreshing a mount fails if the MapLibre source has been
-replaced. Disposing the old GeoJSON mount removes its remaining layers and
-preserves replacement sources and layers when the host's lookups expose stable
-objects. A structural host that returns fresh facades can mount, refresh, and
-dispose by ID. Dispose its mount before reusing those IDs.
+`isSourceLoaded()`. When the host exposes stable GeoJSON source and layer
+objects, refresh rejects a replaced source, and disposal removes the mount's
+remaining layers while preserving replacements. A structural host that returns
+fresh facades can mount, refresh, and dispose by ID. Dispose its mount before
+reusing those IDs.
 Use `firstFrameEvent: "idle"` in `rendererOptions` when the workflow needs
 the whole map to settle.
 
