@@ -522,8 +522,7 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
-function styleReadyForMutation(map: MapLibreRendererMap): boolean {
-  if (map.isStyleLoaded?.() === true) return true;
+function mapLibreMutationGuard(map: MapLibreRendererMap): (() => void) | undefined {
   const style = "style" in map ? map.style : undefined;
   if (
     typeof style !== "object" ||
@@ -533,11 +532,18 @@ function styleReadyForMutation(map: MapLibreRendererMap): boolean {
     !("_checkLoaded" in style) ||
     typeof style._checkLoaded !== "function"
   ) {
-    return false;
+    return undefined;
   }
+  return style._checkLoaded.bind(style);
+}
+
+function styleReadyForMutation(map: MapLibreRendererMap): boolean {
+  if (map.isStyleLoaded?.() === true) return true;
+  const checkLoaded = mapLibreMutationGuard(map);
+  if (!checkLoaded) return false;
   // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
   try {
-    style._checkLoaded();
+    checkLoaded();
     return true;
   } catch (error) {
     if (
@@ -568,6 +574,7 @@ async function mountRendererSource<T>(
     return { mounted: await mountAutomaticSourceToMapLibre(map, source, plan, options), sourceMap: map };
   }
   const sourceMap = trackGeoJsonArtifacts(map);
+  const canInspectStyle = typeof map.isStyleLoaded === "function" && mapLibreMutationGuard(map) !== undefined;
   const staged: {
     specification?: Pick<MapLibreArtifactMountSpec, "sourceId" | "source">;
     layers: Readonly<Record<string, unknown>>[];
@@ -589,11 +596,11 @@ async function mountRendererSource<T>(
   );
   const { specification, layers } = staged;
   if (!specification) throw new Error("The GeoJSON mount did not supply a source.");
-  if (typeof map.isStyleLoaded === "function" || typeof map.loaded === "function") {
+  if (canInspectStyle) {
     do {
       await waitUntilStyleReady(host, options.signal);
       throwIfAborted(options.signal);
-    } while (typeof map.isStyleLoaded === "function" && !styleReadyForMutation(map));
+    } while (!styleReadyForMutation(map));
   }
   throwIfAborted(options.signal);
   applyGeoJsonProjection(sourceMap, { ...specification, layers, beforeId: options.beforeId });
@@ -635,12 +642,12 @@ function trackArtifactLookup(read: (id: string) => unknown) {
   const installed = new Map<string, unknown>();
   return {
     remember(id: string) {
-      const handle = read(id);
+      const handle = read(id) || undefined;
       // The structural host may return a fresh facade on every lookup.
       if (handle !== undefined && handle === read(id)) installed.set(id, handle);
     },
     get(id: string) {
-      const current = read(id);
+      const current = read(id) || undefined;
       return !installed.has(id) || current === installed.get(id) ? current : undefined;
     },
   };
@@ -715,22 +722,25 @@ function waitForMapEvent(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let settled = false;
-    const cleanup = () => {
+    const finish = (failure?: { readonly error: unknown }) => {
+      if (settled) return;
+      settled = true;
       signal.removeEventListener("abort", aborted);
-      for (const { unsubscribe } of subscriptions) unsubscribe();
+      try {
+        disposeMapLibreResources(subscriptions.map(({ unsubscribe }) => unsubscribe));
+      } catch (cleanupError) {
+        reject(
+          failure
+            ? new AggregateError([failure.error, cleanupError], "MapLibre event wait and cleanup failed")
+            : cleanupError,
+        );
+        return;
+      }
+      if (failure) reject(failure.error);
+      else resolve();
     };
-    const completed = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve();
-    };
-    const failed = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(error);
-    };
+    const completed = () => finish();
+    const failed = (error: unknown) => finish({ error });
     const aborted = () => failed(new HonuaAbortError());
     const subscriptions = events.map((event) => {
       let active: (() => void) | undefined;
@@ -749,9 +759,9 @@ function waitForMapEvent(
         if (settled) map.off(event, listener);
       };
       const unsubscribe = (): void => {
-        if (active === undefined) return;
-        map.off(event, active);
+        const listener = active;
         active = undefined;
+        if (listener !== undefined) map.off(event, listener);
       };
       return { subscribe, unsubscribe };
     });
