@@ -119,15 +119,16 @@ export class StudioAiTranscriptVerifier implements StudioAiTranscriptVerifierLik
   ): Promise<StudioAiTranscriptVerification> {
     const fail = (reason: string): StudioAiTranscriptVerification => ({ ok: false, reason });
     if (
-      provenance.schemaVersion !== "honua.studio-ai.transcript.v1" ||
+      provenance.schemaVersion !== "honua.studio-ai.transcript.v2" ||
       provenance.canonicalization !== "honua-canonical-json-v1" ||
       provenance.digestAlgorithm !== "sha-256" ||
-      provenance.signatureAlgorithm !== "Ed25519"
+      provenance.signatureAlgorithm !== "ML-DSA-65"
     ) {
       return fail("unsupported-provenance-contract");
     }
     const key = this.#options.manifest.keys.find((candidate) => candidate.keyId === provenance.keyId);
     if (!key) return fail("unknown-key");
+    if (key.algorithm !== "ML-DSA-65") return fail("unsupported-provenance-contract");
     const now = (this.#options.now ?? (() => new Date()))();
     if (key.revoked) return fail("revoked-key");
     if ((key.notBefore && now < new Date(key.notBefore)) || (key.notAfter && now > new Date(key.notAfter))) {
@@ -138,18 +139,16 @@ export class StudioAiTranscriptVerifier implements StudioAiTranscriptVerifierLik
     if (transcriptBytes.length === 0) return fail("malformed-transcript");
     const digest = hex(await cryptoImpl.subtle.digest("SHA-256", transcriptBytes));
     if (digest !== provenance.transcriptDigest.toLowerCase()) return fail("transcript-digest-mismatch");
+    const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
     const publicKey = base64Bytes(key.publicKey);
+    if (publicKey.length !== ml_dsa65.lengths.publicKey) return fail("signature-verification-failed");
     const fingerprint = `sha256:${hex(await cryptoImpl.subtle.digest("SHA-256", publicKey))}`;
     if (fingerprint !== key.fingerprint.toLowerCase()) return fail("key-fingerprint-mismatch");
     let signatureValid = false;
     try {
-      const imported = await cryptoImpl.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
-      signatureValid = await cryptoImpl.subtle.verify(
-        "Ed25519",
-        imported,
-        base64Bytes(provenance.signature),
-        transcriptBytes,
-      );
+      const signature = base64Bytes(provenance.signature);
+      signatureValid =
+        signature.length === ml_dsa65.lengths.signature && ml_dsa65.verify(signature, transcriptBytes, publicKey);
     } catch {
       return fail("signature-verification-failed");
     }
@@ -159,6 +158,13 @@ export class StudioAiTranscriptVerifier implements StudioAiTranscriptVerifierLik
       transcript = JSON.parse(new TextDecoder().decode(transcriptBytes)) as Record<string, unknown>;
     } catch {
       return fail("malformed-transcript");
+    }
+    if (
+      transcript?.schemaVersion !== provenance.schemaVersion ||
+      transcript.canonicalization !== provenance.canonicalization ||
+      transcript.digestAlgorithm !== provenance.digestAlgorithm
+    ) {
+      return fail("unsupported-provenance-contract");
     }
     if (!request.certification || !sameBinding(transcript, request.certification)) return fail("binding-mismatch");
     if (transcript.keyId !== provenance.keyId) return fail("key-binding-mismatch");

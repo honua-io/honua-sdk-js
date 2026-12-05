@@ -1,4 +1,5 @@
 import { webcrypto } from "node:crypto";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { describe, expect, it } from "vitest";
 import type {
   StudioAiChatEvent,
@@ -52,8 +53,8 @@ async function fixture(
     options.signedEventTypes
       ? events.map((event) => ({ ...event, type: options.signedEventTypes!(event.type) }))
       : events;
-  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
-  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+  const keys = ml_dsa65.keygen();
+  const publicKey = new Uint8Array(keys.publicKey);
   const request: StudioAiChatRequest = {
     certification: {
       candidateId: "sha256:candidate",
@@ -89,20 +90,20 @@ async function fixture(
       releaseId: "2026.1-rc.1",
       request: b64(encoder.encode(encode(request))),
       runNonce: "nonce-1",
-      schemaVersion: "honua.studio-ai.transcript.v1",
+      schemaVersion: "honua.studio-ai.transcript.v2",
       selectedResponse: "",
       terminalResultDigest: b64(await crypto.subtle.digest("SHA-256", encoder.encode(encode(signedEvents(events))))),
     }),
   );
   const provenance: StudioAiSignedTranscript = {
-    schemaVersion: "honua.studio-ai.transcript.v1",
+    schemaVersion: "honua.studio-ai.transcript.v2",
     canonicalization: "honua-canonical-json-v1",
     digestAlgorithm: "sha-256",
-    signatureAlgorithm: "Ed25519",
+    signatureAlgorithm: "ML-DSA-65",
     keyId: "key-1",
     canonicalTranscript: b64(transcript),
     transcriptDigest: await digest(transcript),
-    signature: b64(await crypto.subtle.sign("Ed25519", keys.privateKey, transcript)),
+    signature: b64(new Uint8Array(ml_dsa65.sign(transcript, keys.secretKey))),
   };
   const replayStore = new InMemoryStudioAiReplayStore();
   const manifest = {
@@ -110,7 +111,7 @@ async function fixture(
     keys: [
       {
         keyId: "key-1",
-        algorithm: "Ed25519" as const,
+        algorithm: "ML-DSA-65" as const,
         publicKey: b64(publicKey),
         fingerprint: `sha256:${await digest(publicKey)}`,
         revoked: false,
@@ -270,7 +271,7 @@ describe("StudioAiTranscriptVerifier", () => {
     [
       "unsupported contract",
       (value: Awaited<ReturnType<typeof fixture>>) => ({
-        provenance: { ...value.provenance, signatureAlgorithm: "RSA" as "Ed25519" },
+        provenance: { ...value.provenance, signatureAlgorithm: "RSA" as "ML-DSA-65" },
       }),
     ],
     [
