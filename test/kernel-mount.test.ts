@@ -57,6 +57,16 @@ class SynchronousReadyMap extends FakeMap {
   }
 }
 
+class RemoveAfterCallbackMap extends FakeMap {
+  override emit(event: string): void {
+    const registered = this.listeners.get(event);
+    for (const listener of [...(registered ?? [])]) {
+      listener();
+      registered?.delete(listener);
+    }
+  }
+}
+
 function multiFixture<T>(
   entries: readonly {
     readonly descriptor: SourceDescriptor;
@@ -410,7 +420,7 @@ describe("connection MapLibre mount", () => {
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect<Incident>(descriptor.locator.url, { protocol: "ogc-features" });
     const isSourceLoaded = vi.fn<() => boolean | void>(() => undefined);
-    const map = Object.assign(new FakeMap(), { isSourceLoaded });
+    const map = Object.assign(new RemoveAfterCallbackMap(), { isSourceLoaded });
 
     const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
     expect(query).toHaveBeenCalledOnce();
