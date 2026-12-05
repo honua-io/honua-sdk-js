@@ -31,7 +31,7 @@ import { studioCommand } from "./commands/studio.js";
 import { versionCommand } from "./commands/version.js";
 import { printLine } from "./output.js";
 
-export const CLI_VERSION = "0.7.0"; // x-release-please-version
+export const CLI_VERSION = "0.8.0"; // x-release-please-version
 
 const GLOBAL_FLAGS: FlagSpec[] = [
   { name: "base-url" },
