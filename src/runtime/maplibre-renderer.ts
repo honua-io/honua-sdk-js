@@ -207,7 +207,7 @@ export function maplibreRenderer(
           sourceMap,
           mounted,
         } as const;
-        const cleanupMount = () => mounted.dispose();
+        const cleanupMount = () => disposeTrackedMount(mounted, sourceMap);
         const cleanups: (() => void)[] = [];
         try {
           const overlays = attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
@@ -592,7 +592,7 @@ async function mountRendererSource<T>(
   await applyGeoJsonProjection(
     sourceMap,
     { ...specification, layers, beforeId: options.beforeId },
-    { host: map, signal: options.signal, rollback: () => mounted.dispose() },
+    { host: map, signal: options.signal, rollback: () => disposeTrackedMount(mounted, sourceMap) },
   );
   return { mounted, sourceMap };
 }
@@ -837,6 +837,17 @@ function waitForMapEvent(
       failed(error);
     }
   });
+}
+
+function disposeTrackedMount(mounted: MountedAutomaticMapLibreSource, map: SourceToMapLibreMap): void {
+  mounted.dispose();
+  if (map.getSource(mounted.sourceId)) {
+    throw new Error(`MapLibre did not remove source "${mounted.sourceId}".`);
+  }
+  const remainingLayer = mounted.layerIds.find((id) => map.getLayer(id));
+  if (remainingLayer !== undefined) {
+    throw new Error(`MapLibre did not remove layer "${remainingLayer}".`);
+  }
 }
 
 function disposeMapLibreResources(cleanups: readonly (() => void)[]): void {

@@ -239,6 +239,44 @@ describe("connection MapLibre mount", () => {
     }
   });
 
+  it("reports a blocked source removal when a replacement layer still uses it", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/native/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const { source } = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    class DependentLayerMap extends FakeMap {
+      override removeSource(id: string): void {
+        if ([...this.layers.values()].some((layer) => (layer as { source?: string }).source === id)) return;
+        super.removeSource(id);
+      }
+    }
+    const map = new DependentLayerMap();
+    const sourceId = "imagery-source";
+    const layerId = "imagery-layer";
+    const mounted = await maplibreRenderer({}).mount(map, {
+      source,
+      ownership: "borrowed",
+      signal: new AbortController().signal,
+      queryIntent: "default",
+      execution: {},
+      planQuery: async () => {
+        throw new Error("Unexpected query plan");
+      },
+      rendererOptions: { sourceId, layerId },
+    });
+    map.emit("render");
+    await mounted.ready;
+    const original = map.sources.get(sourceId);
+    const replacement = { id: layerId, source: sourceId, type: "raster" };
+    map.layers.set(layerId, replacement);
+    await expect(mounted.dispose()).rejects.toThrow('MapLibre did not remove source "imagery-source".');
+    expect(map.layers.get(layerId)).toBe(replacement);
+    expect(map.sources.get(sourceId)).toBe(original);
+  });
+
   it("rejects native readiness when a host replaces its source between add calls", async () => {
     const descriptor: SourceDescriptor = {
       id: "imagery",

@@ -274,9 +274,10 @@ while other sources or basemap tiles load. For GeoJSON queries, `mounted.ready`
 and `refresh()` wait for a frame with that source loaded when the host exposes
 `isSourceLoaded()`. With stable source and layer objects, GeoJSON refresh
 rejects a replaced source, and disposal removes the mount's remaining artifacts
-while preserving replacements. A structural host that returns
-fresh facades can mount, refresh, and dispose by ID. Dispose its mount before
-reusing those IDs. During insertion, host callbacks must leave the added
+while preserving replacements. Disposal reports a cleanup failure if a
+replacement layer still uses the source and the host keeps it. A structural
+host that returns fresh facades can mount, refresh, and dispose by ID. Dispose
+its mount before reusing those IDs. During insertion, host callbacks must leave the added
 artifact in place until its `addSource()` or `addLayer()` call returns. The
 renderer acquires the handles through the lookup methods after those calls.
 Use `firstFrameEvent: "idle"` in `rendererOptions` when the workflow needs
