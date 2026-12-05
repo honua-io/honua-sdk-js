@@ -195,48 +195,69 @@ describe("connection MapLibre mount", () => {
     await kernel.dispose();
   });
 
-  it.each(["MapLibre peer", "structural host"])("uses the correct borrowed style boundary for a %s", async (kind) => {
-    const descriptor: SourceDescriptor = {
-      id: "imagery",
-      protocol: "maplibre-raster",
-      locator: { url: "https://tiles.example.test/reloading/{z}/{x}/{y}.png" },
-      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
-    };
-    const data = fixture<Record<string, unknown>>(
-      descriptor,
-      vi.fn(async () => emptyResult<Record<string, unknown>>()),
-    );
-    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
-    const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
-    const map =
-      kind === "MapLibre peer"
-        ? Object.assign(new FakeMap(), { getCanvasContainer: () => undefined, isSourceLoaded: () => false })
-        : new FakeMap();
-    map.fullyLoaded = false;
-    map.styleLoaded = false;
-    const style = map.getStyle();
-    const snapshot = vi.spyOn(map, "getStyle");
-    const peer = kind === "MapLibre peer" ? { Map: FakeMap } : {};
-    if (kind === "MapLibre peer") snapshot.mockReturnValue(undefined);
+  it.each(["borrowed MapLibre", "owned MapLibre", "structural host"])(
+    "uses the correct style boundary for %s",
+    async (kind) => {
+      const descriptor: SourceDescriptor = {
+        id: "imagery",
+        protocol: "maplibre-raster",
+        locator: { url: "https://tiles.example.test/reloading/{z}/{x}/{y}.png" },
+        capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+      };
+      const data = fixture<Record<string, unknown>>(
+        descriptor,
+        vi.fn(async () => emptyResult<Record<string, unknown>>()),
+      );
+      const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+      const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
+      const style = new FakeMap().getStyle();
+      const snapshot = vi.fn<() => unknown>(() => style);
+      const serialize = vi.fn<() => unknown>(() => undefined);
+      let created: StyleBoundaryMap | undefined;
+      class StyleBoundaryMap extends FakeMap {
+        readonly style = kind === "structural host" ? undefined : { map: this, serialize };
 
-    const mounting = connection.mount(map, { renderer: maplibreRenderer(peer) });
-    await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
-    expect(map.calls).toEqual([]);
+        constructor() {
+          super();
+          this.fullyLoaded = false;
+          this.styleLoaded = false;
+          created = this;
+        }
 
-    map.emit("data");
-    await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
-    expect(map.calls).toEqual([]);
+        override getStyle(): unknown {
+          return snapshot();
+        }
 
-    snapshot.mockReturnValue(kind === "MapLibre peer" ? style : undefined);
-    map.styleLoaded = kind === "structural host";
-    map.emit("style.load");
-    const mounted = await mounting;
-    expect(map.calls).toContain("addSource:honua-imagery");
+        getCanvasContainer(): undefined {
+          return undefined;
+        }
 
-    map.emit("render");
-    await mounted.ready;
-    await kernel.dispose();
-  });
+        isSourceLoaded(): boolean {
+          return false;
+        }
+      }
+      const renderer = maplibreRenderer({ Map: StyleBoundaryMap });
+      const mounting = connection.mount(kind === "owned MapLibre" ? "#map" : new StyleBoundaryMap(), { renderer });
+      await vi.waitFor(() => expect(created?.listeners.get("style.load")?.size).toBe(1));
+      const map = created!;
+      expect(map.calls).toEqual([]);
+
+      map.emit("data");
+      await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
+      expect(map.calls).toEqual([]);
+
+      snapshot.mockReturnValue(undefined);
+      serialize.mockReturnValue(style);
+      map.styleLoaded = kind === "structural host";
+      map.emit("style.load");
+      const mounted = await mounting;
+      expect(map.calls).toContain("addSource:honua-imagery");
+
+      map.emit("render");
+      await mounted.ready;
+      await kernel.dispose();
+    },
+  );
 
   it("closes the borrowed style-ready check-to-subscribe race", async () => {
     const descriptor: SourceDescriptor = {
@@ -388,7 +409,7 @@ describe("connection MapLibre mount", () => {
     const data = fixture<Incident>(descriptor, query);
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect<Incident>(descriptor.locator.url, { protocol: "ogc-features" });
-    const isSourceLoaded = vi.fn(() => false);
+    const isSourceLoaded = vi.fn<() => boolean | void>(() => undefined);
     const map = Object.assign(new FakeMap(), { isSourceLoaded });
 
     const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
@@ -401,6 +422,7 @@ describe("connection MapLibre mount", () => {
     map.once("render", () => isSourceLoaded.mockReturnValue(true));
     map.emit("render");
     await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
+    expect(map.listeners.get("render")?.size).toBe(1);
     await Promise.resolve();
     expect(reportedReady).not.toHaveBeenCalled();
     map.emit("render");
@@ -409,14 +431,20 @@ describe("connection MapLibre mount", () => {
     isSourceLoaded.mockReset().mockReturnValue(false);
     status = "closed";
     const refreshed = mounted.refresh();
-    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    const reportedRefresh = vi.fn();
+    void refreshed.then(reportedRefresh);
+    const refreshedPayload = { data: { features: [{ properties: { id: 1, status: "closed" } }] } };
+    await vi.waitFor(() => expect(map.getSource("honua-incidents")).toMatchObject(refreshedPayload));
+    map.emit("render");
+    await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
+    expect(map.listeners.get("render")?.size).toBe(1);
+    await Promise.resolve();
+    expect(reportedRefresh).not.toHaveBeenCalled();
     map.once("render", () => isSourceLoaded.mockReturnValue(true));
     map.emit("render");
     map.emit("render");
     await refreshed;
-    expect(map.getSource("honua-incidents")).toMatchObject({
-      data: { features: [{ properties: { id: 1, status: "closed" } }] },
-    });
+    expect(query).toHaveBeenCalledTimes(2);
 
     await kernel.dispose();
     expect(map.sources.size).toBe(0);
