@@ -1,7 +1,7 @@
 import type { HonuaClient } from "../core/client.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import { isRecord } from "../core/internal-guards.js";
-import { type HonuaPageLimitBehavior, HonuaResultTruncatedError, enforcePageLimit } from "../core/page-limit.js";
+import { HonuaResultTruncatedError } from "../core/page-limit.js";
 import { numericPathSegment, restLayerPath } from "../core/path-utils.js";
 import type {
   ApplyEditsRequest,
@@ -73,8 +73,6 @@ export interface FeatureLayerQueryOptions {
 export type FeatureLayerQueryAllOptions = FeatureLayerQueryOptions & {
   pageSize?: number;
   maxPages?: number;
-  /** `"error"` throws `HonuaPageLimitError` when `maxPages` stops the read while the server reports more features. */
-  onPageLimit?: HonuaPageLimitBehavior;
 };
 
 function objectIdsFromResponse(response: HonuaQueryResponse & { objectIds?: unknown[] }): number[] {
@@ -596,13 +594,12 @@ export class FeatureLayerCompat {
   public async *queryFeaturesStream(
     options: FeatureLayerQueryAllOptions = {},
   ): AsyncGenerator<HonuaFeature[], void, undefined> {
-    const { pageSize: requestedPageSize, maxPages: requestedMaxPages, onPageLimit, ...queryOptions } = options;
+    const { pageSize: requestedPageSize, maxPages: requestedMaxPages, ...queryOptions } = options;
     const pageSize = positiveIntegerOr(requestedPageSize, DEFAULT_QUERY_ALL_PAGE_SIZE);
     const maxPages = positiveIntegerOr(requestedMaxPages, DEFAULT_QUERY_ALL_MAX_PAGES);
 
     let offset = 0;
-    let page = 0;
-    for (; page < maxPages; page += 1) {
+    for (let page = 0; page < maxPages; page += 1) {
       const response = await this.queryFeatures({
         ...queryOptions,
         extraParams: {
@@ -620,7 +617,6 @@ export class FeatureLayerCompat {
       const serverReportedEnd = response.exceededTransferLimit === false;
       if (serverReportedEnd || (!responseExceededTransferLimit(response) && pageFeatures.length < pageSize)) break;
     }
-    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit });
   }
 
   public async queryObjectIds(options: FeatureLayerQueryCountOptions = {}): Promise<number[]> {

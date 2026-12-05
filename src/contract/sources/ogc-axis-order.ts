@@ -1,3 +1,4 @@
+import { mapGeometryPositions } from "../../core/geometry-positions.js";
 import type { HonuaOgcFeatureResponse } from "../../core/types.js";
 import { WMS_LATLON_GEOGRAPHIC_EPSG, parseEpsgCode } from "../../core/wms-axis.js";
 
@@ -20,13 +21,9 @@ function isLatitudeFirstCrs(crs: QueryCrs): boolean {
   return code !== undefined && WMS_LATLON_GEOGRAPHIC_EPSG.has(code);
 }
 
-function swapPositions(coordinates: unknown): unknown {
-  if (!Array.isArray(coordinates)) return coordinates;
-  if (coordinates.length >= 2 && typeof coordinates[0] === "number" && typeof coordinates[1] === "number") {
-    const [first, second, ...rest] = coordinates;
-    return [second, first, ...rest];
-  }
-  return coordinates.map(swapPositions);
+function swapLeadingAxes(position: readonly number[]): readonly number[] {
+  const [first, second, ...rest] = position;
+  return [second as number, first as number, ...rest];
 }
 
 const BBOX_AXIS_SWAP: Readonly<Record<number, readonly number[]>> = {
@@ -43,11 +40,7 @@ function withSwappedBbox<T extends object>(value: T): T {
 
 function swapGeometryAxes<G>(geometry: G): G {
   if (typeof geometry !== "object" || geometry === null) return geometry;
-  const shape = geometry as { coordinates?: unknown; geometries?: unknown };
-  if (Array.isArray(shape.geometries)) {
-    return withSwappedBbox({ ...geometry, geometries: shape.geometries.map(swapGeometryAxes) });
-  }
-  return withSwappedBbox({ ...geometry, coordinates: swapPositions(shape.coordinates) });
+  return withSwappedBbox({ ...geometry, ...(mapGeometryPositions(geometry, swapLeadingAxes) as object) });
 }
 
 /** Return `features` with longitude-first positions when `crs` was answered latitude-first. */

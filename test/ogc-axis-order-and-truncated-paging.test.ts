@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FeatureLayerCompat } from "../src/client-compat/feature-layer.js";
 import { PROTOCOL_DEFAULT_CAPABILITIES, type SourceDescriptor, createDataset } from "../src/contract/index.js";
 import { HonuaClient } from "../src/core/client.js";
-import { HonuaPageLimitError, HonuaResultTruncatedError } from "../src/core/page-limit.js";
+import { HonuaResultTruncatedError } from "../src/core/page-limit.js";
 
 const BASE_URL = "https://example.test";
 const ITEMS_PATH = "/ogc/features/collections/items/items";
@@ -220,20 +220,14 @@ describe("bounded OGC reads fail only when they lack requested rows", () => {
 });
 
 describe("client-compat paging reports cut-short reads", () => {
-  it("client-compat queryFeaturesAll honours onPageLimit: error", async () => {
-    const layer = compatLayer((params) => ({
-      features: [{ attributes: { objectid: Number(params.get("resultOffset") ?? "0") + 1 } }],
-      exceededTransferLimit: true,
-    }));
-    await expect(layer.queryFeaturesAll({ pageSize: 1, maxPages: 2, onPageLimit: "error" })).rejects.toBeInstanceOf(
-      HonuaPageLimitError,
-    );
-    expect(await layer.queryFeaturesAll({ pageSize: 1, maxPages: 2 })).toHaveLength(2);
-  });
-
   it("client-compat queryFeaturesAll accepts a full last page the server marks complete", async () => {
-    const layer = compatLayer(() => ({ features: [{ attributes: { objectid: 1 } }], exceededTransferLimit: false }));
-    expect(await layer.queryFeaturesAll({ pageSize: 1, maxPages: 2, onPageLimit: "error" })).toHaveLength(1);
+    let requests = 0;
+    const layer = compatLayer(() => {
+      requests += 1;
+      return { features: [{ attributes: { objectid: requests } }], exceededTransferLimit: false };
+    });
+    expect(await layer.queryFeaturesAll({ pageSize: 1, maxPages: 2 })).toHaveLength(1);
+    expect(requests).toBe(1);
   });
 
   it("client-compat queryObjectIds throws when the server truncated the id list", async () => {
