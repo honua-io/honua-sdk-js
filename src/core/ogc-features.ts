@@ -155,6 +155,9 @@ export async function listOgcItems(
   if (request.filterLang !== undefined) {
     params.set("filter-lang", request.filterLang);
   }
+  if (request.filterCrs !== undefined) {
+    params.set("filter-crs", request.filterCrs);
+  }
   if (request.ids !== undefined) {
     params.set("ids", normalizeCsv(request.ids));
   }

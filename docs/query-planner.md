@@ -252,6 +252,11 @@ protocol name: the caller supplies the concrete collection's discovered
 basic CQL2, encoding, and optional operator conformance classes used by the
 query. When both encodings are advertised, JSON is the deterministic default;
 an explicit preference is accepted only when that encoding was discovered.
+After checking for exact fidelity and `usesNativeFilter: false`, a host can
+pass the artifact to `HonuaClient.listOgcItems()` with the discovered endpoint
+layout and its request signal. The client sends the artifact's `filterCrs` as
+`filter-crs` for predicate coordinates. The separate `crs` parameter selects
+the result CRS.
 OGC API Features Core standardizes `limit`, but not a `properties` projection,
 `sortby`, or a caller-supplied numeric `offset`. The standards-strict semantic
 compiler therefore rejects `select`, `sort`, and offset paging at `$.select`,
