@@ -195,7 +195,7 @@ describe("connection MapLibre mount", () => {
     await kernel.dispose();
   });
 
-  it("waits for a borrowed map's in-progress style reload before source mutation", async () => {
+  it("mounts on an initialized borrowed style while unrelated tiles are still loading", async () => {
     const descriptor: SourceDescriptor = {
       id: "imagery",
       protocol: "maplibre-raster",
@@ -211,18 +211,19 @@ describe("connection MapLibre mount", () => {
     const map = new FakeMap();
     map.fullyLoaded = false;
     map.styleLoaded = false;
+    const snapshot = vi.spyOn(map, "getStyle");
 
     const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
     await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
-    expect(map.getStyle()).toBeDefined();
     expect(map.calls).toEqual([]);
 
     map.emit("data");
     await vi.waitFor(() => expect(map.listeners.get("style.load")?.size).toBe(1));
     expect(map.calls).toEqual([]);
 
-    map.styleLoaded = true;
+    snapshot.mockReturnValue({ version: 8, sources: {}, layers: [] });
     map.emit("style.load");
+    expect(map.isStyleLoaded()).toBe(false);
     const mounted = await mounting;
     expect(map.calls).toContain("addSource:honua-imagery");
 
@@ -380,18 +381,29 @@ describe("connection MapLibre mount", () => {
     const data = fixture<Incident>(descriptor, query);
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect<Incident>(descriptor.locator.url, { protocol: "ogc-features" });
-    const map = new FakeMap();
+    const isSourceLoaded = vi.fn(() => false);
+    const map = Object.assign(new FakeMap(), { isSourceLoaded });
 
     const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
     expect(query).toHaveBeenCalledOnce();
     expect(mounted.diagnostics).toContainEqual(
       expect.objectContaining({ strategy: "geojson-query", code: "selected", severity: "info" }),
     );
+    const reportedReady = vi.fn();
+    void mounted.ready.then(reportedReady);
+    map.emit("render");
+    await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
+    expect(reportedReady).not.toHaveBeenCalled();
+    isSourceLoaded.mockReturnValue(true);
     map.emit("render");
     await mounted.ready;
 
+    isSourceLoaded.mockReset().mockReturnValue(false);
     const refreshed = mounted.refresh();
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    map.emit("render");
+    await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
+    isSourceLoaded.mockReturnValue(true);
     map.emit("render");
     await refreshed;
 
