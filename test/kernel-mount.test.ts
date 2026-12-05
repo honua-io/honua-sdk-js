@@ -239,6 +239,38 @@ describe("connection MapLibre mount", () => {
     }
   });
 
+  it("rejects native readiness when a host replaces its source between add calls", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/native/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const data = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+    const replacement = { type: "raster" };
+    class ReplacingMap extends FakeMap {
+      override addLayer(layer: unknown): void {
+        this.sources.set("imagery-source", replacement);
+        super.addLayer(layer);
+      }
+    }
+    const map = new ReplacingMap();
+    try {
+      const mounted = await connection.mount(map, {
+        renderer: maplibreRenderer({}),
+        rendererOptions: { sourceId: "imagery-source", layerId: "imagery-layer" },
+      });
+      map.emit("render");
+      await expect(mounted.ready).rejects.toThrow('Mounted source "imagery-source" changed before rendering.');
+      expect(map.sources.get("imagery-source")).toBe(replacement);
+      expect(map.layers.size).toBe(0);
+    } finally {
+      await kernel.dispose();
+    }
+  });
+
   it.each(["borrowed MapLibre", "owned MapLibre", "structural host"])(
     "uses the correct style boundary for %s",
     async (kind) => {
