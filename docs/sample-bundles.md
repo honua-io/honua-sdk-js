@@ -109,7 +109,7 @@ honua-io/honua-sdk-js#656 publishes the manifest as
 v1**. The schema filename stays `sample-bundles.schema.json`, matching the
 repo convention that the version lives in `$id` / `format` / `schemaVersion`
 and in the generated artifact's filename (cf. `sample-ci-selection.schema.json`
-producing `samples/dist/sample-ci-selection.v2.json`, and
+producing `sample-ci-selection.v2.json`, and
 `site-consumer-fixture.schema.json` bumped in place from v2 to v3).
 
 A version bump is required rather than optional. Both the manifest object and
@@ -120,26 +120,15 @@ schema rejects a previously valid v1 manifest for missing required fields.
 Keeping `format` and `schemaVersion` at v1 through that change would have been
 a silent breaking change.
 
-**v1 is retired rather than dual-published**, for two reasons:
-
-- v1 has no field that can express a runtime prerequisite. Any v1 manifest
-  listing `requires-host-fixture-service` or `requires-live-endpoint` bundles is
-  misleading by construction. Continuing to emit v1 would preserve exactly the
-  overstatement this contract exists to remove.
-- `sample-bundles.tar.gz` is a single rolling asset built from the v2 sample
-  set. A left-behind `sample-bundles.v1.json` would pair stale per-file hashes
-  with fresh bundle bytes and fail every integrity check it exists to support,
-  which is worse than a clean 404. The release job therefore deletes the v1
-  asset after uploading v2.
+**v1 is retired rather than dual-published.** v1 has no field that can
+express a runtime prerequisite. Any v1 manifest listing
+`requires-host-fixture-service` or `requires-live-endpoint` bundles is
+misleading by construction, so continuing to emit v1 would preserve exactly the
+overstatement this contract exists to remove.
 
 There is no migration artifact under `samples/contract/v2/migrations/` because
-there is nothing to migrate: unlike `catalog.v1-to-v2.json`, which is a
-script input that transforms a committed source file, this manifest is
-regenerated from source on every build. Migrating means pointing at the new
-asset name and format string, both of which are discoverable from the site
-projection (`sampleBundles.publication.manifestAsset` and
-`sampleBundles.format`), so a consumer that follows the documented discovery
-path moves over without a code change.
+there is nothing to migrate: this manifest is rebuilt from source on every
+build. Migrating means reading the new file name and format string.
 
 ```sh
 npm run samples:bundles:build    # build every included sample + write the manifest
@@ -157,8 +146,8 @@ output (see `examples/overture-geoparquet/vite.config.ts`'s
 weight by more than 4x. This was the reason the original pass deferred it
 ("plus a much heavier bundle"); this pass wires up the missing prepare-step
 orchestration (which is what made the exclusion mechanical to resolve) but
-does not otherwise change or budget that payload. If CI artifact-size,
-GitHub Release asset, or gallery download-weight limits become a concern,
+does not otherwise change or budget that payload. If CI artifact-size or
+gallery download-weight limits become a concern,
 revisit whether this sample should publish as a bundle at all, publish
 lazily (e.g. a "load DuckDB" affordance instead of an eagerly-fetched
 worker), or move the DuckDB-WASM asset itself out of the per-commit bundle
@@ -169,8 +158,7 @@ and behind a separately-cacheable, version-pinned CDN reference.
 Every `samples/catalog.v2.json` entry that is not in `INCLUDED_SAMPLES` is
 projected into the manifest's `excluded[]` array as `{ id, category, reason
 }`, and from there into the site projection's `sampleBundles.excluded[]`
-(`samples/dist/honua-site-samples.v3.json`, `generateSiteProjection` in
-`scripts/sample-contract.mjs`) so the gallery can render *why* a card has no
+(`samples/dist/honua-site-samples.v3.json`) so the gallery can render *why* a card has no
 runnable bundle instead of just omitting one.
 
 `category` is one of a fixed, schema-enumerated set
@@ -265,8 +253,7 @@ record names an unknown id, an id is audited twice, a record covers a
 non-active entry, or an **active** entry has no record at all.
 
 `deriveExcludedSamples(catalog)` / `derivePublishedSamples(catalog)` are thin
-projections of that one decision list, and are what
-`scripts/sample-contract.mjs` imports -- there is exactly one authoritative
+projections of that one decision list, so there is exactly one authoritative
 source for both halves.
 
 ### What this pass changed
@@ -307,196 +294,53 @@ manifest's hash checks.
 
 ## Publication
 
-Built bundles and the manifest are **not** committed to the tree (`dist/` is
-gitignored, and this repository binds golden-journey qualification receipts
-to a source digest over the tracked files that can affect sample behavior --
-see `scripts/sample-gate-receipt.mjs`'s `evidenceNeutralSourceDigest`, and the
-existing `dist/browser/honua-sdk.browser-artifacts.v1.json` SDK CDN-bundle
-manifest, which is likewise built fresh rather than committed). Committing
-contenthashed build output would churn that digest, and therefore every
-qualified receipt, on every trunk push.
+Built bundles and the manifest are **not** committed: `.artifacts/` is
+gitignored, and the manifest is rebuilt from source on every CI run, like the
+`dist/browser/honua-sdk.browser-artifacts.v1.json` SDK CDN-bundle manifest.
 
-> **Derived-artifact decoupling (honua-io/honua-sdk-js#677).** Feature PRs do
-> **not** reseal sample evidence or regenerate any derived artifact. PR CI runs
-> the sample-publication contract and the llms/comparison/api/bench/migration
-> freshness gates in a relaxed mode (`HONUA_DERIVED_ARTIFACTS_RELAX`) that still
-> validates evidence schema, freshness, artifact digests, and catalog/dist
-> coherence, but does not require the evidence-neutral source digest to match
-> the PR's tree. After merge, the trunk-only
-> `.github/workflows/regenerate-derived-artifacts.yml` workflow rebuilds every
-> derived artifact, reseals evidence **strictly** bound to the trunk source
-> digest, and commits the result back to trunk. That workflow -- not the feature
-> PR -- is where reproducibility is enforced. The evidence-neutral digest also
-> excludes clearly-derived, non-runtime paths (`.github`, the generated
-> report docs, `llms*.txt`, `api-report`, `bench/cross-sdk/corpus.json`, and
-> `examples/migration-workbench/public/artifacts`), so regenerating them cannot
-> re-stale a receipt.
-
-> **Digest narrowing (honua-io/honua-sdk-js#746 REQ-003).** The digest is now
-> an allowlist, not "everything except the exclusions above": only
-> `examples/`, `docs/examples/`, `src/`, `samples/` (minus the exclusions
-> above), `test/`, `bench/` (minus `bench/cross-sdk/corpus.json`, itself an
-> excluded generated report), `scripts/`, `config/`, `package.json`,
-> `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `.nvmrc`,
-> `LICENSE`, and `playwright.config.mjs` / `playwright.first-map.config.mjs`
-> (the root Playwright configs every sample loads implicitly or via an
-> explicit `playwrightConfig` override -- the latter carries
-> maplibre-quickstart's release-matrix Firefox/xvfb projects from #736) are
-> inside it. `test/`, `bench/`, `scripts/`, and the four root files above are
-> not sample-specific by themselves -- they are exactly the SDK build inputs
-> `scripts/lib/prepared-sdk-artifact.mjs`'s `BUILD_INPUT_ROOTS` /
-> `BUILD_INPUT_FILES` track, because packed-mode sample evidence
-> (`sample-runner.mjs`'s `preparePackedSdk`) `npm pack`s and hashes the real
-> `dist/` tsc compiles from `src`+`test`+`bench` (tsconfig's `rootDir: "."`
-> pulls in anything transitively reachable, not just its `include` globs --
-> see honua-io/honua-sdk-js#652) and embeds those hashes in the packed-build
-> gate report; leaving any of them out of the digest would let a change there
-> keep verifying against a previously sealed receipt's stored hashes even
-> though a rebuild could produce different packed bytes. A merge that only
-> touches `docs/` prose (outside `docs/examples/`), `mcp/`, `conformance/`,
-> or `eval/` still leaves the digest untouched, so
-> `regenerate-derived-artifacts.yml`'s `paths:`-filtered trunk-push trigger
-> (mirroring this same allowlist) skips it and existing evidence stays valid
-> without a reseal. A change to a sample's Playwright spec, either root
-> Playwright config, or any SDK build input above still changes the digest,
-> so a weakened assertion, a dropped browser-matrix project, or a build
-> config change cannot verify against a previously sealed receipt.
-
-### Frozen legacy evidence archive
-
-The historical v1 site handoff snapshot is validated with
-`honua-site-consumer-legacy-receipts.v2.json`. This additive archive leaves the
-v1 receipt archive and snapshot byte-for-byte unchanged, while the public v1
-compatibility handoff is regenerated from current sealed inputs. Historical
-validation remains independent of the mutable evidence tree and Git history. V2 embeds
-the exact receipt reports, screenshots, packed SDK tarballs and declared sample
-dist files, live evidence, and live producer sources that `validateGateReceipt`
-rehashes. It deliberately excludes unrelated files from the old run roots.
-
-Artifact paths form a closed inventory derived from the frozen handoff, its three
-bound projection/matrix/visual-evidence inputs, and its content-addressed reports.
-The current archive has 139 paths, 120 deduplicated blobs, 12,883,315 unique
-decoded bytes, and 6,288,496 gzip bytes (an 8,709,539 byte JSON fixture after
-base64 and metadata). The three handoff inputs account for 587,347 decoded bytes
-and 45,178 gzip bytes; the receipt and transitive evidence payload remains
-12,295,968 decoded bytes. Validation caps the archive at
-160 paths, 128 blobs, 16 MiB decoded unique content, 8 MiB compressed content,
-32 MiB referenced content, and 4 MiB per blob. It rejects missing, extra,
-duplicate, escaped, cross-run, stale, oversized, and decompression-bomb content.
-
-Git is permitted only in the explicit one-time capture command
-`npm run samples:archive-legacy-visual-receipts`, which resolves the already
-content-addressed historical bytes from
-`honua-site-consumer-handoff.legacy.v1.json` before writing v2. Normal
-`samples:verify`,
-source-extract, shallow-clone, and package validation reads only the committed
-snapshot and v2 archive and never invokes Git for frozen evidence.
-
-Instead, `.github/workflows/ci.yml`:
+`.github/workflows/ci.yml` (`verify-package` job):
 
 - builds and schema/hash-verifies the manifest on every PR and trunk push
-  (`js-sdk` job, "Build sample bundles" / "Verify sample bundle manifest"
-  steps) so a broken build fails CI like any other gate;
-- on trunk pushes only, uploads `.artifacts/sample-bundles/` as a versioned
-  workflow artifact (`sample-bundles`, same pattern as `sdk-coverage-v1`);
-- publication is content-addressed and immutable, one release per source
-  commit, produced by
-  [`publish-content-addressed-sample-bundles.yml`](../.github/workflows/publish-content-addressed-sample-bundles.yml)
-  and documented in [immutable-sample-bundles.md](./immutable-sample-bundles.md).
-  Tags are `sample-bundles-<full-source-SHA>`:
+  ("Build sample bundles" / "Verify sample bundle manifest" steps), so a broken
+  build fails CI like any other gate;
+- on trunk pushes only, uploads `.artifacts/sample-bundles/` as the
+  `sample-bundles` workflow artifact.
 
-  ```sh
-  gh release download "sample-bundles-$(git rev-parse trunk)" \
-    -R honua-io/honua-sdk-js \
-    -p 'sample-bundles.v2.json' -p 'sample-bundles.tar.gz'
-  ```
-
-  The publication workflow's action SHAs are duplicated in the immutable
-  attestation policy deliberately: a supply-chain pin change must be visible in
-  both the workflow and its reviewed policy record. After Dependabot updates a
-  pinned action, run:
-
-  ```sh
-  npm run samples:bundles:attestation:sync-actions
-  ```
-
-  The command derives only the known action pins from the workflow, rewrites
-  only their policy-record values, and immediately reruns the strict workflow
-  policy. Review and commit the resulting diff alongside the workflow bump.
-  Unknown actions, abbreviated SHAs, conflicting pins, and any other workflow
-  drift still fail closed.
-
-  > **The rolling `sample-bundles-latest` release is retired.** Repository
-  > immutable releases were enabled org-wide on 2026-08-13 and applied
-  > retroactively, permanently freezing that release at its 2026-08-13T10:32Z
-  > assets. Every subsequent attempt to update it failed with
-  > `HTTP 422: target_commitish cannot be changed when release is immutable`,
-  > which is what kept `SDK CI` red on trunk. The rolling pattern is
-  > structurally incompatible with immutable releases -- the release and its
-  > tag can no longer be deleted or updated -- so the job that maintained it
-  > has been removed rather than patched. Consumers must move to the
-  > per-commit tag above.
+No workflow publishes the bundles as a GitHub Release.
 
 ## Discovery from the site projection
 
-`samples/dist/honua-site-samples.v3.json` (`generateSiteProjection` in
-`scripts/sample-contract.mjs`) carries a `sampleBundles` pointer -- format,
-the release/asset location above, the list of bundled sample IDs (kept in
-sync with `INCLUDED_SAMPLE_IDS`), a `published[]` list carrying each bundle's
-`runnability` and `hostFixtureRoutes`, and the `excluded[]` reason list above
-(all three imported directly from `scripts/build-sample-bundles.mjs` --
-`INCLUDED_SAMPLE_IDS`, `derivePublishedSamples`, `deriveExcludedSamples` -- so
-there is exactly one authoritative source for each) -- so a consumer that
-already fetches the projection can find the manifest, state every runnable
-card's prerequisites, and explain every un-bundled card, without guessing a
-path, a prerequisite, or a reason.
+The committed site projections under `samples/dist/` (`honua-site-samples.v3.json`
+and `honua-site-samples.v4.json`) carry a `sampleBundles` pointer: the format,
+the bundled sample IDs, a `published[]` list carrying each bundle's
+`runnability` and `hostFixtureRoutes`, and the `excluded[]` reason list above.
+A consumer that already fetches the projection can state every runnable card's
+prerequisites and explain every un-bundled card without guessing.
 
-The pointer names the publication by **template, not by literal tag**:
-`sampleBundles.publication.releaseTag` is `sample-bundles-{sourceCommit}`, and a
-consumer substitutes the full 40-character SHA of the source commit whose
-bundles it wants. It previously carried the fixed value `sample-bundles-latest`;
-that release was permanently frozen by the retroactive org-wide
-immutable-releases change described above, so a fixed tag in a derived artifact
-can only ever name stale bytes (honua-io/honua-sdk-js#1325). The projection is
-itself a deterministic derived artifact, so it cannot embed the SHA of the
-commit that generates it -- a template is the only pointer that can be both
-honest and reproducible.
-
-The field is named `releaseTag` **in v3** and `releaseTagTemplate` in v4. The
-rename could not be made in place: this repo binds a schema's exact bytes into
-the committed consumer handoff and fails any referenced-schema edit without a
-version bump, so it was versioned instead (honua-io/honua-sdk-js#1338).
-
-`samples/dist/honua-site-samples.v4.json` is emitted alongside v3 and is
-identical to it apart from that rename -- it is derived from v3 by
-`generateSiteProjectionV4`, so the two cannot drift. v3 stays byte-valid, and
-retires once honua-site cuts over to v4.
-
-Whichever version you read, read the value as a template: if it contains
-`{sourceCommit}`, substitute before use.
+The publication pointer is a template, `sample-bundles-{sourceCommit}`. It is
+named `releaseTag` in v3 and `releaseTagTemplate` in v4; the two projections are
+otherwise identical. No workflow publishes a release under that template, so
+take bundles from the `sample-bundles` CI workflow artifact instead.
 
 `sampleBundles.excluded` and `sampleBundles.published` remain optional in the
-projection schemas for compatibility. Current generation emits a v2
-compatibility projection, rolling v1 handoff, and v3 consumer fixture alongside
-the additive v3 projection, v2 handoff, and v4 fixture.
+projection schemas for compatibility.
 
 ## Remaining scope
 
-- 13 of 32 catalog entries are bundled; the other 19 carry a structured
-  `excluded[]` reason (see "Exclusion reasons" above). 13 of those are
-  mechanically blocked by a non-`"active"` catalog lifecycle
-  (`lifecycle-not-active`) and need a catalog promotion, not a bundling
-  change; the remaining 6 are audited exclusions:
-  - `realtime-incident-dashboard` (`requires-live-backend`) -- becoming
-    eligible needs its default lane to resolve to a bundled replay rather
-    than `https://demo.honua.io`. That is a sample change, not a bundling
-    change.
+- 17 of 29 catalog entries are bundled; the other 12 carry a structured
+  `excluded[]` reason (see "Exclusion reasons" above):
+  - `h3-gp-analytics`, `honua-platform-showcase`, `offline-replica-sync`,
+    `printing-static-map`, `routing-isochrones` and `waikiki-3d-scene`
+    (`requires-live-backend`) -- their default build loads off-bundle map
+    tiles or terrain; each has a `?offline=1` local fallback, so becoming
+    eligible is a sample change, not a bundling change.
   - `oauth-signin` (`requires-companion-server`) -- its flow needs a live
     identity-provider participant; a static bundle cannot complete it.
-  - `node-backend-quickstart` (`non-browser-app`), `geoservices-source-app`,
-    `automatic-source-workflow`, `shared-renderer-state`
-    (`non-runtime-sample`) -- structurally not embeddable Vite apps;
-    unlikely to change without a different kind of gallery card.
+  - `node-backend-quickstart` (`non-browser-app`), `automatic-source-workflow`,
+    `geoservices-source-app`, `offline-region-reference` and
+    `shared-renderer-state` (`non-runtime-sample`) -- structurally not
+    embeddable Vite apps; unlikely to change without a different kind of
+    gallery card.
 - **Serving the fixture data for `requires-host-fixture-service` bundles is
   still open.** Five published bundles resolve their default lane to
   same-origin fixture routes that are not inside the bundle; they now declare

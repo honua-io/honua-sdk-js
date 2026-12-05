@@ -977,9 +977,8 @@ export function playgroundDataOrigin(decision) {
  * This is a standalone artifact rather than a member of the site projection on
  * purpose: `site-projection.schema.json` is content-addressed by the committed
  * consumer handoff (`inputs.siteProjection.schemaBytes`/`schemaSha256`), so
- * adding even an optional property to it is a coordinated version bump that
- * `samples/contract/v2/README.md` reserves for the derived-artifact automation
- * and a honua-site migration. A new, unpinned artifact carries the same
+ * adding even an optional property to it is a coordinated version bump with a
+ * honua-site migration. A new, unpinned artifact carries the same
  * information additively: consumers that want playground links read this file,
  * and the projection contract is untouched.
  */
@@ -1108,6 +1107,11 @@ function collectPlan() {
   return { catalog, decisions, files, catalogEntries, sampleReadmes, sdkVersion: manifest.sdk.version };
 }
 
+function playgroundDiffers(current, generated) {
+  const normalize = (entry) => (entry === undefined ? undefined : stableJson(entry));
+  return normalize(current) !== normalize(generated);
+}
+
 /** Overlay updates so the generated links reach the catalog through its reviewed migration. */
 function applyOverlay(catalogEntries, decisions) {
   const overlay = readJson(OVERLAY_PATH);
@@ -1116,9 +1120,7 @@ function applyOverlay(catalogEntries, decisions) {
   const synchronize = (owner, id) => {
     if (!decisionIds.has(id)) return;
     const entry = catalogEntries.get(id);
-    const current = owner.playground;
-    const next = entry ? stableJson(entry) : undefined;
-    if ((current === undefined ? undefined : stableJson(current)) === next) return;
+    if (!playgroundDiffers(owner.playground, entry)) return;
     changed = true;
     if (entry) owner.playground = entry;
     else delete owner.playground;
@@ -1128,6 +1130,16 @@ function applyOverlay(catalogEntries, decisions) {
   }
   for (const sample of overlay.addedSamples) synchronize(sample, sample.id);
   return { overlay, changed };
+}
+
+/** Sample ids whose reviewed `samples/catalog.v2.json` playground entry differs from the generated one. */
+function catalogPlaygroundDrift(catalog, catalogEntries, decisions) {
+  return decisions
+    .map((decision) => decision.id)
+    .filter((id) => {
+      const sample = catalog.samples.find((entry) => entry.id === id);
+      return sample !== undefined && playgroundDiffers(sample.playground, catalogEntries.get(id));
+    });
 }
 
 function reportDrift(problems) {
@@ -1143,7 +1155,7 @@ function main() {
     process.stderr.write("Usage: node scripts/sample-playgrounds.mjs [write|write-artifact|check]\n");
     process.exit(1);
   }
-  const { decisions, files, catalogEntries, sampleReadmes, sdkVersion } = collectPlan();
+  const { catalog, decisions, files, catalogEntries, sampleReadmes, sdkVersion } = collectPlan();
   const qualified = decisions.filter((decision) => decision.qualified);
   for (const decision of decisions) {
     if (decision.qualified) continue;
@@ -1153,6 +1165,7 @@ function main() {
     }
   }
   const { overlay, changed: overlayChanged } = applyOverlay(catalogEntries, decisions);
+  const catalogDrift = catalogPlaygroundDrift(catalog, catalogEntries, decisions);
   const artifact = renderPlaygroundArtifact(decisions, catalogEntries, sdkVersion);
   validateArtifact(artifact);
   const artifactBytes = stableJson(artifact);
@@ -1181,7 +1194,9 @@ function main() {
     fs.writeFileSync(path.join(ROOT, ARTIFACT_PATH), artifactBytes);
     process.stdout.write(
       `samplePlaygroundsWritten=${qualified.length} excluded=${decisions.length - qualified.length} sampleReadmes=${readmesWritten}${
-        overlayChanged ? " overlay=updated (run npm run samples:migrate:v1)" : ""
+        catalogDrift.length > 0
+          ? ` catalog=stale (copy the playground entry for ${catalogDrift.join(", ")} into ${CATALOG_PATH})`
+          : ""
       }\n`,
     );
     return;
@@ -1211,6 +1226,7 @@ function main() {
     }
   }
   if (overlayChanged) problems.push(`${OVERLAY_PATH} playground entries have drifted`);
+  for (const id of catalogDrift) problems.push(`${CATALOG_PATH} playground entry for ${id} has drifted`);
   // Tracked, not merely present: `.gitignore`'s `dist/` rule matches
   // `samples/dist/` at any depth, so an untracked artifact reads as correct in
   // a working tree and as missing in a fresh checkout. Ask git, not the disk.

@@ -242,13 +242,13 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": ["npm run demo:ai-spatial-builder:build", "npm run demo:ai-spatial-builder:evidence"]
+          "commands": ["npm run demo:ai-spatial-builder:build"]
         },
         "live": {
           "mode": "unavailable",
           "targetMode": "authenticated",
           "status": "skipped",
-          "commands": ["npm run demo:ai-spatial-builder:live-evidence"],
+          "commands": [],
           "evidencePath": "examples/ai-spatial-app-builder/evidence/live-skipped.v1.json",
           "expiresAt": "2027-02-09T22:38:54.205Z"
         }
@@ -625,7 +625,7 @@
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": ["npm run evidence:cog:live"],
+          "commands": [],
           "evidencePath": "samples/evidence/imagery-cog-quickstart/live.v1.json",
           "expiresAt": "2027-01-03T05:05:09.619Z"
         }
@@ -711,7 +711,7 @@
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": ["npm run evidence:first-map:live"],
+          "commands": [],
           "evidencePath": "samples/evidence/maplibre-quickstart/live.v1.json",
           "expiresAt": "2027-01-03T05:03:43.579Z"
         }
@@ -761,7 +761,7 @@
         "live": {
           "mode": "demo-live",
           "status": "executed",
-          "commands": ["npm run evidence:migration-workbench:live"],
+          "commands": [],
           "evidencePath": "samples/evidence/migration-workbench/live.v1.json",
           "expiresAt": "2027-01-03T05:05:27.162Z"
         }
@@ -1204,7 +1204,7 @@
         "live": {
           "mode": "public-live",
           "status": "planned",
-          "commands": ["npm run evidence:overture:live"]
+          "commands": []
         }
       },
       "expectedDegradation": "Unsupported or malformed ranges, expired objects, unsafe plans, worker failures, the 10-second source-probe deadline, and the 30-second engine budget stop explicitly. DuckDB full-HTTP fallback is disabled; scheduled evidence rejects un-ranged GETs and measures browser range bytes, while rows scanned and row groups pruned remain unverified.",
@@ -1247,7 +1247,7 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": ["npm run demo:pmtiles-static:mock"]
+          "commands": ["npm run demo:pmtiles-static:build"]
         },
         "live": {
           "mode": "public-live",
@@ -1474,7 +1474,7 @@
           "mode": "unavailable",
           "targetMode": "demo-live",
           "status": "skipped",
-          "commands": ["npm run bench:live"],
+          "commands": [],
           "evidencePath": "examples/realtime-incident-dashboard/evidence/live-skipped.v1.json",
           "expiresAt": "2027-02-09T22:38:54.551Z"
         }
@@ -1609,7 +1609,7 @@
         "live": {
           "mode": "public-live",
           "status": "executed",
-          "commands": ["npm run demo:service-explorer:live-evidence"],
+          "commands": [],
           "evidencePath": "samples/evidence/service-explorer/live.v1.json",
           "expiresAt": "2027-01-03T05:06:25.728Z"
         }
@@ -1866,13 +1866,13 @@
         "fixture": {
           "mode": "fixture",
           "status": "executed",
-          "commands": ["npm run demo:spatial-analytics:build", "npm run demo:spatial-analytics:evidence"]
+          "commands": ["npm run demo:spatial-analytics:build"]
         },
         "live": {
           "mode": "unavailable",
           "targetMode": "public-live",
           "status": "skipped",
-          "commands": ["npm run demo:spatial-analytics:live-evidence"],
+          "commands": [],
           "evidencePath": "examples/spatial-analytics-workbench/evidence/live-skipped.v1.json",
           "expiresAt": "2027-03-02T22:15:19.647Z"
         }
