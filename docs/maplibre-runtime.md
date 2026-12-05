@@ -272,7 +272,9 @@ escape hatches.
 With the MapLibre peer, mounting starts once the style is initialized, even
 while other sources or basemap tiles load. For GeoJSON queries, `mounted.ready`
 and `refresh()` wait for a frame with that source loaded when the host exposes
-`isSourceLoaded()`.
+`isSourceLoaded()`. If the MapLibre host replaces a mounted GeoJSON source,
+create a new mount to refresh it. Disposing the old mount preserves replacement
+sources and layers on the host.
 Use `firstFrameEvent: "idle"` in `rendererOptions` when the workflow needs
 the whole map to settle.
 

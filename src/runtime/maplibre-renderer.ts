@@ -184,7 +184,11 @@ export function maplibreRenderer(
         if (plan.selected?.strategy.startsWith("pmtiles")) {
           await registerPmtilesForMount(maplibre, pmtiles);
         }
-        const mounted = await mountAutomaticSourceToMapLibre(map, request.source, plan, {
+        const sourceMap =
+          plan.selected?.strategy === "geojson-query" && mapLibreStyleMutationGuard(map) !== undefined
+            ? trackGeoJsonArtifacts(map)
+            : map;
+        const mounted = await mountAutomaticSourceToMapLibre(sourceMap, request.source, plan, {
           ...autoOpts,
           ...(queryPlan === undefined ? {} : { queryPlan }),
           ...request.execution,
@@ -192,15 +196,12 @@ export function maplibreRenderer(
         });
         const frame = {
           event: rendererOptions.firstFrameEvent ?? "render",
-          source:
-            mounted.strategy === "geojson-query"
-              ? { id: mounted.sourceId, handle: map.getSource(mounted.sourceId) }
-              : undefined,
+          source: mounted.strategy === "geojson-query" ? { id: mounted.sourceId, map: sourceMap } : undefined,
         } as const;
         const overlays = await attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
         const viewportHandle =
           mounted.strategy === "geojson-query"
-            ? attachOptionalViewportQuery(map, request.source, {
+            ? attachOptionalViewportQuery(sourceMap, request.source, {
                 ...viewportBaseQueryFromPlan<T>(queryPlan),
                 sourceId: mounted.sourceId,
                 option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
@@ -213,9 +214,7 @@ export function maplibreRenderer(
           disposePromise = disposeMapLibreSession(() => {
             overlays?.dispose();
             viewportHandle?.dispose();
-            if (host.owned || frame.source === undefined || map.getSource(frame.source.id) === frame.source.handle) {
-              mounted.dispose();
-            }
+            mounted.dispose();
           }, host);
           return disposePromise;
         };
@@ -234,7 +233,6 @@ export function maplibreRenderer(
           async refresh(refreshOptions = {}) {
             const signal = combineSignals(request.signal, refreshOptions.signal);
             throwIfAborted(signal);
-            if (frame.source !== undefined) assertFrameSource(map, frame.source);
             await mounted.refresh({ ...request.execution, signal });
             await firstUsableFrame(map, frame, signal);
           },
@@ -502,7 +500,7 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
-function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
+function mapLibreStyleMutationGuard(map: MapLibreRendererMap): (() => void) | undefined {
   const style = "style" in map ? map.style : undefined;
   if (
     typeof style !== "object" ||
@@ -512,11 +510,17 @@ function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
     !("_checkLoaded" in style) ||
     typeof style._checkLoaded !== "function"
   ) {
-    return false;
+    return undefined;
   }
+  return style._checkLoaded.bind(style);
+}
+
+function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
+  const checkLoaded = mapLibreStyleMutationGuard(map);
+  if (!checkLoaded) return false;
   // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
   try {
-    style._checkLoaded();
+    checkLoaded();
     return true;
   } catch (error) {
     if (
@@ -531,6 +535,37 @@ function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
   }
 }
 
+// MapLibre exposes the source and layer objects directly. Structural hosts can return fresh facades.
+function trackGeoJsonArtifacts(map: MapLibreRendererMap): SourceToMapLibreMap {
+  const sources = new Map<string, unknown>();
+  const layers = new Map<string, unknown>();
+  return {
+    addSource(id, source) {
+      map.addSource(id, source);
+      sources.set(id, map.getSource(id));
+    },
+    addLayer(layer, beforeId) {
+      map.addLayer(layer, beforeId);
+      const id = String((layer as { readonly id: unknown }).id);
+      layers.set(id, map.getLayer(id));
+    },
+    getSource(id) {
+      const source = map.getSource(id);
+      return !sources.has(id) || sources.get(id) === source ? source : undefined;
+    },
+    getLayer(id) {
+      const layer = map.getLayer(id);
+      return !layers.has(id) || layers.get(id) === layer ? layer : undefined;
+    },
+    removeSource: map.removeSource.bind(map),
+    removeLayer: map.removeLayer.bind(map),
+    getBounds: map.getBounds?.bind(map),
+    getZoom: map.getZoom?.bind(map),
+    on: map.on?.bind(map),
+    off: map.off?.bind(map),
+  } satisfies MapLibreRendererMap;
+}
+
 async function firstUsableFrame(
   map: MapLibreRendererMap,
   {
@@ -538,7 +573,7 @@ async function firstUsableFrame(
     source,
   }: {
     readonly event: "render" | "idle";
-    readonly source: { readonly id: string; readonly handle: unknown } | undefined;
+    readonly source: { readonly id: string; readonly map: SourceToMapLibreMap } | undefined;
   },
   signal: AbortSignal,
 ): Promise<void> {
@@ -548,23 +583,16 @@ async function firstUsableFrame(
     events: [event],
     requestEvent: () => map.triggerRepaint(),
     acceptEvent: () => {
-      if (source === undefined || typeof map.isSourceLoaded !== "function") return true;
-      assertFrameSource(map, source);
-      return map.isSourceLoaded(source.id) === true;
+      if (source === undefined) return true;
+      if (source.map.getSource(source.id) == null) {
+        throw new HonuaAutomaticMapLibreStrategyError(
+          "map-mutation-failed",
+          `Mounted source "${source.id}" changed before rendering.`,
+        );
+      }
+      return typeof map.isSourceLoaded !== "function" || map.isSourceLoaded(source.id) === true;
     },
   });
-}
-
-function assertFrameSource(
-  map: MapLibreRendererMap,
-  { id, handle }: { readonly id: string; readonly handle: unknown },
-): void {
-  if (handle == null || map.getSource(id) !== handle) {
-    throw new HonuaAutomaticMapLibreStrategyError(
-      "map-mutation-failed",
-      `Mounted source "${id}" changed before rendering.`,
-    );
-  }
 }
 
 function waitForMapEvent(
