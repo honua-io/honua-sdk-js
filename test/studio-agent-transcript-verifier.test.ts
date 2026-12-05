@@ -306,18 +306,6 @@ describe("StudioAiTranscriptVerifier", () => {
     });
   });
 
-  it("rejects a modified ML-DSA signature of the correct length", async () => {
-    const value = await fixture();
-    const signature = Buffer.from(value.provenance.signature, "base64");
-    signature[0] = signature[0]! ^ 1;
-    const provenance = { ...value.provenance, signature: b64(signature) };
-
-    await expect(value.verifier.verify(provenance, value.request, value.events)).resolves.toMatchObject({
-      ok: false,
-      reason: "invalid-signature",
-    });
-  });
-
   it.each([
     ["revoked key", { revoked: true }, (value: Awaited<ReturnType<typeof fixture>>) => value.issuedAt],
     [
@@ -344,5 +332,17 @@ describe("StudioAiTranscriptVerifier", () => {
       crypto,
     });
     await expect(verifier.verify(value.provenance, value.request, value.events)).resolves.toMatchObject({ ok: false });
+  });
+});
+
+it("rejects a modified ML-DSA signature of the correct length", async () => {
+  const value = await fixture();
+  const signature = Buffer.from(value.provenance.signature, "base64");
+  signature[0] = signature[0]! ^ 1;
+  const provenance = { ...value.provenance, signature: b64(signature) };
+
+  await expect(value.verifier.verify(provenance, value.request, value.events)).resolves.toMatchObject({
+    ok: false,
+    reason: "invalid-signature",
   });
 });
