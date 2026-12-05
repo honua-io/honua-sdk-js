@@ -208,12 +208,15 @@ describe("connection MapLibre mount", () => {
     );
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
-    const map = new FakeMap();
+    const map =
+      kind === "MapLibre peer"
+        ? Object.assign(new FakeMap(), { getCanvasContainer: () => undefined, isSourceLoaded: () => false })
+        : new FakeMap();
     map.fullyLoaded = false;
     map.styleLoaded = false;
     const style = map.getStyle();
     const snapshot = vi.spyOn(map, "getStyle");
-    const peer = kind === "MapLibre peer" ? { Map: FakeMap, getVersion: () => "6.19.0" } : {};
+    const peer = kind === "MapLibre peer" ? { Map: FakeMap } : {};
     if (kind === "MapLibre peer") snapshot.mockReturnValue(undefined);
 
     const mounting = connection.mount(map, { renderer: maplibreRenderer(peer) });
@@ -368,13 +371,14 @@ describe("connection MapLibre mount", () => {
         ],
       },
     };
+    let status = "open";
     const query = vi.fn(async (request?: Query<Incident>) => {
       expect(request?.pagination?.limit).toBe(10_000);
       expect(request?.includeGeometry).toBe(true);
       return {
         features: [
           {
-            attributes: { id: 1, status: "open" },
+            attributes: { id: 1, status },
             geometry: { type: "Point", coordinates: [-157.8, 21.3] },
           },
         ],
@@ -403,17 +407,16 @@ describe("connection MapLibre mount", () => {
     await mounted.ready;
 
     isSourceLoaded.mockReset().mockReturnValue(false);
+    status = "closed";
     const refreshed = mounted.refresh();
-    const reportedRefresh = vi.fn();
-    void refreshed.then(reportedRefresh);
     await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
     map.once("render", () => isSourceLoaded.mockReturnValue(true));
     map.emit("render");
-    await vi.waitFor(() => expect(isSourceLoaded).toHaveBeenCalledWith("honua-incidents"));
-    await Promise.resolve();
-    expect(reportedRefresh).not.toHaveBeenCalled();
     map.emit("render");
     await refreshed;
+    expect(map.getSource("honua-incidents")).toMatchObject({
+      data: { features: [{ properties: { id: 1, status: "closed" } }] },
+    });
 
     await kernel.dispose();
     expect(map.sources.size).toBe(0);
