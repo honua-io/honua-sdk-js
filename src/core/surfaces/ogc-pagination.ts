@@ -1,4 +1,4 @@
-import { type HonuaPageLimitBehavior, enforcePageLimit } from "../page-limit.js";
+import { type HonuaPageLimitBehavior, HonuaResultTruncatedError, enforcePageLimit } from "../page-limit.js";
 import type { HonuaOgcFeatureCollectionResponse, HonuaOgcFeatureResponse, HonuaOgcLink } from "../types.js";
 import { isObject } from "./helpers.js";
 
@@ -35,18 +35,25 @@ export interface OgcItemsDrainOptions {
   readonly maxPages: number;
   readonly startOffset: number;
   readonly totalLimit?: number;
+  /** Trailing rows of `totalLimit` requested only to detect more data; a read that falls short of them is complete. */
+  readonly lookaheadRows?: number;
   readonly onPageLimit?: HonuaPageLimitBehavior;
 }
 
 /**
  * Page `/items` following server-advertised `rel="next"` links, falling back
- * to `limit`/`offset` arithmetic when no usable next link is present.
+ * to `limit`/`offset` arithmetic when no usable next link is present. When an
+ * offset-addressed next link stops (for example at the server's offset cap or
+ * after it shortened or emptied a page) while `numberMatched` reports more
+ * items and the read still lacks rows it needs, it fails with
+ * {@link HonuaResultTruncatedError} instead of returning a partial result.
  */
 export async function* drainOgcItemPages(
   fetchPage: (page: OgcItemsPageRequest) => Promise<HonuaOgcFeatureCollectionResponse>,
   options: OgcItemsDrainOptions,
 ): AsyncGenerator<HonuaOgcFeatureResponse[], void, undefined> {
   const { pageSize, maxPages, startOffset, totalLimit } = options;
+  const requiredItems = totalLimit === undefined ? undefined : totalLimit - (options.lookaheadRows ?? 0);
   const seenCursorKeys = new Set<string>();
   const seenPageKeys = new Set<string>();
   let cursor: OgcItemsCursor | undefined;
@@ -59,7 +66,10 @@ export async function* drainOgcItemPages(
     const sentOffset = cursor === undefined ? startOffset + page * pageSize : undefined;
     const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
     const pageFeatures = extractOgcFeatures(response);
-    if (pageFeatures.length === 0) break;
+    if (pageFeatures.length === 0) {
+      if (requiredItems === undefined || emitted < requiredItems) assertLinkedReadComplete(response, cursor, 0);
+      break;
+    }
 
     const pageKey = ogcPageIdentityKey(pageFeatures);
     if (pageKey !== undefined && seenPageKeys.has(pageKey)) break;
@@ -75,10 +85,36 @@ export async function* drainOgcItemPages(
       cursor = next;
       continue;
     }
-    if (cursor !== undefined || pageFeatures.length < limit) break;
+    if (cursor === undefined && pageFeatures.length >= limit) continue;
+    if (requiredItems === undefined || emitted < requiredItems) {
+      assertLinkedReadComplete(response, cursor, pageFeatures.length);
+    }
+    break;
   }
   const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
   enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
+}
+
+function cursorOffset(cursor: OgcItemsCursor): number | undefined {
+  let offset: number | undefined;
+  for (const [key, value] of Object.entries(cursor.params)) {
+    const folded = ogcParamKey(key);
+    if (OGC_CURSOR_PARAM_NAMES.has(folded)) return undefined;
+    if (OGC_OFFSET_PARAM_NAMES.has(folded)) offset = Number(value);
+  }
+  return offset !== undefined && Number.isSafeInteger(offset) && offset >= 0 ? offset : undefined;
+}
+
+function assertLinkedReadComplete(
+  response: HonuaOgcFeatureCollectionResponse,
+  cursor: OgcItemsCursor | undefined,
+  pageLength: number,
+): void {
+  const pageOffset = cursor === undefined ? undefined : cursorOffset(cursor);
+  const matched = response.numberMatched;
+  if (pageOffset === undefined || typeof matched !== "number") return;
+  const itemsRead = pageOffset + pageLength;
+  if (matched > itemsRead) throw new HonuaResultTruncatedError({ itemsRead, itemsMatched: matched });
 }
 
 export function withOgcItemsPage<T extends { extraParams?: Record<string, string | number | boolean> }>(
