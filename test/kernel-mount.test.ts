@@ -595,7 +595,7 @@ describe("connection MapLibre mount", () => {
     expect([...map.layers.values()]).toEqual([replacementLayer]);
   });
 
-  it("mounts GeoJSON after the style reloads during the initial query", async () => {
+  it.each(["direct", "forwarded"])("mounts GeoJSON after a style reload on a %s host", async (kind) => {
     const descriptor: SourceDescriptor = {
       id: "reloading",
       protocol: "ogc-features",
@@ -603,10 +603,11 @@ describe("connection MapLibre mount", () => {
       capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
     };
     const map = new FakeMap();
+    let mutationReady = true;
     const checkLoaded = () => {
-      if (!map.styleLoaded) throw new Error("Style is not done loading.");
+      if (!mutationReady) throw new Error("Style is not done loading.");
     };
-    Object.assign(map, { style: { map, _checkLoaded: checkLoaded } });
+    Object.assign(map, { style: { map: kind === "direct" ? map : new FakeMap(), _checkLoaded: checkLoaded } });
     const addSource = map.addSource.bind(map);
     vi.spyOn(map, "addSource").mockImplementation((id, spec) => {
       checkLoaded();
@@ -617,6 +618,7 @@ describe("connection MapLibre mount", () => {
       .fn(async () => result)
       .mockImplementationOnce(async () => {
         map.styleLoaded = false;
+        mutationReady = false;
         return result;
       });
     const data = fixture(descriptor, query);
@@ -631,7 +633,7 @@ describe("connection MapLibre mount", () => {
       await vi.waitFor(() => expect(mountingFailed || map.listeners.get("style.load")?.size === 1).toBe(true));
       expect(mountingFailed).toBe(false);
       expect(map.sources.size).toBe(0);
-      map.styleLoaded = true;
+      mutationReady = true;
       map.emit("style.load");
       const mounted = await mounting;
       map.emit("render");
