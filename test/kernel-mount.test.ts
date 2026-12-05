@@ -595,7 +595,7 @@ describe("connection MapLibre mount", () => {
     expect([...map.layers.values()]).toEqual([replacementLayer]);
   });
 
-  it.each(["direct", "forwarded", "forwarded with an early event"])(
+  it.each(["direct", "forwarded", "forwarded with an early event", "missing layer anchor"])(
     "mounts GeoJSON after a style reload on a %s host",
     async (kind) => {
       const descriptor: SourceDescriptor = {
@@ -604,7 +604,15 @@ describe("connection MapLibre mount", () => {
         locator: { url: "https://features.example.test/ogc", collectionId: "reloading" },
         capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
       };
-      const map = new FakeMap();
+      class StyleReloadMap extends FakeMap {
+        override addLayer(layer: unknown, beforeId?: string): void {
+          if (beforeId && !this.layers.has(beforeId)) return;
+          super.addLayer(layer);
+        }
+      }
+      const map = new StyleReloadMap();
+      const losesAnchor = kind === "missing layer anchor";
+      if (losesAnchor) map.layers.set("labels", { id: "labels" });
       let mutationReady = true;
       const checkLoaded = () => {
         if (!mutationReady) throw new Error("Style is not done loading.");
@@ -637,7 +645,10 @@ describe("connection MapLibre mount", () => {
       const data = fixture(descriptor, query);
       const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
       const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
-      const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
+      const mounting = connection.mount(map, {
+        renderer: maplibreRenderer({}),
+        ...(losesAnchor ? { rendererOptions: { beforeId: "labels" } } : {}),
+      });
       let mountingFailed = false;
       void mounting.catch(() => {
         mountingFailed = true;
@@ -650,7 +661,14 @@ describe("connection MapLibre mount", () => {
           expect(mountingFailed).toBe(false);
           expect(map.sources.size).toBe(0);
           mutationReady = true;
+          if (losesAnchor) map.layers.delete("labels");
           map.emit("style.load");
+        }
+        if (losesAnchor) {
+          await expect(mounting).rejects.toThrow("Failed to mount source");
+          expect(map.sources.size).toBe(0);
+          expect(map.layers.size).toBe(0);
+          return;
         }
         const mounted = await mounting;
         map.emit("render");
