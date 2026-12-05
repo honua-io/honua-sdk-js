@@ -595,55 +595,73 @@ describe("connection MapLibre mount", () => {
     expect([...map.layers.values()]).toEqual([replacementLayer]);
   });
 
-  it.each(["direct", "forwarded"])("mounts GeoJSON after a style reload on a %s host", async (kind) => {
-    const descriptor: SourceDescriptor = {
-      id: "reloading",
-      protocol: "ogc-features",
-      locator: { url: "https://features.example.test/ogc", collectionId: "reloading" },
-      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
-    };
-    const map = new FakeMap();
-    let mutationReady = true;
-    const checkLoaded = () => {
-      if (!mutationReady) throw new Error("Style is not done loading.");
-    };
-    Object.assign(map, { style: { map: kind === "direct" ? map : new FakeMap(), _checkLoaded: checkLoaded } });
-    const addSource = map.addSource.bind(map);
-    vi.spyOn(map, "addSource").mockImplementation((id, spec) => {
-      checkLoaded();
-      addSource(id, spec);
-    });
-    const result = emptyResult<Record<string, unknown>>();
-    const query = vi
-      .fn(async () => result)
-      .mockImplementationOnce(async () => {
-        map.styleLoaded = false;
-        mutationReady = false;
-        return result;
+  it.each(["direct", "forwarded", "forwarded with an early event"])(
+    "mounts GeoJSON after a style reload on a %s host",
+    async (kind) => {
+      const descriptor: SourceDescriptor = {
+        id: "reloading",
+        protocol: "ogc-features",
+        locator: { url: "https://features.example.test/ogc", collectionId: "reloading" },
+        capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+      };
+      const map = new FakeMap();
+      let mutationReady = true;
+      const checkLoaded = () => {
+        if (!mutationReady) throw new Error("Style is not done loading.");
+      };
+      Object.assign(map, { style: { map: kind === "direct" ? map : new FakeMap(), _checkLoaded: checkLoaded } });
+      const addSource = map.addSource.bind(map);
+      vi.spyOn(map, "addSource").mockImplementation((id, spec) => {
+        checkLoaded();
+        addSource(id, spec);
       });
-    const data = fixture(descriptor, query);
-    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
-    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
-    const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
-    let mountingFailed = false;
-    void mounting.catch(() => {
-      mountingFailed = true;
-    });
-    try {
-      await vi.waitFor(() => expect(mountingFailed || map.listeners.get("style.load")?.size === 1).toBe(true));
-      expect(mountingFailed).toBe(false);
-      expect(map.sources.size).toBe(0);
-      mutationReady = true;
-      map.emit("style.load");
-      const mounted = await mounting;
-      map.emit("render");
-      await mounted.ready;
-      expect(map.sources.size).toBe(1);
-      expect(query).toHaveBeenCalledOnce();
-    } finally {
-      await kernel.dispose();
-    }
-  });
+      const earlyEvent = kind === "forwarded with an early event";
+      if (earlyEvent) {
+        const once = map.once.bind(map);
+        vi.spyOn(map, "once").mockImplementation((event, listener) => {
+          if (event === "style.load" && !mutationReady) {
+            mutationReady = true;
+            map.emit(event);
+          }
+          once(event, listener);
+        });
+      }
+      const result = emptyResult<Record<string, unknown>>();
+      const query = vi
+        .fn(async () => result)
+        .mockImplementationOnce(async () => {
+          map.styleLoaded = false;
+          mutationReady = false;
+          return result;
+        });
+      const data = fixture(descriptor, query);
+      const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+      const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+      const mounting = connection.mount(map, { renderer: maplibreRenderer({}) });
+      let mountingFailed = false;
+      void mounting.catch(() => {
+        mountingFailed = true;
+      });
+      try {
+        if (earlyEvent) {
+          await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
+        } else {
+          await vi.waitFor(() => expect(mountingFailed || map.listeners.get("style.load")?.size === 1).toBe(true));
+          expect(mountingFailed).toBe(false);
+          expect(map.sources.size).toBe(0);
+          mutationReady = true;
+          map.emit("style.load");
+        }
+        const mounted = await mounting;
+        map.emit("render");
+        await mounted.ready;
+        expect(map.sources.size).toBe(1);
+        expect(query).toHaveBeenCalledOnce();
+      } finally {
+        await kernel.dispose();
+      }
+    },
+  );
 
   it("does not wait for host-wide loading to finish after a structural GeoJSON query", async () => {
     const descriptor: SourceDescriptor = {

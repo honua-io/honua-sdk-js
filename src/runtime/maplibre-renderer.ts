@@ -591,7 +591,7 @@ async function mountRendererSource<T>(
   await applyGeoJsonProjection(
     sourceMap,
     { ...specification, layers, beforeId: options.beforeId },
-    { host: map, signal: options.signal },
+    { host: map, signal: options.signal, rollback: () => mounted.dispose() },
   );
   return { mounted, sourceMap };
 }
@@ -599,7 +599,15 @@ async function mountRendererSource<T>(
 async function applyGeoJsonProjection(
   map: SourceToMapLibreMap,
   specification: MapLibreArtifactMountSpec,
-  { host, signal }: { readonly host: MapLibreRendererMap; readonly signal: AbortSignal },
+  {
+    host,
+    signal,
+    rollback,
+  }: {
+    readonly host: MapLibreRendererMap;
+    readonly signal: AbortSignal;
+    readonly rollback: () => void;
+  },
 ): Promise<void> {
   assertReadinessHost(host);
   const { sourceId, layers } = specification;
@@ -609,7 +617,8 @@ async function applyGeoJsonProjection(
     getSource: (id: string) => host.getSource(id) || undefined,
     getLayer: (id: string) => host.getLayer(id) || undefined,
   };
-  while (true) {
+  let applied = false;
+  const attempt = (): boolean => {
     throwIfAborted(signal);
     const conflict = findMapLibreArtifactConflict(currentStyle, sourceId, layerIds);
     if (conflict) {
@@ -619,11 +628,13 @@ async function applyGeoJsonProjection(
       );
     }
     const result = mountMapLibreArtifactsTransactional(map, specification);
-    if (result.ok) return;
+    if (result.ok) {
+      applied = true;
+      return true;
+    }
     // A full style reload can interrupt the initial query even on a host that only forwards public methods.
     if (isStyleLoadingError(result.cause) && result.rollbackFailures.length === 0) {
-      await waitForMapEvent(host, signal, { events: ["style.load", "load"] });
-      continue;
+      return false;
     }
     throw new HonuaMapLibreSourceAdapterError(
       "map-mutation-failed",
@@ -638,6 +649,21 @@ async function applyGeoJsonProjection(
       },
       { cause: result.cause },
     );
+  };
+  try {
+    while (!applied && !attempt()) {
+      await waitForMapEvent(host, signal, { events: ["style.load", "load"], isReady: attempt });
+    }
+    throwIfAborted(signal);
+  } catch (error) {
+    if (applied) {
+      try {
+        rollback();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], "MapLibre projection and rollback failed");
+      }
+    }
+    throw error;
   }
 }
 
@@ -778,7 +804,7 @@ function waitForMapEvent(
         if (settled) break;
         subscribe();
       }
-      if (isReady?.()) completed();
+      if (!settled && isReady?.()) completed();
       if (signal.aborted) aborted();
       if (!settled) requestEvent?.();
     } catch (error) {
