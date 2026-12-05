@@ -626,9 +626,58 @@ describe("connection MapLibre mount", () => {
       map.emit("render");
       await mounted.ready;
       expect(map.sources.size).toBe(1);
+      expect(query).toHaveBeenCalledOnce();
     } finally {
       await kernel.dispose();
     }
+  });
+
+  it.each(["setup", "teardown"])("removes borrowed artifacts when overlay %s fails", async (phase) => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/imagery/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const { source } = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    const map = new FakeMap();
+    const error = new Error(`Overlay ${phase} failed`);
+    Object.assign(map, { on: vi.fn() });
+    if (phase === "setup") {
+      Object.assign(map, {
+        getContainer: () => {
+          throw error;
+        },
+      });
+    } else {
+      const off = map.off.bind(map);
+      vi.spyOn(map, "off").mockImplementation((event, listener) => {
+        if (event === "click") throw error;
+        off(event, listener);
+      });
+    }
+    const mounting = maplibreRenderer({}).mount(map, {
+      source,
+      ownership: "borrowed",
+      signal: new AbortController().signal,
+      queryIntent: "default",
+      execution: {},
+      planQuery: async () => {
+        throw new Error("Unexpected query plan");
+      },
+      rendererOptions: { popup: () => null },
+    });
+    if (phase === "setup") {
+      await expect(mounting).rejects.toThrow(error.message);
+    } else {
+      const mounted = await mounting;
+      map.emit("render");
+      await mounted.ready;
+      await expect(mounted.dispose()).rejects.toThrow(error.message);
+    }
+    expect(map.layers.size).toBe(0);
+    expect(map.sources.size).toBe(0);
+    expect(map.removeCount).toBe(0);
   });
 
   it.each(["mount", "refresh"])("settles a direct renderer's pending %s frame on disposal", async (phase) => {
