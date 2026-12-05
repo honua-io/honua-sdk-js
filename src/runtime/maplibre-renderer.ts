@@ -481,21 +481,9 @@ async function waitUntilStyleReady(
   throwIfAborted(signal);
   assertReadinessHost(map);
   const event = owned ? "load" : "style.load";
-  if (
-    "getCanvasContainer" in map &&
-    typeof map.getCanvasContainer === "function" &&
-    typeof map.isSourceLoaded === "function" &&
-    typeof map.getStyle === "function"
-  ) {
-    // MapLibre exposes the parsed style before its sources and tiles are idle.
-    const canMutate = (): boolean => map.getStyle?.() != null;
-    const events = owned ? [event, "style.load"] : [event, "data"];
-    while (!canMutate()) await waitForMapEvent(map, signal, { events, isReady: canMutate });
-    return;
-  }
   if (typeof map.isStyleLoaded === "function") {
-    const isReady = (): boolean => map.isStyleLoaded?.() === true;
-    const events = owned ? [event] : [event, "data"];
+    const isReady = (): boolean => activeMapLibreStyleReady(map) ?? map.isStyleLoaded?.() === true;
+    const events = owned ? [event, "style.load"] : [event, "data"];
     while (!isReady()) await waitForMapEvent(map, signal, { events, isReady });
     return;
   }
@@ -508,6 +496,22 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
+function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean | undefined {
+  const style = "style" in map ? map.style : undefined;
+  if (
+    typeof style !== "object" ||
+    style === null ||
+    !("map" in style) ||
+    style.map !== map ||
+    !("serialize" in style) ||
+    typeof style.serialize !== "function"
+  ) {
+    return undefined;
+  }
+  // The active MapLibre Style can serialize once mutations are allowed, while tiles may still be pending.
+  return style.serialize() != null;
+}
+
 async function firstUsableFrame(
   map: MapLibreRendererMap,
   { event, sourceId }: { readonly event: "render" | "idle"; readonly sourceId: string | undefined },
@@ -517,7 +521,16 @@ async function firstUsableFrame(
   assertReadinessHost(map);
   const frame = waitForMapEvent(map, signal, {
     events: [event],
-    acceptEvent: () => sourceId === undefined || map.isSourceLoaded?.(sourceId) !== false,
+    acceptEvent: () => {
+      if (sourceId === undefined || typeof map.isSourceLoaded !== "function") return true;
+      if (map.getSource(sourceId) == null) {
+        throw new HonuaAutomaticMapLibreStrategyError(
+          "map-mutation-failed",
+          `Mounted source "${sourceId}" was removed before rendering.`,
+        );
+      }
+      return map.isSourceLoaded(sourceId) === true;
+    },
   });
   map.triggerRepaint();
   await frame;
