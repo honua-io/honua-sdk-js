@@ -24,48 +24,35 @@ A feature PR commits **only**:
 - **bundle-budget resets** when your change legitimately grows a shipped
   entrypoint (edit `bundle-budgets.json`; see below).
 
-A feature PR should **not** regenerate or reseal the shared derived-artifact
-set. That set is regenerated automatically on trunk after your PR merges.
+A feature PR should **not** regenerate the shared derived-artifact set just to
+make CI green.
 
-### Derived artifacts are regenerated on trunk, not in your PR
+### Derived-artifact checks run relaxed
 
-Historically every PR had to reseal ~17 generated files (sample evidence
-receipts + runs, `samples/dist/*`, `samples/contract/v2/consumer-fixtures/*`,
-`bench/cross-sdk/corpus.json`, `docs/bundle-sizes.md`, `llms.txt` /
-`llms-full.txt`, `docs/comparison.md`, `docs/errors.md`, `api-report/`,
-`examples/migration-workbench/public/artifacts/*`). Because those outputs were
-bound to a whole-tree source digest, any change invalidated them, they conflicted
-across concurrent PRs, and merges serialized. (honua-io/honua-sdk-js#677.)
-
-Now:
-
-- **PR CI runs in relaxed mode** (`HONUA_DERIVED_ARTIFACTS_RELAX=1`). The
-  sample-publication contract and the llms / comparison / api-report / bench /
-  migration-workbench freshness gates still validate schema, freshness, artifact
-  digests, and catalog/dist coherence, but they do **not** require the derived
-  artifacts to have been regenerated against your tree.
+- **PR and trunk CI run in relaxed mode** (`HONUA_DERIVED_ARTIFACTS_RELAX=1`).
+  The llms / comparison / api-report / bench / migration-workbench freshness
+  gates still validate schema and artifact digests, but they do **not** require
+  the derived artifacts to have been regenerated against your tree.
 - **The functional gates are unchanged.** `typecheck`, `check`, `build`, unit /
-  e2e tests, the Playwright smoke suite, and — importantly — kit qualification
-  from source and packed SDK (`samples:run -- verify --kit --sdk-mode
-  source|packed`) all run at PR time. **A PR that genuinely breaks a sample
-  still fails.**
-- Playground artifact checks allow exclusion diagnostic text to await trunk
-  regeneration in derived-artifact relaxed mode. Artifact schemas, exclusion identities and
-  categories, SDK pins, qualified projects, catalog links, and README blocks
-  remain checked; strict mode requires byte equality. The scheduled regeneration
-  workflow refreshes only the decision artifact and then runs the strict check.
-- **Trunk CI runs relaxed too.** No workflow reseals or commits derived
-  artifacts back to trunk; refresh one deliberately, in its own PR, with its
-  generator command.
+  e2e tests, the Playwright smoke suite, and kit qualification from source and
+  packed SDK (`samples:run -- verify --kit --sdk-mode source|packed`) all run at
+  PR time. **A PR that genuinely breaks a sample still fails.**
+- Playground artifact checks allow exclusion diagnostic text to lag in relaxed
+  mode. Artifact schemas, exclusion identities and categories, SDK pins,
+  qualified projects, catalog links, and README blocks remain checked; strict
+  mode requires byte equality.
+- No workflow regenerates or commits derived artifacts. Refresh one
+  deliberately, in its own PR, with its generator command.
 
-So: do not run `samples:generate`, `docs:llms`, `docs:comparison`,
-`report:bundle-sizes`, `report:api`, `docs:error-codes`,
-`bench:references:source-tree:write`, or
+So: do not run `docs:llms`, `docs:comparison`, `report:bundle-sizes`,
+`report:api`, `docs:error-codes`, `bench:references:source-tree:write`, or
 `demo:migration-workbench:artifacts:write` just to make CI green.
-`samples:generate` rewrites the sample CI selection
-(`samples/dist/sample-ci-selection.v2.json`) from `samples/catalog.v2.json`;
-the site projection under `samples/dist/` is a committed input that the docs
-gallery verifies against its consumer fixture.
+`samples:verify` validates `samples/catalog.v2.json`, the hand-reviewed sample
+catalog. `scripts/sample-runner.mjs` derives the sample CI selection from that
+catalog on every run; `samples:generate` only writes an inspection copy to
+`.artifacts/sample-ci-selection.v2.json`. The site projection under
+`samples/dist/` is a committed input that the docs gallery verifies against its
+consumer fixture.
 
 ### Bundle budgets stay a PR-time gate
 
@@ -76,8 +63,8 @@ PR and only enforces the ceilings in `bundle-budgets.json` — it never writes t
 1. run `npm run report:bundle-sizes` locally to see the measured sizes;
 2. set the exceeded `bundle-budgets.json` entrypoint ceiling(s) to
    `ceil(measured * 1.1)` and add a `$comment` noting why + the issue number;
-3. commit **`bundle-budgets.json`** (the budget reset is real PR content). The
-   regenerated `docs/bundle-sizes.md` doc lands on trunk automatically.
+3. commit **`bundle-budgets.json`** (the budget reset is real PR content).
+   Leave `docs/bundle-sizes.md` for a deliberate refresh PR.
 
 ## Target every PR at `trunk`
 
@@ -140,10 +127,9 @@ code or data it guards.
 - **Advancing the generated-config MCP pin:** the pin in `src/local-install.ts` must name a version the registry serves *and* declare a peer range that admits this SDK's version -- so it is deliberately not a release-please `extra-files` bump (release-please would advance it before either half is published, and cannot compute the recorded tarball integrity). After the coordinated `@honua/mcp-server` publish, run `npm run sync:mcp-pin` to advance the version and its integrity together. The pin has two homes -- `src/local-install.ts` and the shipped `mcp/release/zero-to-map/configs/*.json`, which `verify:mcp-pin` requires to name the identical pin -- and the sync moves both in one run, so advancing one alone can never leave the tree failing its own gate. `npm run sync:mcp-pin -- --check` reports drift at every one of those sites without writing. Between a release bump and that publish the pin legitimately lags: PR CI stays green and `verify:client-pair` is what refuses to ship it.
 - **Published-release verification and companion gaps:** after an SDK publish, `scripts/verify-published-release.mjs` checks every package recorded at the sealed commit against the registry (version, integrity, publish and provenance attestations, workflow, source commit). `@honua/mcp-server` and `create-honua-app` publish from their own tags, so a companion version can be tagged and never reach the registry (for example when its publish ran before the SDK it needs was public). The receipt reports that as `outcome: "companion-gap"` with a `companionGaps` list. It is kept apart from `outcome: "failed"`, which covers an SDK package problem, a published companion failing any check, or an unreadable registry. The receipt `status` stays `failed` either way, so consumers that need every package still fail closed. In `publish-js-sdk.yml` a gap that persists past the companion grace period ends the step green with a warning, and `scripts/report-companion-gaps.mjs` keeps one open tracking issue per gap. To resolve it: if the tagged version is still the newest release of that package, run its publish workflow again on the same tag once the SDK it needs is public. If a newer version is already published, record the tagged version as skipped and close the issue. Do not publish it, because pre-1.0 publishes take `latest` and an older version would move it backwards.
 - **Scaffold + playgrounds (`packages/create-honua-app`):** `npm run create-app:verify`, `npm run create-app:test`, `npm run create-app:templates:typecheck`, `npm run create-app:verify:package` (packs the scaffold and scaffolds from the tarball), `npm run playgrounds:check` (regenerate the page with `npm run playgrounds:generate`); the registry lane is `HONUA_CREATE_APP_LIVE_ENABLED=true npm run create-app:time-to-map`. See `docs/create-honua-app.md`.
-- **Gallery sample playgrounds (`playgrounds/`):** generated standalone projects for the samples that qualify — `npm run samples:playgrounds:generate` writes them plus the catalog overlay's `playground` links (follow with `npm run samples:migrate:v1`) and the managed `sample-playground` block in each qualifying sample's own `examples/<id>/README.md`, `npm run samples:playgrounds:check` fails on drift in any of the three, `npm run samples:playgrounds:typecheck` compiles them against SDK source, `npm run samples:playgrounds:test` covers the eligibility rules. The scheduled registry lane is `HONUA_PLAYGROUND_LIVE_ENABLED=true npm run samples:playgrounds:smoke` (weekly `sample-playground-live.yml`; never in PR CI): it installs a generated playground from the real npm registry, builds it, serves the production build, and drives it headless. A sample whose data comes from a repository fixture server gets that origin generated too — declare it in `PLAYGROUND_FIXTURE_ORIGINS` (`scripts/sample-playgrounds.mjs`) and the project ships byte-identical copies of the reviewed fixture pack plus a Vite plugin serving the sample's audited same-origin routes. Never edit `playgrounds/` by hand: change the sample under `examples/` and regenerate. See `docs/playgrounds.md`.
+- **Gallery sample playgrounds (`playgrounds/`):** generated standalone projects for the samples that qualify — `npm run samples:playgrounds:generate` writes them plus the catalog overlay's `playground` links and the managed `sample-playground` block in each qualifying sample's own `examples/<id>/README.md`; copy each generated `playground` entry into `samples/catalog.v2.json` by hand. `npm run samples:playgrounds:check` fails on drift in any of those outputs or in the catalog's `playground` entries, `npm run samples:playgrounds:typecheck` compiles them against SDK source, `npm run samples:playgrounds:test` covers the eligibility rules. The scheduled registry lane is `HONUA_PLAYGROUND_LIVE_ENABLED=true npm run samples:playgrounds:smoke` (weekly `sample-playground-live.yml`; never in PR CI): it installs a generated playground from the real npm registry, builds it, serves the production build, and drives it headless. A sample whose data comes from a repository fixture server gets that origin generated too — declare it in `PLAYGROUND_FIXTURE_ORIGINS` (`scripts/sample-playgrounds.mjs`) and the project ships byte-identical copies of the reviewed fixture pack plus a Vite plugin serving the sample's audited same-origin routes. Never edit `playgrounds/` by hand: change the sample under `examples/` and regenerate. See `docs/playgrounds.md`.
 - **Documented executable commands:** `npm run docs:commands:check` proves every `npx` command in a fenced block can actually resolve an executable, by reimplementing npm's own bin derivation against the `bin` maps on disk. `npx` takes a *package*, not a command, so `npx @honua/sdk-js honua <cmd>` cannot run (two bins, neither named `sdk-js`) and `npx honua-js-migrate` 404s (a bin, not a package) unless the same block installed `@honua/honua-migrate` first — both fail only for the reader, never for the author, who already has the bin on PATH (#1596). It reads trailing `#` comments too, so a code-block comment cannot quote a broken command to warn against it; put that warning in the prose. The network lane is `npm run docs:commands:registry` (weekly `documented-packages.yml`; never in PR CI): it installs the pinned candidate from the registry into a throwaway consumer under **default** resolution and runs each documented invocation there, passing only on positive evidence — exit 0 and the resolved executable naming itself — plus a control that the #1596 form is still unresolvable.
 - **Canonical capability keys / coverage snapshot:** `npm run samples:verify` validates `samples/catalog.v2.json`'s `capabilityKeys` against `config/capability-crosswalk.v1.json`; `npm run sdk-coverage:generate` / `npm run sdk-coverage:check` produce and drift-gate `config/sdk-coverage.v1.json` from `config/support-manifest.v1.json` + `config/sdk-coverage-crosswalk.v1.json`. See `docs/capability-keys.md`.
-- **Sample-contract look-ahead clock lane:** `npm run samples:contract:lookahead` re-runs `test/sample-contract.test.ts` against a forward-shifted validation clock (+35d and +95d, clearing the 31-day executed and 90-day non-executed evidence windows) so a fixture whose validity silently depends on the wall-clock date fails weeks before it wedges trunk; on failure it bisects the offset and names the date the fixture tips. `HONUA_SAMPLE_CONTRACT_LOOKAHEAD_DAYS` shifts that one suite's clock and nothing else. See the header of `test/sample-contract.test.ts`.
 
 ## PR issue disposition footer (CI-enforced)
 
@@ -226,8 +212,8 @@ right, not that the PR will pass.
   gate, older branches fail with `Missing script: "<name>"` until they merge
   trunk. Merge or rebase onto `origin/trunk` before diagnosing such a failure
   as a defect in your own work.
-- `docs/bundle-sizes.md` is regenerated on trunk by automation and conflicts
-  often. Never hand-merge it: take trunk's copy and regenerate.
+- `docs/bundle-sizes.md` is generated. Never hand-merge a conflict in it: take
+  trunk's copy and regenerate.
 
   ```bash
   git checkout origin/trunk -- docs/bundle-sizes.md
@@ -289,14 +275,6 @@ workstream must be in Specifica.
 Author commits as the repo owner (`Mike McDougall <mike@honua.io>`). Do not add
 agent/tool attribution (`Co-Authored-By`, "Generated with …", emoji trailers).
 
-## Existing open PRs (migration)
-
-Open PRs that already committed resealed evidence / regenerated artifacts do not
-need to be redone — those files are simply overwritten on the next trunk
-regeneration. When rebasing an in-flight PR onto trunk, prefer resolving any
-`samples/evidence`, `samples/dist`, or other derived-artifact conflicts by taking
-trunk's side; you no longer need to reseal to land.
-
 ## Mechanical review prevention
 
 Run `npm run lint:review` to reject new signatures with more than three parameters,
@@ -313,24 +291,3 @@ a new function or increasing its count fails. Do not regenerate this file to mak
 a normal change pass. For an explicitly reviewed baseline migration, use
 `node scripts/check-review-baseline.mjs --capture` and review the complete diff.
 `npm run test:review-baseline` exercises actual typed ESLint diagnostics.
-
-### SDK release window
-
-The required `PR Issue Disposition` check also holds source changes while a draft
-`js-sdk-v*` release has no Git tag. Its summary identifies the draft and its age.
-This preserves the generated-only lineage needed to reseal the release after its
-release PR merges. All changed paths, including both sides of a rename, must match
-the generated-artifact allowlist to pass during that window. The same allowlist
-is used by sealed-ancestor verification and checked against the regeneration and
-tag-sealing workflows. Regeneration branch names alone grant no exception;
-authenticated, same-repository Release Please PRs retain their existing exception.
-
-`Refresh release window` revalidates both issue disposition and the release window
-on PR events, after Release Please completes, when a release is published
-or deleted, and every ten minutes. This clears held checks after publication or
-tag creation without requiring a new commit. The manual dispatch accepts an
-optional PR number; leave it blank to refresh all open trunk PRs. The trusted
-refresh job checks out only trunk. Its contents permission makes drafts visible;
-it only writes checks and never merges, approves, or edits a PR.
-
-Release Please refreshes the hold before cutting a draft. Active trunk release runs also hold source PRs so concurrent refreshes cannot reopen the window before draft creation; generated-only PRs stay eligible.

@@ -1,5 +1,11 @@
 # Review policy for bot-authored release PRs
 
+**Status:** the derived-artifacts and MCP certification lanes were removed in
+83502e99e (`regenerate-derived-artifacts.yml`, `mcp-cert-scheduled.yml`), and
+the Kepler audit renewal lane in 46b3fd542. Release Please is the only lane
+that still mints the `honua-io-bot` token and authors automation pull requests.
+The decision below is unchanged for that lane.
+
 Issue [#1093](https://github.com/honua-io/honua-sdk-js/issues/1093). The trunk
 ruleset's `copilot_code_review` rule made Release Please PRs unmergeable: the
 rule requires a Copilot review, Copilot does not review bot-authored PRs, and

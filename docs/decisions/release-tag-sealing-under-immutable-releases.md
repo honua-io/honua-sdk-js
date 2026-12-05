@@ -1,5 +1,13 @@
 # Release tag sealing under immutable releases
 
+**Status:** reseal removed in 83502e99e. `regenerate-derived-artifacts.yml`,
+`scripts/release-seal.mjs` and `first-map-release-smoke.yml` no longer exist.
+`release-please.yml` still cuts the JS SDK release as a draft, then creates the
+`js-sdk-*` tag on the release commit itself, re-reads it, publishes the draft,
+re-reads the tag again and dispatches the publishers. The draft-first ordering
+below still holds; the reseal wait, ancestry check and generated-path allowlist
+do not.
+
 Issues [#1337](https://github.com/honua-io/honua-sdk-js/issues/1337) and
 [#1350](https://github.com/honua-io/honua-sdk-js/issues/1350). Three consecutive
 JS SDK releases produced GitHub Releases that never published to npm, and the
@@ -183,8 +191,7 @@ review-gated tag-push run.
 3. Re-read the release by ID and confirm it is the draft for that exact tag.
    Publish the existing draft and re-resolve the tag to verify it still names
    the sealed commit. Approve the waiting run, then verify its package and
-   manifest results. Run `first-map-release-smoke.yml` on that tag once the
-   packages are published.
+   manifest results.
 
 ### Reseal supersession (#1532)
 
