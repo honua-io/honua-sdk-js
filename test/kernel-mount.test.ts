@@ -222,7 +222,7 @@ describe("connection MapLibre mount", () => {
       const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
       const style = new FakeMap().getStyle();
       const snapshot = vi.fn<() => unknown>(() => style);
-      const checkLoaded = vi.fn(() => {
+      const checkLoaded = vi.fn<() => void>(() => {
         throw new Error("Style is not done loading.");
       });
       let created: StyleBoundaryMap | undefined;
