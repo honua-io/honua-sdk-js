@@ -502,19 +502,27 @@ describe("connection MapLibre mount", () => {
       locator: { url: "https://features.example.test/ogc", collectionId: "facades" },
       capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
     };
-    const query = vi.fn(async () => emptyResult<Record<string, unknown>>());
+    let reading = 1;
+    const query = vi.fn(
+      async () =>
+        ({
+          features: [{ attributes: { reading }, geometry: { type: "Point", coordinates: [0, 0] } }],
+          exceededTransferLimit: false,
+        }) satisfies Result<Record<string, unknown>>,
+    );
     const data = fixture(descriptor, query);
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
     const map = new FakeMap();
     Object.assign(map, { isSourceLoaded, style: { map, _checkLoaded: () => undefined } });
-    const facade = (handle: unknown) => (handle ? { ...(handle as object) } : undefined);
+    const facade = (handle: unknown) => (handle ? { ...(handle as object) } : null);
     vi.spyOn(map, "getSource").mockImplementation((id) => facade(map.sources.get(id)));
     vi.spyOn(map, "getLayer").mockImplementation((id) => facade(map.layers.get(id)));
     try {
       const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
       map.emit("render");
       await mounted.ready;
+      reading = 2;
       const refresh = mounted.refresh();
       // Keep the original rejection observed while waiting for a frame subscription.
       void refresh.catch(() => undefined);
@@ -522,6 +530,9 @@ describe("connection MapLibre mount", () => {
       map.emit("render");
       await refresh;
       expect(query).toHaveBeenCalledTimes(2);
+      expect(map.sources.get("honua-facades")).toMatchObject({
+        data: { features: [{ properties: { reading: 2 } }] },
+      });
     } finally {
       await kernel.dispose();
     }
@@ -629,6 +640,82 @@ describe("connection MapLibre mount", () => {
       expect(query).toHaveBeenCalledOnce();
     } finally {
       await kernel.dispose();
+    }
+  });
+
+  it("does not wait for host-wide loading to finish after a structural GeoJSON query", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "stations",
+      protocol: "ogc-features",
+      locator: { url: "https://features.example.test/ogc", collectionId: "stations" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+    };
+    const map = new FakeMap();
+    Object.assign(map, { isStyleLoaded: undefined });
+    const { source } = fixture(descriptor, async () => {
+      map.fullyLoaded = false;
+      return emptyResult<Record<string, unknown>>();
+    });
+    const controller = new AbortController();
+    const mounting = maplibreRenderer({}).mount(map, {
+      source,
+      ownership: "borrowed",
+      signal: controller.signal,
+      queryIntent: "default",
+      execution: {},
+      planQuery: async () =>
+        explainQuery({
+          descriptor,
+          query: { pagination: { limit: 100 } },
+        }),
+    });
+    void mounting.catch(() => undefined);
+    try {
+      await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
+      const mounted = await mounting;
+      map.emit("render");
+      await mounted.ready;
+      expect(map.fullyLoaded).toBe(false);
+      await mounted.dispose();
+    } finally {
+      controller.abort();
+    }
+  });
+
+  it("rejects readiness and removes borrowed artifacts when frame unsubscription throws", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/imagery/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const { source } = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    const map = new FakeMap();
+    const error = new Error("Frame unsubscription failed");
+    const off = map.off.bind(map);
+    vi.spyOn(map, "off").mockImplementation((event, listener) => {
+      off(event, listener);
+      if (event === "render") throw error;
+    });
+    const mounted = await maplibreRenderer({}).mount(map, {
+      source,
+      ownership: "borrowed",
+      signal: new AbortController().signal,
+      queryIntent: "default",
+      execution: {},
+      planQuery: async () => {
+        throw new Error("Unexpected query plan");
+      },
+    });
+    try {
+      const rejected = vi.fn();
+      void mounted.ready.catch(rejected);
+      map.emit("render");
+      await vi.waitFor(() => expect(rejected).toHaveBeenCalledWith(error));
+      expect(map.sources.size).toBe(0);
+      expect(map.layers.size).toBe(0);
+    } finally {
+      await mounted.dispose();
     }
   });
 
