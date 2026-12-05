@@ -454,7 +454,9 @@ describe("semantic OGC API Features CQL2 compiler", () => {
       expect(params.has("crs")).toBe(false);
     },
   );
+});
 
+describe("semantic OGC API Features CQL2 compiler", () => {
   it("uses only explicit conformance and chooses canonical JSON deterministically", () => {
     const artifact = compiled(compile(query("x' OR 1=1 --")));
     expect(artifact).toMatchObject({

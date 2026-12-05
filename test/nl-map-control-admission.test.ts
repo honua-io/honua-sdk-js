@@ -54,7 +54,9 @@ describe("NL map control integer argument admission", () => {
       });
     },
   );
+});
 
+describe("NL map control integer argument admission", () => {
   it("feeds an integer validation issue back to the model for correction", async () => {
     const invalid = visibilityControl(1.5);
     const valid = visibilityControl(1);

@@ -1,6 +1,7 @@
 import type { HonuaConnection } from "../../src/connect.js";
 import type { SourceDiscoveryInspection } from "../../src/contract/discovery.js";
 import type { Dataset, Result, Source, SourceDescriptor, SourceId } from "../../src/contract/types.js";
+import { createHonuaKernel } from "../../src/kernel/index.js";
 import type { MapLibreRendererMap } from "../../src/runtime/index.js";
 
 export class FakeMap implements MapLibreRendererMap {
@@ -167,4 +168,11 @@ export function fixture<T>(
 
 export function emptyResult<T>(): Result<T> {
   return { features: [], exceededTransferLimit: false };
+}
+
+export async function connectMountFixture<T>(descriptor: SourceDescriptor, query: Source<T>["query"]) {
+  const data = fixture(descriptor, query);
+  const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+  const connection = await kernel.connect<T>(descriptor.locator.url, { protocol: descriptor.protocol });
+  return { connection, kernel };
 }

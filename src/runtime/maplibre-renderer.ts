@@ -1,5 +1,4 @@
 import type { Query, Source } from "../contract/types.js";
-import { HonuaAbortError } from "../core/errors.js";
 import type {
   RendererAdapter,
   RendererMountRequest,
@@ -35,6 +34,15 @@ import {
 } from "../map/viewport-query.js";
 import type { VisualizationPresetResult } from "../map/visualization-preset-types.js";
 import type { ExecuteQueryPlanOptions } from "../query-planner/types.js";
+import {
+  assertReadinessHost,
+  disposeMapLibreResources,
+  firstUsableFrame,
+  isStyleLoadingError,
+  throwIfAborted,
+  waitForMapEvent,
+  waitUntilStyleReady,
+} from "./maplibre-renderer-readiness.js";
 import type { OfflineRegionTileHandler } from "./offline-region-protocol.js";
 import type { MaplibreProtocolRegistrar, PmtilesProtocolModuleLike } from "./pmtiles-protocol.js";
 import { registerMaplibreProtocol, styleUsesProtocolScheme } from "./protocol-registry-core.js";
@@ -132,28 +140,13 @@ export function maplibreRenderer(
       request: RendererMountRequest<T, MapLibreRendererOptions>,
     ): Promise<RendererSession<MapLibreRendererMap>> {
       const rendererOptions = request.rendererOptions ?? {};
-      // A style that addresses a persisted region needs its protocol before the
-      // map is constructed with it; registration is driven by the style's own
-      // evidence, and a style that names the scheme without a handler fails here
-      // rather than rendering blank tiles.
       if (
         styleUsesProtocolScheme(
           request.style as { sources?: Record<string, unknown> } | undefined,
           OFFLINE_REGION_PROTOCOL_SCHEME,
         )
       ) {
-        const registrar = protocolRegistrar(maplibre);
-        const offlineRegion = rendererOptions.offlineRegion;
-        if (offlineRegion === undefined || registrar === undefined) {
-          throw new TypeError(
-            "Rendering an offline-region style requires caller-injected MapLibre and a rendererOptions.offlineRegion tile handler.",
-          );
-        }
-        await registerMaplibreProtocol({
-          scheme: OFFLINE_REGION_PROTOCOL_SCHEME,
-          createHandler: () => offlineRegion.tileHandler,
-          maplibre: registrar,
-        });
+        await registerOfflineRegionForMount(maplibre, rendererOptions.offlineRegion);
       }
       const host = resolveMapHost(maplibre, target, request, rendererOptions);
       const map = host.map;
@@ -161,33 +154,11 @@ export function maplibreRenderer(
         await waitUntilStyleReady(host, request.signal);
         const autoOpts = resolveAutomaticOptions(rendererOptions);
         let queryPlan = request.queryPlan;
-        let plan = explainAutomaticSourceToMapLibre(request.source, {
-          ...autoOpts,
-          ...(queryPlan === undefined ? {} : { queryPlan }),
-        });
-        const queryCandidate = plan.candidates.find((candidate) => candidate.strategy === "geojson-query");
-        if (queryPlan !== undefined && queryCandidate?.reason === "plan-context-mismatch") {
-          throw new HonuaAutomaticMapLibreStrategyError(
-            "stale-plan",
-            "The accepted query plan no longer matches the mounted source.",
-          );
-        }
-        if (
-          request.queryIntent === "explicit" &&
-          plan.selected !== undefined &&
-          plan.selected.strategy !== "geojson-query"
-        ) {
-          throw new HonuaAutomaticMapLibreStrategyError(
-            "no-eligible-strategy",
-            `The selected ${plan.selected.strategy} strategy cannot apply the explicit query. Select the geojson-query override or omit the query.`,
-          );
-        }
-        if (plan.selected === undefined && queryCandidate?.reason === "missing-query-plan") {
+        const initial = explainRendererMount(request, autoOpts, queryPlan);
+        let plan = initial.plan;
+        if (initial.needsQueryPlan) {
           queryPlan = await request.planQuery();
-          plan = explainAutomaticSourceToMapLibre(request.source, {
-            ...autoOpts,
-            queryPlan,
-          });
+          plan = explainAutomaticSourceToMapLibre(request.source, { ...autoOpts, queryPlan });
         }
         if (plan.selected?.strategy.startsWith("pmtiles")) {
           await registerPmtilesForMount(maplibre, pmtiles);
@@ -202,71 +173,140 @@ export function maplibreRenderer(
           plan,
           options: mountOptions,
         });
-        const frame = {
-          event: rendererOptions.firstFrameEvent ?? "render",
-          sourceMap,
-          mounted,
-        } as const;
-        const cleanupMount = () => disposeTrackedMount(mounted, sourceMap);
-        const cleanups: (() => void)[] = [];
-        try {
-          const overlays = attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
-          if (overlays) cleanups.push(() => overlays.dispose());
-          const viewportHandle =
-            mounted.strategy === "geojson-query"
-              ? attachOptionalViewportQuery(sourceMap, request.source, {
-                  ...viewportBaseQueryFromPlan<T>(queryPlan),
-                  sourceId: mounted.sourceId,
-                  option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
-                  signal: request.signal,
-                })
-              : undefined;
-          if (viewportHandle) cleanups.push(() => viewportHandle.dispose());
-        } catch (error) {
-          try {
-            disposeMapLibreResources([...cleanups, cleanupMount]);
-          } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], "MapLibre attachment and rollback failed");
-          }
-          throw error;
-        }
-        cleanups.push(cleanupMount);
+        const artifacts = { map, mounted, sourceMap, event: rendererOptions.firstFrameEvent ?? "render" } as const;
+        const cleanups = attachMountedFeatures(artifacts, request, { rendererOptions, queryPlan });
         if (host.owned) cleanups.push(() => map.remove?.());
-        const frameController = new AbortController();
-        const sessionSignal = combineSignals(request.signal, frameController.signal);
-        let disposePromise: Promise<void> | undefined;
-        const dispose = (): Promise<void> => {
-          if (disposePromise !== undefined) return disposePromise;
-          disposePromise = Promise.resolve().then(() => disposeMapLibreResources(cleanups));
-          frameController.abort();
-          return disposePromise;
-        };
-        const ready = firstUsableFrame(map, frame, sessionSignal).catch(async (error: unknown) => {
-          try {
-            await dispose();
-          } catch (cleanupError) {
-            throw new AggregateError([error, cleanupError], "MapLibre readiness and rollback failed");
-          }
-          throw error;
-        });
-        return {
-          raw: map,
-          diagnostics: mounted.diagnostics as readonly AutomaticMapLibreDiagnostic[],
-          ready,
-          async refresh(refreshOptions = {}) {
-            const signal = combineSignals(sessionSignal, refreshOptions.signal);
-            throwIfAborted(signal);
-            await mounted.refresh({ ...request.execution, signal });
-            await firstUsableFrame(map, frame, signal);
-          },
-          dispose,
-        };
+        return createRendererSession(artifacts, request, cleanups);
       } catch (error) {
         rollbackOwnedHost(host, error);
         throw error;
       }
     },
   });
+}
+
+function registerOfflineRegionForMount(
+  maplibre: ResolvedMapLibreRendererPeer,
+  offlineRegion: MapLibreRendererOptions["offlineRegion"],
+): Promise<void> {
+  const registrar = protocolRegistrar(maplibre);
+  if (offlineRegion === undefined || registrar === undefined) {
+    throw new TypeError(
+      "Rendering an offline-region style requires caller-injected MapLibre and a rendererOptions.offlineRegion tile handler.",
+    );
+  }
+  return registerMaplibreProtocol({
+    scheme: OFFLINE_REGION_PROTOCOL_SCHEME,
+    createHandler: () => offlineRegion.tileHandler,
+    maplibre: registrar,
+  });
+}
+
+function explainRendererMount<T>(
+  request: RendererMountRequest<T, MapLibreRendererOptions>,
+  autoOpts: ExplainAutomaticMapLibreOptions,
+  queryPlan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"],
+) {
+  const plan = explainAutomaticSourceToMapLibre(request.source, {
+    ...autoOpts,
+    ...(queryPlan === undefined ? {} : { queryPlan }),
+  });
+  const queryCandidate = plan.candidates.find((candidate) => candidate.strategy === "geojson-query");
+  if (queryPlan !== undefined && queryCandidate?.reason === "plan-context-mismatch") {
+    throw new HonuaAutomaticMapLibreStrategyError(
+      "stale-plan",
+      "The accepted query plan no longer matches the mounted source.",
+    );
+  }
+  if (request.queryIntent === "explicit" && plan.selected !== undefined && plan.selected.strategy !== "geojson-query") {
+    throw new HonuaAutomaticMapLibreStrategyError(
+      "no-eligible-strategy",
+      `The selected ${plan.selected.strategy} strategy cannot apply the explicit query. Select the geojson-query override or omit the query.`,
+    );
+  }
+  return { plan, needsQueryPlan: plan.selected === undefined && queryCandidate?.reason === "missing-query-plan" };
+}
+
+interface RendererArtifacts {
+  readonly map: MapLibreRendererMap;
+  readonly event: "render" | "idle";
+  readonly mounted: MountedAutomaticMapLibreSource;
+  readonly sourceMap: SourceToMapLibreMap;
+}
+
+function attachMountedFeatures<T>(
+  { map, mounted, sourceMap }: RendererArtifacts,
+  request: RendererMountRequest<T, MapLibreRendererOptions>,
+  {
+    rendererOptions,
+    queryPlan,
+  }: {
+    readonly rendererOptions: MapLibreRendererOptions;
+    readonly queryPlan: RendererMountRequest<T, MapLibreRendererOptions>["queryPlan"];
+  },
+): (() => void)[] {
+  const cleanupMount = () => disposeTrackedMount(mounted, sourceMap);
+  const cleanups: (() => void)[] = [];
+  try {
+    const overlays = attachOptionalOverlays(map, mounted.layerIds, rendererOptions);
+    if (overlays) cleanups.push(() => overlays.dispose());
+    const viewportHandle =
+      mounted.strategy === "geojson-query"
+        ? attachOptionalViewportQuery(sourceMap, request.source, {
+            ...viewportBaseQueryFromPlan<T>(queryPlan),
+            sourceId: mounted.sourceId,
+            option: rendererOptions.viewportQuery as MountViewportQueryOption<T> | undefined,
+            signal: request.signal,
+          })
+        : undefined;
+    if (viewportHandle) cleanups.push(() => viewportHandle.dispose());
+  } catch (error) {
+    try {
+      disposeMapLibreResources([...cleanups, cleanupMount]);
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "MapLibre attachment and rollback failed");
+    }
+    throw error;
+  }
+  cleanups.push(cleanupMount);
+  return cleanups;
+}
+
+function createRendererSession<T>(
+  frame: RendererArtifacts,
+  request: RendererMountRequest<T, MapLibreRendererOptions>,
+  cleanups: readonly (() => void)[],
+): RendererSession<MapLibreRendererMap> {
+  const { map, mounted } = frame;
+  const frameController = new AbortController();
+  const sessionSignal = combineSignals(request.signal, frameController.signal);
+  let disposePromise: Promise<void> | undefined;
+  const dispose = (): Promise<void> => {
+    if (disposePromise !== undefined) return disposePromise;
+    disposePromise = Promise.resolve().then(() => disposeMapLibreResources(cleanups));
+    frameController.abort();
+    return disposePromise;
+  };
+  const ready = firstUsableFrame(map, frame, sessionSignal).catch(async (error: unknown) => {
+    try {
+      await dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "MapLibre readiness and rollback failed");
+    }
+    throw error;
+  });
+  return {
+    raw: map,
+    diagnostics: mounted.diagnostics as readonly AutomaticMapLibreDiagnostic[],
+    ready,
+    async refresh(refreshOptions = {}) {
+      const signal = combineSignals(sessionSignal, refreshOptions.signal);
+      throwIfAborted(signal);
+      await mounted.refresh({ ...request.execution, signal });
+      await firstUsableFrame(map, frame, signal);
+    },
+    dispose,
+  };
 }
 
 async function registerPmtilesForMount(
@@ -450,21 +490,6 @@ function resolveMapHost<T>(
   return { map, owned: true };
 }
 
-interface ReadinessMapLibreRendererMap extends MapLibreRendererMap {
-  once(event: string, listener: () => void): unknown;
-  off(event: string, listener: () => void): unknown;
-  triggerRepaint(): void;
-}
-
-function assertReadinessHost(map: MapLibreRendererMap): asserts map is ReadinessMapLibreRendererMap {
-  if (typeof map.once !== "function" || typeof map.off !== "function" || typeof map.triggerRepaint !== "function") {
-    throw new HonuaAutomaticMapLibreStrategyError(
-      "map-mutation-failed",
-      "The MapLibre host does not expose once(), off(), and triggerRepaint(); first-frame readiness is unavailable.",
-    );
-  }
-}
-
 function assertOwnedHost(map: MapLibreRendererMap): asserts map is MapLibreRendererMap & { remove(): void } {
   if (typeof map.remove !== "function") {
     throw new HonuaAutomaticMapLibreStrategyError(
@@ -501,57 +526,6 @@ function isMapHost(value: unknown): value is MapLibreRendererMap {
   }
 }
 
-async function waitUntilStyleReady(
-  { map, owned }: { readonly map: MapLibreRendererMap; readonly owned: boolean },
-  signal: AbortSignal,
-): Promise<void> {
-  throwIfAborted(signal);
-  assertReadinessHost(map);
-  const event = owned ? "load" : "style.load";
-  if (typeof map.isStyleLoaded === "function") {
-    const isReady = (): boolean => styleReadyForMutation(map);
-    const events = owned ? [event, "style.load"] : [event, "data"];
-    while (!isReady()) await waitForMapEvent(map, signal, { events, isReady });
-    return;
-  }
-  if (typeof map.loaded === "function") {
-    const isReady = (): boolean => map.loaded?.() === true;
-    while (!isReady()) await waitForMapEvent(map, signal, { events: [event], isReady });
-    return;
-  }
-  if (!owned && typeof map.getStyle === "function" && map.getStyle() !== undefined) return;
-  await waitForMapEvent(map, signal, { events: [event] });
-}
-
-function styleReadyForMutation(map: MapLibreRendererMap): boolean {
-  if (map.isStyleLoaded?.() === true) return true;
-  const style = "style" in map ? map.style : undefined;
-  if (
-    typeof style !== "object" ||
-    style === null ||
-    !("map" in style) ||
-    style.map !== map ||
-    !("_checkLoaded" in style) ||
-    typeof style._checkLoaded !== "function"
-  ) {
-    return false;
-  }
-  // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
-  try {
-    style._checkLoaded();
-    return true;
-  } catch (error) {
-    if (isStyleLoadingError(error)) return false;
-    throw error;
-  }
-}
-
-function isStyleLoadingError(error: unknown): boolean {
-  return (
-    typeof error === "object" && error !== null && "message" in error && error.message === "Style is not done loading."
-  );
-}
-
 async function mountRendererSource<T>(
   host: { readonly map: MapLibreRendererMap; readonly owned: boolean },
   source: Source<T>,
@@ -568,26 +542,10 @@ async function mountRendererSource<T>(
   if (plan.selected?.strategy !== "geojson-query") {
     return { mounted: await mountAutomaticSourceToMapLibre(sourceMap, source, plan, options), sourceMap };
   }
-  const staged: {
-    specification?: Pick<MapLibreArtifactMountSpec, "sourceId" | "source">;
-    layers: Readonly<Record<string, unknown>>[];
-  } = { layers: [] };
-  // The feature query can outlast the original style. Stage the projection until the current style can accept it.
-  const mounted = await mountAutomaticSourceToMapLibre(
-    {
-      ...sourceMap,
-      addSource(id, source) {
-        staged.specification = { sourceId: id, source };
-      },
-      addLayer(layer) {
-        staged.layers.push(layer as Readonly<Record<string, unknown>>);
-      },
-    },
-    source,
-    plan,
-    options,
-  );
-  const { specification, layers } = staged;
+  const staged = stageGeoJsonArtifacts();
+  // The feature query can outlast the original style.
+  const mounted = await mountAutomaticSourceToMapLibre({ ...sourceMap, ...staged.mutations }, source, plan, options);
+  const { specification, layers } = staged.projection;
   if (!specification) throw new Error("The GeoJSON mount did not supply a source.");
   await applyGeoJsonProjection(
     sourceMap,
@@ -595,6 +553,22 @@ async function mountRendererSource<T>(
     { host: map, signal: options.signal, rollback: () => disposeTrackedMount(mounted, sourceMap) },
   );
   return { mounted, sourceMap };
+}
+
+function stageGeoJsonArtifacts() {
+  const projection: {
+    specification?: Pick<MapLibreArtifactMountSpec, "sourceId" | "source">;
+    layers: Readonly<Record<string, unknown>>[];
+  } = { layers: [] };
+  const mutations = {
+    addSource(id, source) {
+      projection.specification = { sourceId: id, source };
+    },
+    addLayer(layer: unknown) {
+      projection.layers.push(layer as Readonly<Record<string, unknown>>);
+    },
+  } satisfies Pick<SourceToMapLibreMap, "addSource" | "addLayer">;
+  return { projection, mutations };
 }
 
 async function applyGeoJsonProjection(
@@ -611,45 +585,11 @@ async function applyGeoJsonProjection(
   },
 ): Promise<void> {
   assertReadinessHost(host);
-  const { sourceId, layers } = specification;
-  const layerIds = layers.map((layer) => String(layer.id));
-  const currentStyle = {
-    ...map,
-    getSource: (id: string) => host.getSource(id) || undefined,
-    getLayer: (id: string) => host.getLayer(id) || undefined,
-  };
   let applied = false;
   const attempt = (): boolean => {
     throwIfAborted(signal);
-    const conflict = findMapLibreArtifactConflict(currentStyle, sourceId, layerIds);
-    if (conflict) {
-      throw new HonuaMapLibreSourceAdapterError(
-        conflict.kind === "source" ? "source-conflict" : "layer-conflict",
-        `MapLibre ${conflict.kind} "${conflict.id}" already exists.`,
-      );
-    }
-    const result = mountMapLibreArtifactsTransactional(map, specification);
-    if (result.ok) {
-      applied = true;
-      return true;
-    }
-    // A full style reload can interrupt the initial query even on a host that only forwards public methods.
-    if (isStyleLoadingError(result.cause) && result.rollbackFailures.length === 0) {
-      return false;
-    }
-    throw new HonuaMapLibreSourceAdapterError(
-      "map-mutation-failed",
-      `Failed to mount source "${sourceId}" transactionally.`,
-      {
-        sourceId,
-        attemptedLayerIds: result.attemptedLayerIds,
-        rollbackFailureCount: result.rollbackFailures.length,
-        rollbackFailures: result.rollbackFailures.map((failure) =>
-          failure instanceof Error ? failure.message : String(failure),
-        ),
-      },
-      { cause: result.cause },
-    );
+    applied = tryGeoJsonProjection(map, specification, host);
+    return applied;
   };
   try {
     while (!applied && !attempt()) {
@@ -666,6 +606,47 @@ async function applyGeoJsonProjection(
     }
     throw error;
   }
+}
+
+function tryGeoJsonProjection(
+  map: SourceToMapLibreMap,
+  specification: MapLibreArtifactMountSpec,
+  host: MapLibreRendererMap,
+): boolean {
+  const { sourceId, layers } = specification;
+  const currentStyle = {
+    ...map,
+    getSource: (id: string) => host.getSource(id) || undefined,
+    getLayer: (id: string) => host.getLayer(id) || undefined,
+  };
+  const conflict = findMapLibreArtifactConflict(
+    currentStyle,
+    sourceId,
+    layers.map((layer) => String(layer.id)),
+  );
+  if (conflict) {
+    throw new HonuaMapLibreSourceAdapterError(
+      conflict.kind === "source" ? "source-conflict" : "layer-conflict",
+      `MapLibre ${conflict.kind} "${conflict.id}" already exists.`,
+    );
+  }
+  const result = mountMapLibreArtifactsTransactional(map, specification);
+  if (result.ok) return true;
+  // A style reload can interrupt the query even on a host that only forwards public methods.
+  if (isStyleLoadingError(result.cause) && result.rollbackFailures.length === 0) return false;
+  throw new HonuaMapLibreSourceAdapterError(
+    "map-mutation-failed",
+    `Failed to mount source "${sourceId}" transactionally.`,
+    {
+      sourceId,
+      attemptedLayerIds: result.attemptedLayerIds,
+      rollbackFailureCount: result.rollbackFailures.length,
+      rollbackFailures: result.rollbackFailures.map((failure) =>
+        failure instanceof Error ? failure.message : String(failure),
+      ),
+    },
+    { cause: result.cause },
+  );
 }
 
 function trackArtifactLookup(kind: "source" | "layer", read: (id: string) => unknown) {
@@ -718,127 +699,6 @@ function trackMapLibreArtifacts(map: MapLibreRendererMap): MapLibreRendererMap {
   };
 }
 
-async function firstUsableFrame(
-  map: MapLibreRendererMap,
-  {
-    event,
-    sourceMap,
-    mounted,
-  }: {
-    readonly event: "render" | "idle";
-    readonly sourceMap: SourceToMapLibreMap;
-    readonly mounted: MountedAutomaticMapLibreSource;
-  },
-  signal: AbortSignal,
-): Promise<void> {
-  throwIfAborted(signal);
-  assertReadinessHost(map);
-  const { sourceId, layerIds, strategy } = mounted;
-  await waitForMapEvent(map, signal, {
-    events: [event],
-    requestEvent: () => map.triggerRepaint(),
-    acceptEvent: () => {
-      if (!sourceMap.getSource(sourceId)) {
-        throw new HonuaAutomaticMapLibreStrategyError(
-          "map-mutation-failed",
-          `Mounted source "${sourceId}" changed before rendering.`,
-        );
-      }
-      const changedLayer = layerIds.find((id) => !sourceMap.getLayer(id));
-      if (changedLayer !== undefined) {
-        throw new HonuaAutomaticMapLibreStrategyError(
-          "map-mutation-failed",
-          `Mounted layer "${changedLayer}" changed before rendering.`,
-        );
-      }
-      return (
-        strategy !== "geojson-query" ||
-        typeof map.isSourceLoaded !== "function" ||
-        map.isSourceLoaded(sourceId) === true
-      );
-    },
-  });
-}
-
-function waitForMapEvent(
-  map: ReadinessMapLibreRendererMap,
-  signal: AbortSignal,
-  {
-    events,
-    isReady,
-    acceptEvent,
-    requestEvent,
-  }: {
-    readonly events: readonly string[];
-    readonly isReady?: () => boolean;
-    readonly acceptEvent?: () => boolean;
-    readonly requestEvent?: () => void;
-  },
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const finish = (failure?: { readonly error: unknown }) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener("abort", aborted);
-      try {
-        disposeMapLibreResources(subscriptions.map(({ unsubscribe }) => unsubscribe));
-      } catch (cleanupError) {
-        reject(
-          failure
-            ? new AggregateError([failure.error, cleanupError], "MapLibre event wait and cleanup failed")
-            : cleanupError,
-        );
-        return;
-      }
-      if (failure) reject(failure.error);
-      else resolve();
-    };
-    const completed = () => finish();
-    const failed = (error: unknown) => finish({ error });
-    const aborted = () => failed(new HonuaAbortError());
-    const subscriptions = events.map((event) => {
-      let active: (() => void) | undefined;
-      const subscribe = (): void => {
-        const listener = (): void => {
-          if (settled || active !== listener) return;
-          try {
-            if (acceptEvent?.() !== false) completed();
-            else if (!settled) subscribe();
-          } catch (error) {
-            failed(error);
-          }
-        };
-        active = listener;
-        map.once(event, listener);
-        if (settled) map.off(event, listener);
-      };
-      const unsubscribe = (): void => {
-        const listener = active;
-        active = undefined;
-        if (listener !== undefined) map.off(event, listener);
-      };
-      return { subscribe, unsubscribe };
-    });
-    signal.addEventListener("abort", aborted, { once: true });
-    if (signal.aborted) {
-      aborted();
-      return;
-    }
-    try {
-      for (const { subscribe } of subscriptions) {
-        if (settled) break;
-        subscribe();
-      }
-      if (!settled && isReady?.()) completed();
-      if (signal.aborted) aborted();
-      if (!settled) requestEvent?.();
-    } catch (error) {
-      failed(error);
-    }
-  });
-}
-
 function disposeTrackedMount(mounted: MountedAutomaticMapLibreSource, map: SourceToMapLibreMap): void {
   mounted.dispose();
   if (map.getSource(mounted.sourceId)) {
@@ -850,24 +710,7 @@ function disposeTrackedMount(mounted: MountedAutomaticMapLibreSource, map: Sourc
   }
 }
 
-function disposeMapLibreResources(cleanups: readonly (() => void)[]): void {
-  const failures: unknown[] = [];
-  for (const cleanup of cleanups) {
-    try {
-      cleanup();
-    } catch (error) {
-      failures.push(error);
-    }
-  }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) throw new AggregateError(failures, "MapLibre mounted-session cleanup failed");
-}
-
 function combineSignals(primary: AbortSignal, secondary: AbortSignal | undefined): AbortSignal {
   if (secondary === undefined || secondary === primary) return primary;
   return AbortSignal.any([primary, secondary]);
-}
-
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) throw new HonuaAbortError();
 }

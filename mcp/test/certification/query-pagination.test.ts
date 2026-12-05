@@ -39,7 +39,9 @@ describe("query-pagination result integrity", () => {
       expect(contract?.status).toBe("failed");
     },
   );
+});
 
+describe("query-pagination result integrity", () => {
   it("skips a valid structured single feature without an identifier projection", async () => {
     const { contract } = await queryPagination([
       { structuredContent: { features: [{ attributes: { label: "entry" } }] } },
@@ -59,7 +61,9 @@ describe("query-pagination result integrity", () => {
     expect(contract?.status).toBe("failed");
     expect(callTool).toHaveBeenCalledTimes(3);
   });
+});
 
+describe("query-pagination result integrity", () => {
   it("uses an explicit neutral source reference instead of GeoServices addressing", async () => {
     const { contract, callTool } = await queryPagination([featurePage(1)], "ogc-features:observations");
     expect(contract?.status).toBe("skipped");
@@ -98,7 +102,9 @@ describe("query-pagination result integrity", () => {
     ]);
     expect(contract?.status).toBe("passed");
   });
+});
 
+describe("query-pagination result integrity", () => {
   it("preserves native objectid identity when explicit IDs differ", async () => {
     const { contract } = await queryPagination([
       { structuredContent: { features: [{ id: "first", attributes: { OBJECTID: 3 } }], nextCursor: "one" } },
@@ -121,7 +127,9 @@ describe("query-pagination result integrity", () => {
       arguments: { serviceId: "scratch", serviceLayerIndex: 7, limit: 2 },
     });
   });
+});
 
+describe("query-pagination result integrity", () => {
   it("rejects a first-page tool error instead of skipping pagination", async () => {
     const { contract } = await queryPagination([{ isError: true }]);
     expect(contract?.status).toBe("failed");
@@ -140,6 +148,9 @@ describe("query-pagination result integrity", () => {
     const { contract } = await queryPagination([{ structuredContent: { features: [] } }]);
     expect(contract?.status).toBe("skipped");
   });
+});
+
+describe("query-pagination result integrity", () => {
   it("reads standalone JSON text without claiming output-schema validation", async () => {
     const { contract } = await queryPagination([
       { content: [{ type: "text", text: JSON.stringify({ features: [{ id: 1 }] }) }] },
@@ -166,6 +177,9 @@ describe("query-pagination result integrity", () => {
     ]);
     expect(contract?.status).toBe("failed");
   });
+});
+
+describe("query-pagination result integrity", () => {
   it.each([undefined, null, "", " ", true, {}, Number.NaN, Number.POSITIVE_INFINITY])(
     "rejects an invalid feature identifier %s",
     async (id) => {
