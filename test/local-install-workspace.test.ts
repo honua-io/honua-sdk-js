@@ -62,19 +62,7 @@ it("binds a separate verified workspace credential, preserves it on reinstall, a
   expect(keys[0]?.permissions).toEqual(["admin:read", "admin:write", "read:*"]);
   expect(keys[1]?.permissions).toEqual(LOCAL_WORKSPACE_AGENT_GRANTS);
   const env = readFileSync(first.envFile, "utf8");
-  const seed = env
-    .split("\n")
-    .find((line) => line.startsWith("HONUA_NATIVE_TRANSCRIPT_SEED="))
-    ?.split("=")
-    .slice(1)
-    .join("=");
-  expect(Buffer.from(seed!, "base64")).toHaveLength(32);
-  expect(seed).not.toEqual(
-    env
-      .split("\n")
-      .find((line) => line.startsWith("HONUA_LOCAL_OPERATOR_SIGNING_KEY="))
-      ?.slice("HONUA_LOCAL_OPERATOR_SIGNING_KEY=".length),
-  );
+  expect(env).not.toContain("HONUA_NATIVE_TRANSCRIPT_SEED=");
   expect(env).toContain("HONUA_NATIVE_MODEL_API_KEY=private-test-provider-key");
   expect(env).toContain("HONUA_AGENT_PRINCIPAL_ID=apikey:api-key:22222222-2222-4222-8222-222222222222");
   const compose = parse(readFileSync(first.composeFile, "utf8"));
@@ -114,12 +102,12 @@ it("binds a separate verified workspace credential, preserves it on reinstall, a
   expect(JSON.stringify(first)).not.toContain("independent-private-test-bridge-key-material");
   expect(compose.services.console.environment).not.toHaveProperty("HONUA_NATIVE_TRANSCRIPT_SEED");
   expect(compose.services.console.environment).not.toHaveProperty("HONUA_STUDIOAI_NATIVE_API_KEY");
-  expect(compose.services.honua.environment.StudioAiProxy__TranscriptSigning__PrivateKeyReference).toBe(
-    "env:HONUA_NATIVE_TRANSCRIPT_SEED",
-  );
+  expect(compose.services.honua.environment).not.toHaveProperty("HONUA_NATIVE_TRANSCRIPT_SEED");
+  expect(
+    Object.keys(compose.services.honua.environment).some((key) => key.startsWith("StudioAiProxy__TranscriptSigning__")),
+  ).toBe(false);
   expect(compose.services.honua.environment.HONUA_STUDIOAI_NATIVE_API_KEY).toBe("${HONUA_NATIVE_MODEL_API_KEY:-}");
   expect(JSON.stringify(first)).not.toContain("private-test-provider-key");
-  expect(JSON.stringify(first)).not.toContain(seed);
   expect(compose.services.console.environment).not.toHaveProperty("HONUA_ADMIN_API_KEY");
   expect(compose.services.console.environment).not.toHaveProperty("Authentication__OperatorBearer__SigningKey");
   expect(compose.services.console.environment.HONUA_LOCAL_HUMAN_BRIDGE_KEY).toBe("${HONUA_LOCAL_HUMAN_BRIDGE_KEY}");
@@ -184,6 +172,10 @@ it("binds a separate verified workspace credential, preserves it on reinstall, a
   );
   expect(run).not.toHaveBeenCalled();
   vi.stubEnv("PRIVATE_GP_KEY", "separate-private-local-process-service-key");
+  writeFileSync(
+    first.envFile,
+    readFileSync(first.envFile, "utf8") + "HONUA_NATIVE_TRANSCRIPT_SEED=retired-test-seed\n",
+  );
   await installHonuaLocal(
     {
       directory,
@@ -197,7 +189,7 @@ it("binds a separate verified workspace credential, preserves it on reinstall, a
   expect(readFileSync(first.envFile, "utf8")).not.toContain("private-test-provider-key");
   expect(readFileSync(first.envFile, "utf8")).not.toContain("separate-private-local-process-service-key");
   expect(readFileSync(first.envFile, "utf8")).toContain("HONUA_GP_WORKSPACE_URL=\n");
-  expect(readFileSync(first.envFile, "utf8")).toContain(`HONUA_NATIVE_TRANSCRIPT_SEED=${seed}`);
+  expect(readFileSync(first.envFile, "utf8")).not.toContain("HONUA_NATIVE_TRANSCRIPT_SEED=");
   keys[1]!.permissions.push("write:*");
   await expect(installHonuaLocal({ directory, nativeWorkspace: nativeWithModel }, { fetchFn, run })).rejects.toThrow(
     "scope",
