@@ -25,6 +25,8 @@ const OPTIONAL_GRPC_RUNTIME_PEERS = [
   "@connectrpc/connect-web",
 ];
 
+const OPTIONAL_CORE_RUNTIME_PEERS = [...OPTIONAL_GRPC_RUNTIME_PEERS, "@opentelemetry/api"];
+
 if (!fs.existsSync(DIST_SRC_ROOT)) {
   process.stderr.write(
     `Missing build output at ${DIST_SRC_ROOT}. Run "npm run build" before split packaging.\n`,
@@ -332,7 +334,7 @@ function createSdkPackage() {
       },
     },
     peerDependencies: {
-      ...optionalGrpcRuntimePeerDependencies(),
+      ...optionalRuntimePeerDependencies(OPTIONAL_CORE_RUNTIME_PEERS),
       "@deck.gl/layers": rootPackageJson.peerDependencies["@deck.gl/layers"],
       "@kepler.gl/actions": rootPackageJson.peerDependencies["@kepler.gl/actions"],
       "@kepler.gl/processors": rootPackageJson.peerDependencies["@kepler.gl/processors"],
@@ -341,7 +343,7 @@ function createSdkPackage() {
       geotiff: rootPackageJson.peerDependencies.geotiff,
     },
     peerDependenciesMeta: {
-      ...optionalGrpcRuntimePeerDependenciesMeta(),
+      ...optionalRuntimePeerDependenciesMeta(OPTIONAL_CORE_RUNTIME_PEERS),
       "@deck.gl/layers": { optional: true },
       "@kepler.gl/actions": { optional: true },
       "@kepler.gl/processors": { optional: true },
@@ -412,13 +414,13 @@ function createCompatPackage() {
     dependencies: geometryRuntimeDependencies(),
     peerDependencies: {
       "@honua/sdk": version,
-      ...optionalGrpcRuntimePeerDependencies(),
+      ...optionalRuntimePeerDependencies(OPTIONAL_CORE_RUNTIME_PEERS),
       // MapView's loader is a literal dynamic import. Declaring the renderer
       // optional lets a REST Vite build omit it; installing it still bundles it.
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
     },
     peerDependenciesMeta: {
-      ...optionalGrpcRuntimePeerDependenciesMeta(),
+      ...optionalRuntimePeerDependenciesMeta(OPTIONAL_CORE_RUNTIME_PEERS),
       "maplibre-gl": { optional: true },
     },
   });
@@ -513,14 +515,14 @@ function createReactPackage() {
     },
     peerDependencies: {
       "@honua/sdk": version,
-      ...optionalGrpcRuntimePeerDependencies(),
+      ...optionalRuntimePeerDependencies(OPTIONAL_GRPC_RUNTIME_PEERS),
       "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       react: rootPackageJson.peerDependencies.react,
       "react-dom": rootPackageJson.peerDependencies["react-dom"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
     },
     peerDependenciesMeta: {
-      ...optionalGrpcRuntimePeerDependenciesMeta(),
+      ...optionalRuntimePeerDependenciesMeta(OPTIONAL_GRPC_RUNTIME_PEERS),
       "@maplibre/maplibre-gl-style-spec": { optional: true },
       react: { optional: true },
       "react-dom": { optional: true },
@@ -650,13 +652,13 @@ function createAppPlatformPackage() {
     },
     peerDependencies: {
       "@honua/sdk": version,
-      ...optionalGrpcRuntimePeerDependencies(),
+      ...optionalRuntimePeerDependencies(OPTIONAL_CORE_RUNTIME_PEERS),
       "@maplibre/maplibre-gl-style-spec": rootPackageJson.peerDependencies["@maplibre/maplibre-gl-style-spec"],
       "maplibre-gl": rootPackageJson.peerDependencies["maplibre-gl"],
       cesium: rootPackageJson.peerDependencies.cesium,
     },
     peerDependenciesMeta: {
-      ...optionalGrpcRuntimePeerDependenciesMeta(),
+      ...optionalRuntimePeerDependenciesMeta(OPTIONAL_CORE_RUNTIME_PEERS),
       "@maplibre/maplibre-gl-style-spec": { optional: true },
       "maplibre-gl": { optional: true },
       cesium: { optional: true },
@@ -682,23 +684,23 @@ function createAppPlatformPackage() {
   );
 }
 
-function optionalGrpcRuntimePeerDependencies() {
+function optionalRuntimePeerDependencies(peers) {
   return Object.fromEntries(
-    OPTIONAL_GRPC_RUNTIME_PEERS.map((name) => {
+    peers.map((name) => {
       const versionRange = rootPackageJson.peerDependencies?.[name];
       if (typeof versionRange !== "string" || versionRange.length === 0) {
-        throw new Error(`root package is missing the optional gRPC runtime peer ${name}`);
+        throw new Error(`root package is missing the optional runtime peer ${name}`);
       }
       if (rootPackageJson.peerDependenciesMeta?.[name]?.optional !== true) {
-        throw new Error(`root package must mark the gRPC runtime peer ${name} optional`);
+        throw new Error(`root package must mark the runtime peer ${name} optional`);
       }
       return [name, versionRange];
     }),
   );
 }
 
-function optionalGrpcRuntimePeerDependenciesMeta() {
-  return Object.fromEntries(OPTIONAL_GRPC_RUNTIME_PEERS.map((name) => [name, { optional: true }]));
+function optionalRuntimePeerDependenciesMeta(peers) {
+  return Object.fromEntries(peers.map((name) => [name, { optional: true }]));
 }
 
 function writePeerForwardingModule(packageRoot, relativeBase, contents) {
