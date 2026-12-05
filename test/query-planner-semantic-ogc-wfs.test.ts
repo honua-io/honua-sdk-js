@@ -9,6 +9,7 @@ import type {
   LogicalField,
   SourceSchemaV2,
 } from "../src/contract/schema.js";
+import { HonuaClient } from "../src/core/client.js";
 import {
   compileSemanticOgcApiFeaturesQuery,
   compileSemanticWfsQuery,
@@ -432,6 +433,28 @@ function compileWfs(
 }
 
 describe("semantic OGC API Features CQL2 compiler", () => {
+  it.each(["cql2-json", "cql2-text"] as const)(
+    "sends %s with the compiled filter CRS",
+    async (preferredFilterLanguage) => {
+      const artifact = compiled(compile(query("open"), { preferredFilterLanguage }));
+      let params = new URLSearchParams();
+      const client = new HonuaClient({
+        baseUrl: "https://example.test",
+        fetchFn: async (input) => {
+          params = new URL(String(input)).searchParams;
+          return Response.json({ type: "FeatureCollection", features: [] });
+        },
+      });
+
+      await client.listOgcItems(artifact);
+
+      expect(params.get("filter")).toBe(artifact.filter);
+      expect(params.get("filter-lang")).toBe(preferredFilterLanguage);
+      expect(params.get("filter-crs")).toBe(epsg4326Uri);
+      expect(params.has("crs")).toBe(false);
+    },
+  );
+
   it("uses only explicit conformance and chooses canonical JSON deterministically", () => {
     const artifact = compiled(compile(query("x' OR 1=1 --")));
     expect(artifact).toMatchObject({

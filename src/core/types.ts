@@ -855,6 +855,8 @@ export interface OgcItemsRequest extends OgcCollectionRequest {
   filter?: string;
   /** CQL2 encoding used by `filter` when the server advertises Part 3 filtering. */
   filterLang?: "cql2-text" | "cql2-json" | (string & {});
+  /** CRS URI for spatial literals in `filter`. */
+  filterCrs?: string;
   ids?: string | readonly (string | number)[];
   properties?: string | readonly string[];
   sortby?: string;
