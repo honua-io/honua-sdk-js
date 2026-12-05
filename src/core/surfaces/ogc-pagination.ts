@@ -54,7 +54,7 @@ export async function* drainOgcItemPages(
 ): AsyncGenerator<HonuaOgcFeatureResponse[], void, undefined> {
   const { pageSize, maxPages, startOffset, totalLimit } = options;
   const seenCursorKeys = new Set<string>();
-  const seenPageKeys = new Set<string>();
+  const isRepeatedPage = repeatedPageDetector();
   let cursor: OgcItemsCursor | undefined;
   let emitted = 0;
   let page = 0;
@@ -69,7 +69,7 @@ export async function* drainOgcItemPages(
       assertNeededItemsRead({ response, cursor, itemsInPage: 0, emitted, options });
       break;
     }
-    if (isRepeatedPage(seenPageKeys, pageFeatures)) break;
+    if (isRepeatedPage(pageFeatures)) break;
 
     yield pageFeatures;
     emitted += pageFeatures.length;
@@ -89,12 +89,15 @@ export async function* drainOgcItemPages(
   enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
 }
 
-function isRepeatedPage(seenPageKeys: Set<string>, pageFeatures: readonly HonuaOgcFeatureResponse[]): boolean {
-  const pageKey = ogcPageIdentityKey(pageFeatures);
-  if (pageKey === undefined) return false;
-  if (seenPageKeys.has(pageKey)) return true;
-  seenPageKeys.add(pageKey);
-  return false;
+function repeatedPageDetector(): (pageFeatures: readonly HonuaOgcFeatureResponse[]) => boolean {
+  const seenPageKeys = new Set<string>();
+  return (pageFeatures) => {
+    const pageKey = ogcPageIdentityKey(pageFeatures);
+    if (pageKey === undefined) return false;
+    if (seenPageKeys.has(pageKey)) return true;
+    seenPageKeys.add(pageKey);
+    return false;
+  };
 }
 
 function cursorOffset(cursor: OgcItemsCursor): number | undefined {
