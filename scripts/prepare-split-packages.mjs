@@ -333,6 +333,9 @@ function createSdkPackage() {
         default: "./style/index.js",
       },
     },
+    dependencies: {
+      "@noble/post-quantum": rootPackageJson.dependencies["@noble/post-quantum"],
+    },
     peerDependencies: {
       ...optionalRuntimePeerDependencies(OPTIONAL_CORE_RUNTIME_PEERS),
       "@deck.gl/layers": rootPackageJson.peerDependencies["@deck.gl/layers"],

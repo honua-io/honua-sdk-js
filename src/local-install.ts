@@ -445,6 +445,7 @@ export async function installHonuaLocal(
     HONUA_ADMIN_KEY: string | undefined;
   } = {
     ...existingEnv,
+    HONUA_NATIVE_TRANSCRIPT_SEED: undefined,
     HONUA_COMPOSE_PROJECT: existingEnv.HONUA_COMPOSE_PROJECT ?? `honua-local-${randomBytes(12).toString("hex")}`,
     HONUA_SERVER_IMAGE: native?.serverImage ?? LOCAL_INSTALL_SERVER_IMAGE,
     HONUA_AGENT_DEPLOYMENT_ID: existingEnv.HONUA_AGENT_DEPLOYMENT_ID ?? `local-${randomBytes(12).toString("hex")}`,
@@ -455,7 +456,6 @@ export async function installHonuaLocal(
           HONUA_AGENT_GATEWAY_KEY: gatewayKey ?? "",
           HONUA_GP_WORKSPACE_URL: native.localProcesses?.url ?? "",
           HONUA_GP_WORKSPACE_KEY: localProcessKey ?? "",
-          HONUA_NATIVE_TRANSCRIPT_SEED: existingEnv.HONUA_NATIVE_TRANSCRIPT_SEED ?? randomBytes(32).toString("base64"),
           HONUA_NATIVE_MODEL_ENABLED: provider ? "true" : "false",
           HONUA_NATIVE_MODEL_KIND: provider?.kind ?? "openai",
           HONUA_NATIVE_MODEL_ENDPOINT: provider?.endpoint ?? "",
@@ -882,9 +882,6 @@ ${
       StudioAiProxy__Providers__native__Region: \${HONUA_NATIVE_MODEL_REGION:-us-west-2}
       StudioAiProxy__Providers__native__SupportsTools: "true"
       HONUA_STUDIOAI_NATIVE_API_KEY: \${HONUA_NATIVE_MODEL_API_KEY:-}
-      StudioAiProxy__TranscriptSigning__KeyId: local-native-transcript
-      StudioAiProxy__TranscriptSigning__PrivateKeyReference: env:HONUA_NATIVE_TRANSCRIPT_SEED
-      HONUA_NATIVE_TRANSCRIPT_SEED: \${HONUA_NATIVE_TRANSCRIPT_SEED}
 `
     : ""
 }      ConnectionStrings__DefaultConnection: "Host=postgres;Database=honua;Username=honua;Password=\${POSTGRES_PASSWORD}"

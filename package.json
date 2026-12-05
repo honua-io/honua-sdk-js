@@ -445,7 +445,9 @@
     "lint:review": "node scripts/check-review-baseline.mjs",
     "test:review-baseline": "node --test scripts/check-review-baseline.test.mjs"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
     "@biomejs/biome": "1.9.4",

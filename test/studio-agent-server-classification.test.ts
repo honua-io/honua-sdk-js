@@ -278,10 +278,10 @@ function sseBody(events: readonly StudioAiChatEvent[]): string {
         {
           type: "transcriptProvenance",
           provenance: {
-            schemaVersion: "honua.studio-ai.transcript.v1",
+            schemaVersion: "honua.studio-ai.transcript.v2",
             canonicalization: "honua-canonical-json-v1",
             digestAlgorithm: "sha-256",
-            signatureAlgorithm: "Ed25519",
+            signatureAlgorithm: "ML-DSA-65",
             keyId: "candidate-fixture",
             canonicalTranscript: "candidate-fixture",
             transcriptDigest: "candidate-fixture",
