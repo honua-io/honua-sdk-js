@@ -431,7 +431,8 @@ describe("connection MapLibre mount", () => {
     const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
     const connection = await kernel.connect<Incident>(descriptor.locator.url, { protocol: "ogc-features" });
     const isSourceLoaded = vi.fn<() => boolean | void>(() => undefined);
-    const map = Object.assign(new RemoveAfterCallbackMap(), { isSourceLoaded });
+    const map = new RemoveAfterCallbackMap();
+    Object.assign(map, { isSourceLoaded, style: { map, _checkLoaded: () => undefined } });
 
     const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
     expect(query).toHaveBeenCalledOnce();
@@ -490,7 +491,96 @@ describe("connection MapLibre mount", () => {
 
     await kernel.dispose();
     expect(map.getSource("honua-incidents")).toBe(replacement);
+    expect(map.layers.size).toBe(0);
     expect(map.removeCount).toBe(0);
+  });
+
+  it.each([undefined, () => true])("accepts fresh source facades with readiness probe %s", async (isSourceLoaded) => {
+    const descriptor: SourceDescriptor = {
+      id: "facades",
+      protocol: "ogc-features",
+      locator: { url: "https://features.example.test/ogc", collectionId: "facades" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+    };
+    const query = vi.fn(async () => emptyResult<Record<string, unknown>>());
+    const data = fixture(descriptor, query);
+    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+    const map = new FakeMap();
+    Object.assign(map, { isSourceLoaded });
+    vi.spyOn(map, "getSource").mockImplementation((id) => {
+      const handle = map.sources.get(id);
+      return handle ? { ...(handle as object) } : undefined;
+    });
+    try {
+      const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
+      map.emit("render");
+      await mounted.ready;
+      const refresh = mounted.refresh();
+      // Keep the original rejection observed while waiting for a frame subscription.
+      void refresh.catch(() => undefined);
+      await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
+      map.emit("render");
+      await refresh;
+      expect(query).toHaveBeenCalledTimes(2);
+    } finally {
+      await kernel.dispose();
+    }
+    expect(map.sources.size).toBe(0);
+    expect(map.layers.size).toBe(0);
+  });
+
+  it("does not write a query response to a replacement source or remove a replacement layer", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "replaced",
+      protocol: "ogc-features",
+      locator: { url: "https://features.example.test/ogc", collectionId: "replaced" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+    };
+    const result = emptyResult<Record<string, unknown>>();
+    let finishQuery!: (value: typeof result) => void;
+    const response = new Promise<typeof result>((resolve) => {
+      finishQuery = resolve;
+    });
+    const query = vi
+      .fn(async () => result)
+      .mockImplementationOnce(async () => result)
+      .mockImplementationOnce(() => response);
+    const data = fixture(descriptor, query);
+    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+    const map = new FakeMap();
+    Object.assign(map, { isSourceLoaded: () => true, style: { map, _checkLoaded: () => undefined } });
+    const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
+    map.emit("render");
+    await mounted.ready;
+    const refresh = mounted.refresh();
+    let refreshSettled = false;
+    void refresh.then(
+      () => {
+        refreshSettled = true;
+      },
+      () => {
+        refreshSettled = true;
+      },
+    );
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    const replacement = { setData: vi.fn() };
+    map.sources.set("honua-replaced", replacement);
+    const layerId = [...map.layers.keys()][0]!;
+    const replacementLayer = { id: layerId, source: "honua-replaced" };
+    map.layers.set(layerId, replacementLayer);
+    finishQuery(result);
+    try {
+      await vi.waitFor(() => expect(refreshSettled || map.listeners.get("render")?.size === 1).toBe(true));
+      map.emit("render");
+      await expect(refresh).rejects.toThrow(/Mounted source "honua-replaced"/);
+      expect(replacement.setData).not.toHaveBeenCalled();
+    } finally {
+      await kernel.dispose();
+    }
+    expect(map.getSource("honua-replaced")).toBe(replacement);
+    expect([...map.layers.values()]).toEqual([replacementLayer]);
   });
 
   it("mounts an accepted plan against its bound source on an otherwise ambiguous connection", async () => {
