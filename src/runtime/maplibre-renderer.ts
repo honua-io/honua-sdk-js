@@ -20,7 +20,7 @@ import {
   type FeatureTooltipRenderer,
   attachFeatureOverlays,
 } from "../map/feature-overlays.js";
-import type { SourceToMapLibreMap } from "../map/source-to-maplibre.js";
+import { HonuaMapLibreSourceAdapterError, type SourceToMapLibreMap } from "../map/source-to-maplibre.js";
 import {
   type MountViewportQueryOption,
   type ViewportBoundsLike,
@@ -184,15 +184,24 @@ export function maplibreRenderer(
         if (plan.selected?.strategy.startsWith("pmtiles")) {
           await registerPmtilesForMount(maplibre, pmtiles);
         }
+        const styleReload = new Error("MapLibre style is loading again.");
         const sourceMap =
-          plan.selected?.strategy === "geojson-query" && mapLibreStyleMutationGuard(map) !== undefined
-            ? trackGeoJsonArtifacts(map)
+          plan.selected?.strategy === "geojson-query"
+            ? trackGeoJsonArtifacts(map, () => {
+                if (typeof map.isStyleLoaded === "function" && !styleReadyForMutation(map)) throw styleReload;
+              })
             : map;
-        const mounted = await mountAutomaticSourceToMapLibre(sourceMap, request.source, plan, {
-          ...autoOpts,
-          ...(queryPlan === undefined ? {} : { queryPlan }),
-          ...request.execution,
-          signal: request.signal,
+        const mountSource = () =>
+          mountAutomaticSourceToMapLibre(sourceMap, request.source, plan, {
+            ...autoOpts,
+            ...(queryPlan === undefined ? {} : { queryPlan }),
+            ...request.execution,
+            signal: request.signal,
+          });
+        const mounted = await mountSource().catch(async (error: unknown) => {
+          if (!(error instanceof HonuaMapLibreSourceAdapterError) || error.cause !== styleReload) throw error;
+          await waitUntilStyleReady(host, request.signal);
+          return mountSource();
         });
         const frame = {
           event: rendererOptions.firstFrameEvent ?? "render",
@@ -208,6 +217,8 @@ export function maplibreRenderer(
                 signal: request.signal,
               })
             : undefined;
+        const frameController = new AbortController();
+        const sessionSignal = combineSignals(request.signal, frameController.signal);
         let disposePromise: Promise<void> | undefined;
         const dispose = (): Promise<void> => {
           if (disposePromise !== undefined) return disposePromise;
@@ -216,9 +227,10 @@ export function maplibreRenderer(
             viewportHandle?.dispose();
             mounted.dispose();
           }, host);
+          frameController.abort();
           return disposePromise;
         };
-        const ready = firstUsableFrame(map, frame, request.signal).catch(async (error: unknown) => {
+        const ready = firstUsableFrame(map, frame, sessionSignal).catch(async (error: unknown) => {
           try {
             await dispose();
           } catch (cleanupError) {
@@ -231,7 +243,7 @@ export function maplibreRenderer(
           diagnostics: mounted.diagnostics as readonly AutomaticMapLibreDiagnostic[],
           ready,
           async refresh(refreshOptions = {}) {
-            const signal = combineSignals(request.signal, refreshOptions.signal);
+            const signal = combineSignals(sessionSignal, refreshOptions.signal);
             throwIfAborted(signal);
             await mounted.refresh({ ...request.execution, signal });
             await firstUsableFrame(map, frame, signal);
@@ -486,7 +498,7 @@ async function waitUntilStyleReady(
   assertReadinessHost(map);
   const event = owned ? "load" : "style.load";
   if (typeof map.isStyleLoaded === "function") {
-    const isReady = (): boolean => map.isStyleLoaded?.() === true || activeMapLibreStyleReady(map);
+    const isReady = (): boolean => styleReadyForMutation(map);
     const events = owned ? [event, "style.load"] : [event, "data"];
     while (!isReady()) await waitForMapEvent(map, signal, { events, isReady });
     return;
@@ -500,7 +512,8 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
-function mapLibreStyleMutationGuard(map: MapLibreRendererMap): (() => void) | undefined {
+function styleReadyForMutation(map: MapLibreRendererMap): boolean {
+  if (map.isStyleLoaded?.() === true) return true;
   const style = "style" in map ? map.style : undefined;
   if (
     typeof style !== "object" ||
@@ -510,17 +523,11 @@ function mapLibreStyleMutationGuard(map: MapLibreRendererMap): (() => void) | un
     !("_checkLoaded" in style) ||
     typeof style._checkLoaded !== "function"
   ) {
-    return undefined;
+    return false;
   }
-  return style._checkLoaded.bind(style);
-}
-
-function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
-  const checkLoaded = mapLibreStyleMutationGuard(map);
-  if (!checkLoaded) return false;
   // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
   try {
-    checkLoaded();
+    style._checkLoaded();
     return true;
   } catch (error) {
     if (
@@ -535,35 +542,43 @@ function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
   }
 }
 
-// MapLibre exposes the source and layer objects directly. Structural hosts can return fresh facades.
-function trackGeoJsonArtifacts(map: MapLibreRendererMap): SourceToMapLibreMap {
-  const sources = new Map<string, unknown>();
-  const layers = new Map<string, unknown>();
+function trackArtifactLookup(read: (id: string) => unknown) {
+  const installed = new Map<string, unknown>();
+  return {
+    remember(id: string) {
+      const handle = read(id);
+      // The structural host may return a fresh facade on every lookup.
+      if (handle !== undefined && handle === read(id)) installed.set(id, handle);
+    },
+    get(id: string) {
+      const current = read(id);
+      return !installed.has(id) || current === installed.get(id) ? current : undefined;
+    },
+  };
+}
+
+function trackGeoJsonArtifacts(map: MapLibreRendererMap, beforeAddSource: () => void): MapLibreRendererMap {
+  const sources = trackArtifactLookup(map.getSource.bind(map));
+  const layers = trackArtifactLookup(map.getLayer.bind(map));
   return {
     addSource(id, source) {
+      beforeAddSource();
       map.addSource(id, source);
-      sources.set(id, map.getSource(id));
+      sources.remember(id);
     },
     addLayer(layer, beforeId) {
       map.addLayer(layer, beforeId);
-      const id = String((layer as { readonly id: unknown }).id);
-      layers.set(id, map.getLayer(id));
+      layers.remember(String((layer as { readonly id: unknown }).id));
     },
-    getSource(id) {
-      const source = map.getSource(id);
-      return !sources.has(id) || sources.get(id) === source ? source : undefined;
-    },
-    getLayer(id) {
-      const layer = map.getLayer(id);
-      return !layers.has(id) || layers.get(id) === layer ? layer : undefined;
-    },
+    getSource: sources.get,
+    getLayer: layers.get,
     removeSource: map.removeSource.bind(map),
     removeLayer: map.removeLayer.bind(map),
     getBounds: map.getBounds?.bind(map),
     getZoom: map.getZoom?.bind(map),
     on: map.on?.bind(map),
     off: map.off?.bind(map),
-  } satisfies MapLibreRendererMap;
+  };
 }
 
 async function firstUsableFrame(
