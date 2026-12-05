@@ -180,6 +180,14 @@ alongside the split SDK:
 npm install @honua/sdk @bufbuild/protobuf @connectrpc/connect @connectrpc/connect-web
 ```
 
+## Optional OpenTelemetry API
+
+The SDK, client compatibility, and app-platform packages declare
+`@opentelemetry/api` as an optional peer. The default client works without it,
+including in Vite development mode. In Node and Vite, `tryLoadOpenTelemetryApi`
+from `@honua/sdk/honua` or `@honua/sdk-js/honua` loads the installed API and
+returns `undefined` when the peer is absent.
+
 ## How to build the split tarballs
 
 ```bash

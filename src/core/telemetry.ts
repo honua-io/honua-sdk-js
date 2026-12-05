@@ -102,8 +102,8 @@ export function inferTelemetryProtocol(pathOrUrl: string): string {
 /** Dynamically load `@opentelemetry/api` if installed; returns `undefined` when absent. */
 export async function tryLoadOpenTelemetryApi(): Promise<OpenTelemetryApiLike | undefined> {
   try {
-    const moduleName = "@opentelemetry/api";
-    const loaded = (await import(/* @vite-ignore */ moduleName)) as OpenTelemetryApiLike;
+    // Widen the type so TypeScript can compile without the peer while bundlers see the literal specifier.
+    const loaded = (await import("@opentelemetry/api" as string)) as OpenTelemetryApiLike;
     return loaded && typeof loaded === "object" ? loaded : undefined;
   } catch {
     return undefined;
