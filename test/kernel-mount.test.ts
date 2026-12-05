@@ -681,6 +681,49 @@ describe("connection MapLibre mount", () => {
     },
   );
 
+  it.each(["throws", "returns"])(
+    "preserves a layer added by the host between SDK mutations when addLayer %s",
+    async (duplicate) => {
+      const descriptor: SourceDescriptor = {
+        id: "stations",
+        protocol: "ogc-features",
+        locator: { url: "https://features.example.test/ogc", collectionId: "stations" },
+        capabilities: PROTOCOL_DEFAULT_CAPABILITIES["ogc-features"],
+      };
+      const data = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+      const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+      const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+      const callerLayer = { id: "stations-layer", type: "background" };
+      class InterleavedMap extends FakeMap {
+        override addSource(id: string, specification: unknown): void {
+          super.addSource(id, specification);
+          this.layers.set(callerLayer.id, callerLayer);
+        }
+
+        override addLayer(layer: unknown): void {
+          if (this.layers.has(callerLayer.id)) {
+            if (duplicate === "throws") throw new Error("Layer already exists");
+            return;
+          }
+          super.addLayer(layer);
+        }
+      }
+      const map = new InterleavedMap();
+      try {
+        await expect(
+          connection.mount(map, {
+            renderer: maplibreRenderer({}),
+            rendererOptions: { sourceId: "stations-source", layerId: callerLayer.id, geometry: "point" },
+          }),
+        ).rejects.toThrow("Failed to mount source");
+        expect(map.sources.size).toBe(0);
+        expect(map.layers.get(callerLayer.id)).toBe(callerLayer);
+      } finally {
+        await kernel.dispose();
+      }
+    },
+  );
+
   it("does not wait for host-wide loading to finish after a structural GeoJSON query", async () => {
     const descriptor: SourceDescriptor = {
       id: "stations",
