@@ -174,7 +174,7 @@ it("binds a separate verified workspace credential, preserves it on reinstall, a
   vi.stubEnv("PRIVATE_GP_KEY", "separate-private-local-process-service-key");
   writeFileSync(
     first.envFile,
-    readFileSync(first.envFile, "utf8") + "HONUA_NATIVE_TRANSCRIPT_SEED=retired-test-seed\n",
+    `${readFileSync(first.envFile, "utf8")}HONUA_NATIVE_TRANSCRIPT_SEED=retired-test-seed\n`,
   );
   await installHonuaLocal(
     {
