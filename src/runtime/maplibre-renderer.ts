@@ -38,7 +38,6 @@ const PMTILES_PROTOCOL_SCHEME = "pmtiles";
 export interface MapLibreRendererPeer {
   /** Runtime-validated so the real MapLibre constructor remains structurally injectable. */
   readonly Map?: unknown;
-  readonly getVersion?: unknown;
   readonly addProtocol?: unknown;
   readonly removeProtocol?: unknown;
   readonly default?: unknown;
@@ -46,7 +45,6 @@ export interface MapLibreRendererPeer {
 
 interface ResolvedMapLibreRendererPeer {
   readonly Map?: new (options: Readonly<Record<string, unknown>>) => unknown;
-  readonly exposesStyleSnapshot: boolean;
   readonly addProtocol?: (scheme: string, handler: unknown) => void;
   readonly removeProtocol?: (scheme: string) => void;
 }
@@ -152,7 +150,7 @@ export function maplibreRenderer(
       const host = resolveMapHost(maplibre, target, request, rendererOptions);
       const map = host.map;
       try {
-        await waitUntilStyleReady(host, maplibre, request.signal);
+        await waitUntilStyleReady(host, request.signal);
         const autoOpts = resolveAutomaticOptions(rendererOptions);
         let queryPlan = request.queryPlan;
         let plan = explainAutomaticSourceToMapLibre(request.source, {
@@ -331,7 +329,6 @@ function maplibrePeer(value: MapLibreRendererPeer): ResolvedMapLibreRendererPeer
   const removeProtocol = value.removeProtocol ?? fallback?.removeProtocol;
   return Object.freeze({
     ...(typeof MapConstructor === "function" ? { Map: MapConstructor as ResolvedMapLibreRendererPeer["Map"] } : {}),
-    exposesStyleSnapshot: typeof (value.getVersion ?? fallback?.getVersion) === "function",
     ...(typeof addProtocol === "function"
       ? { addProtocol: addProtocol as ResolvedMapLibreRendererPeer["addProtocol"] }
       : {}),
@@ -479,16 +476,15 @@ function isMapHost(value: unknown): value is MapLibreRendererMap {
 
 async function waitUntilStyleReady(
   { map, owned }: { readonly map: MapLibreRendererMap; readonly owned: boolean },
-  peer: ResolvedMapLibreRendererPeer,
   signal: AbortSignal,
 ): Promise<void> {
   throwIfAborted(signal);
   assertReadinessHost(map);
   const event = owned ? "load" : "style.load";
   if (
-    peer.exposesStyleSnapshot &&
-    peer.Map?.prototype &&
-    Object.prototype.isPrototypeOf.call(peer.Map.prototype, map) &&
+    "getCanvasContainer" in map &&
+    typeof map.getCanvasContainer === "function" &&
+    typeof map.isSourceLoaded === "function" &&
     typeof map.getStyle === "function"
   ) {
     // MapLibre exposes the parsed style before its sources and tiles are idle.
@@ -519,13 +515,12 @@ async function firstUsableFrame(
 ): Promise<void> {
   throwIfAborted(signal);
   assertReadinessHost(map);
-  const observation = {
+  const frame = waitForMapEvent(map, signal, {
     events: [event],
-    sampleFrame: () => sourceId === undefined || map.isSourceLoaded?.(sourceId) !== false,
-  };
-  let frame = waitForMapEvent(map, signal, observation);
+    acceptEvent: () => sourceId === undefined || map.isSourceLoaded?.(sourceId) !== false,
+  });
   map.triggerRepaint();
-  while (!(await frame)) frame = waitForMapEvent(map, signal, observation);
+  await frame;
 }
 
 function waitForMapEvent(
@@ -534,54 +529,62 @@ function waitForMapEvent(
   {
     events,
     isReady,
-    sampleFrame,
+    acceptEvent,
   }: {
     readonly events: readonly string[];
     readonly isReady?: () => boolean;
-    readonly sampleFrame?: () => boolean;
+    readonly acceptEvent?: () => boolean;
   },
-): Promise<boolean> {
-  return new Promise<boolean>((resolve, reject) => {
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     let settled = false;
     const cleanup = () => {
       signal.removeEventListener("abort", aborted);
-      for (const event of events) map.off(event, completed);
+      for (const { event, listener } of subscriptions) map.off(event, listener);
     };
     const completed = () => {
       if (settled) return;
       settled = true;
       cleanup();
-      try {
-        resolve(sampleFrame?.() ?? true);
-      } catch (error) {
-        reject(error);
-      }
+      resolve();
     };
-    const aborted = () => {
+    const failed = (error: unknown) => {
       if (settled) return;
       settled = true;
       cleanup();
-      reject(new HonuaAbortError());
+      reject(error);
     };
+    const aborted = () => failed(new HonuaAbortError());
+    const subscriptions = events.map((event) => {
+      const listener = (): void => {
+        if (settled) return;
+        try {
+          if (acceptEvent?.() !== false) completed();
+          else if (!settled) subscribe();
+        } catch (error) {
+          failed(error);
+        }
+      };
+      const subscribe = (): void => {
+        map.once(event, listener);
+        if (settled) map.off(event, listener);
+      };
+      return { event, listener, subscribe };
+    });
     signal.addEventListener("abort", aborted, { once: true });
     if (signal.aborted) {
       aborted();
       return;
     }
     try {
-      for (const event of events) {
+      for (const { subscribe } of subscriptions) {
         if (settled) break;
-        map.once(event, completed);
+        subscribe();
       }
       if (isReady?.()) completed();
-      if (signal.aborted) {
-        if (settled) for (const event of events) map.off(event, completed);
-        else aborted();
-      }
+      if (signal.aborted) aborted();
     } catch (error) {
-      settled = true;
-      cleanup();
-      reject(error);
+      failed(error);
     }
   });
 }
