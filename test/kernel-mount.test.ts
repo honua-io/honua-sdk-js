@@ -206,6 +206,39 @@ describe("connection MapLibre mount", () => {
     await kernel.dispose();
   });
 
+  it("preserves same-ID replacements when disposing a borrowed native mount", async () => {
+    const descriptor: SourceDescriptor = {
+      id: "imagery",
+      protocol: "maplibre-raster",
+      locator: { url: "https://tiles.example.test/native/{z}/{x}/{y}.png" },
+      capabilities: PROTOCOL_DEFAULT_CAPABILITIES["maplibre-raster"],
+    };
+    const data = fixture(descriptor, async () => emptyResult<Record<string, unknown>>());
+    const kernel = createHonuaKernel({ connectDelegate: async () => data.connection });
+    const connection = await kernel.connect(descriptor.locator.url, { protocol: descriptor.protocol });
+    const map = new FakeMap();
+    try {
+      const mounted = await connection.mount(map, {
+        renderer: maplibreRenderer({}),
+        rendererOptions: { sourceId: "imagery-source", layerId: "imagery-layer" },
+      });
+      map.emit("render");
+      await mounted.ready;
+      const source = { type: "raster" };
+      const layer = { id: "imagery-layer", source: "imagery-source" };
+      expect(map.sources.has("imagery-source")).toBe(true);
+      expect(map.layers.has(layer.id)).toBe(true);
+      map.sources.set("imagery-source", source);
+      map.layers.set(layer.id, layer);
+      await mounted.dispose();
+      expect(map.sources.get("imagery-source")).toBe(source);
+      expect(map.layers.get(layer.id)).toBe(layer);
+      expect(map.removeCount).toBe(0);
+    } finally {
+      await kernel.dispose();
+    }
+  });
+
   it.each(["borrowed MapLibre", "owned MapLibre", "structural host"])(
     "uses the correct style boundary for %s",
     async (kind) => {
@@ -595,7 +628,7 @@ describe("connection MapLibre mount", () => {
     expect([...map.layers.values()]).toEqual([replacementLayer]);
   });
 
-  it.each(["direct", "forwarded", "forwarded with an early event", "missing layer anchor"])(
+  it.each(["direct", "forwarded", "forwarded with an early event", "forwarded data events", "missing layer anchor"])(
     "mounts GeoJSON after a style reload on a %s host",
     async (kind) => {
       const descriptor: SourceDescriptor = {
@@ -624,6 +657,7 @@ describe("connection MapLibre mount", () => {
         addSource(id, spec);
       });
       const earlyEvent = kind === "forwarded with an early event";
+      const styleEvent = kind === "forwarded data events" ? "data" : "style.load";
       if (earlyEvent) {
         const once = map.once.bind(map);
         vi.spyOn(map, "once").mockImplementation((event, listener) => {
@@ -657,12 +691,12 @@ describe("connection MapLibre mount", () => {
         if (earlyEvent) {
           await vi.waitFor(() => expect(map.listeners.get("render")?.size).toBe(1));
         } else {
-          await vi.waitFor(() => expect(mountingFailed || map.listeners.get("style.load")?.size === 1).toBe(true));
+          await vi.waitFor(() => expect(mountingFailed || map.listeners.get(styleEvent)?.size === 1).toBe(true));
           expect(mountingFailed).toBe(false);
           expect(map.sources.size).toBe(0);
           mutationReady = true;
           if (losesAnchor) map.layers.delete("labels");
-          map.emit("style.load");
+          map.emit(styleEvent);
         }
         if (losesAnchor) {
           await expect(mounting).rejects.toThrow("Failed to mount source");
