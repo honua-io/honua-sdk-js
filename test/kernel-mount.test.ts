@@ -222,10 +222,13 @@ describe("connection MapLibre mount", () => {
       const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
       const style = new FakeMap().getStyle();
       const snapshot = vi.fn<() => unknown>(() => style);
-      const serialize = vi.fn<() => unknown>(() => undefined);
+      const checkLoaded = vi.fn(() => {
+        throw new Error("Style is not done loading.");
+      });
       let created: StyleBoundaryMap | undefined;
       class StyleBoundaryMap extends FakeMap {
-        readonly style = kind === "structural host" ? undefined : { map: this, serialize };
+        readonly style =
+          kind === "structural host" ? { map: this, serialize: snapshot } : { map: this, _checkLoaded: checkLoaded };
 
         constructor() {
           super();
@@ -257,7 +260,7 @@ describe("connection MapLibre mount", () => {
       expect(map.calls).toEqual([]);
 
       snapshot.mockReturnValue(undefined);
-      serialize.mockReturnValue(style);
+      checkLoaded.mockImplementation(() => {});
       map.styleLoaded = kind === "structural host";
       map.emit("style.load");
       const mounted = await mounting;
@@ -403,9 +406,14 @@ describe("connection MapLibre mount", () => {
       },
     };
     let status = "open";
+    let releaseQuery!: () => void;
+    const queryGate = new Promise<void>((resolve) => {
+      releaseQuery = resolve;
+    });
     const query = vi.fn(async (request?: Query<Incident>) => {
       expect(request?.pagination?.limit).toBe(10_000);
       expect(request?.includeGeometry).toBe(true);
+      if (status === "closed") await queryGate;
       return {
         features: [
           {
@@ -438,11 +446,17 @@ describe("connection MapLibre mount", () => {
     map.emit("render");
     await mounted.ready;
 
-    isSourceLoaded.mockReset().mockReturnValue(false);
     status = "closed";
     const refreshed = mounted.refresh();
     const reportedRefresh = vi.fn();
     void refreshed.then(reportedRefresh);
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    expect(map.listeners.get("render")?.size ?? 0).toBe(0);
+    map.emit("render");
+    expect(reportedRefresh).not.toHaveBeenCalled();
+
+    isSourceLoaded.mockReset().mockReturnValue(false);
+    releaseQuery();
     const refreshedPayload = { data: { features: [{ properties: { id: 1, status: "closed" } }] } };
     await vi.waitFor(() => expect(map.getSource("honua-incidents")).toMatchObject(refreshedPayload));
     map.emit("render");
