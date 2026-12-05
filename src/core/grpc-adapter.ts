@@ -222,11 +222,15 @@ export function toProtoQueryRequest(request: QueryFeaturesRequest) {
  */
 export function fromProtoQueryResponse(
   response: QueryFeaturesResponse,
-  sent?: Pick<ProtoQueryFeaturesRequest, "globalIds" | "serviceId" | "layerId">,
+  sent?: Pick<ProtoQueryFeaturesRequest, "globalIds" | "serviceId" | "layerId" | "returnCountOnly">,
 ): HonuaQueryResponse | HonuaCountResponse | HonuaObjectIdsResponse | HonuaExtentResponse {
   // Count, id and extent responses carry the field name too. An empty name means
   // the server did not honour global_ids, including a pre-1.2 server.
   ensureGlobalIdSelectorHonored(sent, response.globalIdFieldName);
+  // The server also fills layer metadata on count-only answers, so the request mode decides.
+  if (sent?.returnCountOnly && response.extent === undefined) {
+    return { count: toSafeNumberOrString(response.count) };
+  }
   const hasFeatureMetadata =
     response.fields.length > 0 ||
     response.objectIdFieldName.length > 0 ||

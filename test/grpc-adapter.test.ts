@@ -305,6 +305,24 @@ describe("fromProtoQueryResponse", () => {
     expect(result.features).toBeUndefined();
   });
 
+  it("decodes a zero count with layer metadata as count-only when the request asked for a count", () => {
+    const response = create(QueryFeaturesResponseSchema, {
+      count: 0n,
+      objectIdFieldName: "objectid",
+      geometryType: GeometryType.POINT,
+      spatialReference: create(SpatialReferenceSchema, { wkid: 4326 }),
+    });
+
+    const result = fromProtoQueryResponse(response, {
+      globalIds: [],
+      serviceId: "s",
+      layerId: 0,
+      returnCountOnly: true,
+    });
+
+    expect(result).toEqual({ count: 0 });
+  });
+
   it("converts ids-only response", () => {
     const response = create(QueryFeaturesResponseSchema);
     response.objectIdFieldName = "objectid";

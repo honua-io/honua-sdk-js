@@ -2,7 +2,12 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it, vi } from "vitest";
 import { PROTOCOL_DEFAULT_CAPABILITIES, createDataset } from "../../src/contract/index.js";
 import { HonuaClient } from "../../src/core/client.js";
-import { ExtentSchema, GeometryType, QueryFeaturesResponseSchema } from "../../src/gen/geospatial/v1/index.js";
+import {
+  ExtentSchema,
+  GeometryType,
+  QueryFeaturesResponseSchema,
+  SpatialReferenceSchema,
+} from "../../src/gen/geospatial/v1/index.js";
 
 interface ExtentRpcRequest {
   returnCountOnly: boolean;
@@ -22,9 +27,15 @@ function grpcSource(
     apiKey: "fixture-key",
     fetchFn,
   });
-  // A Honua server answers count-only before extent-only and omits the extent.
+  // A Honua server fills layer metadata on count-only answers and omits the extent.
+  const countReply = {
+    count,
+    objectIdFieldName: "OBJECTID",
+    geometryType: GeometryType.POINT,
+    spatialReference: create(SpatialReferenceSchema, { wkid: 4326 }),
+  };
   const rpc = vi.fn(async (request: ExtentRpcRequest) =>
-    create(QueryFeaturesResponseSchema, request.returnCountOnly ? { count } : extentReply),
+    create(QueryFeaturesResponseSchema, request.returnCountOnly ? countReply : extentReply),
   );
   Object.defineProperty(client, "connectClient", { value: { queryFeatures: rpc }, configurable: true });
   const source = createDataset({
