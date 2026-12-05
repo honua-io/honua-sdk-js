@@ -204,7 +204,8 @@ export function maplibreRenderer(
         });
         const frame = {
           event: rendererOptions.firstFrameEvent ?? "render",
-          source: mounted.strategy === "geojson-query" ? { id: mounted.sourceId, map: sourceMap } : undefined,
+          sourceMap,
+          mounted,
         } as const;
         const cleanupMount = () => mounted.dispose();
         const cleanups: (() => void)[] = [];
@@ -721,27 +722,40 @@ async function firstUsableFrame(
   map: MapLibreRendererMap,
   {
     event,
-    source,
+    sourceMap,
+    mounted,
   }: {
     readonly event: "render" | "idle";
-    readonly source: { readonly id: string; readonly map: SourceToMapLibreMap } | undefined;
+    readonly sourceMap: SourceToMapLibreMap;
+    readonly mounted: MountedAutomaticMapLibreSource;
   },
   signal: AbortSignal,
 ): Promise<void> {
   throwIfAborted(signal);
   assertReadinessHost(map);
+  const { sourceId, layerIds, strategy } = mounted;
   await waitForMapEvent(map, signal, {
     events: [event],
     requestEvent: () => map.triggerRepaint(),
     acceptEvent: () => {
-      if (source === undefined) return true;
-      if (source.map.getSource(source.id) == null) {
+      if (!sourceMap.getSource(sourceId)) {
         throw new HonuaAutomaticMapLibreStrategyError(
           "map-mutation-failed",
-          `Mounted source "${source.id}" changed before rendering.`,
+          `Mounted source "${sourceId}" changed before rendering.`,
         );
       }
-      return typeof map.isSourceLoaded !== "function" || map.isSourceLoaded(source.id) === true;
+      const changedLayer = layerIds.find((id) => !sourceMap.getLayer(id));
+      if (changedLayer !== undefined) {
+        throw new HonuaAutomaticMapLibreStrategyError(
+          "map-mutation-failed",
+          `Mounted layer "${changedLayer}" changed before rendering.`,
+        );
+      }
+      return (
+        strategy !== "geojson-query" ||
+        typeof map.isSourceLoaded !== "function" ||
+        map.isSourceLoaded(sourceId) === true
+      );
     },
   });
 }
