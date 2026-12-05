@@ -482,7 +482,7 @@ async function waitUntilStyleReady(
   assertReadinessHost(map);
   const event = owned ? "load" : "style.load";
   if (typeof map.isStyleLoaded === "function") {
-    const isReady = (): boolean => activeMapLibreStyleReady(map) ?? map.isStyleLoaded?.() === true;
+    const isReady = (): boolean => map.isStyleLoaded?.() === true || activeMapLibreStyleReady(map);
     const events = owned ? [event, "style.load"] : [event, "data"];
     while (!isReady()) await waitForMapEvent(map, signal, { events, isReady });
     return;
@@ -496,20 +496,26 @@ async function waitUntilStyleReady(
   await waitForMapEvent(map, signal, { events: [event] });
 }
 
-function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean | undefined {
+function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
   const style = "style" in map ? map.style : undefined;
   if (
     typeof style !== "object" ||
     style === null ||
     !("map" in style) ||
     style.map !== map ||
-    !("serialize" in style) ||
-    typeof style.serialize !== "function"
+    !("_checkLoaded" in style) ||
+    typeof style._checkLoaded !== "function"
   ) {
-    return undefined;
+    return false;
   }
-  // The active MapLibre Style can serialize once mutations are allowed, while tiles may still be pending.
-  return style.serialize() != null;
+  // MapLibre uses this guard for source and layer mutations even while unrelated tiles are pending.
+  try {
+    style._checkLoaded();
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message === "Style is not done loading.") return false;
+    throw error;
+  }
 }
 
 async function firstUsableFrame(
