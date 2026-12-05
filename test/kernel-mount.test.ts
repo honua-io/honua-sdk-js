@@ -552,7 +552,7 @@ describe("connection MapLibre mount", () => {
     Object.assign(map, { isSourceLoaded: () => true, style: { map: new FakeMap(), _checkLoaded: () => undefined } });
     const replacement = { setData: vi.fn() };
     const sourceId = "honua-replaced";
-    const replacementLayer = { id: `${sourceId}-point`, source: sourceId };
+    const replacementLayer = { id: `${sourceId}-features-point`, source: sourceId };
     try {
       const mounted = await connection.mount(map, { renderer: maplibreRenderer({}) });
       map.emit("render");
