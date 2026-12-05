@@ -513,7 +513,14 @@ function activeMapLibreStyleReady(map: MapLibreRendererMap): boolean {
     style._checkLoaded();
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message === "Style is not done loading.") return false;
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "message" in error &&
+      error.message === "Style is not done loading."
+    ) {
+      return false;
+    }
     throw error;
   }
 }

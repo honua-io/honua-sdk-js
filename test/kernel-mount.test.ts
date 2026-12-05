@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
@@ -222,8 +223,9 @@ describe("connection MapLibre mount", () => {
       const connection = await kernel.connect(descriptor.locator.url, { protocol: "maplibre-raster" });
       const style = new FakeMap().getStyle();
       const snapshot = vi.fn<() => unknown>(() => style);
+      const loadingError: unknown = runInNewContext('new Error("Style is not done loading.")');
       const checkLoaded = vi.fn<() => void>(() => {
-        throw new Error("Style is not done loading.");
+        throw loadingError;
       });
       let created: StyleBoundaryMap | undefined;
       class StyleBoundaryMap extends FakeMap {
@@ -251,6 +253,7 @@ describe("connection MapLibre mount", () => {
       }
       const renderer = maplibreRenderer({ Map: StyleBoundaryMap });
       const mounting = connection.mount(kind === "owned MapLibre" ? "#map" : new StyleBoundaryMap(), { renderer });
+      void mounting.catch(() => {});
       await vi.waitFor(() => expect(created?.listeners.get("style.load")?.size).toBe(1));
       const map = created!;
       expect(map.calls).toEqual([]);
