@@ -553,7 +553,7 @@ function waitForMapEvent(
     let settled = false;
     const cleanup = () => {
       signal.removeEventListener("abort", aborted);
-      for (const { event, listener } of subscriptions) map.off(event, listener);
+      for (const { unsubscribe } of subscriptions) unsubscribe();
     };
     const completed = () => {
       if (settled) return;
@@ -569,20 +569,27 @@ function waitForMapEvent(
     };
     const aborted = () => failed(new HonuaAbortError());
     const subscriptions = events.map((event) => {
-      const listener = (): void => {
-        if (settled) return;
-        try {
-          if (acceptEvent?.() !== false) completed();
-          else if (!settled) subscribe();
-        } catch (error) {
-          failed(error);
-        }
-      };
+      let active: (() => void) | undefined;
       const subscribe = (): void => {
+        const listener = (): void => {
+          if (settled || active !== listener) return;
+          try {
+            if (acceptEvent?.() !== false) completed();
+            else if (!settled) subscribe();
+          } catch (error) {
+            failed(error);
+          }
+        };
+        active = listener;
         map.once(event, listener);
         if (settled) map.off(event, listener);
       };
-      return { event, listener, subscribe };
+      const unsubscribe = (): void => {
+        if (active === undefined) return;
+        map.off(event, active);
+        active = undefined;
+      };
+      return { subscribe, unsubscribe };
     });
     signal.addEventListener("abort", aborted, { once: true });
     if (signal.aborted) {
