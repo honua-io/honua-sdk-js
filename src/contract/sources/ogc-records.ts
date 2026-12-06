@@ -24,7 +24,7 @@ import {
   formatCql2SortBy,
   hasMoreCollectionPage,
   resolveSourceMaxPages,
-  withPagingBounds,
+  withRowBudget,
 } from "./query-helpers.js";
 import {
   type SourceImplementation,
@@ -118,7 +118,7 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const limit = request?.pagination?.limit;
     const records = await this.collection.searchAll({
       ...toOgcRecordsRequest(request, this.descriptor),
-      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
+      ...withRowBudget({}, limit, request?.pagination?.maxPages),
     });
     const { features, exceededTransferLimit } = applyQueryAllLimit(records.map(toTypedFeatureFromGeoJson<T>), limit);
     return { features, exceededTransferLimit, totalCount: features.length };
@@ -142,7 +142,7 @@ class OgcRecordsImpl<T> implements Partial<SourceImplementation<T>> {
     const limit = request?.pagination?.limit;
     const records = await this.collection.searchAll({
       ...toOgcRecordsRequest(request, this.descriptor),
-      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
+      ...withRowBudget({}, limit, request?.pagination?.maxPages),
     });
     return extractFeatureIds(records, limit);
   }

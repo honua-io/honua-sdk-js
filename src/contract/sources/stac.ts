@@ -23,7 +23,7 @@ import {
   formatCql2SortBy,
   hasMoreCollectionPage,
   resolveSourceMaxPages,
-  withPagingBounds,
+  withRowBudget,
 } from "./query-helpers.js";
 import {
   type SourceImplementation,
@@ -142,7 +142,7 @@ class StacSourceImpl<T> implements Partial<SourceImplementation<T>> {
     if (request?.ids !== undefined && request.ids.length === 0) return [];
     return stac.searchAll({
       ...(await this.negotiate(request)),
-      ...withPagingBounds({}, limit, request?.pagination?.maxPages),
+      ...withRowBudget({}, limit, request?.pagination?.maxPages),
     });
   }
 

@@ -8,7 +8,7 @@
  * @module
  */
 
-import { enforcePageLimit, requestedPageLimitBehavior } from "./page-limit.js";
+import { enforcePageLimit, requestedMaxRecords, requestedPageLimitBehavior } from "./page-limit.js";
 import {
   type HonuaProtocolTransport,
   type HonuaProtocolTransportTarget,
@@ -154,6 +154,7 @@ export class HonuaOgcRecords {
   public async searchAll(request: HonuaOgcRecordsSearchAllRequest): Promise<HonuaOgcRecordResponse[]> {
     const pageSize = request.pageSize ?? request.limit ?? DEFAULT_RECORDS_PAGE_SIZE;
     const maxPages = request.maxPages ?? DEFAULT_RECORDS_MAX_PAGES;
+    const maxRecords = requestedMaxRecords(request);
     const records: HonuaOgcRecordResponse[] = [];
     let cursor: RecordsPageCursor = { offset: request.offset };
     let page = 0;
@@ -171,6 +172,7 @@ export class HonuaOgcRecords {
       const pageRecords = response.features ?? [];
       if (pageRecords.length === 0) break;
       records.push(...pageRecords);
+      if (maxRecords !== undefined && records.length >= maxRecords) break;
       cursor = nextRecordsCursor(response.links);
       // Continuation is driven solely by the next-link cursor (and the
       // maxPages cap). OGC API Records/Features permits a server to return
@@ -178,8 +180,9 @@ export class HonuaOgcRecords {
       // advertising a `rel=next` link, so a short page must not stop paging.
       if (cursor.offset === undefined) break;
     }
-    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
-    return records;
+    const budgetMet = maxRecords !== undefined && records.length >= maxRecords;
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request), budgetMet });
+    return budgetMet ? records.slice(0, maxRecords) : records;
   }
 
   public async *searchStream(

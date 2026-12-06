@@ -199,10 +199,27 @@ describe("OGC linked paging checks the read position against numberMatched", () 
 });
 
 describe("bounded OGC reads fail only when they lack requested rows", () => {
-  it("OGC queryAll with a limit returns the requested features from shortened pages", async () => {
+  it("OGC queryAll with a limit returns the requested features from shortened pages and reports more", async () => {
     const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 8 }));
     const result = await source.queryAll({ pagination: { limit: 5 } });
     expect(result.features).toHaveLength(5);
+    expect(result.exceededTransferLimit).toBe(true);
+  });
+
+  it("OGC queryAll with a limit reports no more data when numberMatched is reached", async () => {
+    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 5 }));
+    const result = await source.queryAll({ pagination: { limit: 5 } });
+    expect(result.features).toHaveLength(5);
+    expect(result.exceededTransferLimit).toBe(false);
+  });
+
+  it("OGC queryAll with a limit throws when an unlinked server shortens the first page", async () => {
+    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3], matched: 8 }));
+    await expect(source.queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
+      code: "core.result-truncated",
+      itemsRead: 3,
+      itemsMatched: 8,
+    });
   });
 
   it("OGC queryAll with a limit throws when the server stops short of it", async () => {
@@ -237,4 +254,55 @@ describe("client-compat paging reports cut-short reads", () => {
     const complete = compatLayer(() => ({ objectIds: [1, 2, 3] }));
     expect(await complete.queryObjectIds()).toEqual([1, 2, 3]);
   });
+});
+
+const SERVER_MAX_PAGE_SIZE = 1000;
+const ROWS_ON_CAPPED_SERVER = 5000;
+
+function pageSizeCappedCatalog(url: URL) {
+  if (!/\/(items|search)$/.test(url.pathname)) return { links: [] };
+  const offset = Number(url.searchParams.get("offset") ?? "0");
+  const size = Math.min(Number(url.searchParams.get("limit")), SERVER_MAX_PAGE_SIZE, ROWS_ON_CAPPED_SERVER - offset);
+  const features = Array.from({ length: size }, (_, index) => ({
+    type: "Feature",
+    id: `row-${offset + index}`,
+    geometry: null,
+    properties: {},
+  }));
+  const next = offset + size;
+  const links =
+    next < ROWS_ON_CAPPED_SERVER ? [{ rel: "next", href: `${url.origin}${url.pathname}?offset=${next}` }] : [];
+  return { type: "FeatureCollection", features, links, numberMatched: ROWS_ON_CAPPED_SERVER };
+}
+
+function catalogSource(protocol: "stac" | "ogc-records") {
+  const client = new HonuaClient({
+    baseUrl: BASE_URL,
+    retry: false,
+    fetchFn: async (input) => Response.json(pageSizeCappedCatalog(new URL(String(input)))),
+  });
+  const descriptor: SourceDescriptor = {
+    id: "catalog",
+    protocol,
+    locator: protocol === "stac" ? { url: BASE_URL } : { url: BASE_URL, collectionId: "catalog" },
+    capabilities: PROTOCOL_DEFAULT_CAPABILITIES[protocol],
+  };
+  return createDataset({
+    id: "ds",
+    client,
+    capabilityPolicy: "degraded",
+    skipCompatibilityCheck: true,
+    sources: [descriptor],
+  }).source("catalog")!;
+}
+
+describe("catalog queryAll reads to its row limit when the server caps page size", () => {
+  it.each(["stac", "ogc-records"] as const)(
+    "%s queryAll returns every requested row and reports more",
+    async (protocol) => {
+      const result = await catalogSource(protocol).queryAll({ pagination: { limit: 3000 } });
+      expect(result.features).toHaveLength(3000);
+      expect(result.exceededTransferLimit).toBe(true);
+    },
+  );
 });

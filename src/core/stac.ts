@@ -7,7 +7,7 @@
  * @module
  */
 
-import { enforcePageLimit, requestedPageLimitBehavior } from "./page-limit.js";
+import { enforcePageLimit, requestedMaxRecords, requestedPageLimitBehavior } from "./page-limit.js";
 import {
   type HonuaProtocolTransport,
   type HonuaProtocolTransportTarget,
@@ -238,6 +238,7 @@ export class HonuaStacSearch {
   public async searchAll(request: HonuaStacSearchAllRequest = {}): Promise<HonuaStacItemResponse[]> {
     const pageSize = request.pageSize ?? request.limit ?? DEFAULT_STAC_PAGE_SIZE;
     const maxPages = request.maxPages ?? DEFAULT_STAC_MAX_PAGES;
+    const maxRecords = requestedMaxRecords(request);
     const items: HonuaStacItemResponse[] = [];
     let cursor: StacPageCursor = { offset: request.offset, next: request.next };
     let page = 0;
@@ -250,6 +251,7 @@ export class HonuaStacSearch {
       const pageItems = response.features ?? [];
       if (pageItems.length === 0) break;
       items.push(...pageItems);
+      if (maxRecords !== undefined && items.length >= maxRecords) break;
       const advanced = nextStacCursor(response.links);
       // Continuation is driven solely by the next-link cursor (and the
       // maxPages cap). STAC permits a server to return fewer than `limit`
@@ -258,8 +260,9 @@ export class HonuaStacSearch {
       if (!hasStacCursor(advanced) || stacCursorKey(advanced) === stacCursorKey(cursor)) break;
       cursor = advanced;
     }
-    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request) });
-    return items;
+    const budgetMet = maxRecords !== undefined && items.length >= maxRecords;
+    enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: requestedPageLimitBehavior(request), budgetMet });
+    return budgetMet ? items.slice(0, maxRecords) : items;
   }
 
   public async *searchStream(
