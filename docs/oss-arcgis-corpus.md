@@ -197,8 +197,6 @@ HONUA_OSS_ARCGIS_CORPUS_ENABLED=true HONUA_OSS_ARCGIS_CORPUS_DEEP=true \
 npm run docs:oss-arcgis-corpus-deep
 ```
 
-Results: [post-codemod build validation](./oss-arcgis-corpus-post-codemod-build.md).
-
 ### Adding an app to the allowlist
 
 An app is eligible when it has a committed lockfile at the pinned commit and a

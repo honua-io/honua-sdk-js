@@ -92,10 +92,6 @@
       "why": "Readiness measurement over that corpus."
     },
     {
-      "path": "docs/oss-arcgis-corpus-post-codemod-build.md",
-      "why": "Build results after running the codemod over the corpus. Evidence."
-    },
-    {
       "path": "docs/primitive-demo-integration-matrix.md",
       "why": "Tracking matrix for demo integration work in progress."
     },

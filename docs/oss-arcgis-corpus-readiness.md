@@ -334,7 +334,7 @@ Top source SDK modules outside codemod scope:
 
 ## Does the result still build?
 
-Call-site ratios do not answer that. A separate, separately-gated lane installs a pinned app's real dependency tree, runs the codemod over it, installs the packed compat packages, and builds the result — measuring the same commit twice so only the delta is attributed to the migration. See [post-codemod build validation](./oss-arcgis-corpus-post-codemod-build.md).
+Call-site ratios do not answer that. A separate, separately-gated lane installs a pinned app's real dependency tree, runs the codemod over it, installs the packed compat packages, and builds the result — measuring the same commit twice so only the delta is attributed to the migration. See [post-codemod build validation](./oss-arcgis-corpus.md#post-codemod-build-validation-deep-mode).
 
 ## Reproducing this page
 
