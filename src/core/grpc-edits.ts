@@ -203,17 +203,31 @@ function toEditAttribute(value: unknown, type?: GrpcPreciseAttributeType): Attri
   return attribute;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 function isJsonContainer(value: unknown): boolean {
-  return (
-    Array.isArray(value) ||
-    (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype)
-  );
+  return Array.isArray(value) || isPlainObject(value);
+}
+
+function isLosslessJson(value: unknown): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isLosslessJson);
+  if (isPlainObject(value)) return Object.values(value).every((member) => member === undefined || isLosslessJson(member));
+  return false;
 }
 
 function toJsonText(value: unknown): string {
-  const text = JSON.stringify(value);
-  if (text === undefined) throw new Error("gRPC JSON edit attribute is not a JSON value.");
-  return text;
+  if (!isLosslessJson(value)) {
+    throw new Error(
+      "gRPC JSON edit attribute is not a JSON value; use null, strings, booleans, finite numbers, arrays and plain objects.",
+    );
+  }
+  return JSON.stringify(value);
 }
 
 /**

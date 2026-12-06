@@ -54,3 +54,21 @@ it("sends objects and arrays as JSON values and undeclared strings as plain stri
   expect(attributes?.list?.value).toEqual({ case: "jsonValue", value: '[1,"x"]' });
   expect(attributes?.name?.value).toEqual({ case: "stringValue", value: "plain" });
 });
+
+it.each([
+  ["NaN", Number.NaN],
+  ["Infinity", Number.POSITIVE_INFINITY],
+  ["a Map", new Map([["a", 1]])],
+  ["a nested non-finite number", { a: [1, Number.NEGATIVE_INFINITY] }],
+  ["a nested Date", { at: new Date(0) }],
+  ["an array hole", [1, undefined]],
+])("refuses %s declared as JSON instead of sending a different value", (_label, value) => {
+  expect(() =>
+    toProtoApplyEditsRequest({
+      serviceId: "fixture",
+      layerId: 0,
+      attributeTypes: { doc: "json" },
+      adds: [{ attributes: { doc: value } }],
+    }),
+  ).toThrow(/not a JSON value/);
+});
