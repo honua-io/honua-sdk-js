@@ -89,7 +89,9 @@ it("<honua-chart> self-query: re-queries when the time window changes", async ()
   slider.dispatchEvent(new CustomEvent("honua-time-change", { detail: { window, playing: false } }));
   await flush();
   expect(calls).toHaveLength(4);
-  expect(calls.slice(2).every((call) => call.query.where?.includes("opened"))).toBe(true);
+  expect(calls.slice(2).every((call) => JSON.stringify(call.query.filter ?? call.query.where).includes("opened"))).toBe(
+    true,
+  );
 });
 
 it("<honua-chart> self-query: in-view mode re-queries once the in-view extent settles", async () => {
