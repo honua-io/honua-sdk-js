@@ -556,9 +556,10 @@ export interface ApplyEditsRequest {
   /** gRPC only: attribute that carries `Feature.global_id` on adds and global-ID updates. */
   globalIdField?: string;
   /**
-   * gRPC only: declared types of string-valued attributes that need a precise
-   * wire value (ISO date, local time, offset timestamp, exact decimal). Other
-   * strings travel as plain strings.
+   * gRPC only: declared types of attributes that need a precise wire value (ISO
+   * date, local time, offset timestamp, exact decimal, or `json` for a JSON field,
+   * where a string is sent as a JSON string). Other strings travel as plain strings;
+   * objects and arrays always travel as JSON values.
    */
   attributeTypes?: Readonly<Record<string, GrpcPreciseAttributeType>>;
   serviceId: string;
@@ -577,8 +578,11 @@ export type {
   ServiceLayerEditsRequest,
 } from "./service-edit-types.js";
 
-/** Precise attribute value kinds carried by geospatial-grpc 1.2 `AttributeValue`. */
-export type GrpcPreciseAttributeType = "date" | "time" | "timestamp-offset" | "decimal";
+/**
+ * Precise attribute value kinds carried by geospatial-grpc `AttributeValue`: date, time,
+ * offset timestamp and decimal since 1.2, and `json` (one JSON value) since 1.7.
+ */
+export type GrpcPreciseAttributeType = "date" | "time" | "timestamp-offset" | "decimal" | "json";
 
 export type HonuaTransport = "rest" | "grpc-web";
 

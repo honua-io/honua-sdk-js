@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file geospatial/v1/spatial_types.proto.
  */
 export const file_geospatial_v1_spatial_types: GenFile = /*@__PURE__*/
-  fileDesc("CiFnZW9zcGF0aWFsL3YxL3NwYXRpYWxfdHlwZXMucHJvdG8SDWdlb3NwYXRpYWwudjEiogIKCEdlb21ldHJ5Ei0KBXBvaW50GAEgASgLMhwuZ2Vvc3BhdGlhbC52MS5Qb2ludEdlb21ldHJ5SAASOAoLbXVsdGlfcG9pbnQYAiABKAsyIS5nZW9zcGF0aWFsLnYxLk11bHRpUG9pbnRHZW9tZXRyeUgAEjMKCHBvbHlsaW5lGAMgASgLMh8uZ2Vvc3BhdGlhbC52MS5Qb2x5bGluZUdlb21ldHJ5SAASMQoHcG9seWdvbhgEIAEoCzIeLmdlb3NwYXRpYWwudjEuUG9seWdvbkdlb21ldHJ5SAASPAoNbXVsdGlfcG9seWdvbhgFIAEoCzIjLmdlb3NwYXRpYWwudjEuTXVsdGlQb2x5Z29uR2VvbWV0cnlIAEIHCgVzaGFwZSJRCg1Qb2ludEdlb21ldHJ5EgkKAXgYASABKAESCQoBeRgCIAEoARIOCgF6GAMgASgBSACIAQESDgoBbRgEIAEoAUgBiAEBQgQKAl96QgQKAl9tIkIKEk11bHRpUG9pbnRHZW9tZXRyeRIsCgZwb2ludHMYASADKAsyHC5nZW9zcGF0aWFsLnYxLlBvaW50R2VvbWV0cnkiTgoKQ29vcmRpbmF0ZRIJCgF4GAEgASgBEgkKAXkYAiABKAESDgoBehgDIAEoAUgAiAEBEg4KAW0YBCABKAFIAYgBAUIECgJfekIECgJfbSI/ChJDb29yZGluYXRlU2VxdWVuY2USKQoGY29vcmRzGAEgAygLMhkuZ2Vvc3BhdGlhbC52MS5Db29yZGluYXRlIkQKEFBvbHlsaW5lR2VvbWV0cnkSMAoFcGF0aHMYASADKAsyIS5nZW9zcGF0aWFsLnYxLkNvb3JkaW5hdGVTZXF1ZW5jZSJDCg9Qb2x5Z29uR2VvbWV0cnkSMAoFcmluZ3MYASADKAsyIS5nZW9zcGF0aWFsLnYxLkNvb3JkaW5hdGVTZXF1ZW5jZSJIChRNdWx0aVBvbHlnb25HZW9tZXRyeRIwCghwb2x5Z29ucxgBIAMoCzIeLmdlb3NwYXRpYWwudjEuUG9seWdvbkdlb21ldHJ5Iq4CCg1TcGF0aWFsRmlsdGVyEikKCGdlb21ldHJ5GAEgASgLMhcuZ2Vvc3BhdGlhbC52MS5HZW9tZXRyeRJAChRzcGF0aWFsX3JlbGF0aW9uc2hpcBgCIAEoDjIiLmdlb3NwYXRpYWwudjEuU3BhdGlhbFJlbGF0aW9uc2hpcBI6ChFzcGF0aWFsX3JlZmVyZW5jZRgDIAEoCzIfLmdlb3NwYXRpYWwudjEuU3BhdGlhbFJlZmVyZW5jZRIQCghkaXN0YW5jZRgEIAEoARIyCg1kaXN0YW5jZV91bml0GAUgASgOMhsuZ2Vvc3BhdGlhbC52MS5EaXN0YW5jZVVuaXQSFQoNbmVhcmVzdF9jb3VudBgGIAEoBRIXCg9yZXR1cm5fZGlzdGFuY2UYByABKAgi4QEKB0ZlYXR1cmUSCgoCaWQYASABKAMSOgoKYXR0cmlidXRlcxgCIAMoCzImLmdlb3NwYXRpYWwudjEuRmVhdHVyZS5BdHRyaWJ1dGVzRW50cnkSKQoIZ2VvbWV0cnkYAyABKAsyFy5nZW9zcGF0aWFsLnYxLkdlb21ldHJ5EhEKCWdsb2JhbF9pZBgEIAEoCRpQCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEiwKBXZhbHVlGAIgASgLMh0uZ2Vvc3BhdGlhbC52MS5BdHRyaWJ1dGVWYWx1ZToCOAFiBnByb3RvMw", [file_geospatial_v1_common]);
+  fileDesc("CiFnZW9zcGF0aWFsL3YxL3NwYXRpYWxfdHlwZXMucHJvdG8SDWdlb3NwYXRpYWwudjEiogIKCEdlb21ldHJ5Ei0KBXBvaW50GAEgASgLMhwuZ2Vvc3BhdGlhbC52MS5Qb2ludEdlb21ldHJ5SAASOAoLbXVsdGlfcG9pbnQYAiABKAsyIS5nZW9zcGF0aWFsLnYxLk11bHRpUG9pbnRHZW9tZXRyeUgAEjMKCHBvbHlsaW5lGAMgASgLMh8uZ2Vvc3BhdGlhbC52MS5Qb2x5bGluZUdlb21ldHJ5SAASMQoHcG9seWdvbhgEIAEoCzIeLmdlb3NwYXRpYWwudjEuUG9seWdvbkdlb21ldHJ5SAASPAoNbXVsdGlfcG9seWdvbhgFIAEoCzIjLmdlb3NwYXRpYWwudjEuTXVsdGlQb2x5Z29uR2VvbWV0cnlIAEIHCgVzaGFwZSJRCg1Qb2ludEdlb21ldHJ5EgkKAXgYASABKAESCQoBeRgCIAEoARIOCgF6GAMgASgBSACIAQESDgoBbRgEIAEoAUgBiAEBQgQKAl96QgQKAl9tIkIKEk11bHRpUG9pbnRHZW9tZXRyeRIsCgZwb2ludHMYASADKAsyHC5nZW9zcGF0aWFsLnYxLlBvaW50R2VvbWV0cnkiTgoKQ29vcmRpbmF0ZRIJCgF4GAEgASgBEgkKAXkYAiABKAESDgoBehgDIAEoAUgAiAEBEg4KAW0YBCABKAFIAYgBAUIECgJfekIECgJfbSKWAQoSQ29vcmRpbmF0ZVNlcXVlbmNlEikKBmNvb3JkcxgBIAMoCzIZLmdlb3NwYXRpYWwudjEuQ29vcmRpbmF0ZRIRCglvcmRpbmF0ZXMYAiADKAESFAoMZGVsdGFfY29vcmRzGAMgAygSEg4KBnN0cmlkZRgEIAEoDRINCgVoYXNfehgFIAEoCBINCgVoYXNfbRgGIAEoCCJEChBQb2x5bGluZUdlb21ldHJ5EjAKBXBhdGhzGAEgAygLMiEuZ2Vvc3BhdGlhbC52MS5Db29yZGluYXRlU2VxdWVuY2UiQwoPUG9seWdvbkdlb21ldHJ5EjAKBXJpbmdzGAEgAygLMiEuZ2Vvc3BhdGlhbC52MS5Db29yZGluYXRlU2VxdWVuY2UiSAoUTXVsdGlQb2x5Z29uR2VvbWV0cnkSMAoIcG9seWdvbnMYASADKAsyHi5nZW9zcGF0aWFsLnYxLlBvbHlnb25HZW9tZXRyeSKuAgoNU3BhdGlhbEZpbHRlchIpCghnZW9tZXRyeRgBIAEoCzIXLmdlb3NwYXRpYWwudjEuR2VvbWV0cnkSQAoUc3BhdGlhbF9yZWxhdGlvbnNoaXAYAiABKA4yIi5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWxhdGlvbnNoaXASOgoRc3BhdGlhbF9yZWZlcmVuY2UYAyABKAsyHy5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWZlcmVuY2USEAoIZGlzdGFuY2UYBCABKAESMgoNZGlzdGFuY2VfdW5pdBgFIAEoDjIbLmdlb3NwYXRpYWwudjEuRGlzdGFuY2VVbml0EhUKDW5lYXJlc3RfY291bnQYBiABKAUSFwoPcmV0dXJuX2Rpc3RhbmNlGAcgASgIIpoCCgdGZWF0dXJlEgoKAmlkGAEgASgDEjoKCmF0dHJpYnV0ZXMYAiADKAsyJi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUuQXR0cmlidXRlc0VudHJ5EikKCGdlb21ldHJ5GAMgASgLMhcuZ2Vvc3BhdGlhbC52MS5HZW9tZXRyeRIRCglnbG9iYWxfaWQYBCABKAkSNwoQYXR0cmlidXRlX3ZhbHVlcxgFIAMoCzIdLmdlb3NwYXRpYWwudjEuQXR0cmlidXRlVmFsdWUaUAoPQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRIsCgV2YWx1ZRgCIAEoCzIdLmdlb3NwYXRpYWwudjEuQXR0cmlidXRlVmFsdWU6AjgBYgZwcm90bzM", [file_geospatial_v1_common]);
 
 /**
  * Geometry wraps the possible geometry types using structured proto fields.
@@ -189,6 +189,41 @@ export type CoordinateSequence = Message<"geospatial.v1.CoordinateSequence"> & {
    * @generated from field: repeated geospatial.v1.Coordinate coords = 1;
    */
   coords: Coordinate[];
+
+  /**
+   * Packed interleaved [x0, y0, (z0), (m0), x1, y1, ...] ordinates
+   *
+   * @generated from field: repeated double ordinates = 2;
+   */
+  ordinates: number[];
+
+  /**
+   * Packed delta + ZigZag quantized integer coordinates using CoordinateTransform
+   *
+   * @generated from field: repeated sint64 delta_coords = 3;
+   */
+  deltaCoords: bigint[];
+
+  /**
+   * Ordinate stride per vertex for ordinates/delta_coords (2=XY, 3=XYZ/XYM, 4=XYZM)
+   *
+   * @generated from field: uint32 stride = 4;
+   */
+  stride: number;
+
+  /**
+   * True when packed ordinates/delta_coords include Z (disambiguates stride=3 XYZ vs XYM)
+   *
+   * @generated from field: bool has_z = 5;
+   */
+  hasZ: boolean;
+
+  /**
+   * True when packed ordinates/delta_coords include M (disambiguates stride=3 XYZ vs XYM)
+   *
+   * @generated from field: bool has_m = 6;
+   */
+  hasM: boolean;
 };
 
 /**
@@ -331,6 +366,13 @@ export type Feature = Message<"geospatial.v1.Feature"> & {
    * @generated from field: string global_id = 4;
    */
   globalId: string;
+
+  /**
+   * Optional positional attribute values aligned 1:1 with QueryFeaturesResponse.fields / FeaturePage.fields
+   *
+   * @generated from field: repeated geospatial.v1.AttributeValue attribute_values = 5;
+   */
+  attributeValues: AttributeValue[];
 };
 
 /**
