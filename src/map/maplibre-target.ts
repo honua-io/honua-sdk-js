@@ -256,4 +256,3 @@ function sanitizeId(value: string): string {
     .toLowerCase();
   return id || "layer";
 }
-

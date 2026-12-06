@@ -133,4 +133,3 @@ function applyTextSymbolStyle(symbol: WebMapTextSymbol, layer: HonuaLayerSpecifi
     if (symbol.font.family) layout["text-font"] = [symbol.font.family];
   }
 }
-
