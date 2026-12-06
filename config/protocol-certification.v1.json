@@ -2,7 +2,7 @@
   "schema": "honua.sdk-js-protocol-certification/v1",
   "sourceRepository": "honua-io/honua-sdk-js",
   "canonicalClient": "@honua/sdk-js",
-  "clientVersion": "0.7.0",
+  "clientVersion": "0.8.0",
   "operations": [
     {
       "capability_key": "serve.geoservices-featureserver",
