@@ -12,14 +12,7 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
     } else holes.push({ ring, area: Math.abs(area) });
   }
   for (const { ring: hole, area } of holes) {
-    let containing = -1;
-    let smallestArea = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < parts.length; index++) {
-      if (outerAreas[index] < smallestArea && ringContainsRing(parts[index][0], hole)) {
-        containing = index;
-        smallestArea = outerAreas[index];
-      }
-    }
+    const containing = smallestContainingPart(parts, outerAreas, hole);
     if (containing >= 0) parts[containing].push(hole);
     // Preserve standalone rings with non-Esri winding, as the GeoJSON converter does.
     else {
@@ -28,6 +21,18 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
     }
   }
   return parts;
+}
+
+function smallestContainingPart(parts: unknown[][][][], outerAreas: number[], hole: unknown[][]): number {
+  let containing = -1;
+  let smallestArea = Number.POSITIVE_INFINITY;
+  parts.forEach((part, index) => {
+    if (outerAreas[index] < smallestArea && ringContainsRing(part[0], hole)) {
+      containing = index;
+      smallestArea = outerAreas[index];
+    }
+  });
+  return containing;
 }
 
 /**

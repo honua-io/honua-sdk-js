@@ -66,9 +66,8 @@ export async function* drainOgcItemPages(
   let emitted = 0;
   let page = 0;
   for (; page < maxPages; page += 1) {
-    const remaining = totalLimit === undefined ? pageSize : Math.max(0, totalLimit - emitted);
-    if (remaining < 1) break;
-    const limit = Math.min(pageSize, remaining);
+    const limit = nextPageLimit(options, emitted);
+    if (limit < 1) break;
     const sentOffset = cursor === undefined ? startOffset + page * pageSize : undefined;
     const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
     if (typeof response.numberMatched === "number") numberMatched = response.numberMatched;
@@ -94,6 +93,11 @@ export async function* drainOgcItemPages(
   const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
   enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
   return { itemsRead: startOffset + emitted, numberMatched };
+}
+
+function nextPageLimit(options: OgcItemsDrainOptions, emitted: number): number {
+  const { pageSize, totalLimit } = options;
+  return totalLimit === undefined ? pageSize : Math.min(pageSize, Math.max(0, totalLimit - emitted));
 }
 
 function repeatedPageDetector(): (pageFeatures: readonly HonuaOgcFeatureResponse[]) => boolean {

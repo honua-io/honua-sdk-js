@@ -178,39 +178,6 @@ describe("toProtoQueryRequest", () => {
     expect(result.spatialFilter?.geometry?.shape.case).toBe("polygon");
   });
 
-  it("sends a two-part polygon spatial filter as a multiPolygon", () => {
-    const result = toProtoQueryRequest({
-      serviceId: "test",
-      layerId: 0,
-      geometry: {
-        rings: [
-          [
-            [0, 0],
-            [0, 1],
-            [1, 1],
-            [1, 0],
-            [0, 0],
-          ],
-          [
-            [5, 5],
-            [5, 6],
-            [6, 6],
-            [6, 5],
-            [5, 5],
-          ],
-        ],
-        spatialReference: { wkid: 4326 },
-      },
-      spatialRel: "intersects",
-    });
-
-    const shape = result.spatialFilter?.geometry?.shape;
-    expect(shape?.case).toBe("multiPolygon");
-    expect(shape?.case === "multiPolygon" ? shape.value.polygons.map((polygon) => polygon.rings.length) : []).toEqual([
-      1, 1,
-    ]);
-  });
-
   it("defaults an untagged geometry to WGS84 on the gRPC filter", () => {
     const result = toProtoQueryRequest({
       serviceId: "test",
@@ -1066,5 +1033,40 @@ describe("fromProtoQueryResponse request mode", () => {
     });
 
     expect(result).toEqual({ count: 0 });
+  });
+});
+
+describe("gRPC multi-part polygon spatial filters", () => {
+  it("sends a two-part polygon spatial filter as a multiPolygon", () => {
+    const result = toProtoQueryRequest({
+      serviceId: "test",
+      layerId: 0,
+      geometry: {
+        rings: [
+          [
+            [0, 0],
+            [0, 1],
+            [1, 1],
+            [1, 0],
+            [0, 0],
+          ],
+          [
+            [5, 5],
+            [5, 6],
+            [6, 6],
+            [6, 5],
+            [5, 5],
+          ],
+        ],
+        spatialReference: { wkid: 4326 },
+      },
+      spatialRel: "intersects",
+    });
+
+    const shape = result.spatialFilter?.geometry?.shape;
+    expect(shape?.case).toBe("multiPolygon");
+    expect(shape?.case === "multiPolygon" ? shape.value.polygons.map((polygon) => polygon.rings.length) : []).toEqual([
+      1, 1,
+    ]);
   });
 });

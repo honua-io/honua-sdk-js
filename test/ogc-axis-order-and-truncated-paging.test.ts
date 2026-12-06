@@ -206,46 +206,6 @@ describe("bounded OGC reads fail only when they lack requested rows", () => {
     expect(result.exceededTransferLimit).toBe(true);
   });
 
-  it("OGC queryAll with a limit reports no more data when numberMatched is reached", async () => {
-    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 5 }));
-    const result = await source.queryAll({ pagination: { limit: 5 } });
-    expect(result.features).toHaveLength(5);
-    expect(result.exceededTransferLimit).toBe(false);
-  });
-
-  it("OGC queryAll with a limit throws when a later empty page omits numberMatched", async () => {
-    const reportsCountOnFirstPage = (url: URL) => {
-      const page = linkedServer({ offsetParam: "offset", pageSizes: [3, 0], matched: 8 })(url);
-      return Number(url.searchParams.get("offset") ?? "0") > 0 ? { ...page, numberMatched: undefined } : page;
-    };
-    await expect(ogcSource(reportsCountOnFirstPage).queryAll({ pagination: { limit: 5 } })).rejects.toMatchObject({
-      code: "core.result-truncated",
-      itemsRead: 3,
-      itemsMatched: 8,
-    });
-  });
-
-  it("OGC queryAll with a limit throws when the server repeats its next link while numberMatched reports more", async () => {
-    const repeatsSecondLink = (url: URL) => {
-      const page = linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 8 })(url);
-      const offset = Number(url.searchParams.get("offset") ?? "0");
-      return offset === 3 ? { ...page, links: [{ rel: "next", href: `${url.origin}${url.pathname}?offset=3` }] } : page;
-    };
-    await expect(ogcSource(repeatsSecondLink).queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
-      code: "core.result-truncated",
-      itemsRead: 5,
-    });
-  });
-
-  it("OGC queryAll with a limit throws when an unlinked server shortens the first page", async () => {
-    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3], matched: 8 }));
-    await expect(source.queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
-      code: "core.result-truncated",
-      itemsRead: 3,
-      itemsMatched: 8,
-    });
-  });
-
   it("OGC queryAll with a limit throws when the server stops short of it", async () => {
     const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 8 }));
     await expect(source.queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
@@ -257,6 +217,48 @@ describe("bounded OGC reads fail only when they lack requested rows", () => {
   it("OGC queryAll accepts a limited read the server can satisfy", async () => {
     const result = await ogcSource(serverCappedAfterOnePage).queryAll({ pagination: { limit: 4 } });
     expect(result.features).toHaveLength(4);
+  });
+});
+
+describe("bounded OGC reads report whether more data exists", () => {
+  it("OGC queryAll with a limit reports no more data when numberMatched is reached", async () => {
+    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 5 }));
+    const result = await source.queryAll({ pagination: { limit: 5 } });
+    expect(result.features).toHaveLength(5);
+    expect(result.exceededTransferLimit).toBe(false);
+  });
+});
+
+describe("bounded OGC reads that stop short of numberMatched throw", () => {
+  it("OGC queryAll with a limit throws when a later empty page omits numberMatched", async () => {
+    const reportsCountOnFirstPage = (url: URL) => {
+      const page = linkedServer({ offsetParam: "offset", pageSizes: [3, 0], matched: 8 })(url);
+      return Number(url.searchParams.get("offset") ?? "0") > 0 ? { ...page, numberMatched: undefined } : page;
+    };
+    await expect(ogcSource(reportsCountOnFirstPage).queryAll({ pagination: { limit: 5 } })).rejects.toMatchObject({
+      code: "core.result-truncated",
+      itemsRead: 3,
+      itemsMatched: 8,
+    });
+  });
+  it("OGC queryAll with a limit throws when the server repeats its next link while numberMatched reports more", async () => {
+    const repeatsSecondLink = (url: URL) => {
+      const page = linkedServer({ offsetParam: "offset", pageSizes: [3, 2], matched: 8 })(url);
+      const offset = Number(url.searchParams.get("offset") ?? "0");
+      return offset === 3 ? { ...page, links: [{ rel: "next", href: `${url.origin}${url.pathname}?offset=3` }] } : page;
+    };
+    await expect(ogcSource(repeatsSecondLink).queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
+      code: "core.result-truncated",
+      itemsRead: 5,
+    });
+  });
+  it("OGC queryAll with a limit throws when an unlinked server shortens the first page", async () => {
+    const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3], matched: 8 }));
+    await expect(source.queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({
+      code: "core.result-truncated",
+      itemsRead: 3,
+      itemsMatched: 8,
+    });
   });
 });
 
