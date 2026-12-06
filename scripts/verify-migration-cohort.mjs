@@ -23,7 +23,6 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const SDK = "@honua/sdk-js";
 const MIGRATE = "@honua/honua-migrate";
 const CORE = "@honua/sdk";
-const COMPAT = "@honua/sdk-esri-compat";
 const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 // Published @honua/honua-migrate@0.3.0-beta.0 still installs generation 0.2
 // registry packages. The hold is that pin only.
@@ -55,18 +54,18 @@ function lockPackageChain(location) {
   return chain;
 }
 
-function migratorRegistryAncestryAllows(chain, name) {
+function migratorRegistryAncestryAllows(chain, { name, compat }) {
   if (chain.at(-1) !== name || chain.includes(SDK)) return false;
   return chain.slice(0, -1).every((ancestor) =>
-    ancestor === MIGRATE || (name === CORE && ancestor === COMPAT));
+    ancestor === MIGRATE || (name === CORE && ancestor === compat));
 }
 
-function migratorRegistryHoldAllows({ location, name, version, migrateVersion }) {
+function migratorRegistryHoldAllows({ location, name, version, migrateVersion, compat }) {
   if (migrateVersion !== MIGRATOR_REGISTRY_GENERATION_HOLD.pin) return false;
-  if (name !== CORE && name !== COMPAT) return false;
+  if (name !== CORE && name !== compat) return false;
   if (packageGeneration(version) !== MIGRATOR_REGISTRY_GENERATION_HOLD.generation) return false;
   const chain = lockPackageChain(location);
-  return chain !== undefined && migratorRegistryAncestryAllows(chain, name);
+  return chain !== undefined && migratorRegistryAncestryAllows(chain, { name, compat });
 }
 
 export function migratorCompatPackageName(lock) {
@@ -151,6 +150,7 @@ export function validateLock(lock, { sdkVersion, migrateVersion, sdkSource }) {
           name,
           version: entry.version,
           migrateVersion,
+          compat,
         }),
         `${location} incompatible SDK generation`,
       );

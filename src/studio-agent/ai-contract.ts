@@ -121,10 +121,10 @@ export interface StudioAiTranscriptCertification {
 }
 
 export interface StudioAiSignedTranscript {
-  readonly schemaVersion: "honua.studio-ai.transcript.v1";
+  readonly schemaVersion: "honua.studio-ai.transcript.v2";
   readonly canonicalization: "honua-canonical-json-v1";
   readonly digestAlgorithm: "sha-256";
-  readonly signatureAlgorithm: "Ed25519";
+  readonly signatureAlgorithm: "ML-DSA-65";
   readonly keyId: string;
   readonly canonicalTranscript: string;
   readonly transcriptDigest: string;
@@ -133,7 +133,7 @@ export interface StudioAiSignedTranscript {
 
 export interface StudioAiTranscriptVerificationKey {
   readonly keyId: string;
-  readonly algorithm: "Ed25519";
+  readonly algorithm: "ML-DSA-65";
   readonly publicKey: string;
   readonly fingerprint: string;
   readonly notBefore?: string;

@@ -24,6 +24,7 @@ import type {
   GeoJsonMultiPolygon,
   GeoJsonPolygon,
 } from "../expr/expression.js";
+import { windGeoServicesPolygonRings } from "./polygon-rings.js";
 import type {
   GeoJsonFeature,
   GeoServicesGeometry,
@@ -412,20 +413,8 @@ export function geoServicesFeatureToGeoJSON(feature: HonuaFeature): GeoJsonFeatu
 // exterior, counter-clockwise holes), so this reverse converter rewinds each
 // ring back to the Esri orientation before emitting `{ rings }`.
 
-function rewindRingForEsri(ring: readonly Position[], exterior: boolean): Position[] {
-  const copy = ring.map((position) => [...position] as Position);
-  const area = computeRingSignedArea(copy);
-  if (area === 0) {
-    return copy;
-  }
-  // Esri: exterior rings are clockwise (negative signed area), holes are
-  // counter-clockwise (positive signed area).
-  const correctlyWound = exterior ? area < 0 : area > 0;
-  return correctlyWound ? copy : copy.reverse();
-}
-
 function esriRingsFromPolygon(coordinates: readonly (readonly Position[])[]): Position[][] {
-  return coordinates.map((ring, index) => rewindRingForEsri(ring, index === 0));
+  return windGeoServicesPolygonRings(coordinates.map((ring) => ring.map((position) => [...position] as Position)));
 }
 
 function detectGeoJsonDimensionFlags(positions: Iterable<readonly number[]>): { hasZ?: true; hasM?: true } {

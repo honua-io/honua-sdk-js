@@ -34,11 +34,6 @@ function manifestJson(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as Record<string, unknown>;
 }
 
-function observation(): OssArcGisDeepRun {
-  const deep = manifest().deepValidation;
-  return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, deep.publishedObservationPath), "utf8")) as OssArcGisDeepRun;
-}
-
 function step(status: OssArcGisDeepStep["status"], command = "npm run build"): OssArcGisDeepStep {
   return { command, status, exitCode: status === "passed" ? 0 : 1, durationMs: 10, outputTail: "" };
 }
@@ -246,28 +241,32 @@ describe("buildOssArcGisDeepAppResult", () => {
   });
 });
 
+function sampleRun(): OssArcGisDeepRun {
+  const parsed = manifest();
+  const app = parsed.apps.find((entry) => entry.id === parsed.deepValidation.apps[0].id)!;
+  const record = buildOssArcGisDeepAppResult({
+    app,
+    deepApp: parsed.deepValidation.apps[0],
+    observedAt: "2026-08-04",
+    install: step("passed"),
+    honuaInstall: step("passed"),
+    baseline: phase("passed", ["shared"]),
+    migrated: phase("passed", ["shared", "new"]),
+  });
+  return buildOssArcGisDeepRun({
+    manifest: parsed,
+    apps: [record],
+    generatedAt: "2026-08-04T00:00:00.000Z",
+    honuaVersion: "0.0.0-test",
+    typescriptVersion: "5.9.3",
+  });
+}
+
 describe("buildOssArcGisDeepRun", () => {
   it("aggregates outcomes and names the apps that built", () => {
     const parsed = manifest();
     const app = parsed.apps.find((entry) => entry.id === parsed.deepValidation.apps[0].id)!;
-    const deepApp = parsed.deepValidation.apps[0];
-    const record = buildOssArcGisDeepAppResult({
-      app,
-      deepApp,
-      observedAt: "2026-08-04",
-      install: step("passed"),
-      honuaInstall: step("passed"),
-      baseline: phase("passed", ["shared"]),
-      migrated: phase("passed", ["shared", "new"]),
-    });
-
-    const run = buildOssArcGisDeepRun({
-      manifest: parsed,
-      apps: [record],
-      generatedAt: "2026-08-04T00:00:00.000Z",
-      honuaVersion: "0.0.0-test",
-      typescriptVersion: "5.9.3",
-    });
+    const run = sampleRun();
 
     expect(run.format).toBe(OSS_ARCGIS_DEEP_BUILD_FORMAT);
     expect(run.summary.buildsPostCodemod).toBe(1);
@@ -278,48 +277,10 @@ describe("buildOssArcGisDeepRun", () => {
   });
 });
 
-describe("published post-codemod build observation", () => {
-  it("only reports apps that are on the deep allowlist", () => {
-    const parsed = manifest();
-    const allowlisted = new Set(parsed.deepValidation.apps.map((app) => app.id));
-    for (const app of observation().apps) {
-      expect(allowlisted, app.appId).toContain(app.appId);
-    }
-  });
-
-  it("binds every result to the pinned commit", () => {
-    const parsed = manifest();
-    for (const result of observation().apps) {
-      const pinned = parsed.apps.find((app) => app.id === result.appId);
-      expect(result.commit, result.appId).toBe(pinned?.repo.commit);
-    }
-  });
-
-  it("proves at least one corpus app builds post-codemod against the compat entry", () => {
-    const run = observation();
-    expect(run.summary.buildsPostCodemod).toBeGreaterThan(0);
-    for (const appId of run.summary.buildingApps) {
-      const result = run.apps.find((app) => app.appId === appId)!;
-      expect(result.baseline?.build.status, appId).toBe("passed");
-      expect(result.migrated?.build.status, appId).toBe("passed");
-    }
-  });
-
-  it("records no unexplained build regression", () => {
-    expect(observation().summary.buildRegressions).toBe(0);
-  });
-});
-
 describe("formatOssArcGisDeepBuildMarkdown", () => {
-  it("matches the committed page", () => {
-    const parsed = manifest();
-    const committed = fs.readFileSync(path.join(REPO_ROOT, "docs", "oss-arcgis-corpus-post-codemod-build.md"), "utf8");
-    expect(formatOssArcGisDeepBuildMarkdown(parsed, observation())).toBe(committed.replace(/\r\n/g, "\n"));
-  });
-
   it("lists the introduced diagnostics verbatim rather than summarizing them away", () => {
     const parsed = manifest();
-    const run = observation();
+    const run = sampleRun();
     const markdown = formatOssArcGisDeepBuildMarkdown(parsed, run);
     expect(markdown).toContain("Current applications use `@honua/sdk-client-compat`");
     expect(markdown).toContain("historical package names below are not installation guidance");
@@ -332,7 +293,7 @@ describe("formatOssArcGisDeepBuildMarkdown", () => {
 
   it("shows a switched-off supply-chain guarantee as a failure rather than hiding it", () => {
     const parsed = manifest();
-    const run = observation();
+    const run = sampleRun();
     const tampered = {
       ...run,
       supplyChain: { ...run.supplyChain, installScriptsDisabled: false },

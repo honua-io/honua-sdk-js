@@ -1,6 +1,6 @@
 import type { HonuaOgcAggregateResponse, OgcAggregateRequest } from "../ogc-aggregate.js";
 import type { OgcApiLayoutMode } from "../ogc-endpoint-layout.js";
-import { requestedPageLimitBehavior } from "../page-limit.js";
+import { requestedLookaheadRows, requestedPageLimitBehavior } from "../page-limit.js";
 import type { HonuaProtocolTransportCarrier, HonuaProtocolTransportTarget } from "../protocol-transport.js";
 import type {
   HonuaOgcCollectionMetadata,
@@ -22,7 +22,12 @@ import type {
   OgcReplaceItemRequest,
 } from "../types.js";
 import { normalizeMaxPages, normalizeOffset, normalizePageSize, normalizeTotalLimit } from "./helpers.js";
-import { drainOgcItemPages, withOgcItemsPage } from "./ogc-pagination.js";
+import {
+  type OgcItemsPageRequest,
+  type OgcItemsReadEnd,
+  drainOgcItemPages,
+  withOgcItemsPage,
+} from "./ogc-pagination.js";
 import type {
   HonuaOgcCollectionCreateItemRequest,
   HonuaOgcCollectionDeleteItemRequest,
@@ -226,7 +231,7 @@ export class HonuaOgcFeatureCollection {
   }
 
   public async itemsAll(request: HonuaOgcCollectionItemsAllRequest = {}): Promise<HonuaOgcFeatureResponse[]> {
-    return collectAllOgcItems(request, (pageRequest) => this.items(withOgcItemsPage(request, pageRequest)));
+    return (await readAllOgcCollectionItems(this, request)).features;
   }
 
   public async *itemsStream(
@@ -286,31 +291,58 @@ export class HonuaOgcFeatureCollection {
   }
 }
 
+interface OgcItemsAllPaging {
+  readonly limit?: number;
+  readonly pageSize?: number;
+  readonly maxPages?: number;
+  readonly offset?: number;
+}
+
+/** Every item a multi-page `/items` read returned, plus where the read stopped against the server's match count. */
+export interface OgcItemsAllRead {
+  readonly features: HonuaOgcFeatureResponse[];
+  readonly end: OgcItemsReadEnd;
+}
+
+/**
+ * `collection.itemsAll` that also reports the server's `numberMatched`, so a
+ * caller-bounded read can tell a complete answer from one the server cut short.
+ */
+export function readAllOgcCollectionItems(
+  collection: HonuaOgcFeatureCollection,
+  request: HonuaOgcCollectionItemsAllRequest,
+): Promise<OgcItemsAllRead> {
+  return readAllOgcItems(request, (pageRequest) => collection.items(withOgcItemsPage(request, pageRequest)));
+}
+
 async function collectAllOgcItems(
-  request: {
-    readonly limit?: number;
-    readonly pageSize?: number;
-    readonly maxPages?: number;
-    readonly offset?: number;
-  },
-  fetchPage: (pageRequest: {
-    readonly limit: number;
-    readonly offset: number | undefined;
-    readonly cursorParams: Record<string, string> | undefined;
-  }) => Promise<HonuaOgcFeatureCollectionResponse>,
+  request: OgcItemsAllPaging,
+  fetchPage: (pageRequest: OgcItemsPageRequest) => Promise<HonuaOgcFeatureCollectionResponse>,
 ): Promise<HonuaOgcFeatureResponse[]> {
+  return (await readAllOgcItems(request, fetchPage)).features;
+}
+
+async function readAllOgcItems(
+  request: OgcItemsAllPaging,
+  fetchPage: (pageRequest: OgcItemsPageRequest) => Promise<HonuaOgcFeatureCollectionResponse>,
+): Promise<OgcItemsAllRead> {
   const totalLimit = normalizeTotalLimit(request.limit);
   const features: HonuaOgcFeatureResponse[] = [];
-  for await (const page of drainOgcItemPages(fetchPage, {
+  const pages = drainOgcItemPages(fetchPage, {
     pageSize: normalizePageSize(request.pageSize, request.limit),
     maxPages: normalizeMaxPages(request.maxPages),
     startOffset: normalizeOffset(request.offset),
     onPageLimit: requestedPageLimitBehavior(request),
+    lookaheadRows: requestedLookaheadRows(request),
     ...(totalLimit !== undefined ? { totalLimit } : {}),
-  })) {
-    features.push(...page);
+  });
+  let page = await pages.next();
+  while (!page.done) {
+    features.push(...page.value);
+    page = await pages.next();
   }
-  return totalLimit !== undefined && features.length > totalLimit ? features.slice(0, totalLimit) : features;
+  const overLimit = totalLimit !== undefined && features.length > totalLimit;
+  return { features: overLimit ? features.slice(0, totalLimit) : features, end: page.value };
 }
 
 export function createHonuaOgcFeatures(client: HonuaProtocolTransportTarget): HonuaOgcFeatures {

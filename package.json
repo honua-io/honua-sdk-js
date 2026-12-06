@@ -246,8 +246,6 @@
     "dashboard-package-schema:generate": "node scripts/generate-dashboard-package-validator.mjs",
     "verify:dashboard-package-schema": "node scripts/generate-dashboard-package-validator.mjs --check",
     "samples:generate": "node scripts/sample-contract.mjs write-ci-selection",
-    "samples:archive-legacy-visual-receipts": "node scripts/sample-contract.mjs archive-legacy-visual-receipts",
-    "samples:migrate:v1": "node scripts/sample-contract.mjs migrate-v1",
     "samples:verify": "node scripts/sample-contract.mjs check",
     "qualification:components": "npm run build --silent && node scripts/component-qualification.mjs write",
     "qualification:components:check": "npm run build --silent && node scripts/component-qualification.mjs check",
@@ -445,7 +443,9 @@
     "lint:review": "node scripts/check-review-baseline.mjs",
     "test:review-baseline": "node --test scripts/check-review-baseline.test.mjs"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
     "@biomejs/biome": "1.9.4",

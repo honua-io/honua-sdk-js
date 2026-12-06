@@ -6,6 +6,7 @@ import {
   type FieldDefinition as ProtoFieldDefinition,
 } from "../gen/geospatial/v1/index.js";
 import { toProtoObjectId, toSafeNumberOrString } from "./grpc-int64.js";
+import { windGeoServicesPolygonRings } from "./polygon-rings.js";
 import type {
   HonuaFeature,
   HonuaFieldInfo,
@@ -211,7 +212,7 @@ function convertGeometry(geometry: NonNullable<ProtoFeature["geometry"]>): Recor
       const pg = geometry.shape.value;
       const dimensions = coordinateDimensionFlags(pg.rings.flatMap((ring) => ring.coords));
       return {
-        rings: pg.rings.map((ring) => ring.coords.map((c) => coordToArray(c, dimensions))),
+        rings: windGeoServicesPolygonRings(pg.rings.map((ring) => ring.coords.map((c) => coordToArray(c, dimensions)))),
         ...dimensions,
       };
     }
@@ -229,12 +230,9 @@ function convertMultiPolygon(mpg: {
   const dimensions = coordinateDimensionFlags(
     mpg.polygons.flatMap((polygon) => polygon.rings.flatMap((ring) => ring.coords)),
   );
-  const rings: (number | null)[][][] = [];
-  for (const poly of mpg.polygons) {
-    for (const ring of poly.rings) {
-      rings.push(ring.coords.map((c) => coordToArray(c, dimensions)));
-    }
-  }
+  const rings = mpg.polygons.flatMap((polygon) =>
+    windGeoServicesPolygonRings(polygon.rings.map((ring) => ring.coords.map((c) => coordToArray(c, dimensions)))),
+  );
   return {
     rings,
     ...dimensions,

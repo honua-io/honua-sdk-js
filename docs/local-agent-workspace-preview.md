@@ -79,14 +79,11 @@ reference's value only into the verified private `.env` and passes it only to
 the server. Bedrock can use the server's configured AWS credential chain;
 no provider credential or identity is inferred from the Console session.
 
-The preview generates an independent base64-encoded 32-byte Ed25519 transcript
-seed and retains it across reinstalls. Server configuration references that
-secret through `env:HONUA_NATIVE_TRANSCRIPT_SEED`; the Console receives only the
-actual capability endpoint's public verification manifest. This seed is distinct
-from the local operator HMAC signing key. With no model provider configured,
-`StudioAiProxy:Enabled` remains false and native chat is explicitly unavailable.
-Provider connectivity and signed real tool execution still require qualification
-against the selected immutable preview images.
+The local preview runs without transcript signing. With no model provider
+configured, `StudioAiProxy:Enabled` remains false and native chat is explicitly
+unavailable. Qualify signed tool execution on a Server configured with a retained
+ML-DSA-65 KMS key in `StudioAiProxy:TranscriptSigning` and use the capability
+endpoint's public verification manifest.
 
 An optional native HTTP gateway uses API `nativeWorkspace.gatewayHttp` with
 `url` and `keyEnvironmentVariable`, or CLI `--native-gateway-url` plus

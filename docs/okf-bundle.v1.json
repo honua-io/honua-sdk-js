@@ -92,10 +92,6 @@
       "why": "Readiness measurement over that corpus."
     },
     {
-      "path": "docs/oss-arcgis-corpus-post-codemod-build.md",
-      "why": "Build results after running the codemod over the corpus. Evidence."
-    },
-    {
       "path": "docs/primitive-demo-integration-matrix.md",
       "why": "Tracking matrix for demo integration work in progress."
     },
@@ -166,10 +162,6 @@
     {
       "path": "docs/honua-cloud-demo-services.md",
       "why": "The seeded demo-service configuration contract for the sample portfolio: env vars, smoke commands, reset tokens. Sample infrastructure."
-    },
-    {
-      "path": "docs/immutable-sample-bundles.md",
-      "why": "The content-addressed sample-bundle publisher workflow and its maintenance obligations. Release engineering."
     },
     {
       "path": "docs/installed-first-map-budget.md",

@@ -242,6 +242,7 @@ classification is conservatively non-retryable.
 | `core.attachment.transport-failed` | `core` | `network` | no | Attachment transfer did not complete |
 | `core.exploration-context` | `core` | `validation` | no | Exploration context operation is invalid |
 | `core.page-limit-exceeded` | `core` | `validation` | no | Multi-page read reached its page limit while more results remained |
+| `core.result-truncated` | `core` | `protocol` | no | Server stopped paging before returning every matching result |
 | `core.wfs-exception` | `core` | `protocol` | no | WFS exception report |
 | `core.job-failed` | `core` | `protocol` | no | Remote job reached a failed terminal state |
 | `core.wms-capabilities-parse` | `core` | `protocol` | no | WMS capabilities document is invalid |

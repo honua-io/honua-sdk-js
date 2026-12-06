@@ -1,5 +1,7 @@
 {
   "$comment": [
+    "OGC Features longitude-first answers for latitude-first CRSs, the core.result-truncated paging error and the shared geometry position walker reset only the three exceeded metrics to ceil(measured * 1.1): root . min (934648 -> 1029909), /runtime gzip (267311 -> 294066) and /map gzip (63596 -> 70121). All other entrypoint metrics remain within existing ceilings.",
+    "/agent-tools ships the lazy ML-DSA-65 transcript verifier. The full entrypoint measures 235359 minified / 74176 gzip bytes with its cryptography dependency and has ceilings at ceil(actual * 1.1).",
     "HonuaClient facade parity, HonuaRateLimitError, zero-dep OpenTelemetry hooks, and HonuaSpecClient (#2939, #2903): wiring terrain(), vectorTiles(), printing(), staticMap(), temporal(), versionManagement(), scenes(), and spec() onto HonuaClient plus HTTP transport OpenTelemetry tracing/metrics/W3C propagation and HTTP/GeoServices 429 HonuaRateLimitError parsing resets only the eleven exceeded metrics to ceil(measured * 1.1) — root . gzip (229276 -> 252204), /client-compat gzip (331918 -> 365110), /geocoding min (36899 -> 40589), /cloud-native (897863 / 253846 -> 987650 / 279231), browser-iife gzip (254138 -> 279552), browser-esm gzip (254014 -> 279416), tree-shake:HonuaClient (346862 / 94061 -> 381549 / 103468), and tree-shake:protocol-module (86197 / 26760 -> 94817 / 29436). All other 63 entrypoint metrics remain strictly within existing ceilings.",
     "Classic GIS controls, 1-line visualization presets (cluster/heatmap/choropleth), declarative popup/tooltip overlays, and honua-map camera methods: only tree-shake:map-source-workflow (mountSource) exceeds its prior ceiling after gaining visualization presets and declarative feature overlays (measured 67,326 min / 21,893 gzip -> ceil(actual * 1.1) = 74,059 / 24,083). Root ., /honua, /map, /runtime, /controls, /web-components, /react, browser-iife, browser-esm, FIRST_MAP_BUNDLE_BUDGET (589,680 gzip <= 590,000), and all other 36 entrypoints remain strictly within existing ceilings.",
     "Track A Path-to-A polish (#2900 HonuaProtocolTransport decoupling + #1410 ConnectProtocolLoaderRegistry + mega-file splits + viewportQuery runtime helper): added three dedicated tree-shake guards (tree-shake:protocol-module forbidding HonuaClient, tree-shake:cloud-native-pmtiles forbidding COG/Zarr/Raster/GeoParquet/Coverages peers, and tree-shake:contract-dataset forbidding PROJJSON/gRPC peers), tightened tree-shake:client-compat-FeatureLayerCompat (-69% min / -66% gzip after decoupling onto HonuaHttpTransport + geoservices), tree-shake:root-connect (-10% after lazy registry), and tree-shake:root-createHonua (-8% after lazy registry), and reset ONLY tree-shake:map-source-workflow (56315 min / 17935 gzip -> 61947 / 19729, ceil(actual * 1.1)) for optional viewportQuery support in mountSource plus /offline gzip (51140 -> 56254, ceil(actual * 1.1), +259 B from splitting 2,601-LOC edit-queue.ts into 6 submodules under Clean Code helper/parameter budgets; /offline min stays under unchanged 190643 ceiling). Every other entrypoint stays strictly under its existing ceiling with zero bumps.",
@@ -152,7 +154,7 @@
   ],
   "entrypoints": {
     ".": {
-      "min": 934648,
+      "min": 1029909,
       "gzip": 252204
     },
     "/honua": {
@@ -164,12 +166,12 @@
       "gzip": 399382
     },
     "/agent-tools": {
-      "min": 215884,
-      "gzip": 66053
+      "min": 258895,
+      "gzip": 81594
     },
     "/runtime": {
       "min": 979867,
-      "gzip": 267311
+      "gzip": 294066
     },
     "/realtime": {
       "min": 88268,
@@ -205,7 +207,7 @@
     },
     "/map": {
       "min": 223487,
-      "gzip": 63596
+      "gzip": 70121
     },
     "/cloud-native": {
       "min": 987650,

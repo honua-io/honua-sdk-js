@@ -10,6 +10,7 @@ import type {
   SourceProtocol,
   SourceSchemaV2,
 } from "../contract/schema.js";
+import { mapGeometryPositions } from "../core/geometry-positions.js";
 import { canonicalStringify, sha256, toJsonValue } from "./canonical.js";
 import { semanticSchemaField, semanticUnsupported } from "./semantic-compiler.js";
 import { HonuaQueryPlanningError } from "./types.js";
@@ -273,7 +274,7 @@ export function geometryInDefinitionOrder(value: ExecutableGeometryValue, path: 
   const dimensions = value.layout === "xy" ? 2 : 3;
   const plan = ogcAxisPlan(value.crs, dimensions, `${path}.crs`);
   return mapGeometryPositions(value.geometry, (position) =>
-    reorderPosition(position, plan.permutation),
+    reorderPosition(position as Position, plan.permutation),
   ) as CanonicalGeometry;
 }
 
@@ -424,28 +425,6 @@ export function geometryToWkt(value: CanonicalGeometry, layout: "xy" | "xyz", pa
 }
 
 /** @internal JSON-safe deep coordinate reorder. */
-function mapGeometryPositions(
-  value: CanonicalGeometry,
-  transform: (position: Position) => Position,
-): CanonicalGeometry {
-  const mapPositions = (input: unknown): unknown => {
-    if (!Array.isArray(input)) return input;
-    if (input.length >= 2 && input.every((entry) => typeof entry === "number")) {
-      return transform(input as unknown as Position);
-    }
-    return input.map(mapPositions);
-  };
-  if (value.type === "GeometryCollection") {
-    return {
-      type: value.type,
-      geometries: value.geometries.map((entry) =>
-        mapGeometryPositions(entry, transform),
-      ) as unknown as typeof value.geometries,
-    };
-  }
-  return { type: value.type, coordinates: mapPositions(value.coordinates) } as CanonicalGeometry;
-}
-
 function reorderPosition(value: Position, permutation: readonly number[]): Position {
   return permutation.map((index) => value[index] as number) as unknown as Position;
 }

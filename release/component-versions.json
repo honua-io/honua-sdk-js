@@ -11,6 +11,7 @@
     "diagnostic-bundle": "1.0",
     "certification-evidence-receipt": "2.0",
     "scene-cli-output": "1.0",
-    "gp-job-output": "1.0"
+    "gp-job-output": "1.0",
+    "studio-ai-transcript": "2.0"
   }
 }

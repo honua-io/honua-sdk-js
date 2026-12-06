@@ -27,9 +27,9 @@
  * mode, support/lifecycle truth, runnability plus any host fixture-route
  * prerequisites, and the exact commit / package version it was built from.
  *
- * Publication (workflow artifact + GitHub Release asset) happens in CI
- * (.github/workflows/publish-content-addressed-sample-bundles.yml); see
- * docs/sample-bundles.md for the consumer contract.
+ * CI uploads the bundles as the `sample-bundles` workflow artifact on trunk
+ * pushes (.github/workflows/ci.yml); see docs/sample-bundles.md for the
+ * consumer contract.
  *
  * Run with:
  *   npm run samples:bundles:build   # build + write the manifest
@@ -56,8 +56,8 @@ const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "..");
 // snapshot (scripts/lib/prepared-sdk-artifact.mjs); foreign files there break
 // its digest verification in every downstream test step.
 const OUTPUT_ROOT = path.join(PROJECT_ROOT, ".artifacts", "sample-bundles");
-// The manifest filename carries its own format version (the repo convention —
-// cf. samples/dist/sample-ci-selection.v2.json), so a v2 cutover publishes a
+// The manifest filename carries its own format version (the repo convention,
+// as in samples/catalog.v2.json), so a v2 cutover publishes a
 // distinct asset rather than silently changing v1's shape under consumers.
 const MANIFEST_PATH = path.join(OUTPUT_ROOT, "sample-bundles.v2.json");
 const SCHEMA_PATH = path.join(PROJECT_ROOT, "samples/contract/v2/schemas/sample-bundles.schema.json");

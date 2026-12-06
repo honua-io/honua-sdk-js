@@ -83,8 +83,8 @@ function pinnedCompatPackageName() {
   const lock = JSON.parse(fs.readFileSync(new URL("../../package-lock.json", import.meta.url), "utf8"));
   return migratorCompatPackageName(lock);
 }
+const compat = pinnedCompatPackageName();
 function fixture() {
-  const compat = pinnedCompatPackageName();
   const packages = Object.fromEntries([
     ["@honua/sdk-js", "0.2.4"], ["@honua/honua-migrate", "0.3.0-beta.0"],
     ["@honua/sdk", "0.2.3"], [compat, "0.2.3"],
@@ -115,7 +115,7 @@ function releaseFixture() {
   const lock = fixture();
   lock.packages["node_modules/@honua/sdk-js"].version = "0.3.0";
   lock.packages["node_modules/@honua/sdk"].version = "0.2.10";
-  lock.packages["node_modules/@honua/sdk-esri-compat"].version = "0.2.10";
+  lock.packages[`node_modules/${compat}`].version = "0.2.10";
   return lock;
 }
 
@@ -139,9 +139,9 @@ test("the migrator registry hold expires when the pin moves past 0.3.0-beta.0", 
 test("the migrator registry hold allows the pinned package's nested registry layouts", () => {
   const layouts = [
     ["node_modules/@honua/honua-migrate/node_modules/@honua/sdk", "@honua/sdk"],
-    ["node_modules/@honua/honua-migrate/node_modules/@honua/sdk-esri-compat", "@honua/sdk-esri-compat"],
-    ["node_modules/@honua/sdk-esri-compat/node_modules/@honua/sdk", "@honua/sdk"],
-    ["node_modules/@honua/honua-migrate/node_modules/@honua/sdk-esri-compat/node_modules/@honua/sdk", "@honua/sdk"],
+    [`node_modules/@honua/honua-migrate/node_modules/${compat}`, compat],
+    [`node_modules/${compat}/node_modules/@honua/sdk`, "@honua/sdk"],
+    [`node_modules/@honua/honua-migrate/node_modules/${compat}/node_modules/@honua/sdk`, "@honua/sdk"],
   ];
   for (const [location, name] of layouts) {
     const lock = releaseFixture();
@@ -159,7 +159,7 @@ test("the migrator registry hold does not excuse a mismatched SDK or a non-migra
   const prohibited = [
     "node_modules/@honua/sdk-js/node_modules/@honua/sdk",
     "node_modules/@honua/sdk-js/node_modules/@honua/honua-migrate/node_modules/@honua/sdk",
-    "node_modules/@honua/sdk-js/node_modules/@honua/sdk-esri-compat/node_modules/@honua/sdk",
+    `node_modules/@honua/sdk-js/node_modules/${compat}/node_modules/@honua/sdk`,
     "node_modules/@honua/other/node_modules/@honua/sdk",
   ];
   for (const location of prohibited) {

@@ -23,6 +23,33 @@ export class HonuaPageLimitError extends HonuaSdkError {
 }
 
 /**
+ * Thrown when a multi-page read cannot reach the end of the results: the server
+ * reports more matches than it will page through, so returning the pages read
+ * would silently drop features.
+ */
+export class HonuaResultTruncatedError extends HonuaSdkError {
+  public readonly itemsRead: number;
+  public readonly itemsMatched: number | undefined;
+
+  public constructor(input: { readonly itemsRead: number; readonly itemsMatched?: number }) {
+    const matched = input.itemsMatched === undefined ? "more" : String(input.itemsMatched);
+    super(
+      "core.result-truncated",
+      `The server stopped paging after ${input.itemsRead} results but reports ${matched} matching. Narrow the query so the complete result can be read.`,
+      {
+        context: {
+          itemsRead: input.itemsRead,
+          ...(input.itemsMatched === undefined ? {} : { itemsMatched: input.itemsMatched }),
+        },
+      },
+    );
+    this.name = "HonuaResultTruncatedError";
+    this.itemsRead = input.itemsRead;
+    this.itemsMatched = input.itemsMatched;
+  }
+}
+
+/**
  * The page-limit behavior a contract `Source` attached to a core multi-page
  * request. It is internal plumbing rather than a public request member, so
  * direct core callers keep the truncating default.
@@ -30,6 +57,26 @@ export class HonuaPageLimitError extends HonuaSdkError {
 export function requestedPageLimitBehavior(request: object): HonuaPageLimitBehavior | undefined {
   const behavior = (request as { readonly onPageLimit?: unknown }).onPageLimit;
   return behavior === "error" || behavior === "truncate" ? behavior : undefined;
+}
+
+/**
+ * Rows a contract `Source` added to a bounded multi-page read only to learn
+ * whether more rows exist. Like `onPageLimit`, it is internal plumbing rather
+ * than a public request member.
+ */
+export function requestedLookaheadRows(request: object): number {
+  const rows = (request as { readonly lookaheadRows?: unknown }).lookaheadRows;
+  return typeof rows === "number" && Number.isSafeInteger(rows) && rows > 0 ? rows : 0;
+}
+
+/**
+ * Rows a contract `Source` caps a multi-page read at, so the read stops on its
+ * row budget rather than on a page count. Like `onPageLimit`, it is internal
+ * plumbing rather than a public request member.
+ */
+export function requestedMaxRecords(request: object): number | undefined {
+  const rows = (request as { readonly maxRecords?: unknown }).maxRecords;
+  return typeof rows === "number" && Number.isSafeInteger(rows) && rows >= 0 ? rows : undefined;
 }
 
 /**
