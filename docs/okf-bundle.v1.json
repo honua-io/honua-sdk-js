@@ -164,10 +164,6 @@
       "why": "The seeded demo-service configuration contract for the sample portfolio: env vars, smoke commands, reset tokens. Sample infrastructure."
     },
     {
-      "path": "docs/immutable-sample-bundles.md",
-      "why": "The content-addressed sample-bundle publisher workflow and its maintenance obligations. Release engineering."
-    },
-    {
       "path": "docs/installed-first-map-budget.md",
       "why": "A bundle-regression receipt with dated Windows replays. Release evidence."
     },

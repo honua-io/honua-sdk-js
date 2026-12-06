@@ -27,9 +27,9 @@
  * mode, support/lifecycle truth, runnability plus any host fixture-route
  * prerequisites, and the exact commit / package version it was built from.
  *
- * Publication (workflow artifact + GitHub Release asset) happens in CI
- * (.github/workflows/publish-content-addressed-sample-bundles.yml); see
- * docs/sample-bundles.md for the consumer contract.
+ * CI uploads the bundles as the `sample-bundles` workflow artifact on trunk
+ * pushes (.github/workflows/ci.yml); see docs/sample-bundles.md for the
+ * consumer contract.
  *
  * Run with:
  *   npm run samples:bundles:build   # build + write the manifest
