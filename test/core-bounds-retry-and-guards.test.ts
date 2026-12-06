@@ -114,7 +114,9 @@ describe("finite default ceilings and caller overrides", () => {
 describe("finite default ceilings when callers omit overrides", () => {
   it("defaults omitted pagination.maxPages to DEFAULT_SOURCE_MAX_PAGES", async () => {
     const { source } = createInfiniteOgcSource();
-    const spy = vi.spyOn(HonuaOgcFeatureCollection.prototype, "itemsAll").mockResolvedValue([]);
+    const spy = vi
+      .spyOn(HonuaOgcFeatureCollection.prototype, "items")
+      .mockResolvedValue({ type: "FeatureCollection", features: [] });
     await source.queryAll();
     expect((spy.mock.calls[0]?.[0] as { maxPages?: number } | undefined)?.maxPages).toBe(DEFAULT_SOURCE_MAX_PAGES);
     spy.mockRestore();

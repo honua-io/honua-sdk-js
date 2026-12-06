@@ -21,7 +21,7 @@
  * @module
  */
 
-import { groupGeoServicesPolygonRings } from "./odata.js";
+import { groupGeoServicesPolygonRings } from "./polygon-rings.js";
 import type { SpatialFilter } from "./spatial-filter.js";
 import { type WfsAxisOrder, requireWfsAxisOrder } from "./wfs-axis-order.js";
 

@@ -40,10 +40,16 @@ export interface OgcItemsDrainOptions {
   readonly onPageLimit?: HonuaPageLimitBehavior;
 }
 
+/** Where a drained `/items` read stopped, and how many items the server last reported matching. */
+export interface OgcItemsReadEnd {
+  readonly itemsRead: number;
+  readonly numberMatched: number | undefined;
+}
+
 /**
  * Page `/items` following server-advertised `rel="next"` links, falling back
  * to `limit`/`offset` arithmetic when no usable next link is present. When an
- * offset-addressed next link stops (for example at the server's offset cap or
+ * offset-addressed page ends the read (for example at the server's offset cap or
  * after it shortened or emptied a page) while `numberMatched` reports more
  * items and the read still lacks rows it needs, it fails with
  * {@link HonuaResultTruncatedError} instead of returning a partial result.
@@ -51,42 +57,47 @@ export interface OgcItemsDrainOptions {
 export async function* drainOgcItemPages(
   fetchPage: (page: OgcItemsPageRequest) => Promise<HonuaOgcFeatureCollectionResponse>,
   options: OgcItemsDrainOptions,
-): AsyncGenerator<HonuaOgcFeatureResponse[], void, undefined> {
+): AsyncGenerator<HonuaOgcFeatureResponse[], OgcItemsReadEnd, undefined> {
   const { pageSize, maxPages, startOffset, totalLimit } = options;
   const seenCursorKeys = new Set<string>();
   const isRepeatedPage = repeatedPageDetector();
   let cursor: OgcItemsCursor | undefined;
+  let numberMatched: number | undefined;
   let emitted = 0;
   let page = 0;
   for (; page < maxPages; page += 1) {
-    const remaining = totalLimit === undefined ? pageSize : Math.max(0, totalLimit - emitted);
-    if (remaining < 1) break;
-    const limit = Math.min(pageSize, remaining);
+    const limit = nextPageLimit(options, emitted);
+    if (limit < 1) break;
     const sentOffset = cursor === undefined ? startOffset + page * pageSize : undefined;
     const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
+    if (typeof response.numberMatched === "number") numberMatched = response.numberMatched;
     const pageFeatures = extractOgcFeatures(response);
-    if (pageFeatures.length === 0) {
-      assertNeededItemsRead({ response, cursor, itemsInPage: 0, emitted, options });
+    if (pageFeatures.length === 0 || isRepeatedPage(pageFeatures)) {
+      assertNeededItemsRead({ numberMatched, cursor, sentOffset, itemsInPage: 0, emitted, options });
       break;
     }
-    if (isRepeatedPage(pageFeatures)) break;
 
     yield pageFeatures;
     emitted += pageFeatures.length;
 
     const next = ogcNextItemsCursor(response.links, sentOffset);
-    if (next !== undefined && seenCursorKeys.has(next.key)) break;
-    if (next !== undefined) {
+    if (next !== undefined && !seenCursorKeys.has(next.key)) {
       seenCursorKeys.add(next.key);
       cursor = next;
       continue;
     }
-    if (cursor === undefined && pageFeatures.length >= limit) continue;
-    assertNeededItemsRead({ response, cursor, itemsInPage: pageFeatures.length, emitted, options });
+    if (next === undefined && cursor === undefined && pageFeatures.length >= limit) continue;
+    assertNeededItemsRead({ numberMatched, cursor, sentOffset, itemsInPage: pageFeatures.length, emitted, options });
     break;
   }
   const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
   enforcePageLimit({ pagesRead: page, maxPages, onPageLimit: options.onPageLimit, budgetMet });
+  return { itemsRead: startOffset + emitted, numberMatched };
+}
+
+function nextPageLimit(options: OgcItemsDrainOptions, emitted: number): number {
+  const { pageSize, totalLimit } = options;
+  return totalLimit === undefined ? pageSize : Math.min(pageSize, Math.max(0, totalLimit - emitted));
 }
 
 function repeatedPageDetector(): (pageFeatures: readonly HonuaOgcFeatureResponse[]) => boolean {
@@ -111,8 +122,9 @@ function cursorOffset(cursor: OgcItemsCursor): number | undefined {
 }
 
 interface ReadEnd {
-  readonly response: HonuaOgcFeatureCollectionResponse;
+  readonly numberMatched: number | undefined;
   readonly cursor: OgcItemsCursor | undefined;
+  readonly sentOffset: number | undefined;
   readonly itemsInPage: number;
   readonly emitted: number;
   readonly options: OgcItemsDrainOptions;
@@ -121,9 +133,9 @@ interface ReadEnd {
 function assertNeededItemsRead(end: ReadEnd): void {
   const { totalLimit, lookaheadRows = 0 } = end.options;
   if (totalLimit !== undefined && end.emitted >= totalLimit - lookaheadRows) return;
-  const pageOffset = end.cursor === undefined ? undefined : cursorOffset(end.cursor);
-  const matched = end.response.numberMatched;
-  if (pageOffset === undefined || typeof matched !== "number") return;
+  const pageOffset = end.cursor === undefined ? end.sentOffset : cursorOffset(end.cursor);
+  const matched = end.numberMatched;
+  if (pageOffset === undefined || matched === undefined) return;
   const itemsRead = pageOffset + end.itemsInPage;
   if (matched > itemsRead) throw new HonuaResultTruncatedError({ itemsRead, itemsMatched: matched });
 }

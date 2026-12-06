@@ -70,6 +70,16 @@ export function requestedLookaheadRows(request: object): number {
 }
 
 /**
+ * Rows a contract `Source` caps a multi-page read at, so the read stops on its
+ * row budget rather than on a page count. Like `onPageLimit`, it is internal
+ * plumbing rather than a public request member.
+ */
+export function requestedMaxRecords(request: object): number | undefined {
+  const rows = (request as { readonly maxRecords?: unknown }).maxRecords;
+  return typeof rows === "number" && Number.isSafeInteger(rows) && rows >= 0 ? rows : undefined;
+}
+
+/**
  * Called after a paging loop ends. `pagesRead === maxPages` means the loop ran
  * out of pages rather than reaching the end of the results; `budgetMet` marks a
  * loop that stopped because it already holds every record it was asked for.

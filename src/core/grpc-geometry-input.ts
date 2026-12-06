@@ -4,11 +4,13 @@ import {
   CoordinateSequenceSchema,
   GeometrySchema,
   MultiPointGeometrySchema,
+  MultiPolygonGeometrySchema,
   PointGeometrySchema,
   PolygonGeometrySchema,
   PolylineGeometrySchema,
   SpatialReferenceSchema,
 } from "../gen/geospatial/v1/index.js";
+import { groupGeoServicesPolygonRings } from "./polygon-rings.js";
 
 export function toProtoGeometry(geometryValue: string | Record<string, unknown>): {
   geometry: ReturnType<typeof create<typeof GeometrySchema>>;
@@ -33,9 +35,7 @@ export function toProtoGeometry(geometryValue: string | Record<string, unknown>)
     polyline.paths = source.paths.map((path, index) => toCoordinateSequence(path, `paths[${index}]`, dimensions));
     geometry.shape = { case: "polyline", value: polyline };
   } else if (isPolygon(source)) {
-    const polygon = create(PolygonGeometrySchema);
-    polygon.rings = source.rings.map((ring, index) => toCoordinateSequence(ring, `rings[${index}]`, dimensions));
-    geometry.shape = { case: "polygon", value: polygon };
+    geometry.shape = inputPolygonShape(source.rings, dimensions);
   } else {
     throw new Error("Unsupported geometry shape for gRPC transport.");
   }
@@ -182,6 +182,27 @@ function isPolyline(value: Record<string, unknown>): value is { paths: unknown[]
 
 function isPolygon(value: Record<string, unknown>): value is { rings: unknown[] } {
   return Array.isArray(value.rings);
+}
+
+/** One proto `polygon` per clockwise Esri exterior with its holes; several exteriors become a `multiPolygon`. */
+function inputPolygonShape(
+  rings: unknown[],
+  dimensions: GeometryDimensions,
+):
+  | { case: "polygon"; value: ReturnType<typeof create<typeof PolygonGeometrySchema>> }
+  | { case: "multiPolygon"; value: ReturnType<typeof create<typeof MultiPolygonGeometrySchema>> } {
+  rings.forEach((ring, index) => {
+    if (!Array.isArray(ring)) throw new Error(`Invalid coordinate sequence at rings[${index}]`);
+  });
+  const polygons = groupGeoServicesPolygonRings(rings as unknown[][][]).map((part, partIndex) =>
+    create(PolygonGeometrySchema, {
+      rings: part.map((ring, ringIndex) =>
+        toCoordinateSequence(ring, `polygons[${partIndex}].rings[${ringIndex}]`, dimensions),
+      ),
+    }),
+  );
+  if (polygons.length <= 1) return { case: "polygon", value: polygons[0] ?? create(PolygonGeometrySchema) };
+  return { case: "multiPolygon", value: create(MultiPolygonGeometrySchema, { polygons }) };
 }
 
 function inputPoint(source: { x: number; y: number; z?: number; m?: number }) {
