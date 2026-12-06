@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.1](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.8.0...mcp-server-v0.8.1) (2026-12-06)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @honua/sdk-js bumped from file:.. to 0.8.0
+  * peerDependencies
+    * @honua/sdk-js bumped from ^0.6.0 || ^0.7.0 to ^0.8.0
+
 ## [0.8.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.7.0...mcp-server-v0.8.0) (2026-12-03)
 
 
