@@ -138,6 +138,39 @@ describe("row-group pruning", () => {
     expect(plans[0]!.length).toBeGreaterThan(1);
     expect(plans[1]).toHaveLength(1);
   });
+
+  it("plans every row group of a spatially ordered artifact without identity bloom filters, then reports it over budget", async () => {
+    const rewritten = await rewrittenParquet("*", FIXTURE_STAMP, scattered);
+    track(rewritten.cleanup);
+    const source = await pairedSource(await serveWithOptions(rewritten.overrides), {
+      budget: tinyBudget,
+      serverSource: liveService(),
+    });
+
+    const lookup = await source.lookup(MERGED_MULTIPART_PARCEL);
+
+    expect(lookup.answeredBy).toBe("server");
+    expect(lookup.plan.totalRowGroups).toBeGreaterThan(1);
+    expect(lookup.plan.rowGroups).toHaveLength(lookup.plan.totalRowGroups);
+    expect(lookup.limit).toMatchObject({
+      kind: "bytes",
+      budget: tinyBudget.maxBytes,
+      observed: lookup.plan.plannedBytes,
+    });
+  });
+});
+
+describe("identity column type", () => {
+  it("refuses a lookup when the footer stores the identity as a number instead of returning nothing", async () => {
+    const rewritten = await rewrittenParquet("* REPLACE (CAST(tmk_txt AS BIGINT) AS tmk_txt)", FIXTURE_STAMP);
+    track(rewritten.cleanup);
+    const source = await pairedSource(await serveWithOptions(rewritten.overrides));
+
+    const lookup = source.lookup(MERGED_MULTIPART_PARCEL);
+
+    await expect(lookup).rejects.toMatchObject({ reason: "artifact-mismatch" });
+    await expect(lookup).rejects.toThrow(/identity column tmk_txt must be stored as a string .*INT64/);
+  });
 });
 
 describe("time budget", () => {
