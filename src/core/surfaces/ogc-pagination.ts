@@ -82,13 +82,12 @@ export async function* drainOgcItemPages(
     emitted += pageFeatures.length;
 
     const next = ogcNextItemsCursor(response.links, sentOffset);
-    if (next !== undefined && seenCursorKeys.has(next.key)) break;
-    if (next !== undefined) {
+    if (next !== undefined && !seenCursorKeys.has(next.key)) {
       seenCursorKeys.add(next.key);
       cursor = next;
       continue;
     }
-    if (cursor === undefined && pageFeatures.length >= limit) continue;
+    if (next === undefined && cursor === undefined && pageFeatures.length >= limit) continue;
     assertNeededItemsRead({ numberMatched, cursor, sentOffset, itemsInPage: pageFeatures.length, emitted, options });
     break;
   }

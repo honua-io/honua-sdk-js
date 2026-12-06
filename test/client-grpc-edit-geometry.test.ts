@@ -217,3 +217,33 @@ it.each([
   expect(sent[0]?.shape.case).toBe("polygon");
   expect(sent[0]?.shape.case === "polygon" ? sent[0].shape.value.rings.length : 0).toBe(expectedRings);
 });
+
+it("keeps an island that touches its lake at one vertex as a separate polygon", async () => {
+  const shell = [
+    [0, 0],
+    [0, 10],
+    [10, 10],
+    [10, 0],
+    [0, 0],
+  ];
+  const lake = [
+    [2, 2],
+    [8, 2],
+    [8, 8],
+    [2, 8],
+    [2, 2],
+  ];
+  const islandTouchingLakeCorner = [
+    [2, 2],
+    [2, 5],
+    [5, 5],
+    [5, 2],
+    [2, 2],
+  ];
+  const { client, sent } = capturedEditGeometry({});
+  await client.applyEdits({
+    ...target,
+    adds: [{ attributes: {}, geometry: { rings: [shell, lake, islandTouchingLakeCorner] } }],
+  });
+  expect(polygonRingCounts(sent[0])).toEqual([2, 1]);
+});

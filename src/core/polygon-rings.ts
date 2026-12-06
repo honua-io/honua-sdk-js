@@ -15,7 +15,7 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
     let containing = -1;
     let smallestArea = Number.POSITIVE_INFINITY;
     for (let index = 0; index < parts.length; index++) {
-      if (outerAreas[index] < smallestArea && hole.some((point) => ringContainsPoint(parts[index][0], point))) {
+      if (outerAreas[index] < smallestArea && ringContainsRing(parts[index][0], hole)) {
         containing = index;
         smallestArea = outerAreas[index];
       }
@@ -49,6 +49,26 @@ function doubledSignedArea(ring: readonly unknown[]): number {
     if (!Array.isArray(point) || !Array.isArray(next)) return sum;
     return sum + Number(point[0]) * Number(next[1]) - Number(next[0]) * Number(point[1]);
   }, 0);
+}
+
+/** Decided by the first hole vertex off the shell's boundary, so a vertex the two rings share decides nothing. */
+function ringContainsRing(shell: unknown[][], hole: unknown[][]): boolean {
+  const deciding = hole.find((point) => !ringBoundaryHasPoint(shell, point));
+  return deciding !== undefined && ringContainsPoint(shell, deciding);
+}
+
+function ringBoundaryHasPoint(ring: unknown[][], point: unknown): boolean {
+  if (!Array.isArray(point)) return false;
+  const x = Number(point[0]);
+  const y = Number(point[1]);
+  return ring.some((start, index) => {
+    const end = ring[(index + 1) % ring.length];
+    const [x1, y1, x2, y2] = [Number(start[0]), Number(start[1]), Number(end[0]), Number(end[1])];
+    const collinear = (x2 - x1) * (y - y1) === (y2 - y1) * (x - x1);
+    return (
+      collinear && x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && y >= Math.min(y1, y2) && y <= Math.max(y1, y2)
+    );
+  });
 }
 
 function ringContainsPoint(ring: unknown[][], point: unknown): boolean {
