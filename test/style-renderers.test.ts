@@ -80,6 +80,50 @@ describe("classBreaksRenderer", () => {
   });
 });
 
+describe("classBreaksRenderer with max-only breaks", () => {
+  const evaluateStep = (expression: readonly unknown[], value: number): unknown => {
+    let output = expression[2];
+    for (let index = 3; index < expression.length; index += 2) {
+      if (value >= (expression[index] as number)) output = expression[index + 1];
+    }
+    return output;
+  };
+  const renderer = classBreaksRenderer({
+    field: "load",
+    breaks: [{ max: 10 }, { max: 50 }, { max: 1e308 }],
+    colors: ["yellow", "orange", "red"],
+    defaultColor: "grey",
+  });
+  const step = renderer.toMapLibre("point")[0].paint["circle-color"] as unknown[];
+
+  it("starts each class just above the previous maximum and uses the first class as the base", () => {
+    expect(step[0]).toBe("step");
+    expect(step[2]).toBe("yellow");
+    expect(step.slice(4)).toEqual(["orange", step[5], "red"]);
+    expect(step[3]).toBeGreaterThan(10);
+    expect(step[3]).toBeLessThan(10.000001);
+    expect(step[5]).toBeGreaterThan(50);
+    expect(evaluateStep(step, 10)).toBe("yellow");
+  });
+
+  it("draws the colours the legend shows", () => {
+    const legend = renderer.legendItems();
+    for (const [value, index] of [
+      [5, 0],
+      [20, 1],
+      [100, 2],
+    ] as const) {
+      expect(evaluateStep(step, value)).toBe(legend[index].color);
+    }
+  });
+
+  it("draws a single max-only class in its own colour", () => {
+    const single = classBreaksRenderer({ field: "load", breaks: [{ max: 10, color: "teal" }], defaultColor: "grey" });
+    const expression = single.toMapLibre("point")[0].paint["circle-color"] as unknown[];
+    expect(evaluateStep(expression, 3)).toBe("teal");
+  });
+});
+
 describe("uniqueValueRenderer", () => {
   const renderer = uniqueValueRenderer({
     field: "priority",

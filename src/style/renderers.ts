@@ -109,7 +109,7 @@ interface RendererBase<D extends RendererDescriptor> {
 
 /** One graduated class. @experimental */
 export interface ClassBreakEntry {
-  /** Inclusive lower bound; used as the MapLibre `step` threshold (`min ?? max`). */
+  /** Inclusive lower bound. When omitted the class starts just above the previous break's `max`. */
   readonly min?: number;
   readonly max?: number;
   /** Swatch color shorthand; positional `colors` apply when omitted. */
@@ -198,15 +198,43 @@ export function classBreaksRenderer(options: ClassBreaksRendererOptions): ClassB
     toMapLibre: (geometry: RendererGeometryType) => {
       const type = descriptor.layerType ?? layerTypeFor(geometry);
       const colorProperty = colorPropertyFor(type);
-      const entries = descriptor.breaks.map((entry, index) => ({
-        key: entry.min ?? entry.max,
-        style: resolveEntryStyle(entry, index, descriptor.colors, colorProperty),
-      }));
-      const defaultStyle = resolveDefaultStyle(descriptor, colorProperty);
-      const compiled = compileDataDrivenStyle("step", ["get", descriptor.field], entries, defaultStyle);
+      const { entries, baseStyle } = classBreakSteps(descriptor, colorProperty);
+      const compiled = compileDataDrivenStyle("step", ["get", descriptor.field], entries, baseStyle);
       return applyClassBreakExtras(type, rendererFragments(type, compiled, descriptor.visualVariableStyle), descriptor);
     },
   });
+}
+
+/**
+ * A break without `min` starts just above the previous break's `max`, so a
+ * max-only class covers `(previous max, max]`. A first break without `min`
+ * becomes the step base: values up to its `max` draw in its style.
+ */
+function classBreakSteps(
+  descriptor: ClassBreaksRendererDescriptor,
+  colorProperty: string,
+): { entries: DataDrivenStyleEntry[]; baseStyle: ResolvedRendererStyle | undefined } {
+  const defaultStyle = resolveDefaultStyle(descriptor, colorProperty);
+  const entries = descriptor.breaks.map((entry, index) => ({
+    key: entry.min ?? lowerBoundAfter(descriptor.breaks[index - 1]?.max) ?? entry.max,
+    style: resolveEntryStyle(entry, index, descriptor.colors, colorProperty),
+  }));
+  if (descriptor.breaks[0].min !== undefined) return { entries, baseStyle: defaultStyle };
+  const [first, ...rest] = entries;
+  const baseStyle = {
+    paint: { ...defaultStyle?.paint, ...first.style.paint },
+    layout: { ...defaultStyle?.layout, ...first.style.layout },
+  };
+  return { entries: rest.length > 0 ? rest : entries, baseStyle };
+}
+
+function lowerBoundAfter(max: number | undefined): number | undefined {
+  if (max === undefined || !Number.isFinite(max)) return undefined;
+  if (max === 0) return Number.MIN_VALUE;
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, max);
+  view.setBigInt64(0, view.getBigInt64(0) + (max > 0 ? 1n : -1n));
+  return view.getFloat64(0);
 }
 
 function classBreaksLegend(descriptor: ClassBreaksRendererDescriptor): readonly RendererLegendItem[] {
