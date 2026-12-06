@@ -577,7 +577,7 @@ export interface HonuaWebComponentRuntimeLike<T = Record<string, unknown>> {
             features: readonly HonuaTypedFeature<T>[];
             totalCount?: number;
             exceededTransferLimit?: boolean;
-            fields?: readonly { name: string }[];
+            fields?: readonly { name: string; type?: string }[];
           }>;
         }
       | undefined;
