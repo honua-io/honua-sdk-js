@@ -1,6 +1,7 @@
 import type { HonuaClient } from "../../core/client.js";
 import { ogcAggregateQuery } from "../../core/ogc-aggregate.js";
 import { HonuaOgcFeatureCollection } from "../../core/surfaces.js";
+import { type OgcItemsAllRead, readAllOgcCollectionItems } from "../../core/surfaces/ogc-features.js";
 import type { HonuaExtent, HonuaOgcFeatureResponse, HonuaTypedFeature, OgcItemsRequest } from "../../core/types.js";
 import { canonicalizeQuery, queryIrSourceIdentity } from "../../query-planner/ir.js";
 import {
@@ -125,6 +126,28 @@ function toOgcMaterializedRequest<T>(
   return toOgcRequest(request, descriptor, { stripPagination: true });
 }
 
+/**
+ * A `queryAll` answer reports more data both when the read went past the
+ * caller's limit and when the server's `numberMatched` counts items the read
+ * never reached, as when the server shortens the page holding the lookahead row.
+ */
+function queryAllResult<T>(
+  read: OgcItemsAllRead,
+  options: {
+    readonly crs: Parameters<typeof inLongitudeFirstOrder>[1];
+    readonly includeGeometry: boolean | undefined;
+    readonly limit: number | undefined;
+  },
+): Result<T> {
+  const { features, exceededTransferLimit } = applyQueryAllLimit(
+    mapOgcFeatures<T>(inLongitudeFirstOrder(read.features, options.crs), options.includeGeometry),
+    options.limit,
+  );
+  const { numberMatched, itemsRead } = read.end;
+  const serverReportsMore = numberMatched !== undefined && numberMatched > itemsRead;
+  return { features, exceededTransferLimit: exceededTransferLimit || serverReportsMore, totalCount: features.length };
+}
+
 function mapOgcFeatures<T>(
   rawFeatures: readonly HonuaOgcFeatureResponse[],
   includeGeometry: boolean | undefined,
@@ -231,14 +254,9 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
       });
       return { features, exceededTransferLimit, totalCount };
     }
-    const all = await collection.itemsAll(
-      withQueryAllLookahead(withUnboundedMaxPages(wire), input.query.pagination?.limit),
-    );
-    const { features, exceededTransferLimit } = applyQueryAllLimit(
-      mapOgcFeatures<U>(inLongitudeFirstOrder(all, wire.crs), input.query.includeGeometry),
-      input.query.pagination?.limit,
-    );
-    return { features, exceededTransferLimit, totalCount: features.length };
+    const limit = input.query.pagination?.limit;
+    const read = await readAllOgcCollectionItems(collection, withQueryAllLookahead(withUnboundedMaxPages(wire), limit));
+    return queryAllResult(read, { crs: wire.crs, includeGeometry: input.query.includeGeometry, limit });
   }
 
   public async query(request?: Query<T>): Promise<Result<T>> {
@@ -282,14 +300,11 @@ class OgcFeaturesImpl<T> implements Partial<SourceImplementation<T>> {
     const { descriptor, collection } = this.deps;
     const limit = request?.pagination?.limit;
     const ogcRequest = toOgcRequest(request, descriptor, { operation: "queryAll" });
-    const all = await collection.itemsAll(
+    const read = await readAllOgcCollectionItems(
+      collection,
       withQueryAllLookahead(withUnboundedMaxPages(ogcRequest, request?.pagination?.maxPages), limit),
     );
-    const { features, exceededTransferLimit } = applyQueryAllLimit(
-      mapOgcFeatures<T>(inLongitudeFirstOrder(all, request?.crs), request?.includeGeometry),
-      limit,
-    );
-    return { features, exceededTransferLimit, totalCount: features.length };
+    return queryAllResult(read, { crs: request?.crs, includeGeometry: request?.includeGeometry, limit });
   }
 
   public async queryAggregate(request: Query<T> & { aggregation: AggregationSpec }): Promise<Result<T>> {
