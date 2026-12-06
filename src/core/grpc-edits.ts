@@ -217,7 +217,8 @@ function isLosslessJson(value: unknown): boolean {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);
   if (Array.isArray(value)) return value.every(isLosslessJson);
-  if (isPlainObject(value)) return Object.values(value).every((member) => member === undefined || isLosslessJson(member));
+  if (isPlainObject(value))
+    return Object.values(value).every((member) => member === undefined || isLosslessJson(member));
   return false;
 }
 
