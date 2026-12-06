@@ -27,8 +27,18 @@ const flipBit = (bytes: Uint8Array, index: number): Uint8Array => {
   return copy;
 };
 
-describe("FIPS 204 pure ML-DSA-65 cross-implementation vectors", () => {
-  it.each(vectors)("verifies valid deterministic vector $id", (vector) => {
+const decodedVector = (index: number) => {
+  const vector = vectors[index]!;
+  return {
+    vector,
+    publicKey: decodeBase64(vector.publicKeyBase64),
+    signature: decodeBase64(vector.signatureBase64),
+    message: encoder.encode(vector.messageUtf8),
+  };
+};
+
+describe("FIPS 204 pure ML-DSA-65 valid vectors", () => {
+  it.each(vectors)("verifies deterministic vector $id", (vector) => {
     const publicKey = decodeBase64(vector.publicKeyBase64);
     const signature = decodeBase64(vector.signatureBase64);
     const message = encoder.encode(vector.messageUtf8);
@@ -39,50 +49,32 @@ describe("FIPS 204 pure ML-DSA-65 cross-implementation vectors", () => {
     expect(vector.signatureLength).toBe(SIGNATURE_BYTES);
     expect(ml_dsa65.verify(signature, message, publicKey)).toBe(true);
   });
+});
 
+describe("FIPS 204 pure ML-DSA-65 tamper and length rejections", () => {
   it("rejects a tampered message", () => {
-    const vector = vectors[0]!;
-    const publicKey = decodeBase64(vector.publicKeyBase64);
-    const signature = decodeBase64(vector.signatureBase64);
-    const tampered = encoder.encode(`${vector.messageUtf8}!`);
-
-    expect(ml_dsa65.verify(signature, tampered, publicKey)).toBe(false);
+    const { vector, publicKey, signature } = decodedVector(0);
+    expect(ml_dsa65.verify(signature, encoder.encode(`${vector.messageUtf8}!`), publicKey)).toBe(false);
   });
 
   it("rejects a tampered signature", () => {
-    const vector = vectors[0]!;
-    const publicKey = decodeBase64(vector.publicKeyBase64);
-    const signature = flipBit(decodeBase64(vector.signatureBase64), 0);
-    const message = encoder.encode(vector.messageUtf8);
-
-    expect(ml_dsa65.verify(signature, message, publicKey)).toBe(false);
+    const { publicKey, signature, message } = decodedVector(0);
+    expect(ml_dsa65.verify(flipBit(signature, 0), message, publicKey)).toBe(false);
   });
 
   it("rejects a tampered public key", () => {
-    const vector = vectors[0]!;
-    const publicKey = flipBit(decodeBase64(vector.publicKeyBase64), 0);
-    const signature = decodeBase64(vector.signatureBase64);
-    const message = encoder.encode(vector.messageUtf8);
-
-    expect(ml_dsa65.verify(signature, message, publicKey)).toBe(false);
+    const { publicKey, signature, message } = decodedVector(0);
+    expect(ml_dsa65.verify(signature, message, flipBit(publicKey, 0))).toBe(false);
   });
 
   it("rejects a signature swapped across distinct vectors", () => {
-    const first = vectors[0]!;
-    const second = vectors[2]!;
-    const publicKey = decodeBase64(first.publicKeyBase64);
-    const otherSignature = decodeBase64(second.signatureBase64);
-    const message = encoder.encode(first.messageUtf8);
-
+    const { publicKey, message } = decodedVector(0);
+    const { signature: otherSignature } = decodedVector(2);
     expect(ml_dsa65.verify(otherSignature, message, publicKey)).toBe(false);
   });
 
   it("rejects truncated public keys and signatures", () => {
-    const vector = vectors[0]!;
-    const publicKey = decodeBase64(vector.publicKeyBase64);
-    const signature = decodeBase64(vector.signatureBase64);
-    const message = encoder.encode(vector.messageUtf8);
-
+    const { publicKey, signature, message } = decodedVector(0);
     expect(ml_dsa65.verify(signature.subarray(0, SIGNATURE_BYTES - 1), message, publicKey)).toBe(false);
     expect(() => ml_dsa65.verify(signature, message, publicKey.subarray(0, PUBLIC_KEY_BYTES - 1))).toThrow(RangeError);
   });
