@@ -188,6 +188,8 @@
 
 ### ⚠ BREAKING CHANGES
 
+* The @honua/sdk-js/esri-compat subpath is removed. Import @honua/sdk-js/client-compat. The standalone package is @honua/sdk-client-compat; the former package name is not installed by this SDK.
+* @honua/sdk-esri-compat is replaced by @honua/sdk-client-compat, and the renamed exports have no aliases (see docs/split-packages.md). @honua/sdk-js/esri-compat is deprecated and removed in 0.4.0; import from @honua/sdk-js/client-compat instead.
 * **release:** SDK and MCP require Node 22.12 or newer; Node 20 is unsupported in the next managed release. Preserve the recovered Node 20 bridge as its existing immutable release.
 
 ### refactor
@@ -203,6 +205,7 @@
 * **mcp:** add persistent local Honua agent gateway ([#2138](https://github.com/honua-io/honua-sdk-js/issues/2138)) ([160a17d](https://github.com/honua-io/honua-sdk-js/commit/160a17d50a5e2bfd8350357e30cae5fb1e240578))
 * **mcp:** bind local agent connector to authorized workspace turns ([#2197](https://github.com/honua-io/honua-sdk-js/issues/2197)) ([28dc3e2](https://github.com/honua-io/honua-sdk-js/commit/28dc3e29c50baa5baafca3d0d68682214e5b453a))
 * **mcp:** expose installed SDK skills and verified resources ([#2428](https://github.com/honua-io/honua-sdk-js/issues/2428)) ([abe20de](https://github.com/honua-io/honua-sdk-js/commit/abe20de293741cf83cdb25b3b84e22a63a0a29f1))
+* remove the esri-compat entry point ([#2314](https://github.com/honua-io/honua-sdk-js/issues/2314)) ([11e1a9c](https://github.com/honua-io/honua-sdk-js/commit/11e1a9c6cb4c8c6d8971214fee884afbeb5eafc6))
 
 
 ### Bug Fixes
@@ -290,6 +293,8 @@
 
 ### ⚠ BREAKING CHANGES
 
+* The @honua/sdk-js/esri-compat subpath is removed. Import @honua/sdk-js/client-compat. The standalone package is @honua/sdk-client-compat; the former package name is not installed by this SDK.
+* @honua/sdk-esri-compat is replaced by @honua/sdk-client-compat, and the renamed exports have no aliases (see docs/split-packages.md). @honua/sdk-js/esri-compat is removed in 0.3.0; import from @honua/sdk-js/client-compat instead.
 * @honua/mcp-server tool names changed. Update agent tool allowlists:
   * honua_esri_gp_list_tasks -> honua_geoservices_gp_list_tasks
   * honua_esri_gp_describe_task -> honua_geoservices_gp_describe_task
@@ -298,6 +303,11 @@
 ### refactor
 
 * neutralize SDK public identifiers and the compatibility package ([#2283](https://github.com/honua-io/honua-sdk-js/issues/2283)) ([77aa010](https://github.com/honua-io/honua-sdk-js/commit/77aa010d0d712dc685f42dab84fd3451aa22e082))
+
+
+### Features
+
+* remove the esri-compat entry point ([#2314](https://github.com/honua-io/honua-sdk-js/issues/2314)) ([11e1a9c](https://github.com/honua-io/honua-sdk-js/commit/11e1a9c6cb4c8c6d8971214fee884afbeb5eafc6))
 
 
 ### Bug Fixes
@@ -661,6 +671,7 @@
 
 * **control-plane:** propagate command correlation identity ([0ea481a](https://github.com/honua-io/honua-sdk-js/commit/0ea481a168d9be4557ac02b97bc78518980c9561))
 * **control-plane:** propagate command correlation identity ([3651c1d](https://github.com/honua-io/honua-sdk-js/commit/3651c1dcc314ade61af953ac139747c1c2d85f1e))
+* **esri-compat:** keep leftover FeatureLayer constructor options ([#1805](https://github.com/honua-io/honua-sdk-js/issues/1805)) ([9fb77e6](https://github.com/honua-io/honua-sdk-js/commit/9fb77e625b7873084ea646c6468b8ac25211a6c8))
 * **mcp:** move ip-address past GHSA-rpw4-54j3-4h4q and GHSA-2vr4-cq9g-pvrc ([#1821](https://github.com/honua-io/honua-sdk-js/issues/1821)) ([5ccaa07](https://github.com/honua-io/honua-sdk-js/commit/5ccaa07ccf8fad216d89da38949ee91300ed5a1e))
 * **mcp:** preserve and qualify bounded setup views ([7ae5927](https://github.com/honua-io/honua-sdk-js/commit/7ae59277c6c00ae43bcc425138e62ac0f143c17a))
 * **mcp:** preserve workflow view across stdio proxy requests ([89494fe](https://github.com/honua-io/honua-sdk-js/commit/89494fefea654b388304053b4b0d715e5d88d53f))
