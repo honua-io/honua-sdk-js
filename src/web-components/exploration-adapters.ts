@@ -12,15 +12,17 @@ import {
   GEOSERVICES_SPATIAL_REL,
   type QueryFilterExpression,
   type QueryFilterSpatialPredicate,
+  queryFilter,
 } from "../contract/query-filter.js";
 import { geoJsonToGeoServices } from "../core/geoservices-geojson.js";
 import { type SpatialFilter, spatialIntersects } from "../core/spatial-filter.js";
 import { featureSelectionKey, isSourceQualifiedSelectionTarget } from "../exploration/selection.js";
-import type {
-  ExplorationViewController,
-  FeatureSelectionTarget,
-  FilterClause,
-  ViewRole,
+import {
+  type ExplorationViewController,
+  type FeatureSelectionTarget,
+  type FilterClause,
+  type ViewRole,
+  isExpressionFilterClause,
 } from "../exploration/types.js";
 import type { FilterClause as RegistryFilterClause } from "../filter-registry/index.js";
 import type { HonuaInteractionEventPayload, HonuaInteractionEventSource } from "../interactions/declarative.js";
@@ -239,12 +241,13 @@ function bindFilterBuilder(element: HTMLElement, view: ExplorationViewController
   };
 }
 
-/** The `between` clause a time window stands for, in ISO 8601 instants. */
+/** The half-open `[start, end)` window as an expression clause on `field`, in ISO 8601 instants. */
 export function timeWindowFilterClause(field: string, window: { start: number; end: number }): FilterClause {
   return {
-    field,
-    operator: "between",
-    value: [new Date(window.start).toISOString(), new Date(window.end).toISOString()],
+    expression: queryFilter.and(
+      queryFilter.gte(field, new Date(window.start).toISOString()),
+      queryFilter.lt(field, new Date(window.end).toISOString()),
+    ),
   };
 }
 
@@ -253,9 +256,17 @@ type TimeSliderHost = HTMLElement & {
   playback?: { scrub(time: number): void };
 };
 
+function windowStartValue(clause: FilterClause | undefined): unknown {
+  if (clause === undefined) return undefined;
+  if (!isExpressionFilterClause(clause)) return Array.isArray(clause.value) ? clause.value[0] : undefined;
+  const { expression } = clause;
+  const lowerBound = expression.kind === "boolean" ? expression.args[0] : expression;
+  return lowerBound?.kind === "comparison" ? lowerBound.right.value : undefined;
+}
+
 /** The window start another view wrote into the slider's filter, when it differs from the slider's own. */
 function followedStart(slider: TimeSliderHost, clause: FilterClause | undefined): number | undefined {
-  const [start] = Array.isArray(clause?.value) ? clause.value : [];
+  const start = windowStartValue(clause);
   const time = typeof start === "string" ? Date.parse(start) : Number.NaN;
   return Number.isFinite(time) && time !== slider.window?.start ? time : undefined;
 }
