@@ -9,7 +9,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { AbortAttachmentUploadRequestSchema, AbortAttachmentUploadResponseSchema, BeginAttachmentUploadRequestSchema, BeginAttachmentUploadResponseSchema, CommitAttachmentUploadRequestSchema, CommitAttachmentUploadResponseSchema, DeleteAttachmentRequestSchema, DeleteAttachmentResponseSchema, GetAttachmentUrlRequestSchema, GetAttachmentUrlResponseSchema, ListAttachmentsRequestSchema, ListAttachmentsResponseSchema, UploadAttachmentChunkRequestSchema, UploadAttachmentChunkResponseSchema, UploadAttachmentRequestSchema, UploadAttachmentResponseSchema } from "./attachment_types_pb.js";
 import { file_geospatial_v1_attachment_types } from "./attachment_types_pb.js";
-import type { Extent, FieldDefinition, GeometryType, SpatialReference, StatisticDefinition } from "./common_pb.js";
+import type { CoordinateTransform, Extent, FieldDefinition, GeometryType, SpatialReference, StatisticDefinition } from "./common_pb.js";
 import { file_geospatial_v1_common } from "./common_pb.js";
 import type { ErrorDetail } from "./execution_types_pb.js";
 import { file_geospatial_v1_execution_types } from "./execution_types_pb.js";
@@ -23,7 +23,94 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file geospatial/v1/feature_service.proto.
  */
 export const file_geospatial_v1_feature_service: GenFile = /*@__PURE__*/
-  fileDesc("CiNnZW9zcGF0aWFsL3YxL2ZlYXR1cmVfc2VydmljZS5wcm90bxINZ2Vvc3BhdGlhbC52MSJTChZEZXNjcmliZVNlcnZpY2VSZXF1ZXN0EhIKCnNlcnZpY2VfaWQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkikgEKF0Rlc2NyaWJlU2VydmljZVJlc3BvbnNlEjEKB3NlcnZpY2UYASABKAsyIC5nZW9zcGF0aWFsLnYxLlNlcnZpY2VEZXNjcmlwdG9yEisKBmxheWVycxgCIAMoCzIbLmdlb3NwYXRpYWwudjEuTGF5ZXJTdW1tYXJ5EhcKD25leHRfcGFnZV90b2tlbhgDIAEoCSI8ChREZXNjcmliZUxheWVyUmVxdWVzdBISCgpzZXJ2aWNlX2lkGAEgASgJEhAKCGxheWVyX2lkGAIgASgFIkYKFURlc2NyaWJlTGF5ZXJSZXNwb25zZRItCgVsYXllchgBIAEoCzIeLmdlb3NwYXRpYWwudjEuTGF5ZXJEZXNjcmlwdG9yIvgEChRRdWVyeUZlYXR1cmVzUmVxdWVzdBISCgpzZXJ2aWNlX2lkGAEgASgJEhAKCGxheWVyX2lkGAIgASgFEg0KBXdoZXJlGAMgASgJEhIKCm9iamVjdF9pZHMYBCADKAMSEgoKb3V0X2ZpZWxkcxgFIAMoCRIXCg9yZXR1cm5fZ2VvbWV0cnkYBiABKAgSLwoGb3V0X3NyGAcgASgLMh8uZ2Vvc3BhdGlhbC52MS5TcGF0aWFsUmVmZXJlbmNlEhAKCG9yZGVyX2J5GAogASgJEhcKD3JldHVybl9kaXN0aW5jdBgLIAEoCBIZChFyZXR1cm5fY291bnRfb25seRgMIAEoCBIXCg9yZXR1cm5faWRzX29ubHkYDSABKAgSGgoScmV0dXJuX2V4dGVudF9vbmx5GA4gASgIEjoKDm91dF9zdGF0aXN0aWNzGA8gAygLMiIuZ2Vvc3BhdGlhbC52MS5TdGF0aXN0aWNEZWZpbml0aW9uEhAKCGdyb3VwX2J5GBAgAygJEhoKEmdlb21ldHJ5X3ByZWNpc2lvbhgRIAEoBRIcChRtYXhfYWxsb3dhYmxlX29mZnNldBgSIAEoARI0Cg5zcGF0aWFsX2ZpbHRlchgTIAEoCzIcLmdlb3NwYXRpYWwudjEuU3BhdGlhbEZpbHRlchIaChJyZXN1bHRfb2Zmc2V0X2xvbmcYFCABKAMSIAoYcmVzdWx0X3JlY29yZF9jb3VudF9sb25nGBUgASgDEhIKCmdsb2JhbF9pZHMYFiADKAlKBAgIEAlKBAgJEApSDXJlc3VsdF9vZmZzZXRSE3Jlc3VsdF9yZWNvcmRfY291bnQiiAMKFVF1ZXJ5RmVhdHVyZXNSZXNwb25zZRIcChRvYmplY3RfaWRfZmllbGRfbmFtZRgBIAEoCRIyCg1nZW9tZXRyeV90eXBlGAIgASgOMhsuZ2Vvc3BhdGlhbC52MS5HZW9tZXRyeVR5cGUSOgoRc3BhdGlhbF9yZWZlcmVuY2UYAyABKAsyHy5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWZlcmVuY2USLgoGZmllbGRzGAQgAygLMh4uZ2Vvc3BhdGlhbC52MS5GaWVsZERlZmluaXRpb24SKAoIZmVhdHVyZXMYBSADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSHwoXZXhjZWVkZWRfdHJhbnNmZXJfbGltaXQYBiABKAgSDQoFY291bnQYByABKAMSEgoKb2JqZWN0X2lkcxgIIAMoAxIlCgZleHRlbnQYCSABKAsyFS5nZW9zcGF0aWFsLnYxLkV4dGVudBIcChRnbG9iYWxfaWRfZmllbGRfbmFtZRgKIAEoCSKpAgoLRmVhdHVyZVBhZ2USHAoUb2JqZWN0X2lkX2ZpZWxkX25hbWUYASABKAkSMgoNZ2VvbWV0cnlfdHlwZRgCIAEoDjIbLmdlb3NwYXRpYWwudjEuR2VvbWV0cnlUeXBlEjoKEXNwYXRpYWxfcmVmZXJlbmNlGAMgASgLMh8uZ2Vvc3BhdGlhbC52MS5TcGF0aWFsUmVmZXJlbmNlEi4KBmZpZWxkcxgEIAMoCzIeLmdlb3NwYXRpYWwudjEuRmllbGREZWZpbml0aW9uEigKCGZlYXR1cmVzGAUgAygLMhYuZ2Vvc3BhdGlhbC52MS5GZWF0dXJlEhQKDGlzX2xhc3RfcGFnZRgGIAEoCBIcChRnbG9iYWxfaWRfZmllbGRfbmFtZRgHIAEoCSKXAgoRQXBwbHlFZGl0c1JlcXVlc3QSEgoKc2VydmljZV9pZBgBIAEoCRIQCghsYXllcl9pZBgCIAEoBRIkCgRhZGRzGAMgAygLMhYuZ2Vvc3BhdGlhbC52MS5GZWF0dXJlEicKB3VwZGF0ZXMYBCADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSDwoHZGVsZXRlcxgFIAMoAxIbChNyb2xsYmFja19vbl9mYWlsdXJlGAYgASgIEhMKC2ZvcmNlX3dyaXRlGAcgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgIIAEoCRIWCg51c2VfZ2xvYmFsX2lkcxgJIAEoCBIZChFkZWxldGVfZ2xvYmFsX2lkcxgKIAMoCSLVAQoSQXBwbHlFZGl0c1Jlc3BvbnNlEi4KC2FkZF9yZXN1bHRzGAEgAygLMhkuZ2Vvc3BhdGlhbC52MS5FZGl0UmVzdWx0EjEKDnVwZGF0ZV9yZXN1bHRzGAIgAygLMhkuZ2Vvc3BhdGlhbC52MS5FZGl0UmVzdWx0EjEKDmRlbGV0ZV9yZXN1bHRzGAMgAygLMhkuZ2Vvc3BhdGlhbC52MS5FZGl0UmVzdWx0EikKBWVycm9yGAQgASgLMhouZ2Vvc3BhdGlhbC52MS5FcnJvckRldGFpbCJuCgpFZGl0UmVzdWx0EhEKCW9iamVjdF9pZBgBIAEoAxIPCgdzdWNjZXNzGAIgASgIEikKBWVycm9yGAMgASgLMhouZ2Vvc3BhdGlhbC52MS5FcnJvckRldGFpbBIRCglnbG9iYWxfaWQYBCABKAkigwIKGlF1ZXJ5UmVsYXRlZFJlY29yZHNSZXF1ZXN0EhIKCnNlcnZpY2VfaWQYASABKAkSEAoIbGF5ZXJfaWQYAiABKAUSFwoPcmVsYXRpb25zaGlwX2lkGAMgASgFEhIKCm9iamVjdF9pZHMYBCADKAMSEgoKb3V0X2ZpZWxkcxgFIAMoCRINCgV3aGVyZRgGIAEoCRIXCg9yZXR1cm5fZ2VvbWV0cnkYByABKAgSLwoGb3V0X3NyGAggASgLMh8uZ2Vvc3BhdGlhbC52MS5TcGF0aWFsUmVmZXJlbmNlEhEKCXBhZ2Vfc2l6ZRgJIAEoBRISCgpwYWdlX3Rva2VuGAogASgJIlEKElJlbGF0ZWRSZWNvcmRHcm91cBIRCglvYmplY3RfaWQYASABKAMSKAoIZmVhdHVyZXMYAiADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUi3wIKG1F1ZXJ5UmVsYXRlZFJlY29yZHNSZXNwb25zZRIYChByZWxhdGVkX2xheWVyX2lkGAEgASgFEhwKFG9iamVjdF9pZF9maWVsZF9uYW1lGAIgASgJEjIKDWdlb21ldHJ5X3R5cGUYAyABKA4yGy5nZW9zcGF0aWFsLnYxLkdlb21ldHJ5VHlwZRI6ChFzcGF0aWFsX3JlZmVyZW5jZRgEIAEoCzIfLmdlb3NwYXRpYWwudjEuU3BhdGlhbFJlZmVyZW5jZRIuCgZmaWVsZHMYBSADKAsyHi5nZW9zcGF0aWFsLnYxLkZpZWxkRGVmaW5pdGlvbhIxCgZncm91cHMYBiADKAsyIS5nZW9zcGF0aWFsLnYxLlJlbGF0ZWRSZWNvcmRHcm91cBIXCg9uZXh0X3BhZ2VfdG9rZW4YByABKAkSHAoUZ2xvYmFsX2lkX2ZpZWxkX25hbWUYCCABKAkizQEKEVNlcnZpY2VMYXllckVkaXRzEhAKCGxheWVyX2lkGAEgASgFEiQKBGFkZHMYAiADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSJwoHdXBkYXRlcxgDIAMoCzIWLmdlb3NwYXRpYWwudjEuRmVhdHVyZRIPCgdkZWxldGVzGAQgAygDEhMKC2ZvcmNlX3dyaXRlGAUgASgIEhYKDnVzZV9nbG9iYWxfaWRzGAYgASgIEhkKEWRlbGV0ZV9nbG9iYWxfaWRzGAcgAygJIpUBChhBcHBseVNlcnZpY2VFZGl0c1JlcXVlc3QSEgoKc2VydmljZV9pZBgBIAEoCRIvCgVlZGl0cxgCIAMoCzIgLmdlb3NwYXRpYWwudjEuU2VydmljZUxheWVyRWRpdHMSGwoTcm9sbGJhY2tfb25fZmFpbHVyZRgDIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiXwoXU2VydmljZUxheWVyRWRpdFJlc3VsdHMSEAoIbGF5ZXJfaWQYASABKAUSMgoHcmVzdWx0cxgCIAEoCzIhLmdlb3NwYXRpYWwudjEuQXBwbHlFZGl0c1Jlc3BvbnNlIn8KGUFwcGx5U2VydmljZUVkaXRzUmVzcG9uc2USNwoHcmVzdWx0cxgBIAMoCzImLmdlb3NwYXRpYWwudjEuU2VydmljZUxheWVyRWRpdFJlc3VsdHMSKQoFZXJyb3IYAiABKAsyGi5nZW9zcGF0aWFsLnYxLkVycm9yRGV0YWlsMpEMCg5GZWF0dXJlU2VydmljZRJgCg9EZXNjcmliZVNlcnZpY2USJS5nZW9zcGF0aWFsLnYxLkRlc2NyaWJlU2VydmljZVJlcXVlc3QaJi5nZW9zcGF0aWFsLnYxLkRlc2NyaWJlU2VydmljZVJlc3BvbnNlEloKDURlc2NyaWJlTGF5ZXISIy5nZW9zcGF0aWFsLnYxLkRlc2NyaWJlTGF5ZXJSZXF1ZXN0GiQuZ2Vvc3BhdGlhbC52MS5EZXNjcmliZUxheWVyUmVzcG9uc2USWgoNUXVlcnlGZWF0dXJlcxIjLmdlb3NwYXRpYWwudjEuUXVlcnlGZWF0dXJlc1JlcXVlc3QaJC5nZW9zcGF0aWFsLnYxLlF1ZXJ5RmVhdHVyZXNSZXNwb25zZRJYChNRdWVyeUZlYXR1cmVzU3RyZWFtEiMuZ2Vvc3BhdGlhbC52MS5RdWVyeUZlYXR1cmVzUmVxdWVzdBoaLmdlb3NwYXRpYWwudjEuRmVhdHVyZVBhZ2UwARJsChNRdWVyeVJlbGF0ZWRSZWNvcmRzEikuZ2Vvc3BhdGlhbC52MS5RdWVyeVJlbGF0ZWRSZWNvcmRzUmVxdWVzdBoqLmdlb3NwYXRpYWwudjEuUXVlcnlSZWxhdGVkUmVjb3Jkc1Jlc3BvbnNlEmYKEUFwcGx5U2VydmljZUVkaXRzEicuZ2Vvc3BhdGlhbC52MS5BcHBseVNlcnZpY2VFZGl0c1JlcXVlc3QaKC5nZW9zcGF0aWFsLnYxLkFwcGx5U2VydmljZUVkaXRzUmVzcG9uc2USUQoKQXBwbHlFZGl0cxIgLmdlb3NwYXRpYWwudjEuQXBwbHlFZGl0c1JlcXVlc3QaIS5nZW9zcGF0aWFsLnYxLkFwcGx5RWRpdHNSZXNwb25zZRJgCg9MaXN0QXR0YWNobWVudHMSJS5nZW9zcGF0aWFsLnYxLkxpc3RBdHRhY2htZW50c1JlcXVlc3QaJi5nZW9zcGF0aWFsLnYxLkxpc3RBdHRhY2htZW50c1Jlc3BvbnNlEmMKEEdldEF0dGFjaG1lbnRVcmwSJi5nZW9zcGF0aWFsLnYxLkdldEF0dGFjaG1lbnRVcmxSZXF1ZXN0GicuZ2Vvc3BhdGlhbC52MS5HZXRBdHRhY2htZW50VXJsUmVzcG9uc2USYwoQVXBsb2FkQXR0YWNobWVudBImLmdlb3NwYXRpYWwudjEuVXBsb2FkQXR0YWNobWVudFJlcXVlc3QaJy5nZW9zcGF0aWFsLnYxLlVwbG9hZEF0dGFjaG1lbnRSZXNwb25zZRJyChVCZWdpbkF0dGFjaG1lbnRVcGxvYWQSKy5nZW9zcGF0aWFsLnYxLkJlZ2luQXR0YWNobWVudFVwbG9hZFJlcXVlc3QaLC5nZW9zcGF0aWFsLnYxLkJlZ2luQXR0YWNobWVudFVwbG9hZFJlc3BvbnNlEnIKFVVwbG9hZEF0dGFjaG1lbnRDaHVuaxIrLmdlb3NwYXRpYWwudjEuVXBsb2FkQXR0YWNobWVudENodW5rUmVxdWVzdBosLmdlb3NwYXRpYWwudjEuVXBsb2FkQXR0YWNobWVudENodW5rUmVzcG9uc2USdQoWQ29tbWl0QXR0YWNobWVudFVwbG9hZBIsLmdlb3NwYXRpYWwudjEuQ29tbWl0QXR0YWNobWVudFVwbG9hZFJlcXVlc3QaLS5nZW9zcGF0aWFsLnYxLkNvbW1pdEF0dGFjaG1lbnRVcGxvYWRSZXNwb25zZRJyChVBYm9ydEF0dGFjaG1lbnRVcGxvYWQSKy5nZW9zcGF0aWFsLnYxLkFib3J0QXR0YWNobWVudFVwbG9hZFJlcXVlc3QaLC5nZW9zcGF0aWFsLnYxLkFib3J0QXR0YWNobWVudFVwbG9hZFJlc3BvbnNlEmMKEERlbGV0ZUF0dGFjaG1lbnQSJi5nZW9zcGF0aWFsLnYxLkRlbGV0ZUF0dGFjaG1lbnRSZXF1ZXN0GicuZ2Vvc3BhdGlhbC52MS5EZWxldGVBdHRhY2htZW50UmVzcG9uc2ViBnByb3RvMw", [file_geospatial_v1_attachment_types, file_geospatial_v1_common, file_geospatial_v1_execution_types, file_geospatial_v1_metadata_types, file_geospatial_v1_spatial_types]);
+  fileDesc("CiNnZW9zcGF0aWFsL3YxL2ZlYXR1cmVfc2VydmljZS5wcm90bxINZ2Vvc3BhdGlhbC52MSKlAQoaRG93bmxvYWRSZXBsaWNhUGFnZVJlcXVlc3QSEgoKc2VydmljZV9pZBgBIAEoCRIQCghsYXllcl9pZBgCIAEoBRIXCgpjaGVja3BvaW50GAMgASgJSACIAQESFwoKcGFnZV90b2tlbhgEIAEoCUgBiAEBEhEKCXBhZ2Vfc2l6ZRgFIAEoBUINCgtfY2hlY2twb2ludEINCgtfcGFnZV90b2tlbiL4AQobRG93bmxvYWRSZXBsaWNhUGFnZVJlc3BvbnNlEicKB3Vwc2VydHMYASADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSGgoSZGVsZXRlZF9vYmplY3RfaWRzGAIgAygDEhwKD25leHRfcGFnZV90b2tlbhgDIAEoCUgAiAEBEhcKCmNoZWNrcG9pbnQYBCABKAlIAYgBARI6ChFzcGF0aWFsX3JlZmVyZW5jZRgFIAEoCzIfLmdlb3NwYXRpYWwudjEuU3BhdGlhbFJlZmVyZW5jZUISChBfbmV4dF9wYWdlX3Rva2VuQg0KC19jaGVja3BvaW50IlMKFkRlc2NyaWJlU2VydmljZVJlcXVlc3QSEgoKc2VydmljZV9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSKSAQoXRGVzY3JpYmVTZXJ2aWNlUmVzcG9uc2USMQoHc2VydmljZRgBIAEoCzIgLmdlb3NwYXRpYWwudjEuU2VydmljZURlc2NyaXB0b3ISKwoGbGF5ZXJzGAIgAygLMhsuZ2Vvc3BhdGlhbC52MS5MYXllclN1bW1hcnkSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIjwKFERlc2NyaWJlTGF5ZXJSZXF1ZXN0EhIKCnNlcnZpY2VfaWQYASABKAkSEAoIbGF5ZXJfaWQYAiABKAUiRgoVRGVzY3JpYmVMYXllclJlc3BvbnNlEi0KBWxheWVyGAEgASgLMh4uZ2Vvc3BhdGlhbC52MS5MYXllckRlc2NyaXB0b3Ii3gUKFFF1ZXJ5RmVhdHVyZXNSZXF1ZXN0EhIKCnNlcnZpY2VfaWQYASABKAkSEAoIbGF5ZXJfaWQYAiABKAUSDQoFd2hlcmUYAyABKAkSEgoKb2JqZWN0X2lkcxgEIAMoAxISCgpvdXRfZmllbGRzGAUgAygJEhcKD3JldHVybl9nZW9tZXRyeRgGIAEoCBIvCgZvdXRfc3IYByABKAsyHy5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWZlcmVuY2USEAoIb3JkZXJfYnkYCiABKAkSFwoPcmV0dXJuX2Rpc3RpbmN0GAsgASgIEhkKEXJldHVybl9jb3VudF9vbmx5GAwgASgIEhcKD3JldHVybl9pZHNfb25seRgNIAEoCBIaChJyZXR1cm5fZXh0ZW50X29ubHkYDiABKAgSOgoOb3V0X3N0YXRpc3RpY3MYDyADKAsyIi5nZW9zcGF0aWFsLnYxLlN0YXRpc3RpY0RlZmluaXRpb24SEAoIZ3JvdXBfYnkYECADKAkSGgoSZ2VvbWV0cnlfcHJlY2lzaW9uGBEgASgFEhwKFG1heF9hbGxvd2FibGVfb2Zmc2V0GBIgASgBEjQKDnNwYXRpYWxfZmlsdGVyGBMgASgLMhwuZ2Vvc3BhdGlhbC52MS5TcGF0aWFsRmlsdGVyEhoKEnJlc3VsdF9vZmZzZXRfbG9uZxgUIAEoAxIgChhyZXN1bHRfcmVjb3JkX2NvdW50X2xvbmcYFSABKAMSEgoKZ2xvYmFsX2lkcxgWIAMoCRIhChlkYXR1bV90cmFuc2Zvcm1hdGlvbl93a2lkGBcgASgFEiEKGXVzZV9wb3NpdGlvbmFsX2F0dHJpYnV0ZXMYGCABKAgSHgoWdXNlX3BhY2tlZF9jb29yZGluYXRlcxgZIAEoCEoECAgQCUoECAkQClINcmVzdWx0X29mZnNldFITcmVzdWx0X3JlY29yZF9jb3VudCLKAwoVUXVlcnlGZWF0dXJlc1Jlc3BvbnNlEhwKFG9iamVjdF9pZF9maWVsZF9uYW1lGAEgASgJEjIKDWdlb21ldHJ5X3R5cGUYAiABKA4yGy5nZW9zcGF0aWFsLnYxLkdlb21ldHJ5VHlwZRI6ChFzcGF0aWFsX3JlZmVyZW5jZRgDIAEoCzIfLmdlb3NwYXRpYWwudjEuU3BhdGlhbFJlZmVyZW5jZRIuCgZmaWVsZHMYBCADKAsyHi5nZW9zcGF0aWFsLnYxLkZpZWxkRGVmaW5pdGlvbhIoCghmZWF0dXJlcxgFIAMoCzIWLmdlb3NwYXRpYWwudjEuRmVhdHVyZRIfChdleGNlZWRlZF90cmFuc2Zlcl9saW1pdBgGIAEoCBINCgVjb3VudBgHIAEoAxISCgpvYmplY3RfaWRzGAggAygDEiUKBmV4dGVudBgJIAEoCzIVLmdlb3NwYXRpYWwudjEuRXh0ZW50EhwKFGdsb2JhbF9pZF9maWVsZF9uYW1lGAogASgJEkAKFGNvb3JkaW5hdGVfdHJhbnNmb3JtGAsgASgLMiIuZ2Vvc3BhdGlhbC52MS5Db29yZGluYXRlVHJhbnNmb3JtIusCCgtGZWF0dXJlUGFnZRIcChRvYmplY3RfaWRfZmllbGRfbmFtZRgBIAEoCRIyCg1nZW9tZXRyeV90eXBlGAIgASgOMhsuZ2Vvc3BhdGlhbC52MS5HZW9tZXRyeVR5cGUSOgoRc3BhdGlhbF9yZWZlcmVuY2UYAyABKAsyHy5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWZlcmVuY2USLgoGZmllbGRzGAQgAygLMh4uZ2Vvc3BhdGlhbC52MS5GaWVsZERlZmluaXRpb24SKAoIZmVhdHVyZXMYBSADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSFAoMaXNfbGFzdF9wYWdlGAYgASgIEhwKFGdsb2JhbF9pZF9maWVsZF9uYW1lGAcgASgJEkAKFGNvb3JkaW5hdGVfdHJhbnNmb3JtGAggASgLMiIuZ2Vvc3BhdGlhbC52MS5Db29yZGluYXRlVHJhbnNmb3JtIpcCChFBcHBseUVkaXRzUmVxdWVzdBISCgpzZXJ2aWNlX2lkGAEgASgJEhAKCGxheWVyX2lkGAIgASgFEiQKBGFkZHMYAyADKAsyFi5nZW9zcGF0aWFsLnYxLkZlYXR1cmUSJwoHdXBkYXRlcxgEIAMoCzIWLmdlb3NwYXRpYWwudjEuRmVhdHVyZRIPCgdkZWxldGVzGAUgAygDEhsKE3JvbGxiYWNrX29uX2ZhaWx1cmUYBiABKAgSEwoLZm9yY2Vfd3JpdGUYByABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAggASgJEhYKDnVzZV9nbG9iYWxfaWRzGAkgASgIEhkKEWRlbGV0ZV9nbG9iYWxfaWRzGAogAygJItUBChJBcHBseUVkaXRzUmVzcG9uc2USLgoLYWRkX3Jlc3VsdHMYASADKAsyGS5nZW9zcGF0aWFsLnYxLkVkaXRSZXN1bHQSMQoOdXBkYXRlX3Jlc3VsdHMYAiADKAsyGS5nZW9zcGF0aWFsLnYxLkVkaXRSZXN1bHQSMQoOZGVsZXRlX3Jlc3VsdHMYAyADKAsyGS5nZW9zcGF0aWFsLnYxLkVkaXRSZXN1bHQSKQoFZXJyb3IYBCABKAsyGi5nZW9zcGF0aWFsLnYxLkVycm9yRGV0YWlsIm4KCkVkaXRSZXN1bHQSEQoJb2JqZWN0X2lkGAEgASgDEg8KB3N1Y2Nlc3MYAiABKAgSKQoFZXJyb3IYAyABKAsyGi5nZW9zcGF0aWFsLnYxLkVycm9yRGV0YWlsEhEKCWdsb2JhbF9pZBgEIAEoCSKDAgoaUXVlcnlSZWxhdGVkUmVjb3Jkc1JlcXVlc3QSEgoKc2VydmljZV9pZBgBIAEoCRIQCghsYXllcl9pZBgCIAEoBRIXCg9yZWxhdGlvbnNoaXBfaWQYAyABKAUSEgoKb2JqZWN0X2lkcxgEIAMoAxISCgpvdXRfZmllbGRzGAUgAygJEg0KBXdoZXJlGAYgASgJEhcKD3JldHVybl9nZW9tZXRyeRgHIAEoCBIvCgZvdXRfc3IYCCABKAsyHy5nZW9zcGF0aWFsLnYxLlNwYXRpYWxSZWZlcmVuY2USEQoJcGFnZV9zaXplGAkgASgFEhIKCnBhZ2VfdG9rZW4YCiABKAkiUQoSUmVsYXRlZFJlY29yZEdyb3VwEhEKCW9iamVjdF9pZBgBIAEoAxIoCghmZWF0dXJlcxgCIAMoCzIWLmdlb3NwYXRpYWwudjEuRmVhdHVyZSLfAgobUXVlcnlSZWxhdGVkUmVjb3Jkc1Jlc3BvbnNlEhgKEHJlbGF0ZWRfbGF5ZXJfaWQYASABKAUSHAoUb2JqZWN0X2lkX2ZpZWxkX25hbWUYAiABKAkSMgoNZ2VvbWV0cnlfdHlwZRgDIAEoDjIbLmdlb3NwYXRpYWwudjEuR2VvbWV0cnlUeXBlEjoKEXNwYXRpYWxfcmVmZXJlbmNlGAQgASgLMh8uZ2Vvc3BhdGlhbC52MS5TcGF0aWFsUmVmZXJlbmNlEi4KBmZpZWxkcxgFIAMoCzIeLmdlb3NwYXRpYWwudjEuRmllbGREZWZpbml0aW9uEjEKBmdyb3VwcxgGIAMoCzIhLmdlb3NwYXRpYWwudjEuUmVsYXRlZFJlY29yZEdyb3VwEhcKD25leHRfcGFnZV90b2tlbhgHIAEoCRIcChRnbG9iYWxfaWRfZmllbGRfbmFtZRgIIAEoCSLNAQoRU2VydmljZUxheWVyRWRpdHMSEAoIbGF5ZXJfaWQYASABKAUSJAoEYWRkcxgCIAMoCzIWLmdlb3NwYXRpYWwudjEuRmVhdHVyZRInCgd1cGRhdGVzGAMgAygLMhYuZ2Vvc3BhdGlhbC52MS5GZWF0dXJlEg8KB2RlbGV0ZXMYBCADKAMSEwoLZm9yY2Vfd3JpdGUYBSABKAgSFgoOdXNlX2dsb2JhbF9pZHMYBiABKAgSGQoRZGVsZXRlX2dsb2JhbF9pZHMYByADKAkilQEKGEFwcGx5U2VydmljZUVkaXRzUmVxdWVzdBISCgpzZXJ2aWNlX2lkGAEgASgJEi8KBWVkaXRzGAIgAygLMiAuZ2Vvc3BhdGlhbC52MS5TZXJ2aWNlTGF5ZXJFZGl0cxIbChNyb2xsYmFja19vbl9mYWlsdXJlGAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJfChdTZXJ2aWNlTGF5ZXJFZGl0UmVzdWx0cxIQCghsYXllcl9pZBgBIAEoBRIyCgdyZXN1bHRzGAIgASgLMiEuZ2Vvc3BhdGlhbC52MS5BcHBseUVkaXRzUmVzcG9uc2UifwoZQXBwbHlTZXJ2aWNlRWRpdHNSZXNwb25zZRI3CgdyZXN1bHRzGAEgAygLMiYuZ2Vvc3BhdGlhbC52MS5TZXJ2aWNlTGF5ZXJFZGl0UmVzdWx0cxIpCgVlcnJvchgCIAEoCzIaLmdlb3NwYXRpYWwudjEuRXJyb3JEZXRhaWwy/wwKDkZlYXR1cmVTZXJ2aWNlEmAKD0Rlc2NyaWJlU2VydmljZRIlLmdlb3NwYXRpYWwudjEuRGVzY3JpYmVTZXJ2aWNlUmVxdWVzdBomLmdlb3NwYXRpYWwudjEuRGVzY3JpYmVTZXJ2aWNlUmVzcG9uc2USWgoNRGVzY3JpYmVMYXllchIjLmdlb3NwYXRpYWwudjEuRGVzY3JpYmVMYXllclJlcXVlc3QaJC5nZW9zcGF0aWFsLnYxLkRlc2NyaWJlTGF5ZXJSZXNwb25zZRJaCg1RdWVyeUZlYXR1cmVzEiMuZ2Vvc3BhdGlhbC52MS5RdWVyeUZlYXR1cmVzUmVxdWVzdBokLmdlb3NwYXRpYWwudjEuUXVlcnlGZWF0dXJlc1Jlc3BvbnNlElgKE1F1ZXJ5RmVhdHVyZXNTdHJlYW0SIy5nZW9zcGF0aWFsLnYxLlF1ZXJ5RmVhdHVyZXNSZXF1ZXN0GhouZ2Vvc3BhdGlhbC52MS5GZWF0dXJlUGFnZTABEmwKE0Rvd25sb2FkUmVwbGljYVBhZ2USKS5nZW9zcGF0aWFsLnYxLkRvd25sb2FkUmVwbGljYVBhZ2VSZXF1ZXN0GiouZ2Vvc3BhdGlhbC52MS5Eb3dubG9hZFJlcGxpY2FQYWdlUmVzcG9uc2USbAoTUXVlcnlSZWxhdGVkUmVjb3JkcxIpLmdlb3NwYXRpYWwudjEuUXVlcnlSZWxhdGVkUmVjb3Jkc1JlcXVlc3QaKi5nZW9zcGF0aWFsLnYxLlF1ZXJ5UmVsYXRlZFJlY29yZHNSZXNwb25zZRJmChFBcHBseVNlcnZpY2VFZGl0cxInLmdlb3NwYXRpYWwudjEuQXBwbHlTZXJ2aWNlRWRpdHNSZXF1ZXN0GiguZ2Vvc3BhdGlhbC52MS5BcHBseVNlcnZpY2VFZGl0c1Jlc3BvbnNlElEKCkFwcGx5RWRpdHMSIC5nZW9zcGF0aWFsLnYxLkFwcGx5RWRpdHNSZXF1ZXN0GiEuZ2Vvc3BhdGlhbC52MS5BcHBseUVkaXRzUmVzcG9uc2USYAoPTGlzdEF0dGFjaG1lbnRzEiUuZ2Vvc3BhdGlhbC52MS5MaXN0QXR0YWNobWVudHNSZXF1ZXN0GiYuZ2Vvc3BhdGlhbC52MS5MaXN0QXR0YWNobWVudHNSZXNwb25zZRJjChBHZXRBdHRhY2htZW50VXJsEiYuZ2Vvc3BhdGlhbC52MS5HZXRBdHRhY2htZW50VXJsUmVxdWVzdBonLmdlb3NwYXRpYWwudjEuR2V0QXR0YWNobWVudFVybFJlc3BvbnNlEmMKEFVwbG9hZEF0dGFjaG1lbnQSJi5nZW9zcGF0aWFsLnYxLlVwbG9hZEF0dGFjaG1lbnRSZXF1ZXN0GicuZ2Vvc3BhdGlhbC52MS5VcGxvYWRBdHRhY2htZW50UmVzcG9uc2UScgoVQmVnaW5BdHRhY2htZW50VXBsb2FkEisuZ2Vvc3BhdGlhbC52MS5CZWdpbkF0dGFjaG1lbnRVcGxvYWRSZXF1ZXN0GiwuZ2Vvc3BhdGlhbC52MS5CZWdpbkF0dGFjaG1lbnRVcGxvYWRSZXNwb25zZRJyChVVcGxvYWRBdHRhY2htZW50Q2h1bmsSKy5nZW9zcGF0aWFsLnYxLlVwbG9hZEF0dGFjaG1lbnRDaHVua1JlcXVlc3QaLC5nZW9zcGF0aWFsLnYxLlVwbG9hZEF0dGFjaG1lbnRDaHVua1Jlc3BvbnNlEnUKFkNvbW1pdEF0dGFjaG1lbnRVcGxvYWQSLC5nZW9zcGF0aWFsLnYxLkNvbW1pdEF0dGFjaG1lbnRVcGxvYWRSZXF1ZXN0Gi0uZ2Vvc3BhdGlhbC52MS5Db21taXRBdHRhY2htZW50VXBsb2FkUmVzcG9uc2UScgoVQWJvcnRBdHRhY2htZW50VXBsb2FkEisuZ2Vvc3BhdGlhbC52MS5BYm9ydEF0dGFjaG1lbnRVcGxvYWRSZXF1ZXN0GiwuZ2Vvc3BhdGlhbC52MS5BYm9ydEF0dGFjaG1lbnRVcGxvYWRSZXNwb25zZRJjChBEZWxldGVBdHRhY2htZW50EiYuZ2Vvc3BhdGlhbC52MS5EZWxldGVBdHRhY2htZW50UmVxdWVzdBonLmdlb3NwYXRpYWwudjEuRGVsZXRlQXR0YWNobWVudFJlc3BvbnNlYgZwcm90bzM", [file_geospatial_v1_attachment_types, file_geospatial_v1_common, file_geospatial_v1_execution_types, file_geospatial_v1_metadata_types, file_geospatial_v1_spatial_types]);
+
+/**
+ * A request begins a snapshot, begins a delta from a committed checkpoint, or
+ * continues a snapshot or delta. Tokens are opaque and bound to the layer and
+ * caller; clients must send only one of checkpoint and page_token.
+ *
+ * @generated from message geospatial.v1.DownloadReplicaPageRequest
+ */
+export type DownloadReplicaPageRequest = Message<"geospatial.v1.DownloadReplicaPageRequest"> & {
+  /**
+   * @generated from field: string service_id = 1;
+   */
+  serviceId: string;
+
+  /**
+   * @generated from field: int32 layer_id = 2;
+   */
+  layerId: number;
+
+  /**
+   * @generated from field: optional string checkpoint = 3;
+   */
+  checkpoint?: string | undefined;
+
+  /**
+   * @generated from field: optional string page_token = 4;
+   */
+  pageToken?: string | undefined;
+
+  /**
+   * Zero uses the server default; negative values are invalid.
+   *
+   * @generated from field: int32 page_size = 5;
+   */
+  pageSize: number;
+};
+
+/**
+ * Describes the message geospatial.v1.DownloadReplicaPageRequest.
+ * Use `create(DownloadReplicaPageRequestSchema)` to create a new message.
+ */
+export const DownloadReplicaPageRequestSchema: GenMessage<DownloadReplicaPageRequest> = /*@__PURE__*/
+  messageDesc(file_geospatial_v1_feature_service, 0);
+
+/**
+ * Upserts are complete visible feature records. Deleted object IDs use the same
+ * identity as Feature.id. The total number of records is bounded by the
+ * effective page size; a page may be empty even when a continuation is present.
+ *
+ * @generated from message geospatial.v1.DownloadReplicaPageResponse
+ */
+export type DownloadReplicaPageResponse = Message<"geospatial.v1.DownloadReplicaPageResponse"> & {
+  /**
+   * @generated from field: repeated geospatial.v1.Feature upserts = 1;
+   */
+  upserts: Feature[];
+
+  /**
+   * @generated from field: repeated int64 deleted_object_ids = 2;
+   */
+  deletedObjectIds: bigint[];
+
+  /**
+   * Only one token is present. Persist it atomically with the page, then use it
+   * to continue the current download or to begin the next one, respectively.
+   *
+   * @generated from field: optional string next_page_token = 3;
+   */
+  nextPageToken?: string | undefined;
+
+  /**
+   * @generated from field: optional string checkpoint = 4;
+   */
+  checkpoint?: string | undefined;
+
+  /**
+   * @generated from field: geospatial.v1.SpatialReference spatial_reference = 5;
+   */
+  spatialReference?: SpatialReference | undefined;
+};
+
+/**
+ * Describes the message geospatial.v1.DownloadReplicaPageResponse.
+ * Use `create(DownloadReplicaPageResponseSchema)` to create a new message.
+ */
+export const DownloadReplicaPageResponseSchema: GenMessage<DownloadReplicaPageResponse> = /*@__PURE__*/
+  messageDesc(file_geospatial_v1_feature_service, 1);
 
 /**
  * DescribeServiceRequest pages through layers accessible to the current caller.
@@ -56,7 +143,7 @@ export type DescribeServiceRequest = Message<"geospatial.v1.DescribeServiceReque
  * Use `create(DescribeServiceRequestSchema)` to create a new message.
  */
 export const DescribeServiceRequestSchema: GenMessage<DescribeServiceRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 0);
+  messageDesc(file_geospatial_v1_feature_service, 2);
 
 /**
  * DescribeServiceResponse omits inaccessible layers and contains no feature rows.
@@ -87,7 +174,7 @@ export type DescribeServiceResponse = Message<"geospatial.v1.DescribeServiceResp
  * Use `create(DescribeServiceResponseSchema)` to create a new message.
  */
 export const DescribeServiceResponseSchema: GenMessage<DescribeServiceResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 1);
+  messageDesc(file_geospatial_v1_feature_service, 3);
 
 /**
  * DescribeLayerRequest addresses a layer or table using the same scope as QueryFeatures.
@@ -111,7 +198,7 @@ export type DescribeLayerRequest = Message<"geospatial.v1.DescribeLayerRequest">
  * Use `create(DescribeLayerRequestSchema)` to create a new message.
  */
 export const DescribeLayerRequestSchema: GenMessage<DescribeLayerRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 2);
+  messageDesc(file_geospatial_v1_feature_service, 4);
 
 /**
  * DescribeLayerResponse contains metadata, without querying a sample feature.
@@ -130,7 +217,7 @@ export type DescribeLayerResponse = Message<"geospatial.v1.DescribeLayerResponse
  * Use `create(DescribeLayerResponseSchema)` to create a new message.
  */
 export const DescribeLayerResponseSchema: GenMessage<DescribeLayerResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 3);
+  messageDesc(file_geospatial_v1_feature_service, 5);
 
 /**
  * QueryFeaturesRequest specifies the full set of query parameters.
@@ -277,6 +364,27 @@ export type QueryFeaturesRequest = Message<"geospatial.v1.QueryFeaturesRequest">
    * @generated from field: repeated string global_ids = 22;
    */
   globalIds: string[];
+
+  /**
+   * Optional explicit datum transformation WKID when reprojecting via out_sr
+   *
+   * @generated from field: int32 datum_transformation_wkid = 23;
+   */
+  datumTransformationWkid: number;
+
+  /**
+   * Populate Feature.attribute_values positionally aligned with the declared response fields (not the layer's full schema) instead of Feature.attributes map
+   *
+   * @generated from field: bool use_positional_attributes = 24;
+   */
+  usePositionalAttributes: boolean;
+
+  /**
+   * Encode CoordinateSequence using packed ordinates/delta_coords instead of per-vertex Coordinate submessages
+   *
+   * @generated from field: bool use_packed_coordinates = 25;
+   */
+  usePackedCoordinates: boolean;
 };
 
 /**
@@ -284,7 +392,7 @@ export type QueryFeaturesRequest = Message<"geospatial.v1.QueryFeaturesRequest">
  * Use `create(QueryFeaturesRequestSchema)` to create a new message.
  */
 export const QueryFeaturesRequestSchema: GenMessage<QueryFeaturesRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 4);
+  messageDesc(file_geospatial_v1_feature_service, 6);
 
 /**
  * QueryFeaturesResponse contains the full result of a unary feature query.
@@ -314,7 +422,9 @@ export type QueryFeaturesResponse = Message<"geospatial.v1.QueryFeaturesResponse
   spatialReference?: SpatialReference | undefined;
 
   /**
-   * Layer field definitions
+   * Definitions of the returned attributes, in layer schema order: every visible
+   * field when out_fields is empty or "*"; otherwise the visible out_fields
+   * selection, plus the object ID field unless return_distinct is set.
    *
    * @generated from field: repeated geospatial.v1.FieldDefinition fields = 4;
    */
@@ -361,6 +471,13 @@ export type QueryFeaturesResponse = Message<"geospatial.v1.QueryFeaturesResponse
    * @generated from field: string global_id_field_name = 10;
    */
   globalIdFieldName: string;
+
+  /**
+   * Optional quantization transform when delta_coords are used
+   *
+   * @generated from field: geospatial.v1.CoordinateTransform coordinate_transform = 11;
+   */
+  coordinateTransform?: CoordinateTransform | undefined;
 };
 
 /**
@@ -368,7 +485,7 @@ export type QueryFeaturesResponse = Message<"geospatial.v1.QueryFeaturesResponse
  * Use `create(QueryFeaturesResponseSchema)` to create a new message.
  */
 export const QueryFeaturesResponseSchema: GenMessage<QueryFeaturesResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 5);
+  messageDesc(file_geospatial_v1_feature_service, 7);
 
 /**
  * FeaturePage is a single page in a streaming query response.
@@ -394,6 +511,8 @@ export type FeaturePage = Message<"geospatial.v1.FeaturePage"> & {
   spatialReference?: SpatialReference | undefined;
 
   /**
+   * Same contract as QueryFeaturesResponse.fields.
+   *
    * @generated from field: repeated geospatial.v1.FieldDefinition fields = 4;
    */
   fields: FieldDefinition[];
@@ -418,6 +537,13 @@ export type FeaturePage = Message<"geospatial.v1.FeaturePage"> & {
    * @generated from field: string global_id_field_name = 7;
    */
   globalIdFieldName: string;
+
+  /**
+   * Optional quantization transform (populated on first page when delta_coords are used)
+   *
+   * @generated from field: geospatial.v1.CoordinateTransform coordinate_transform = 8;
+   */
+  coordinateTransform?: CoordinateTransform | undefined;
 };
 
 /**
@@ -425,7 +551,7 @@ export type FeaturePage = Message<"geospatial.v1.FeaturePage"> & {
  * Use `create(FeaturePageSchema)` to create a new message.
  */
 export const FeaturePageSchema: GenMessage<FeaturePage> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 6);
+  messageDesc(file_geospatial_v1_feature_service, 8);
 
 /**
  * ApplyEditsRequest specifies feature edits for a single service/layer.
@@ -514,7 +640,7 @@ export type ApplyEditsRequest = Message<"geospatial.v1.ApplyEditsRequest"> & {
  * Use `create(ApplyEditsRequestSchema)` to create a new message.
  */
 export const ApplyEditsRequestSchema: GenMessage<ApplyEditsRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 7);
+  messageDesc(file_geospatial_v1_feature_service, 9);
 
 /**
  * ApplyEditsResponse contains add/update/delete results.
@@ -551,7 +677,7 @@ export type ApplyEditsResponse = Message<"geospatial.v1.ApplyEditsResponse"> & {
  * Use `create(ApplyEditsResponseSchema)` to create a new message.
  */
 export const ApplyEditsResponseSchema: GenMessage<ApplyEditsResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 8);
+  messageDesc(file_geospatial_v1_feature_service, 10);
 
 /**
  * EditResult is the outcome of a single create/update/delete operation.
@@ -593,7 +719,7 @@ export type EditResult = Message<"geospatial.v1.EditResult"> & {
  * Use `create(EditResultSchema)` to create a new message.
  */
 export const EditResultSchema: GenMessage<EditResult> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 9);
+  messageDesc(file_geospatial_v1_feature_service, 11);
 
 /**
  * QueryRelatedRecordsRequest follows a relationship declared on the origin layer.
@@ -669,7 +795,7 @@ export type QueryRelatedRecordsRequest = Message<"geospatial.v1.QueryRelatedReco
  * Use `create(QueryRelatedRecordsRequestSchema)` to create a new message.
  */
 export const QueryRelatedRecordsRequestSchema: GenMessage<QueryRelatedRecordsRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 10);
+  messageDesc(file_geospatial_v1_feature_service, 12);
 
 /**
  * RelatedRecordGroup attributes destination rows to an origin without exposing join keys.
@@ -695,7 +821,7 @@ export type RelatedRecordGroup = Message<"geospatial.v1.RelatedRecordGroup"> & {
  * Use `create(RelatedRecordGroupSchema)` to create a new message.
  */
 export const RelatedRecordGroupSchema: GenMessage<RelatedRecordGroup> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 11);
+  messageDesc(file_geospatial_v1_feature_service, 13);
 
 /**
  * QueryRelatedRecordsResponse repeats destination metadata on every bounded page.
@@ -753,7 +879,7 @@ export type QueryRelatedRecordsResponse = Message<"geospatial.v1.QueryRelatedRec
  * Use `create(QueryRelatedRecordsResponseSchema)` to create a new message.
  */
 export const QueryRelatedRecordsResponseSchema: GenMessage<QueryRelatedRecordsResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 12);
+  messageDesc(file_geospatial_v1_feature_service, 14);
 
 /**
  * ServiceLayerEdits contains mutations for exactly one layer in the service.
@@ -802,7 +928,7 @@ export type ServiceLayerEdits = Message<"geospatial.v1.ServiceLayerEdits"> & {
  * Use `create(ServiceLayerEditsSchema)` to create a new message.
  */
 export const ServiceLayerEditsSchema: GenMessage<ServiceLayerEdits> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 13);
+  messageDesc(file_geospatial_v1_feature_service, 15);
 
 /**
  * ApplyServiceEditsRequest uses one transaction policy and retry identity for all layers.
@@ -842,7 +968,7 @@ export type ApplyServiceEditsRequest = Message<"geospatial.v1.ApplyServiceEditsR
  * Use `create(ApplyServiceEditsRequestSchema)` to create a new message.
  */
 export const ApplyServiceEditsRequestSchema: GenMessage<ApplyServiceEditsRequest> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 14);
+  messageDesc(file_geospatial_v1_feature_service, 16);
 
 /**
  * ServiceLayerEditResults preserves the single-layer operation ordering and errors.
@@ -866,7 +992,7 @@ export type ServiceLayerEditResults = Message<"geospatial.v1.ServiceLayerEditRes
  * Use `create(ServiceLayerEditResultsSchema)` to create a new message.
  */
 export const ServiceLayerEditResultsSchema: GenMessage<ServiceLayerEditResults> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 15);
+  messageDesc(file_geospatial_v1_feature_service, 17);
 
 /**
  * ApplyServiceEditsResponse preserves request layer order, including failed layers.
@@ -892,7 +1018,7 @@ export type ApplyServiceEditsResponse = Message<"geospatial.v1.ApplyServiceEdits
  * Use `create(ApplyServiceEditsResponseSchema)` to create a new message.
  */
 export const ApplyServiceEditsResponseSchema: GenMessage<ApplyServiceEditsResponse> = /*@__PURE__*/
-  messageDesc(file_geospatial_v1_feature_service, 16);
+  messageDesc(file_geospatial_v1_feature_service, 18);
 
 /**
  * FeatureService provides typed RPC access to geospatial feature queries and editing.
@@ -940,6 +1066,16 @@ export const FeatureService: GenService<{
     methodKind: "server_streaming";
     input: typeof QueryFeaturesRequestSchema;
     output: typeof FeaturePageSchema;
+  },
+  /**
+   * DownloadReplicaPage downloads one page of a feature snapshot or its subsequent changes.
+   *
+   * @generated from rpc geospatial.v1.FeatureService.DownloadReplicaPage
+   */
+  downloadReplicaPage: {
+    methodKind: "unary";
+    input: typeof DownloadReplicaPageRequestSchema;
+    output: typeof DownloadReplicaPageResponseSchema;
   },
   /**
    * QueryRelatedRecords returns a bounded page grouped by origin feature identity.

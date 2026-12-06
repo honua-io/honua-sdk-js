@@ -238,7 +238,7 @@ it("rejects edit reprojection before sending", () => {
   ).toThrow("layer coordinates");
 });
 
-it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, {}, undefined, 1n << 63n])(
+it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, new Map(), undefined, 1n << 63n])(
   "rejects unrepresentable attributes before any request: %s",
   async (value) => {
     const fetchFn = vi.fn();
