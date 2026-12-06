@@ -221,3 +221,23 @@ describe("figures the aggregate route cannot take as given", () => {
     expect(batch.artifacts.total?.identity.freshness.staleAfter).toBeDefined();
   });
 });
+
+describe("a grouped count the server truncated", () => {
+  it("shares each group of every matching row and reports the figure degraded", async () => {
+    const fixture = aggregateFixture({
+      "grouped-count:category:count-desc": {
+        kind: "grouped-count",
+        status: "ok",
+        groups: [{ value: "test", count: 3 }],
+        truncated: true,
+        otherCount: 2,
+      },
+    });
+    const widgets = withServerFigures(fixture.widgets, aggregateManifest());
+    const outcome = (await widgets.figures?.({ figures: { byCategory: { kind: "grouped-count", field: "category" } } }))
+      ?.figures.byCategory;
+    if (outcome?.status !== "ok" || outcome.result.kind !== "categories") throw new Error("expected categories");
+    expect(outcome.result.buckets.map((bucket) => bucket.percent)).toEqual([0.6]);
+    expect(outcome.result.degraded?.[0]?.reason).toContain("first 1 groups");
+  });
+});

@@ -79,6 +79,9 @@ export interface OgcAggregateFigureResult {
   readonly value?: unknown;
   readonly values?: readonly unknown[];
   readonly groups?: readonly OgcAggregateGroup[];
+  /** Set when the server listed only the first groups; `otherCount` counts the rows in the rest. */
+  readonly truncated?: boolean;
+  readonly otherCount?: number;
   readonly bins?: readonly OgcAggregateBin[];
   readonly error?: OgcAggregateFigureError;
 }
