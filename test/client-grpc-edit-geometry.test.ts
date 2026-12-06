@@ -1,6 +1,7 @@
 import { create, fromBinary } from "@bufbuild/protobuf";
 import { expect, it, vi } from "vitest";
 import { HonuaClient } from "../src/core/client.js";
+import { geoJsonToGeoServices } from "../src/core/geoservices-geojson.js";
 import { ApplyEditsRequestSchema, ApplyEditsResponseSchema, GeometrySchema } from "../src/gen/geospatial/v1/index.js";
 import { queryResponse, response } from "./helpers/grpc-edit-wire.js";
 const target = { serviceId: "parcels", layerId: 0 };
@@ -114,3 +115,67 @@ it.each(["multiPoint", "polyline", "polygon", "multiPolygon"] as const)(
     expect(fetchFn).toHaveBeenCalledTimes(2);
   },
 );
+
+const ISLAND = [
+  { x: 0, y: 0 },
+  { x: 0, y: 4 },
+  { x: 4, y: 4 },
+  { x: 4, y: 0 },
+  { x: 0, y: 0 },
+];
+const LAKE = [
+  { x: 1, y: 1 },
+  { x: 3, y: 1 },
+  { x: 3, y: 3 },
+  { x: 1, y: 3 },
+  { x: 1, y: 1 },
+];
+const SECOND_ISLAND = ISLAND.map(({ x, y }) => ({ x: x + 10, y }));
+
+function capturedEditGeometry(input: { readonly queried?: ReturnType<typeof create<typeof GeometrySchema>> }) {
+  const sent: ReturnType<typeof create<typeof GeometrySchema>>[] = [];
+  const fetchFn = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/QueryFeatures") && input.queried) return queryResponse(input.queried);
+    const wire = fromBinary(ApplyEditsRequestSchema, (init?.body as Uint8Array).subarray(5));
+    sent.push(...[...wire.adds, ...wire.updates].map((edit) => edit.geometry!));
+    return response(
+      create(ApplyEditsResponseSchema, {
+        addResults: wire.adds.map(() => ({ objectId: 1n, success: true })),
+        updateResults: wire.updates.map(() => ({ objectId: 1n, success: true })),
+      }),
+    );
+  });
+  const client = new HonuaClient({ baseUrl: "https://example.test", transport: "grpc-web", fetchFn });
+  return { client, sent };
+}
+
+function polygonRingCounts(geometry: ReturnType<typeof create<typeof GeometrySchema>> | undefined) {
+  return geometry?.shape.case === "multiPolygon"
+    ? geometry.shape.value.polygons.map((polygon) => polygon.rings.length)
+    : [];
+}
+
+it("sends a queried two-part multiPolygon back as a multiPolygon with its hole in the right part", async () => {
+  const queried = create(GeometrySchema, {
+    shape: {
+      case: "multiPolygon",
+      value: { polygons: [{ rings: [{ coords: ISLAND }, { coords: LAKE }] }, { rings: [{ coords: SECOND_ISLAND }] }] },
+    },
+  });
+  const { client, sent } = capturedEditGeometry({ queried });
+  const features = (await client.queryFeatures(target)).features;
+  await client.applyEdits({ ...target, updates: features });
+  expect(sent[0]?.shape.case).toBe("multiPolygon");
+  expect(polygonRingCounts(sent[0])).toEqual([2, 1]);
+});
+
+it("adds a GeoJSON MultiPolygon converted to GeoServices rings as a multiPolygon", async () => {
+  const ring = (coords: readonly { x: number; y: number }[]) => coords.map(({ x, y }) => [x, y]);
+  const geometry = geoJsonToGeoServices({
+    type: "MultiPolygon",
+    coordinates: [[ring(ISLAND).reverse()], [ring(SECOND_ISLAND).reverse()]],
+  });
+  const { client, sent } = capturedEditGeometry({});
+  await client.applyEdits({ ...target, adds: [{ attributes: {}, geometry }] });
+  expect(polygonRingCounts(sent[0])).toEqual([1, 1]);
+});
