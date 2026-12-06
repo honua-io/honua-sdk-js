@@ -208,7 +208,8 @@ export function classBreaksRenderer(options: ClassBreaksRendererOptions): ClassB
 /**
  * A break without `min` starts just above the previous break's `max`, so a
  * max-only class covers `(previous max, max]`. A first break without `min`
- * becomes the step base: values up to its `max` draw in its style.
+ * becomes the step base: values up to its `max` draw in its style, and a property only it sets carries
+ * on in later classes as the default style's value, or its own when the default sets none.
  */
 function classBreakSteps(
   descriptor: ClassBreaksRendererDescriptor,
@@ -225,7 +226,21 @@ function classBreakSteps(
     paint: { ...defaultStyle?.paint, ...first.style.paint },
     layout: { ...defaultStyle?.layout, ...first.style.layout },
   };
-  return { entries: rest.length > 0 ? rest : entries, baseStyle };
+  if (rest.length === 0) return { entries, baseStyle };
+  const outsideBase = {
+    paint: { ...baseStyle.paint, ...defaultStyle?.paint },
+    layout: { ...baseStyle.layout, ...defaultStyle?.layout },
+  };
+  return {
+    entries: rest.map((entry) => ({
+      key: entry.key,
+      style: {
+        paint: { ...outsideBase.paint, ...entry.style.paint },
+        layout: { ...outsideBase.layout, ...entry.style.layout },
+      },
+    })),
+    baseStyle,
+  };
 }
 
 function lowerBoundAfter(max: number | undefined): number | undefined {

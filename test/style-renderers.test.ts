@@ -117,6 +117,18 @@ describe("classBreaksRenderer with max-only breaks", () => {
     }
   });
 
+  it("keeps a property only the first max-only class sets", () => {
+    const sized = classBreaksRenderer({
+      field: "load",
+      breaks: [
+        { max: 10, style: { paint: { "circle-color": "yellow", "circle-radius": 8 } } },
+        { max: 50, color: "red" },
+      ],
+    });
+    const paint = sized.toMapLibre("point")[0].paint;
+    expect(paint["circle-radius"]).toEqual(["step", ["get", "load"], 8, step[3], 8]);
+  });
+
   it("draws a single max-only class in its own colour", () => {
     const single = classBreaksRenderer({ field: "load", breaks: [{ max: 10, color: "teal" }], defaultColor: "grey" });
     const expression = single.toMapLibre("point")[0].paint["circle-color"] as unknown[];
