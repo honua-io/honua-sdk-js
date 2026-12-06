@@ -313,7 +313,7 @@ describe("<honua-feature-editor> schema-derived form", () => {
 
     const status = query<HTMLSelectElement>(element, "[data-field='status']");
     expect(status.tagName).toBe("SELECT");
-    expect([...status.options].map((option) => option.value)).toEqual(["open", "closed", ""]);
+    expect([...status.options].map((option) => option.value)).toEqual(["", "open", "closed"]);
 
     const priority = query<HTMLInputElement>(element, "[data-field='priority']");
     expect(priority.type).toBe("number");
@@ -364,7 +364,7 @@ describe("<honua-feature-editor> schema-derived form", () => {
 
     setControl(element, "permit_kind", "2");
     const status = query<HTMLSelectElement>(element, "[data-field='status']");
-    expect([...status.options].map((option) => option.value)).toEqual(["review", ""]);
+    expect([...status.options].map((option) => option.value)).toEqual(["", "open", "review"]);
     expect(root(element).querySelector("[data-error-for='status']")?.textContent).toMatch(/coded-value domain/i);
     expect(query<HTMLButtonElement>(element, "[data-action='submit']").disabled).toBe(true);
     expect(source.applyEdits).not.toHaveBeenCalled();
@@ -1105,5 +1105,57 @@ describe("<honua-feature-editor> Tab from an edited field", () => {
     field.dispatchEvent(new Event("change", { bubbles: true }));
     expect(setValue).toHaveBeenCalledTimes(1);
     expect(query<HTMLInputElement>(element, "[data-field='permit_no']").value).toBe("P-2");
+  });
+});
+
+describe("<honua-feature-editor> untouched date and coded-value fields", () => {
+  const OPENED_AT = Date.UTC(2025, 11, 6, 5, 46);
+  function sourceWithDate(): Source<PermitAttributes> {
+    const source = makeSource();
+    const schema = { fields: [...SCHEMA_FIELDS, { name: "opened_at", type: "esriFieldTypeDate", alias: "Opened" }] };
+    return { ...source, descriptor: { ...source.descriptor, schema: { ...schema, primaryKey: "OBJECTID" } } };
+  }
+
+  it("renders the stored date and an empty selection, and Tab through every field sends them unchanged", async () => {
+    const source = sourceWithDate();
+    const workflow = createFeatureEditorWorkflow({ source });
+    const element = mount(workflow);
+    const selected = feature();
+    workflow.setSelection({ ...selected, attributes: { ...selected.attributes, status: null, opened_at: OPENED_AT } });
+    workflow.begin("update");
+    const setValue = vi.spyOn(workflow, "setValue");
+
+    const date = query<HTMLInputElement>(element, "[data-field='opened_at']");
+    expect(date.type).toBe("datetime-local");
+    expect(date.getAttribute("value")).toBe("2025-12-06T05:46");
+    expect(query<HTMLSelectElement>(element, "[data-field='status']").value).toBe("");
+    for (const field of root(element).querySelectorAll<HTMLElement>("[data-field]")) {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, composed: true }));
+    }
+    expect(setValue).not.toHaveBeenCalled();
+
+    await workflow.submit();
+    const sent = vi.mocked(source.applyEdits).mock.calls[0]?.[0].updates?.[0]?.attributes;
+    expect(sent).toMatchObject({ status: null, opened_at: OPENED_AT });
+  });
+
+  it("writes a picked date back as epoch milliseconds", () => {
+    const workflow = createFeatureEditorWorkflow({ source: sourceWithDate() });
+    const element = mount(workflow);
+    workflow.setSelection(feature());
+    workflow.begin("update");
+    setControl(element, "opened_at", "2026-01-02T03:04");
+    expect(workflow.snapshot().form?.controls.find((control) => control.name === "opened_at")?.value).toBe(
+      Date.UTC(2026, 0, 2, 3, 4),
+    );
+  });
+
+  it("keeps a stored value outside the domain selected", () => {
+    const workflow = createFeatureEditorWorkflow({ source: makeSource() });
+    const element = mount(workflow);
+    const selected = feature();
+    workflow.setSelection({ ...selected, attributes: { ...selected.attributes, status: "legacy" } });
+    workflow.begin("update");
+    expect(query<HTMLSelectElement>(element, "[data-field='status']").value).toBe("legacy");
   });
 });

@@ -297,7 +297,7 @@ describe("buildEditorFormModel", () => {
       permit_no: "text",
       notes: "textarea",
       inspected: "checkbox",
-      filed_on: "date",
+      filed_on: "datetime",
     });
     expect(fieldByName(fields, "priority").domain).toMatchObject({ type: "range" });
     const priority = form.controls.find((control) => control.name === "priority");
@@ -399,7 +399,8 @@ describe("editorControlKind", () => {
     [{ name: "a", type: "esriFieldTypeDouble" }, "number"],
     [{ name: "a", type: "decimal" }, "number"],
     [{ name: "a", type: "timestamp" }, "datetime"],
-    [{ name: "a", type: "esriFieldTypeDate" }, "date"],
+    [{ name: "a", type: "esriFieldTypeDate" }, "datetime"],
+    [{ name: "a", type: "esriFieldTypeDateOnly" }, "date"],
     [{ name: "a", type: "boolean" }, "checkbox"],
     [{ name: "a", type: "esriFieldTypeString", length: 300 }, "textarea"],
     [{ name: "a", type: "esriFieldTypeString", length: 30 }, "text"],
@@ -455,6 +456,15 @@ describe("coerceEditorFieldValue", () => {
     expect(coerceEditorFieldValue({ name: "a", type: "integer" }, "n/a")).toBe("n/a");
   });
 
+  it("reads a datetime control back as UTC: epoch milliseconds for a GeoServices date, ISO 8601 otherwise", () => {
+    expect(coerceEditorFieldValue({ name: "a", type: "esriFieldTypeDate" }, "2026-01-02T03:04")).toBe(
+      Date.UTC(2026, 0, 2, 3, 4),
+    );
+    expect(coerceEditorFieldValue({ name: "a", type: "timestamp" }, "2026-01-02T03:04")).toBe(
+      "2026-01-02T03:04:00.000Z",
+    );
+  });
+
   it("passes checkbox state through as a boolean", () => {
     expect(coerceEditorFieldValue({ name: "a", type: "boolean" }, true)).toBe(true);
     expect(coerceEditorFieldValue({ name: "a", type: "boolean" }, "on")).toBe(true);
@@ -469,6 +479,10 @@ describe("editorFieldInputValue", () => {
     expect(editorFieldInputValue({ name: "a", type: "timestamp" }, date)).toBe("2026-03-04T05:06");
     expect(editorFieldInputValue({ name: "a", type: "date" }, date.getTime())).toBe("2026-03-04");
     expect(editorFieldInputValue({ name: "a", type: "date" }, new Date(Number.NaN))).toBe("");
+  });
+
+  it("renders an ISO 8601 string value as a valid control value", () => {
+    expect(editorFieldInputValue({ name: "a", type: "date-time" }, "2026-03-04T05:06:07Z")).toBe("2026-03-04T05:06");
   });
 
   it("renders empty for absent values and JSON for objects", () => {
