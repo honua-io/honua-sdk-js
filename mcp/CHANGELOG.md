@@ -5,11 +5,11 @@
 
 ### Dependencies
 
-* The following workspace dependencies were updated
+* The following workspace dependencies were updated or retained
   * devDependencies
-    * @honua/sdk-js bumped from file:.. to 0.8.0
+    * @honua/sdk-js retained at file:..
   * peerDependencies
-    * @honua/sdk-js bumped from ^0.6.0 || ^0.7.0 to ^0.8.0
+    * @honua/sdk-js retained at ^0.6.0 || ^0.7.0
 
 ## [0.8.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.7.0...mcp-server-v0.8.0) (2026-12-03)
 
