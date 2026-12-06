@@ -4,11 +4,8 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
   const outerAreas: number[] = [];
   const holes: Array<{ ring: unknown[][]; area: number }> = [];
   for (const ring of rings) {
-    const area = ring.reduce((sum, point, index) => {
-      const next = ring[(index + 1) % ring.length];
-      if (!Array.isArray(point) || !Array.isArray(next)) return sum;
-      return sum + Number(point[0]) * Number(next[1]) - Number(next[0]) * Number(point[1]);
-    }, 0);
+    if (ring.length === 0) continue;
+    const area = doubledSignedArea(ring);
     if (area < 0) {
       parts.push([ring]);
       outerAreas.push(Math.abs(area));
@@ -18,7 +15,7 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
     let containing = -1;
     let smallestArea = Number.POSITIVE_INFINITY;
     for (let index = 0; index < parts.length; index++) {
-      if (outerAreas[index] < smallestArea && ringContainsPoint(parts[index][0], hole[0])) {
+      if (outerAreas[index] < smallestArea && hole.some((point) => ringContainsPoint(parts[index][0], point))) {
         containing = index;
         smallestArea = outerAreas[index];
       }
@@ -33,8 +30,29 @@ export function groupGeoServicesPolygonRings(rings: unknown[][][]): unknown[][][
   return parts;
 }
 
-function ringContainsPoint(ring: unknown[][], point: unknown[] | undefined): boolean {
-  if (!point) return false;
+/**
+ * Rewind one polygon's rings to the Esri convention its ring order implies:
+ * the first ring clockwise as the exterior, every later ring counter-clockwise
+ * as a hole, so a later regrouping by winding keeps the same parts.
+ */
+export function windGeoServicesPolygonRings<P extends ArrayLike<unknown>>(rings: P[][]): P[][] {
+  return rings.map((ring, index) => {
+    const area = doubledSignedArea(ring);
+    return area === 0 || area < 0 === (index === 0) ? ring : [...ring].reverse();
+  });
+}
+
+/** Negative for a clockwise ring in a y-up coordinate system. */
+function doubledSignedArea(ring: readonly unknown[]): number {
+  return ring.reduce<number>((sum, point, index) => {
+    const next = ring[(index + 1) % ring.length];
+    if (!Array.isArray(point) || !Array.isArray(next)) return sum;
+    return sum + Number(point[0]) * Number(next[1]) - Number(next[0]) * Number(point[1]);
+  }, 0);
+}
+
+function ringContainsPoint(ring: unknown[][], point: unknown): boolean {
+  if (!Array.isArray(point)) return false;
   const x = Number(point[0]);
   const y = Number(point[1]);
   let inside = false;

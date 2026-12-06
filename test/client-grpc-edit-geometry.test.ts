@@ -179,3 +179,41 @@ it("adds a GeoJSON MultiPolygon converted to GeoServices rings as a multiPolygon
   await client.applyEdits({ ...target, adds: [{ attributes: {}, geometry }] });
   expect(polygonRingCounts(sent[0])).toEqual([1, 1]);
 });
+
+it("keeps a hole in its polygon when the server sends the shell counter-clockwise", async () => {
+  const counterClockwiseShell = [...ISLAND].reverse();
+  const clockwiseHole = [...LAKE].reverse();
+  const queried = create(GeometrySchema, {
+    shape: { case: "polygon", value: { rings: [{ coords: counterClockwiseShell }, { coords: clockwiseHole }] } },
+  });
+  const { client, sent } = capturedEditGeometry({ queried });
+  await client.applyEdits({ ...target, updates: (await client.queryFeatures(target)).features });
+  expect(sent[0]?.shape.case).toBe("polygon");
+  expect(sent[0]?.shape.case === "polygon" ? sent[0].shape.value.rings.length : 0).toBe(2);
+});
+
+it.each([
+  {
+    name: "a hole starting on a shell vertex",
+    rings: [
+      ISLAND,
+      [
+        { x: 0, y: 0 },
+        { x: 2, y: 1 },
+        { x: 2, y: 2 },
+        { x: 1, y: 2 },
+        { x: 0, y: 0 },
+      ],
+    ],
+    expectedRings: 2,
+  },
+  { name: "an empty ring beside the shell", rings: [ISLAND, []], expectedRings: 1 },
+])("sends $name as one polygon", async ({ rings, expectedRings }) => {
+  const { client, sent } = capturedEditGeometry({});
+  await client.applyEdits({
+    ...target,
+    adds: [{ attributes: {}, geometry: { rings: rings.map((ring) => ring.map(({ x, y }) => [x, y])) } }],
+  });
+  expect(sent[0]?.shape.case).toBe("polygon");
+  expect(sent[0]?.shape.case === "polygon" ? sent[0].shape.value.rings.length : 0).toBe(expectedRings);
+});

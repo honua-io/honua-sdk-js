@@ -518,7 +518,7 @@ describe("fromProtoQueryResponse", () => {
     });
   });
 
-  it("converts polygon geometry", () => {
+  it("converts polygon geometry with the exterior wound clockwise", () => {
     const feature = create(FeatureSchema);
     feature.id = 1n;
 
@@ -553,9 +553,9 @@ describe("fromProtoQueryResponse", () => {
       rings: [
         [
           [0, 0],
-          [10, 0],
-          [10, 10],
           [0, 10],
+          [10, 10],
+          [10, 0],
           [0, 0],
         ],
       ],
