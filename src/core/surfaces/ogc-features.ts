@@ -231,7 +231,7 @@ export class HonuaOgcFeatureCollection {
   }
 
   public async itemsAll(request: HonuaOgcCollectionItemsAllRequest = {}): Promise<HonuaOgcFeatureResponse[]> {
-    return collectAllOgcItems(request, (pageRequest) => this.items(withOgcItemsPage(request, pageRequest)));
+    return (await readAllOgcCollectionItems(this, request)).features;
   }
 
   public async *itemsStream(

@@ -1469,7 +1469,9 @@ describe("contract / queryAll + stream drain past the core default page cap", ()
   });
 
   it("ogc-features: queryAll + stream override the 100-page core default", async () => {
-    const allSpy = vi.spyOn(HonuaOgcFeatureCollection.prototype, "itemsAll").mockResolvedValue([]);
+    const allSpy = vi
+      .spyOn(HonuaOgcFeatureCollection.prototype, "items")
+      .mockResolvedValue({ type: "FeatureCollection", features: [] });
     const streamSpy = vi
       .spyOn(HonuaOgcFeatureCollection.prototype, "itemsStream")
       .mockImplementation(emptyAsyncGenerator);

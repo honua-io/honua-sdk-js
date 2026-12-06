@@ -213,6 +213,18 @@ describe("bounded OGC reads fail only when they lack requested rows", () => {
     expect(result.exceededTransferLimit).toBe(false);
   });
 
+  it("OGC queryAll with a limit throws when a later empty page omits numberMatched", async () => {
+    const reportsCountOnFirstPage = (url: URL) => {
+      const page = linkedServer({ offsetParam: "offset", pageSizes: [3, 0], matched: 8 })(url);
+      return Number(url.searchParams.get("offset") ?? "0") > 0 ? { ...page, numberMatched: undefined } : page;
+    };
+    await expect(ogcSource(reportsCountOnFirstPage).queryAll({ pagination: { limit: 5 } })).rejects.toMatchObject({
+      code: "core.result-truncated",
+      itemsRead: 3,
+      itemsMatched: 8,
+    });
+  });
+
   it("OGC queryAll with a limit throws when an unlinked server shortens the first page", async () => {
     const source = ogcSource(linkedServer({ offsetParam: "offset", pageSizes: [3], matched: 8 }));
     await expect(source.queryAll({ pagination: { limit: 6 } })).rejects.toMatchObject({

@@ -73,11 +73,10 @@ export async function* drainOgcItemPages(
     const response = await fetchPage({ limit, offset: sentOffset, cursorParams: cursor?.params });
     if (typeof response.numberMatched === "number") numberMatched = response.numberMatched;
     const pageFeatures = extractOgcFeatures(response);
-    if (pageFeatures.length === 0) {
-      assertNeededItemsRead({ response, cursor, sentOffset, itemsInPage: 0, emitted, options });
+    if (pageFeatures.length === 0 || isRepeatedPage(pageFeatures)) {
+      assertNeededItemsRead({ numberMatched, cursor, sentOffset, itemsInPage: 0, emitted, options });
       break;
     }
-    if (isRepeatedPage(pageFeatures)) break;
 
     yield pageFeatures;
     emitted += pageFeatures.length;
@@ -90,7 +89,7 @@ export async function* drainOgcItemPages(
       continue;
     }
     if (cursor === undefined && pageFeatures.length >= limit) continue;
-    assertNeededItemsRead({ response, cursor, sentOffset, itemsInPage: pageFeatures.length, emitted, options });
+    assertNeededItemsRead({ numberMatched, cursor, sentOffset, itemsInPage: pageFeatures.length, emitted, options });
     break;
   }
   const budgetMet = totalLimit !== undefined && emitted >= totalLimit;
@@ -120,7 +119,7 @@ function cursorOffset(cursor: OgcItemsCursor): number | undefined {
 }
 
 interface ReadEnd {
-  readonly response: HonuaOgcFeatureCollectionResponse;
+  readonly numberMatched: number | undefined;
   readonly cursor: OgcItemsCursor | undefined;
   readonly sentOffset: number | undefined;
   readonly itemsInPage: number;
@@ -132,8 +131,8 @@ function assertNeededItemsRead(end: ReadEnd): void {
   const { totalLimit, lookaheadRows = 0 } = end.options;
   if (totalLimit !== undefined && end.emitted >= totalLimit - lookaheadRows) return;
   const pageOffset = end.cursor === undefined ? end.sentOffset : cursorOffset(end.cursor);
-  const matched = end.response.numberMatched;
-  if (pageOffset === undefined || typeof matched !== "number") return;
+  const matched = end.numberMatched;
+  if (pageOffset === undefined || matched === undefined) return;
   const itemsRead = pageOffset + end.itemsInPage;
   if (matched > itemsRead) throw new HonuaResultTruncatedError({ itemsRead, itemsMatched: matched });
 }
