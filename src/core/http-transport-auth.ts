@@ -22,6 +22,7 @@ export class AuthCredentialStore {
   private readonly authRefreshSkewMs: number;
   private cache: CachedAuthCredentials | undefined;
   private refreshPromise: Promise<CachedAuthCredentials | undefined> | undefined;
+  private generation = 0;
 
   public constructor(options: HonuaClientOptions) {
     const headers: Record<string, string> = {};
@@ -30,6 +31,7 @@ export class AuthCredentialStore {
     this.defaultHeaders = headers;
     this.authProvider = normalizeAuthProvider(options.auth);
     this.authRefreshSkewMs = normalizeAuthRefreshSkewMs(options.authRefreshSkewMs);
+    this.authProvider?.onInvalidate?.(() => this.clear());
   }
 
   public get hasProvider(): boolean {
@@ -56,7 +58,9 @@ export class AuthCredentialStore {
   }
 
   public clear(): void {
+    this.generation += 1;
     this.cache = undefined;
+    this.refreshPromise = undefined;
   }
 
   public async revoke(context: HonuaAuthRevocationContext = { reason: "manual" }): Promise<void> {
@@ -93,6 +97,7 @@ export class AuthCredentialStore {
     readonly forceRefresh: boolean;
     readonly previousCredentials: HonuaAuthCredentials | undefined;
   }): Promise<CachedAuthCredentials | undefined> {
+    const generation = this.generation;
     const credentials = normalizeAuthCredentials(
       await this.authProvider?.getCredentials({
         reason: input.reason,
@@ -100,15 +105,10 @@ export class AuthCredentialStore {
         ...(input.previousCredentials ? { previousCredentials: input.previousCredentials } : {}),
       }),
     );
-    if (!credentials) {
-      this.cache = undefined;
-      return undefined;
-    }
-    const cached: CachedAuthCredentials = {
-      credentials,
-      expiresAtMs: normalizeAuthExpiresAtMs(credentials.expiresAt),
-    };
-    this.cache = cached;
+    const cached: CachedAuthCredentials | undefined = credentials
+      ? { credentials, expiresAtMs: normalizeAuthExpiresAtMs(credentials.expiresAt), receivedAtMs: Date.now() }
+      : undefined;
+    if (generation === this.generation) this.cache = cached;
     return cached;
   }
 }

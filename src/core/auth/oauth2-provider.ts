@@ -59,8 +59,11 @@ export class OAuth2Provider {
   private readonly mode: OAuth2SignInMode;
   private readonly fetchFn: typeof fetch;
   private readonly listeners = new Set<HonuaAuthEventListener>();
+  private readonly invalidationListeners = new Set<() => void>();
   /** Single-flight guard: one in-flight refresh shared by all callers. */
   private refreshInFlight: Promise<StoredCredential> | undefined;
+  /** Advances on every sign-out so a refresh that started before it cannot store its result. */
+  private sessionGeneration = 0;
   /** In-memory transaction fallback when no Web Storage is available. */
   private memoryTransaction: PkceTransaction | undefined;
 
@@ -119,6 +122,16 @@ export class OAuth2Provider {
     _context: HonuaAuthRevocationContext,
   ): Promise<void> {
     await this.signOut();
+  }
+
+  /** {@link HonuaAuthProvider.onInvalidate}: the client drops its cached token when this provider signs out. */
+  public onInvalidate(listener: () => void): HonuaAuthEventHandle {
+    this.invalidationListeners.add(listener);
+    return {
+      remove: () => {
+        this.invalidationListeners.delete(listener);
+      },
+    };
   }
 
   // ── Interactive flow ─────────────────────────────────────────
@@ -221,10 +234,10 @@ export class OAuth2Provider {
 
   /** Clear stored credentials, optionally revoke them, and emit `signed-out`. */
   public async signOut(): Promise<void> {
+    this.endSession();
     const current = await this.store.get(this.serviceKey);
     await this.store.delete(this.serviceKey);
     this.clearTransaction();
-    this.refreshInFlight = undefined;
     if (current && this.config.revocationEndpoint) {
       await this.revokeAtEndpoint(current).catch(() => {
         // Best-effort revocation; local sign-out already succeeded.
@@ -258,7 +271,35 @@ export class OAuth2Provider {
     return inFlight;
   }
 
-  private async doRefresh(current: StoredCredential): Promise<StoredCredential> {
+  private endSession(): void {
+    this.sessionGeneration += 1;
+    this.refreshInFlight = undefined;
+    for (const listener of this.invalidationListeners) {
+      try {
+        listener();
+      } catch {
+        // Listener errors must not break the auth flow.
+      }
+    }
+  }
+
+  /**
+   * Refresh under a cross-tab lock where the browser provides one. Inside the lock
+   * the store is read again: another tab sharing it may already have rotated the
+   * refresh token, and its fresh credential is adopted instead of reusing the old one.
+   */
+  private doRefresh(current: StoredCredential): Promise<StoredCredential> {
+    const generation = this.sessionGeneration;
+    return withCrossTabLock(`honua.auth.refresh:${this.serviceKey}`, async () => {
+      const latest = await this.store.get(this.serviceKey);
+      if (!latest) throw signedOutDuringRefresh();
+      const rotatedElsewhere = latest.refreshToken !== current.refreshToken;
+      if (rotatedElsewhere && !isCredentialExpiring(latest, this.clockSkewMs)) return latest;
+      return this.redeemRefreshToken(latest, generation);
+    });
+  }
+
+  private async redeemRefreshToken(current: StoredCredential, generation: number): Promise<StoredCredential> {
     const refreshToken = current.refreshToken;
     if (!refreshToken) {
       throw new HonuaAuthError("interaction_required", "No refresh token is available; call signIn().");
@@ -277,15 +318,21 @@ export class OAuth2Provider {
         previous: current,
         allowInsecureHttp: this.config.allowInsecureHttp,
       });
+      if (generation !== this.sessionGeneration) throw signedOutDuringRefresh();
       await this.store.set(this.serviceKey, refreshed);
       this.emit({ type: "token-refreshed", credential: refreshed });
       return refreshed;
     } catch (error) {
-      if (!(error instanceof HonuaAuthError)) throw error;
+      if (!(error instanceof HonuaAuthError) || generation !== this.sessionGeneration) throw error;
+      if (error.reason === "invalid_grant") {
+        const rotated = await this.store.get(this.serviceKey);
+        if (rotated?.refreshToken && rotated.refreshToken !== refreshToken) return rotated;
+      }
       this.emit({ type: "refresh-failed", error });
       if (error.reason === "invalid_grant") {
         // The refresh token is dead; drop it so the next call surfaces
         // interaction_required instead of looping on a doomed refresh.
+        this.endSession();
         await this.store.delete(this.serviceKey);
         this.emit({ type: "signed-out" });
       }
@@ -314,12 +361,19 @@ export class OAuth2Provider {
     if (!endpoint) {
       return;
     }
-    const token = credential.refreshToken ?? credential.accessToken;
-    await this.fetchFn(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token, client_id: this.config.clientId }).toString(),
-    });
+    const tokens = [
+      ...(credential.refreshToken ? [{ token: credential.refreshToken, token_type_hint: "refresh_token" }] : []),
+      { token: credential.accessToken, token_type_hint: "access_token" },
+    ];
+    await Promise.allSettled(
+      tokens.map((token) =>
+        this.fetchFn(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ ...token, client_id: this.config.clientId }).toString(),
+        }),
+      ),
+    );
   }
 
   private buildAuthorizeUrl(pkce: PkcePair, state: string): string {
@@ -459,6 +513,19 @@ export class OAuth2Provider {
       }
     }
   }
+}
+
+interface CrossTabLocks {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+}
+
+function withCrossTabLock<T>(name: string, task: () => Promise<T>): Promise<T> {
+  const locks = (globalThis as { navigator?: { locks?: CrossTabLocks } }).navigator?.locks;
+  return locks ? locks.request(name, task) : task();
+}
+
+function signedOutDuringRefresh(): HonuaAuthError {
+  return new HonuaAuthError("interaction_required", "Signed out while the token refresh was in flight; call signIn().");
 }
 
 /**
