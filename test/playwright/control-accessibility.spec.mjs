@@ -20,22 +20,27 @@ const READ_ONLY_CONTROLS = new Set([
 const PAGE =
   '<!doctype html><html lang="en"><head><title>Control accessibility</title></head><body><main style="font:16px system-ui;padding:16px"><h1>Control</h1></main></body></html>';
 
+/** Each control test mounts eight state and theme variants, each on a fresh page that parses the fixture bundle. */
+test.describe.configure({ timeout: 120_000 });
+
 let script;
-test.beforeAll(async () => {
+let statesWithoutAFixture = {};
+test.beforeAll(async ({ browser }) => {
   const bundle = await build({
     entryPoints: ["test/helpers/control-accessibility-states.ts"],
     bundle: true,
+    minify: true,
+    keepNames: true,
     write: false,
     format: "iife",
     platform: "browser",
   });
   script = bundle.outputFiles[0].text;
-});
-
-test.beforeEach(async ({ page }) => {
+  const page = await browser.newPage();
   await page.setContent(PAGE);
   await page.addScriptTag({ content: script });
   statesWithoutAFixture = await page.evaluate(() => window.honuaAccessibilityFixture.statesWithoutAFixture);
+  await page.close();
 });
 
 async function mount(page, { control, state, theme }) {
@@ -74,7 +79,6 @@ test("the fixture mounts exactly the scanned controls", async ({ page }) => {
   expect(await page.evaluate(() => window.honuaAccessibilityFixture.controlIds)).toEqual([...SCANNED_CONTROL_IDS]);
 });
 
-let statesWithoutAFixture = {};
 
 /** Every theme paired with every state the control has. */
 function variants(control) {
