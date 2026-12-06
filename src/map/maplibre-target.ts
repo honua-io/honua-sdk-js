@@ -1,3 +1,4 @@
+import { scaleRangeToZoomRange } from "../core/map-scale.js";
 import { stripQueryAndFragment, trimTrailingSlashes } from "../core/path-utils.js";
 import type {
   HonuaFeatureServiceSourceSpecification,
@@ -90,16 +91,12 @@ export interface HonuaMapLibreMapOptions {
  *
  * The returned `source` carries the custom `honua-feature-service` type, which
  * MapLibre's renderer does not understand on its own — adding it to a
- * `maplibre-gl` `Map` directly is a silent no-op. To render it, run the layer's
- * source through the MapLibre runtime adapter
- * (`loadHonuaFeatureServiceGeoJson` / `registerHonuaFeatureServiceSources` from
- * `@honua/sdk-js/map`), which fetches features via the SDK and produces a
- * standard `geojson` source. This differs from
+ * `maplibre-gl` `Map` directly is a silent no-op. To render it, connect to the
+ * layer URL and pass the source to `mountSource` from `@honua/sdk-js/map` with
+ * this render layer in `layers`; the bridge queries features via the SDK and
+ * adds a standard `geojson` source. This differs from
  * {@link createHonuaTileServiceLayer}, which emits a native MapLibre `raster`
  * source that renders without an adapter.
- *
- * @see loadHonuaFeatureServiceGeoJson
- * @see registerHonuaFeatureServiceSources
  */
 export function createHonuaFeatureServiceLayer(options: HonuaFeatureServiceLayerOptions): HonuaMapLibreLayerDefinition {
   const sourceId = normalizeLayerId(options.id, options.title, options.url, "feature-service");
@@ -216,8 +213,7 @@ function buildLayer(
     ...(options.visible === false ? { layout: { ...(options.layout ?? {}), visibility: "none" } } : {}),
     ...(options.visible !== false && options.layout ? { layout: options.layout } : {}),
     ...(options.paint || options.opacity !== undefined ? { paint: buildPaint(type, options) } : {}),
-    ...(options.minScale !== undefined ? { minzoom: scaleToZoom(options.minScale) } : {}),
-    ...(options.maxScale !== undefined ? { maxzoom: scaleToZoom(options.maxScale) } : {}),
+    ...scaleRangeToZoomRange(options),
     metadata: {
       ...(options.title ? { title: options.title } : {}),
       ...(options.id ? { "honua:source-id": options.id } : {}),
@@ -261,9 +257,3 @@ function sanitizeId(value: string): string {
   return id || "layer";
 }
 
-function scaleToZoom(scale: number): number {
-  if (!Number.isFinite(scale) || scale <= 0) {
-    return 0;
-  }
-  return Math.max(0, Math.log2(591657550.5 / scale));
-}

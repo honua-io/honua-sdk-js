@@ -7,6 +7,7 @@
  * @module
  */
 
+import { scaleToZoom } from "../core/map-scale.js";
 import type { WebMapExtent, WebMapPoint, WebMapViewpoint } from "./types.js";
 import type { WarningCollector } from "./warnings.js";
 
@@ -128,11 +129,6 @@ function convertMercatorExtent(extent: WebMapExtent): ExtentConversionResult {
     center: [round6(centerLng), round6(centerLat)],
     zoom,
   };
-}
-
-function scaleToZoom(scale: number): number {
-  if (scale <= 0) return 0;
-  return Math.round(Math.log2(559082264 / scale) * 100) / 100;
 }
 
 function round6(value: number): number {

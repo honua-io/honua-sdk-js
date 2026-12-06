@@ -7,6 +7,7 @@
  * @module
  */
 
+import { scaleRangeToZoomRange } from "../core/map-scale.js";
 import type {
   HonuaFeatureServiceSourceSpecification,
   HonuaLayerSpecification,
@@ -103,9 +104,7 @@ export function convertOperationalLayer(
       layer.layout = { ...layer.layout, visibility: "none" };
     }
 
-    // Apply scale constraints
-    if (opLayer.minScale) layer.maxzoom = scaleToZoom(opLayer.minScale);
-    if (opLayer.maxScale) layer.minzoom = scaleToZoom(opLayer.maxScale);
+    Object.assign(layer, layerZoomRange(opLayer));
 
     // Store title in metadata
     if (opLayer.title) {
@@ -141,8 +140,7 @@ export function convertOperationalLayer(
     if (opLayer.visibility === false) {
       layer.layout = { visibility: "none" };
     }
-    if (opLayer.minScale) layer.maxzoom = scaleToZoom(opLayer.minScale);
-    if (opLayer.maxScale) layer.minzoom = scaleToZoom(opLayer.maxScale);
+    Object.assign(layer, layerZoomRange(opLayer));
     if (opLayer.title) layer.metadata = { title: opLayer.title };
 
     result.layers.push(layer);
@@ -190,9 +188,11 @@ function applyOpacity(layer: HonuaLayerSpecification, opacity: number): void {
   }
 }
 
-function scaleToZoom(scale: number): number {
-  if (scale <= 0) return 0;
-  return Math.round(Math.log2(559082264 / scale) * 100) / 100;
+function layerZoomRange(opLayer: WebMapOperationalLayer): { minzoom?: number; maxzoom?: number } {
+  return scaleRangeToZoomRange({
+    minScale: opLayer.minScale ?? opLayer.layerDefinition?.minScale,
+    maxScale: opLayer.maxScale ?? opLayer.layerDefinition?.maxScale,
+  });
 }
 
 const OPERATIONAL_LAYER_PROPERTIES = [

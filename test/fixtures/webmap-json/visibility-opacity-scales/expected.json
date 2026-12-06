@@ -20,8 +20,8 @@
         "layout": {
           "visibility": "none"
         },
-        "maxzoom": 12.45,
-        "minzoom": 16.77,
+        "minzoom": 11.53,
+        "maxzoom": 15.85,
         "metadata": {
           "title": "Zones"
         }
