@@ -22,8 +22,8 @@ driver closes that gap by proving the same fixtures run correctly when:
 
 1. `dist/packages/honua-sdk` and `dist/packages/honua-sdk-client-compat` are
    `npm pack`ed and `npm install`ed into a throwaway consumer — never a
-   directory reference into this checkout, the same technique
-   [`docs/oss-arcgis-corpus-post-codemod-build.md`](./oss-arcgis-corpus-post-codemod-build.md)
+   directory reference into this checkout, the same technique the
+   [post-codemod build validation](./oss-arcgis-corpus.md#post-codemod-build-validation-deep-mode)
    uses for third-party apps.
 2. The codemod (`src/migration/codemod.ts`, unmodified) runs with its
    **default** `compatImportPath` (`@honua/sdk-client-compat`) — real migrated
@@ -63,7 +63,7 @@ driver closes that gap by proving the same fixtures run correctly when:
   an inert control. This driver does not duplicate that coverage.
 - **Pristine-versus-migrated build/typecheck delta for an independent
   third-party app** — already covered by the `oss-arcgis-corpus-deep` lane
-  (see [`docs/oss-arcgis-corpus-post-codemod-build.md`](./oss-arcgis-corpus-post-codemod-build.md));
+  (see [post-codemod build validation](./oss-arcgis-corpus.md#post-codemod-build-validation-deep-mode));
   this driver does not re-implement that comparison.
 
 ## Reproducing

@@ -6,7 +6,7 @@ All notable changes to `@honua/sdk-js` are documented here. We follow
 
 > **Stability tier.** Symbols reachable from the stable subpaths in
 > [`INSTALL.md`](./INSTALL.md#stable-subpath-entrypoints) — `@honua/sdk-js`,
-> `@honua/sdk-js/honua`, `@honua/sdk-js/contract`, `@honua/sdk-js/esri-compat`,
+> `@honua/sdk-js/honua`, `@honua/sdk-js/contract`, `@honua/sdk-js/client-compat`,
 > `@honua/sdk-js/migration`, `@honua/sdk-js/runtime`, `@honua/sdk-js/expr`,
 > `@honua/sdk-js/webmap`, `@honua/sdk-js/geocoding`, `@honua/sdk-js/exploration`,
 > `@honua/sdk-js/interactions`, `@honua/sdk-js/filter-registry`, `@honua/sdk-js/style`,
@@ -555,7 +555,7 @@ Commits and are kept verbatim for traceability.
 
 ## [0.3.1](https://github.com/honua-io/honua-sdk-js/compare/js-sdk-v0.3.0...js-sdk-v0.3.1) (2026-11-05)
 
-The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compat. js-sdk 0.3.0 never reached npm.
+js-sdk 0.3.0 never reached npm.
 
 ### Bug Fixes
 
@@ -566,18 +566,11 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 
 ### ⚠ BREAKING CHANGES
 
-* The @honua/sdk-js/esri-compat subpath is removed. Import @honua/sdk-js/client-compat. The standalone package is @honua/sdk-client-compat; the former package name is not installed by this SDK.
-* @honua/sdk-esri-compat is replaced by @honua/sdk-client-compat, and the renamed exports have no aliases (see docs/split-packages.md). @honua/sdk-js/esri-compat is removed in 0.3.0; import from @honua/sdk-js/client-compat instead.
 * **sdk:** new HonuaClient() now throws when apiKey, bearerToken or auth is configured with a plain http:// baseUrl on a non-loopback host, because those credentials were being sent in cleartext. Switch the baseUrl to https://, use a loopback host (localhost, 127.0.0.0/8, [::1]) for local development, or set allowInsecureHttp: true to accept cleartext credentials on a trusted network. See docs/auth.md#migrating-credentials-over-plain-http.
 
 ### refactor
 
 * neutralize SDK public identifiers and the compatibility package ([#2283](https://github.com/honua-io/honua-sdk-js/issues/2283)) ([77aa010](https://github.com/honua-io/honua-sdk-js/commit/77aa010d0d712dc685f42dab84fd3451aa22e082))
-
-
-### Features
-
-* remove the esri-compat entry point ([#2314](https://github.com/honua-io/honua-sdk-js/issues/2314)) ([11e1a9c](https://github.com/honua-io/honua-sdk-js/commit/11e1a9c6cb4c8c6d8971214fee884afbeb5eafc6))
 
 
 ### Bug Fixes
@@ -899,8 +892,7 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 
 ### Features
 
-* **client-compat:** ship ./client-compat and deprecate the ./esri-compat subpath (R33) ([#1904](https://github.com/honua-io/honua-sdk-js/issues/1904)) ([e8baac1](https://github.com/honua-io/honua-sdk-js/commit/e8baac124f5ff3b094532d1ddd63733ec7ebb45c))
-* **esri-compat:** paint compat widgets and prove rewritten samples ([#1859](https://github.com/honua-io/honua-sdk-js/issues/1859)) ([f663013](https://github.com/honua-io/honua-sdk-js/commit/f6630132c676f885f40fe4996ae0cbd802401d70))
+* **client-compat:** ship ./client-compat (R33) ([#1904](https://github.com/honua-io/honua-sdk-js/issues/1904)) ([e8baac1](https://github.com/honua-io/honua-sdk-js/commit/e8baac124f5ff3b094532d1ddd63733ec7ebb45c))
 * **zarr:** read reviewed chunks directly from static storage ([#1866](https://github.com/honua-io/honua-sdk-js/issues/1866)) ([d5ce7d8](https://github.com/honua-io/honua-sdk-js/commit/d5ce7d8a3ee32565dd2c12ebad13b2d013e5b3c0))
 
 
@@ -941,7 +933,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 ### Bug Fixes
 
 * **control-plane:** refresh and verify the release Admin contract pin ([#1843](https://github.com/honua-io/honua-sdk-js/issues/1843)) ([24a15cf](https://github.com/honua-io/honua-sdk-js/commit/24a15cf2f1759a0be6bb9686fbd0e2db9b73069f))
-* **esri-compat:** keep a placed widget's failed load out of page errors ([#1836](https://github.com/honua-io/honua-sdk-js/issues/1836)) ([283fdae](https://github.com/honua-io/honua-sdk-js/commit/283fdae496f19e1d1084866988f3885dacf08682))
 
 
 ### Miscellaneous
@@ -963,7 +954,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **dx:** stabilize the kernel-owned hero path ([188498d](https://github.com/honua-io/honua-sdk-js/commit/188498d40d22caf3865a84b375f72a8f0e752c85))
 * **dx:** stabilize the kernel-owned hero path ([9911b08](https://github.com/honua-io/honua-sdk-js/commit/9911b0870f8a40c042325e1b1a0da5d13895479d))
 * **errors:** expose terminal failure receipts ([#1599](https://github.com/honua-io/honua-sdk-js/issues/1599)) ([#1601](https://github.com/honua-io/honua-sdk-js/issues/1601)) ([39bd341](https://github.com/honua-io/honua-sdk-js/commit/39bd341786592120157be0ece09218e517868932))
-* **esri-compat:** cover in-memory layers, locate state, and directions ([#1788](https://github.com/honua-io/honua-sdk-js/issues/1788)) ([d648135](https://github.com/honua-io/honua-sdk-js/commit/d648135cbb97ae4b6667f0bf26b8de25f62b449c))
 * **eval:** grade the full workflow and make local install ready ([#1784](https://github.com/honua-io/honua-sdk-js/issues/1784)) ([e6218d5](https://github.com/honua-io/honua-sdk-js/commit/e6218d52e1ab92c8c07ed19bf0310b91a1a975a2))
 * **map:** make preview artifacts unforgeable as persisted or published ([#1491](https://github.com/honua-io/honua-sdk-js/issues/1491)) ([fbc9efc](https://github.com/honua-io/honua-sdk-js/commit/fbc9efc792c905ee9bddc042ec0adaaab92b9c6a))
 * **mcp:** retarget zero-to-map to the operator roster ([#1780](https://github.com/honua-io/honua-sdk-js/issues/1780)) ([d10ee0c](https://github.com/honua-io/honua-sdk-js/commit/d10ee0c124b6da69273462f4facfa7ff3f9a230b))
@@ -1015,7 +1005,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * emit bound certification receipts ([12b560e](https://github.com/honua-io/honua-sdk-js/commit/12b560e12f4103451d33a310b147773d4bdbf70c))
 * emit digest-bound SDK evidence ([ffb561d](https://github.com/honua-io/honua-sdk-js/commit/ffb561d2e342023b51f7899c523be1a35c780339))
 * emit federated certification fragments ([baf80ce](https://github.com/honua-io/honua-sdk-js/commit/baf80ce9552cefd37b93c2c1d39739049f41a70d))
-* **esri-compat:** keep leftover FeatureLayer constructor options ([#1805](https://github.com/honua-io/honua-sdk-js/issues/1805)) ([9fb77e6](https://github.com/honua-io/honua-sdk-js/commit/9fb77e625b7873084ea646c6468b8ac25211a6c8))
 * forward GeoServices distance and nearest-query options ([#1731](https://github.com/honua-io/honua-sdk-js/issues/1731)) ([8eacd4e](https://github.com/honua-io/honua-sdk-js/commit/8eacd4e991785c4ec3beca770f3e4733f5ded364))
 * **geoservices:** use POST for large encoded query requests ([#1725](https://github.com/honua-io/honua-sdk-js/issues/1725)) ([e124939](https://github.com/honua-io/honua-sdk-js/commit/e1249390f10c9df60fa3b157a3a3a59ac78879e7))
 * harden certification fragment provenance ([0534e1d](https://github.com/honua-io/honua-sdk-js/commit/0534e1d4e1cb50a6b67ab1a765d8db51d46f25a6))
@@ -1091,7 +1080,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **ci:** record the decision not to reuse node_modules across the graph ([fa2c581](https://github.com/honua-io/honua-sdk-js/commit/fa2c581a0475e6272104030bdac0e7022dbbbfe4)), closes [#1336](https://github.com/honua-io/honua-sdk-js/issues/1336)
 * document the PR issue-disposition footer and merge hygiene ([#1463](https://github.com/honua-io/honua-sdk-js/issues/1463)) ([84a1a9b](https://github.com/honua-io/honua-sdk-js/commit/84a1a9b9d7296445df709ed7271888481dffa5dc))
 * **dx:** refresh generated playground catalog ([5aa9666](https://github.com/honua-io/honua-sdk-js/commit/5aa9666259412d902204225e9a237bc57e06beba))
-* **esri-compat:** add a second independent app to deep-validation corpus ([#1741](https://github.com/honua-io/honua-sdk-js/issues/1741)) ([a2d0dc3](https://github.com/honua-io/honua-sdk-js/commit/a2d0dc3fb2759aaba5aa019f73b7ec8a0fd2131a))
 * harden GIS SDK truth, packaging, and MCP boundaries ([#1434](https://github.com/honua-io/honua-sdk-js/issues/1434)) ([7dfb669](https://github.com/honua-io/honua-sdk-js/commit/7dfb6695fe4e2a2ad886317873c7eae8ba4ff52d))
 * keep maintainer material out of the published SDK documentation ([#1766](https://github.com/honua-io/honua-sdk-js/issues/1766)) ([c3c3429](https://github.com/honua-io/honua-sdk-js/commit/c3c34290e4cc2734f9f3f28d7dd9b75a6bd3d571))
 * **okf:** bring honua-sdk-js into the OKF bundle ([#1689](https://github.com/honua-io/honua-sdk-js/issues/1689)) ([309ed6f](https://github.com/honua-io/honua-sdk-js/commit/309ed6fec1669fe10e79b6f87f51dd6d6efbbf18))
@@ -1174,7 +1162,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 
 ### Documentation
 
-* **esri-compat:** add a second independent app to deep-validation corpus ([#1741](https://github.com/honua-io/honua-sdk-js/issues/1741)) ([a2d0dc3](https://github.com/honua-io/honua-sdk-js/commit/a2d0dc3fb2759aaba5aa019f73b7ec8a0fd2131a))
 * keep maintainer material out of the published SDK documentation ([#1766](https://github.com/honua-io/honua-sdk-js/issues/1766)) ([c3c3429](https://github.com/honua-io/honua-sdk-js/commit/c3c34290e4cc2734f9f3f28d7dd9b75a6bd3d571))
 * **okf:** bring honua-sdk-js into the OKF bundle ([#1689](https://github.com/honua-io/honua-sdk-js/issues/1689)) ([309ed6f](https://github.com/honua-io/honua-sdk-js/commit/309ed6fec1669fe10e79b6f87f51dd6d6efbbf18))
 * publish @honua/mcp-server and say which surface advertises what ([#1708](https://github.com/honua-io/honua-sdk-js/issues/1708)) ([18b8d2d](https://github.com/honua-io/honua-sdk-js/commit/18b8d2dad3e438aa44e7fb0a596365dab5af1019))
@@ -1215,8 +1202,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **dx:** stabilize the kernel-owned hero path ([188498d](https://github.com/honua-io/honua-sdk-js/commit/188498d40d22caf3865a84b375f72a8f0e752c85))
 * **dx:** stabilize the kernel-owned hero path ([9911b08](https://github.com/honua-io/honua-sdk-js/commit/9911b0870f8a40c042325e1b1a0da5d13895479d))
 * **dx:** zero-install playgrounds for qualifying gallery samples, and create-honua-app publication wiring ([#1016](https://github.com/honua-io/honua-sdk-js/issues/1016)) ([d4418b7](https://github.com/honua-io/honua-sdk-js/commit/d4418b7183b7f34a6e735444d7e80ff45ff9748d))
-* **esri-compat:** LocatorCompat backed by provider-pluggable geocoding (no server dependency) ([#991](https://github.com/honua-io/honua-sdk-js/issues/991)) ([6c57d4c](https://github.com/honua-io/honua-sdk-js/commit/6c57d4c7145989063eede45837f76338711393e0))
-* **esri-compat:** loud diagnostic for missing widget-kit registration ([#963](https://github.com/honua-io/honua-sdk-js/issues/963)) ([6d53e73](https://github.com/honua-io/honua-sdk-js/commit/6d53e73787791aed619f929e55b201cac6c2edf5))
 * **map:** make preview artifacts unforgeable as persisted or published ([#1491](https://github.com/honua-io/honua-sdk-js/issues/1491)) ([fbc9efc](https://github.com/honua-io/honua-sdk-js/commit/fbc9efc792c905ee9bddc042ec0adaaab92b9c6a))
 * **mcp:** protocol-neutral tool contract ([#1018](https://github.com/honua-io/honua-sdk-js/issues/1018)) ([c6630b8](https://github.com/honua-io/honua-sdk-js/commit/c6630b8a7ad812264be845cca2b5135b25f7ef6e)), closes [#1005](https://github.com/honua-io/honua-sdk-js/issues/1005)
 * **migration:** detect AMD, bare esri/*, and import-equals ArcGIS usage ([#990](https://github.com/honua-io/honua-sdk-js/issues/990)) ([6cc294f](https://github.com/honua-io/honua-sdk-js/commit/6cc294f13fe7b2df5d7c6521e72fc312316b5df1)), closes [#980](https://github.com/honua-io/honua-sdk-js/issues/980) [#981](https://github.com/honua-io/honua-sdk-js/issues/981) [#982](https://github.com/honua-io/honua-sdk-js/issues/982)
@@ -1623,8 +1608,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **dx:** create-honua-app scaffold and zero-install starter playgrounds ([#994](https://github.com/honua-io/honua-sdk-js/issues/994)) ([df041ad](https://github.com/honua-io/honua-sdk-js/commit/df041adcab843877cb6c606c301cb271edc09853))
 * **dx:** generate a fixture-service data origin for gallery playgrounds ([#1069](https://github.com/honua-io/honua-sdk-js/issues/1069)) ([d2b014e](https://github.com/honua-io/honua-sdk-js/commit/d2b014e247b4c088b080e5513a923125e3af816f))
 * **dx:** zero-install playgrounds for qualifying gallery samples, and create-honua-app publication wiring ([#1016](https://github.com/honua-io/honua-sdk-js/issues/1016)) ([d4418b7](https://github.com/honua-io/honua-sdk-js/commit/d4418b7183b7f34a6e735444d7e80ff45ff9748d))
-* **esri-compat:** LocatorCompat backed by provider-pluggable geocoding (no server dependency) ([#991](https://github.com/honua-io/honua-sdk-js/issues/991)) ([6c57d4c](https://github.com/honua-io/honua-sdk-js/commit/6c57d4c7145989063eede45837f76338711393e0))
-* **esri-compat:** loud diagnostic for missing widget-kit registration ([#963](https://github.com/honua-io/honua-sdk-js/issues/963)) ([6d53e73](https://github.com/honua-io/honua-sdk-js/commit/6d53e73787791aed619f929e55b201cac6c2edf5))
 * **feature-table:** enforce cache ceilings after realtime updates ([13fb4d6](https://github.com/honua-io/honua-sdk-js/commit/13fb4d6485ee5a7d67c693099e126160896fdb20))
 * **feature-table:** sync filters with linked exploration state ([fa85dc2](https://github.com/honua-io/honua-sdk-js/commit/fa85dc2feea5468cf1f1081dc19ac158ee834ccc))
 * **feature-table:** sync filters with linked exploration state ([e5d7c3d](https://github.com/honua-io/honua-sdk-js/commit/e5d7c3d0e0bf4fe49dc59efc390a6e5ca620501f))
@@ -1875,7 +1858,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **docs:** add honest gallery discovery ([aeb5c64](https://github.com/honua-io/honua-sdk-js/commit/aeb5c64af7a1e96a8b5b7081b9304bdff81c9b5d))
 * **errors:** unify SDK error envelope ([3891d0d](https://github.com/honua-io/honua-sdk-js/commit/3891d0d8bf90cba003de58cd0c53f05696f939ad))
 * **errors:** unify SDK error envelope across workflows ([361d347](https://github.com/honua-io/honua-sdk-js/commit/361d3476fbc237e97669ceac851291a850c771d2))
-* **esri-compat:** Portal facade repoint client ([#1373](https://github.com/honua-io/honua-sdk-js/issues/1373)) ([#383](https://github.com/honua-io/honua-sdk-js/issues/383)) ([d7509ce](https://github.com/honua-io/honua-sdk-js/commit/d7509ce30daa6f0330dec6c24d0a70c6b926301b))
 * **eval:** coding-agent evaluation harness with objective scoring and scheduled lane ([#505](https://github.com/honua-io/honua-sdk-js/issues/505)) ([8cce15c](https://github.com/honua-io/honua-sdk-js/commit/8cce15c91fc27e3230f603a1a092349ff7fc1e09))
 * **examples:** make incident operations the realtime flagship ([#414](https://github.com/honua-io/honua-sdk-js/issues/414)) ([8b67e59](https://github.com/honua-io/honua-sdk-js/commit/8b67e59beab0e4a8b3fb36f0016647e3b4d893c6))
 * **examples:** rebuild MapLibre quickstart flagship ([#412](https://github.com/honua-io/honua-sdk-js/issues/412)) ([29ddb67](https://github.com/honua-io/honua-sdk-js/commit/29ddb678fa73aa5a2041ba716265f3d9f9ca8365))
@@ -2003,7 +1985,6 @@ The @honua/sdk-js/esri-compat path is removed. Import @honua/sdk-js/client-compa
 * **docs:** preserve gallery integrity through rendering ([de67186](https://github.com/honua-io/honua-sdk-js/commit/de67186219ecd14e35972c378bbcb428482b08e5))
 * **docs:** validate gallery publication invariants ([5ae29a2](https://github.com/honua-io/honua-sdk-js/commit/5ae29a247aac5773de6b7b085ae95a430b4445bc))
 * **errors:** align gRPC retry classifications ([dcfefdb](https://github.com/honua-io/honua-sdk-js/commit/dcfefdba1fcc7fc408a621a8c84a4d992f14347c))
-* **esri-compat:** discover Portal item layer ([#1373](https://github.com/honua-io/honua-sdk-js/issues/1373)) ([#422](https://github.com/honua-io/honua-sdk-js/issues/422)) ([8113c18](https://github.com/honua-io/honua-sdk-js/commit/8113c18c9a0ebe09c1768bf39fc0480e415d8f68))
 * **geometry:** accept empty multipoint slots ([d566d07](https://github.com/honua-io/honua-sdk-js/commit/d566d07a4889761b912e8c4937946d5384ed3635))
 * **geometry:** fail closed and name envelope approximation ([2dfc7db](https://github.com/honua-io/honua-sdk-js/commit/2dfc7db9a9f82f10c1f2d27f35ed7175ff9d2f33))
 * **governance:** align kernel bundle ceiling ([2ae4e14](https://github.com/honua-io/honua-sdk-js/commit/2ae4e145c4ac85a9109744e6f9abf9df06b26307)), closes [#532](https://github.com/honua-io/honua-sdk-js/issues/532)
@@ -2653,5 +2634,5 @@ JS compatibility baseline is published.
 - Feature-state interaction helpers (`createHoverHandler`, `createSelectionHandler`)
 - Client compatibility layer for migration (`FeatureLayerCompat`, `MapImageLayerCompat`, etc.)
 - Migration tooling: scanner, codemod, reconciliation, parity matrices
-- Split-package publishing (`@honua/sdk`, `@honua/sdk-esri-compat`, `@honua/migrate`)
+- Split-package publishing (`@honua/sdk`, `@honua/migrate`)
 - Biome linter and formatter configuration

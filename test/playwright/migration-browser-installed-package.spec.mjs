@@ -12,7 +12,7 @@
  *  1. `npm pack`s `dist/packages/honua-sdk` and `dist/packages/honua-sdk-client-compat`
  *     and `npm install`s the tarballs into a throwaway consumer — the same
  *     bytes a registry install would deliver, never a directory reference
- *     into this checkout (`docs/oss-arcgis-corpus-post-codemod-build.md`
+ *     into this checkout (the deep corpus lane, `scripts/oss-arcgis-corpus-deep.mjs`,
  *     uses the identical technique for third-party apps).
  *  2. Runs the codemod (`src/migration/codemod.ts`, unmodified, the same
  *     transform every other migration test in this repo shares) over each

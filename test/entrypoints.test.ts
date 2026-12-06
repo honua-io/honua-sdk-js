@@ -217,7 +217,6 @@ import {
   buildJsMigrationReport,
   evaluateMigrationGates,
   getJsParityMatrix,
-  runEsriCompatCodemod,
   runLayerReconciliation,
   scanArcGisUsage,
   summarizeJsParityMatrix,
@@ -387,7 +386,6 @@ describe("entrypoint modules", () => {
 
   it("exposes migration tooling entrypoint", () => {
     expect(scanArcGisUsage).toBeTypeOf("function");
-    expect(runEsriCompatCodemod).toBeTypeOf("function");
     expect(buildJsMigrationReport).toBeTypeOf("function");
     expect(evaluateMigrationGates).toBeTypeOf("function");
     expect(getJsParityMatrix).toBeTypeOf("function");
@@ -398,7 +396,7 @@ describe("entrypoint modules", () => {
   it("keeps migration tooling off the root entrypoint", async () => {
     const root = await import("../src/index.js");
 
-    expect(root).not.toHaveProperty("runEsriCompatCodemod");
+    expect(root).not.toHaveProperty("runLayerReconciliation");
     expect(root).not.toHaveProperty("scanArcGisUsage");
     expect(root).not.toHaveProperty("buildJsMigrationReport");
   });
