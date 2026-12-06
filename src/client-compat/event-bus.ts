@@ -133,8 +133,8 @@ export class CompatEventBus {
   private safeInvoke(listener: UntypedCompatEventListener, event: CompatEvent<unknown>): void {
     try {
       listener(event);
-    } catch {
-      // Event listeners should not break compatibility flow.
+    } catch (error) {
+      reportListenerError(error);
     }
   }
 }
@@ -156,7 +156,11 @@ export function resolveCompatEventBus(...candidates: readonly unknown[]): Compat
 export function safeInvokeCompatListener<TValue>(listener: (value: TValue) => void, value: TValue): void {
   try {
     listener(value);
-  } catch {
-    // Listener errors should not break compatibility flow.
+  } catch (error) {
+    reportListenerError(error);
   }
+}
+
+function reportListenerError(error: unknown): void {
+  if (typeof console !== "undefined") console.error("Honua compat listener failed:", error);
 }

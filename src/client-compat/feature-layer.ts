@@ -9,6 +9,7 @@ import type {
   HonuaApplyEditsResponse,
   HonuaAttachmentListResponse,
   HonuaDeleteAttachmentsResponse,
+  HonuaEditResult,
   HonuaExtent,
   HonuaFeature,
   HonuaFieldInfo,
@@ -21,6 +22,11 @@ import type {
 import { responseExceededTransferLimit } from "../core/wire-shared.js";
 import { applyToFeatures as applyFeatureEdits } from "../widget-capabilities.js";
 import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from "./event-bus.js";
+import {
+  type FeatureLayerQueryOptions,
+  type FeatureLayerQueryRequest,
+  toFeatureLayerQueryRequest,
+} from "./feature-layer-query.js";
 import { type FeatureLayerTransportClient, createFeatureLayerTransportClient } from "./feature-layer-transport.js";
 import { parseFeatureLayerUrl } from "./url.js";
 
@@ -60,15 +66,7 @@ export interface FeatureLayerCompatOptions {
   [extra: string]: unknown;
 }
 
-export interface FeatureLayerQueryOptions {
-  where?: string;
-  outFields?: string | string[];
-  returnGeometry?: boolean;
-  method?: QueryMethod;
-  extraParams?: Record<string, string | number | boolean>;
-  /** Abort the in-flight query when the owning view or workflow is disposed. */
-  signal?: AbortSignal;
-}
+export type { FeatureLayerQueryOptions } from "./feature-layer-query.js";
 
 export type FeatureLayerQueryAllOptions = FeatureLayerQueryOptions & {
   pageSize?: number;
@@ -110,11 +108,7 @@ export interface FeatureLayerCreateQueryResult {
   returnGeometry: boolean;
 }
 
-export interface FeatureLayerQueryCountOptions {
-  where?: string;
-  method?: QueryMethod;
-  extraParams?: Record<string, string | number | boolean>;
-}
+export type FeatureLayerQueryCountOptions = FeatureLayerQueryOptions;
 
 export interface FeatureLayerQueryRelatedFeaturesOptions {
   relationshipId: number;
@@ -178,7 +172,7 @@ export class FeatureLayerCompat {
   public readonly url: string | undefined;
   public readonly source: readonly unknown[] | undefined;
   public readonly fields: readonly unknown[] | undefined;
-  public readonly objectIdField: string | undefined;
+  private readonly objectIdFieldOption: string | undefined;
   public readonly geometryType: string | undefined;
   public id: string;
   public title: string | undefined;
@@ -216,7 +210,7 @@ export class FeatureLayerCompat {
     this.url = options.url;
     this.source = normalizeFeatureSource(options.source);
     this.fields = options.fields === undefined ? undefined : [...options.fields];
-    this.objectIdField = options.objectIdField;
+    this.objectIdFieldOption = options.objectIdField;
     this.geometryType = options.geometryType;
     this.serviceId = parsed?.serviceId ?? "memory";
     this.layerId = parsed?.layerId ?? 0;
@@ -254,6 +248,11 @@ export class FeatureLayerCompat {
     this.watchListeners = new Map();
     this.eventListeners = new Map();
     this.maxAttachmentBytes = normalizeAttachmentSizeLimit(options.maxAttachmentBytes);
+  }
+
+  /** The `objectIdField` option, else the object ID field the loaded layer metadata names. */
+  public get objectIdField(): string | undefined {
+    return this.objectIdFieldOption ?? objectIdFieldFromMetadata(this.metadata);
   }
 
   public get featureEffect(): unknown {
@@ -537,26 +536,33 @@ export class FeatureLayerCompat {
     }
   }
 
-  private async queryMemory(options: FeatureLayerQueryOptions): Promise<HonuaQueryResponse> {
-    options.signal?.throwIfAborted();
-    this.assertSupportedMemoryWhere(this.definitionExpression);
-    this.assertSupportedMemoryWhere(options.where);
-    if (this.timeExtent) throw new HonuaCapabilityNotSupportedError("time", "in-memory", this.id);
-    for (const key of Object.keys(options.extraParams ?? {})) {
+  private assertSupportedMemoryQuery(request: FeatureLayerQueryRequest): void {
+    for (const key of Object.keys(request)) {
+      if (!MEMORY_QUERY_KEYS.has(key)) throw new HonuaCapabilityNotSupportedError(key, "in-memory", this.id);
+    }
+    for (const key of Object.keys(request.extraParams ?? {})) {
       if (key !== "resultOffset" && key !== "resultRecordCount") {
         throw new HonuaCapabilityNotSupportedError(key, "in-memory", this.id);
       }
     }
+  }
+
+  private async queryMemory(request: FeatureLayerQueryRequest): Promise<HonuaQueryResponse> {
+    request.signal?.throwIfAborted();
+    this.assertSupportedMemoryQuery(request);
+    this.assertSupportedMemoryWhere(this.definitionExpression);
+    this.assertSupportedMemoryWhere(request.where);
+    if (this.timeExtent) throw new HonuaCapabilityNotSupportedError("time", "in-memory", this.id);
     const source = ((this.source ?? []) as readonly HonuaFeature[]).filter(
       (feature) =>
-        featureMatchesWhere(feature, this.definitionExpression) && featureMatchesWhere(feature, options.where),
+        featureMatchesWhere(feature, this.definitionExpression) && featureMatchesWhere(feature, request.where),
     );
-    const offset = Number(options.extraParams?.resultOffset ?? 0);
-    const count = Number(options.extraParams?.resultRecordCount ?? source.length);
+    const offset = Number(request.resultOffset ?? request.extraParams?.resultOffset ?? 0);
+    const count = Number(request.resultRecordCount ?? request.extraParams?.resultRecordCount ?? source.length);
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(count) || count < 0) {
       throw new RangeError("In-memory pagination requires nonnegative safe integers");
     }
-    const requestedFields = options.outFields ?? this.outFields ?? ["*"];
+    const requestedFields = request.outFields ?? this.outFields ?? ["*"];
     const fields = (Array.isArray(requestedFields) ? requestedFields : requestedFields.split(",")).map((f) => f.trim());
     return {
       objectIdFieldName: this.objectIdField,
@@ -564,25 +570,31 @@ export class FeatureLayerCompat {
         attributes: Object.fromEntries(
           Object.entries(feature.attributes).filter(([key]) => fields.includes("*") || fields.includes(key)),
         ),
-        ...(options.returnGeometry === false ? {} : { geometry: feature.geometry }),
+        ...(request.returnGeometry === false ? {} : { geometry: feature.geometry }),
       })),
       exceededTransferLimit: offset + count < source.length,
     };
   }
 
-  public queryFeatures(options: FeatureLayerQueryOptions = {}): Promise<HonuaQueryResponse> {
-    if (this.isInMemory) return this.queryMemory(options);
-    const timeParam = buildTimeParam(this.timeExtent, options.extraParams);
+  private queryService(
+    request: FeatureLayerQueryRequest,
+    responseMode: Record<string, boolean> = {},
+  ): Promise<HonuaQueryResponse> {
+    const timeParam = buildTimeParam(this.timeExtent, request.extraParams);
+    const extraParams = { ...request.extraParams, ...(timeParam ? { time: timeParam } : {}), ...responseMode };
     return this.client.queryFeatures({
+      ...request,
       serviceId: this.serviceId,
       layerId: this.layerId,
-      where: options.where ?? this.definitionExpression,
-      outFields: options.outFields ?? this.outFields,
-      returnGeometry: options.returnGeometry,
-      method: options.method,
-      signal: options.signal,
-      extraParams: timeParam ? { ...(options.extraParams ?? {}), time: timeParam } : options.extraParams,
+      where: request.where ?? this.definitionExpression,
+      extraParams: Object.keys(extraParams).length > 0 ? extraParams : undefined,
     });
+  }
+
+  public async queryFeatures(options: FeatureLayerQueryOptions = {}): Promise<HonuaQueryResponse> {
+    const request = toFeatureLayerQueryRequest(options, this.id);
+    if (this.isInMemory) return this.queryMemory(request);
+    return this.queryService({ ...request, outFields: request.outFields ?? this.outFields });
   }
 
   public async queryFeaturesAll(options: FeatureLayerQueryAllOptions = {}): Promise<HonuaFeature[]> {
@@ -620,43 +632,28 @@ export class FeatureLayerCompat {
   }
 
   public async queryObjectIds(options: FeatureLayerQueryCountOptions = {}): Promise<number[]> {
+    const request = { ...toFeatureLayerQueryRequest(options, this.id), outFields: undefined, returnGeometry: false };
     if (this.isInMemory) {
-      const { features = [] } = await this.queryMemory({ ...options, outFields: ["*"], returnGeometry: false });
+      const { features = [] } = await this.queryMemory({ ...request, outFields: ["*"] });
+      const objectIdField = this.objectIdField;
       return features
-        .map((feature) =>
-          this.objectIdField ? Number(feature.attributes[this.objectIdField]) : extractObjectId(feature),
-        )
+        .map((feature) => (objectIdField ? Number(feature.attributes[objectIdField]) : extractObjectId(feature)))
         .filter((id): id is number => typeof id === "number" && Number.isFinite(id));
     }
-    const response = (await this.client.queryFeatures({
-      serviceId: this.serviceId,
-      layerId: this.layerId,
-      where: options.where ?? this.definitionExpression,
-      returnGeometry: false,
-      method: options.method,
-      extraParams: {
-        ...options.extraParams,
-        returnIdsOnly: true,
-      },
-    })) as HonuaQueryResponse & { objectIds?: unknown[] };
+    const response = (await this.queryService(request, { returnIdsOnly: true })) as HonuaQueryResponse & {
+      objectIds?: unknown[];
+    };
     const ids = objectIdsFromResponse(response);
     if (responseExceededTransferLimit(response)) throw new HonuaResultTruncatedError({ itemsRead: ids.length });
     return ids;
   }
 
   public async queryFeatureCount(options: FeatureLayerQueryCountOptions = {}): Promise<number> {
-    if (this.isInMemory) return (await this.queryMemory(options)).features?.length ?? 0;
-    const response = (await this.client.queryFeatures({
-      serviceId: this.serviceId,
-      layerId: this.layerId,
-      where: options.where ?? this.definitionExpression,
-      returnGeometry: false,
-      method: options.method,
-      extraParams: {
-        ...options.extraParams,
-        returnCountOnly: true,
-      },
-    })) as HonuaQueryResponse & { count?: number };
+    const request = { ...toFeatureLayerQueryRequest(options, this.id), outFields: undefined, returnGeometry: false };
+    if (this.isInMemory) return (await this.queryMemory(request)).features?.length ?? 0;
+    const response = (await this.queryService(request, { returnCountOnly: true })) as HonuaQueryResponse & {
+      count?: number;
+    };
 
     if (typeof response.count === "number" && Number.isFinite(response.count)) {
       return response.count;
@@ -666,57 +663,12 @@ export class FeatureLayerCompat {
   }
 
   public async queryExtent(options: FeatureLayerQueryCountOptions = {}): Promise<FeatureLayerQueryExtentResult> {
-    if (this.isInMemory) {
-      const { features = [] } = await this.queryMemory(options);
-      let extent: HonuaExtent | null = null;
-      for (const { geometry } of features) {
-        if (!geometry) continue;
-        const g = geometry as Record<string, unknown>;
-        const coordinates =
-          typeof g.x === "number"
-            ? [[g.x, g.y]]
-            : typeof g.xmin === "number"
-              ? [
-                  [g.xmin, g.ymin],
-                  [g.xmax, g.ymax],
-                ]
-              : Array.isArray(g.points)
-                ? g.points
-                : Array.isArray(g.paths)
-                  ? g.paths.flat()
-                  : Array.isArray(g.rings)
-                    ? g.rings.flat()
-                    : undefined;
-        if (!coordinates) throw new HonuaCapabilityNotSupportedError("geometry extent", "in-memory", this.id);
-        for (const [x, y] of coordinates) {
-          if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Invalid in-memory coordinates");
-          if (!extent)
-            extent = {
-              xmin: x,
-              ymin: y,
-              xmax: x,
-              ymax: y,
-              spatialReference: geometry.spatialReference as HonuaExtent["spatialReference"],
-            };
-          extent.xmin = Math.min(extent.xmin, x);
-          extent.ymin = Math.min(extent.ymin, y);
-          extent.xmax = Math.max(extent.xmax, x);
-          extent.ymax = Math.max(extent.ymax, y);
-        }
-      }
-      return { extent, count: features.length };
-    }
-    const response = (await this.client.queryFeatures({
-      serviceId: this.serviceId,
-      layerId: this.layerId,
-      where: options.where ?? this.definitionExpression,
-      returnGeometry: false,
-      method: options.method,
-      extraParams: {
-        ...options.extraParams,
-        returnExtentOnly: true,
-      },
-    })) as HonuaQueryResponse & { extent?: HonuaExtent | null; count?: number };
+    const request = toFeatureLayerQueryRequest(options, this.id);
+    if (this.isInMemory) return memoryExtent((await this.queryMemory(request)).features ?? [], this.id);
+    const response = (await this.queryService(
+      { ...request, outFields: undefined, returnGeometry: false },
+      { returnExtentOnly: true },
+    )) as HonuaQueryResponse & { extent?: HonuaExtent | null; count?: number };
 
     const count = typeof response.count === "number" && Number.isFinite(response.count) ? response.count : undefined;
     return {
@@ -728,27 +680,32 @@ export class FeatureLayerCompat {
   public async applyEdits(options: FeatureLayerEditsOptions): Promise<HonuaApplyEditsResponse> {
     const adds = options.adds ?? options.addFeatures;
     const updates = options.updates ?? options.updateFeatures;
-    const deletes = normalizeEditDeletes(options.deletes ?? options.deleteFeatures, this.objectIdField);
-    if (this.isInMemory) {
-      const result = withEsriEditNames(
-        applyMemoryEdits(this.source as unknown[], this.objectIdField, adds, updates, deletes),
-      );
-      this.eventBus.emit("feature-layer.edits", { result, layerId: this.id }, this);
-      return result;
-    }
+    const deleteEntries = options.deletes ?? options.deleteFeatures;
+    const objectIdField = await this.editObjectIdField(deleteEntries);
+    const deletes = normalizeEditDeletes(deleteEntries, objectIdField);
     const result = withEsriEditNames(
-      await this.client.applyEdits({
-        serviceId: this.serviceId,
-        layerId: this.layerId,
-        objectIdField: this.objectIdField,
-        adds: adds as ApplyEditsRequest["adds"],
-        updates: updates as ApplyEditsRequest["updates"],
-        deletes,
-        rollbackOnFailure: options.rollbackOnFailure,
-      }),
+      this.isInMemory
+        ? applyMemoryEdits(this.source as unknown[], objectIdField, adds, updates, deletes)
+        : await this.client.applyEdits({
+            serviceId: this.serviceId,
+            layerId: this.layerId,
+            objectIdField,
+            adds: adds as ApplyEditsRequest["adds"],
+            updates: updates as ApplyEditsRequest["updates"],
+            deletes,
+            rollbackOnFailure: options.rollbackOnFailure,
+          }),
     );
-    this.eventBus.emit("feature-layer.edits", { result, layerId: this.id }, this);
+    this.eventBus.emit("feature-layer.edits", editsEvent(result, this.id), this);
     return result;
+  }
+
+  private async editObjectIdField(
+    deletes: FeatureLayerEditsOptions["deleteFeatures"] | string,
+  ): Promise<string | undefined> {
+    const needsField = Array.isArray(deletes) && deletes.some((entry) => typeof entry !== "number");
+    if (this.objectIdField === undefined && needsField && !this.isInMemory) await this.load();
+    return this.objectIdField;
   }
 
   /** Applies one attribute change to each feature through {@link applyEdits}. A named edit error rejects that feature only. */
@@ -772,8 +729,8 @@ export class FeatureLayerCompat {
       layerId: this.layerId,
       relationshipId: options.relationshipId,
       objectIds: options.objectIds,
-      where: options.where ?? this.definitionExpression,
-      outFields: options.outFields ?? this.outFields,
+      where: options.where,
+      outFields: options.outFields ?? "*",
       returnGeometry: options.returnGeometry,
       method: options.method,
       extraParams: options.extraParams,
@@ -887,6 +844,63 @@ export class FeatureLayerCompat {
       safeInvokeCompatListener(listener, value);
     }
   }
+}
+
+const MEMORY_QUERY_KEYS = new Set([
+  "where",
+  "outFields",
+  "returnGeometry",
+  "method",
+  "signal",
+  "extraParams",
+  "resultOffset",
+  "resultRecordCount",
+]);
+
+function memoryExtent(features: readonly HonuaFeature[], layerId: string): FeatureLayerQueryExtentResult {
+  let extent: HonuaExtent | null = null;
+  for (const { geometry } of features) {
+    if (!geometry) continue;
+    for (const [x, y] of memoryGeometryCoordinates(geometry as Record<string, unknown>, layerId)) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Invalid in-memory coordinates");
+      if (!extent) {
+        extent = {
+          xmin: x,
+          ymin: y,
+          xmax: x,
+          ymax: y,
+          spatialReference: geometry.spatialReference as HonuaExtent["spatialReference"],
+        };
+      }
+      extent.xmin = Math.min(extent.xmin, x);
+      extent.ymin = Math.min(extent.ymin, y);
+      extent.xmax = Math.max(extent.xmax, x);
+      extent.ymax = Math.max(extent.ymax, y);
+    }
+  }
+  return { extent, count: features.length };
+}
+
+function memoryGeometryCoordinates(geometry: Record<string, unknown>, layerId: string): number[][] {
+  if (typeof geometry.x === "number") return [[geometry.x, geometry.y as number]];
+  if (typeof geometry.xmin === "number") {
+    return [
+      [geometry.xmin, geometry.ymin as number],
+      [geometry.xmax as number, geometry.ymax as number],
+    ];
+  }
+  if (Array.isArray(geometry.points)) return geometry.points;
+  if (Array.isArray(geometry.paths)) return geometry.paths.flat();
+  if (Array.isArray(geometry.rings)) return geometry.rings.flat();
+  throw new HonuaCapabilityNotSupportedError("geometry extent", "in-memory", layerId);
+}
+
+function objectIdFieldFromMetadata(metadata: unknown): string | undefined {
+  if (!isRecord(metadata)) return undefined;
+  if (typeof metadata.objectIdField === "string" && metadata.objectIdField.length > 0) return metadata.objectIdField;
+  const fields = Array.isArray(metadata.fields) ? metadata.fields : [];
+  const oidField = fields.find((field) => isRecord(field) && field.type === "esriFieldTypeOID");
+  return isRecord(oidField) && typeof oidField.name === "string" ? oidField.name : undefined;
 }
 
 function finiteNumber(value: unknown): number | undefined {
@@ -1397,9 +1411,15 @@ function normalizeEditDeletes(
   if (typeof deletes === "string") {
     return deletes;
   }
-  return deletes
-    .map((entry) => objectIdFromEditEntry(entry, objectIdField))
-    .filter((value): value is number => value !== undefined);
+  return deletes.map((entry) => {
+    const objectId = objectIdFromEditEntry(entry, objectIdField);
+    if (objectId === undefined) {
+      throw new TypeError(
+        `Cannot delete a feature without an object ID in "${objectIdField ?? "OBJECTID"}"; set objectIdField or load the layer.`,
+      );
+    }
+    return objectId;
+  });
 }
 
 function objectIdFromEditEntry(entry: unknown, objectIdField: string | undefined): number | undefined {
@@ -1420,6 +1440,26 @@ function objectIdFromEditEntry(entry: unknown, objectIdField: string | undefined
   const raw = attributes[objectIdField ?? "OBJECTID"] ?? attributes.OBJECTID ?? attributes.objectId;
   const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
   return Number.isFinite(value) ? value : undefined;
+}
+
+function editsEvent(result: HonuaApplyEditsResponse, layerId: string): Record<string, unknown> {
+  return {
+    result,
+    layerId,
+    addedFeatures: succeededEdits(result.addResults),
+    updatedFeatures: succeededEdits(result.updateResults),
+    deletedFeatures: succeededEdits(result.deleteResults),
+  };
+}
+
+function succeededEdits(
+  results: readonly HonuaEditResult[] | undefined,
+): { objectId: number | string; globalId?: string }[] {
+  return (results ?? [])
+    .filter((item) => item.success && !item.error)
+    .map((item) =>
+      item.globalId === undefined ? { objectId: item.objectId } : { objectId: item.objectId, globalId: item.globalId },
+    );
 }
 
 function withEsriEditNames(result: HonuaApplyEditsResponse): HonuaApplyEditsResponse {

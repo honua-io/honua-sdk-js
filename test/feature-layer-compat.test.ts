@@ -710,8 +710,8 @@ describe("FeatureLayerCompat", () => {
     expect(JSON.stringify(relatedRequest)).toContain('"layerId":1000');
     expect(JSON.stringify(relatedRequest)).toContain('"relationshipId":4');
     expect(JSON.stringify(relatedRequest)).toContain('"objectIds":[10,11]');
-    expect(JSON.stringify(relatedRequest)).toContain('"where":"status = 1"');
-    expect(JSON.stringify(relatedRequest)).toContain('"outFields":["OBJECTID","NAME"]');
+    expect(JSON.stringify(relatedRequest)).not.toContain('"where"');
+    expect(JSON.stringify(relatedRequest)).toContain('"outFields":"*"');
     expect(JSON.stringify(relatedRequest)).toContain('"returnGeometry":false');
   });
 
@@ -752,8 +752,8 @@ describe("FeatureLayerCompat", () => {
     expect(JSON.stringify(relatedRequest)).toContain('"layerId":1000');
     expect(JSON.stringify(relatedRequest)).toContain('"relationshipId":5');
     expect(JSON.stringify(relatedRequest)).toContain('"objectIds":[20,21]');
-    expect(JSON.stringify(relatedRequest)).toContain('"where":"status = 1"');
-    expect(JSON.stringify(relatedRequest)).toContain('"outFields":["OBJECTID","NAME"]');
+    expect(JSON.stringify(relatedRequest)).not.toContain('"where"');
+    expect(JSON.stringify(relatedRequest)).toContain('"outFields":"*"');
     expect(JSON.stringify(relatedRequest)).toContain('"returnGeometry":false');
   });
 
