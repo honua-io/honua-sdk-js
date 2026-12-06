@@ -25,6 +25,7 @@ import { CompatEventBus, resolveCompatEventBus, safeInvokeCompatListener } from 
 import {
   type FeatureLayerQueryOptions,
   type FeatureLayerQueryRequest,
+  queryOptionsRecord,
   toFeatureLayerQueryRequest,
 } from "./feature-layer-query.js";
 import { type FeatureLayerTransportClient, createFeatureLayerTransportClient } from "./feature-layer-transport.js";
@@ -606,7 +607,7 @@ export class FeatureLayerCompat {
   public async *queryFeaturesStream(
     options: FeatureLayerQueryAllOptions = {},
   ): AsyncGenerator<HonuaFeature[], void, undefined> {
-    const { pageSize: requestedPageSize, maxPages: requestedMaxPages, ...queryOptions } = options;
+    const { pageSize: requestedPageSize, maxPages: requestedMaxPages, ...queryOptions } = queryOptionsRecord(options);
     const pageSize = positiveIntegerOr(requestedPageSize, DEFAULT_QUERY_ALL_PAGE_SIZE);
     const maxPages = positiveIntegerOr(requestedMaxPages, DEFAULT_QUERY_ALL_MAX_PAGES);
 
@@ -614,6 +615,10 @@ export class FeatureLayerCompat {
     for (let page = 0; page < maxPages; page += 1) {
       const response = await this.queryFeatures({
         ...queryOptions,
+        num: undefined,
+        start: undefined,
+        resultOffset: undefined,
+        resultRecordCount: undefined,
         extraParams: {
           ...(queryOptions.extraParams ?? {}),
           resultOffset: offset,

@@ -120,9 +120,10 @@ export function toFeatureLayerQueryRequest(query: FeatureLayerQueryOptions, laye
   return withoutUndefined(request);
 }
 
-function queryOptionsRecord(query: FeatureLayerQueryOptions): FeatureLayerQueryOptions {
+/** Plain options for a query given as options or as a `Query` instance, whose own fields include lifecycle state. */
+export function queryOptionsRecord<T extends FeatureLayerQueryOptions>(query: T): T {
   const serializable = query as { toJSON?: () => unknown };
-  return typeof serializable.toJSON === "function" ? (serializable.toJSON() as FeatureLayerQueryOptions) : query;
+  return typeof serializable.toJSON === "function" ? (serializable.toJSON() as T) : query;
 }
 
 function joinFieldList(fields: string | readonly string[] | undefined): string | undefined {

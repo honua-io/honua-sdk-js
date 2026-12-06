@@ -131,11 +131,7 @@ export class CompatEventBus {
   }
 
   private safeInvoke(listener: UntypedCompatEventListener, event: CompatEvent<unknown>): void {
-    try {
-      listener(event);
-    } catch (error) {
-      reportListenerError(error);
-    }
+    safeInvokeCompatListener(listener, event);
   }
 }
 

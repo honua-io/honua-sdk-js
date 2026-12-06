@@ -83,6 +83,28 @@ describe("signOut", () => {
     expect(events.map((event) => event.type)).not.toContain("token-refreshed");
   });
 
+  it("clears the shared store under the refresh lock so another tab's refresh cannot restore it", async () => {
+    const store = new InMemoryCredentialStore();
+    store.set(SERVICE_KEY, { accessToken: "access-0", refreshToken: "refresh-0" });
+    const lockNames: string[] = [];
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: <T>(name: string, callback: () => Promise<T>): Promise<T> => {
+          lockNames.push(name);
+          return callback();
+        },
+      },
+    });
+    try {
+      await oauth2(config({ store })).signOut();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(lockNames).toEqual([`honua.auth.refresh:${SERVICE_KEY}`]);
+    expect(store.get(SERVICE_KEY)).toBeUndefined();
+  });
+
   it("revokes both the refresh token and the access token", async () => {
     const store = new InMemoryCredentialStore();
     store.set(SERVICE_KEY, { accessToken: "access-0", refreshToken: "refresh-0" });

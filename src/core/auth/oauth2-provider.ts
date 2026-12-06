@@ -234,9 +234,13 @@ export class OAuth2Provider {
 
   /** Clear stored credentials, optionally revoke them, and emit `signed-out`. */
   public async signOut(): Promise<void> {
-    this.endSession();
-    const current = await this.store.get(this.serviceKey);
-    await this.store.delete(this.serviceKey);
+    this.advanceSession();
+    const current = await withCrossTabLock(this.refreshLockName(), async () => {
+      const stored = await this.store.get(this.serviceKey);
+      await this.store.delete(this.serviceKey);
+      return stored;
+    });
+    this.notifyInvalidated();
     this.clearTransaction();
     if (current && this.config.revocationEndpoint) {
       await this.revokeAtEndpoint(current).catch(() => {
@@ -271,9 +275,16 @@ export class OAuth2Provider {
     return inFlight;
   }
 
-  private endSession(): void {
+  private advanceSession(): void {
     this.sessionGeneration += 1;
     this.refreshInFlight = undefined;
+  }
+
+  private refreshLockName(): string {
+    return `honua.auth.refresh:${this.serviceKey}`;
+  }
+
+  private notifyInvalidated(): void {
     for (const listener of this.invalidationListeners) {
       try {
         listener();
@@ -290,7 +301,7 @@ export class OAuth2Provider {
    */
   private doRefresh(current: StoredCredential): Promise<StoredCredential> {
     const generation = this.sessionGeneration;
-    return withCrossTabLock(`honua.auth.refresh:${this.serviceKey}`, async () => {
+    return withCrossTabLock(this.refreshLockName(), async () => {
       const latest = await this.store.get(this.serviceKey);
       if (!latest) throw signedOutDuringRefresh();
       const rotatedElsewhere = latest.refreshToken !== current.refreshToken;
@@ -332,8 +343,9 @@ export class OAuth2Provider {
       if (error.reason === "invalid_grant") {
         // The refresh token is dead; drop it so the next call surfaces
         // interaction_required instead of looping on a doomed refresh.
-        this.endSession();
+        this.advanceSession();
         await this.store.delete(this.serviceKey);
+        this.notifyInvalidated();
         this.emit({ type: "signed-out" });
       }
       throw error;

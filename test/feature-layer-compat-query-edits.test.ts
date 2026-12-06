@@ -178,6 +178,29 @@ describe("FeatureLayerCompat query properties", () => {
   });
 });
 
+describe("FeatureLayerCompat paged queries", () => {
+  it("pages a Query instance through queryFeaturesAll", async () => {
+    const { layer, client } = recordingLayer();
+
+    await layer.queryFeaturesAll(new QueryCompat({ where: "status = 'active'", orderByFields: ["NAME"] }) as never);
+
+    expect(client.queries[0]).toMatchObject({
+      where: "status = 'active'",
+      orderByFields: "NAME",
+      extraParams: { resultOffset: 0, resultRecordCount: 2000 },
+    });
+  });
+
+  it("advances past the first page of an in-memory layer even when the query names a start", async () => {
+    const source = [1, 2, 3].map((id) => ({ attributes: { OBJECTID: id } }));
+    const layer = new FeatureLayerCompat({ source });
+
+    const features = await layer.queryFeaturesAll({ start: 0, pageSize: 2 });
+
+    expect(features.map((feature) => feature.attributes.OBJECTID)).toEqual([1, 2, 3]);
+  });
+});
+
 describe("FeatureLayerCompat edits event", () => {
   afterEach(() => {
     vi.restoreAllMocks();
