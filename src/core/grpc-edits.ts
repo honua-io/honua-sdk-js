@@ -142,7 +142,9 @@ function editObjectId(value: unknown): bigint {
   throw new Error("gRPC edit object IDs must be safe integers or int64 decimal strings.");
 }
 
-const PRECISE_PATTERNS: Record<GrpcPreciseAttributeType, RegExp> = {
+type PreciseTextType = Exclude<GrpcPreciseAttributeType, "json">;
+
+const PRECISE_PATTERNS: Record<PreciseTextType, RegExp> = {
   date: /^\d{4}-\d{2}-\d{2}$/,
   time: /^\d{2}:\d{2}:\d{2}(\.\d{1,7})?$/,
   "timestamp-offset": /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$/,
@@ -157,7 +159,7 @@ const PRECISE_CASES = {
 } as const;
 
 /** Encode a declared date, time, offset timestamp or decimal without losing precision. */
-function toPreciseAttribute(value: unknown, type: GrpcPreciseAttributeType): AttributeValue["value"] | undefined {
+function toPreciseAttribute(value: unknown, type: PreciseTextType): AttributeValue["value"] | undefined {
   let text: string;
   if (typeof value === "string") text = value;
   else if (type === "decimal" && (typeof value === "bigint" || (typeof value === "number" && Number.isFinite(value)))) {
@@ -178,9 +180,10 @@ function toPreciseAttribute(value: unknown, type: GrpcPreciseAttributeType): Att
 
 function toEditAttribute(value: unknown, type?: GrpcPreciseAttributeType): AttributeValue {
   const attribute = create(AttributeValueSchema);
-  const precise = type === undefined ? undefined : toPreciseAttribute(value, type);
+  const precise = type === undefined || type === "json" ? undefined : toPreciseAttribute(value, type);
   if (precise !== undefined) attribute.value = precise;
   else if (value === null) attribute.value = { case: "nullValue", value: 0 };
+  else if (type === "json" || isJsonContainer(value)) attribute.value = { case: "jsonValue", value: toJsonText(value) };
   else if (typeof value === "string") attribute.value = { case: "stringValue", value };
   else if (typeof value === "boolean") attribute.value = { case: "boolValue", value };
   else if (typeof value === "bigint") attribute.value = { case: "int64Value", value: toProtoObjectId(String(value)) };
@@ -195,9 +198,22 @@ function toEditAttribute(value: unknown, type?: GrpcPreciseAttributeType): Attri
       ? { case: "int64Value", value: BigInt(value) }
       : { case: "doubleValue", value };
   } else {
-    throw new Error("Unsupported gRPC edit attribute; use a scalar, Date, Uint8Array or null.");
+    throw new Error("Unsupported gRPC edit attribute; use a scalar, Date, Uint8Array, JSON object or array, or null.");
   }
   return attribute;
+}
+
+function isJsonContainer(value: unknown): boolean {
+  return (
+    Array.isArray(value) ||
+    (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype)
+  );
+}
+
+function toJsonText(value: unknown): string {
+  const text = JSON.stringify(value);
+  if (text === undefined) throw new Error("gRPC JSON edit attribute is not a JSON value.");
+  return text;
 }
 
 /**
