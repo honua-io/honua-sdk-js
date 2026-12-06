@@ -1,7 +1,8 @@
 import type { SortSpec } from "../../contract/types.js";
 import { encodeCsvCell } from "../../core/csv.js";
+import { formatFieldValue } from "../../core/field-value-format.js";
 import { type SpatialFilter, envelope } from "../../core/spatial-filter.js";
-import type { HonuaExtent, HonuaTypedFeature } from "../../core/types.js";
+import type { HonuaExtent, HonuaFieldInfo, HonuaTypedFeature } from "../../core/types.js";
 import type { FilterClause, FilterRegistrySnapshot } from "../../filter-registry/index.js";
 import type {
   HonuaFeatureTableColumn,
@@ -70,20 +71,26 @@ export function featureTableAriaRowCount(count: HonuaFeatureTableCount): number 
   return count.kind === "known" || count.kind === "estimated" ? (count.value ?? -1) + 1 : -1;
 }
 
+/** Columns without their own `format` show schema dates and coded-value names through the shared formatter. */
 export function resolveColumns(
   columns: readonly HonuaFeatureTableColumn[],
+  schemaFields: readonly HonuaFieldInfo[] = [],
 ): readonly HonuaFeatureTableResolvedColumn[] {
+  const fieldsByName = new Map(schemaFields.map((field) => [field.name, field]));
   return Object.freeze(
-    columns.map((column) =>
-      Object.freeze({
+    columns.map((column) => {
+      const schemaField = fieldsByName.get(column.field);
+      const format =
+        column.format ?? (schemaField ? (value: unknown) => formatFieldValue(value, schemaField) : undefined);
+      return Object.freeze({
         field: column.field,
         label: column.label ?? column.field,
         type: column.type ?? "unknown",
         visible: column.visible ?? true,
         sortable: column.sortable ?? true,
-        ...(column.format ? { format: column.format } : {}),
-      }),
-    ),
+        ...(format ? { format } : {}),
+      });
+    }),
   );
 }
 

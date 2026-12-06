@@ -7,6 +7,7 @@
  * @module
  */
 
+import { formatFieldValue } from "../core/field-value-format.js";
 import type { MapEventTarget } from "../interactions/feature-state.js";
 import type { HonuaMapDocumentPopupBinding } from "./map-package.js";
 
@@ -137,7 +138,7 @@ export function defaultPopupRenderer(context: PopupRenderContext): Node | undefi
     const dt = doc.createElement("dt");
     dt.textContent = field;
     const dd = doc.createElement("dd");
-    dd.textContent = String(feature.properties[field]);
+    dd.textContent = formatFieldValue(feature.properties[field], undefined);
     dl.appendChild(dt);
     dl.appendChild(dd);
   }
@@ -149,10 +150,7 @@ function renderStringTemplate(template: string, properties: Record<string, unkno
   // [^{}] (not [^}]) keeps candidate matches non-overlapping so the scan stays
   // linear on adversarial input like "{{{{…" (CodeQL js/polynomial-redos), and
   // stops a stray "{" from being swallowed into the preceding placeholder key.
-  return template.replace(/\{([^{}]+)\}/g, (_, key) => {
-    const value = properties[key];
-    return value === undefined || value === null ? "" : String(value);
-  });
+  return template.replace(/\{([^{}]+)\}/g, (_, key) => formatFieldValue(properties[key], undefined));
 }
 
 function resolveDocument(): Document | undefined {
