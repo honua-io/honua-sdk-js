@@ -72,15 +72,15 @@ test("imports a Node-only conditional entrypoint without a browser default", asy
   assert.deepEqual(result.failures, []);
 });
 
-test("requires a bundle ceiling for every browser-targeted stable entrypoint and skips Node-only subpaths", () => {
-  const stableEntrypoints = [
+const STABLE_BUDGET_FIXTURE = {
+  stableEntrypoints: [
     { subpath: "." },
     { subpath: "./browser" },
     { subpath: "./grpc-web" },
     { subpath: "./cli" },
     { subpath: "./node-only" },
-  ];
-  const packageJson = {
+  ],
+  packageJson: {
     exports: {
       ".": { default: "./dist/src/index.js" },
       "./browser": { default: "./dist/browser/honua-sdk.esm.js" },
@@ -88,28 +88,27 @@ test("requires a bundle ceiling for every browser-targeted stable entrypoint and
       "./cli": { default: "./dist/src/cli/main.js" },
       "./node-only": { node: "./dist/src/node-only.js" },
     },
-  };
-  const completeBudgets = {
+  },
+};
+
+test("accepts complete browser-targeted stable ceilings and skips Node-only subpaths", () => {
+  const budgets = {
     ".": { min: 100, gzip: 40 },
     "browser-iife": { min: 100, gzip: 40 },
     "browser-esm": { min: 100, gzip: 40 },
     "/grpc-web": { min: 100, gzip: 40 },
   };
-  assert.deepEqual(
-    verifyStableBundleBudgets({ stableEntrypoints, packageJson, budgets: completeBudgets }),
-    [],
-  );
+  assert.deepEqual(verifyStableBundleBudgets({ ...STABLE_BUDGET_FIXTURE, budgets }), []);
+});
 
-  const missingBudgets = {
+test("flags missing or non-positive bundle ceilings on browser-targeted stable entrypoints", () => {
+  const budgets = {
     ".": { min: 100, gzip: 40 },
     "browser-iife": { min: 100, gzip: 40 },
     "browser-esm": { min: 0, gzip: 40 },
   };
-  assert.deepEqual(
-    verifyStableBundleBudgets({ stableEntrypoints, packageJson, budgets: missingBudgets }),
-    [
-      'stable entrypoint ./browser is missing a valid bundle-budgets.json ceiling for "browser-esm"',
-      'stable entrypoint ./grpc-web is missing a valid bundle-budgets.json ceiling for "/grpc-web"',
-    ],
-  );
+  assert.deepEqual(verifyStableBundleBudgets({ ...STABLE_BUDGET_FIXTURE, budgets }), [
+    'stable entrypoint ./browser is missing a valid bundle-budgets.json ceiling for "browser-esm"',
+    'stable entrypoint ./grpc-web is missing a valid bundle-budgets.json ceiling for "/grpc-web"',
+  ]);
 });

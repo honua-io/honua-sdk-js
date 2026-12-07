@@ -43,19 +43,20 @@ function isPositiveInteger(value) {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
-export function verifyStableBundleBudgets({ stableEntrypoints, packageJson, budgets }) {
-  const failures = [];
-  for (const entrypoint of stableEntrypoints) {
-    for (const key of bundleBudgetKeysForEntrypoint(entrypoint.subpath, packageJson)) {
-      const budget = budgets?.[key];
-      if (!budget || !isPositiveInteger(budget.min) || !isPositiveInteger(budget.gzip)) {
-        failures.push(
-          `stable entrypoint ${entrypoint.subpath} is missing a valid bundle-budgets.json ceiling for "${key}"`,
-        );
-      }
-    }
+function missingBudgetFailure(subpath, key, budgets) {
+  const budget = budgets?.[key];
+  if (budget && isPositiveInteger(budget.min) && isPositiveInteger(budget.gzip)) {
+    return [];
   }
-  return failures;
+  return [`stable entrypoint ${subpath} is missing a valid bundle-budgets.json ceiling for "${key}"`];
+}
+
+export function verifyStableBundleBudgets({ stableEntrypoints, packageJson, budgets }) {
+  return stableEntrypoints.flatMap(({ subpath }) =>
+    bundleBudgetKeysForEntrypoint(subpath, packageJson).flatMap((key) =>
+      missingBudgetFailure(subpath, key, budgets),
+    ),
+  );
 }
 
 export function sourceFileForExport(packageJson, subpath) {

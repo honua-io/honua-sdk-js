@@ -138,6 +138,18 @@ const PMTILES_FORBIDDEN_INPUTS = [
  *   - kind "prebuilt": measured directly from an already-built artifact.
  *   - kind "fixture": bundled from a committed tree-shake fixture.
  */
+const APP_PLATFORM_UI_FORBIDDEN_INPUTS = [
+  "dist/src/web-components/",
+  "dist/src/controls/",
+  "dist/src/scene-workspace/",
+];
+
+const RENDERER_AND_GEOTIFF_FORBIDDEN_INPUTS = [
+  "node_modules/geotiff/",
+  "node_modules/maplibre-gl/",
+  "node_modules/cesium/",
+];
+
 const TARGETS = [
   {
     key: ".",
@@ -154,12 +166,8 @@ const TARGETS = [
     label: "`/grpc-web` (Buf/Connect peers external — optional peers)",
     forbiddenInputs: [
       "dist/src/cog/",
-      "dist/src/controls/",
-      "dist/src/web-components/",
-      "dist/src/scene-workspace/",
-      "node_modules/geotiff/",
-      "node_modules/maplibre-gl/",
-      "node_modules/cesium/",
+      ...APP_PLATFORM_UI_FORBIDDEN_INPUTS,
+      ...RENDERER_AND_GEOTIFF_FORBIDDEN_INPUTS,
     ],
   },
   {
@@ -198,13 +206,9 @@ const TARGETS = [
     entry: "dist/src/cloud-native/index.js",
     label: "`/cloud-native` (PMTiles, GeoParquet, COG, STAC, Coverages, Raster, Zarr; optional peers external)",
     forbiddenInputs: [
-      "node_modules/geotiff/",
-      "node_modules/maplibre-gl/",
-      "node_modules/cesium/",
+      ...RENDERER_AND_GEOTIFF_FORBIDDEN_INPUTS,
       "node_modules/@deck.gl/",
-      "dist/src/web-components/",
-      "dist/src/controls/",
-      "dist/src/scene-workspace/",
+      ...APP_PLATFORM_UI_FORBIDDEN_INPUTS,
       "dist/src/client-compat-entry.js",
     ],
   },
@@ -215,9 +219,7 @@ const TARGETS = [
     label: "`/admin` (lean Admin REST client + Export reader; zero UI/renderer peers)",
     forbiddenInputs: [
       ...COMPONENT_KIT_FORBIDDEN_INPUTS,
-      "dist/src/web-components/",
-      "dist/src/controls/",
-      "dist/src/scene-workspace/",
+      ...APP_PLATFORM_UI_FORBIDDEN_INPUTS,
       "dist/src/studio/",
       "dist/src/control-plane/commands/",
       "dist/src/control-plane/client.js",
