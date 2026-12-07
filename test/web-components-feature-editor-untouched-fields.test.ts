@@ -15,6 +15,22 @@ interface UntouchedRecord {
 
 const OPENED_AT = Date.UTC(2025, 11, 6, 5, 46);
 
+const RECORD_FIELDS = [
+  { name: "OBJECTID", type: "esriFieldTypeOID", editable: false, nullable: false },
+  {
+    name: "status",
+    type: "esriFieldTypeString",
+    domain: {
+      type: "codedValue",
+      codedValues: [
+        { name: "Open", code: "open" },
+        { name: "Closed", code: "closed" },
+      ],
+    },
+  },
+  { name: "opened_at", type: "esriFieldTypeDate", alias: "Opened" },
+];
+
 function mountEditor(attributes: Partial<UntouchedRecord> = {}) {
   defineHonuaWebComponents();
   const capabilities = new Set<Capability>(["query", "applyEdits"]);
@@ -24,24 +40,7 @@ function mountEditor(attributes: Partial<UntouchedRecord> = {}) {
       protocol: "geoservices-feature-service",
       locator: { url: "https://example.test/FeatureServer/0" },
       capabilities,
-      schema: {
-        primaryKey: "OBJECTID",
-        fields: [
-          { name: "OBJECTID", type: "esriFieldTypeOID", editable: false, nullable: false },
-          {
-            name: "status",
-            type: "esriFieldTypeString",
-            domain: {
-              type: "codedValue",
-              codedValues: [
-                { name: "Open", code: "open" },
-                { name: "Closed", code: "closed" },
-              ],
-            },
-          },
-          { name: "opened_at", type: "esriFieldTypeDate", alias: "Opened" },
-        ],
-      },
+      schema: { primaryKey: "OBJECTID", fields: RECORD_FIELDS },
     },
     capabilities,
     applyEdits: vi.fn(
