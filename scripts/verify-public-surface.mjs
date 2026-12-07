@@ -8,6 +8,7 @@ import {
   loadPublicSurface,
   packageSubpath,
   sourceFileForExport,
+  verifyStableBundleBudgets,
 } from "./lib/public-surface.mjs";
 import { verifyBuiltEntrypoints } from "./lib/verify-built-entrypoints.mjs";
 
@@ -162,6 +163,13 @@ if (budgets.entrypoints?.["."]?.gzip !== surface.ceilings.rootGzipBytes) {
     `root gzip ceiling ${surface.ceilings.rootGzipBytes} disagrees with bundle-budgets.json (${budgets.entrypoints?.["."]?.gzip ?? "missing"})`,
   );
 }
+failures.push(
+  ...verifyStableBundleBudgets({
+    stableEntrypoints: stable,
+    packageJson,
+    budgets: budgets.entrypoints,
+  }),
+);
 
 const readme = fs.readFileSync(path.join(PROJECT_ROOT, "README.md"), "utf8");
 if (!readme.includes(`The ${stable.length}-entrypoint stable tier`)) {

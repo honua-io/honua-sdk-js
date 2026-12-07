@@ -18,6 +18,8 @@ export interface BudgetEvaluation {
   missingBudget: string[];
 }
 
+export const MEASURED_BUNDLE_TARGETS: readonly string[];
+
 export function evaluateBudgets(
   measurements: Record<string, SizeSample>,
   budgets: Record<string, SizeSample>,

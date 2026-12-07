@@ -148,6 +148,21 @@ const TARGETS = [
     forbiddenInputs: ["dist/src/cog/", "node_modules/geotiff/"],
   },
   {
+    key: "/grpc-web",
+    kind: "bundle",
+    entry: "dist/src/grpc-web.js",
+    label: "`/grpc-web` (Buf/Connect peers external — optional peers)",
+    forbiddenInputs: [
+      "dist/src/cog/",
+      "dist/src/controls/",
+      "dist/src/web-components/",
+      "dist/src/scene-workspace/",
+      "node_modules/geotiff/",
+      "node_modules/maplibre-gl/",
+      "node_modules/cesium/",
+    ],
+  },
+  {
     key: "/honua",
     kind: "bundle",
     entry: "dist/src/honua.js",
@@ -437,6 +452,8 @@ const TARGETS = [
     ],
   },
 ];
+
+export const MEASURED_BUNDLE_TARGETS = Object.freeze(TARGETS.map((target) => target.key));
 
 function loadBudgets() {
   const raw = JSON.parse(fs.readFileSync(BUDGETS_FILE, "utf8"));

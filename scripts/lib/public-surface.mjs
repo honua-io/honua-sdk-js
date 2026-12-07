@@ -26,6 +26,38 @@ export function entrypointsInTier(surface, tier) {
   return surface.entrypoints.filter((entrypoint) => entrypoint.tier === tier);
 }
 
+export const NODE_ONLY_SUBPATHS = new Set(["./cli"]);
+
+export function bundleBudgetKeysForEntrypoint(subpath, packageJson) {
+  if (subpath === ".") return ["."];
+  if (subpath === "./browser") return ["browser-iife", "browser-esm"];
+  if (NODE_ONLY_SUBPATHS.has(subpath)) return [];
+  const exported = packageJson?.exports?.[subpath];
+  if (exported && typeof exported === "object" && !exported.default && typeof exported.node === "string") {
+    return [];
+  }
+  return [subpath.slice(1)];
+}
+
+function isPositiveInteger(value) {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+export function verifyStableBundleBudgets({ stableEntrypoints, packageJson, budgets }) {
+  const failures = [];
+  for (const entrypoint of stableEntrypoints) {
+    for (const key of bundleBudgetKeysForEntrypoint(entrypoint.subpath, packageJson)) {
+      const budget = budgets?.[key];
+      if (!budget || !isPositiveInteger(budget.min) || !isPositiveInteger(budget.gzip)) {
+        failures.push(
+          `stable entrypoint ${entrypoint.subpath} is missing a valid bundle-budgets.json ceiling for "${key}"`,
+        );
+      }
+    }
+  }
+  return failures;
+}
+
 export function sourceFileForExport(packageJson, subpath) {
   const exported = packageJson.exports?.[subpath];
   const types = exported && typeof exported === "object" ? exported.types : undefined;
