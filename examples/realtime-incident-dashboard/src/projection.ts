@@ -1,7 +1,14 @@
 import type { HonuaExtent } from "@honua/sdk-js/honua";
 import type { RealtimeFeatureState } from "@honua/sdk-js/realtime";
-import type { FilterClause } from "@honua/sdk-js/runtime";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
+import {
+  type FieldFilterClause,
+  type FilterClause,
+  type LinkedViewQueryProjection,
+  compileFilterClauseToMapLibre,
+  describeUnevaluableFilterExpression,
+  evaluateAttributeFilterExpression,
+  isExpressionFilterClause,
+} from "@honua/sdk-js/runtime";
 
 import { INCIDENT_SOURCE_ID } from "./fixtures.js";
 import type { IncidentFeature, IncidentProjectionResult, IncidentSeverity, IncidentStatus } from "./types.js";
@@ -45,6 +52,7 @@ export function applyIncidentProjection(
   state: RealtimeFeatureState<IncidentFeature>,
   projection: LinkedViewQueryProjection,
 ): IncidentProjectionResult {
+  const filterWarnings = collectIncidentFilterWarnings(projection.filters);
   const filters = Object.values(projection.filters);
   const incidents = incidentRecords(state).filter(
     (incident) =>
@@ -54,6 +62,7 @@ export function applyIncidentProjection(
   return {
     incidents,
     summary: summarizeIncidents(incidents),
+    filterWarnings,
   };
 }
 
@@ -95,7 +104,12 @@ export function incidentFeatureCollection(incidents: readonly IncidentFeature[])
 }
 
 export function createIncidentLayerFilter(projection: LinkedViewQueryProjection): unknown[] {
-  const filters = Object.values(projection.filters).map(clauseToMapLibreFilter).filter(isMapLibreFilter);
+  const filters = Object.values(projection.filters)
+    .filter(
+      (clause) => !clause.appliesTo || clause.appliesTo.length === 0 || clause.appliesTo.includes(INCIDENT_SOURCE_ID),
+    )
+    .map(compileFilterClauseToMapLibre)
+    .filter(isMapLibreFilter);
   return filters.length === 0 ? ["==", "$type", "Point"] : ["all", ["==", "$type", "Point"], ...filters];
 }
 
@@ -137,12 +151,33 @@ function incidentInExtent(incident: IncidentFeature, extent: HonuaExtent | undef
   return x >= extent.xmin && x <= extent.xmax && y >= extent.ymin && y <= extent.ymax;
 }
 
+function collectIncidentFilterWarnings(filters: Readonly<Record<string, FilterClause>>): readonly string[] {
+  const warnings: string[] = [];
+  for (const [clauseId, clause] of Object.entries(filters)) {
+    if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(INCIDENT_SOURCE_ID)) {
+      continue;
+    }
+    if (!isExpressionFilterClause(clause)) continue;
+    const reason = describeUnevaluableFilterExpression(clause.expression);
+    if (reason === undefined) continue;
+    warnings.push(
+      `The incident queue cannot evaluate shared filter "${clauseId}" because it tests ${reason}; features that filter excludes remain visible.`,
+    );
+  }
+  return warnings;
+}
+
 function matchesClause(incident: IncidentFeature, clause: FilterClause): boolean {
-  if (clause.expression !== undefined) return true;
   if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(INCIDENT_SOURCE_ID)) {
     return true;
   }
-  const value = incidentValue(incident, clause.field);
+  if (isExpressionFilterClause(clause)) {
+    return evaluateAttributeFilterExpression(clause.expression, (field) => incidentValue(incident, field)) ?? true;
+  }
+  return matchesFieldClause(incidentValue(incident, clause.field), clause);
+}
+
+function matchesFieldClause(value: unknown, clause: FieldFilterClause): boolean {
   switch (clause.operator) {
     case "=":
       return value === clause.value;
@@ -183,40 +218,6 @@ function incidentValue(incident: IncidentFeature, field: string): unknown {
     return incident[field as keyof IncidentFeature];
   }
   return undefined;
-}
-
-function clauseToMapLibreFilter(clause: FilterClause): unknown[] | undefined {
-  switch (clause.operator) {
-    case "=":
-      return ["==", clause.field, clause.value];
-    case "!=":
-      return ["!=", clause.field, clause.value];
-    case "in":
-      return Array.isArray(clause.value) ? ["in", clause.field, ...clause.value] : undefined;
-    case "not-in":
-      return Array.isArray(clause.value) ? ["!in", clause.field, ...clause.value] : undefined;
-    case "is-null":
-      return ["==", clause.field, null];
-    case "is-not-null":
-      return ["!=", clause.field, null];
-    case "<":
-      return typeof clause.value === "number" ? ["<", clause.field, clause.value] : undefined;
-    case "<=":
-      return typeof clause.value === "number" ? ["<=", clause.field, clause.value] : undefined;
-    case ">":
-      return typeof clause.value === "number" ? [">", clause.field, clause.value] : undefined;
-    case ">=":
-      return typeof clause.value === "number" ? [">=", clause.field, clause.value] : undefined;
-    case "between":
-      return Array.isArray(clause.value) &&
-        clause.value.length === 2 &&
-        typeof clause.value[0] === "number" &&
-        typeof clause.value[1] === "number"
-        ? ["all", [">=", clause.field, clause.value[0]], ["<=", clause.field, clause.value[1]]]
-        : undefined;
-    default:
-      return undefined;
-  }
 }
 
 function isMapLibreFilter(value: unknown[] | undefined): value is unknown[] {

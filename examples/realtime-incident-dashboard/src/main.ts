@@ -350,7 +350,11 @@ function renderSummary(summary: IncidentSummary, visibleCount: number): void {
   incidentWidgets?.syncSummary(summary, visibleCount);
 }
 
-function renderProjectionState(projection: LinkedViewQueryProjection, visibleCount: number): void {
+function renderProjectionState(
+  projection: LinkedViewQueryProjection,
+  visibleCount: number,
+  filterWarnings: readonly string[],
+): void {
   setText("#projection-visible-count", String(visibleCount));
   setText("#projection-filter-count", String(Object.keys(projection.filters).length));
   setText("#projection-selection-count", String(projection.selection.length));
@@ -358,6 +362,7 @@ function renderProjectionState(projection: LinkedViewQueryProjection, visibleCou
   getElement<HTMLElement>("#query-projection").textContent = JSON.stringify(
     {
       filters: projection.filters,
+      ...(filterWarnings.length > 0 ? { filterWarnings } : {}),
       extent: projection.extent,
       spatialFilter: projection.spatialFilter,
       selection: projection.selection,
@@ -1039,7 +1044,7 @@ async function bootstrap(): Promise<void> {
       latestProjection = projection;
       const projected = applyIncidentProjection(store.state, projection);
       renderSummary(projected.summary, projected.incidents.length);
-      renderProjectionState(projection, projected.incidents.length);
+      renderProjectionState(projection, projected.incidents.length, projected.filterWarnings);
       renderIncidentList(projected.incidents, selectedIncidentId, latestAuthority, (incident) => {
         tableSelection.select([sourceFeatureSelectionTarget(INCIDENT_SOURCE_ID, incident.id)], { replace: true });
       });

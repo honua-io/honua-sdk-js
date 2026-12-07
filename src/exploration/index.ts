@@ -22,6 +22,12 @@ export {
   SLICES,
   isExpressionFilterClause,
 } from "./types.js";
+export {
+  compileFilterClauseToMapLibre,
+  compileFilterExpressionToMapLibre,
+  describeUnevaluableFilterExpression,
+  evaluateAttributeFilterExpression,
+} from "./expression-eval.js";
 
 export type {
   ApplyPresetIntent,

@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "Shared expression filter evaluation and reporting (#2833): scene state sync now validates and carries ExpressionFilterClause trees (all nine QueryFilterExpression node kinds), Cesium entity filtering evaluates attribute-only expression clauses and degrades with plain-language reasons for location/time/pattern predicates, and MapLibre layer-filter compilation lowers attribute-only expression clauses and reports omissions. Only /scene-workspace exceeds its prior ceiling (measured 258165 min / 80391 gzip -> ceil(measured * 1.1) = 283982 min / 88431 gzip); all other 37 entrypoints remain strictly within existing ceilings.",
     "/grpc-web gained its dedicated bundle ceiling for #385 after promoting to the stable tier (#2902): measured 417,234 minified / 118,882 gzip bytes with optional Buf/Connect peers external and renderer/UI/GeoTIFF inputs forbidden. Ceilings are set to ceil(actual * 1.1): 458,958 min / 130,771 gzip bytes; every browser-targeted stable entrypoint now carries a measured ceiling, and all other ceilings remain unchanged.",
     "FeatureLayerCompat now maps every Esri Query property onto the core request (geometry type inference, spatial relationship names, time extents) and resolves the object ID field from layer metadata; the client it builds carries sign-out invalidation, abortable refresh locks, and lifetime-bounded refresh skew. Only tree-shake:client-compat-FeatureLayerCompat (109547 -> 120502 min, 32784 -> 36063 gzip) and /auth min (31795 -> 34975) are reset, to ceil(measured * 1.1).",
     "OGC Features longitude-first answers for latitude-first CRSs, the core.result-truncated paging error and the shared geometry position walker reset only the three exceeded metrics to ceil(measured * 1.1): root . min (934648 -> 1029909), /runtime gzip (267311 -> 294066) and /map gzip (63596 -> 70121). All other entrypoint metrics remain within existing ceilings.",
@@ -188,8 +189,8 @@
       "gzip": 56254
     },
     "/scene-workspace": {
-      "min": 256888,
-      "gzip": 78140
+      "min": 283982,
+      "gzip": 88431
     },
     "/client-compat": {
       "min": 1319189,
