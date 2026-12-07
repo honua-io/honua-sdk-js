@@ -6,7 +6,7 @@ the working-candidate contract is pinned to.
 
 - **Source repo:** https://github.com/honua-io/honua-server
 - **Source path:** `docs/gis/data/mcp-tool-roster.v1.json`
-- **Server commit:** `786dc6e3094dab77dd2a8c98d297524e97bd3980`
+- **Server commit:** `e8c69ef1fd371565e2870501dcdc722504e5a367`
   (`ADMIN_RELEASE_SERVER_SHA` in `src/control-plane/generated/admin-operations.ts`)
 
 The customer installer image (`ADMIN_LOCAL_SERVER_IMAGE`) follows the separate
