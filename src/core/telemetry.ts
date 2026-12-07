@@ -1,9 +1,9 @@
 import {
   applyFailureReceiptAttributes,
-  applyGrpcTraceMetadata,
   buildGrpcSpanAttributes,
   buildGrpcTelemetryInterceptor,
   classifyTelemetryErrorType,
+  collectMissingGrpcTraceMetadata,
   extractTelemetryStatusCode,
   normalizeGrpcTelemetryError,
 } from "./telemetry-grpc.js";
@@ -27,6 +27,7 @@ import {
   type OpenTelemetryApiLike,
   type OtelCounter,
   type OtelHistogram,
+  type OtelMeter,
   type OtelSpan,
   type OtelSpanContext,
   type OtelTextMapPropagator,
@@ -34,7 +35,7 @@ import {
 } from "./telemetry-types.js";
 import type { HonuaRequestContext, HonuaRequestInterceptor } from "./types.js";
 
-export { applyGrpcTraceMetadata };
+export { collectMissingGrpcTraceMetadata };
 export * from "./telemetry-types.js";
 
 const OTEL_SPAN_KIND_CLIENT = 2;
@@ -124,6 +125,23 @@ export async function tryLoadOpenTelemetryApi(): Promise<OpenTelemetryApiLike | 
   }
 }
 
+function createTelemetryMeters(meter: OtelMeter | undefined) {
+  return {
+    durationHistogram: meter?.createHistogram(HONUA_TELEMETRY_REQUEST_DURATION_METRIC, {
+      unit: "s",
+      description: "Duration of outbound Honua SDK client requests.",
+    }),
+    errorCounter: meter?.createCounter(HONUA_TELEMETRY_REQUEST_ERRORS_METRIC, {
+      unit: "{error}",
+      description: "Number of failed outbound Honua SDK client requests.",
+    }),
+    retryCounter: meter?.createCounter(HONUA_TELEMETRY_REQUEST_RETRIES_METRIC, {
+      unit: "{retry}",
+      description: "Number of retried outbound Honua SDK client requests.",
+    }),
+  };
+}
+
 /** Create a zero-dependency OpenTelemetry recorder aligned with `.NET` `HonuaTelemetry`. */
 export function createHonuaTelemetryRecorder(
   options: HonuaTelemetryOptions | false | undefined,
@@ -136,20 +154,8 @@ export function createHonuaTelemetryRecorder(
   const propagator = options.propagator ?? api?.propagation;
   if (!tracer && !meter && !propagator) return undefined;
 
-  const durationHistogram = meter?.createHistogram(HONUA_TELEMETRY_REQUEST_DURATION_METRIC, {
-    unit: "s",
-    description: "Duration of outbound Honua SDK client requests.",
-  });
-  const errorCounter = meter?.createCounter(HONUA_TELEMETRY_REQUEST_ERRORS_METRIC, {
-    unit: "{error}",
-    description: "Number of failed outbound Honua SDK client requests.",
-  });
-  const retryCounter = meter?.createCounter(HONUA_TELEMETRY_REQUEST_RETRIES_METRIC, {
-    unit: "{retry}",
-    description: "Number of retried outbound Honua SDK client requests.",
-  });
   const propagateTraceContext = options.propagateTraceContext !== false;
-  const meters = { durationHistogram, errorCounter, retryCounter };
+  const meters = createTelemetryMeters(meter);
 
   return {
     startRequest(request: Readonly<HonuaRequestContext>): HonuaTelemetrySpanHandle {

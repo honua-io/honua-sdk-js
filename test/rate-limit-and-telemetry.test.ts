@@ -17,87 +17,14 @@ import {
   HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE,
   HONUA_TELEMETRY_SOURCE_NAME,
   HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE,
-  type OtelCounter,
-  type OtelHistogram,
-  type OtelMeter,
-  type OtelSpan,
   type OtelTracer,
-  type TelemetryAttributes,
   createHonuaTelemetryInterceptor,
   createHonuaTelemetryRecorder,
   formatW3cTraceparent,
   inferTelemetryProtocol,
   parseW3cTraceparent,
 } from "../src/core/telemetry.js";
-
-interface RecordedSpan {
-  name: string;
-  attributes: Record<string, unknown>;
-  status?: { code: number; message?: string };
-  exceptions: unknown[];
-  ended: boolean;
-}
-
-function createSpanForRecord(record: RecordedSpan): OtelSpan {
-  return {
-    setAttribute(key, value) {
-      record.attributes[key] = value;
-    },
-    setStatus(status) {
-      record.status = status;
-    },
-    recordException(exception) {
-      record.exceptions.push(exception);
-    },
-    spanContext() {
-      return { traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7", traceFlags: 1 };
-    },
-    end() {
-      record.ended = true;
-    },
-  };
-}
-
-function createMockOtel() {
-  const spans: RecordedSpan[] = [];
-  const durationRecords: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
-  const errorCounts: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
-  const retryCounts: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
-  const createdInstruments: string[] = [];
-
-  const tracer: OtelTracer = {
-    startSpan(name, options) {
-      const record: RecordedSpan = {
-        name,
-        attributes: { ...(options?.attributes ?? {}) },
-        exceptions: [],
-        ended: false,
-      };
-      spans.push(record);
-      return createSpanForRecord(record);
-    },
-  };
-  const histogram: OtelHistogram = {
-    record: (value, attributes) => durationRecords.push({ value, attributes }),
-  };
-  const errorCounter: OtelCounter = {
-    add: (value, attributes) => errorCounts.push({ value, attributes }),
-  };
-  const retryCounter: OtelCounter = {
-    add: (value, attributes) => retryCounts.push({ value, attributes }),
-  };
-  const meter: OtelMeter = {
-    createHistogram(name) {
-      createdInstruments.push(name);
-      return histogram;
-    },
-    createCounter(name) {
-      createdInstruments.push(name);
-      return name === HONUA_TELEMETRY_REQUEST_RETRIES_METRIC ? retryCounter : errorCounter;
-    },
-  };
-  return { tracer, meter, spans, durationRecords, errorCounts, retryCounts, createdInstruments };
-}
+import { createMockOtel } from "./helpers/otel-mock.js";
 
 function honuaNamedOpenTelemetryApi(mock: ReturnType<typeof createMockOtel>) {
   return {

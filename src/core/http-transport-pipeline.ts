@@ -439,10 +439,7 @@ export class HttpRequestExecutor {
       beforeReplay: state.options.beforeReplay,
     });
     if (recovery.action === "auth-refresh") return { replay: true, nextRequest: recovery.request, refreshedAuth: true };
-    if (recovery.action === "retry") {
-      state.onRetry?.(httpError, state.response.status);
-      return { replay: true };
-    }
+    if (recovery.action === "retry") return recordRetryReplay(state, httpError);
     const fallback = state.options.onTerminalError?.(httpError);
     if (fallback !== undefined) return { replay: false, value: fallback };
     if (state.options.deadlineThroughFinalize) {
@@ -481,4 +478,9 @@ export class HttpRequestExecutor {
   private async sleepBeforeRetry(attempt: number, response: Response | undefined, signal: AbortSignal | undefined) {
     await sleep(resolveRetryDelayMs(this.runtime.retryOptions, attempt, response), signal);
   }
+}
+
+function recordRetryReplay<T>(state: AttemptState<T>, error: HonuaHttpError | HonuaAuthError): AttemptOutcome<T> {
+  state.onRetry?.(error, state.response.status);
+  return { replay: true };
 }

@@ -80,15 +80,13 @@ export function extractTelemetryStatusCode(error: unknown): number | undefined {
   return undefined;
 }
 
-/** Merge W3C trace metadata into gRPC/Connect request headers without overwriting caller values. */
-export function applyGrpcTraceMetadata(
-  headers: Headers | undefined,
+/** Return W3C trace metadata entries not already present in gRPC/Connect request headers. */
+export function collectMissingGrpcTraceMetadata(
+  existing: Headers | undefined,
   traceHeaders: Readonly<Record<string, string>>,
-): void {
-  if (!headers) return;
-  for (const [key, value] of Object.entries(traceHeaders)) {
-    if (value && !headers.has(key)) headers.set(key, value);
-  }
+): ReadonlyArray<readonly [string, string]> {
+  if (!existing) return [];
+  return Object.entries(traceHeaders).filter(([key, value]) => Boolean(value) && !existing.has(key));
 }
 
 /** Build a Connect-RPC interceptor backed by an existing {@link HonuaTelemetryRecorder}. */
@@ -105,7 +103,9 @@ export function buildGrpcTelemetryInterceptor(
       stream: req.stream,
     });
     const startTime = performance.now();
-    applyGrpcTraceMetadata(req.header, handle.traceHeaders);
+    for (const [key, value] of collectMissingGrpcTraceMetadata(req.header, handle.traceHeaders)) {
+      req.header?.set(key, value);
+    }
     activeHandles?.set(req, handle);
     try {
       const response = await next(req);
