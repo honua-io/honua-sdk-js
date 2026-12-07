@@ -4,7 +4,7 @@
  * modes, or invent route maneuvers.
  */
 
-import { type Source, type SourceId, capabilities } from "../contract/types.js";
+import { type ProtocolNeutralSource, type SourceId, capabilities } from "../contract/types.js";
 import { HTMLElementBase } from "../controls/element-utils.js";
 import { sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import {
@@ -133,7 +133,7 @@ function featureId(attributes: Record<string, unknown>, index: number): string |
   return index + 1;
 }
 
-function pagerSource(attributes: Record<string, unknown>): Source<Record<string, unknown>> {
+function pagerSource(attributes: Record<string, unknown>): ProtocolNeutralSource<Record<string, unknown>> {
   const fields = Object.keys(attributes).map((name) => ({ name, alias: name, type: "esriFieldTypeString" }));
   const advertised = capabilities(["query", "attachments"]);
   return {
@@ -145,7 +145,7 @@ function pagerSource(attributes: Record<string, unknown>): Source<Record<string,
       schema: { primaryKey: "OBJECTID", fields },
     },
     capabilities: advertised,
-  } as unknown as Source<Record<string, unknown>>;
+  } as unknown as ProtocolNeutralSource<Record<string, unknown>>;
 }
 
 export class HonuaAttachmentsElement extends HTMLElementBase {

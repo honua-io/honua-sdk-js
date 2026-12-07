@@ -1116,6 +1116,19 @@ export interface Source<T = Record<string, unknown>> {
   adapter<K extends AdapterKind>(kind: K): AdapterFor<K> | undefined;
 }
 
+/**
+ * Protocol-neutral shape of a {@link Source} without typed `protocol()` /
+ * `adapter()` escape hatches.
+ *
+ * Allows a source created by `@honua/sdk-js` or `@honua/sdk` to pass into
+ * `@honua/app-platform` components structurally without casts or nominal
+ * adapter-class mismatches across package boundaries.
+ */
+export type ProtocolNeutralSource<T = Record<string, unknown>> = Omit<Source<T>, "protocol" | "adapter"> & {
+  protocol(kind: AdapterKind): unknown;
+  adapter(kind: AdapterKind): unknown;
+};
+
 declare const supportedSourceCapability: unique symbol;
 
 /**

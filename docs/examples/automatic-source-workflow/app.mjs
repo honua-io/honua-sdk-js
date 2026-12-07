@@ -85,6 +85,7 @@ async function run() {
       mountSelected: plan.selected?.strategy ?? null,
       mountDiagnostics: plan.candidates.map((entry) => `${entry.strategy}:${entry.eligible}:${entry.reason}`),
     };
+    if (name === "wms-raster") performance.clearResourceTimings();
     const mounted = await mountAutomaticSourceToMapLibre(map, source, plan, options);
     const mountedSourcePresent = mounted.layerIds.every((layerId) => map.getLayer(layerId) !== undefined);
     const sourcePresent = map.getSource(mounted.sourceId) !== undefined;

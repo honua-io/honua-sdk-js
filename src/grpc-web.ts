@@ -7,6 +7,7 @@
 import { createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-web";
 
+import type { GrpcAdapterModule, GrpcWebRuntimeHandles } from "./core/client-grpc.js";
 import { HonuaClient as BaseHonuaClient } from "./core/client.js";
 import { normalizeGeoServicesGrpcRequest } from "./core/geoservices-grpc-bridge.js";
 import * as grpcAdapter from "./core/grpc-adapter.js";
@@ -48,11 +49,11 @@ export class HonuaClient extends BaseHonuaClient {
     super({ ...options, transport: "grpc-web" });
   }
 
-  protected override loadGrpcWebRuntime() {
+  protected override loadGrpcWebRuntime(): Promise<GrpcWebRuntimeHandles> {
     return Promise.resolve({ createClient, createGrpcWebTransport, FeatureService });
   }
 
-  protected override loadGrpcAdapter() {
+  protected override loadGrpcAdapter(): Promise<GrpcAdapterModule> {
     return Promise.resolve(grpcAdapter);
   }
 }
