@@ -3,7 +3,14 @@ import type { FeatureId } from "../contract/index.js";
 import { trimChar } from "../core/path-utils.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import type { HonuaLayerSpecification } from "../style/index.js";
-import { runtimeFeatureQuery, textFieldNames, textSearchFilter } from "./controller-runtime-query.js";
+import {
+  EMPTY_RUNTIME_SEARCH_FIELDS,
+  type RuntimeSearchFields,
+  hasLikeMetacharacters,
+  runtimeFeatureQuery,
+  runtimeSearchFields,
+  textSearchFilter,
+} from "./controller-runtime-query.js";
 import type {
   CreateHonuaWebComponentControllerOptions,
   HonuaChartModel,
@@ -38,7 +45,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
 {
   readonly #listeners = new Set<HonuaControllerStateListener<T>>();
   readonly #fieldsBySource = new Map<string, readonly string[]>();
-  readonly #textFieldsBySource = new Map<string, readonly string[]>();
+  readonly #searchFieldsBySource = new Map<string, RuntimeSearchFields>();
   readonly #searchFields: readonly string[] | undefined;
   readonly #runtime: HonuaWebComponentRuntimeLike<T> | undefined;
   readonly #measurementGeometry: HonuaMeasureProvider | undefined;
@@ -308,15 +315,18 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     try {
       const filter = options.filter ?? this.#state.filters[resolvedSourceId];
       const searching = Boolean(filter?.text?.trim());
-      const textFields = searching ? await this.#textFields(resolvedSourceId, source, options.signal) : [];
-      const result = await source.query(runtimeFeatureQuery<T>(filter, options, textFields));
-      const searchedOnSource = textSearchFilter(filter?.text, textFields) !== undefined;
+      const searchFields = searching
+        ? await this.#searchFieldsFor(resolvedSourceId, source, options.signal)
+        : EMPTY_RUNTIME_SEARCH_FIELDS;
+      const result = await source.query(runtimeFeatureQuery<T>(filter, options, searchFields));
+      const searchedOnSource = textSearchFilter(filter?.text, searchFields) !== undefined;
+      const wildcardSearch = searchedOnSource && hasLikeMetacharacters(filter?.text);
       const sourceRows = result.features.map((feature, index) => normalizeFeature(resolvedSourceId, feature, index));
-      const rows = searchedOnSource ? sourceRows : filterRows(sourceRows, filter);
+      const rows = !searchedOnSource || wildcardSearch ? filterRows(sourceRows, filter) : sourceRows;
       const fields = result.fields?.map((field) => field.name) ?? options.fields ?? inferFields(rows);
-      if (result.fields) this.#textFieldsBySource.set(resolvedSourceId, textFieldNames(result.fields));
+      if (result.fields) this.#searchFieldsBySource.set(resolvedSourceId, runtimeSearchFields(result.fields));
       if (!searching) this.#cacheRuntimeRows(resolvedSourceId, rows);
-      const sourceTotals = !searching || searchedOnSource;
+      const sourceTotals = !searching || (searchedOnSource && !wildcardSearch);
       return {
         sourceId: resolvedSourceId,
         status: "ready",
@@ -518,18 +528,18 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     };
   }
 
-  /** The source's text fields, read once from a one-row query when no earlier result listed them. */
-  async #textFields(
+  /** The source's searchable fields, read once from a one-row query when no earlier result listed them. */
+  async #searchFieldsFor(
     sourceId: string,
     source: RuntimeFeatureSource<T>,
     signal: AbortSignal | undefined,
-  ): Promise<readonly string[]> {
-    const known = this.#textFieldsBySource.get(sourceId);
+  ): Promise<RuntimeSearchFields> {
+    const known = this.#searchFieldsBySource.get(sourceId);
     if (known) return known;
     const probe = await source.query({ pagination: { limit: 1 }, ...(signal ? { signal } : {}) });
-    const textFields = textFieldNames(probe.fields);
-    this.#textFieldsBySource.set(sourceId, textFields);
-    return textFields;
+    const searchFields = runtimeSearchFields(probe.fields);
+    this.#searchFieldsBySource.set(sourceId, searchFields);
+    return searchFields;
   }
 
   #notify(): void {

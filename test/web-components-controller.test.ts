@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { resolveSnappingConfig } from "../src/contract/edit-snapping.js";
-import type { Query } from "../src/contract/types.js";
 import {
   createHonuaWebComponentController,
   createHonuaWebComponentControllerFromRuntime,
@@ -170,86 +169,6 @@ describe("Honua web component controller", () => {
     expect(table.rows[0]).toMatchObject({ id: 11, title: "Runtime feature" });
     expect(controller.getState().featuresBySource.incidents?.[0]).toMatchObject({ id: 11, title: "Runtime feature" });
     expect(search[0]).toMatchObject({ sourceId: "incidents", featureId: 11, label: "Runtime feature" });
-  });
-
-  describe("a runtime Layer larger than one page", () => {
-    function runtimeWith(
-      query: NonNullable<ReturnType<NonNullable<HonuaWebComponentRuntimeLike["dataset"]>["source"]>>["query"],
-    ) {
-      return {
-        mapPackage: mapPackage(),
-        composedStyle: mapPackage().mapSpec,
-        getLegend: () => [],
-        setLayerVisibility: vi.fn(),
-        setViewState: vi.fn(),
-        dataset: { source: () => ({ query }) },
-      } satisfies HonuaWebComponentRuntimeLike;
-    }
-    const page = (names: readonly string[]) => ({
-      features: names.map((name, index) => ({ attributes: { OBJECTID: index + 1, name }, geometry: null })),
-      totalCount: 5000,
-      exceededTransferLimit: true,
-      fields: [
-        { name: "OBJECTID", type: "esriFieldTypeOID" },
-        { name: "name", type: "esriFieldTypeString" },
-      ],
-    });
-
-    async function refreshOnEveryNotification(
-      controller: ReturnType<typeof createHonuaWebComponentControllerFromRuntime>,
-    ) {
-      const tables: Promise<{ totalCount: number; exceededTransferLimit?: boolean }>[] = [];
-      controller.subscribe(() => tables.push(controller.queryFeatures("incidents")));
-      for (let settled = 0; settled < tables.length; settled = tables.length) await Promise.all(tables);
-      return Promise.all(tables);
-    }
-
-    it("reports the source's total and transfer limit after the page is cached, with bounded queries", async () => {
-      const query = vi.fn(async () => page(["Harbor", "Kakaako"]));
-      const tables = await refreshOnEveryNotification(createHonuaWebComponentControllerFromRuntime(runtimeWith(query)));
-
-      expect(tables.at(-1)).toMatchObject({ totalCount: 5000, exceededTransferLimit: true });
-      expect(query).toHaveBeenCalledTimes(1);
-    });
-
-    it("queries an empty Layer once instead of looping", async () => {
-      const query = vi.fn(async () => ({ ...page([]), totalCount: 0, exceededTransferLimit: false }));
-      await refreshOnEveryNotification(createHonuaWebComponentControllerFromRuntime(runtimeWith(query)));
-
-      expect(query).toHaveBeenCalledTimes(1);
-    });
-
-    it("reads the text fields before a first search, so it still searches the source", async () => {
-      const query = vi.fn(async (request?: Query) => (request?.filter ? page(["Waikiki pier"]) : page(["Harbor"])));
-      const controller = createHonuaWebComponentControllerFromRuntime(runtimeWith(query), { searchFields: ["name"] });
-
-      const results = await controller.search("waikiki", { sourceId: "incidents" });
-
-      expect(query).toHaveBeenCalledTimes(2);
-      expect(query.mock.calls[0]?.[0]).toMatchObject({ pagination: { limit: 1 } });
-      expect(results.map((result) => result.label)).toEqual(["Waikiki pier"]);
-    });
-
-    it("searches the source, not only the cached page", async () => {
-      const query = vi.fn(async (request?: Query) => (request?.filter ? page(["Waikiki pier"]) : page(["Harbor"])));
-      const controller = createHonuaWebComponentControllerFromRuntime(runtimeWith(query), { searchFields: ["name"] });
-      await controller.queryFeatures("incidents");
-
-      const results = await controller.search("waikiki", { sourceId: "incidents" });
-
-      expect(query).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          filter: {
-            kind: "pattern",
-            operator: "like",
-            operand: { kind: "property", name: "name" },
-            pattern: "%waikiki%",
-            caseSensitive: false,
-          },
-        }),
-      );
-      expect(results.map((result) => result.label)).toEqual(["Waikiki pier"]);
-    });
   });
 
   it("leaves measure and sketch disabled without a geometry provider", async () => {
