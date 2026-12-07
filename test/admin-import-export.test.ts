@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+  HonuaImportTargetExistsError,
   cancelExportOperation,
   cancelImportJob,
   createAdminClient,
@@ -8,6 +9,7 @@ import {
   getImportFormats,
   getImportJobStatus,
   importDataset,
+  isHonuaImportTargetExistsError,
 } from "../src/admin/index.js";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -50,7 +52,7 @@ it("uploads a file via multipart/form-data to POST /api/v1/admin/import/upload (
     tableName: "parcels",
     targetSchema: "public",
     targetSrid: 4326,
-    overwriteExisting: true,
+    loadMode: "Replace",
   });
   expect(outcome.kind).toBe("completed");
   if (outcome.kind === "completed") expect(outcome.result.featureCount).toBe(12);
@@ -59,7 +61,68 @@ it("uploads a file via multipart/form-data to POST /api/v1/admin/import/upload (
   expect(form.get("TableName")).toBe("parcels");
   expect(form.get("TargetSchema")).toBe("public");
   expect(form.get("TargetSrid")).toBe("4326");
-  expect(form.get("OverwriteExisting")).toBe("true");
+  expect(form.get("LoadMode")).toBe("Replace");
+  expect(form.get("OverwriteExisting")).toBeNull();
+});
+
+it("maps 409 import.target_exists to HonuaImportTargetExistsError on URL import", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchFn = vi.fn<typeof fetch>(async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return new Response(
+      JSON.stringify({
+        type: "https://honua.io/problems/admin",
+        title: "Conflict",
+        status: 409,
+        detail: "A table with this name already exists.",
+        code: "import.target_exists",
+      }),
+      { status: 409, headers: { "Content-Type": "application/problem+json" } },
+    );
+  });
+
+  const error = await importDataset(makeAdmin(fetchFn), {
+    source: { kind: "url", sourceUrl: "https://data.example/parcels.geojson" },
+    tableName: "parcels",
+    targetSchema: "public",
+  }).catch((caught: unknown) => caught);
+
+  expect(error).toBeInstanceOf(HonuaImportTargetExistsError);
+  expect(isHonuaImportTargetExistsError(error)).toBe(true);
+  expect(error).toMatchObject({
+    statusCode: 409,
+    errorCode: "import.target_exists",
+    tableName: "parcels",
+    targetSchema: "public",
+  });
+  expect(bodies[0]).toEqual({
+    sourceUrl: "https://data.example/parcels.geojson",
+    tableName: "parcels",
+    targetSchema: "public",
+  });
+});
+
+it("sends loadMode on URL import only when explicitly provided", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchFn = vi.fn<typeof fetch>(async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    return jsonResponse({ success: true, tableName: "parcels", featureCount: 5 });
+  });
+
+  const outcome = await importDataset(makeAdmin(fetchFn), {
+    source: { kind: "url", sourceUrl: "https://data.example/parcels.geojson" },
+    tableName: "parcels",
+    targetSchema: "public",
+    loadMode: "Append",
+  });
+
+  expect(outcome.kind).toBe("completed");
+  expect(bodies[0]).toEqual({
+    sourceUrl: "https://data.example/parcels.geojson",
+    tableName: "parcels",
+    targetSchema: "public",
+    loadMode: "Append",
+  });
 });
 
 it("imports from URL via POST /api/v1/admin/import/upload-url and polls 202 jobs to completion", async () => {

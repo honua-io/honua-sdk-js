@@ -17,10 +17,10 @@ import {
   createHonuaAdminClient,
 } from "@honua/sdk-js/admin";
 
-it("@honua/sdk-js/admin exports the lean Admin client surface and pinned 456 OpenAPI operations", () => {
+it("@honua/sdk-js/admin exports the lean Admin client surface and pinned 470 OpenAPI operations", () => {
   expect(ADMIN_API_BASE_PATH).toBe("/api/v1/admin");
-  expect(ADMIN_API_OPERATION_COUNT).toBe(456);
-  expect(Object.keys(ADMIN_OPERATIONS)).toHaveLength(456);
+  expect(ADMIN_API_OPERATION_COUNT).toBe(470);
+  expect(Object.keys(ADMIN_OPERATIONS)).toHaveLength(470);
   expect(ADMIN_API_SERVER_SHA).toMatch(/^[0-9a-f]{40}$/);
   expect(ADMIN_API_SPEC_SHA256).toMatch(/^[0-9a-f]{64}$/);
   expect(typeof createAdminClient).toBe("function");
@@ -59,8 +59,8 @@ it("@honua/sdk-js/admin wraps HonuaAdminClient or options in HonuaAdminRawClient
   });
 
   expect(rawFromOptions).toBeInstanceOf(HonuaAdminRawClient);
-  expect(rawFromOptions.operationCount).toBe(456);
-  expect(rawFromOptions.listOperations()).toHaveLength(456);
+  expect(rawFromOptions.operationCount).toBe(470);
+  expect(rawFromOptions.listOperations()).toHaveLength(470);
   expect(rawFromOptions.hasOperation("getConnections")).toBe(true);
   expect(rawFromOptions.hasOperation("nonExistentOperation")).toBe(false);
   expect(rawFromOptions.describeOperation("registerZarrStore")).toMatchObject({

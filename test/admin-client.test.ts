@@ -38,22 +38,22 @@ const EXPECTED_EXCLUDED_ADMIN_OPERATION_IDS = [
 ] as const;
 
 describe("generated admin REST client", () => {
-  it("keeps the complete 456-operation inventory pinned to a server commit", () => {
-    expect(Object.keys(ADMIN_OPERATIONS)).toHaveLength(456);
-    expect(ADMIN_API_OPERATION_COUNT).toBe(456);
+  it("keeps the complete 470-operation inventory pinned to a server commit", () => {
+    expect(Object.keys(ADMIN_OPERATIONS)).toHaveLength(470);
+    expect(ADMIN_API_OPERATION_COUNT).toBe(470);
     expect(ADMIN_API_SERVER_SHA).toMatch(/^[0-9a-f]{40}$/);
     expect(ADMIN_OPERATIONS.createConnection).toMatchObject({ method: "POST", path: "/connections" });
   });
 
   it("classifies every REST operation into the complete default Admin MCP roster", () => {
-    expect(ADMIN_PUBLISHED_OPERATION_COUNT).toBe(442);
-    expect(ADMIN_MCP_PUBLISHED_TOOL_NAMES).toHaveLength(442);
-    expect(new Set(ADMIN_MCP_PUBLISHED_TOOL_NAMES)).toHaveProperty("size", 442);
+    expect(ADMIN_PUBLISHED_OPERATION_COUNT).toBe(456);
+    expect(ADMIN_MCP_PUBLISHED_TOOL_NAMES).toHaveLength(456);
+    expect(new Set(ADMIN_MCP_PUBLISHED_TOOL_NAMES)).toHaveProperty("size", 456);
     expect(ADMIN_MCP_EXCLUDED_OPERATION_COUNT).toBe(14);
     expect(ADMIN_MCP_EXCLUDED_OPERATIONS).toHaveLength(14);
     expect(ADMIN_PUBLISHED_OPERATION_COUNT + ADMIN_MCP_EXCLUDED_OPERATION_COUNT).toBe(ADMIN_API_OPERATION_COUNT);
     expect(MCP_DEFAULT_STATIC_TOOL_COUNT).toBe(47);
-    expect(MCP_DEFAULT_TOTAL_TOOL_COUNT).toBe(489);
+    expect(MCP_DEFAULT_TOTAL_TOOL_COUNT).toBe(503);
     expect(MCP_DEFAULT_STATIC_TOOL_COUNT + ADMIN_PUBLISHED_OPERATION_COUNT).toBe(MCP_DEFAULT_TOTAL_TOOL_COUNT);
     expect(ADMIN_MCP_COVERAGE_SHA256).toMatch(/^[0-9a-f]{64}$/);
     expect(ADMIN_MCP_EXCLUSION_ROSTER_SHA256).toMatch(/^[0-9a-f]{64}$/);
@@ -71,7 +71,7 @@ describe("generated admin REST client", () => {
     if (ADMIN_MCP_CONTRACT_SERVER_SHA === null) {
       expect(ADMIN_MCP_CONTRACT_STATUS).toBe("review-head-validated-awaiting-merged-trunk-pin");
       expect(ADMIN_MCP_CONTRACT_SERVER_SHA).toBeNull();
-      expect(ADMIN_MCP_CONTRACT_REVIEW_SERVER_SHA).toBe("786dc6e3094dab77dd2a8c98d297524e97bd3980");
+      expect(ADMIN_MCP_CONTRACT_REVIEW_SERVER_SHA).toBe("e8c69ef1fd371565e2870501dcdc722504e5a367");
     }
   });
 

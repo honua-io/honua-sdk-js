@@ -12,7 +12,7 @@ tags: [cli, admin, reference, generated]
 
 > **Native application path:** [gRPC for live data and edits; PMTiles, GeoParquet and COG through the CDN](native-data-paths.md). Start there for browser gRPC-Web setup, signed private URLs and regeneration after changes. OGC API and GeoServices REST examples below are compatibility workflows.
 
-Generated from `honua-io/honua-server@786dc6e3094dab77dd2a8c98d297524e97bd3980` (456 REST operations).
+Generated from `honua-io/honua-server@e8c69ef1fd371565e2870501dcdc722504e5a367` (470 REST operations).
 
 Every operation is available through `honua admin api <operationId>`. The grouped spelling
 `honua admin <group> <operationId>` adds an intentional workflow namespace without forking
@@ -41,6 +41,7 @@ must be rotated or reconciled rather than silently reused.
 | `createConnection` | `POST` | `/connections` | Create Secure Connection |
 | `createObjectStorageConnectionSetup` | `POST` | `/connections/object-storage/setup` | Start an Object Storage Connection |
 | `deleteConnection` | `DELETE` | `/connections/{id}` | Delete Secure Connection |
+| `deleteService` | `DELETE` | `/connections/{id}/services/{serviceName}` | Delete Service |
 | `getConnection` | `GET` | `/connections/{id}` | Get Secure Connection |
 | `getConnections` | `GET` | `/connections` | List Secure Connections |
 | `getConnectionTables` | `GET` | `/connections/{id}/tables` | Get Connection Tables |
@@ -56,6 +57,7 @@ must be rotated or reconciled rather than silently reused.
 
 | Operation ID | Method | Path | Summary |
 | --- | --- | --- | --- |
+| `acknowledgeImportReport` | `POST` | `/import/reports/{reportId}/acknowledge` | Acknowledge an Import Report |
 | `cancelCompatibilityImportJob` | `POST` | `/imports/jobs/{jobId}/cancel` | Cancel an Import Job (Compatibility Route) |
 | `cancelGeoServerImportJob` | `POST` | `/import/geoserver/jobs/{jobId}/cancel` | Cancel GeoServer Import Job |
 | `cancelGeoservicesImportJob` | `POST` | `/import/geoservices/jobs/{jobId}/cancel` | Cancel GeoServices Import Job |
@@ -65,6 +67,7 @@ must be rotated or reconciled rather than silently reused.
 | `deleteImportedRaster` | `DELETE` | `/import/raster/{rasterId}` | Delete Imported Raster |
 | `discoverGeoServerService` | `POST` | `/import/geoserver/discover` | Discover GeoServer Service |
 | `discoverGeoservicesService` | `POST` | `/import/geoservices/discover` | Discover GeoServices Service |
+| `downloadImportRejectedRows` | `GET` | `/import/reports/{reportId}/rejected-rows` | Download Rejected Rows |
 | `exportOgcTileCache` | `POST` | `/import/ogc-tiles/export` | Export OGC WMTS Tile Cache |
 | `getActiveImportJobs` | `GET` | `/import/jobs` | List Active Import Jobs |
 | `getCompatibilityActiveImportJobs` | `GET` | `/imports/jobs` | List Active Import Jobs (Compatibility Route) |
@@ -76,6 +79,7 @@ must be rotated or reconciled rather than silently reused.
 | `getImportFormats` | `GET` | `/import/formats` | Get Supported Import Formats |
 | `getImportJobStatus` | `GET` | `/import/jobs/{jobId}` | Get Import Job Status |
 | `getImportLimits` | `GET` | `/import/limits` | Get Import Limits |
+| `getImportReport` | `GET` | `/import/reports/{reportId}` | Get an Import Report |
 | `getImportUploadProgress` | `GET` | `/import/uploads/{uploadId}/progress` | Get Import Upload Progress |
 | `getMigrationBatch` | `GET` | `/import/migrations/{batchId}` | Get Migration Batch |
 | `getRasterImportFormats` | `GET` | `/import/raster/formats` | Get Raster Import Formats |
@@ -88,6 +92,9 @@ must be rotated or reconciled rather than silently reused.
 | `listGeoServerImportJobs` | `GET` | `/import/geoserver/jobs` | List GeoServer Import Jobs |
 | `listGeoservicesImportJobs` | `GET` | `/import/geoservices/jobs` | List GeoServices Import Jobs |
 | `listGeoServicesMigrationRuns` | `GET` | `/import/geoservices-rest/migrations` | List ArcGIS Migration Runs |
+| `listImportReportRows` | `GET` | `/import/reports/{reportId}/rows` | List Import Report Rows |
+| `listImportReports` | `GET` | `/import/reports` | List Import Reports for a Dataset |
+| `listImportsNeedingAttention` | `GET` | `/import/attention` | List Imports Needing Attention |
 | `previewImportFile` | `POST` | `/import/preview` | Preview a Geospatial File |
 | `previewImportFileFromUrl` | `POST` | `/import/preview-url` | Preview a Geospatial File from a URL |
 | `recordGeoServicesMigrationManifest` | `POST` | `/import/geoservices-rest/migrations/{runId}/manifest` | Record ArcGIS Migration Manifest |
@@ -113,6 +120,7 @@ must be rotated or reconciled rather than silently reused.
 | `createFieldWorkflowExport` | `POST` | `/field-workflows/exports` | Create Field Export |
 | `decideFieldWorkflowSubmission` | `POST` | `/field-workflows/submissions/{submissionId}/decision` | Decide Field Submission |
 | `deleteFieldMaskPolicy` | `DELETE` | `/field-mask-policies/{id}` | Delete Field-Mask Policy |
+| `deleteLayer` | `DELETE` | `/connections/{id}/layers/{storageLayerId}` | Delete Layer |
 | `exportLayerSldStyle` | `GET` | `/metadata/layers/{storageLayerId}/style/export-sld` | Export Layer Style as SLD |
 | `exportServiceLayer` | `GET` | `/services/{serviceName}/layers/{serviceLayerIndex}/export` | Export Layer Data |
 | `getAdminLayerDiscovery` | `GET` | `/metadata/layers/{storageLayerId}/discovery` | Read title, description and keywords |
@@ -120,6 +128,7 @@ must be rotated or reconciled rather than silently reused.
 | `getAdminLayerDrawingInfo` | `GET` | `/metadata/layers/{storageLayerId}/drawing-info` | Get Layer Drawing Info |
 | `getAdminLayerFields` | `GET` | `/metadata/layers/{storageLayerId}/fields` | Get Layer Field Configuration |
 | `getAdminLayerFilter` | `GET` | `/metadata/layers/{storageLayerId}/filter` | Get Layer Permanent Filter |
+| `getAdminLayerForeignKeys` | `GET` | `/metadata/layers/{storageLayerId}/foreign-keys` | List Layer Foreign Key Candidates |
 | `getAdminLayerMetadataHistory` | `GET` | `/metadata/layers/{storageLayerId}/history` | List layer metadata field edit history |
 | `getAdminLayerPopupInfo` | `GET` | `/metadata/layers/{storageLayerId}/popup-info` | Get Layer Popup Info |
 | `getAdminLayerRelationships` | `GET` | `/metadata/layers/{storageLayerId}/relationships` | Get Layer Relationships |
@@ -153,6 +162,7 @@ must be rotated or reconciled rather than silently reused.
 | `setLayerEnabled` | `PUT` | `/connections/{id}/layers/{storageLayerId}/enabled` | Set Layer Enabled |
 | `setServiceLayersEnabled` | `PUT` | `/connections/{id}/layers/enabled` | Set Service Layers Enabled |
 | `suggestLayerStyle` | `POST` | `/metadata/layers/{storageLayerId}/suggest-style` | Suggest Layer Style |
+| `syncAdminLayerSchema` | `POST` | `/metadata/layers/{storageLayerId}/sync-schema` | Sync Layer Schema With Its Source Table |
 | `updateAdminLayerDiscovery` | `PUT` | `/metadata/layers/{storageLayerId}/discovery` | Replace title, description and keywords |
 | `updateAdminLayerFields` | `PUT` | `/metadata/layers/{storageLayerId}/fields` | Update Layer Field Configuration |
 | `updateAdminLayerFilter` | `PUT` | `/metadata/layers/{storageLayerId}/filter` | Update Layer Permanent Filter |
@@ -245,6 +255,7 @@ must be rotated or reconciled rather than silently reused.
 | `getMultidimCoverageScanJob` | `GET` | `/multidim-coverages/jobs/{jobId}` | Get Multidimensional Coverage Scan Job |
 | `getNetworkDataset` | `GET` | `/network-datasets/{id}` | Get Network Dataset |
 | `getNetworkTopologyRebuildAttempt` | `GET` | `/network-datasets/{id}/generations/{generation}/rebuild/{attempt}` | Get Topology Rebuild Attempt |
+| `getRasterLimits` | `GET` | `/limits/raster` | Get Raster Admission Limits |
 | `getSceneAsset` | `GET` | `/scenes/assets/{sceneId}` | Get a scene asset |
 | `getSceneDataset` | `GET` | `/scenes/{id}` | Get Scene Dataset |
 | `getSceneJob` | `GET` | `/scenes/jobs/{jobId}` | Get a scene job |
@@ -389,6 +400,7 @@ must be rotated or reconciled rather than silently reused.
 | `getRlsPolicy` | `GET` | `/rls-policies/{id}` | Get RLS Policy |
 | `getRole` | `GET` | `/roles/{id}` | Get Role |
 | `getRolePermissions` | `GET` | `/roles/{id}/permissions` | Get Role Permissions |
+| `getRuntimeCorsSettings` | `GET` | `/security/cors` | Get Cross-Origin Settings |
 | `getTenant` | `GET` | `/tenants/{tenantId}` | Get Tenant |
 | `listAdminApiKeys` | `GET` | `/api-keys` | List Admin API Keys |
 | `listClientCertificatePrincipalMappings` | `GET` | `/security/client-certificates/profiles/{profileId}/mappings` | List Client Certificate Principal Mappings |
@@ -421,6 +433,7 @@ must be rotated or reconciled rather than silently reused.
 | `updateOidcProvider` | `PUT` | `/oidc/providers/{id}` | Update OIDC Provider |
 | `updateRateLimitPolicy` | `PUT` | `/rate-limits/{id}` | Update Rate Limit Policy |
 | `updateRole` | `PUT` | `/roles/{id}` | Update Role |
+| `updateRuntimeCorsSettings` | `PUT` | `/security/cors` | Update Cross-Origin Settings |
 | `validateClientCertificate` | `POST` | `/security/client-certificates/validate` | Validate Client Certificate |
 
 ## release
@@ -460,6 +473,7 @@ must be rotated or reconciled rather than silently reused.
 | Operation ID | Method | Path | Summary |
 | --- | --- | --- | --- |
 | `acknowledgeObservabilityAlert` | `POST` | `/observability/alerts/{eventId}/acknowledge` | Acknowledge Observability Alert |
+| `acknowledgeOpsFinding` | `POST` | `/observability/findings/{findingId}/acknowledge` | Acknowledge Ops Finding |
 | `approveOperationProposal` | `POST` | `/proposals/{id}/approve` | Approve Operation Proposal |
 | `attestObservabilityAuditGap` | `POST` | `/observability/audit/gap-attestations` | Attest Audit Chain Downgrade Gap |
 | `cancelOperation` | `POST` | `/operations/{operationId}/cancel` | Cancel Operation |

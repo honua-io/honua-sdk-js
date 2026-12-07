@@ -225,7 +225,7 @@
             "targetSchema": "public",
             "sourceSrid": 4326,
             "targetSrid": 4326,
-            "overwriteExisting": true
+            "loadMode": "Replace"
           }
         },
         {
@@ -240,7 +240,7 @@
             "targetSchema": "public",
             "sourceSrid": 4326,
             "targetSrid": 4326,
-            "overwriteExisting": true
+            "loadMode": "Replace"
           }
         },
         {

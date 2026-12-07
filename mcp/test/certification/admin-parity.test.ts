@@ -63,7 +63,7 @@ describe("complete Admin MCP default-roster transport parity", () => {
     });
 
     expect(seen).toEqual([undefined, "page-2", "page-3"]);
-    expect(tools).toHaveLength(489);
+    expect(tools).toHaveLength(503);
   });
 
   it("fails closed when a server repeats a tools/list cursor", async () => {
@@ -151,20 +151,20 @@ describe("complete Admin MCP default-roster transport parity", () => {
     );
   });
 
-  it("certifies the exact 47 + 442 = 489 roster, schemas, annotations, and provenance", () => {
+  it("certifies the exact 47 + 456 = 503 roster, schemas, annotations, and provenance", () => {
     const catalog = defaultCatalog();
     expect(certifyAdminCatalogParity(catalog, structuredClone(catalog))).toEqual({
       schemaVersion: "honua.admin-mcp-parity.v1",
       family: "honua_admin_*",
-      expectedTools: 442,
+      expectedTools: 456,
       expectedStaticTools: 47,
-      expectedTotalTools: 489,
-      directTools: 442,
-      proxiedTools: 442,
+      expectedTotalTools: 503,
+      directTools: 456,
+      proxiedTools: 456,
       directStaticTools: 47,
       proxiedStaticTools: 47,
-      directTotalTools: 489,
-      proxiedTotalTools: 489,
+      directTotalTools: 503,
+      proxiedTotalTools: 503,
       coverageSha256: ADMIN_MCP_COVERAGE_SHA256,
       exclusionRosterSha256: ADMIN_MCP_EXCLUSION_ROSTER_SHA256,
       contractServerSha: ADMIN_MCP_CONTRACT_SERVER_SHA,
@@ -183,7 +183,7 @@ describe("complete Admin MCP default-roster transport parity", () => {
     const receipt = certifyAdminCatalogParity(direct, proxied);
     expect(receipt.pass).toBe(false);
     expect(receipt.differences).toEqual(
-      expect.arrayContaining([expect.stringContaining("expected 442"), expect.stringContaining("descriptor differs")]),
+      expect.arrayContaining([expect.stringContaining("expected 456"), expect.stringContaining("descriptor differs")]),
     );
   });
 

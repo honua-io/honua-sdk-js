@@ -42,7 +42,7 @@ const CONNECTION_USAGE =
   "  honua connection add --kind object-storage [--id <connectionId>] [--bucket <name>] [--prefix <path>] [--region <region>] [--endpoint <url>] [--dry-run] [--yes]";
 const IMPORT_USAGE =
   "Usage: honua import create --source-kind <kind> --source-url <url> " +
-  "[--workspace <id>] [--title <text>] [--options <json|@file>] [--dry-run] [--yes]";
+  "[--workspace <id>] [--title <text>] [--load-mode <CreateOnly|Append|Replace>] [--options <json|@file>] [--dry-run] [--yes]";
 
 /**
  * Translate `honua connection test` flags into the shared command's input and
@@ -81,6 +81,7 @@ export function importCreateInvocation(parsed: ParsedArgs): {
   const connectionId = getString(parsed, "connection");
   const workspaceId = getString(parsed, "workspace");
   const title = getString(parsed, "title");
+  const loadMode = getString(parsed, "load-mode");
   const optionsRaw = getString(parsed, "options");
   return {
     input: {
@@ -89,6 +90,7 @@ export function importCreateInvocation(parsed: ParsedArgs): {
       ...(connectionId ? { connectionId } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       ...(title ? { title } : {}),
+      ...(loadMode ? { loadMode: loadMode as ImportCreateInput["loadMode"] } : {}),
       ...(optionsRaw ? { options: readJsonObjectFlag(optionsRaw, "options") } : {}),
     },
     invocation: cliCommandInvocation(parsed),

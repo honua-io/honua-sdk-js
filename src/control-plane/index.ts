@@ -28,6 +28,14 @@ export {
   HonuaFoldersClient,
   createHonuaControlPlane,
 } from "./client.js";
+export {
+  HONUA_IMPORT_LOAD_MODES,
+  HONUA_IMPORT_TARGET_EXISTS_CODE,
+  HonuaImportTargetExistsError,
+  isHonuaImportLoadMode,
+  isHonuaImportTargetExistsError,
+} from "./import-errors.js";
+export type { HonuaImportLoadMode, HonuaImportTargetExistsErrorOptions } from "./import-errors.js";
 export type { HonuaControlPlaneClientOptions } from "./client.js";
 export * from "./commands/index.js";
 export {

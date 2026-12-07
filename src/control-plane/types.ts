@@ -2,6 +2,7 @@ import type { Capability, Protocol, SourceDescriptor, SourceLocator } from "../c
 import type { HonuaCacheValidator } from "../core/cache-state.js";
 import type { QueryMethod } from "../core/types.js";
 import type { HonuaMapDocument } from "../runtime/index.js";
+import type { HonuaImportLoadMode } from "./import-errors.js";
 
 export const HONUA_CONTROL_PLANE_BASE_PATH = "/api/v1/admin" as const;
 
@@ -195,6 +196,7 @@ export interface HonuaImportCreateRequest {
   readonly workspaceId?: string;
   readonly connectionId?: string;
   readonly title?: string;
+  readonly loadMode?: HonuaImportLoadMode;
   readonly dryRun?: boolean;
   readonly options?: Record<string, unknown>;
 }
