@@ -37,7 +37,9 @@ export function queryPagePayload(result: { isError?: boolean; structuredContent?
     throw new Error("query result must contain a features array");
   }
   const page = payload as Record<string, unknown>;
-  if ((page.features as unknown[]).some((feature) => !feature || typeof feature !== "object" || Array.isArray(feature))) {
+  if (
+    (page.features as unknown[]).some((feature) => !feature || typeof feature !== "object" || Array.isArray(feature))
+  ) {
     throw new Error("query result features must be objects");
   }
   if (page.nextCursor != null && (typeof page.nextCursor !== "string" || page.nextCursor.length === 0)) {

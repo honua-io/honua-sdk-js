@@ -85,10 +85,7 @@ it("does not replace malformed structured content with valid text", async () => 
 it.each([undefined, null, "", " ", true, {}, Number.NaN, Number.POSITIVE_INFINITY])(
   "rejects an invalid feature identifier %s",
   async (id) => {
-    const { contract } = await queryPagination([
-      featurePage(1, "one"),
-      { structuredContent: { features: [{ id }] } },
-    ]);
+    const { contract } = await queryPagination([featurePage(1, "one"), { structuredContent: { features: [{ id }] } }]);
     expect(contract?.status).toBe("failed");
   },
 );

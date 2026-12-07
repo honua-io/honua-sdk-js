@@ -410,11 +410,7 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
   try {
     const pages = await fetchQueryPages(options, target);
     if (pages === "single-page") {
-      return skip(
-        contract,
-        QUERY_TOOL,
-        "surface returned a single page with no nextCursor (pagination not exercised)",
-      );
+      return skip(contract, QUERY_TOOL, "surface returned a single page with no nextCursor (pagination not exercised)");
     }
     const outcome = checkPaginationContract(pages);
     return {
