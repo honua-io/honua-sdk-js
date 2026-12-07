@@ -21,8 +21,9 @@ execution evidence so none of those meanings has to be inferred from another.
 - `site-projection.v3.schema.json` and `site-projection.v4.schema.json` describe
   the committed presentation-safe projections under `samples/dist/`. Commands,
   configuration names, credential material, and executable source are not
-  copied to the site. v4 is identical to v3 except that
-  `sampleBundles.publication.releaseTag` is renamed `releaseTagTemplate`.
+  copied to the site. Neither projection carries a `sampleBundles.publication`
+  GitHub Release pointer; consumers take built bundles from the `sample-bundles`
+  CI workflow artifact instead.
 - `capability-sample-matrix.schema.json`,
   `golden-journey-visual-evidence.schema.json`, and
   `site-consumer-handoff.v2.schema.json` describe the committed

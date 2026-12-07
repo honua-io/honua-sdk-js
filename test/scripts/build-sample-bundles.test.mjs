@@ -37,6 +37,9 @@ const bundleSchema = JSON.parse(
 const siteProjectionSchema = JSON.parse(
   fs.readFileSync(path.join(ROOT, "samples/contract/v2/schemas/site-projection.v3.schema.json"), "utf8"),
 );
+const siteProjectionV4Schema = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "samples/contract/v2/schemas/site-projection.v4.schema.json"), "utf8"),
+);
 const legacySiteProjectionSchema = JSON.parse(
   fs.readFileSync(path.join(ROOT, "samples/contract/v2/schemas/site-projection.schema.json"), "utf8"),
 );
@@ -490,16 +493,22 @@ test("browserPublicConfigNames fails closed on an unclassified config name", () 
 test("the exclusion category enum stays in sync between the source list and both JSON schemas", () => {
   const bundleEnum = bundleSchema.$defs.excludedSample.properties.category.enum;
   const projectionEnum = siteProjectionSchema.$defs.sampleBundles.properties.excluded.items.properties.category.enum;
+  const projectionV4Enum = siteProjectionV4Schema.$defs.sampleBundles.properties.excluded.items.properties.category.enum;
 
   assert.deepEqual([...bundleEnum].sort(), [...EXCLUDED_SAMPLE_CATEGORIES].sort());
   assert.deepEqual([...projectionEnum].sort(), [...EXCLUDED_SAMPLE_CATEGORIES].sort());
+  assert.deepEqual([...projectionV4Enum].sort(), [...EXCLUDED_SAMPLE_CATEGORIES].sort());
 });
 
-test("the v3 runnability enum stays in sync while the closed v2 schema remains compatible", () => {
+test("the v3/v4 runnability enum stays in sync and neither schema carries retired publication release pointers", () => {
   const expected = [...new Set(RUNNABILITY_BY_HOSTING.values())].sort();
   assert.deepEqual([...bundleSchema.$defs.sample.properties.runnability.enum].sort(), expected);
   assert.deepEqual(
     [...siteProjectionSchema.$defs.sampleBundles.properties.published.items.properties.runnability.enum].sort(),
+    expected,
+  );
+  assert.deepEqual(
+    [...siteProjectionV4Schema.$defs.sampleBundles.properties.published.items.properties.runnability.enum].sort(),
     expected,
   );
   assert.deepEqual(
@@ -510,6 +519,19 @@ test("the v3 runnability enum stays in sync while the closed v2 schema remains c
     [...bundleSchema.$defs.sample.properties.runtimeHosting.enum].sort(),
     [...PUBLISHABLE_RUNTIME_HOSTING, "external-live-endpoint"].sort(),
   );
+  for (const [label, schema] of [
+    ["v3", siteProjectionSchema],
+    ["v4", siteProjectionV4Schema],
+  ]) {
+    assert.ok(
+      !schema.$defs.sampleBundles.required.includes("publication"),
+      `${label} schema must not require retired sampleBundles.publication`,
+    );
+    assert.ok(
+      !("publication" in schema.$defs.sampleBundles.properties),
+      `${label} schema must not declare retired sampleBundles.publication`,
+    );
+  }
 });
 
 test("only the exact-origin service explorer bypasses generic external exclusion", () => {
