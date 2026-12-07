@@ -255,7 +255,7 @@ was created with, and disposing it leaves the host's context running.
 
 ### React
 
-`@honua/react` exports `useHonuaController(create, deps)`,
+`@honua/sdk-js/react` exports `useHonuaController(create, deps)`,
 `useHonuaWorkbench(controller, create)`, `useHonuaControllerEvent`,
 `useHonuaWorkbenchEvent` and `useHonuaWorkbenchState(workbench, select)`.
 Instances are created in an effect and disposed in its cleanup, so StrictMode

@@ -418,7 +418,7 @@ See [the workbench section of the controller API](app-controller.md#workbench-to
 The SDK also ships framework-neutral web components (`@honua/app-platform/web-components`).
 Choose based on your app:
 
-- **Use `@honua/react`** in a React app: you get JSX, typed props, hooks that
+- **Use `@honua/sdk-js/react`** in a React app: you get JSX, typed props, hooks that
   participate in React state/effects, Suspense-friendly data flow, and
   ref-free composition with the rest of your component tree.
 - **Use web components** in a framework-agnostic page, a non-React framework, or

@@ -476,6 +476,7 @@ export function snapshotKernelConnectOptions(options: KernelConnectOptions = {})
   const metadata = snapshot.metadata === undefined ? undefined : snapshotOwnDataObject(snapshot.metadata, "metadata");
   const capabilitiesLimits = snapshotCapabilitiesLimits(snapshot.capabilitiesLimits);
   const geoparquet = snapshotGeoParquetOptions(snapshot.geoparquet);
+  const stac = snapshotStacOptions(snapshot.stac);
   return Object.freeze({
     ...(snapshot.protocol !== undefined ? { protocol: snapshot.protocol as ConnectProtocolHint } : {}),
     ...(snapshot.serviceId !== undefined ? { serviceId: snapshot.serviceId as string } : {}),
@@ -498,6 +499,7 @@ export function snapshotKernelConnectOptions(options: KernelConnectOptions = {})
       ? { resolveSource: snapshot.resolveSource as ConnectOptions["resolveSource"] }
       : {}),
     ...(geoparquet ? { geoparquet } : {}),
+    ...(stac ? { stac } : {}),
   });
 }
 
@@ -558,4 +560,10 @@ function snapshotGeoParquetOptions(value: unknown): ConnectOptions["geoparquet"]
     ...snapshot,
     ...(urls ? { urls } : {}),
   }) as ConnectOptions["geoparquet"];
+}
+
+function snapshotStacOptions(value: unknown): ConnectOptions["stac"] {
+  if (value === undefined) return undefined;
+  const snapshot = snapshotOwnDataObject(value, "stac");
+  return Object.freeze({ ...snapshot }) as ConnectOptions["stac"];
 }
