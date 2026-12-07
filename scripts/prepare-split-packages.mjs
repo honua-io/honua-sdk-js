@@ -34,8 +34,8 @@ if (!fs.existsSync(DIST_SRC_ROOT)) {
 
 // The `@honua/geometry` workspace package manifest (`packages/geometry/package.json`)
 // is the authored source of truth for its metadata and turf/proj4 runtime
-// dependencies (issue #1414 Slice 2). Ranges are still cross-checked against
-// root devDependencies so the split package and workspace pins stay in lockstep.
+// dependencies. Ranges are cross-checked against root devDependencies so the
+// split package and workspace pins stay in lockstep.
 const GEOMETRY_WORKSPACE_DIR = path.join(PROJECT_ROOT, "packages", "geometry");
 const geometryWorkspacePackageJson = JSON.parse(
   fs.readFileSync(path.join(GEOMETRY_WORKSPACE_DIR, "package.json"), "utf8"),

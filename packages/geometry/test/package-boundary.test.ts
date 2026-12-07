@@ -14,17 +14,35 @@ import {
 
 const PACKAGE_DIR = path.resolve(import.meta.dirname, "..");
 
+interface GeometryManifest {
+  name: string;
+  type: string;
+  sideEffects: boolean;
+  dependencies: Record<string, string>;
+  peerDependencies: Record<string, string>;
+  exports: Record<string, { types: string; default: string }>;
+}
+
+function readGeometryManifest(): GeometryManifest {
+  return JSON.parse(fs.readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8")) as GeometryManifest;
+}
+
+const UNIT_SQUARE = {
+  type: "Polygon" as const,
+  coordinates: [
+    [
+      [0, 0],
+      [0, 1],
+      [1, 1],
+      [1, 0],
+      [0, 0],
+    ],
+  ],
+};
+
 describe("@honua/geometry workspace package boundary", () => {
   it("exposes authored manifest metadata aligned with the geometry contract", () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8")) as {
-      name: string;
-      type: string;
-      sideEffects: boolean;
-      dependencies: Record<string, string>;
-      peerDependencies: Record<string, string>;
-      exports: Record<string, { types: string; default: string }>;
-    };
-
+    const manifest = readGeometryManifest();
     expect(manifest.name).toBe("@honua/geometry");
     expect(manifest.type).toBe("module");
     expect(manifest.sideEffects).toBe(false);
@@ -38,30 +56,15 @@ describe("@honua/geometry workspace package boundary", () => {
   });
 
   it("executes geometry operations, projection, and GeoServices conversion across the boundary", () => {
-    const square = {
-      type: "Polygon" as const,
-      coordinates: [
-        [
-          [0, 0],
-          [0, 1],
-          [1, 1],
-          [1, 0],
-          [0, 0],
-        ],
-      ],
-    };
-
-    const buffered = buffer(square, 100, "meters");
+    const buffered = buffer(UNIT_SQUARE, 100, "meters");
     expect(buffered?.type === "Polygon" || buffered?.type === "MultiPolygon").toBe(true);
-    expect(area(square)).toBeGreaterThan(0);
+    expect(area(UNIT_SQUARE)).toBeGreaterThan(0);
 
-    const mercator = project(square, 4326, 3857);
+    const mercator = project(UNIT_SQUARE, 4326, 3857);
     expect(mercator.type).toBe("Polygon");
-    const roundTripped = toWgs84(mercator, 3857);
-    expect(roundTripped.type).toBe("Polygon");
+    expect(toWgs84(mercator, 3857).type).toBe("Polygon");
 
     const geoServicesPoint = geoJsonToGeoServices({ type: "Point", coordinates: [-157.86, 21.31] });
-    const roundTrippedPoint = geoServicesToGeoJson(geoServicesPoint);
-    expect(roundTrippedPoint).toEqual({ type: "Point", coordinates: [-157.86, 21.31] });
+    expect(geoServicesToGeoJson(geoServicesPoint)).toEqual({ type: "Point", coordinates: [-157.86, 21.31] });
   });
 });
