@@ -14,10 +14,6 @@ import { defineHonuaDataExport } from "../../src/controls/data-export-element.js
 import { defineHonuaFilterBuilder } from "../../src/controls/filter-builder-element.js";
 import { defineHonuaSwipeControl } from "../../src/controls/swipe-control.js";
 import { createTemporalPlayback } from "../../src/map/temporal-playback.js";
-import {
-  type HonuaApplicationThemeTokens,
-  mountHonuaApplication,
-} from "../../src/web-components/application-context.js";
 import { createHonuaWebComponentController, defineHonuaWebComponents } from "../../src/web-components/index.js";
 import * as chrome from "./control-accessibility-chrome.js";
 import { CLASSIC_SCANNED_CONTROLS, CLASSIC_STATES_WITHOUT_A_FIXTURE } from "./control-accessibility-classic.js";
@@ -40,26 +36,20 @@ import {
 } from "./control-accessibility-data.js";
 import { featureEditor, featureInspection } from "./control-accessibility-editing.js";
 import * as kit from "./control-accessibility-kit.js";
+import { measurement } from "./control-accessibility-measurement.js";
 import * as probes from "./control-accessibility-probes.js";
 import { coordinateConversion, featureTableRecords, mountBoundedTable } from "./control-accessibility-records.js";
 import { SCENE_SCANNED_CONTROLS } from "./control-accessibility-scene-states.js";
+import {
+  type ControlState,
+  type ControlTheme,
+  DARK_THEME,
+  type Mount,
+  mountInto,
+} from "./control-accessibility-theme.js";
 
-export type ControlState = "default" | "open" | "error" | "empty";
-export type ControlTheme = "light" | "dark";
-
-export const DARK_THEME: HonuaApplicationThemeTokens = {
-  background: "#0f172a",
-  surface: "#1e293b",
-  foreground: "#e2e8f0",
-  muted: "#a3b1c6",
-  border: "#64748b",
-  accent: "#93c5fd",
-  accentForeground: "#0f172a",
-  danger: "#fca5a5",
-  colorScheme: "dark",
-};
-
-type Mount = (host: HTMLElement) => Promise<HTMLElement>;
+export type { ControlState, ControlTheme };
+export { DARK_THEME };
 
 function timeSlider(state: ControlState): Mount {
   return async (host) => {
@@ -320,15 +310,8 @@ export const SCANNED_CONTROLS: Readonly<Record<string, (state: ControlState) => 
   "web-components.coordinate-conversion": coordinateConversion,
   "web-components.feature-table-records": featureTableRecords,
   ...CLASSIC_SCANNED_CONTROLS,
+  "web-components.measurement": measurement,
 };
-
-/** Apply the theme once, on the container, through the application mount path; every control inherits it. */
-async function applyTheme(theme: ControlTheme, host: HTMLElement): Promise<void> {
-  document.documentElement.style.colorScheme = theme;
-  document.body.style.background = theme === "dark" ? (DARK_THEME.background ?? "") : "#ffffff";
-  document.body.style.color = theme === "dark" ? (DARK_THEME.foreground ?? "") : "#172033";
-  if (theme === "dark") await mountHonuaApplication({ host, register: false, theme: DARK_THEME });
-}
 
 async function mountControl(id: string, state: ControlState, theme: ControlTheme): Promise<void> {
   const mount = SCANNED_CONTROLS[id];
@@ -339,15 +322,6 @@ async function mountControl(id: string, state: ControlState, theme: ControlTheme
 /** Mount a line or pie chart with its marks, for the scans that bars get through `mountControl`. */
 async function mountChartKind(kind: "line" | "pie", theme: ControlTheme): Promise<void> {
   await mountInto(chart("default", kind), theme);
-}
-
-async function mountInto(mount: Mount, theme: ControlTheme): Promise<void> {
-  const host = document.querySelector<HTMLElement>("main") ?? document.body;
-  host.replaceChildren();
-  const element = await mount(host);
-  element.setAttribute("data-scanned", "");
-  await applyTheme(theme, host);
-  await settle();
 }
 
 defineHonuaWebComponents();
