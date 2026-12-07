@@ -110,7 +110,11 @@ export interface FeatureLayerCreateQueryResult {
   returnGeometry: boolean;
 }
 
-export interface FeatureLayerQueryCountOptions extends FeatureLayerQueryOptions {}
+export interface FeatureLayerQueryCountOptions extends FeatureLayerQueryOptions {
+  where?: string;
+  method?: QueryMethod;
+  extraParams?: Record<string, string | number | boolean>;
+}
 
 export interface FeatureLayerQueryRelatedFeaturesOptions {
   relationshipId: number;
