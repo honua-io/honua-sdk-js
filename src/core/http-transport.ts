@@ -49,6 +49,8 @@ import type {
 
 export type { PipelineFetchOptions, RedirectPolicy } from "./http-transport-interceptors.js";
 
+const BINARY_WITH_JSON_FALLBACK_ACCEPT = "application/x-protobuf, application/json;q=0.9";
+
 /** Standalone HTTP/auth/retry/cache transport implementing {@link HonuaProtocolTransport}. */
 export class HonuaHttpTransport implements HonuaProtocolTransport {
   public readonly baseUrl: string;
@@ -192,10 +194,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       method,
       init: {
         method,
-        headers: await this.composeRequestHeaders(
-          { path, method },
-          { Accept: "application/x-protobuf, application/json;q=0.9" },
-        ),
+        headers: await this.composeRequestHeaders({ path, method }, { Accept: BINARY_WITH_JSON_FALLBACK_ACCEPT }),
       },
     };
     return this.executor.execute<T>(request, {

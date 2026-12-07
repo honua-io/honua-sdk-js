@@ -64,6 +64,8 @@ export class OAuth2Provider {
   private refreshInFlight: Promise<StoredCredential> | undefined;
   /** Advances on every sign-out so a refresh that started before it cannot store its result. */
   private sessionGeneration = 0;
+  /** Cancels this tab's token request when the session ends, releasing the cross-tab refresh lock. */
+  private refreshAbort: AbortController | undefined;
   /** In-memory transaction fallback when no Web Storage is available. */
   private memoryTransaction: PkceTransaction | undefined;
 
@@ -235,12 +237,10 @@ export class OAuth2Provider {
   /** Clear stored credentials, optionally revoke them, and emit `signed-out`. */
   public async signOut(): Promise<void> {
     this.advanceSession();
-    const current = await withCrossTabLock(this.refreshLockName(), async () => {
-      const stored = await this.store.get(this.serviceKey);
-      await this.store.delete(this.serviceKey);
-      return stored;
-    });
+    const current = await this.store.get(this.serviceKey);
+    await this.store.delete(this.serviceKey);
     this.notifyInvalidated();
+    await this.clearCredentialWrittenByAnotherTab();
     this.clearTransaction();
     if (current && this.config.revocationEndpoint) {
       await this.revokeAtEndpoint(current).catch(() => {
@@ -278,6 +278,23 @@ export class OAuth2Provider {
   private advanceSession(): void {
     this.sessionGeneration += 1;
     this.refreshInFlight = undefined;
+    this.refreshAbort?.abort();
+    this.refreshAbort = undefined;
+  }
+
+  /**
+   * A refresh another tab was running when this tab signed out may store its result afterwards.
+   * Deleting again once that tab releases the refresh lock removes it; the wait is bounded so a
+   * stalled token endpoint in another tab cannot hold sign-out open.
+   */
+  private async clearCredentialWrittenByAnotherTab(): Promise<void> {
+    await withBoundedCrossTabLock(
+      this.refreshLockName(),
+      async () => {
+        await this.store.delete(this.serviceKey);
+      },
+      SIGN_OUT_LOCK_WAIT_MS,
+    );
   }
 
   private refreshLockName(): string {
@@ -316,40 +333,51 @@ export class OAuth2Provider {
       throw new HonuaAuthError("interaction_required", "No refresh token is available; call signIn().");
     }
     try {
-      const refreshed = await requestToken({
-        fetchFn: this.fetchFn,
-        tokenEndpoint: this.config.tokenEndpoint,
-        params: {
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-          client_id: this.config.clientId,
-          ...(this.config.scopes && this.config.scopes.length > 0 ? { scope: this.config.scopes.join(" ") } : {}),
-          ...this.config.extraTokenParams,
-        },
-        previous: current,
-        allowInsecureHttp: this.config.allowInsecureHttp,
-      });
+      const refreshed = await this.requestRefreshedCredential(current, refreshToken);
       if (generation !== this.sessionGeneration) throw signedOutDuringRefresh();
       await this.store.set(this.serviceKey, refreshed);
       this.emit({ type: "token-refreshed", credential: refreshed });
       return refreshed;
     } catch (error) {
       if (!(error instanceof HonuaAuthError) || generation !== this.sessionGeneration) throw error;
-      if (error.reason === "invalid_grant") {
-        const rotated = await this.store.get(this.serviceKey);
-        if (rotated?.refreshToken && rotated.refreshToken !== refreshToken) return rotated;
-      }
-      this.emit({ type: "refresh-failed", error });
-      if (error.reason === "invalid_grant") {
-        // The refresh token is dead; drop it so the next call surfaces
-        // interaction_required instead of looping on a doomed refresh.
-        this.advanceSession();
-        await this.store.delete(this.serviceKey);
-        this.notifyInvalidated();
-        this.emit({ type: "signed-out" });
-      }
-      throw error;
+      return this.recoverFromRefreshFailure(error, refreshToken);
     }
+  }
+
+  private requestRefreshedCredential(current: StoredCredential, refreshToken: string): Promise<StoredCredential> {
+    this.refreshAbort = new AbortController();
+    return requestToken({
+      signal: this.refreshAbort.signal,
+      fetchFn: this.fetchFn,
+      tokenEndpoint: this.config.tokenEndpoint,
+      params: {
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+        client_id: this.config.clientId,
+        ...(this.config.scopes && this.config.scopes.length > 0 ? { scope: this.config.scopes.join(" ") } : {}),
+        ...this.config.extraTokenParams,
+      },
+      previous: current,
+      allowInsecureHttp: this.config.allowInsecureHttp,
+    });
+  }
+
+  /** Adopts a credential another tab rotated; otherwise reports the failure and, for a dead refresh token, signs out. */
+  private async recoverFromRefreshFailure(error: HonuaAuthError, refreshToken: string): Promise<StoredCredential> {
+    const deadGrant = error.reason === "invalid_grant";
+    const stored = deadGrant ? await this.store.get(this.serviceKey) : undefined;
+    if (stored?.refreshToken && stored.refreshToken !== refreshToken) return stored;
+    this.emit({ type: "refresh-failed", error });
+    if (deadGrant) await this.dropDeadSession();
+    throw error;
+  }
+
+  /** Drop a dead refresh token so the next call surfaces interaction_required instead of looping on a doomed refresh. */
+  private async dropDeadSession(): Promise<void> {
+    this.advanceSession();
+    await this.store.delete(this.serviceKey);
+    this.notifyInvalidated();
+    this.emit({ type: "signed-out" });
   }
 
   private async exchangeCode(code: string, transaction: PkceTransaction): Promise<StoredCredential> {
@@ -527,13 +555,30 @@ export class OAuth2Provider {
   }
 }
 
+const SIGN_OUT_LOCK_WAIT_MS = 5_000;
+
 interface CrossTabLocks {
-  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+  request<T>(name: string, options: { signal?: AbortSignal }, callback: () => Promise<T>): Promise<T>;
 }
 
+function crossTabLocks(): CrossTabLocks | undefined {
+  return (globalThis as { navigator?: { locks?: CrossTabLocks } }).navigator?.locks;
+}
+
+/** Runs `task` under the named browser lock when the browser provides locks. */
 function withCrossTabLock<T>(name: string, task: () => Promise<T>): Promise<T> {
-  const locks = (globalThis as { navigator?: { locks?: CrossTabLocks } }).navigator?.locks;
-  return locks ? locks.request(name, task) : task();
+  const locks = crossTabLocks();
+  return locks ? locks.request(name, {}, task) : task();
+}
+
+/** Like {@link withCrossTabLock}, but skips `task` when the lock is not granted within `maxWaitMs`. */
+async function withBoundedCrossTabLock(name: string, task: () => Promise<void>, maxWaitMs: number): Promise<void> {
+  const locks = crossTabLocks();
+  if (!locks) return task();
+  const signal = AbortSignal.timeout(maxWaitMs);
+  await locks.request(name, { signal }, task).catch((error: unknown) => {
+    if (!signal.aborted) throw error;
+  });
 }
 
 function signedOutDuringRefresh(): HonuaAuthError {

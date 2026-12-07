@@ -44,6 +44,7 @@ function liveService() {
   return server as typeof server & Source;
 }
 
+const scattered = { orderBy: "hash(tmk_txt)", copyOptions: "ROW_GROUP_SIZE_BYTES 8192" };
 const tinyBudget = { maxBytes: 4_096, maxTimeToFirstResultMs: 10_000 };
 
 describe("byte budget", () => {
@@ -118,7 +119,6 @@ describe("byte budget", () => {
 });
 
 describe("row-group pruning", () => {
-  const scattered = { orderBy: "hash(tmk_txt)", copyOptions: "ROW_GROUP_SIZE_BYTES 8192" };
   const withIdentityBloomFilter = {
     ...scattered,
     copyOptions: `${scattered.copyOptions}, DICTIONARY_SIZE_LIMIT 4096, DICTIONARY_COMPRESSION_RATIO_THRESHOLD 0`,
@@ -138,7 +138,9 @@ describe("row-group pruning", () => {
     expect(plans[0]!.length).toBeGreaterThan(1);
     expect(plans[1]).toHaveLength(1);
   });
+});
 
+describe("row-group planning without identity bloom filters", () => {
   it("plans every row group of a spatially ordered artifact without identity bloom filters, then reports it over budget", async () => {
     const rewritten = await rewrittenParquet("*", FIXTURE_STAMP, scattered);
     track(rewritten.cleanup);

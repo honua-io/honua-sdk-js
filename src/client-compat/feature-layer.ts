@@ -109,7 +109,7 @@ export interface FeatureLayerCreateQueryResult {
   returnGeometry: boolean;
 }
 
-export type FeatureLayerQueryCountOptions = FeatureLayerQueryOptions;
+export interface FeatureLayerQueryCountOptions extends FeatureLayerQueryOptions {}
 
 export interface FeatureLayerQueryRelatedFeaturesOptions {
   relationshipId: number;
@@ -866,24 +866,30 @@ function memoryExtent(features: readonly HonuaFeature[], layerId: string): Featu
   let extent: HonuaExtent | null = null;
   for (const { geometry } of features) {
     if (!geometry) continue;
-    for (const [x, y] of memoryGeometryCoordinates(geometry as Record<string, unknown>, layerId)) {
-      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Invalid in-memory coordinates");
-      if (!extent) {
-        extent = {
-          xmin: x,
-          ymin: y,
-          xmax: x,
-          ymax: y,
-          spatialReference: geometry.spatialReference as HonuaExtent["spatialReference"],
-        };
-      }
-      extent.xmin = Math.min(extent.xmin, x);
-      extent.ymin = Math.min(extent.ymin, y);
-      extent.xmax = Math.max(extent.xmax, x);
-      extent.ymax = Math.max(extent.ymax, y);
+    const spatialReference = geometry.spatialReference as HonuaExtent["spatialReference"];
+    for (const position of memoryGeometryCoordinates(geometry as Record<string, unknown>, layerId)) {
+      extent = extentIncluding(extent, position, spatialReference);
     }
   }
   return { extent, count: features.length };
+}
+
+function extentIncluding(
+  extent: HonuaExtent | null,
+  [x, y]: number[],
+  spatialReference: HonuaExtent["spatialReference"],
+): HonuaExtent {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Invalid in-memory coordinates");
+  const px = x as number;
+  const py = y as number;
+  if (!extent) return { xmin: px, ymin: py, xmax: px, ymax: py, spatialReference };
+  return {
+    ...extent,
+    xmin: Math.min(extent.xmin, px),
+    ymin: Math.min(extent.ymin, py),
+    xmax: Math.max(extent.xmax, px),
+    ymax: Math.max(extent.ymax, py),
+  };
 }
 
 function memoryGeometryCoordinates(geometry: Record<string, unknown>, layerId: string): number[][] {
