@@ -93,12 +93,7 @@ import {
   type McpNotificationStreamStatus,
   type McpNotificationWatchOptions,
 } from "./mcp-notifications.js";
-import {
-  HONUA_STUDIO_MCP_TOOL_NAMES,
-  type McpToolErrorCode,
-  type McpToolsCallResult,
-  type StudioMcpDraft,
-} from "./mcp-protocol.js";
+import type { McpToolErrorCode, McpToolsCallResult, StudioMcpDraft } from "./mcp-protocol.js";
 import { SseChatTransport, fetchStudioAiCapabilities } from "./sse-transport.js";
 import {
   HONUA_STUDIO_TOOL_SETUP_VIEW,
@@ -155,9 +150,9 @@ export interface StudioAgentSessionOptions {
   /**
    * Which server-advertised Studio descriptors this session may route and
    * advertise. Defaults approve the canonical server family in every view, keep
-   * the allowlist empty, and use the deprecated
-   * {@link HONUA_STUDIO_MCP_TOOL_NAMES} table as the migration-diagnostic
-   * `required` baseline. See `./tool-catalog.ts`.
+   * the allowlist empty, and require no hard-coded tool names — the server's
+   * published roster is the baseline unless the consumer supplies `required`.
+   * See `./tool-catalog.ts`.
    */
   readonly studioTools?: StudioToolPolicy;
   /**
@@ -581,14 +576,7 @@ class StudioAgentSessionImpl implements StudioAgentSession {
   async #discoverTools(generation: number): Promise<StudioToolDiscoveryReport> {
     const listing = await this.#listAllToolsBounded();
     const policy = this.#options.studioTools ?? {};
-    const catalog = StudioToolCatalog.fromDescriptors(listing.tools, {
-      ...policy,
-      // The historical hard-coded table is now only the migration-diagnostic
-      // baseline: a name here the live server does not advertise (or the policy
-      // does not approve) is REPORTED, never silently dropped, and never
-      // routed on the strength of appearing in this list.
-      required: policy.required ?? HONUA_STUDIO_MCP_TOOL_NAMES,
-    });
+    const catalog = StudioToolCatalog.fromDescriptors(listing.tools, policy);
     const report = catalog.report(listing.pages);
     if (generation !== this.#discoveryGeneration) {
       // `refreshTools()`/`reconnect()` superseded this pass while `tools/list`
@@ -1127,7 +1115,13 @@ class StudioAgentSessionImpl implements StudioAgentSession {
         `Tool "${call.toolName}" is not routable by this session: ${rejection.detail}`,
       );
     }
-    return reject(call, "unknown", `No tool named "${call.toolName}" is available to this session.`);
+    return reject(
+      call,
+      "unknown",
+      this.#options.disableToolDiscovery
+        ? `No tool named "${call.toolName}" is registered on this session.`
+        : `No tool named "${call.toolName}" is offered by the server or registered on this session.`,
+    );
   }
 
   async #dispatchRuntime(call: PendingToolCall): Promise<StudioAgentToolDispatch> {
@@ -1213,10 +1207,14 @@ class StudioAgentSessionImpl implements StudioAgentSession {
   }
 
   async #reloadDraft(client: McpClient, draftId: string): Promise<StudioMcpDraft> {
-    const result = await client.callTool("honua_studio_get_draft", { draftId });
+    const reloadTool = "honua_studio_get_draft";
+    if (!this.#catalog.has(reloadTool)) {
+      throw new Error(`No tool named "${reloadTool}" is offered by the server to reload draft "${draftId}".`);
+    }
+    const result = await client.callTool(reloadTool, { draftId });
     const draft = parseStudioDraftResult(result);
     if (!draft) {
-      throw new Error(`honua_studio_get_draft returned no draft for "${draftId}".`);
+      throw new Error(`${reloadTool} returned no draft for "${draftId}".`);
     }
     const binding = { draftId: draft.draftId, generation: draft.generation };
     this.#draft = binding;

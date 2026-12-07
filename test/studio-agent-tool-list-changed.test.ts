@@ -12,7 +12,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  HONUA_STUDIO_MCP_TOOL_NAMES,
   HONUA_STUDIO_TOOL_FAMILY,
   MCP_TOOL_LIST_CHANGED_NOTIFICATION,
   type McpToolDescriptor,
@@ -480,27 +479,31 @@ describe("tools/list_changed subscription", () => {
   });
 });
 
-// ── The surface a downstream consumer migrates its own list onto ──
+// ── Explicit allowlist fallback for legacy unclassified servers ─
 //
-// honua-studio owns a 12-name `STUDIO_MCP_TOOL_NAMES` table
-// (`src/mcp/studio-tools.ts`) plus a `StudioMcpToolName` union derived from it,
-// and routes composition tools off a static bridge table. This block pins the
-// exported SDK surface that lets it delete that table: the SDK's own name list
-// is usable verbatim as an EXACT allowlist against a server older than
-// honua-server#3695 (a current one classifies the family and needs no allowlist
-// at all — see `studio-agent-server-classification.test.ts`), discovery narrows
-// it to what the live server actually advertises, and the report names the gap.
-// Nothing here declares a tool-name array of its own — that is the point.
+// A current honua-server classifies the Studio family and needs no allowlist at
+// all (see `studio-agent-server-classification.test.ts`). A downstream consumer
+// targeting a server older than honua-server#3695 supplies its own exact
+// allowlist; discovery narrows it to what the live server actually advertises,
+// and the report names any consumer-required gaps.
+
+const LEGACY_CONSUMER_ALLOWLIST = [
+  "honua_studio_add_layer",
+  "honua_studio_remove_layer",
+  "honua_studio_set_layer_style",
+  "honua_studio_set_layer_visibility",
+  "honua_studio_bind_interaction",
+] as const;
 
 describe("StudioToolCatalog as a downstream consumer's migration target", () => {
-  it("routes the server catalog with the SDK's name table as the exact allowlist", () => {
+  it("routes the server catalog with a consumer-supplied exact allowlist", () => {
     const catalog = StudioToolCatalog.fromDescriptors(
       [
         unclassified("honua_studio_add_layer"),
         unclassified("honua_studio_set_layer_style"),
         unclassified("some_other_server_tool"),
       ],
-      { allowlist: HONUA_STUDIO_MCP_TOOL_NAMES, required: HONUA_STUDIO_MCP_TOOL_NAMES },
+      { allowlist: LEGACY_CONSUMER_ALLOWLIST, required: ["honua_studio_add_layer", "honua_studio_set_layer_style"] },
     );
 
     expect(catalog.names).toEqual(["honua_studio_add_layer", "honua_studio_set_layer_style"]);
@@ -513,7 +516,7 @@ describe("StudioToolCatalog as a downstream consumer's migration target", () => 
 
   it("reports the required names the live server never advertised", () => {
     const catalog = StudioToolCatalog.fromDescriptors([unclassified("honua_studio_add_layer")], {
-      allowlist: HONUA_STUDIO_MCP_TOOL_NAMES,
+      allowlist: LEGACY_CONSUMER_ALLOWLIST,
       required: ["honua_studio_add_layer", "honua_studio_set_layer_visibility", "honua_studio_bind_interaction"],
     });
 
@@ -542,7 +545,7 @@ describe("StudioToolCatalog as a downstream consumer's migration target", () => 
     };
     const catalog = StudioToolCatalog.fromDescriptors(
       [unclassified("honua_studio_add_layer"), unclassified("honua_studio_delete_everything")],
-      { allowlist: HONUA_STUDIO_MCP_TOOL_NAMES },
+      { allowlist: LEGACY_CONSUMER_ALLOWLIST },
     );
     const dispatchable = Object.keys(bridge).filter((name) => catalog.has(name));
 

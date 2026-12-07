@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { type HonuaAgentRuntime, createHonuaAiMapKit } from "@honua/sdk-js/agent-tools";
 import {
   CHAT_EVENT_TYPE_TO_SSE_NAME,
-  HONUA_STUDIO_MCP_TOOL_NAMES,
   McpClient,
   type McpToolDescriptor,
   type McpToolsListResult,
@@ -742,9 +741,14 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(session.toolDiscovery?.discovered).toBe(20);
 
     // Every classified composition descriptor across both pages is routed…
-    for (const name of HONUA_STUDIO_MCP_TOOL_NAMES) {
-      expect(session.compositionTools).toContain(name);
-    }
+    const expectedCompositionTools = TOOLS_LIST_PAGES.flatMap((page) => page.tools)
+      .filter(
+        (tool) =>
+          (tool._meta?.["honua.studio"] as { readonly family?: string } | undefined)?.family ===
+          "honua.studio.composition",
+      )
+      .map((tool) => tool.name);
+    expect(session.compositionTools).toEqual(expectedCompositionTools);
     // …and the exact server description/schema reaches the model, unmodified.
     const advertised = session.tools.find((tool) => tool.name === "honua_studio_add_layer");
     const source = TOOLS_LIST_PAGES[0]?.tools.find((tool) => tool.name === "honua_studio_add_layer");
@@ -763,9 +767,8 @@ describe("createStudioAgentSession tool discovery", () => {
 
     const turn = await session.chat("Save it.");
 
-    // `honua_studio_save_draft` is NOT in HONUA_STUDIO_MCP_TOOL_NAMES — under the
-    // old name table this call would have been rejected as unknown.
-    expect(HONUA_STUDIO_MCP_TOOL_NAMES as readonly string[]).not.toContain("honua_studio_save_draft");
+    // `honua_studio_save_draft` is routed purely because the server advertised
+    // and classified it — no fixed SDK name table is consulted.
     expect(session.compositionTools).toEqual(
       expect.arrayContaining([
         "honua_studio_save_draft",
@@ -888,19 +891,19 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(server.toolListCursors.at(-1)).toBeUndefined();
   });
 
-  it("reports a required tool the server stopped advertising as a migration diagnostic", async () => {
+  it("reports a consumer-required tool the server stopped advertising as a migration diagnostic", async () => {
     const { session, events } = makeSession({
       turns: [textTurn("ok")],
       toolPages: compositionPage("honua_studio_get_draft", "honua_studio_add_layer"),
+      session: {
+        studioTools: { required: ["honua_studio_get_draft", "honua_studio_propose_publication"] },
+      },
     });
 
     await session.chat("hello");
 
     const report = session.toolDiscovery;
-    // Not silently dropped: every name from the deprecated table the live
-    // server no longer advertises is named in a diagnostic.
-    expect(report?.missingRequired).toContain("honua_studio_propose_publication");
-    expect(report?.missingRequired).not.toContain("honua_studio_get_draft");
+    expect(report?.missingRequired).toEqual(["honua_studio_propose_publication"]);
     expect(report?.diagnostics.join("\n")).toContain(
       'Required Studio tool "honua_studio_propose_publication" was not advertised',
     );
@@ -909,10 +912,11 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(discoveryEvents[0]).toMatchObject({ type: "toolDiscovery" });
   });
 
-  it("explains a required tool that was discovered but refused by policy", async () => {
+  it("explains a consumer-required tool that was discovered but refused by policy", async () => {
     const { session } = makeSession({
       turns: [textTurn("ok")],
       toolPages: onePage([descriptor("honua_studio_add_layer", { family: "honua.admin.tenancy" })]),
+      session: { studioTools: { required: ["honua_studio_add_layer"] } },
     });
 
     await session.chat("hello");
@@ -920,6 +924,236 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(session.toolDiscovery?.diagnostics.join("\n")).toContain(
       'Required Studio tool "honua_studio_add_layer" was discovered but not routed',
     );
+  });
+
+  it("accepts and dispatches an extra tool published by the server, and refuses an unrecognized extra tool", async () => {
+    const extraClassified: McpToolDescriptor = {
+      name: "honua_studio_add_annotation",
+      description: "Adds a map annotation to the draft.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          draftId: { type: "string" },
+          generation: { type: "integer" },
+          text: { type: "string" },
+        },
+        required: ["draftId", "generation", "text"],
+      },
+      _meta: { "honua.studio": COMPOSITION },
+    };
+    const extraUnrecognized: McpToolDescriptor = {
+      name: "honua_studio_unrecognized_extra",
+      description: "Extra tool with no recognized classification.",
+      inputSchema: { type: "object" },
+    };
+    const { server, session } = makeSession({
+      draft: { draftId: "draft-1", generation: 4 },
+      toolPages: onePage([descriptor("honua_studio_get_draft", COMPOSITION), extraClassified, extraUnrecognized]),
+      turns: [
+        toolTurn([
+          { id: "call-extra", name: "honua_studio_add_annotation", args: { text: "Check parcel" } },
+          { id: "call-unrecognized", name: "honua_studio_unrecognized_extra", args: {} },
+        ]),
+        textTurn("Added annotation and refused the unrecognized tool."),
+      ],
+      mcp: { toolCalls: [{ result: { draftId: "draft-1", generation: 5 } }] },
+    });
+
+    const turn = await session.chat("Add an annotation.");
+
+    expect(turn.status).toBe("completed");
+    expect(session.toolDiscovery?.missingRequired).toEqual([]);
+    expect(session.toolDiscovery?.diagnostics).toEqual([]);
+    expect(session.compositionTools).toEqual(["honua_studio_get_draft", "honua_studio_add_annotation"]);
+    expect(server.chatRequests[0]?.tools?.map((tool) => tool.name)).toContain("honua_studio_add_annotation");
+    expect(server.chatRequests[0]?.tools?.map((tool) => tool.name)).not.toContain("honua_studio_unrecognized_extra");
+    expect(turn.toolCalls[0]).toMatchObject({
+      plane: "composition",
+      toolName: "honua_studio_add_annotation",
+      ok: true,
+      draft: { draftId: "draft-1", generation: 5 },
+    });
+    expect(turn.toolCalls[1]).toMatchObject({
+      plane: "composition",
+      toolName: "honua_studio_unrecognized_extra",
+      ok: false,
+    });
+    expect(turn.toolCalls[1]?.errorMessage).toContain('Tool "honua_studio_unrecognized_extra" is not routable');
+    expect(server.mcpCalls).toEqual([
+      {
+        name: "honua_studio_add_annotation",
+        arguments: { draftId: "draft-1", generation: 4, text: "Check parcel" },
+      },
+    ]);
+  });
+
+  it("handles a server with a missing tool cleanly and refuses calls to the missing tool", async () => {
+    const { server, session } = makeSession({
+      draft: { draftId: "draft-1", generation: 4 },
+      // Server omits `honua_studio_remove_layer` and `honua_studio_get_draft`.
+      toolPages: compositionPage("honua_studio_add_layer"),
+      turns: [
+        toolTurn([{ id: "call-missing", name: "honua_studio_remove_layer", args: { layerId: "roads" } }]),
+        textTurn("That tool is not offered by this server."),
+      ],
+    });
+
+    const turn = await session.chat("Remove the roads layer.");
+
+    expect(turn.status).toBe("completed");
+    // No hard-coded table triggers spurious missing-required diagnostics.
+    expect(session.toolDiscovery?.missingRequired).toEqual([]);
+    expect(session.toolDiscovery?.diagnostics).toEqual([]);
+    expect(session.compositionTools).toEqual(["honua_studio_add_layer"]);
+    expect(server.chatRequests[0]?.tools?.map((tool) => tool.name)).not.toContain("honua_studio_remove_layer");
+    expect(turn.toolCalls[0]).toMatchObject({
+      plane: "unknown",
+      toolName: "honua_studio_remove_layer",
+      ok: false,
+    });
+    expect(turn.toolCalls[0]?.errorMessage).toContain(
+      'No tool named "honua_studio_remove_layer" is offered by the server',
+    );
+    expect(server.mcpCalls).toEqual([]);
+  });
+
+  it("refuses draft conflict reload when the server does not offer honua_studio_get_draft", async () => {
+    const mutateDescriptor: McpToolDescriptor = {
+      name: "honua_studio_add_layer",
+      description: "Adds a layer.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          draftId: { type: "string" },
+          generation: { type: "integer" },
+          layer: { type: "object" },
+        },
+        required: ["draftId", "generation", "layer"],
+      },
+      _meta: { "honua.studio": COMPOSITION },
+    };
+    const { server, session } = makeSession({
+      draft: { draftId: "draft-1", generation: 4 },
+      toolPages: onePage([mutateDescriptor]),
+      turns: [
+        toolTurn([{ id: "call-1", name: "honua_studio_add_layer", args: { layer: { id: "roads" } } }]),
+        textTurn("Conflict detected."),
+      ],
+      mcp: {
+        toolCalls: [{ isError: true, result: { code: "failed_precondition", message: "stale generation" } }],
+      },
+    });
+
+    const turn = await session.chat("Add roads.");
+
+    expect(turn.status).toBe("completed");
+    expect(server.mcpCalls.map((call) => call.name)).toEqual(["honua_studio_add_layer"]);
+    expect(turn.toolCalls[0]).toMatchObject({
+      plane: "composition",
+      ok: false,
+      errorCode: "failed_precondition",
+    });
+    expect(turn.toolCalls[0]?.errorMessage).toContain(
+      'No tool named "honua_studio_get_draft" is offered by the server',
+    );
+  });
+
+  it("routes a renamed server tool and refuses the retired name with a clear message", async () => {
+    const renamedDescriptor: McpToolDescriptor = {
+      name: "honua_studio_attach_layer",
+      description: "Renamed server verb for attaching a layer to a draft.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          draftId: { type: "string" },
+          generation: { type: "integer" },
+          layer: { type: "object" },
+        },
+        required: ["draftId", "generation", "layer"],
+      },
+      _meta: { "honua.studio": COMPOSITION },
+    };
+    const { server, session } = makeSession({
+      draft: { draftId: "draft-1", generation: 4 },
+      toolPages: onePage([descriptor("honua_studio_get_draft", COMPOSITION), renamedDescriptor]),
+      turns: [
+        toolTurn([
+          { id: "call-old", name: "honua_studio_add_layer", args: { layer: { id: "roads" } } },
+          { id: "call-new", name: "honua_studio_attach_layer", args: { layer: { id: "roads" } } },
+        ]),
+        textTurn("Attached roads using the current tool name."),
+      ],
+      mcp: { toolCalls: [{ result: { draftId: "draft-1", generation: 5 } }] },
+    });
+
+    const turn = await session.chat("Add the roads layer.");
+
+    expect(turn.status).toBe("completed");
+    expect(session.toolDiscovery?.missingRequired).toEqual([]);
+    expect(session.toolDiscovery?.diagnostics).toEqual([]);
+    expect(session.compositionTools).toEqual(["honua_studio_get_draft", "honua_studio_attach_layer"]);
+    expect(server.chatRequests[0]?.tools?.map((tool) => tool.name)).toContain("honua_studio_attach_layer");
+    expect(server.chatRequests[0]?.tools?.map((tool) => tool.name)).not.toContain("honua_studio_add_layer");
+    expect(turn.toolCalls[0]).toMatchObject({
+      plane: "unknown",
+      toolName: "honua_studio_add_layer",
+      ok: false,
+    });
+    expect(turn.toolCalls[0]?.errorMessage).toContain(
+      'No tool named "honua_studio_add_layer" is offered by the server',
+    );
+    expect(turn.toolCalls[1]).toMatchObject({
+      plane: "composition",
+      toolName: "honua_studio_attach_layer",
+      ok: true,
+      draft: { draftId: "draft-1", generation: 5 },
+    });
+    expect(server.mcpCalls).toEqual([
+      {
+        name: "honua_studio_attach_layer",
+        arguments: { draftId: "draft-1", generation: 4, layer: { id: "roads" } },
+      },
+    ]);
+  });
+
+  it("refuses a tool after the server renames it mid-session and routes the new name after refreshTools", async () => {
+    const { server, session } = makeSession({
+      draft: { draftId: "draft-1", generation: 4 },
+      toolPages: compositionPage("honua_studio_add_layer"),
+      turns: [
+        textTurn("ready"),
+        toolTurn([
+          { id: "call-retired", name: "honua_studio_add_layer", args: {} },
+          { id: "call-renamed", name: "honua_studio_attach_layer", args: {} },
+        ]),
+        textTurn("done"),
+      ],
+      mcp: { toolCalls: [{ result: { draftId: "draft-1", generation: 5 } }] },
+    });
+
+    await session.chat("first");
+    expect(session.compositionTools).toEqual(["honua_studio_add_layer"]);
+
+    server.setToolPages(compositionPage("honua_studio_attach_layer"));
+    await session.refreshTools();
+
+    expect(session.compositionTools).toEqual(["honua_studio_attach_layer"]);
+    const turn = await session.chat("second");
+
+    expect(turn.toolCalls[0]).toMatchObject({
+      plane: "unknown",
+      toolName: "honua_studio_add_layer",
+      ok: false,
+    });
+    expect(turn.toolCalls[0]?.errorMessage).toContain(
+      'No tool named "honua_studio_add_layer" is offered by the server',
+    );
+    expect(turn.toolCalls[1]).toMatchObject({
+      plane: "composition",
+      toolName: "honua_studio_attach_layer",
+      ok: true,
+    });
+    expect(server.mcpCalls.map((call) => call.name)).toEqual(["honua_studio_attach_layer"]);
   });
 
   it("never lets a server descriptor shadow a runtime-kit tool", async () => {
