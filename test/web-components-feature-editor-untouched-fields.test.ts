@@ -3,119 +3,78 @@
 import { expect, it, vi } from "vitest";
 
 import type { Capability, EditEnvelope, EditResult, Source } from "../src/contract/types.js";
-import type { HonuaFeatureEditorElement, HonuaFeatureEditorWorkflow } from "../src/web-components/index.js";
+import type { HonuaFeatureEditorElement } from "../src/web-components/index.js";
 import { createFeatureEditorWorkflow, defineHonuaWebComponents } from "../src/web-components/index.js";
 
-interface PermitAttributes {
+interface UntouchedRecord {
   OBJECTID?: number;
-  permit_no?: string | null;
-  permit_kind?: number | string | null;
   status?: string | null;
-  priority?: number | null;
-  inspected?: boolean | null;
-  version?: number;
+  opened_at?: number | null;
   [key: string]: unknown;
 }
 
-const SCHEMA_FIELDS = [
-  { name: "OBJECTID", type: "esriFieldTypeOID", alias: "Object ID", editable: false, nullable: false },
-  { name: "permit_no", type: "esriFieldTypeString", alias: "Permit number", length: 12, nullable: false },
-  {
-    name: "status",
-    type: "esriFieldTypeString",
-    alias: "Status",
-    domain: {
-      type: "codedValue",
-      codedValues: [
-        { name: "Open", code: "open" },
-        { name: "Closed", code: "closed" },
-        { name: "Under review", code: "review" },
-      ],
-    },
-  },
-  {
-    name: "priority",
-    type: "esriFieldTypeInteger",
-    alias: "Priority",
-    domain: { type: "range", range: [1, 5] as [number, number] },
-  },
-  { name: "inspected", type: "boolean", alias: "Inspected" },
-  { name: "version", type: "esriFieldTypeInteger", alias: "Version", editable: false },
-];
-
 const OPENED_AT = Date.UTC(2025, 11, 6, 5, 46);
 
-function makeSource(extraFields: readonly Record<string, unknown>[] = []): Source<PermitAttributes> {
+function mountEditor(attributes: Partial<UntouchedRecord> = {}) {
+  defineHonuaWebComponents();
   const capabilities = new Set<Capability>(["query", "applyEdits"]);
-  return {
+  const source = {
     descriptor: {
-      id: "permits",
+      id: "records",
       protocol: "geoservices-feature-service",
       locator: { url: "https://example.test/FeatureServer/0" },
       capabilities,
-      schema: { fields: [...SCHEMA_FIELDS, ...extraFields], primaryKey: "OBJECTID" },
+      schema: {
+        primaryKey: "OBJECTID",
+        fields: [
+          { name: "OBJECTID", type: "esriFieldTypeOID", editable: false, nullable: false },
+          {
+            name: "status",
+            type: "esriFieldTypeString",
+            domain: {
+              type: "codedValue",
+              codedValues: [
+                { name: "Open", code: "open" },
+                { name: "Closed", code: "closed" },
+              ],
+            },
+          },
+          { name: "opened_at", type: "esriFieldTypeDate", alias: "Opened" },
+        ],
+      },
     },
     capabilities,
     applyEdits: vi.fn(
-      async (envelope: EditEnvelope<PermitAttributes>): Promise<EditResult> => ({
+      async (envelope: EditEnvelope<UntouchedRecord>): Promise<EditResult> => ({
         added: [],
-        updated: envelope.updates?.length ? [{ id: envelope.updates[0]?.id ?? 1, success: true }] : [],
+        updated: envelope.updates?.length ? [{ id: 1, success: true }] : [],
         deleted: [],
       }),
     ),
-    attachments: {
-      add: vi.fn(),
-      update: vi.fn(),
-      delete: vi.fn(),
-      list: vi.fn(async () => []),
-      query: vi.fn(async () => []),
-    },
-  } as unknown as Source<PermitAttributes>;
-}
-
-const sourceWithDate = () => makeSource([{ name: "opened_at", type: "esriFieldTypeDate", alias: "Opened" }]);
-
-const feature = () => ({
-  id: 1,
-  attributes: {
-    OBJECTID: 1,
-    permit_no: "P-1",
-    permit_kind: 1,
-    status: "open",
-    priority: 3,
-    inspected: false,
-    version: 7,
-  },
-  geometry: { type: "Point", coordinates: [1, 2] } as Record<string, unknown>,
-});
-
-function mount(workflow: HonuaFeatureEditorWorkflow<PermitAttributes>): HonuaFeatureEditorElement<PermitAttributes> {
-  defineHonuaWebComponents();
-  const element = document.createElement("honua-feature-editor") as HonuaFeatureEditorElement<PermitAttributes>;
+  } as unknown as Source<UntouchedRecord>;
+  const workflow = createFeatureEditorWorkflow({ source });
+  const element = document.createElement("honua-feature-editor") as HonuaFeatureEditorElement<UntouchedRecord>;
   document.body.append(element);
   element.workflow = workflow;
-  return element;
+  workflow.setSelection({ id: 1, attributes: { OBJECTID: 1, status: "open", ...attributes } });
+  workflow.begin("update");
+  return { source, workflow, element };
 }
 
-function query<E extends Element>(element: HonuaFeatureEditorElement<PermitAttributes>, selector: string): E {
-  const found = element.shadowRoot?.querySelector<E>(selector);
-  if (!found) throw new Error(`missing ${selector}`);
-  return found;
+function fieldControl<E extends Element>(element: HonuaFeatureEditorElement<UntouchedRecord>, name: string): E {
+  const control = element.shadowRoot?.querySelector<E>(`[data-field='${name}']`);
+  if (!control) throw new Error(`missing field ${name}`);
+  return control;
 }
 
 it("renders the stored date and an empty selection, and Tab through every field sends them unchanged", async () => {
-  const source = sourceWithDate();
-  const workflow = createFeatureEditorWorkflow({ source });
-  const element = mount(workflow);
-  const selected = feature();
-  workflow.setSelection({ ...selected, attributes: { ...selected.attributes, status: null, opened_at: OPENED_AT } });
-  workflow.begin("update");
+  const { source, workflow, element } = mountEditor({ status: null, opened_at: OPENED_AT });
   const setValue = vi.spyOn(workflow, "setValue");
 
-  const date = query<HTMLInputElement>(element, "[data-field='opened_at']");
+  const date = fieldControl<HTMLInputElement>(element, "opened_at");
   expect(date.type).toBe("datetime-local");
   expect(date.getAttribute("value")).toBe("2025-12-06T05:46");
-  expect(query<HTMLSelectElement>(element, "[data-field='status']").value).toBe("");
+  expect(fieldControl<HTMLSelectElement>(element, "status").value).toBe("");
   for (const field of element.shadowRoot?.querySelectorAll<HTMLElement>("[data-field]") ?? []) {
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, composed: true }));
   }
@@ -127,11 +86,8 @@ it("renders the stored date and an empty selection, and Tab through every field 
 });
 
 it("writes a picked date back as epoch milliseconds", () => {
-  const workflow = createFeatureEditorWorkflow({ source: sourceWithDate() });
-  const element = mount(workflow);
-  workflow.setSelection(feature());
-  workflow.begin("update");
-  const control = query<HTMLInputElement>(element, "[data-field='opened_at']");
+  const { workflow, element } = mountEditor();
+  const control = fieldControl<HTMLInputElement>(element, "opened_at");
   control.value = "2026-01-02T03:04";
   control.dispatchEvent(new Event("change", { bubbles: true }));
   expect(workflow.snapshot().form?.controls.find((item) => item.name === "opened_at")?.value).toBe(
@@ -140,10 +96,6 @@ it("writes a picked date back as epoch milliseconds", () => {
 });
 
 it("keeps a stored value outside the domain selected", () => {
-  const workflow = createFeatureEditorWorkflow({ source: makeSource() });
-  const element = mount(workflow);
-  const selected = feature();
-  workflow.setSelection({ ...selected, attributes: { ...selected.attributes, status: "legacy" } });
-  workflow.begin("update");
-  expect(query<HTMLSelectElement>(element, "[data-field='status']").value).toBe("legacy");
+  const { element } = mountEditor({ status: "legacy" });
+  expect(fieldControl<HTMLSelectElement>(element, "status").value).toBe("legacy");
 });
