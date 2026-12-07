@@ -91,12 +91,13 @@ function validatePackageRegistry(packages) {
 function assignOwnedRoots(packages) {
   const ownerBySrcRoot = new Map();
   const errors = [];
-  for (const pkg of packages) {
-    for (const srcRootEntry of pkg.ownedSrcRoots ?? []) {
-      const existing = ownerBySrcRoot.get(srcRootEntry);
-      if (existing) errors.push(`src/${srcRootEntry} is claimed by both ${existing} and ${pkg.npmName}`);
-      else ownerBySrcRoot.set(srcRootEntry, pkg.npmName);
-    }
+  const entries = packages.flatMap((pkg) =>
+    (pkg.ownedSrcRoots ?? []).map((srcRootEntry) => ({ pkgName: pkg.npmName, srcRootEntry })),
+  );
+  for (const { pkgName, srcRootEntry } of entries) {
+    const existing = ownerBySrcRoot.get(srcRootEntry);
+    if (existing) errors.push(`src/${srcRootEntry} is claimed by both ${existing} and ${pkgName}`);
+    else ownerBySrcRoot.set(srcRootEntry, pkgName);
   }
   return { ownerBySrcRoot, errors };
 }
@@ -259,20 +260,27 @@ function validateWorkspaceRuntimeMeta({ pkg, authored, rootPackageJson }) {
   return errors;
 }
 
+function checkDependencyPin(label, [depName, depRange], rootPackageJson) {
+  const rootRange = rootPackageJson.dependencies?.[depName] ?? rootPackageJson.devDependencies?.[depName];
+  if (rootRange === depRange) return null;
+  return `${label} dependency "${depName}": "${depRange}" drifted from root manifest "${rootRange ?? "<missing>"}"`;
+}
+
+function checkSdkPeerPin(pkg, authored, rootPackageJson) {
+  if (pkg.extractionState !== STATE_EXTRACTED_PACKAGE) return null;
+  const sdkPeer = authored.peerDependencies?.["@honua/sdk"];
+  if (sdkPeer === undefined || sdkPeer === rootPackageJson.version) return null;
+  return `${pkg.workspaceDirectory}/package.json peerDependencies["@honua/sdk"] must match root version "${rootPackageJson.version}"`;
+}
+
 function validateWorkspaceDependencies({ pkg, authored, rootPackageJson }) {
   if (!rootPackageJson) return [];
-  const errors = [];
   const label = `${pkg.workspaceDirectory}/package.json`;
-  for (const [depName, depRange] of Object.entries(authored.dependencies ?? {})) {
-    const rootRange = rootPackageJson.dependencies?.[depName] ?? rootPackageJson.devDependencies?.[depName];
-    if (rootRange !== depRange) {
-      errors.push(`${label} dependency "${depName}": "${depRange}" drifted from root manifest "${rootRange ?? "<missing>"}"`);
-    }
-  }
-  const sdkPeer = authored.peerDependencies?.["@honua/sdk"];
-  if (pkg.extractionState === STATE_EXTRACTED_PACKAGE && sdkPeer !== undefined && sdkPeer !== rootPackageJson.version) {
-    errors.push(`${label} peerDependencies["@honua/sdk"] must match root version "${rootPackageJson.version}"`);
-  }
+  const errors = Object.entries(authored.dependencies ?? {})
+    .map((entry) => checkDependencyPin(label, entry, rootPackageJson))
+    .filter(Boolean);
+  const peerError = checkSdkPeerPin(pkg, authored, rootPackageJson);
+  if (peerError) errors.push(peerError);
   return errors;
 }
 
@@ -299,6 +307,16 @@ function validateSingleWorkspacePackage(pkg, context) {
   ];
 }
 
+function validateWorkspaceBoundariesOnDisk(packages, rootPackageJson, workspacePackagesOnDisk) {
+  const declaredWorkspaces = new Set(Array.isArray(rootPackageJson?.workspaces) ? rootPackageJson.workspaces : []);
+  const context = { declaredWorkspaces, workspacePackagesOnDisk, rootPackageJson };
+  const workspacePackages = packages.filter((pkg) => WORKSPACE_EXTRACTION_STATES.has(pkg.extractionState));
+  return {
+    count: workspacePackages.length,
+    errors: workspacePackages.flatMap((pkg) => validateSingleWorkspacePackage(pkg, context)),
+  };
+}
+
 export function evaluateWorkspaceBoundaries({
   manifest,
   srcGraph,
@@ -309,40 +327,28 @@ export function evaluateWorkspaceBoundaries({
 }) {
   const packages = manifest?.packages ?? [];
   const knownViolations = manifest?.knownViolations ?? [];
-
   const registry = validatePackageRegistry(packages);
   const ownership = validateSrcOwnership(packages, srcGraph);
-  const importCheck = validateImportGraph({
-    byName: registry.byName,
-    ownerBySrcRoot: ownership.ownerBySrcRoot,
-    srcGraph,
-    knownViolations,
-  });
-
-  const declaredWorkspaces = new Set(Array.isArray(rootPackageJson?.workspaces) ? rootPackageJson.workspaces : []);
-  const workspaceContext = { declaredWorkspaces, workspacePackagesOnDisk, rootPackageJson };
-  const workspacePackages = packages.filter((pkg) => WORKSPACE_EXTRACTION_STATES.has(pkg.extractionState));
-  const workspaceErrors = workspacePackages.flatMap((pkg) => validateSingleWorkspacePackage(pkg, workspaceContext));
-
-  const errors = [
-    ...registry.errors,
-    ...ownership.errors,
-    ...validateReleaseArtifactCoherence(registry.byName, releaseArtifacts),
-    ...validateUmbrellaEntrypoints(registry.byName, rootPackageJson),
-    ...validateAppPlatformSubpaths(registry.byName, ownership.ownerBySrcRoot, publicSurface),
-    ...importCheck.errors,
-    ...workspaceErrors,
-  ];
+  const importCheck = validateImportGraph({ byName: registry.byName, ownerBySrcRoot: ownership.ownerBySrcRoot, srcGraph, knownViolations });
+  const workspaceCheck = validateWorkspaceBoundariesOnDisk(packages, rootPackageJson, workspacePackagesOnDisk);
 
   return {
-    errors,
+    errors: [
+      ...registry.errors,
+      ...ownership.errors,
+      ...validateReleaseArtifactCoherence(registry.byName, releaseArtifacts),
+      ...validateUmbrellaEntrypoints(registry.byName, rootPackageJson),
+      ...validateAppPlatformSubpaths(registry.byName, ownership.ownerBySrcRoot, publicSurface),
+      ...importCheck.errors,
+      ...workspaceCheck.errors,
+    ],
     summary: {
       packageCount: packages.length,
       ownedSrcRootCount: ownership.ownerBySrcRoot.size,
       sourceFileCount: srcGraph.sourceFileCount,
       crossPackageEdgeCount: importCheck.crossPackageEdgeCount,
       knownViolationCount: knownViolations.length,
-      workspaceBoundaryCount: workspacePackages.length,
+      workspaceBoundaryCount: workspaceCheck.count,
     },
   };
 }
