@@ -10,7 +10,7 @@
  */
 
 import { queryFilter } from "../contract/query-filter.js";
-import type { AttachmentInfo, FeatureId, Source, SourceId } from "../contract/types.js";
+import type { AttachmentInfo, FeatureId, ProtocolNeutralSource, SourceId } from "../contract/types.js";
 import { HTMLElementBase, escapeHtml as escapeHtmlText, globalDom } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
@@ -217,7 +217,7 @@ export interface HonuaFeatureInspectionBoundedPage<T> {
 }
 
 export interface HonuaFeatureInspectionAttachmentPageRequest<T = Record<string, unknown>> {
-  readonly source: Source<T>;
+  readonly source: ProtocolNeutralSource<T>;
   readonly target: SourceQualifiedFeatureSelectionTarget;
   readonly offset: number;
   readonly limit: number;
@@ -235,15 +235,15 @@ export interface HonuaFeatureInspectionRelationshipPageResult<T = Record<string,
 }
 
 export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>> {
-  readonly resolveSource: (sourceId: SourceId) => Source<T> | undefined;
+  readonly resolveSource: (sourceId: SourceId) => ProtocolNeutralSource<T> | undefined;
   readonly sourceIds?: readonly SourceId[];
   readonly presentation?:
     | HonuaFeatureInspectionPresentation
-    | ((source: Source<T>) => HonuaFeatureInspectionPresentation | undefined);
+    | ((source: ProtocolNeutralSource<T>) => HonuaFeatureInspectionPresentation | undefined);
   readonly relationships?:
     | readonly HonuaFeatureInspectionRelationshipDefinition[]
-    | ((source: Source<T>) => readonly HonuaFeatureInspectionRelationshipDefinition[]);
-  readonly searchFields?: readonly string[] | ((source: Source<T>) => readonly string[]);
+    | ((source: ProtocolNeutralSource<T>) => readonly HonuaFeatureInspectionRelationshipDefinition[]);
+  readonly searchFields?: readonly string[] | ((source: ProtocolNeutralSource<T>) => readonly string[]);
   readonly selection?: HonuaFeatureInspectionSelectionAdapter;
   /**
    * Executes a bounded attachment request. Defaults to `AttachmentApi.listPage`
@@ -268,7 +268,7 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
   readonly baseHref?: string;
   readonly allowedLinkOrigins?: readonly string[];
   readonly authScope?: () => string;
-  readonly version?: (source: Source<T>) => string | undefined;
+  readonly version?: (source: ProtocolNeutralSource<T>) => string | undefined;
   readonly budgets?: HonuaFeatureInspectionBudgets;
   readonly detailsTtlMs?: number;
   readonly searchTtlMs?: number;
@@ -281,7 +281,7 @@ export interface CreateHonuaFeatureInspectionFromApplicationContextOptions<T = R
     "resolveSource" | "sourceIds" | "selection" | "authScope" | "version"
   > {
   /** Resolve additional sources when the context's primary binding is not enough. */
-  readonly resolveSource?: (sourceId: SourceId) => Source<T> | undefined;
+  readonly resolveSource?: (sourceId: SourceId) => ProtocolNeutralSource<T> | undefined;
   readonly sourceIds?: readonly SourceId[];
 }
 
@@ -399,7 +399,7 @@ export function createHonuaFeatureInspectionFromApplicationContext<T = Record<st
   context: HonuaApplicationContext<T>,
   options: CreateHonuaFeatureInspectionFromApplicationContextOptions<T> = {},
 ): HonuaFeatureInspectionController<T> {
-  const boundSource = (): Source<T> | undefined => context.snapshot.binding.source;
+  const boundSource = (): ProtocolNeutralSource<T> | undefined => context.snapshot.binding.source;
   const sourceIdentity = (): SourceId | undefined =>
     context.snapshot.binding.sourceIdentity ?? context.snapshot.binding.source?.descriptor.id;
   return createHonuaFeatureInspection({
@@ -812,7 +812,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
   }
 
   async #loadDetails(
-    source: Source<T>,
+    source: ProtocolNeutralSource<T>,
     candidate: HonuaFeatureInspectionCandidate<T>,
     presentation: HonuaFeatureInspectionPresentation,
     fields: readonly string[],
@@ -869,7 +869,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
   }
 
   async #loadAttachments(
-    source: Source<T>,
+    source: ProtocolNeutralSource<T>,
     target: SourceQualifiedFeatureSelectionTarget,
     signal: AbortSignal,
   ): Promise<{
@@ -950,7 +950,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
   }
 
   async #loadRelationships(
-    source: Source<T>,
+    source: ProtocolNeutralSource<T>,
     target: SourceQualifiedFeatureSelectionTarget,
     signal: AbortSignal,
   ): Promise<{
@@ -1041,24 +1041,28 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
     };
   }
 
-  #presentation(source: Source<T>): HonuaFeatureInspectionPresentation {
+  #presentation(source: ProtocolNeutralSource<T>): HonuaFeatureInspectionPresentation {
     const configured = this.options.presentation;
     return (typeof configured === "function" ? configured(source) : configured) ?? {};
   }
 
-  #relationships(source: Source<T>): readonly HonuaFeatureInspectionRelationshipDefinition[] {
+  #relationships(source: ProtocolNeutralSource<T>): readonly HonuaFeatureInspectionRelationshipDefinition[] {
     const configured = this.options.relationships;
     return (typeof configured === "function" ? configured(source) : configured) ?? [];
   }
 
-  #searchFields(source: Source<T>): readonly string[] {
+  #searchFields(source: ProtocolNeutralSource<T>): readonly string[] {
     const configured = this.options.searchFields;
     const fields = typeof configured === "function" ? configured(source) : configured;
     if (fields) return uniqueStrings(fields).slice(0, this.#maxFields);
     return searchableFields(source.descriptor.schema?.fields ?? []).slice(0, this.#maxFields);
   }
 
-  #detailsKey(source: Source<T>, target: SourceQualifiedFeatureSelectionTarget, fields: readonly string[]): string {
+  #detailsKey(
+    source: ProtocolNeutralSource<T>,
+    target: SourceQualifiedFeatureSelectionTarget,
+    fields: readonly string[],
+  ): string {
     const relationships = this.#relationships(source)
       .slice(0, this.#maxRelationships)
       .map((relationship) => `${relationship.id}:${relationship.outFields?.join(",") ?? "*"}`)
@@ -1072,7 +1076,7 @@ class FeatureInspectionController<T> implements HonuaFeatureInspectionController
     ].join("\u0001");
   }
 
-  #searchKey(source: Source<T>, query: string, fields: readonly string[]): string {
+  #searchKey(source: ProtocolNeutralSource<T>, query: string, fields: readonly string[]): string {
     return [
       source.descriptor.id,
       query.toLocaleLowerCase(),
@@ -1109,7 +1113,7 @@ class FeatureNotFoundError extends Error {
 function projectFeature<T>(
   target: SourceQualifiedFeatureSelectionTarget,
   feature: HonuaTypedFeature<T>,
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   presentation: HonuaFeatureInspectionPresentation,
   options: CreateHonuaFeatureInspectionOptions<T>,
   diagnostics: HonuaFeatureInspectionDiagnostic[],
@@ -1158,7 +1162,7 @@ function projectFeature<T>(
 }
 
 function requiredFields<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   presentation: HonuaFeatureInspectionPresentation,
   maxFields: number,
 ): readonly string[] {
@@ -1176,7 +1180,7 @@ function requiredFields<T>(
   ]).slice(0, maxFields);
 }
 
-function primaryKey<T>(source: Source<T>): string {
+function primaryKey<T>(source: ProtocolNeutralSource<T>): string {
   return (
     source.descriptor.schema?.primaryKey ??
     source.descriptor.schema?.fields?.find((field) => /^(objectid|fid|id)$/i.test(field.name))?.name ??

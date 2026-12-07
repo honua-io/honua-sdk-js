@@ -1,4 +1,4 @@
-import type { Dataset, Source } from "../contract/types.js";
+import type { Dataset, ProtocolNeutralSource, Source } from "../contract/types.js";
 import type { HonuaClient } from "../core/client.js";
 import type { HonuaOgcRecordResponse } from "../core/types.js";
 import type { DataToMapLibreMap, MountSourceOptions, mountSource } from "../map/data-to-map-bridge.js";
@@ -12,7 +12,7 @@ import {
 /** A mounted selection shared by the map, table, and analytics consumers. */
 export interface HonuaCatalogSelection {
   readonly record: HonuaOgcRecordResponse;
-  readonly source: Source;
+  readonly source: ProtocolNeutralSource;
   readonly dataset: Dataset;
   readonly layer: { readonly sourceId: string; readonly layerIds: readonly string[]; remove(): void };
 }
@@ -48,11 +48,18 @@ export interface HonuaCatalogPickerOptions {
 }
 
 /** Inject the existing adapters so controls keep their SSR-safe, core-free runtime graph. */
-export interface HonuaCatalogSelectionResolverOptions<ConnectionOptions extends object> {
+export interface HonuaCatalogSelectionResolverOptions<
+  ConnectionOptions extends object,
+  TSource extends ProtocolNeutralSource = Source,
+> {
   readonly connect: (
     options: ConnectionOptions & { signal: AbortSignal },
-  ) => Promise<{ dataset: Dataset; source(): Source }>;
-  readonly mountSource: typeof mountSource;
+  ) => Promise<{ dataset: Dataset; source(): TSource }>;
+  readonly mountSource: (
+    map: DataToMapLibreMap,
+    source: TSource,
+    options?: MountSourceOptions,
+  ) => ReturnType<typeof mountSource>;
   readonly map: DataToMapLibreMap;
   /** Return connection options only for records/endpoints approved by the application. */
   readonly optionsFor: (record: HonuaOgcRecordResponse) => ConnectionOptions | undefined;
@@ -62,9 +69,10 @@ export interface HonuaCatalogSelectionResolverOptions<ConnectionOptions extends 
 let nextCatalogMountId = 0;
 
 /** Discover and mount the same source returned to the analysis table and charts. */
-export function createCatalogSelectionResolver<ConnectionOptions extends object>(
-  options: HonuaCatalogSelectionResolverOptions<ConnectionOptions>,
-): HonuaCatalogPickerOptions["resolve"] {
+export function createCatalogSelectionResolver<
+  ConnectionOptions extends object,
+  TSource extends ProtocolNeutralSource = Source,
+>(options: HonuaCatalogSelectionResolverOptions<ConnectionOptions, TSource>): HonuaCatalogPickerOptions["resolve"] {
   return async (record, signal) => {
     const connectionOptions = options.optionsFor(record);
     if (!connectionOptions) return undefined;

@@ -1,23 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { createHonuaApplicationContext } from "../src/web-components/application-context.js";
-import { type HonuaSdkSource, adoptHonuaSdkSource } from "../src/web-components/index.js";
+import type { ProtocolNeutralSource } from "../src/web-components/index.js";
 
-function sdkSourceStub(): HonuaSdkSource {
+function sdkSourceStub(): ProtocolNeutralSource {
   return {
     descriptor: { id: "parcels" },
     protocol: () => undefined,
     adapter: () => undefined,
-  } as unknown as HonuaSdkSource;
+  } as unknown as ProtocolNeutralSource;
 }
 
-describe("adoptHonuaSdkSource", () => {
-  it("returns the same source object for an app-platform binding", () => {
+describe("protocol-neutral app-platform source binding", () => {
+  it("accepts an SDK source directly in an app-platform binding without a cast", () => {
     const sdkSource = sdkSourceStub();
-    const source = adoptHonuaSdkSource(sdkSource);
-    const context = createHonuaApplicationContext({ binding: { source } });
+    const context = createHonuaApplicationContext({ binding: { source: sdkSource } });
 
-    expect(source).toBe(sdkSource);
     expect(context.snapshot.binding.source).toBe(sdkSource);
+    expect(context.snapshot.binding.source?.descriptor.id).toBe("parcels");
   });
 });

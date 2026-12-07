@@ -16,7 +16,7 @@ import {
   uploadAttachment,
 } from "../contract/attachment-transfer.js";
 import { planCompensatingEdit, undoCommittedEdit } from "../contract/edit-compensation.js";
-import type { AttachmentInfo, FeatureId, Source, SourceId } from "../contract/types.js";
+import type { AttachmentInfo, FeatureId, ProtocolNeutralSource, Source, SourceId } from "../contract/types.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 import { attachmentWindowLoader, loadRelatedRecordWindow } from "./feature-inspection-related.js";
@@ -69,7 +69,7 @@ export interface HonuaFeatureRecordsSnapshot<T = Record<string, unknown>> {
 }
 
 export interface CreateHonuaFeatureRecordsOptions<T = Record<string, unknown>> {
-  readonly source: Source<T>;
+  readonly source: ProtocolNeutralSource<T>;
   readonly relationships?: readonly HonuaFeatureRecordsRelationship[];
   /** Records per related page, fetched from the server one page at a time. */
   readonly pageSize?: number;
@@ -77,7 +77,7 @@ export interface CreateHonuaFeatureRecordsOptions<T = Record<string, unknown>> {
   readonly limits?: AttachmentTransferLimits;
   /** A bounded attachment listing; defaults to `AttachmentApi.listPage` where the source has it. */
   readonly loadAttachmentPage?: (request: {
-    readonly source: Source<T>;
+    readonly source: ProtocolNeutralSource<T>;
     readonly target: SourceQualifiedFeatureSelectionTarget;
     readonly offset: number;
     readonly limit: number;
@@ -183,7 +183,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const transfer = this.#beginTransfer();
     try {
       const outcome = await uploadAttachment(
-        this.#options.source,
+        this.#options.source as Source<T>,
         { parentId: target.id, attachment: file, name, ...(file.type ? { contentType: file.type } : {}) },
         { limits, signal: transfer.signal, onProgress: (progress) => this.#progress(name, progress) },
       );
@@ -204,7 +204,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const generation = this.#selectionGeneration;
     const label = entry.info.name ?? String(attachmentId);
     const plan = planCompensatingEdit({ operation: "attachment-add", parentId: target.id, attachmentId });
-    const receipt = await undoCommittedEdit(this.#options.source, plan);
+    const receipt = await undoCommittedEdit(this.#options.source as Source<T>, plan);
     if (generation !== this.#selectionGeneration) return;
     if (receipt.status !== "undone") {
       return this.#notice("error", `Undo of ${label} ${receipt.status}; the attachment remains.`);
@@ -221,7 +221,7 @@ class FeatureRecordsController<T> implements HonuaFeatureRecordsController<T> {
     const transfer = this.#beginTransfer();
     try {
       const result = await deleteAttachments(
-        this.#options.source,
+        this.#options.source as Source<T>,
         { parentId: target.id, attachmentIds: [attachmentId] },
         { signal: transfer.signal, onProgress: (progress) => this.#progress(name, progress, generation) },
       );

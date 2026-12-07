@@ -36,6 +36,9 @@ type ConnectWebModule = typeof import("@connectrpc/connect-web");
 type FeatureServiceModule = typeof import("../gen/geospatial/v1/feature_service_pb.js");
 export type GrpcAdapterModule = typeof import("./grpc-adapter.js");
 
+/** Named Connect-RPC client handle owned by {@link HonuaClient}. */
+export type HonuaGrpcConnectClient = Client<typeof FeatureService>;
+
 export interface GrpcWebRuntimeHandles {
   readonly createClient: ConnectModule["createClient"];
   readonly createGrpcWebTransport: ConnectWebModule["createGrpcWebTransport"];
@@ -112,21 +115,21 @@ export interface HonuaGrpcChannelConfig {
   ) => Promise<Response>;
   readonly loadRuntime: () => Promise<GrpcWebRuntimeHandles>;
   readonly loadAdapter: () => Promise<GrpcAdapterModule>;
-  readonly getOverrideClient?: () => Client<typeof FeatureService> | undefined;
+  readonly getOverrideClient?: () => HonuaGrpcConnectClient | undefined;
 }
 
 /** Lazy Connect-RPC / gRPC-Web channel owned by `HonuaClient`. */
 export class HonuaGrpcChannel {
-  private connectClient: Client<typeof FeatureService> | undefined;
-  private connectClientPromise: Promise<Client<typeof FeatureService>> | undefined;
+  private connectClient: HonuaGrpcConnectClient | undefined;
+  private connectClientPromise: Promise<HonuaGrpcConnectClient> | undefined;
 
   public constructor(private readonly config: HonuaGrpcChannelConfig) {}
 
-  public get activeClient(): Client<typeof FeatureService> | undefined {
+  public get activeClient(): HonuaGrpcConnectClient | undefined {
     return this.config.getOverrideClient?.() ?? this.connectClient;
   }
 
-  public get pendingClientPromise(): Promise<Client<typeof FeatureService>> | undefined {
+  public get pendingClientPromise(): Promise<HonuaGrpcConnectClient> | undefined {
     return this.connectClientPromise;
   }
 
@@ -134,7 +137,7 @@ export class HonuaGrpcChannel {
     return this.config.grpcWebRuntime ?? getRegisteredGrpcWebRuntime();
   }
 
-  public async ensureClient(): Promise<Client<typeof FeatureService>> {
+  public async ensureClient(): Promise<HonuaGrpcConnectClient> {
     const existing = this.activeClient;
     if (existing) return existing;
     let initPromise = this.connectClientPromise;
