@@ -37,6 +37,11 @@ describe("query-pagination result integrity", () => {
     expect(contract?.status).toBe("failed");
   });
 
+  it("rejects a malformed single cursorless page instead of skipping it", async () => {
+    const { contract } = await queryPagination([{ structuredContent: { features: [null], nextCursor: null } }]);
+    expect(contract?.status).toBe("failed");
+  });
+
   it("preserves a valid empty terminal page", async () => {
     const { contract } = await queryPagination([
       featurePage(0, "one"),
