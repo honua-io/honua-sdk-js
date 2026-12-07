@@ -1,6 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-// The report script is plain ESM; import its pure comparison helper directly.
-import { evaluateBudgets } from "../scripts/report-bundle-sizes.mjs";
+import { bundleBudgetKeysForEntrypoint, entrypointsInTier } from "../scripts/lib/public-surface.mjs";
+import { MEASURED_BUNDLE_TARGETS, evaluateBudgets } from "../scripts/report-bundle-sizes.mjs";
 
 describe("evaluateBudgets", () => {
   const budgets = {
@@ -50,5 +53,24 @@ describe("evaluateBudgets", () => {
     const { failures, missingBudget } = evaluateBudgets(measurements, budgets);
     expect(failures).toHaveLength(0);
     expect(missingBudget).toEqual(["/mystery"]);
+  });
+});
+
+describe("stable entrypoint bundle-budget coverage", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const publicSurface = JSON.parse(fs.readFileSync(path.join(repoRoot, "config", "public-surface.json"), "utf8"));
+  const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+  const budgets = JSON.parse(fs.readFileSync(path.join(repoRoot, "bundle-budgets.json"), "utf8")).entrypoints;
+
+  it("declares a measured target and ceiling for every browser-targeted stable entrypoint", () => {
+    const measured = new Set(MEASURED_BUNDLE_TARGETS);
+    const stable = entrypointsInTier(publicSurface, "stable");
+    for (const entrypoint of stable) {
+      for (const key of bundleBudgetKeysForEntrypoint(entrypoint.subpath, packageJson)) {
+        expect(measured.has(key), `${entrypoint.subpath} -> ${key} in report-bundle-sizes.mjs`).toBe(true);
+        expect(budgets[key]?.min, `${entrypoint.subpath} -> ${key} min ceiling`).toBeGreaterThan(0);
+        expect(budgets[key]?.gzip, `${entrypoint.subpath} -> ${key} gzip ceiling`).toBeGreaterThan(0);
+      }
+    }
   });
 });
