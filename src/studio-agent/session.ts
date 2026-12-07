@@ -1082,23 +1082,7 @@ class StudioAgentSessionImpl implements StudioAgentSession {
       return this.#dispatchRuntime(call);
     }
     if (this.#canSelectWorkflowView && call.toolName === SELECT_WORKFLOW_VIEW) {
-      const args = asRecord(call.args);
-      if (typeof args.view !== "string" || Object.keys(args).some((key) => key !== "view")) {
-        return reject(call, "runtime", "Provide only the bounded workflow view name.");
-      }
-      try {
-        const report = await this.selectWorkflowView(args.view);
-        if (report.errorMessage) return reject(call, "runtime", report.errorMessage);
-        return {
-          toolCallId: call.toolCallId,
-          toolName: call.toolName,
-          plane: "runtime",
-          ok: true,
-          content: stringify({ status: "ok", view: args.view, tools: report.routed }),
-        };
-      } catch (error) {
-        return reject(call, "runtime", errorMessage(error));
-      }
+      return this.#dispatchWorkflowView(call);
     }
     // The discovered, policy-approved catalog is the ONLY routing authority for
     // the composition plane. A `honua_studio_`-prefixed name the server did not
@@ -1115,13 +1099,33 @@ class StudioAgentSessionImpl implements StudioAgentSession {
         `Tool "${call.toolName}" is not routable by this session: ${rejection.detail}`,
       );
     }
-    return reject(
-      call,
-      "unknown",
-      this.#options.disableToolDiscovery
-        ? `No tool named "${call.toolName}" is registered on this session.`
-        : `No tool named "${call.toolName}" is offered by the server or registered on this session.`,
-    );
+    return reject(call, "unknown", this.#unknownToolMessage(call.toolName));
+  }
+
+  #unknownToolMessage(toolName: string): string {
+    return this.#options.disableToolDiscovery
+      ? `No tool named "${toolName}" is registered on this session.`
+      : `No tool named "${toolName}" is offered by the server or registered on this session.`;
+  }
+
+  async #dispatchWorkflowView(call: PendingToolCall): Promise<StudioAgentToolDispatch> {
+    const args = asRecord(call.args);
+    if (typeof args.view !== "string" || Object.keys(args).some((key) => key !== "view")) {
+      return reject(call, "runtime", "Provide only the bounded workflow view name.");
+    }
+    try {
+      const report = await this.selectWorkflowView(args.view);
+      if (report.errorMessage) return reject(call, "runtime", report.errorMessage);
+      return {
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        plane: "runtime",
+        ok: true,
+        content: stringify({ status: "ok", view: args.view, tools: report.routed }),
+      };
+    } catch (error) {
+      return reject(call, "runtime", errorMessage(error));
+    }
   }
 
   async #dispatchRuntime(call: PendingToolCall): Promise<StudioAgentToolDispatch> {

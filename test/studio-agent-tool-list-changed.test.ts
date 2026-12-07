@@ -483,9 +483,9 @@ describe("tools/list_changed subscription", () => {
 //
 // A current honua-server classifies the Studio family and needs no allowlist at
 // all (see `studio-agent-server-classification.test.ts`). A downstream consumer
-// targeting a server older than honua-server#3695 supplies its own exact
-// allowlist; discovery narrows it to what the live server actually advertises,
-// and the report names any consumer-required gaps.
+// targeting an older unclassified server supplies its own exact allowlist;
+// discovery narrows it to what the live server actually advertises, and the
+// report names any consumer-required gaps.
 
 const LEGACY_CONSUMER_ALLOWLIST = [
   "honua_studio_add_layer",
