@@ -209,7 +209,7 @@ describe("Honua web component controller", () => {
       const tables = await refreshOnEveryNotification(createHonuaWebComponentControllerFromRuntime(runtimeWith(query)));
 
       expect(tables.at(-1)).toMatchObject({ totalCount: 5000, exceededTransferLimit: true });
-      expect(query).toHaveBeenCalledTimes(2);
+      expect(query).toHaveBeenCalledTimes(1);
     });
 
     it("queries an empty Layer once instead of looping", async () => {
@@ -217,6 +217,17 @@ describe("Honua web component controller", () => {
       await refreshOnEveryNotification(createHonuaWebComponentControllerFromRuntime(runtimeWith(query)));
 
       expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the text fields before a first search, so it still searches the source", async () => {
+      const query = vi.fn(async (request?: Query) => (request?.filter ? page(["Waikiki pier"]) : page(["Harbor"])));
+      const controller = createHonuaWebComponentControllerFromRuntime(runtimeWith(query), { searchFields: ["name"] });
+
+      const results = await controller.search("waikiki", { sourceId: "incidents" });
+
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(query.mock.calls[0]?.[0]).toMatchObject({ pagination: { limit: 1 } });
+      expect(results.map((result) => result.label)).toEqual(["Waikiki pier"]);
     });
 
     it("searches the source, not only the cached page", async () => {

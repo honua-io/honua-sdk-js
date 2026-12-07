@@ -30,6 +30,7 @@ import type {
   HonuaWebComponentController,
   HonuaWebComponentRuntimeLike,
   HonuaWebComponentState,
+  RuntimeFeatureSource,
 } from "./types.js";
 
 export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
@@ -306,21 +307,24 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
 
     try {
       const filter = options.filter ?? this.#state.filters[resolvedSourceId];
-      const textFields = this.#textFieldsBySource.get(resolvedSourceId) ?? [];
+      const searching = Boolean(filter?.text?.trim());
+      const textFields = searching ? await this.#textFields(resolvedSourceId, source, options.signal) : [];
       const result = await source.query(runtimeFeatureQuery<T>(filter, options, textFields));
       const searchedOnSource = textSearchFilter(filter?.text, textFields) !== undefined;
       const sourceRows = result.features.map((feature, index) => normalizeFeature(resolvedSourceId, feature, index));
       const rows = searchedOnSource ? sourceRows : filterRows(sourceRows, filter);
       const fields = result.fields?.map((field) => field.name) ?? options.fields ?? inferFields(rows);
       if (result.fields) this.#textFieldsBySource.set(resolvedSourceId, textFieldNames(result.fields));
-      if (!filter?.text?.trim()) this.#cacheRuntimeRows(resolvedSourceId, rows);
+      if (!searching) this.#cacheRuntimeRows(resolvedSourceId, rows);
+      const sourceTotals = !searching || searchedOnSource;
       return {
         sourceId: resolvedSourceId,
         status: "ready",
         fields,
+        ...(result.fields ? { fieldInfos: result.fields } : {}),
         rows,
-        totalCount: result.totalCount ?? rows.length,
-        exceededTransferLimit: result.exceededTransferLimit,
+        totalCount: sourceTotals ? (result.totalCount ?? rows.length) : rows.length,
+        exceededTransferLimit: sourceTotals ? result.exceededTransferLimit : undefined,
       };
     } catch (error) {
       return {
@@ -500,9 +504,11 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     return table.rows;
   }
 
-  /** Caching notifies listeners, which re-query; an unchanged page must not notify, or an empty Layer loops. */
+  /**
+   * Keeps the latest page for selection and search without notifying: listeners re-query on a notification, so
+   * notifying here would loop on an empty Layer or between tables with different page sizes.
+   */
   #cacheRuntimeRows(sourceId: string, rows: readonly HonuaFeatureRecord<T>[]): void {
-    if (JSON.stringify(this.#state.featuresBySource[sourceId] ?? []) === JSON.stringify(rows)) return;
     this.#state = {
       ...this.#state,
       featuresBySource: {
@@ -510,7 +516,20 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
         [sourceId]: rows.map(copyFeature),
       },
     };
-    this.#notify();
+  }
+
+  /** The source's text fields, read once from a one-row query when no earlier result listed them. */
+  async #textFields(
+    sourceId: string,
+    source: RuntimeFeatureSource<T>,
+    signal: AbortSignal | undefined,
+  ): Promise<readonly string[]> {
+    const known = this.#textFieldsBySource.get(sourceId);
+    if (known) return known;
+    const probe = await source.query({ pagination: { limit: 1 }, ...(signal ? { signal } : {}) });
+    const textFields = textFieldNames(probe.fields);
+    this.#textFieldsBySource.set(sourceId, textFields);
+    return textFields;
   }
 
   #notify(): void {

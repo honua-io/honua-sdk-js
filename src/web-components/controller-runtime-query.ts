@@ -1,12 +1,13 @@
 import { type QueryFilterExpression, queryFilter } from "../contract/query-filter.js";
 import type { Query } from "../contract/types.js";
+import type { DescribedField } from "../core/field-value-format.js";
 import type { HonuaFilterState, HonuaQueryFeaturesOptions } from "./types.js";
 
 /** Text field types a case-insensitive `like` can search. */
 const TEXT_FIELD_TYPES = new Set(["string", "esrifieldtypestring", "esrifieldtypeguid", "esrifieldtypeglobalid"]);
 
 /** The names of the text fields in a runtime result's field list. */
-export function textFieldNames(fields: readonly { readonly name: string; readonly type?: string }[] = []): string[] {
+export function textFieldNames(fields: readonly DescribedField[] = []): string[] {
   return fields.filter((field) => TEXT_FIELD_TYPES.has((field.type ?? "").toLowerCase())).map((field) => field.name);
 }
 
