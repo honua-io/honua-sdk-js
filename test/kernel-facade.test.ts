@@ -748,27 +748,20 @@ describe("createHonua application kernel facade", () => {
     expect(getterCalls).toBe(0);
     await honua.dispose();
   });
+});
 
-  it("projects static STAC discovery inspection as frozen credential-safe data and forwards stac traversal options", async () => {
-    const raw = mockConnection(["stac-item"], {
-      endpoint: "https://data.example.test/stac/item.json",
-    });
+describe("createHonua static STAC inspection", () => {
+  it("projects static STAC discovery inspection as frozen credential-safe data and forwards stac options", async () => {
+    const raw = mockConnection(["stac-item"], { endpoint: MOCK_STAC_ITEM_URL });
     const stacConnection: HonuaConnection = {
       ...raw.connection,
-      inspection: {
-        ...raw.connection.inspection,
-        protocol: "stac",
-        stacStatic: mockStacStaticInspection(),
-      },
+      inspection: { ...raw.connection.inspection, protocol: "stac", stacStatic: mockStacStaticInspection() },
     };
     const calls: ConnectOptions[] = [];
     const stacOptions = { maxDocuments: 4, maxDepth: 1 };
     const honua = createHonuaKernel({ connectDelegate: sequenceDelegate(calls, [stacConnection]) });
 
-    const connection = await honua.connect("https://data.example.test/stac/item.json", {
-      protocol: "stac",
-      stac: stacOptions,
-    });
+    const connection = await honua.connect(MOCK_STAC_ITEM_URL, { protocol: "stac", stac: stacOptions });
     stacOptions.maxDocuments = 999;
 
     const inspection = await connection.inspect();

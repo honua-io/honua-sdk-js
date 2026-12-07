@@ -356,7 +356,9 @@ describe("Imagery and COG Quickstart sample", () => {
     expect(faded.layers.find((state) => state.layer.id === "oahu-wms-natural-color")?.opacity).toBe(0.35);
     expect(plan.layers.find((state) => state.layer.id === "oahu-wms-natural-color")?.opacity).toBe(0.82);
   });
+});
 
+describe("Imagery and COG Quickstart kernel discovery", () => {
   it("discovers the fixture STAC COG candidate through createHonua().connect() and inspect()", async () => {
     const fetchFn = createFixtureCogFetch({
       appRootUrl: new URL("https://range.samples.test/"),
