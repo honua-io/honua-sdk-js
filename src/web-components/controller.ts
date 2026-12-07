@@ -1,8 +1,16 @@
 import type { SnappingConfig } from "../contract/edit-snapping.js";
-import type { FeatureId, Query } from "../contract/index.js";
+import type { FeatureId } from "../contract/index.js";
 import { trimChar } from "../core/path-utils.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import type { HonuaLayerSpecification } from "../style/index.js";
+import {
+  EMPTY_RUNTIME_SEARCH_FIELDS,
+  type RuntimeSearchFields,
+  hasLikeMetacharacters,
+  runtimeFeatureQuery,
+  runtimeSearchFields,
+  textSearchFilter,
+} from "./controller-runtime-query.js";
 import type {
   CreateHonuaWebComponentControllerOptions,
   HonuaChartModel,
@@ -29,6 +37,7 @@ import type {
   HonuaWebComponentController,
   HonuaWebComponentRuntimeLike,
   HonuaWebComponentState,
+  RuntimeFeatureSource,
 } from "./types.js";
 
 export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
@@ -36,6 +45,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
 {
   readonly #listeners = new Set<HonuaControllerStateListener<T>>();
   readonly #fieldsBySource = new Map<string, readonly string[]>();
+  readonly #searchFieldsBySource = new Map<string, RuntimeSearchFields>();
   readonly #searchFields: readonly string[] | undefined;
   readonly #runtime: HonuaWebComponentRuntimeLike<T> | undefined;
   readonly #measurementGeometry: HonuaMeasureProvider | undefined;
@@ -299,27 +309,32 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
       };
     }
 
-    const inMemoryRows = this.#state.featuresBySource[resolvedSourceId] ?? [];
-    if (inMemoryRows.length > 0 || !this.#runtime?.dataset) {
-      return this.#queryInMemory(resolvedSourceId, options);
-    }
-
-    const source = this.#runtime.dataset.source(resolvedSourceId);
+    const source = this.#runtime?.dataset?.source(resolvedSourceId);
     if (!source) return this.#queryInMemory(resolvedSourceId, options);
 
     try {
-      const request = queryOptionsToRuntimeQuery(this.#state.filters[resolvedSourceId], options);
-      const result = await source.query(request);
-      const rows = result.features.map((feature, index) => normalizeFeature(resolvedSourceId, feature, index));
+      const filter = options.filter ?? this.#state.filters[resolvedSourceId];
+      const searching = Boolean(filter?.text?.trim());
+      const searchFields = searching
+        ? await this.#searchFieldsFor(resolvedSourceId, source, options.signal)
+        : EMPTY_RUNTIME_SEARCH_FIELDS;
+      const result = await source.query(runtimeFeatureQuery<T>(filter, options, searchFields));
+      const searchedOnSource = textSearchFilter(filter?.text, searchFields) !== undefined;
+      const wildcardSearch = searchedOnSource && hasLikeMetacharacters(filter?.text);
+      const sourceRows = result.features.map((feature, index) => normalizeFeature(resolvedSourceId, feature, index));
+      const rows = !searchedOnSource || wildcardSearch ? filterRows(sourceRows, filter) : sourceRows;
       const fields = result.fields?.map((field) => field.name) ?? options.fields ?? inferFields(rows);
-      this.#cacheRuntimeRows(resolvedSourceId, rows);
+      if (result.fields) this.#searchFieldsBySource.set(resolvedSourceId, runtimeSearchFields(result.fields));
+      if (!searching) this.#cacheRuntimeRows(resolvedSourceId, rows);
+      const sourceTotals = !searching || (searchedOnSource && !wildcardSearch);
       return {
         sourceId: resolvedSourceId,
         status: "ready",
         fields,
+        ...(result.fields ? { fieldInfos: result.fields } : {}),
         rows,
-        totalCount: result.totalCount ?? rows.length,
-        exceededTransferLimit: result.exceededTransferLimit,
+        totalCount: sourceTotals ? (result.totalCount ?? rows.length) : rows.length,
+        exceededTransferLimit: sourceTotals ? result.exceededTransferLimit : undefined,
       };
     } catch (error) {
       return {
@@ -345,7 +360,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     const results: HonuaSearchResult<T>[] = [];
 
     for (const sourceId of sourceIds) {
-      const rows = await this.#searchRows(sourceId, fields, options.signal);
+      const rows = await this.#searchRows(sourceId, { fields, text: trimmed, signal: options.signal });
       for (const row of rows) {
         if (!featureMatches(row, needle, fields)) continue;
         results.push({
@@ -484,21 +499,25 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
     };
   }
 
+  /** A runtime source is searched on the server, so rows outside the cached page are found too. */
   async #searchRows(
     sourceId: string,
-    fields: readonly string[] | undefined,
-    signal: AbortSignal | undefined,
+    search: { readonly fields?: readonly string[]; readonly text: string; readonly signal?: AbortSignal },
   ): Promise<readonly HonuaFeatureRecord<T>[]> {
-    const rows = this.#state.featuresBySource[sourceId] ?? [];
-    if (rows.length > 0 || !this.#runtime?.dataset?.source(sourceId)) return rows;
+    if (!this.#runtime?.dataset?.source(sourceId)) return this.#state.featuresBySource[sourceId] ?? [];
     const table = await this.queryFeatures(sourceId, {
-      fields,
+      ...(search.fields ? { fields: search.fields } : {}),
+      filter: { ...this.#state.filters[sourceId], text: search.text },
       pagination: { limit: 1000 },
-      ...(signal ? { signal } : {}),
+      ...(search.signal ? { signal: search.signal } : {}),
     });
     return table.rows;
   }
 
+  /**
+   * Keeps the latest page for selection and search without notifying: listeners re-query on a notification, so
+   * notifying here would loop on an empty Layer or between tables with different page sizes.
+   */
   #cacheRuntimeRows(sourceId: string, rows: readonly HonuaFeatureRecord<T>[]): void {
     this.#state = {
       ...this.#state,
@@ -507,7 +526,20 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
         [sourceId]: rows.map(copyFeature),
       },
     };
-    this.#notify();
+  }
+
+  /** The source's searchable fields, read once from a one-row query when no earlier result listed them. */
+  async #searchFieldsFor(
+    sourceId: string,
+    source: RuntimeFeatureSource<T>,
+    signal: AbortSignal | undefined,
+  ): Promise<RuntimeSearchFields> {
+    const known = this.#searchFieldsBySource.get(sourceId);
+    if (known) return known;
+    const probe = await source.query({ pagination: { limit: 1 }, ...(signal ? { signal } : {}) });
+    const searchFields = runtimeSearchFields(probe.fields);
+    this.#searchFieldsBySource.set(sourceId, searchFields);
+    return searchFields;
   }
 
   #notify(): void {
@@ -586,19 +618,6 @@ export function legendFromMapDocument(
     layerId: layer.id,
     ...(layerColor(layer) ? { color: layerColor(layer) } : {}),
   }));
-}
-
-function queryOptionsToRuntimeQuery<T>(
-  filter: HonuaFilterState | undefined,
-  options: HonuaQueryFeaturesOptions,
-): Query<T> {
-  const query: Query<T> = {
-    ...(filter?.expression ? { where: filter.expression } : {}),
-    ...(options.fields ? { fields: options.fields } : {}),
-    ...(options.pagination ? { pagination: options.pagination } : {}),
-    ...(options.signal ? { signal: options.signal } : {}),
-  };
-  return query;
 }
 
 function normalizeFeaturesBySource<T>(

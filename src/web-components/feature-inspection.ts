@@ -14,6 +14,7 @@ import type { AttachmentInfo, FeatureId, ProtocolNeutralSource, SourceId } from 
 import { HTMLElementBase, escapeHtml as escapeHtmlText, globalDom } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
+import { type FieldDateFormatter, formatFieldValue } from "../core/field-value-format.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import { featureSelectionKey, sourceFeatureSelectionTarget } from "../exploration/selection.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
@@ -267,6 +268,8 @@ export interface CreateHonuaFeatureInspectionOptions<T = Record<string, unknown>
   ) => string | undefined;
   readonly baseHref?: string;
   readonly allowedLinkOrigins?: readonly string[];
+  /** Formats date field values; an application context's `formatDate` fits. Defaults to ISO 8601. */
+  readonly formatDate?: FieldDateFormatter;
   readonly authScope?: () => string;
   readonly version?: (source: ProtocolNeutralSource<T>) => string | undefined;
   readonly budgets?: HonuaFeatureInspectionBudgets;
@@ -403,6 +406,7 @@ export function createHonuaFeatureInspectionFromApplicationContext<T = Record<st
   const sourceIdentity = (): SourceId | undefined =>
     context.snapshot.binding.sourceIdentity ?? context.snapshot.binding.source?.descriptor.id;
   return createHonuaFeatureInspection({
+    formatDate: (date) => context.formatDate(date),
     ...options,
     resolveSource: (sourceId) => {
       const source = boundSource();
@@ -1126,7 +1130,7 @@ function projectFeature<T>(
     name,
     label: schemaFields.get(name)?.alias ?? name,
     value: attributes[name],
-    text: formatHonuaInspectionValue(attributes[name]),
+    text: formatFieldValue(attributes[name], schemaFields.get(name), options.formatDate),
   }));
   const links: HonuaFeatureInspectionLink[] = [];
   for (const link of presentation.links ?? []) {
@@ -1148,7 +1152,11 @@ function projectFeature<T>(
     links.push({ label: link.label, href, external: safeOrigin(href) !== baseOrigin });
   }
   const description = presentation.description
-    ? sanitizeHonuaInspectionRichText(interpolateInspectionTemplate(presentation.description, attributes))
+    ? sanitizeHonuaInspectionRichText(
+        interpolateInspectionTemplate(presentation.description, (field) =>
+          formatFieldValue(attributes[field], schemaFields.get(field), options.formatDate),
+        ),
+      )
     : undefined;
   return {
     target,
@@ -1450,22 +1458,11 @@ export function sanitizeHonuaInspectionHref(
 
 /** Format a scalar popup/detail value without interpreting it as markup. */
 export function formatHonuaInspectionValue(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "object") {
-    try {
-      return JSON.stringify(value);
-    } catch {
-      return "[unavailable]";
-    }
-  }
-  return String(value);
+  return formatFieldValue(value, undefined);
 }
 
-function interpolateInspectionTemplate(template: string, attributes: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\{([A-Za-z_][A-Za-z0-9_.:]*)\}/g, (_match, field: string) =>
-    formatHonuaInspectionValue(attributes[field]),
-  );
+function interpolateInspectionTemplate(template: string, fieldText: (field: string) => string): string {
+  return template.replace(/\{([A-Za-z_][A-Za-z0-9_.:]*)\}/g, (_match, field: string) => fieldText(field));
 }
 
 /** Accessible search + popup/details presentation for a feature inspection controller. */

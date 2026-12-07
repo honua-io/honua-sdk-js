@@ -14,6 +14,7 @@ import {
   type HonuaWebComponentController,
   createHonuaWebComponentController,
   defineHonuaWebComponents,
+  timeWindowFilterClause,
 } from "../src/web-components/index.js";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -145,16 +146,21 @@ it("<honua-exploration> attribute binding: publishes the filter builder's clause
   expect(builder.draft?.rows).toEqual([]);
 });
 
-it("<honua-exploration> attribute binding: publishes the time window as a between filter on the time field", async () => {
+it("<honua-exploration> attribute binding: publishes the half-open time window on the time field", async () => {
   const { exploration, slider, setFilter } = await workspace();
   slider.dispatchEvent(timeChange(Date.UTC(2026, 5, 1), Date.UTC(2026, 5, 2)));
   await flush();
-  const window = ["2026-06-01T00:00:00.000Z", "2026-06-02T00:00:00.000Z"];
-  expect(exploration.context.state.filters.time).toEqual({ field: "opened", operator: "between", value: window });
+  const window = ["2026-06-01T00:00:00.000Z", "2026-06-02T00:00:00.000Z"] as const;
+  expect(exploration.context.state.filters.time).toEqual(
+    timeWindowFilterClause("opened", {
+      start: Date.parse(window[0]),
+      end: Date.parse(window[1]),
+    }),
+  );
   expect(setFilter).toHaveBeenLastCalledWith("parcels-fill", [
     "all",
     [">=", ["get", "opened"], window[0]],
-    ["<=", ["get", "opened"], window[1]],
+    ["<", ["get", "opened"], window[1]],
   ]);
 });
 
@@ -169,9 +175,7 @@ it("<honua-exploration> attribute binding: moves the time slider to a window ano
   const start = Date.parse(window[0] as string);
   expect(scrub).toHaveBeenCalledWith(start);
   expect(exploration.context.state.filters.time).toEqual({
-    field: "opened",
-    operator: "between",
-    value: [new Date(start).toISOString(), new Date(start + 1).toISOString()],
+    ...timeWindowFilterClause("opened", { start, end: start + 1 }),
     appliesTo: ["parcels"],
   });
 });

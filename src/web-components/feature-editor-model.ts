@@ -418,6 +418,8 @@ export interface HonuaEditorFieldControl {
   readonly label: string;
   readonly kind: HonuaEditorControlKind;
   readonly value: unknown;
+  /** The value as the DOM control carries it (see {@link editorFieldInputValue}). */
+  readonly inputValue: string;
   readonly required: boolean;
   readonly readOnly: boolean;
   readonly nullable: boolean;
@@ -528,6 +530,7 @@ function buildControl(
     label: field.alias ?? field.name,
     kind,
     value: value ?? null,
+    inputValue: editorFieldInputValue(field, value),
     required: (field.required === true || field.nullable === false) && !serverAssignedOnCreate,
     readOnly: field.editable === false || input.operation === "delete",
     nullable: field.nullable !== false,
@@ -544,7 +547,8 @@ export function editorControlKind(field: EditWorkflowField): HonuaEditorControlK
   if (field.domain?.type === "coded-value" && (field.domain.codedValues?.length ?? 0) > 0) return "select";
   const type = (field.type ?? "").toLowerCase();
   if (type.includes("bool")) return "checkbox";
-  if (type.includes("datetime") || type.includes("timestamp")) return "datetime";
+  if (type.includes("datetime") || type.includes("timestamp") || type === "date-time" || type === "esrifieldtypedate")
+    return "datetime";
   if (type.includes("date")) return "date";
   if (
     type.includes("int") ||
@@ -589,12 +593,23 @@ export function coerceEditorFieldValue(field: EditWorkflowField, raw: string | b
     return raw === "" ? emptyValueFor(field) : raw;
   }
   if (raw === "") return emptyValueFor(field);
+  if (kind === "datetime") return dateTimeFromControl(field, raw);
   if (kind === "checkbox") return raw === "true" || raw === "on";
   if (kind === "number") {
     const parsed = Number(raw);
     return Number.isFinite(parsed) ? parsed : raw;
   }
   return raw;
+}
+
+/**
+ * A `datetime-local` value is shown in UTC (see {@link editorFieldInputValue}), so it is read back as UTC:
+ * epoch milliseconds for a GeoServices date field, an ISO 8601 instant otherwise.
+ */
+function dateTimeFromControl(field: EditWorkflowField, raw: string): unknown {
+  const time = Date.parse(`${raw}Z`);
+  if (!Number.isFinite(time)) return raw;
+  return (field.type ?? "").toLowerCase() === "esrifieldtypedate" ? time : new Date(time).toISOString();
 }
 
 function emptyValueFor(field: EditWorkflowField): unknown {
@@ -605,9 +620,10 @@ function emptyValueFor(field: EditWorkflowField): unknown {
 export function editorFieldInputValue(field: EditWorkflowField, value: unknown): string {
   if (value === undefined || value === null) return "";
   if (typeof value === "boolean") return String(value);
-  if (value instanceof Date) return isoForControl(editorControlKind(field), value);
-  if (typeof value === "number" && (editorControlKind(field) === "date" || editorControlKind(field) === "datetime")) {
-    return isoForControl(editorControlKind(field), new Date(value));
+  const kind = editorControlKind(field);
+  if (value instanceof Date) return isoForControl(kind, value);
+  if ((typeof value === "number" || typeof value === "string") && (kind === "date" || kind === "datetime")) {
+    return isoForControl(kind, new Date(value));
   }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);

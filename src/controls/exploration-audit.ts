@@ -139,7 +139,7 @@ export const HONUA_EXPLORATION_BINDING_AUDIT: readonly HonuaExplorationBindingAu
     events: ["change"],
     verbs: BOUND_VERBS,
     missing:
-      "Publishes a between filter on time-field and moves its window start to one another view writes there; the window length stays its own.",
+      "Publishes the half-open window as a filter on time-field and moves its window start to one another view writes there; the window length stays its own.",
   },
   {
     ...throughController(

@@ -546,3 +546,56 @@ it("pages attachments through AttachmentApi.listPage when the source has it", as
   expect(snapshot.attachments?.items.map((item) => item.name)).toEqual(["photo.jpg"]);
   expect(incidents.attachments.list).not.toHaveBeenCalled();
 });
+
+function formattedIncidentSource(): Source<Incident> {
+  const base = source({
+    query: async () => ({
+      features: [
+        {
+          attributes: {
+            ...feature(1).attributes,
+            STATUS: "3",
+            OPENED: 1767225600000,
+            WEBSITE: null,
+          } as unknown as Incident,
+        },
+      ],
+      exceededTransferLimit: false,
+    }),
+  });
+  return {
+    ...base,
+    descriptor: {
+      ...base.descriptor,
+      schema: {
+        ...base.descriptor.schema,
+        fields: [
+          { name: "OBJECTID", type: "esriFieldTypeOID" },
+          {
+            name: "STATUS",
+            type: "esriFieldTypeString",
+            domain: { type: "codedValue" as const, codedValues: [{ name: "Residential", code: "3" }] },
+          },
+          { name: "OPENED", type: "esriFieldTypeDate" },
+          { name: "WEBSITE", type: "esriFieldTypeString" },
+        ],
+      },
+    },
+  };
+}
+
+it("shows schema dates and coded-value names instead of raw epochs and codes", async () => {
+  const incidents = formattedIncidentSource();
+  const inspection = createHonuaFeatureInspection<Incident>({
+    resolveSource: () => incidents,
+    presentation: { fields: ["STATUS", "OPENED", "WEBSITE"], description: "{STATUS} since {OPENED}" },
+    formatDate: (date) => `day ${date.toISOString().slice(0, 10)}`,
+  });
+
+  const snapshot = await inspection.openFromTableRow({ target: sourceFeatureSelectionTarget("incidents", 1) });
+
+  const text = Object.fromEntries((snapshot.feature?.fields ?? []).map((field) => [field.name, field.text]));
+  expect(text).toMatchObject({ STATUS: "Residential", OPENED: "day 2026-01-01", WEBSITE: "" });
+  expect(snapshot.feature?.description).toBe("Residential since day 2026-01-01");
+  inspection.dispose();
+});
