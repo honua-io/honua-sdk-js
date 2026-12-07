@@ -15,14 +15,14 @@ What it demonstrates:
   rectangle, circle, freehand, select) finish into the edit-sketch workflow via
   `createTerraDrawSketch(map, { model: workflow, snapping: { index: snapIndex, model: workflow, onResolve } })`
   from `@honua/sdk-js/runtime`, so undo/redo and validation are workflow
-  features, not renderer features. `bindTerraDrawSketch` remains a public API
-  for an app that already holds a terra-draw instance.
-- **Snapping through terra-draw's own pointer pipeline.** This example passes
-  `snapping` into `createTerraDrawSketch`, which applies the SDK `SnapIndex`
-  on the linestring and polygon modes; the status panel shows the candidate
-  from `onResolve`. `createTerraDrawSnapping` remains the public API that
-  builds that hook when an app wires snapping itself. Modes without a snapping
-  option (point, rectangle, circle, freehand) keep terra-draw-native behavior.
+  features, not renderer features.
+- **Snapping through terra-draw's own pointer pipeline.** Passing `snapping`
+  into `createTerraDrawSketch` wires the SDK `SnapIndex` onto the linestring
+  and polygon modes; the status panel shows the candidate from `onResolve`.
+  Modes without a snapping option (point, rectangle, circle, freehand) keep
+  terra-draw-native behavior. See
+  [the terra-draw sketch guide](../../docs/terra-draw-sketch.md) for custom
+  terra-draw instances and lower-level snapping hooks.
 - **Edits land in `applyEdits` unchanged.** Submit drives the standard
   edit-session path against a deterministic in-memory fixture source (mock
   lane); the operation log shows each applied envelope.

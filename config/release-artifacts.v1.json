@@ -193,6 +193,15 @@
       "reason": "Generated standalone projects (scripts/sample-playgrounds.mjs), regenerated per sample rather than versioned. Every package manifest under this tree stays private, so a new playground joins this exclusion automatically instead of silently entering the cut."
     },
     {
+      "id": "geometry-workspace-boundary",
+      "npmName": "@honua/geometry",
+      "source": {
+        "kind": "workspace-package",
+        "packageManifest": "packages/geometry/package.json"
+      },
+      "reason": "Private authored workspace package boundary for @honua/geometry during the incremental #1414 extraction (Slice 2). The published @honua/geometry tarball continues to be assembled at dist/packages/honua-geometry by scripts/prepare-split-packages.mjs until Slice 5 switches publish-js-sdk.yml to publish directly from workspace packages."
+    },
+    {
       "id": "mcp-live-model-sdks",
       "npmName": "honua-mcp-live-model-sdks",
       "source": { "kind": "workspace-package", "packageManifest": "mcp/live-model-sdks/package.json" },

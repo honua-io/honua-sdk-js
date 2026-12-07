@@ -8,9 +8,9 @@ public SDK surfaces for one continuous workflow:
 
 1. Search a STAC collection by Oʻahu extent, acquisition dates, and cloud
    threshold through `HonuaClient.stac().search()`.
-2. Classify the selected STAC asset, open it through the opt-in `/cog` SDK
-   surface, disclose every bounded range request, and mount the decoded window
-   in MapLibre.
+2. Classify the selected STAC asset, open it through the opt-in
+   `@honua/sdk-js/cloud-native` surface, disclose every bounded range request,
+   and mount the decoded window in MapLibre.
 3. Inspect asset identity, footprint, CRS, bands, resolution, nodata policy,
    checksum, attribution, license, acquisition/version, cache identity, and an
    independent bounded `bytes=0-63` TIFF-header receipt.
@@ -29,9 +29,9 @@ lifecycles, removes listeners, and tears down MapLibre.
 
 ## Fidelity boundary
 
-The offline browser lane uses the real `/cog` session and MapLibre mount with a
-lazy deterministic decoder. It proves classification, bounded range
-accounting, decoded-window rendering, comparison, cancellation, and cleanup;
+The offline browser lane uses the real `@honua/sdk-js/cloud-native` COG session
+and MapLibre mount with a lazy deterministic decoder. It proves classification,
+bounded range accounting, decoded-window rendering, comparison, cancellation, and cleanup;
 the committed bytes and decoder are fixtures, not a claim that the asset is a
 production GeoTIFF. The scheduled public lane separately uses the pinned
 GeoTIFF.js adapter to inspect a real Earth Search COG and decode a bounded
@@ -96,7 +96,7 @@ HONUA_COG_LIVE_ENABLED=true npm run evidence:cog:live
 | Workflow | SDK surface | Endpoint |
 | --- | --- | --- |
 | STAC discovery | `HonuaClient.stac().search()` | `/stac/search` |
-| Direct COG render | `connect()` + `openStacCogAsset()` + `mountStacCogAssetToMapLibre()` | Fixture `/fixtures/cog/item.json` or configured `/stac/collections/{collection}/items/{item}`, then exact partial requests to the selected asset |
+| Direct COG render | `createHonua().connect()` + `openStacCogAsset()` + `mountStacCogAssetToMapLibre()` | Fixture `/fixtures/cog/item.json` or configured `/stac/collections/{collection}/items/{item}`, then exact partial requests to the selected asset |
 | Bounded COG receipt | `HonuaClient.pipelineFetch()` | Selected same-origin STAC asset with `Range: bytes=0-63` |
 | Published WMS pixels | `buildWmsRasterSourceSpec()` with MapLibre's exact `{bbox-epsg-3857}` and literal tile dimensions | `/rest/services/OahuImagery/MapServer/WMS` |
 | Published ImageServer pixels | `HonuaImageService.tileUrl()` | `/rest/services/OahuCog/ImageServer/tile/{z}/{y}/{x}` |

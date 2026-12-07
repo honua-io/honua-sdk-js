@@ -14,6 +14,7 @@
 import { HonuaSdkError } from "../core/error-envelope.js";
 import { isRecord } from "../core/internal-guards.js";
 import type { FeatureSelectionTarget, FieldFilterClause, FilterClause } from "../exploration/index.js";
+import { normalizeFilterExpression } from "./state-sync-filter-expression.js";
 import type { SceneCameraState, SceneDetailState, SceneStoreSlice, SceneTimelineState } from "./types.js";
 
 export const SCENE_STATE_SYNC_KIND = "honua.scene-state-sync" as const;
@@ -983,22 +984,55 @@ function normalizeFilters(foreign: unknown): Readonly<Record<string, FilterClaus
   for (const key in foreign) {
     if (count >= MAX_FILTERS) throw new HonuaSceneStateSyncError("invalid-input", `filters exceed ${MAX_FILTERS}`);
     count += 1;
-    const clause = dataProperty(foreign, key);
-    if (!isRecord(clause)) throw new HonuaSceneStateSyncError("invalid-input", `filter ${key} is invalid`);
-    const appliesTo = optionalDataProperty(clause, "appliesTo");
-    if (appliesTo !== undefined && (!Array.isArray(appliesTo) || appliesTo.length > 128))
-      throw new HonuaSceneStateSyncError("invalid-input", `filter ${key}.appliesTo is invalid`);
-    const value = optionalDataProperty(clause, "value");
-    result[boundedId(key, "filter id")] = Object.freeze({
-      field: boundedId(dataProperty(clause, "field"), `filter ${key}.field`),
-      operator: normalizeFilterOperator(dataProperty(clause, "operator")),
-      ...(value === undefined ? {} : { value: snapshotJson(value) }),
-      ...(appliesTo === undefined
-        ? {}
-        : { appliesTo: Object.freeze(appliesTo.map((id) => boundedId(id, "source id"))) }),
-    });
+    result[boundedId(key, "filter id")] = normalizeFilterClause(key, dataProperty(foreign, key));
   }
   return Object.freeze(result);
+}
+
+function normalizeFilterClause(key: string, clause: unknown): FilterClause {
+  if (!isRecord(clause)) throw new HonuaSceneStateSyncError("invalid-input", `filter ${key} is invalid`);
+  const appliesTo = optionalDataProperty(clause, "appliesTo");
+  if (appliesTo !== undefined && (!Array.isArray(appliesTo) || appliesTo.length > MAX_FILTERS))
+    throw new HonuaSceneStateSyncError("invalid-input", `filter ${key}.appliesTo is invalid`);
+  const normalizedAppliesTo =
+    appliesTo === undefined ? undefined : Object.freeze(appliesTo.map((id) => boundedId(id, "source id")));
+  const expression = optionalDataProperty(clause, "expression");
+  if (expression !== undefined) return normalizeExpressionClause(key, clause, normalizedAppliesTo);
+  const value = optionalDataProperty(clause, "value");
+  return Object.freeze({
+    field: boundedId(dataProperty(clause, "field"), `filter ${key}.field`),
+    operator: normalizeFilterOperator(dataProperty(clause, "operator")),
+    ...(value === undefined ? {} : { value: snapshotJson(value) }),
+    ...(normalizedAppliesTo === undefined ? {} : { appliesTo: normalizedAppliesTo }),
+  });
+}
+
+function normalizeExpressionClause(
+  key: string,
+  clause: Record<string, unknown>,
+  appliesTo: readonly string[] | undefined,
+): FilterClause {
+  const hasFieldProps =
+    optionalDataProperty(clause, "field") !== undefined ||
+    optionalDataProperty(clause, "operator") !== undefined ||
+    optionalDataProperty(clause, "value") !== undefined;
+  if (hasFieldProps) {
+    throw new HonuaSceneStateSyncError("invalid-input", `filter ${key} cannot mix expression with field properties`);
+  }
+  const normalized = normalizeFilterExpression(dataProperty(clause, "expression"), `filter ${key}.expression`, {
+    fail: (message) => {
+      throw new HonuaSceneStateSyncError("invalid-input", message);
+    },
+    dataProperty,
+    optionalDataProperty,
+    boundedId,
+    finiteNumber,
+    snapshotJson,
+  });
+  return Object.freeze({
+    expression: normalized,
+    ...(appliesTo === undefined ? {} : { appliesTo }),
+  });
 }
 
 function normalizeTime(foreign: unknown): SceneTimelineState {

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { verifyStableBundleBudgets } from "../../scripts/lib/public-surface.mjs";
 import { verifyBuiltEntrypoints } from "../../scripts/lib/verify-built-entrypoints.mjs";
 
 const entrypoints = [{ subpath: "." }, { subpath: "./honua" }];
@@ -69,4 +70,45 @@ test("imports a Node-only conditional entrypoint without a browser default", asy
   });
   assert.equal(result.importCount, 1);
   assert.deepEqual(result.failures, []);
+});
+
+const STABLE_BUDGET_FIXTURE = {
+  stableEntrypoints: [
+    { subpath: "." },
+    { subpath: "./browser" },
+    { subpath: "./grpc-web" },
+    { subpath: "./cli" },
+    { subpath: "./node-only" },
+  ],
+  packageJson: {
+    exports: {
+      ".": { default: "./dist/src/index.js" },
+      "./browser": { default: "./dist/browser/honua-sdk.esm.js" },
+      "./grpc-web": { default: "./dist/src/grpc-web.js" },
+      "./cli": { default: "./dist/src/cli/main.js" },
+      "./node-only": { node: "./dist/src/node-only.js" },
+    },
+  },
+};
+
+test("accepts complete browser-targeted stable ceilings and skips Node-only subpaths", () => {
+  const budgets = {
+    ".": { min: 100, gzip: 40 },
+    "browser-iife": { min: 100, gzip: 40 },
+    "browser-esm": { min: 100, gzip: 40 },
+    "/grpc-web": { min: 100, gzip: 40 },
+  };
+  assert.deepEqual(verifyStableBundleBudgets({ ...STABLE_BUDGET_FIXTURE, budgets }), []);
+});
+
+test("flags missing or non-positive bundle ceilings on browser-targeted stable entrypoints", () => {
+  const budgets = {
+    ".": { min: 100, gzip: 40 },
+    "browser-iife": { min: 100, gzip: 40 },
+    "browser-esm": { min: 0, gzip: 40 },
+  };
+  assert.deepEqual(verifyStableBundleBudgets({ ...STABLE_BUDGET_FIXTURE, budgets }), [
+    'stable entrypoint ./browser is missing a valid bundle-budgets.json ceiling for "browser-esm"',
+    'stable entrypoint ./grpc-web is missing a valid bundle-budgets.json ceiling for "/grpc-web"',
+  ]);
 });

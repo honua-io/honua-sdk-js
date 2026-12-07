@@ -12,6 +12,7 @@ const READ_ONLY_CONTROLS = new Set([
   "web-components.indicator",
   "web-components.exploration",
   "web-components.legend",
+  "controls.legend",
   "web-components.scale-bar",
   "web-components.attribution",
   "web-components.attachments",
@@ -24,10 +25,13 @@ const PAGE =
 test.describe.configure({ timeout: 120_000 });
 
 let script;
+let mapDerivedScript;
 let statesWithoutAFixture = {};
-test.beforeAll(async ({ browser }) => {
+let mapDerivedIds = new Set();
+
+async function bundleFixture(entryPoint) {
   const bundle = await build({
-    entryPoints: ["test/helpers/control-accessibility-states.ts"],
+    entryPoints: [entryPoint],
     bundle: true,
     minify: true,
     keepNames: true,
@@ -35,17 +39,43 @@ test.beforeAll(async ({ browser }) => {
     format: "iife",
     platform: "browser",
   });
-  script = bundle.outputFiles[0].text;
+  return bundle.outputFiles[0].text;
+}
+
+async function inspectFixture(browser, fixtureScript) {
   const page = await browser.newPage();
-  await page.setContent(PAGE);
-  await page.addScriptTag({ content: script });
-  statesWithoutAFixture = await page.evaluate(() => window.honuaAccessibilityFixture.statesWithoutAFixture);
-  await page.close();
+  try {
+    await page.setContent(PAGE);
+    await page.addScriptTag({ content: fixtureScript });
+    return await page.evaluate(() => ({
+      controlIds: window.honuaAccessibilityFixture.controlIds,
+      statesWithoutAFixture: window.honuaAccessibilityFixture.statesWithoutAFixture,
+    }));
+  } finally {
+    await page.close();
+  }
+}
+
+test.beforeAll(async ({ browser }) => {
+  [script, mapDerivedScript] = await Promise.all([
+    bundleFixture("test/helpers/control-accessibility-states.ts"),
+    bundleFixture("test/helpers/control-accessibility-map-derived.ts"),
+  ]);
+  const [mainMeta, derivedMeta] = await Promise.all([
+    inspectFixture(browser, script),
+    inspectFixture(browser, mapDerivedScript),
+  ]);
+  mapDerivedIds = new Set(derivedMeta.controlIds);
+  statesWithoutAFixture = { ...mainMeta.statesWithoutAFixture, ...derivedMeta.statesWithoutAFixture };
 });
+
+function scriptFor(control) {
+  return mapDerivedIds.has(control) ? mapDerivedScript : script;
+}
 
 async function mount(page, { control, state, theme }) {
   await page.setContent(PAGE);
-  await page.addScriptTag({ content: script });
+  await page.addScriptTag({ content: scriptFor(control) });
   await page.evaluate((args) => window.honuaAccessibilityFixture.mountControl(...args), [control, state, theme]);
 }
 
@@ -73,10 +103,14 @@ async function tabStops(page) {
   return { stops, unreachable };
 }
 
-test("the fixture mounts exactly the scanned controls", async ({ page }) => {
-  await page.setContent(PAGE);
-  await page.addScriptTag({ content: script });
-  expect(await page.evaluate(() => window.honuaAccessibilityFixture.controlIds)).toEqual([...SCANNED_CONTROL_IDS]);
+test("the fixture mounts exactly the scanned controls", async ({ browser }) => {
+  const [mainMeta, derivedMeta] = await Promise.all([
+    inspectFixture(browser, script),
+    inspectFixture(browser, mapDerivedScript),
+  ]);
+  const overlap = mainMeta.controlIds.filter((id) => derivedMeta.controlIds.includes(id));
+  expect(overlap).toEqual([]);
+  expect([...mainMeta.controlIds, ...derivedMeta.controlIds]).toEqual([...SCANNED_CONTROL_IDS]);
 });
 
 
@@ -370,15 +404,25 @@ async function hostTextColours(page) {
   }, CONTAINER_TEXT);
 }
 
-test("a text token set on the container reaches every rendered control", async ({ page }) => {
-  test.setTimeout(180_000);
+async function collectMissedTextTokens(page, derivedPage) {
   const missed = [];
   for (const control of SCANNED_CONTROL_IDS.filter((id) => id !== "web-components.exploration")) {
-    await mount(page, { control, state: "default", theme: "light" });
-    const colours = await hostTextColours(page);
+    const target = mapDerivedIds.has(control) ? derivedPage : page;
+    await mount(target, { control, state: "default", theme: "light" });
+    const colours = await hostTextColours(target);
     if (colours.themed !== CONTAINER_TEXT) missed.push({ control, ...colours });
   }
-  expect(missed).toEqual([]);
+  return missed;
+}
+
+test("a text token set on the container reaches every rendered control", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const derivedPage = await context.newPage();
+  try {
+    expect(await collectMissedTextTokens(page, derivedPage)).toEqual([]);
+  } finally {
+    await derivedPage.close();
+  }
 });
 
 async function panelColours(page) {
@@ -431,4 +475,93 @@ test("overview map, box select, and split map operate from the keyboard", async 
   await focusDeep(page, "[data-split-sync]");
   await page.keyboard.press("Enter");
   expect(await attribute(page, "[data-split-sync]", "aria-pressed")).toBe("false");
+});
+
+async function shadowPartTexts(page, part) {
+  return page.evaluate(
+    (name) =>
+      [...window.honuaAccessibilityFixture.scannedControl().shadowRoot.querySelectorAll(`[part='${name}']`)].map(
+        (node) => node.textContent,
+      ),
+    part,
+  );
+}
+
+test("map-derived legend derives style rows and composes explicit sections", async ({ page }) => {
+  await mount(page, { control: "controls.legend", state: "default", theme: "light" });
+  expect(await shadowPartTexts(page, "label")).toEqual(["Residential", "Agricultural", "Business", "Other"]);
+
+  await mount(page, { control: "controls.legend", state: "open", theme: "light" });
+  expect(await shadowPartTexts(page, "section-title")).toEqual(["Infrastructure", "Zoning districts"]);
+});
+
+test("map-derived layer list toggles overlay visibility with Space and keeps focus", async ({ page }) => {
+  await mount(page, { control: "controls.layer-list", state: "default", theme: "light" });
+  await page.evaluate(() => {
+    window.seen = [];
+    document.addEventListener("change", (event) => {
+      if (event.detail) window.seen.push(event.detail);
+    });
+  });
+  await focusDeep(page, "input[data-overlay-id='parcels']");
+  await page.keyboard.press("Space");
+  expect(
+    await page.evaluate(() => {
+      const control = window.honuaAccessibilityFixture.scannedControl();
+      const input = control.shadowRoot.querySelector("input[data-overlay-id='parcels']");
+      return {
+        checked: input?.checked,
+        visibility: control.map.getLayoutProperty("parcels-fill", "visibility"),
+        focused: control.shadowRoot.activeElement?.getAttribute("data-overlay-id"),
+        events: window.seen,
+      };
+    }),
+  ).toEqual({
+    checked: false,
+    visibility: "none",
+    focused: "parcels",
+    events: [{ id: "parcels", visible: false }],
+  });
+});
+
+async function clickMeasurementVertices(page, vertices) {
+  await page.evaluate((points) => {
+    const control = window.honuaAccessibilityFixture.scannedControl();
+    for (const [lng, lat] of points) control.map.click(lng, lat);
+  }, vertices);
+}
+
+test("measurement panel switches modes, finishes, and cancels from the keyboard", async ({ page }) => {
+  await mount(page, { control: "web-components.measurement", state: "default", theme: "light" });
+  await focusDeep(page, "button[data-measure-mode='distance']");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "button[data-measure-mode='distance']", "aria-pressed")).toBe("true");
+
+  await clickMeasurementVertices(page, [
+    [-157.858, 21.307],
+    [-157.848, 21.307],
+  ]);
+  expect(await attribute(page, "[role='status']", "textContent")).toMatch(/Distance:/);
+
+  await focusDeep(page, "button[data-measure-finish]");
+  await page.keyboard.press("Enter");
+  expect(await attribute(page, "[role='status']", "textContent")).toContain("(finished)");
+  await page.keyboard.press("Escape");
+  expect(await attribute(page, "[role='status']", "textContent")).toContain("Click the map");
+
+  await focusDeep(page, "button[data-measure-mode='area']");
+  await page.keyboard.press("Space");
+  await clickMeasurementVertices(page, [
+    [-157.86, 21.3],
+    [-157.85, 21.3],
+    [-157.85, 21.31],
+  ]);
+  expect(await attribute(page, "[role='status']", "textContent")).toMatch(/Area:/);
+
+  await focusDeep(page, "button[data-measure-cancel]");
+  await page.keyboard.press("Space");
+  expect(await attribute(page, "[role='status']", "textContent")).toContain("Click the map");
+
+  await mount(page, { control: "web-components.measurement", state: "error", theme: "light" });
+  expect(await attribute(page, "[role='status']", "textContent")).toMatch(/crosses itself/i);
 });

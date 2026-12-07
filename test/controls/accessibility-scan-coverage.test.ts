@@ -13,11 +13,13 @@ function scanCell(id: string) {
 }
 
 describe("accessibility scan coverage", () => {
-  it("scans every catalog entry that has no recorded gap", () => {
+  it("scans every catalog entry with zero unscanned gaps", () => {
     const unscanned = HONUA_COMPONENT_CATALOG.map((entry) => entry.id).filter(
       (id) => !SCANNED_CONTROL_IDS.includes(id) && !UNSCANNED.includes(id),
     );
     expect(unscanned).toEqual([]);
+    expect(UNSCANNED).toEqual([]);
+    expect(SCANNED_CONTROL_IDS).toHaveLength(HONUA_COMPONENT_CATALOG.length);
   });
 
   it("keeps each recorded gap to an entry that exists, is not scanned, and names a reason and an owner", () => {

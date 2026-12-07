@@ -148,14 +148,8 @@ export {
   isMcpToolError,
 } from "./mcp-errors.js";
 
-export {
-  HONUA_STUDIO_MCP_TOOL_NAMES,
-  MCP_PROTOCOL_VERSION,
-  isHonuaStudioMcpToolName,
-  isJsonRpcErrorResponse,
-} from "./mcp-protocol.js";
+export { MCP_PROTOCOL_VERSION, isJsonRpcErrorResponse } from "./mcp-protocol.js";
 export type {
-  HonuaStudioMcpToolName,
   JsonRpcErrorObject,
   JsonRpcErrorResponse,
   JsonRpcRequest,

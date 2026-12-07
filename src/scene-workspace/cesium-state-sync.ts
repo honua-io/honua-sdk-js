@@ -18,7 +18,11 @@
  * @module
  */
 
-import type { FeatureSelectionTarget, FilterClause } from "../exploration/index.js";
+import {
+  describeUnevaluableFilterExpression,
+  evaluateAttributeFilterExpression,
+} from "../exploration/expression-eval.js";
+import { type FeatureSelectionTarget, type FilterClause, isExpressionFilterClause } from "../exploration/types.js";
 import { type CesiumCameraLike, applyCameraStateToCesiumCamera, cesiumCameraToSceneState } from "./cesium-adapter.js";
 import {
   type CesiumClockLike,
@@ -339,23 +343,23 @@ export function createCesiumStateSyncPort(
 
   function applyFilters(filters: Readonly<Record<string, FilterClause>>, revision: number): void {
     if (!entitiesCapable || !viewer.entities) return;
-    const clauses = Object.values(filters).filter(
-      (clause) => !clause.appliesTo || clause.appliesTo.length === 0 || clause.appliesTo.includes(sourceId),
-    );
+    const { evaluable, unevaluable } = partitionCesiumFilterClauses(filters, sourceId);
+    for (const omission of unevaluable) {
+      core.degrade("filters", "filters-clause-not-expressible", omission.message, { revision });
+    }
     for (const entity of viewer.entities.values) {
       if (!baselineShow.has(entity.id)) baselineShow.set(entity.id, entity.show);
-      if (clauses.length === 0) {
-        entity.show = baselineShow.get(entity.id) ?? true;
-        continue;
-      }
-      entity.show = (baselineShow.get(entity.id) ?? true) && clauses.every((clause) => matches(entity, clause));
+      const base = baselineShow.get(entity.id) ?? true;
+      entity.show = evaluable.length === 0 ? base : base && evaluable.every((clause) => matches(entity, clause));
     }
     viewer.scene?.requestRender?.();
     core.markApplied("filters", revision, filters);
   }
 
   function matches(entity: CesiumStateSyncEntity, clause: FilterClause): boolean {
-    if (clause.expression !== undefined) return true;
+    if (isExpressionFilterClause(clause)) {
+      return evaluateAttributeFilterExpression(clause.expression, (field) => entityProperty(entity, field)) ?? true;
+    }
     const value = entityProperty(entity, clause.field);
     switch (clause.operator) {
       case "=":
@@ -455,6 +459,32 @@ export function createCesiumStateSyncPort(
   return port;
 }
 
+function partitionCesiumFilterClauses(
+  filters: Readonly<Record<string, FilterClause>>,
+  sourceId: string,
+): {
+  readonly evaluable: readonly FilterClause[];
+  readonly unevaluable: readonly { readonly key: string; readonly message: string }[];
+} {
+  const evaluable: FilterClause[] = [];
+  const unevaluable: { readonly key: string; readonly message: string }[] = [];
+  for (const [key, clause] of Object.entries(filters)) {
+    if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
+    const reason = isExpressionFilterClause(clause)
+      ? describeUnevaluableFilterExpression(clause.expression)
+      : undefined;
+    if (reason === undefined) {
+      evaluable.push(clause);
+      continue;
+    }
+    unevaluable.push({
+      key,
+      message: `Clause ${key} cannot be evaluated against Cesium entity properties because it tests ${reason}; entities it would exclude stay visible.`,
+    });
+  }
+  return { evaluable, unevaluable };
+}
+
 function buildMappings(capabilities: {
   readonly selectionCapable: boolean;
   readonly entitiesCapable: boolean;
@@ -491,7 +521,7 @@ function buildMappings(capabilities: {
           "exact",
           "equivalent",
           "cesium-entity-visibility-filter",
-          "Protocol-neutral clauses are evaluated against entity properties and applied as entity visibility; the original visibility is restored when the clauses clear.",
+          "Protocol-neutral clauses (including attribute-only expression clauses) are evaluated against entity properties and applied as entity visibility; expression clauses testing location, time, or text patterns cannot be evaluated against entity properties and are reported as degradations. Original visibility is restored when the clauses clear.",
         )
       : mapping(
           "exact",
