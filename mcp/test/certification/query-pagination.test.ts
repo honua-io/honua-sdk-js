@@ -104,3 +104,21 @@ it("skips a single valid text page without an identifier projection", async () =
   ]);
   expect(contract?.status).toBe("skipped");
 });
+
+it("addresses protocol-neutral targets by sourceRef instead of GeoServices IDs", async () => {
+  const callTool = vi.fn().mockResolvedValueOnce({
+    content: [{ type: "text", text: JSON.stringify({ features: [{ id: "obs-1" }] }) }],
+  });
+  const contracts = await runDeepContracts({
+    client: { callTool } as unknown as Client,
+    advertisedToolNames: new Set(["honua_query_features"]),
+    isDisposableBackend: false,
+    sourceRef: "ogc-features:obs",
+    env: {},
+  });
+  expect(contracts.find((contract) => contract.contract === "query-pagination")?.status).toBe("skipped");
+  expect(callTool).toHaveBeenCalledWith({
+    name: "honua_query_features",
+    arguments: { source: "ogc-features:obs", limit: 2 },
+  });
+});

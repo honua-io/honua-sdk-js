@@ -41,6 +41,8 @@ export interface DeepContractOptions {
   client: Client;
   /** Layer-index argument name the target advertises (see `advertisedLayerKey`). */
   layerKey?: "layerId" | "serviceLayerIndex";
+  /** Protocol-neutral source reference when the target has no GeoServices layer addressing. */
+  sourceRef?: string;
   advertisedToolNames: Set<string>;
   /** Whether the backend is the disposable offline mock (auto-allows mutation). */
   isDisposableBackend: boolean;
@@ -375,9 +377,11 @@ async function fetchQueryPages(options: DeepContractOptions, target: EditTarget)
   const pages: ListPage[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
+    const targetArgs: Record<string, unknown> = options.sourceRef
+      ? { source: options.sourceRef }
+      : { serviceId: target.serviceId, [options.layerKey ?? "layerId"]: target.layerId };
     const args: Record<string, unknown> = {
-      serviceId: target.serviceId,
-      [options.layerKey ?? "layerId"]: target.layerId,
+      ...targetArgs,
       limit: PAGE_LIMIT,
       ...(cursor ? { cursor } : {}),
     };
