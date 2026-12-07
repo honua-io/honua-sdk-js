@@ -1,9 +1,4 @@
-import type { Client } from "@connectrpc/connect";
-import type {
-  DescribeLayerResponse,
-  DescribeServiceResponse,
-  FeatureService,
-} from "../gen/geospatial/v1/feature_service_pb.js";
+import type { DescribeLayerResponse, DescribeServiceResponse } from "../gen/geospatial/v1/feature_service_pb.js";
 import type { HonuaSceneClient, HonuaSceneClientOptions } from "../scenes/client.js";
 import type { HonuaMetadataRequestOptions } from "./cache-state.js";
 import { getCatalogItem, listCatalog } from "./catalog.js";
@@ -13,6 +8,7 @@ import {
   type GrpcAdapterModule,
   type GrpcWebRuntimeHandles,
   HonuaGrpcChannel,
+  type HonuaGrpcConnectClient,
   loadDefaultGrpcAdapter,
   loadDefaultGrpcWebRuntime,
 } from "./client-grpc.js";
@@ -23,7 +19,7 @@ import {
 } from "./compatibility.js";
 import { getRegisteredGrpcWebRuntime } from "./grpc-runtime-registry.js";
 import { HonuaHttpTransport } from "./http-transport.js";
-import { createNativeAttachments } from "./native-attachments.js";
+import { type HonuaNativeAttachments, createNativeAttachments } from "./native-attachments.js";
 import { HonuaOdataEntitySet } from "./odata.js";
 import { type HonuaOgcAggregateResponse, type OgcAggregateRequest, aggregateOgcItems } from "./ogc-aggregate.js";
 import { type OgcApiLayoutMode, honuaFacadeFeaturesLayout, resolveOgcEndpointLayout } from "./ogc-endpoint-layout.js";
@@ -215,7 +211,9 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
   public static readonly minimumSupportedServerReleaseChannel = MINIMUM_SUPPORTED_SERVER_RELEASE_CHANNEL;
 
   /** Native unary attachment operations; requires transport: grpc-web. */
-  public readonly attachments = createNativeAttachments((call, options) => this.callAttachment(call, options));
+  public readonly attachments: HonuaNativeAttachments = createNativeAttachments((call, options) =>
+    this.callAttachment(call, options),
+  );
 
   /** Shared low-level protocol transport bound to this client's auth/retry/cache pipeline. */
   public readonly protocolTransport: HonuaProtocolTransport = this;
@@ -241,18 +239,18 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
       loadAdapter: () => this.loadGrpcAdapter(),
       getOverrideClient: () => {
         if (!Object.prototype.hasOwnProperty.call(this, "connectClient")) return undefined;
-        return (this as unknown as { connectClient?: Client<typeof FeatureService> }).connectClient;
+        return (this as unknown as { connectClient?: HonuaGrpcConnectClient }).connectClient;
       },
     });
   }
 
   /** @internal */
-  protected get connectClient(): Client<typeof FeatureService> | undefined {
+  protected get connectClient(): HonuaGrpcConnectClient | undefined {
     return this.grpcChannel.activeClient;
   }
 
   /** @internal */
-  protected get connectClientPromise(): Promise<Client<typeof FeatureService>> | undefined {
+  protected get connectClientPromise(): Promise<HonuaGrpcConnectClient> | undefined {
     return this.grpcChannel.pendingClientPromise;
   }
 
@@ -821,7 +819,7 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
   }
 
   /** @internal */
-  protected ensureConnectClient() {
+  protected ensureConnectClient(): Promise<HonuaGrpcConnectClient> {
     return this.grpcChannel.ensureClient();
   }
 
@@ -841,7 +839,7 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
   }
 
   private callAttachment<T>(
-    call: (client: Client<typeof FeatureService>) => Promise<T>,
+    call: (client: HonuaGrpcConnectClient) => Promise<T>,
     options?: { readonly signal?: AbortSignal },
   ): Promise<T> {
     if (!this.isGrpcWeb) return Promise.reject(new Error("Native attachments require transport: grpc-web."));

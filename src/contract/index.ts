@@ -80,6 +80,7 @@ export type {
   MapBinding,
   PaginationSpec,
   Protocol,
+  ProtocolNeutralSource,
   Query,
   RasterRequestBinding,
   RelatedGroup,

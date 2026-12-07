@@ -335,3 +335,76 @@ export type BrokenAlias = { readonly a: string };
     "removed-interface-member",
   ]);
 });
+
+function writeNamedGrpcSnapshot(dir, version, options) {
+  fs.mkdirSync(path.join(dir, version), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, version, "feature_service_pb.d.ts"),
+    `export interface QueryRequest { readonly where?: string;${options.extraField} }
+export declare const FeatureService: {
+  readonly queryFeatures: { readonly input: QueryRequest };${options.extraRpc}
+};
+`,
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(dir, version, "client-grpc.d.ts"),
+    `import type { FeatureService } from "./feature_service_pb.js";
+export type HonuaGrpcConnectClient = { readonly service: typeof FeatureService };
+export interface GrpcWebRuntimeHandles { readonly FeatureService: typeof FeatureService; }
+export type HonuaNativeAttachments = { readonly list: (request: { readonly pageSize?: number }) => Promise<void> };
+`,
+    "utf8",
+  );
+  return writeDtsFixture(
+    dir,
+    `${version}/index.d.ts`,
+    `import type { GrpcWebRuntimeHandles, HonuaGrpcConnectClient, HonuaNativeAttachments } from "./client-grpc.js";
+export declare class HonuaClient {
+  readonly attachments: HonuaNativeAttachments;
+  protected loadGrpcWebRuntime(): Promise<GrpcWebRuntimeHandles>;
+  protected ensureConnectClient(): Promise<HonuaGrpcConnectClient>;
+}
+`,
+  );
+}
+
+test("keeps additive gRPC contract regenerations SemVer-clean when client methods use named return types", (t) => {
+  const dir = makeTempDir(t);
+  const baseEntries = writeNamedGrpcSnapshot(dir, "base-named", { extraRpc: "", extraField: "" });
+  const curEntries = writeNamedGrpcSnapshot(dir, "cur-named", {
+    extraRpc: "\n  readonly describeVectorTiles: { readonly input: QueryRequest };",
+    extraField: " readonly jsonValue?: string;",
+  });
+  const base = inspectDeclarationSurface(baseEntries);
+  const cur = inspectDeclarationSurface(curEntries);
+  assert.deepEqual(compareDeclarationSurfaces(base.declarationsByPath, cur.declarationsByPath), []);
+});
+
+test("flags inline descriptor-expanded gRPC return types as breaking when an RPC is added", (t) => {
+  const dir = makeTempDir(t);
+  const baseExpanded = writeDtsFixture(
+    dir,
+    "base-expanded/index.d.ts",
+    `export declare class HonuaClient {
+  protected ensureConnectClient(): Promise<{ queryFeatures: { methodKind: "unary" } }>;
+}
+`,
+  );
+  const curExpanded = writeDtsFixture(
+    dir,
+    "cur-expanded/index.d.ts",
+    `export declare class HonuaClient {
+  protected ensureConnectClient(): Promise<{ queryFeatures: { methodKind: "unary" }; describeVectorTiles: { methodKind: "unary" } }>;
+}
+`,
+  );
+  const findings = compareDeclarationSurfaces(
+    inspectDeclarationSurface(baseExpanded).declarationsByPath,
+    inspectDeclarationSurface(curExpanded).declarationsByPath,
+  );
+  assert.deepEqual(
+    findings.map((finding) => finding.code),
+    ["incompatible-method-return-type"],
+  );
+});

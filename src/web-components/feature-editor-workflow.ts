@@ -55,7 +55,14 @@ import {
   createEditSketchWorkflow,
 } from "../contract/edit-sketch.js";
 import type { SnappingConfig } from "../contract/edit-snapping.js";
-import type { CanonicalFeature, FeatureId, Protocol, Source, SourceId } from "../contract/types.js";
+import type {
+  CanonicalFeature,
+  FeatureId,
+  Protocol,
+  ProtocolNeutralSource,
+  Source,
+  SourceId,
+} from "../contract/types.js";
 import {
   type HonuaEditorAttachmentDraft,
   type HonuaEditorFormModel,
@@ -219,7 +226,7 @@ export interface HonuaFeatureEditorOfflineState {
 
 export interface HonuaFeatureEditorOptions<T = Record<string, unknown>> {
   /** Editable source. Only the public `Source` contract is used. */
-  readonly source: Source<T>;
+  readonly source: ProtocolNeutralSource<T>;
   /**
    * Field / domain / primary-key / conflict metadata. Defaults to the source's
    * public schema, with coded-value and range domains projected across (see
@@ -249,7 +256,7 @@ const EMPTY_UNDO: EditSketchUndoSnapshot = { canUndo: false, canRedo: false, und
 const CONFLICT_CHOICES: readonly HonuaFeatureEditorConflictChoice[] = ["keep-mine", "discard-mine", "reload"];
 
 export class HonuaFeatureEditorWorkflow<T = Record<string, unknown>> {
-  public readonly source: Source<T>;
+  public readonly source: ProtocolNeutralSource<T>;
 
   readonly #options: HonuaFeatureEditorOptions<T>;
   readonly #listeners = new Set<EditorListener<T>>();
@@ -334,7 +341,7 @@ export class HonuaFeatureEditorWorkflow<T = Record<string, unknown>> {
     }
     const sessionErrors = model.validate().errors;
     const derivedErrors = createEditSession<T>({
-      source: this.source,
+      source: this.source as Source<T>,
       kind: this.#operation,
       ...(this.#baseline ? { feature: this.#baseline } : {}),
       values: this.#values() as Partial<T>,
@@ -1031,7 +1038,7 @@ export class HonuaFeatureEditorWorkflow<T = Record<string, unknown>> {
   #createModel(operation: HonuaEditorOperation, feature: CanonicalFeature<T> | undefined): EditSketchWorkflowModel<T> {
     this.#abort = new AbortController();
     return createEditSketchWorkflow<T>({
-      source: this.source,
+      source: this.source as Source<T>,
       kind: operation,
       ...(feature ? { feature: cloneFeature(feature) } : {}),
       metadata: {
@@ -1271,7 +1278,7 @@ function resolveSchemaFields<T>(options: HonuaFeatureEditorOptions<T>): readonly
 }
 
 function capabilityDecisions<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
 ): readonly { id: string; effective: string; reasons?: readonly string[] }[] | undefined {
   // The evaluated profile may live on the capability-aware source, on its
   // descriptor, or nowhere at all; only the coarse capability set is guaranteed.
@@ -1296,7 +1303,7 @@ function isCapabilityGate(code: string | undefined): boolean {
 }
 
 function conflictInfoFor<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   fields: readonly EditWorkflowField[],
   feature: CanonicalFeature<T> | undefined,
   metadata: EditWorkflowMetadataOptions | undefined,
@@ -1304,7 +1311,7 @@ function conflictInfoFor<T>(
   // Reuse the contract's own conflict inference rather than re-deriving which
   // field carries the concurrency token.
   const session = createEditSession<T>({
-    source,
+    source: source as Source<T>,
     kind: feature?.id === undefined ? "create" : "update",
     ...(feature ? { feature } : {}),
     metadata: { fields, ...(metadata?.conflict ? { conflict: metadata.conflict } : {}) },

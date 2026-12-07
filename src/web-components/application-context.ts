@@ -1,4 +1,4 @@
-import type { Source } from "../contract/index.js";
+import type { ProtocolNeutralSource } from "../contract/index.js";
 import { type HonuaComponentRegistry, registerAllComponents } from "../controls/registry.js";
 import type { QueryExecutionPlan } from "../query-planner/index.js";
 import type { MaplibreMap } from "../runtime/index.js";
@@ -73,7 +73,7 @@ export interface HonuaApplicationLocalePack {
 }
 
 export interface HonuaApplicationBinding<T = Record<string, unknown>> {
-  readonly source?: Source<T>;
+  readonly source?: ProtocolNeutralSource<T>;
   /** Stable, credential-free identity. Defaults to `source.descriptor.id`. */
   readonly sourceIdentity?: string;
   readonly plan?: QueryExecutionPlan;
