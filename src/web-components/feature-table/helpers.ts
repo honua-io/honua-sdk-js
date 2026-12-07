@@ -1,8 +1,8 @@
 import type { SortSpec } from "../../contract/types.js";
 import { encodeCsvCell } from "../../core/csv.js";
-import { formatFieldValue } from "../../core/field-value-format.js";
+import { type DescribedField, formatFieldValue } from "../../core/field-value-format.js";
 import { type SpatialFilter, envelope } from "../../core/spatial-filter.js";
-import type { HonuaExtent, HonuaFieldInfo, HonuaTypedFeature } from "../../core/types.js";
+import type { HonuaExtent, HonuaTypedFeature } from "../../core/types.js";
 import type { FilterClause, FilterRegistrySnapshot } from "../../filter-registry/index.js";
 import type {
   HonuaFeatureTableColumn,
@@ -74,7 +74,7 @@ export function featureTableAriaRowCount(count: HonuaFeatureTableCount): number 
 /** Columns without their own `format` show schema dates and coded-value names through the shared formatter. */
 export function resolveColumns(
   columns: readonly HonuaFeatureTableColumn[],
-  schemaFields: readonly HonuaFieldInfo[] = [],
+  schemaFields: readonly DescribedField[] = [],
 ): readonly HonuaFeatureTableResolvedColumn[] {
   const fieldsByName = new Map(schemaFields.map((field) => [field.name, field]));
   return Object.freeze(

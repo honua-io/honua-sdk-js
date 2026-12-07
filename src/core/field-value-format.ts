@@ -15,6 +15,11 @@ export interface FormattableField {
   } | null;
 }
 
+/** A named field with the schema facts the formatter reads. */
+export interface DescribedField extends FormattableField {
+  readonly name: string;
+}
+
 /** Formats a date value; an application context's `formatDate` fits. */
 export type FieldDateFormatter = (value: Date) => string;
 

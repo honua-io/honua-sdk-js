@@ -1,5 +1,6 @@
 import type { SnappingConfig } from "../contract/edit-snapping.js";
 import type { FeatureId, Query } from "../contract/index.js";
+import type { DescribedField } from "../core/field-value-format.js";
 import type { HonuaTypedFeature } from "../core/types.js";
 import type { HonuaHitTestOptions, HonuaHitTestResult, HonuaPointerInput } from "../interactions/index.js";
 import type { HonuaMapDocument, HonuaMapDocumentLegendEntry } from "../runtime/index.js";
@@ -348,6 +349,8 @@ export interface HonuaFeatureTableModel<T = Record<string, unknown>> {
   status: HonuaComponentStatus;
   fields: readonly string[];
   rows: readonly HonuaFeatureRecord<T>[];
+  /** Field types and domains, when the source reports them; cells format dates and coded values through them. */
+  fieldInfos?: readonly DescribedField[];
   totalCount: number;
   exceededTransferLimit?: boolean;
   error?: unknown;
@@ -571,18 +574,19 @@ export interface HonuaWebComponentRuntimeLike<T = Record<string, unknown>> {
   moveLayer?(layerId: string, beforeId?: string): void;
   setViewState(viewport: HonuaViewportState): void;
   readonly dataset?: {
-    source(id: string):
-      | {
-          query(request?: Query<T>): Promise<{
-            features: readonly HonuaTypedFeature<T>[];
-            totalCount?: number;
-            exceededTransferLimit?: boolean;
-            fields?: readonly { name: string; type?: string }[];
-          }>;
-        }
-      | undefined;
+    source(id: string): RuntimeFeatureSource<T> | undefined;
   };
   on?(listener: (event: { type: string; sourceId?: string; error?: unknown }) => void): HonuaControllerSubscription;
+}
+
+/** A runtime dataset source as the web-component controller queries it. */
+export interface RuntimeFeatureSource<T = Record<string, unknown>> {
+  query(request?: Query<T>): Promise<{
+    features: readonly HonuaTypedFeature<T>[];
+    totalCount?: number;
+    exceededTransferLimit?: boolean;
+    fields?: readonly DescribedField[];
+  }>;
 }
 
 export interface HonuaSelectionChangeDetail<T = Record<string, unknown>> extends HonuaSelectionState<T> {}

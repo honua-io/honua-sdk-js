@@ -556,6 +556,26 @@ describe("feature-table view helpers", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
+  it("formats controller-table cells by the field types and domains the source reports", () => {
+    const model = legacyFeatureTableViewModel({
+      sourceId: "s",
+      status: "ready",
+      fields: ["use", "opened"],
+      fieldInfos: [
+        {
+          name: "use",
+          type: "esriFieldTypeInteger",
+          domain: { type: "codedValue", codedValues: [{ name: "Residential", code: 3 }] },
+        },
+        { name: "opened", type: "esriFieldTypeDate" },
+      ],
+      rows: [{ id: 1, sourceId: "s", attributes: { use: 3, opened: 1767225600000 } }],
+      totalCount: 1,
+    });
+
+    expect(model.rows[0]?.cells).toEqual(["Residential", "2026-01-01T00:00:00.000Z"]);
+  });
+
   it("reports aria-rowcount of -1 when the total is genuinely unknown", async () => {
     const engine = createHonuaFeatureTable<Row>({
       source: {

@@ -257,6 +257,7 @@ export function bindRuntimePopup(
     layerId,
     popupFactory: env.popupFactory,
     render: env.popupRenderer,
+    fields: env.dataset.sourceDescriptors.find((descriptor) => descriptor.id === resolved.sourceId)?.schema?.fields,
   });
   env.popupBindings.set(layerId, { handle, sourceId, binding: resolved, resolvedFromPackage });
   return {

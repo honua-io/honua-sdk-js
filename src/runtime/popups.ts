@@ -7,7 +7,7 @@
  * @module
  */
 
-import { formatFieldValue } from "../core/field-value-format.js";
+import { type DescribedField, formatFieldValue } from "../core/field-value-format.js";
 import type { MapEventTarget } from "../interactions/feature-state.js";
 import type { HonuaMapDocumentPopupBinding } from "./map-package.js";
 
@@ -33,6 +33,8 @@ export interface PopupRenderContext {
   binding: HonuaMapDocumentPopupBinding;
   features: ReadonlyArray<PopupFeature>;
   lngLat: [number, number];
+  /** The source's schema fields, when known; values format by their type and domain. */
+  fields?: readonly DescribedField[];
 }
 
 export interface PopupFeature {
@@ -49,6 +51,8 @@ export interface BindPopupOptions {
   popupFactory: PopupFactory;
   /** Custom renderer; defaults to unstyled key/value list. */
   render?: PopupRenderer;
+  /** The bound source's schema fields, passed to the renderer. */
+  fields?: readonly DescribedField[];
 }
 
 /** Handle returned by {@link bindPopup} — call `remove()` on teardown. */
@@ -68,7 +72,7 @@ export function bindPopup(
   },
   options: BindPopupOptions,
 ): PopupBindingHandle {
-  const { binding, layerId, popupFactory, render = defaultPopupRenderer } = options;
+  const { binding, layerId, popupFactory, render = defaultPopupRenderer, fields } = options;
   let current: PopupHandle | undefined;
 
   function onClick(...args: unknown[]): void {
@@ -81,7 +85,7 @@ export function bindPopup(
     if (!event?.lngLat || !event.features || event.features.length === 0) return;
 
     const lngLat: [number, number] = [event.lngLat.lng, event.lngLat.lat];
-    const rendered = render({ binding, features: event.features, lngLat });
+    const rendered = render({ binding, features: event.features, lngLat, ...(fields ? { fields } : {}) });
     if (!rendered) return;
 
     current?.remove();
@@ -121,10 +125,12 @@ export function defaultPopupRenderer(context: PopupRenderContext): Node | undefi
 
   const feature = context.features[0];
   if (!feature || !feature.properties) return root;
+  const fieldsByName = new Map((context.fields ?? []).map((field) => [field.name, field]));
+  const text = (name: string) => formatFieldValue(feature.properties?.[name], fieldsByName.get(name));
 
   if (context.binding.template) {
     const body = doc.createElement("div");
-    body.textContent = renderStringTemplate(context.binding.template, feature.properties);
+    body.textContent = renderStringTemplate(context.binding.template, text);
     root.appendChild(body);
     return root;
   }
@@ -138,7 +144,7 @@ export function defaultPopupRenderer(context: PopupRenderContext): Node | undefi
     const dt = doc.createElement("dt");
     dt.textContent = field;
     const dd = doc.createElement("dd");
-    dd.textContent = formatFieldValue(feature.properties[field], undefined);
+    dd.textContent = text(field);
     dl.appendChild(dt);
     dl.appendChild(dd);
   }
@@ -146,11 +152,11 @@ export function defaultPopupRenderer(context: PopupRenderContext): Node | undefi
   return root;
 }
 
-function renderStringTemplate(template: string, properties: Record<string, unknown>): string {
+function renderStringTemplate(template: string, fieldText: (name: string) => string): string {
   // [^{}] (not [^}]) keeps candidate matches non-overlapping so the scan stays
   // linear on adversarial input like "{{{{…" (CodeQL js/polynomial-redos), and
   // stops a stray "{" from being swallowed into the preceding placeholder key.
-  return template.replace(/\{([^{}]+)\}/g, (_, key) => formatFieldValue(properties[key], undefined));
+  return template.replace(/\{([^{}]+)\}/g, (_, key) => fieldText(key));
 }
 
 function resolveDocument(): Document | undefined {
