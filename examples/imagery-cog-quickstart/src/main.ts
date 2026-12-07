@@ -550,6 +550,23 @@ async function refuseDirectCogAsset(assetKey: string, code: string, message: str
   });
 }
 
+async function discoverDirectCogCandidates(endpoint: string, signal: AbortSignal): Promise<StacAssetCandidate[]> {
+  const connection = await honua.connect(endpoint, {
+    protocol: "stac",
+    authorizationScopeFingerprint: config.mode === "fixture-safe" ? "fixture-cog" : "imagery-cog-same-origin",
+    clientOptions: { fetchFn: appFetch },
+    signal,
+  });
+  try {
+    const inspection = await connection.inspect({ signal });
+    return (inspection.stacStatic?.assetCandidates ?? []).filter(
+      (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
+    );
+  } finally {
+    await connection.dispose();
+  }
+}
+
 async function initializeDirectCog(signal: AbortSignal): Promise<boolean> {
   const generation = ++directGeneration;
   const previous = activeCog;
@@ -589,21 +606,9 @@ async function initializeDirectCog(signal: AbortSignal): Promise<boolean> {
         ).href;
 
   try {
-    const connection = await honua.connect(endpoint, {
-      protocol: "stac",
-      authorizationScopeFingerprint: config.mode === "fixture-safe" ? "fixture-cog" : "imagery-cog-same-origin",
-      clientOptions: { fetchFn: appFetch },
-      signal,
-    });
-    try {
-      const inspection = await connection.inspect({ signal });
-      if (signal.aborted || generation !== directGeneration || disposed) return false;
-      directCandidates = (inspection.stacStatic?.assetCandidates ?? []).filter(
-        (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
-      );
-    } finally {
-      await connection.dispose();
-    }
+    const candidates = await discoverDirectCogCandidates(endpoint, signal);
+    if (signal.aborted || generation !== directGeneration || disposed) return false;
+    directCandidates = candidates;
     if (directCandidates.length === 0) {
       setDirectEvidence({
         phase: "failed",

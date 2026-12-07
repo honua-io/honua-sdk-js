@@ -131,6 +131,58 @@ async function rejected(promise: Promise<unknown>): Promise<Error> {
   throw new Error("Expected a rejection.");
 }
 
+const MOCK_STAC_ITEM_URL = "https://data.example.test/stac/item.json";
+const MOCK_STAC_PROVENANCE = [{ source: MOCK_STAC_ITEM_URL, retrievedAt: "2026-07-15T00:00:00.000Z" }];
+const MOCK_STAC_SUMMARY = {
+  url: MOCK_STAC_ITEM_URL,
+  type: "item" as const,
+  id: "oahu-item",
+  stacVersion: "1.0.0",
+  contentDigest: `sha256:${"a".repeat(64)}` as const,
+  metadata: {},
+  provenance: MOCK_STAC_PROVENANCE,
+};
+const MOCK_STAC_STATIC_INSPECTION: StacStaticDiscoveryInspection = {
+  rootRequestUrl: MOCK_STAC_ITEM_URL,
+  root: MOCK_STAC_SUMMARY,
+  documents: [MOCK_STAC_SUMMARY],
+  assetCandidates: [
+    {
+      id: "oahu-item:cog",
+      state: "classified",
+      kind: "cog",
+      confidence: "high",
+      documentUrl: MOCK_STAC_ITEM_URL,
+      objectType: "item",
+      objectId: "oahu-item",
+      itemId: "oahu-item",
+      assetKey: "cog",
+      href: "https://data.example.test/assets/oahu.tif",
+      mediaType: "image/tiff; application=geotiff; profile=cloud-optimized",
+      roles: ["data"],
+      metadata: {},
+      evidence: [
+        { kind: "media-type", value: "image/tiff; application=geotiff; profile=cloud-optimized", supports: ["cog"] },
+      ],
+      provenance: MOCK_STAC_PROVENANCE,
+    },
+  ],
+  diagnostics: [],
+  policy: {
+    maxDocuments: 4,
+    maxDepth: 1,
+    maxLinksPerDocument: 16,
+    maxAssets: 32,
+    maxAssetProbes: 2,
+    maxDocumentBytes: 65_536,
+  },
+  treeFingerprint: `sha256:${"b".repeat(64)}`,
+};
+
+function mockStacStaticInspection(): StacStaticDiscoveryInspection {
+  return structuredClone(MOCK_STAC_STATIC_INSPECTION);
+}
+
 describe("createHonua application kernel facade", () => {
   it("projects only the public construction options into the internal lifecycle", async () => {
     const options = {
@@ -701,61 +753,12 @@ describe("createHonua application kernel facade", () => {
     const raw = mockConnection(["stac-item"], {
       endpoint: "https://data.example.test/stac/item.json",
     });
-    const stacSummary = {
-      url: "https://data.example.test/stac/item.json",
-      type: "item" as const,
-      id: "oahu-item",
-      stacVersion: "1.0.0",
-      contentDigest: `sha256:${"a".repeat(64)}` as const,
-      metadata: {},
-      provenance: [{ source: "https://data.example.test/stac/item.json", retrievedAt: "2026-07-15T00:00:00.000Z" }],
-    };
-    const stacStatic: StacStaticDiscoveryInspection = {
-      rootRequestUrl: "https://data.example.test/stac/item.json",
-      root: stacSummary,
-      documents: [stacSummary],
-      assetCandidates: [
-        {
-          id: "oahu-item:cog",
-          state: "classified",
-          kind: "cog",
-          confidence: "high",
-          documentUrl: "https://data.example.test/stac/item.json",
-          objectType: "item",
-          objectId: "oahu-item",
-          itemId: "oahu-item",
-          assetKey: "cog",
-          href: "https://data.example.test/assets/oahu.tif",
-          mediaType: "image/tiff; application=geotiff; profile=cloud-optimized",
-          roles: ["data"],
-          metadata: {},
-          evidence: [
-            {
-              kind: "media-type",
-              value: "image/tiff; application=geotiff; profile=cloud-optimized",
-              supports: ["cog"],
-            },
-          ],
-          provenance: [{ source: "https://data.example.test/stac/item.json", retrievedAt: "2026-07-15T00:00:00.000Z" }],
-        },
-      ],
-      diagnostics: [],
-      policy: {
-        maxDocuments: 4,
-        maxDepth: 1,
-        maxLinksPerDocument: 16,
-        maxAssets: 32,
-        maxAssetProbes: 2,
-        maxDocumentBytes: 65_536,
-      },
-      treeFingerprint: `sha256:${"b".repeat(64)}`,
-    };
     const stacConnection: HonuaConnection = {
       ...raw.connection,
       inspection: {
         ...raw.connection.inspection,
         protocol: "stac",
-        stacStatic,
+        stacStatic: mockStacStaticInspection(),
       },
     };
     const calls: ConnectOptions[] = [];

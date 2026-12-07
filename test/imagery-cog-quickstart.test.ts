@@ -29,6 +29,20 @@ import {
 } from "../examples/imagery-cog-quickstart/src/model.js";
 import { HonuaClient, createHonua } from "../src/index.js";
 
+const FIXTURE_COG_DIRECTORY = new URL("../examples/imagery-cog-quickstart/public/fixtures/cog/", import.meta.url);
+
+function createPhysicalFixtureFetch(corrupt = false): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+    const relative = new URL(request.url).pathname.split("/fixtures/cog/")[1];
+    if (!relative) throw new Error(`unexpected physical fixture request ${request.url}`);
+    const bytes = new Uint8Array(await readFile(new URL(relative, FIXTURE_COG_DIRECTORY)));
+    if (corrupt && relative === "chunks/0000.bin") bytes[0] ^= 0xff;
+    const contentType = relative.endsWith(".json") ? "application/geo+json" : "application/octet-stream";
+    return new Response(bytes.slice().buffer, { headers: { "content-type": contentType } });
+  }) as typeof fetch;
+}
+
 describe("Imagery and COG Quickstart sample", () => {
   it("keeps browser configuration credential-free and same-origin", () => {
     const fixture = resolveImageryCogConfig({}, "https://demo.honua.test");
@@ -169,21 +183,11 @@ describe("Imagery and COG Quickstart sample", () => {
   });
 
   it("serves exact cross-chunk ranges and rejects corrupt or invalid fixture transport", async () => {
-    const fixtureDirectory = new URL("../examples/imagery-cog-quickstart/public/fixtures/cog/", import.meta.url);
-    const physicalFetch = (corrupt = false): typeof fetch =>
-      (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request && init === undefined ? input : new Request(input, init);
-        const relative = new URL(request.url).pathname.split("/fixtures/cog/")[1];
-        if (!relative) throw new Error(`unexpected physical fixture request ${request.url}`);
-        const bytes = new Uint8Array(await readFile(new URL(relative, fixtureDirectory)));
-        if (corrupt && relative === "chunks/0000.bin") bytes[0] ^= 0xff;
-        return new Response(bytes.slice().buffer);
-      }) as typeof fetch;
     const makeFetch = (origin: string, corrupt = false) =>
       createFixtureCogFetch({
         appRootUrl: new URL(origin),
         fixtureRootUrl: new URL("fixtures/cog/", origin),
-        fetchImpl: physicalFetch(corrupt),
+        fetchImpl: createPhysicalFixtureFetch(corrupt),
       });
     const fetchFn = makeFetch("https://range.samples.test/");
     const assetUrl = "https://range.samples.test/fixtures/cog/assets/oahu-natural-color-v1.tif";
@@ -354,39 +358,22 @@ describe("Imagery and COG Quickstart sample", () => {
   });
 
   it("discovers the fixture STAC COG candidate through createHonua().connect() and inspect()", async () => {
-    const fixtureDirectory = new URL("../examples/imagery-cog-quickstart/public/fixtures/cog/", import.meta.url);
-    const physicalFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
-      const relative = new URL(request.url).pathname.split("/fixtures/cog/")[1];
-      if (!relative) throw new Error(`unexpected physical fixture request ${request.url}`);
-      const bytes = new Uint8Array(await readFile(new URL(relative, fixtureDirectory)));
-      const contentType = relative.endsWith(".json") ? "application/geo+json" : "application/octet-stream";
-      return new Response(bytes.slice().buffer, { headers: { "content-type": contentType } });
-    }) as typeof fetch;
     const fetchFn = createFixtureCogFetch({
       appRootUrl: new URL("https://range.samples.test/"),
       fixtureRootUrl: new URL("https://range.samples.test/fixtures/cog/"),
-      fetchImpl: physicalFetch,
+      fetchImpl: createPhysicalFixtureFetch(),
     });
-    const honua = createHonua();
-    try {
-      const connection = await honua.connect("https://range.samples.test/fixtures/cog/item.json", {
-        protocol: "stac",
-        authorizationScopeFingerprint: "fixture-cog",
-        clientOptions: { fetchFn },
-      });
-      try {
-        const inspection = await connection.inspect();
-        const candidates = (inspection.stacStatic?.assetCandidates ?? []).filter(
-          (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
-        );
-        expect(candidates.length).toBeGreaterThan(0);
-        expect(candidates.some((candidate) => candidate.assetKey === "cog")).toBe(true);
-      } finally {
-        await connection.dispose();
-      }
-    } finally {
-      await honua.dispose();
-    }
+    await using honua = createHonua();
+    await using connection = await honua.connect("https://range.samples.test/fixtures/cog/item.json", {
+      protocol: "stac",
+      authorizationScopeFingerprint: "fixture-cog",
+      clientOptions: { fetchFn },
+    });
+    const inspection = await connection.inspect();
+    const candidates = (inspection.stacStatic?.assetCandidates ?? []).filter(
+      (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
+    );
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates.some((candidate) => candidate.assetKey === "cog")).toBe(true);
   });
 });
