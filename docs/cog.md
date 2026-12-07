@@ -17,7 +17,8 @@ GeoTIFF or MapLibre implementation.
 ## Trust boundary
 
 Start with the asset candidates produced by an explicit static-STAC
-`connect()` call. `openStacCogAsset()` accepts only a candidate whose state is
+`createHonua().connect()` call and its `connection.inspect()` snapshot.
+`openStacCogAsset()` accepts only a candidate whose state is
 `classified`, whose kind is `cog`, whose URL is credential-free HTTP(S), and
 whose COG classification is supported by declared or probed media-type
 evidence. A `.tif` suffix, a STAC extension URI, or an ambiguous plain
@@ -29,21 +30,18 @@ operation; it never receives an unbounded Fetch function. This keeps a
 preferred GeoTIFF package lazy and application-owned while Honua enforces the
 network and lifecycle policy.
 
-This recipe uses the lower-level `connect()` rather than `createHonua().connect()`: the static STAC
-asset candidates are on its synchronous `inspection`, which the kernel connection does not expose.
-
 ```ts doc-test=compile
-import { connect } from "@honua/sdk-js";
+import { createHonua } from "@honua/sdk-js";
 import { openStacCogAsset, type CogDecoderFactory } from "@honua/sdk-js/cloud-native";
 
 declare const decoderFactory: CogDecoderFactory; // adapt the optional decoder chosen by the app
 
-const connection = await connect({
-  endpoint: "https://data.example/catalog.json",
+await using honua = createHonua();
+const connection = await honua.connect("https://data.example/catalog.json", {
   protocol: "stac",
-  authorizationScopeFingerprint: "anonymous",
 });
-const candidate = connection.inspection.stacStatic?.assetCandidates.find(
+const inspection = await connection.inspect();
+const candidate = inspection.stacStatic?.assetCandidates.find(
   (asset) => asset.state === "classified" && asset.kind === "cog",
 );
 if (!candidate) throw new Error("No evidence-classified COG asset was discovered.");

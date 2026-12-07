@@ -114,11 +114,20 @@ test("the scheduled execute job selects the admitted candidate before running an
   const steps = workflow.jobs.execute.steps;
   const index = (predicate) => steps.findIndex(predicate);
   const select = index((step) => step.run === "node scripts/select-installed-candidate.mjs");
+  const requireSelection = index((step) => step.name === "Require immutable release snapshot selection");
   const release = index((step) => step.with?.repository === "honua-io/honua-release");
+  const releasePin = index((step) => step.name === "Pin honua-release checkout to reviewed trunk commit");
   const admit = index((step) => String(step.uses ?? "").startsWith("honua-io/honua-release/.github/actions/candidate-input@"));
   const bind = index((step) => String(step.run ?? "").includes("HONUA_RELEASE_INPUT_DIRECTORY"));
   const execute = index((step) => step.run === "npm run docs:commands:registry");
-  assert.ok(select >= 0 && select < release && release < admit && admit < bind && bind < execute,
-    "selection, release checkout, admission and binding must precede execution");
-  for (const gated of [steps[release], steps[admit], steps[bind]]) assert.equal(gated.if, "steps.candidate.outputs.mode == 'release-snapshot'");
+  assert.ok(select >= 0 && select < requireSelection && requireSelection < release && release < releasePin && releasePin < admit && admit < bind && bind < execute,
+    "selection, validation, release checkout, trunk pin, admission and binding must precede execution");
+  assert.equal(steps[release].with.ref, "trunk");
+  assert.equal(steps[release].with["persist-credentials"], false);
+  assert.match(steps[releasePin].run, /merge-base --is-ancestor "\$RELEASE_SHA" origin\/trunk/);
+  assert.match(steps[releasePin].run, /checkout --detach "\$RELEASE_SHA"/);
+  assert.equal(steps[admit].uses, "honua-io/honua-release/.github/actions/candidate-input@bfa161e36152371584a5fb6cc7db2cd16fb09ac6");
+  for (const gated of [steps[requireSelection], steps[release], steps[releasePin], steps[admit], steps[bind]]) {
+    assert.equal(gated.if, "steps.candidate.outputs.mode == 'release-snapshot'");
+  }
 });

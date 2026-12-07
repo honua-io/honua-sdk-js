@@ -75,7 +75,7 @@ in the `studio-agent-honua-facade` claim of
 | Criterion | Evidence it needs | Today |
 | --- | --- | --- |
 | Live certification run | A recurring run against a pinned Honua Server candidate executes a certification session end to end and records its receipt | Not met: sessions are proven against recorded proxy and MCP exchanges only |
-| Server-sourced tool baseline | The deprecated `HONUA_STUDIO_MCP_TOOL_NAMES` table and `isHonuaStudioMcpToolName` give way to a server-sourced default `studioTools.required` baseline and are removed | Not met: the table is still the default baseline |
+| Server-sourced tool baseline | The deprecated `HONUA_STUDIO_MCP_TOOL_NAMES` table and `isHonuaStudioMcpToolName` are removed and the session reads its tool roster solely from the server | Met: fixed table removed; `test/studio-agent-session.test.ts`, `test/studio-agent-server-classification.test.ts` |
 | Stable server contracts | Honua Server declares the Studio AI proxy and `honua_studio_*` tool contracts stable | Not met: the SDK records no server-side stability declaration for either contract, and its module documentation says both may change before 1.0 |
 | API review | A symbol-by-symbol keep/rename/remove table, as recorded for [`/agent-tools` and `/agent-safety`](./decisions/agent-surface-stabilization.md) | Not met |
 | Server-discovered tools | Discovery pages `tools/list` and re-discovers on `notifications/tools/list_changed` | Met: `test/studio-agent-session.test.ts`, `test/studio-agent-tool-list-changed.test.ts` |

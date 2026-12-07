@@ -14,12 +14,12 @@ infer a layer schema. A server without descriptor RPCs reports an error; update
 the server before converting discovery.
 
 ```ts doc-test=compile
-import { connect } from "@honua/sdk-js";
+import { createHonua } from "@honua/sdk-js";
 import { HonuaClient } from "@honua/sdk-js/grpc-web";
 
 const endpoint = "https://maps.example.test";
-const connection = await connect({
-  endpoint,
+await using honua = createHonua();
+const connection = await honua.connect(endpoint, {
   protocol: "grpc",
   client: new HonuaClient({ baseUrl: endpoint }),
   serviceId: "parcels",
@@ -27,14 +27,14 @@ const connection = await connect({
   authorizationScopeFingerprint: "tenant-a:editor",
 });
 
-const parcels = connection.dataset.source("0");
-const descriptor = await parcels?.protocol("grpc")?.describe();
+const parcels = connection.source("0");
+const descriptor = await parcels.protocol("grpc")?.describe();
 const templates = descriptor?.layer?.templates;
 const relationships = descriptor?.layer?.relationships;
 ```
 
 The endpoint is the gRPC-Web transport base URL. Service and layer identities are
-explicit; a GeoServices-shaped URL is unnecessary. `connect` selects gRPC-Web by
+explicit; a GeoServices-shaped URL is unnecessary. `honua.connect()` selects gRPC-Web by
 default for this protocol; browser applications inject the explicit `/grpc-web`
 client shown above and install the three runtime peers listed in
 [native data paths](native-data-paths.md#browser-setup-grpc-web). Supplied

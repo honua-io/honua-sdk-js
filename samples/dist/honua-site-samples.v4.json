@@ -1968,12 +1968,6 @@
   "sampleBundles": {
     "format": "honua.sdk.sample-bundles.v2",
     "schemaVersion": 2,
-    "publication": {
-      "repo": "honua-io/honua-sdk-js",
-      "releaseTagTemplate": "sample-bundles-{sourceCommit}",
-      "manifestAsset": "sample-bundles.v2.json",
-      "bundleAsset": "sample-bundles.tar.gz"
-    },
     "sampleIds": [
       "ai-spatial-app-builder",
       "columnar-query-quickstart",

@@ -18,10 +18,10 @@
       "schemaPath": "samples/contract/v2/schemas/site-projection.v3.schema.json",
       "format": "honua.site.sdk-sample-projection.v3",
       "schemaVersion": 3,
-      "bytes": 76385,
-      "sha256": "0a3b95366e849d8e204295cee41538f78b158f1aba6298ea2b46b93d3367a028",
-      "schemaBytes": 15096,
-      "schemaSha256": "a73e66887e74d0e6c8a0bbda4b00792e615f91d0e5e1e40a1642ad04d657ce84"
+      "bytes": 76171,
+      "sha256": "590f79fd8b2fc1326533b2ddb136aa6cbb6f4c9da5d53de8558b853da3058b29",
+      "schemaBytes": 14298,
+      "schemaSha256": "509d3d0a70942b3ac31267a91c5cee5b43aebf69dc0d9110e8cf1b38758dfc6a"
     },
     "capabilityMatrix": {
       "path": "samples/dist/capability-sample-matrix.v1.json",

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.1](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.8.0...mcp-server-v0.8.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **control-plane:** replace overwriteExisting with LoadMode and map 409 import.target_exists ([#3004](https://github.com/honua-io/honua-sdk-js/issues/3004)) ([1b899dd](https://github.com/honua-io/honua-sdk-js/commit/1b899dd91b3a28bd9436cd9b8b0ba0cd42596c8b))
+* max-only class breaks, WebMap scale ranges, truncated server figures, MCP page certification, NL integer arguments, accessibility shard ([#3001](https://github.com/honua-io/honua-sdk-js/issues/3001)) ([d67de9a](https://github.com/honua-io/honua-sdk-js/commit/d67de9ac429ec9b8ab60f0b17c25ff2d2c931cd5)), closes [#2962](https://github.com/honua-io/honua-sdk-js/issues/2962) [#2963](https://github.com/honua-io/honua-sdk-js/issues/2963) [#2982](https://github.com/honua-io/honua-sdk-js/issues/2982) [#2983](https://github.com/honua-io/honua-sdk-js/issues/2983) [#2992](https://github.com/honua-io/honua-sdk-js/issues/2992) [#2997](https://github.com/honua-io/honua-sdk-js/issues/2997)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated or retained
+  * devDependencies
+    * @honua/sdk-js retained at file:..
+  * peerDependencies
+    * @honua/sdk-js retained at ^0.6.0 || ^0.7.0
+
 ## [0.8.0](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.7.0...mcp-server-v0.8.0) (2026-12-03)
 
 

@@ -1,7 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
 
-import { connect } from "@honua/sdk-js";
+import { createHonua } from "@honua/sdk-js";
 import {
   type CogDecoderFactory,
   type CogInspection,
@@ -145,6 +145,8 @@ const config = resolveImageryCogConfig({
   VITE_HONUA_IMAGERY_BASE_URL: import.meta.env.VITE_HONUA_IMAGERY_BASE_URL,
 });
 const cleanup = new SampleCleanupRegistry();
+const honua = createHonua();
+cleanup.add(() => honua.dispose());
 const clientOptions = clientOptionsFromImageryConfig(config);
 const appFetch = clientOptions.fetchFn;
 const client = new HonuaClient(clientOptions);
@@ -548,6 +550,23 @@ async function refuseDirectCogAsset(assetKey: string, code: string, message: str
   });
 }
 
+async function discoverDirectCogCandidates(endpoint: string, signal: AbortSignal): Promise<StacAssetCandidate[]> {
+  const connection = await honua.connect(endpoint, {
+    protocol: "stac",
+    authorizationScopeFingerprint: config.mode === "fixture-safe" ? "fixture-cog" : "imagery-cog-same-origin",
+    clientOptions: { fetchFn: appFetch },
+    signal,
+  });
+  try {
+    const inspection = await connection.inspect({ signal });
+    return (inspection.stacStatic?.assetCandidates ?? []).filter(
+      (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
+    );
+  } finally {
+    await connection.dispose();
+  }
+}
+
 async function initializeDirectCog(signal: AbortSignal): Promise<boolean> {
   const generation = ++directGeneration;
   const previous = activeCog;
@@ -587,17 +606,9 @@ async function initializeDirectCog(signal: AbortSignal): Promise<boolean> {
         ).href;
 
   try {
-    const connection = await connect({
-      endpoint,
-      protocol: "stac",
-      authorizationScopeFingerprint: "anonymous",
-      clientOptions: { fetchFn: appFetch },
-      signal,
-    });
+    const candidates = await discoverDirectCogCandidates(endpoint, signal);
     if (signal.aborted || generation !== directGeneration || disposed) return false;
-    directCandidates = (connection.inspection.stacStatic?.assetCandidates ?? []).filter(
-      (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
-    );
+    directCandidates = candidates;
     if (directCandidates.length === 0) {
       setDirectEvidence({
         phase: "failed",
