@@ -12,7 +12,10 @@ For nearly all consumers the canonical install is the single `@honua/sdk-js`
 package described in [`INSTALL.md`](../INSTALL.md). The repository also carries
 an opt-in build target that produces five focused npm packages from the
 same source tree, for downstream packagers and organizations that only want a
-subset of the surface.
+subset of the surface. The canonical ownership map, acyclic workspace dependency
+graph, and incremental transition from copied closures to real workspace package
+boundaries (starting with [`packages/geometry/`](../packages/geometry/package.json))
+are documented in [`architecture/workspace-package-boundaries.md`](./architecture/workspace-package-boundaries.md).
 
 The experimental `@honua/sdk-js/geoparquet/node` factory ships only in the
 canonical SDK. Its `node` export condition excludes browser resolution; the

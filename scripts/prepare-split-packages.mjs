@@ -32,33 +32,26 @@ if (!fs.existsSync(DIST_SRC_ROOT)) {
   process.exit(1);
 }
 
-// The `@honua/geometry` split package (and the geometryEngine compat shim it
-// backs) depend on the individual `@turf/*` packages plus `proj4`. Sourced from
-// the root manifest so the published pins track the workspace.
-const GEOMETRY_TURF_PACKAGES = [
-  "@turf/area",
-  "@turf/bbox",
-  "@turf/boolean-contains",
-  "@turf/boolean-intersects",
-  "@turf/boolean-within",
-  "@turf/buffer",
-  "@turf/centroid",
-  "@turf/convex",
-  "@turf/difference",
-  "@turf/helpers",
-  "@turf/intersect",
-  "@turf/length",
-  "@turf/nearest-point",
-  "@turf/simplify",
-  "@turf/union",
-];
+// The `@honua/geometry` workspace package manifest (`packages/geometry/package.json`)
+// is the authored source of truth for its metadata and turf/proj4 runtime
+// dependencies (issue #1414 Slice 2). Ranges are still cross-checked against
+// root devDependencies so the split package and workspace pins stay in lockstep.
+const GEOMETRY_WORKSPACE_DIR = path.join(PROJECT_ROOT, "packages", "geometry");
+const geometryWorkspacePackageJson = JSON.parse(
+  fs.readFileSync(path.join(GEOMETRY_WORKSPACE_DIR, "package.json"), "utf8"),
+);
 
 function geometryRuntimeDependencies() {
   const deps = {};
-  for (const name of GEOMETRY_TURF_PACKAGES) {
-    deps[name] = rootPackageJson.devDependencies[name];
+  for (const [name, expectedRange] of Object.entries(geometryWorkspacePackageJson.dependencies ?? {})) {
+    const rootRange = rootPackageJson.devDependencies?.[name];
+    if (rootRange !== expectedRange) {
+      throw new Error(
+        `packages/geometry/package.json dependency "${name}" (${expectedRange}) drifted from root devDependencies (${rootRange ?? "<missing>"})`,
+      );
+    }
+    deps[name] = expectedRange;
   }
-  deps.proj4 = rootPackageJson.devDependencies.proj4;
   return deps;
 }
 
@@ -458,10 +451,11 @@ function createGeometryPackage() {
 
   writePackageJson(packageRoot, {
     name: "@honua/geometry",
-    description: "Curated turf/proj4 client-side geometry operations for the Honua SDK",
-    keywords: packageKeywords(["geometry", "turf", "proj4", "buffer", "reprojection"]),
+    description: geometryWorkspacePackageJson.description,
+    keywords: geometryWorkspacePackageJson.keywords,
     main: "./geometry/index.js",
     types: "./geometry/index.d.ts",
+    sideEffects: geometryWorkspacePackageJson.sideEffects,
     exports: {
       ".": {
         types: "./geometry/index.d.ts",
@@ -474,19 +468,7 @@ function createGeometryPackage() {
     },
   });
 
-  writeReadme(
-    packageRoot,
-    [
-      "# @honua/geometry",
-      "",
-      "Curated, tree-shakeable client-side geometry operations (buffer, area,",
-      "length, simplify, boolean predicates, union/intersect/difference,",
-      "reprojection) wrapping the individual `@turf/*` packages and `proj4`,",
-      "typed against the Honua SDK GeoJSON contract.",
-      "",
-      "This package is generated from `@honua/sdk-js` build artifacts.",
-    ].join("\n"),
-  );
+  writeReadme(packageRoot, fs.readFileSync(path.join(GEOMETRY_WORKSPACE_DIR, "README.md"), "utf8").trimEnd());
 }
 
 function createReactPackage() {
