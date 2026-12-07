@@ -1024,7 +1024,7 @@ describe("contract / GeoServices GP Service parity", () => {
 describe("contract / OGC Features applyEdits via createItem/replaceItem/deleteItem", () => {
   it("translates the canonical EditEnvelope into per-item OGC mutations", async () => {
     const created: Array<Record<string, unknown>> = [];
-    let replaced: { id: string | number | undefined; body: unknown } | null = null;
+    let patched: { id: string | number | undefined; body: unknown } | null = null;
     const deleted: Array<string | number> = [];
     const itemRegex = /\/ogc\/features\/collections\/parcels\/items\/(\d+)/;
     const client = makeMockClient({
@@ -1035,11 +1035,11 @@ describe("contract / OGC Features applyEdits via createItem/replaceItem/deleteIt
             const match = itemRegex.exec(url.pathname);
             const id = match ? Number(match[1]) : undefined;
             const method = init?.method ?? "GET";
-            if (method === "PUT") {
+            if (method === "PATCH") {
               const rawBody = init?.body;
               const body =
                 typeof rawBody === "string" ? rawBody : rawBody !== undefined ? await (rawBody as Blob).text() : "";
-              replaced = { id, body: body ? JSON.parse(body) : null };
+              patched = { id, body: body ? JSON.parse(body) : null };
               return jsonResponse({ id, type: "Feature", properties: {}, geometry: null });
             }
             if (method === "DELETE") {
@@ -1094,7 +1094,13 @@ describe("contract / OGC Features applyEdits via createItem/replaceItem/deleteIt
     expect(result.updated[0]).toEqual({ id: 1, success: true });
     expect(result.deleted[0]).toEqual({ id: 3, success: true });
     expect(created).toHaveLength(1);
-    expect(replaced).not.toBeNull();
+    expect(patched).toEqual({
+      id: 1,
+      body: {
+        properties: { OBJECTID: 1, STATE: "CA", ACRES: 99 },
+        geometry: { type: "Point", coordinates: [-120, 38] },
+      },
+    });
     expect(deleted).toEqual([3]);
   });
 
@@ -1108,7 +1114,7 @@ describe("contract / OGC Features applyEdits via createItem/replaceItem/deleteIt
           async (_url, init) => {
             observedSignals.push(init?.signal ?? undefined);
             const method = init?.method ?? "GET";
-            if (method === "PUT") {
+            if (method === "PATCH") {
               return jsonResponse({ id: 1, type: "Feature", properties: {}, geometry: null });
             }
             return new Response(null, { status: 204 });

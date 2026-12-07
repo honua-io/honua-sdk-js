@@ -116,6 +116,7 @@ describe("GraphicCompat", () => {
     const clone = graphic.clone();
     expect(clone).not.toBe(graphic);
     expect(clone.toJSON()).toEqual(graphic.toJSON());
+    expect(graphic.toJSON()).not.toHaveProperty("layer");
 
     clone.setAttributes({ OBJECTID: 100 });
     expect(graphic.attributes).toEqual({ OBJECTID: 99 });

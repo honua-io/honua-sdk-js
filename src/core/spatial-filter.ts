@@ -187,7 +187,7 @@ export function spatialWithin(geometry: Record<string, unknown>): SpatialFilter 
  * @see https://developers.arcgis.com/rest/services-reference/enterprise/geometry-objects/
  * @internal
  */
-function detectGeometryType(geometry: unknown): GeoServicesGeometryType {
+export function detectGeometryType(geometry: unknown): GeoServicesGeometryType {
   if (!isGeometryRecord(geometry)) {
     throw new HonuaGeometryError(
       "malformed-geometry",

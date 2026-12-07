@@ -115,8 +115,16 @@ const handle = auth.on((event) => {
 handle.remove(); // unsubscribe
 ```
 
-`await auth.signOut()` clears the stored credential (and calls the optional
-`revocationEndpoint`), emitting `signed-out`.
+`await auth.signOut()` clears the stored credential, makes every `HonuaClient`
+using the provider drop its cached token and metadata, discards a refresh still
+in flight, revokes both the refresh and the access token at the optional
+`revocationEndpoint`, and emits `signed-out`.
+
+Tabs that share a credential store refresh one at a time where the browser
+supports `navigator.locks`; a tab whose refresh token was already rotated by
+another tab adopts the stored credential instead of signing out. A token issued
+with a lifetime shorter than the refresh skew is used for half its lifetime
+before the next refresh.
 
 ## Client-credentials (Node / server)
 
@@ -300,7 +308,7 @@ Auth failures are `HonuaAuthError` (in the typed error hierarchy) with a `.code`
 |---------|---------|------------|
 | `interaction_required` | No token and no way to get one silently. | `auth.signIn()`. |
 | `refresh_failed` | Transient token-endpoint failure. | Retry later; the stored credential is kept. |
-| `invalid_grant` | Refresh token / code expired or revoked. | The credential is cleared → `auth.signIn()`. |
+| `invalid_grant` | Refresh token / code expired or revoked, and no other tab rotated it. | The credential is cleared → `auth.signIn()`. |
 
 See [`errors.md`](./errors.md) for the full hierarchy and the runnable example
 under [`examples/oauth-signin/`](../examples/oauth-signin/).

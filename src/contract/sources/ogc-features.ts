@@ -186,15 +186,23 @@ async function applyOgcUpdate<T>(
     return { success: false, error: { code: 400, description: "update.id is required" } };
   }
   try {
-    await collection.replaceItem({
+    await collection.patchItem({
       featureId: update.id,
-      feature: featureToGeoJsonFeature(update),
+      patch: featureMergePatch(update),
       ...(signal ? { signal } : {}),
     });
     return { id: update.id, success: true };
   } catch (err) {
     return { id: update.id, success: false, error: editErrorFromCatch(err) };
   }
+}
+
+/** A JSON merge patch that changes only the sent attributes, and the geometry only when the update carries one. */
+function featureMergePatch<T>(update: NonNullable<EditEnvelope<T>["updates"]>[number]): Record<string, unknown> {
+  return {
+    properties: { ...(update.attributes as Record<string, unknown>) },
+    ...(update.geometry ? { geometry: update.geometry } : {}),
+  };
 }
 
 async function applyOgcDelete(

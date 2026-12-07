@@ -1,3 +1,4 @@
+import { lifetimeBoundedSkew } from "./auth/token-endpoint.js";
 import type { HonuaCacheValidator } from "./cache-state.js";
 import { createHonuaCacheState } from "./cache-state.js";
 import { HonuaAuthError, HonuaHttpError, HonuaNetworkError, HonuaTimeoutError } from "./errors.js";
@@ -22,11 +23,13 @@ export const DEFAULT_METADATA_CACHE_MAX_ENTRIES = 256;
 export interface NormalizedAuthProvider {
   getCredentials: HonuaAuthCredentialsProvider;
   revokeCredentials?: HonuaAuthProvider["revokeCredentials"];
+  onInvalidate?: HonuaAuthProvider["onInvalidate"];
 }
 
 export interface CachedAuthCredentials {
   credentials: HonuaAuthCredentials;
   expiresAtMs: number | undefined;
+  receivedAtMs?: number;
 }
 
 export interface MetadataCacheEntry<T = unknown> {
@@ -217,6 +220,7 @@ export function normalizeAuthProvider(
   return {
     getCredentials: (context) => auth.getCredentials(context),
     ...(auth.revokeCredentials ? { revokeCredentials: auth.revokeCredentials.bind(auth) } : {}),
+    ...(auth.onInvalidate ? { onInvalidate: auth.onInvalidate.bind(auth) } : {}),
   };
 }
 
@@ -235,7 +239,7 @@ export function normalizeAuthExpiresAtMs(expiresAt: HonuaAuthCredentials["expire
 
 export function isAuthCredentialsExpiring(cached: CachedAuthCredentials, skewMs: number): boolean {
   if (cached.expiresAtMs === undefined) return false;
-  return cached.expiresAtMs - Date.now() <= skewMs;
+  return cached.expiresAtMs - Date.now() <= lifetimeBoundedSkew(skewMs, cached.receivedAtMs, cached.expiresAtMs);
 }
 
 export function resolveAuthRefreshReason(cached: CachedAuthCredentials | undefined): HonuaAuthRefreshReason {
