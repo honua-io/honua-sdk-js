@@ -1,15 +1,13 @@
 ---
 type: reference
 title: "Control accessibility"
-description: "Key maps, announcements, themes and the automated WCAG 2.1 AA scan the catalog's controls pass, with the entries not yet scanned and why."
+description: "Key maps, announcements, themes and the automated WCAG 2.1 AA scan every catalog control passes."
 ---
 # Control accessibility
 
-The 38 catalog controls the automated scan mounts meet WCAG 2.1 AA in every
-state they render, in the light and dark themes, from the keyboard alone, as
-far as the checks below measure. The three catalog entries it does not mount
-yet are listed under [Not yet scanned](#not-yet-scanned) with the reason and
-owner, and carry no such claim.
+Every catalog control passes the automated WCAG 2.1 AA scan in every state it
+renders, in the light and dark themes, from the keyboard alone, as far as the
+checks below measure.
 
 ## Key maps
 
@@ -33,7 +31,8 @@ their parts in document order, and every focused part shows a focus ring.
 | `honua-search` | Enter in the search box searches; with a geocoder, ArrowDown and ArrowUp move through the suggestions, Enter accepts one and Escape dismisses them; Enter or Space on a result goes to it. |
 | `honua-basemap-switcher` | On the radio group: the arrow keys move and select, Home and End jump to the first and last base. |
 | `honua-map`, `honua-zoom` | Enter or Space on Zoom in and Zoom out. |
-| `honua-layer-list` | Space toggles a layer; arrow keys move the opacity slider; Enter or Space on Move up and Move down. |
+| `honua-layer-list` | Space toggles a layer checkbox (both the kit and map-derived `controls` implementations); in the kit list, arrow keys move the opacity slider and Enter or Space activates Move up and Move down. |
+| `honua-measurement` | Enter or Space on Off, Distance and Area switches modes; Enter or Space on Finish completes the active sketch; Escape or Enter/Space on Cancel discards it. |
 | `honua-editor`, `honua-basemap-control`, `honua-measure-control`, `honua-sketch-control`, `honua-print-export`, `honua-map-status`, `honua-action-panel`, `honua-home`, `honua-compass`, `honua-fullscreen`, `honua-feature-pager`, `honua-data-export` | Enter or Space on each button. |
 | `honua-scale-range` | Type in the minimum and maximum fields; the range applies when a field is left. |
 | `honua-indicator`, `honua-legend`, `honua-scale-bar`, `honua-attribution`, `honua-attachments`, `honua-directions` | Nothing to operate: read-only figures, lists and readouts. |
@@ -94,11 +93,18 @@ every pull request. For each scanned control it:
 3. measures non-text contrast (WCAG 1.4.11) for field boundaries, slider
    thumbs and chart bars, which must reach 3:1 against what is behind them;
 4. drives the key maps above for the chart, swipe, time slider, bookmarks,
-   locate, nearby, feature inspection, feature editor and basemap switcher.
+   locate, nearby, feature inspection, feature editor, basemap switcher,
+   coordinate conversion, bounded feature table, classic map controls,
+   map-derived layer list and measurement panel. The map-derived
+   `controls.legend` and `controls.layer-list` implementations run on a
+   dedicated page registering `defineHonuaLegend` and `defineHonuaLayerList`
+   with a style-bearing map double, keeping their shared tags separate from the
+   canonical `web-components` kit elements.
 
 The scan is the `accessibility-scan` gate of the component qualification
 matrix (`config/component-qualification.v1.json`), whose summary reports how
-many catalog entries pass, fail and are not yet scanned. A component's
+many catalog entries pass, fail and are not yet scanned (currently every
+catalog entry passes, with 0 failing and 0 unscanned). A component's
 `productionQualified` flag, there and in the reference matrix
 (`config/app-platform-reference-qualification.v1.json`), covers the gates of
 the component matrix only; the reference matrix's own `reference.*` gates are
@@ -114,8 +120,4 @@ regenerate the matrix with
 
 ## Not yet scanned
 
-| Entry | Reason | Owner |
-|---|---|---|
-| `controls.legend` | Shares the `honua-legend` tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for. | SDK maintainers, honua-io/honua-sdk-js#2830 |
-| `controls.layer-list` | Shares the `honua-layer-list` tag with the canonical kit element, and derives its rows from a MapLibre style. | SDK maintainers, honua-io/honua-sdk-js#2830 |
-| `web-components.measurement` | Draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks. | SDK maintainers, honua-io/honua-sdk-js#2830 |
+None — all catalog entries are covered by the automated accessibility scan.
