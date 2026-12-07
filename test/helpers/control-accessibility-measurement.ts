@@ -23,40 +23,41 @@ export interface MeasurementMapDouble {
   removeLayer(id: string): void;
 }
 
-export function createMeasurementMap(): MeasurementMapDouble {
+function createMapEvents() {
   const listeners = new Map<string, Set<(event?: unknown) => void>>();
-  const sources = new Map<string, { data?: unknown; setData(next: unknown): void }>();
-  const layers = new Map<string, unknown>();
-  let zoomEnabled = true;
-
-  const map: MeasurementMapDouble = {
-    on(type, listener) {
+  return {
+    on(type: string, listener: (event?: unknown) => void) {
       const set = listeners.get(type) ?? new Set();
       set.add(listener);
       listeners.set(type, set);
     },
-    off(type, listener) {
+    off(type: string, listener: (event?: unknown) => void) {
       listeners.get(type)?.delete(listener);
     },
-    emit(type, event) {
+    emit(type: string, event?: unknown) {
       for (const listener of listeners.get(type) ?? []) listener(event);
     },
-    click(lng, lat) {
-      map.emit("click", { lngLat: { lng, lat } });
+  };
+}
+
+function createDoubleClickZoom() {
+  let zoomEnabled = true;
+  return {
+    isEnabled: () => zoomEnabled,
+    disable: () => {
+      zoomEnabled = false;
     },
-    dblclick(lng, lat) {
-      map.emit("dblclick", { lngLat: { lng, lat }, preventDefault: () => undefined });
+    enable: () => {
+      zoomEnabled = true;
     },
-    doubleClickZoom: {
-      isEnabled: () => zoomEnabled,
-      disable: () => {
-        zoomEnabled = false;
-      },
-      enable: () => {
-        zoomEnabled = true;
-      },
-    },
-    addSource(id, source) {
+  };
+}
+
+function createOverlayStore() {
+  const sources = new Map<string, { data?: unknown; setData(next: unknown): void }>();
+  const layers = new Map<string, unknown>();
+  return {
+    addSource(id: string, source: { data?: unknown }) {
       const stored = {
         data: source.data,
         setData(next: unknown) {
@@ -65,19 +66,29 @@ export function createMeasurementMap(): MeasurementMapDouble {
       };
       sources.set(id, stored);
     },
-    getSource: (id) => sources.get(id),
-    removeSource: (id) => {
+    getSource: (id: string) => sources.get(id),
+    removeSource: (id: string) => {
       sources.delete(id);
     },
-    addLayer: (layer) => {
+    addLayer: (layer: { id: string }) => {
       layers.set(layer.id, layer);
     },
-    getLayer: (id) => layers.get(id),
-    removeLayer: (id) => {
+    getLayer: (id: string) => layers.get(id),
+    removeLayer: (id: string) => {
       layers.delete(id);
     },
   };
-  return map;
+}
+
+export function createMeasurementMap(): MeasurementMapDouble {
+  const events = createMapEvents();
+  return {
+    ...events,
+    click: (lng, lat) => events.emit("click", { lngLat: { lng, lat } }),
+    dblclick: (lng, lat) => events.emit("dblclick", { lngLat: { lng, lat }, preventDefault: () => undefined }),
+    doubleClickZoom: createDoubleClickZoom(),
+    ...createOverlayStore(),
+  };
 }
 
 export function measurement(state: ControlState): Mount {

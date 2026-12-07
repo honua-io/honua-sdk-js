@@ -1,11 +1,6 @@
 /**
- * Separate browser accessibility fixture for the map-style-derived `controls`
- * implementations of `<honua-legend>` (`controls.legend`) and
- * `<honua-layer-list>` (`controls.layer-list`).
- *
- * These two elements share custom-element tag names with the canonical
- * controller-driven `web-components` kit elements, so they must be registered
- * and scanned on their own page with a style-bearing MapLibre map double.
+ * Separate scan bundle for `controls.legend` and `controls.layer-list`, whose
+ * shared tags cannot coexist on the page that registers the canonical kit.
  */
 
 import { HonuaLayerListElement, defineHonuaLayerList } from "../../src/controls/layer-list.js";
@@ -32,9 +27,8 @@ interface StyleMapDouble {
   emit(type: string): void;
 }
 
-function createStyleMap(): StyleMapDouble {
-  const listeners = new Map<string, Set<() => void>>();
-  const layers: Record<string, StyleLayerSpec> = {
+function createDefaultStyleLayers(): Record<string, StyleLayerSpec> {
+  return {
     "zoning-districts": {
       type: "fill",
       paint: {
@@ -57,6 +51,27 @@ function createStyleMap(): StyleMapDouble {
     "parcels-outline": { type: "line", layout: { visibility: "visible" } },
     "incident-points": { type: "circle", layout: { visibility: "none" } },
   };
+}
+
+function createStyleEvents() {
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    on(type: string, listener: () => void) {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    },
+    off(type: string, listener: () => void) {
+      listeners.get(type)?.delete(listener);
+    },
+    emit(type: string) {
+      for (const listener of listeners.get(type) ?? []) listener();
+    },
+  };
+}
+
+function createStyleMap(): StyleMapDouble {
+  const layers = createDefaultStyleLayers();
   return {
     layers,
     getLayer: (id) => layers[id],
@@ -67,17 +82,7 @@ function createStyleMap(): StyleMapDouble {
       if (!layer) throw new Error(`Layer "${layerId}" does not exist.`);
       layer.layout = { ...layer.layout, [name]: value };
     },
-    on(type, listener) {
-      const set = listeners.get(type) ?? new Set();
-      set.add(listener);
-      listeners.set(type, set);
-    },
-    off(type, listener) {
-      listeners.get(type)?.delete(listener);
-    },
-    emit(type) {
-      for (const listener of listeners.get(type) ?? []) listener();
-    },
+    ...createStyleEvents(),
   };
 }
 
