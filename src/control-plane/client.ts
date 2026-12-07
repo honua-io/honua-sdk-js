@@ -6,6 +6,7 @@ import { trimTrailingSlashes } from "../core/path-utils.js";
 import type { QueryMethod } from "../core/types.js";
 import type { HonuaMapDocument } from "../runtime/index.js";
 import { type StudioCapabilityManifest, assertStudioCapabilityManifest } from "../studio/capability-manifest.js";
+import { assertHonuaImportLoadMode, toHonuaImportTargetExistsError } from "./import-errors.js";
 import {
   HONUA_CAPABILITY_MANIFEST_PATH,
   HONUA_CONTROL_PLANE_BASE_PATH,
@@ -305,30 +306,25 @@ export class HonuaImportsClient {
     request: HonuaImportCreateRequest,
     options: HonuaControlPlaneRequestOptions = {},
   ): Promise<HonuaControlPlaneResult<HonuaControlPlaneJob>> {
-    if (!request.sourceUrl?.trim()) {
-      throw new TypeError(
-        "Stored-connection imports are not supported by /import/upload-url; provide a sourceUrl for a URL import.",
+    assertUrlImportRequest(request);
+    const body = buildUrlImportBody(request);
+    try {
+      const result = await this.#controlPlane.requestJson<HonuaImportJobResponse>(
+        "imports",
+        "POST",
+        "/import/upload-url",
+        body,
+        options,
       );
+      return result.supported ? { supported: true, value: normalizeImportJob(result.value) } : result;
+    } catch (error) {
+      const conflict = toHonuaImportTargetExistsError(error, {
+        tableName: body.tableName,
+        targetSchema: body.targetSchema,
+      });
+      if (conflict) throw conflict;
+      throw error;
     }
-    if (request.connectionId) {
-      throw new TypeError("connectionId cannot be sent to /import/upload-url; provide only sourceUrl.");
-    }
-    const fileName = stringOption(request.options, "fileName") ?? fileNameFromUrl(request.sourceUrl);
-    const tableName = stringOption(request.options, "tableName") ?? slug(request.title ?? fileName ?? "imported_data");
-    const body = {
-      sourceUrl: request.sourceUrl,
-      fileName: fileName ?? "import.geojson",
-      tableName,
-      targetSchema: stringOption(request.options, "targetSchema"),
-      sourceSrid: numberOption(request.options, "sourceSrid"),
-      targetSrid: numberOption(request.options, "targetSrid") ?? 4326,
-      overwriteExisting: booleanOption(request.options, "overwriteExisting") ?? false,
-      forceBackground: true,
-      trackProgress: true,
-    };
-    return this.#controlPlane
-      .requestJson<HonuaImportJobResponse>("imports", "POST", "/import/upload-url", body, options)
-      .then((result) => (result.supported ? { supported: true, value: normalizeImportJob(result.value) } : result));
   }
 
   public getJob(
@@ -415,6 +411,59 @@ function normalizeImportJobStatus(status: string | number | undefined): HonuaCon
     default:
       return (status ?? "queued").toLowerCase() as HonuaControlPlaneJobStatus;
   }
+}
+
+function assertUrlImportRequest(request: HonuaImportCreateRequest): asserts request is HonuaImportCreateRequest & {
+  readonly sourceUrl: string;
+} {
+  if (!request.sourceUrl?.trim()) {
+    throw new TypeError(
+      "Stored-connection imports are not supported by /import/upload-url; provide a sourceUrl for a URL import.",
+    );
+  }
+  if (request.connectionId) {
+    throw new TypeError("connectionId cannot be sent to /import/upload-url; provide only sourceUrl.");
+  }
+}
+
+function resolveImportLoadMode(request: HonuaImportCreateRequest) {
+  const optionLoadMode = request.options?.loadMode;
+  if (request.loadMode !== undefined && optionLoadMode !== undefined && request.loadMode !== optionLoadMode) {
+    throw new TypeError("Conflicting loadMode values supplied in request.loadMode and request.options.loadMode.");
+  }
+  const rawLoadMode = request.loadMode ?? optionLoadMode;
+  return rawLoadMode !== undefined ? assertHonuaImportLoadMode(rawLoadMode) : undefined;
+}
+
+function buildUrlImportBody(request: HonuaImportCreateRequest & { readonly sourceUrl: string }) {
+  const fileName = stringOption(request.options, "fileName") ?? fileNameFromUrl(request.sourceUrl);
+  const tableName = stringOption(request.options, "tableName") ?? slug(request.title ?? fileName ?? "imported_data");
+  const loadMode = resolveImportLoadMode(request);
+  const optionalFields = compactRecord({
+    targetSchema: stringOption(request.options, "targetSchema"),
+    sourceSrid: numberOption(request.options, "sourceSrid"),
+    datumTransformationWkid: numberOption(request.options, "datumTransformationWkid"),
+    datumTransformationName: stringOption(request.options, "datumTransformationName"),
+    coordinateEpoch: numberOption(request.options, "coordinateEpoch"),
+    targetSrid: numberOption(request.options, "targetSrid"),
+    loadMode,
+  });
+  return {
+    sourceUrl: request.sourceUrl,
+    fileName: fileName ?? "import.geojson",
+    tableName,
+    ...optionalFields,
+    forceBackground: booleanOption(request.options, "forceBackground") ?? true,
+    trackProgress: booleanOption(request.options, "trackProgress") ?? true,
+  };
+}
+
+function compactRecord<T extends Record<string, unknown>>(record: T): Partial<T> {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (value !== undefined) result[key] = value;
+  }
+  return result as Partial<T>;
 }
 
 function stringOption(options: Record<string, unknown> | undefined, key: string): string | undefined {

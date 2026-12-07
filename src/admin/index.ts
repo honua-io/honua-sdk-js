@@ -48,6 +48,17 @@ export type {
   operations as AdminApiOperations,
 } from "../control-plane/generated/admin-api.js";
 export {
+  HONUA_IMPORT_LOAD_MODES,
+  HONUA_IMPORT_TARGET_EXISTS_CODE,
+  HonuaImportTargetExistsError,
+  isHonuaImportLoadMode,
+  isHonuaImportTargetExistsError,
+} from "../control-plane/import-errors.js";
+export type {
+  HonuaImportLoadMode,
+  HonuaImportTargetExistsErrorOptions,
+} from "../control-plane/import-errors.js";
+export {
   cancelExportOperation,
   cancelImportJob,
   exportLayer,
@@ -78,6 +89,7 @@ export type {
   ImportFormatsResponse,
   ImportJobProgress,
   ImportJobStatusName,
+  ImportLoadMode,
   ImportTypedColumn,
   ImportUrlSource,
   ImportValidationIssue,

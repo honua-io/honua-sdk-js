@@ -1,4 +1,5 @@
 import type { AdminOperationRequest } from "../control-plane/admin-client.js";
+import { assertHonuaImportLoadMode, toHonuaImportTargetExistsError } from "../control-plane/import-errors.js";
 import { parseContentDispositionFilename } from "../core/content-disposition.js";
 import { HonuaAbortError, HonuaTimeoutError } from "../core/errors.js";
 import { sleep } from "../core/request-pipeline.js";
@@ -32,7 +33,7 @@ const IMPORT_OPTION_FIELDS: readonly (readonly [keyof ImportDatasetRequest, stri
   ["datumTransformationWkid", "DatumTransformationWkid"],
   ["datumTransformationName", "DatumTransformationName"],
   ["coordinateEpoch", "CoordinateEpoch"],
-  ["overwriteExisting", "OverwriteExisting"],
+  ["loadMode", "LoadMode"],
   ["forceBackground", "ForceBackground"],
   ["trackProgress", "TrackProgress"],
   ["uploadId", "UploadId"],
@@ -53,10 +54,21 @@ export async function importDataset(
   request: ImportDatasetRequest,
 ): Promise<ImportDatasetResult> {
   assertNonEmpty(request.tableName, "tableName");
-  const outcome =
-    request.source.kind === "file"
-      ? await submitFileImport(client, request, request.source)
-      : await submitUrlImport(client, request);
+  if (request.loadMode !== undefined) assertHonuaImportLoadMode(request.loadMode);
+  let outcome: Awaited<ReturnType<typeof submitFileImport>> | Awaited<ReturnType<typeof submitUrlImport>>;
+  try {
+    outcome =
+      request.source.kind === "file"
+        ? await submitFileImport(client, request, request.source)
+        : await submitUrlImport(client, request);
+  } catch (error) {
+    const conflict = toHonuaImportTargetExistsError(error, {
+      tableName: request.tableName,
+      targetSchema: request.targetSchema,
+    });
+    if (conflict) throw conflict;
+    throw error;
+  }
   if (outcome.response.status === 202) {
     const accepted = outcome.data as unknown as ImportDatasetAcceptedPayload;
     if (!request.poll) return { kind: "accepted", status: 202, accepted, response: outcome.response };

@@ -2,28 +2,28 @@
   "schemaVersion": "honua.admin-family-scorecard.v1",
   "recordedAt": "2026-08-20",
   "family": "honua_admin_*",
-  "restOperationCount": 456,
-  "expectedPublishedTools": 442,
+  "restOperationCount": 470,
+  "expectedPublishedTools": 456,
   "expectedExcludedOperations": 14,
   "defaultStaticToolCount": 47,
-  "expectedDefaultTotalTools": 489,
+  "expectedDefaultTotalTools": 503,
   "adminApi": {
     "repository": "honua-io/honua-server",
-    "sha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
-    "sha256": "9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f"
+    "sha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
+    "sha256": "d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3"
   },
   "adminMcpCoverage": {
     "path": "config/admin-mcp-coverage.v1.json",
-    "sha256": "492898e4ce300a3ba13e22948d57001a5e5e1ee37d58da7689feb8adc7f2a660",
+    "sha256": "73aa4b4ff6680f03ec594f1c9a0af879c1d90f7b73dd583c3a0126468847ba92",
     "exclusionRosterSha256": "49af9b41c46b47c1a6d63034775bea73420ff352c107e852dec1fc8ddcc98cdc",
     "serverSha": null,
-    "reviewServerSha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "reviewServerSha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
     "status": "review-head-validated-awaiting-merged-trunk-pin"
   },
   "releaseCandidate": {
     "status": "compatible",
-    "serverSha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
-    "restOperationCount": 456
+    "serverSha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
+    "restOperationCount": 470
   },
   "checks": [
     {

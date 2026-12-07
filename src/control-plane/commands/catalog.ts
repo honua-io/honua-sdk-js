@@ -37,6 +37,7 @@
 
 import type { HonuaMapDocument } from "../../runtime/index.js";
 import type { StudioContentVersion } from "../../studio/lifecycle-types.js";
+import { HONUA_IMPORT_LOAD_MODES, type HonuaImportLoadMode, isHonuaImportLoadMode } from "../import-errors.js";
 import type {
   HonuaControlPlaneJob,
   HonuaEntityValidators,
@@ -142,6 +143,7 @@ export interface ImportCreateInput {
   readonly connectionId?: string;
   readonly workspaceId?: string;
   readonly title?: string;
+  readonly loadMode?: HonuaImportLoadMode;
   readonly options?: Record<string, unknown>;
 }
 
@@ -165,6 +167,12 @@ export const importCreateCommand: HonuaCommand<ImportCreateInput, HonuaControlPl
       },
       workspaceId: { type: "string", minLength: 1, description: "Workspace that will own the imported content." },
       title: { type: "string", minLength: 1, description: "Human title for the resulting content." },
+      loadMode: {
+        type: "string",
+        enum: [...HONUA_IMPORT_LOAD_MODES],
+        description:
+          "How the import handles an existing target table: CreateOnly (server default), Append, or Replace.",
+      },
       options: { type: "object", description: "Import-kind-specific options, passed through verbatim." },
     },
     required: ["sourceKind"],
@@ -174,21 +182,9 @@ export const importCreateCommand: HonuaCommand<ImportCreateInput, HonuaControlPl
     // This has to run before the dry-run short circuit: a preview that accepts
     // an import with no URL would be a preview of a request the server never
     // sees.
-    if (!input.sourceUrl && !input.connectionId) {
-      return [{ path: "sourceUrl", message: "`sourceUrl` is required by /import/upload-url" }];
-    }
-    if (!input.sourceUrl && input.connectionId) {
-      return [
-        {
-          path: "connectionId",
-          message: "stored-connection imports are not supported by /import/upload-url; provide `sourceUrl`",
-        },
-      ];
-    }
-    if (input.sourceUrl && input.connectionId) {
-      return [{ path: "", message: "provide only one of `sourceUrl` or `connectionId`" }];
-    }
-    return [];
+    const sourceIssues = validateImportSource(input);
+    if (sourceIssues.length > 0) return sourceIssues;
+    return validateImportLoadMode(input);
   },
   plan(context) {
     const { input } = context;
@@ -204,34 +200,69 @@ export const importCreateCommand: HonuaCommand<ImportCreateInput, HonuaControlPl
   },
   async execute(context) {
     const { input } = context;
-    const result = await context.controlPlane.imports.create(
-      {
-        sourceKind: input.sourceKind,
-        ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}),
-        ...(input.connectionId ? { connectionId: input.connectionId } : {}),
-        ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
-        ...(input.title ? { title: input.title } : {}),
-        ...(input.options ? { options: input.options } : {}),
-      },
-      context.requestOptions(),
-    );
+    const result = await context.controlPlane.imports.create(buildImportCreateRequest(input), context.requestOptions());
     const job = unwrapCommandResult(result, this.id, {
       correlationId: context.correlationId,
       idempotencyKey: context.idempotencyKey,
     });
     return {
       output: job,
-      resourceRef: {
-        type: "import-job",
-        ...(job?.id ? { id: job.id } : {}),
-        ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
-        ...(job?.links?.self ? { href: job.links.self } : {}),
-      },
+      resourceRef: importJobRef(input, job),
       ...(validatorsOf(job) ? { validators: validatorsOf(job) } : {}),
       ...(job?.problem ? { problem: job.problem } : {}),
     };
   },
 };
+
+function validateImportSource(input: ImportCreateInput) {
+  if (!input.sourceUrl && !input.connectionId) {
+    return [{ path: "sourceUrl", message: "`sourceUrl` is required by /import/upload-url" }];
+  }
+  if (!input.sourceUrl && input.connectionId) {
+    return [
+      {
+        path: "connectionId",
+        message: "stored-connection imports are not supported by /import/upload-url; provide `sourceUrl`",
+      },
+    ];
+  }
+  if (input.sourceUrl && input.connectionId) {
+    return [{ path: "", message: "provide only one of `sourceUrl` or `connectionId`" }];
+  }
+  return [];
+}
+
+function validateImportLoadMode(input: ImportCreateInput) {
+  const optionLoadMode = input.options?.loadMode;
+  if (optionLoadMode !== undefined && !isHonuaImportLoadMode(optionLoadMode)) {
+    return [{ path: "options.loadMode", message: `must be one of ${HONUA_IMPORT_LOAD_MODES.join(", ")}` }];
+  }
+  if (input.loadMode !== undefined && optionLoadMode !== undefined && input.loadMode !== optionLoadMode) {
+    return [{ path: "loadMode", message: "must match `options.loadMode` when both are provided" }];
+  }
+  return [];
+}
+
+function buildImportCreateRequest(input: ImportCreateInput) {
+  return {
+    sourceKind: input.sourceKind,
+    ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}),
+    ...(input.connectionId ? { connectionId: input.connectionId } : {}),
+    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    ...(input.title ? { title: input.title } : {}),
+    ...(input.loadMode ? { loadMode: input.loadMode } : {}),
+    ...(input.options ? { options: input.options } : {}),
+  };
+}
+
+function importJobRef(input: ImportCreateInput, job: HonuaControlPlaneJob | undefined): HonuaCommandResourceRef {
+  return {
+    type: "import-job",
+    ...(job?.id ? { id: job.id } : {}),
+    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    ...(job?.links?.self ? { href: job.links.self } : {}),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // map-package.publish

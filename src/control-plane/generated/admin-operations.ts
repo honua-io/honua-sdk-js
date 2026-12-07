@@ -1,25 +1,25 @@
 // GENERATED FILE - DO NOT EDIT.
-// Source: honua-io/honua-server@786dc6e3094dab77dd2a8c98d297524e97bd3980/docs/developer/api-specs/admin-api.json
-// SHA-256: 9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f; operations: 456
+// Source: honua-io/honua-server@e8c69ef1fd371565e2870501dcdc722504e5a367/docs/developer/api-specs/admin-api.json
+// SHA-256: d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3; operations: 470
 // Regenerate with: npm run admin-client:generate
 
-export const ADMIN_API_OPERATION_COUNT = 456 as const;
-export const ADMIN_API_SERVER_SHA = "786dc6e3094dab77dd2a8c98d297524e97bd3980" as const;
-export const ADMIN_API_SPEC_SHA256 = "9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f" as const;
+export const ADMIN_API_OPERATION_COUNT = 470 as const;
+export const ADMIN_API_SERVER_SHA = "e8c69ef1fd371565e2870501dcdc722504e5a367" as const;
+export const ADMIN_API_SPEC_SHA256 = "d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3" as const;
 export const ADMIN_API_BASE_PATH = "/api/v1/admin" as const;
-export const ADMIN_PUBLISHED_OPERATION_COUNT = 442 as const;
+export const ADMIN_PUBLISHED_OPERATION_COUNT = 456 as const;
 export const ADMIN_MCP_EXCLUDED_OPERATION_COUNT = 14 as const;
-export const ADMIN_MCP_COVERAGE_SHA256 = "492898e4ce300a3ba13e22948d57001a5e5e1ee37d58da7689feb8adc7f2a660" as const;
+export const ADMIN_MCP_COVERAGE_SHA256 = "73aa4b4ff6680f03ec594f1c9a0af879c1d90f7b73dd583c3a0126468847ba92" as const;
 export const ADMIN_MCP_EXCLUSION_ROSTER_SHA256 = "49af9b41c46b47c1a6d63034775bea73420ff352c107e852dec1fc8ddcc98cdc" as const;
 export const ADMIN_MCP_CONTRACT_SERVER_SHA = null;
-export const ADMIN_MCP_CONTRACT_REVIEW_SERVER_SHA = "786dc6e3094dab77dd2a8c98d297524e97bd3980" as const;
+export const ADMIN_MCP_CONTRACT_REVIEW_SERVER_SHA = "e8c69ef1fd371565e2870501dcdc722504e5a367" as const;
 export const ADMIN_MCP_CONTRACT_STATUS = "review-head-validated-awaiting-merged-trunk-pin" as const;
 export const MCP_DEFAULT_STATIC_TOOL_COUNT = 47 as const;
-export const MCP_DEFAULT_TOTAL_TOOL_COUNT = 489 as const;
+export const MCP_DEFAULT_TOTAL_TOOL_COUNT = 503 as const;
 export const ADMIN_LOCAL_SERVER_IMAGE = "ghcr.io/honua-io/honua-server:nightly-87966c3@sha256:069f196bfa5c7201223d4d89868934242c4ace8805a6e48c122a88d84fa6eb1a" as const;
 export const ADMIN_LOCAL_SERVER_SHA = "87966c3f7b6c840ffc4d4da0b451714ab717b18a" as const;
-export const ADMIN_RELEASE_SERVER_SHA = "786dc6e3094dab77dd2a8c98d297524e97bd3980" as const;
-export const ADMIN_RELEASE_OPERATION_COUNT = 456 as const;
+export const ADMIN_RELEASE_SERVER_SHA = "e8c69ef1fd371565e2870501dcdc722504e5a367" as const;
+export const ADMIN_RELEASE_OPERATION_COUNT = 470 as const;
 export const ADMIN_RELEASE_CONTRACT_STATUS = "compatible" as const;
 export const ADMIN_RELEASE_CONTRACT_COMPATIBLE = true as const;
 
@@ -104,7 +104,9 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_oidc_provider_test",
   "honua_admin_oidc_provider_undo",
   "honua_admin_oidc_provider_update",
+  "honua_admin_openapi_acknowledge_import_report",
   "honua_admin_openapi_acknowledge_observability_alert",
+  "honua_admin_openapi_acknowledge_ops_finding",
   "honua_admin_openapi_activate_gp_process_release",
   "honua_admin_openapi_add_client_certificate_revocation",
   "honua_admin_openapi_add_investigation_link",
@@ -143,7 +145,9 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_delete_alert_zone",
   "honua_admin_openapi_delete_export",
   "honua_admin_openapi_delete_imported_raster",
+  "honua_admin_openapi_delete_layer",
   "honua_admin_openapi_delete_network_dataset",
+  "honua_admin_openapi_delete_service",
   "honua_admin_openapi_delete_share_export",
   "honua_admin_openapi_disable_client_certificate_principal_mapping",
   "honua_admin_openapi_disable_client_certificate_trust_profile",
@@ -153,6 +157,7 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_discover_external_service",
   "honua_admin_openapi_discover_geo_server_service",
   "honua_admin_openapi_discover_geoservices_service",
+  "honua_admin_openapi_download_import_rejected_rows",
   "honua_admin_openapi_evaluate_residency_policy",
   "honua_admin_openapi_export_compliance_report",
   "honua_admin_openapi_export_form_xls_form",
@@ -163,6 +168,7 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_generate_scene",
   "honua_admin_openapi_get_admin_auth_config",
   "honua_admin_openapi_get_admin_layer_discovery",
+  "honua_admin_openapi_get_admin_layer_foreign_keys",
   "honua_admin_openapi_get_admin_layer_metadata_history",
   "honua_admin_openapi_get_admin_layer_relationships",
   "honua_admin_openapi_get_admin_layer_validation",
@@ -217,6 +223,7 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_get_gp_process_binding",
   "honua_admin_openapi_get_gp_process_release",
   "honua_admin_openapi_get_identity_providers",
+  "honua_admin_openapi_get_import_report",
   "honua_admin_openapi_get_investigation",
   "honua_admin_openapi_get_latest_migration_performance_evidence",
   "honua_admin_openapi_get_layer_metadata",
@@ -252,7 +259,9 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_get_platform_license_status",
   "honua_admin_openapi_get_published_layers",
   "honua_admin_openapi_get_raster_import_formats",
+  "honua_admin_openapi_get_raster_limits",
   "honua_admin_openapi_get_recent_errors",
+  "honua_admin_openapi_get_runtime_cors_settings",
   "honua_admin_openapi_get_scene_asset",
   "honua_admin_openapi_get_scene_dataset",
   "honua_admin_openapi_get_scene_job",
@@ -303,6 +312,9 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_list_geoservices_import_jobs",
   "honua_admin_openapi_list_gp_process_bindings",
   "honua_admin_openapi_list_gp_process_releases",
+  "honua_admin_openapi_list_import_report_rows",
+  "honua_admin_openapi_list_import_reports",
+  "honua_admin_openapi_list_imports_needing_attention",
   "honua_admin_openapi_list_investigations",
   "honua_admin_openapi_list_migration_performance_evidence_history",
   "honua_admin_openapi_list_migration_runs",
@@ -389,6 +401,7 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_submit_network_topology_rebuild",
   "honua_admin_openapi_suggest_layer_style",
   "honua_admin_openapi_suppress_observability_alert",
+  "honua_admin_openapi_sync_admin_layer_schema",
   "honua_admin_openapi_test_alert_rule",
   "honua_admin_openapi_test_identity_provider_connectivity",
   "honua_admin_openapi_trigger_share_export",
@@ -404,6 +417,7 @@ export const ADMIN_MCP_PUBLISHED_TOOL_NAMES = [
   "honua_admin_openapi_update_imported_raster",
   "honua_admin_openapi_update_investigation",
   "honua_admin_openapi_update_network_dataset",
+  "honua_admin_openapi_update_runtime_cors_settings",
   "honua_admin_openapi_update_scene_dataset",
   "honua_admin_openapi_update_share_export",
   "honua_admin_openapi_upload_import_file_from_object_store",
@@ -486,7 +500,9 @@ export const ADMIN_MCP_EXCLUDED_OPERATIONS = [
 ] as const;
 
 export const ADMIN_OPERATIONS = {
+  "acknowledgeImportReport": { method: "POST", path: "/import/reports/{reportId}/acknowledge", summary: "Acknowledge an Import Report", tags: ["Import"], mutating: true, group: "import", requestContentTypes: [], responseContentTypes: [] },
   "acknowledgeObservabilityAlert": { method: "POST", path: "/observability/alerts/{eventId}/acknowledge", summary: "Acknowledge Observability Alert", tags: ["Observability","Alerts"], mutating: true, group: "operate", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
+  "acknowledgeOpsFinding": { method: "POST", path: "/observability/findings/{findingId}/acknowledge", summary: "Acknowledge Ops Finding", tags: ["Observability"], mutating: true, group: "operate", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "activateGpProcessRelease": { method: "POST", path: "/gp/process-releases/bindings/{process}/activate", summary: "Activate gp process release", tags: ["Geoprocessing"], mutating: true, group: "release", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "addClientCertificateRevocation": { method: "POST", path: "/security/client-certificates/profiles/{profileId}/revocations", summary: "Add Client Certificate Revocation", tags: ["Security"], mutating: true, group: "secure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "addInvestigationLink": { method: "POST", path: "/investigations/{investigationId}/links", summary: "Link Resource To Investigation", tags: ["Investigations"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
@@ -548,6 +564,7 @@ export const ADMIN_OPERATIONS = {
   "deleteFieldMaskPolicy": { method: "DELETE", path: "/field-mask-policies/{id}", summary: "Delete Field-Mask Policy", tags: ["Field Mask Policies"], mutating: true, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteFolder": { method: "DELETE", path: "/folders/{id}", summary: "deleteFolder", tags: ["Services"], mutating: true, group: "configure", requestContentTypes: [], responseContentTypes: [] },
   "deleteImportedRaster": { method: "DELETE", path: "/import/raster/{rasterId}", summary: "Delete Imported Raster", tags: ["Import"], mutating: true, group: "import", requestContentTypes: [], responseContentTypes: [] },
+  "deleteLayer": { method: "DELETE", path: "/connections/{id}/layers/{storageLayerId}", summary: "Delete Layer", tags: ["Layers"], mutating: true, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteNetworkDataset": { method: "DELETE", path: "/network-datasets/{id}", summary: "Delete Network Dataset", tags: ["Network Datasets"], mutating: true, group: "configure", requestContentTypes: [], responseContentTypes: [] },
   "deleteOAuthClient": { method: "DELETE", path: "/oauth-clients/{id}", summary: "Delete OAuth Client", tags: ["OAuth Clients"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteOAuthScope": { method: "DELETE", path: "/oauth-scopes/{scope}", summary: "Delete OAuth Scope", tags: ["OAuth Scopes"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -555,6 +572,7 @@ export const ADMIN_OPERATIONS = {
   "deleteRateLimitPolicy": { method: "DELETE", path: "/rate-limits/{id}", summary: "Delete Rate Limit Policy", tags: ["Rate Limits"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteRlsPolicy": { method: "DELETE", path: "/rls-policies/{id}", summary: "Delete RLS Policy", tags: ["RLS Policies"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteRole": { method: "DELETE", path: "/roles/{id}", summary: "Delete Role", tags: ["Roles"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "deleteService": { method: "DELETE", path: "/connections/{id}/services/{serviceName}", summary: "Delete Service", tags: ["Layers"], mutating: true, group: "connect", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deleteShareExport": { method: "DELETE", path: "/share/exports/{exportId}", summary: "Delete Share Export Definition", tags: ["Share"], mutating: true, group: "configure", requestContentTypes: [], responseContentTypes: [] },
   "deleteTenant": { method: "DELETE", path: "/tenants/{tenantId}", summary: "Delete Tenant", tags: ["Tenants"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "deprovisionManagedUser": { method: "DELETE", path: "/users/{id}", summary: "Deprovision User", tags: ["Users"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -566,6 +584,7 @@ export const ADMIN_OPERATIONS = {
   "discoverExternalService": { method: "POST", path: "/external-services/discover", summary: "Discover External Service", tags: ["External Services"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "discoverGeoServerService": { method: "POST", path: "/import/geoserver/discover", summary: "Discover GeoServer Service", tags: ["Import"], mutating: true, group: "import", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "discoverGeoservicesService": { method: "POST", path: "/import/geoservices/discover", summary: "Discover GeoServices Service", tags: ["Import"], mutating: true, group: "import", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
+  "downloadImportRejectedRows": { method: "GET", path: "/import/reports/{reportId}/rejected-rows", summary: "Download Rejected Rows", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/geo+json","text/csv"] },
   "evaluateResidencyPolicy": { method: "POST", path: "/compliance/residency/evaluate", summary: "Evaluate Residency Policy", tags: ["Compliance"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "exportComplianceReport": { method: "GET", path: "/compliance/report", summary: "Export Compliance Report", tags: ["Compliance"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/pdf","text/csv"] },
   "exportFormXlsForm": { method: "GET", path: "/forms/{formId}/export", summary: "Export Form As XLSForm", tags: ["Forms"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
@@ -588,6 +607,7 @@ export const ADMIN_OPERATIONS = {
   "getAdminLayerDrawingInfo": { method: "GET", path: "/metadata/layers/{storageLayerId}/drawing-info", summary: "Get Layer Drawing Info", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getAdminLayerFields": { method: "GET", path: "/metadata/layers/{storageLayerId}/fields", summary: "Get Layer Field Configuration", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getAdminLayerFilter": { method: "GET", path: "/metadata/layers/{storageLayerId}/filter", summary: "Get Layer Permanent Filter", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "getAdminLayerForeignKeys": { method: "GET", path: "/metadata/layers/{storageLayerId}/foreign-keys", summary: "List Layer Foreign Key Candidates", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getAdminLayerMetadataHistory": { method: "GET", path: "/metadata/layers/{storageLayerId}/history", summary: "List layer metadata field edit history", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getAdminLayerPopupInfo": { method: "GET", path: "/metadata/layers/{storageLayerId}/popup-info", summary: "Get Layer Popup Info", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getAdminLayerRelationships": { method: "GET", path: "/metadata/layers/{storageLayerId}/relationships", summary: "Get Layer Relationships", tags: ["Metadata"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -657,6 +677,7 @@ export const ADMIN_OPERATIONS = {
   "getImportFormats": { method: "GET", path: "/import/formats", summary: "Get Supported Import Formats", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getImportJobStatus": { method: "GET", path: "/import/jobs/{jobId}", summary: "Get Import Job Status", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getImportLimits": { method: "GET", path: "/import/limits", summary: "Get Import Limits", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "getImportReport": { method: "GET", path: "/import/reports/{reportId}", summary: "Get an Import Report", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getImportUploadProgress": { method: "GET", path: "/import/uploads/{uploadId}/progress", summary: "Get Import Upload Progress", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getInvestigation": { method: "GET", path: "/investigations/{investigationId}", summary: "Get Investigation", tags: ["Investigations"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getLatestMigrationPerformanceEvidence": { method: "GET", path: "/migration/performance-evidence/latest", summary: "Get Latest Migration Performance Evidence", tags: ["Migration"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -701,12 +722,14 @@ export const ADMIN_OPERATIONS = {
   "getPlatformLicenseStatus": { method: "GET", path: "/license/status", summary: "Get Platform License Status", tags: ["License"], mutating: false, group: "operate", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getPublishedLayers": { method: "GET", path: "/connections/{id}/layers", summary: "List Published Layers", tags: ["Layers"], mutating: false, group: "publish", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRasterImportFormats": { method: "GET", path: "/import/raster/formats", summary: "Get Raster Import Formats", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "getRasterLimits": { method: "GET", path: "/limits/raster", summary: "Get Raster Admission Limits", tags: ["Cloud Rasters"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRateLimitPolicy": { method: "GET", path: "/rate-limits/{id}", summary: "Get Rate Limit Policy", tags: ["Rate Limits"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRateLimitStatus": { method: "GET", path: "/rate-limits/status", summary: "Get Rate Limit Status", tags: ["Rate Limits"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRecentErrors": { method: "GET", path: "/observability/errors", summary: "Get Recent Errors", tags: ["Observability"], mutating: false, group: "operate", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRlsPolicy": { method: "GET", path: "/rls-policies/{id}", summary: "Get RLS Policy", tags: ["RLS Policies"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRole": { method: "GET", path: "/roles/{id}", summary: "Get Role", tags: ["Roles"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getRolePermissions": { method: "GET", path: "/roles/{id}/permissions", summary: "Get Role Permissions", tags: ["Roles"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "getRuntimeCorsSettings": { method: "GET", path: "/security/cors", summary: "Get Cross-Origin Settings", tags: ["Security"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getSceneAsset": { method: "GET", path: "/scenes/assets/{sceneId}", summary: "Get a scene asset", tags: ["Scenes"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getSceneDataset": { method: "GET", path: "/scenes/{id}", summary: "Get Scene Dataset", tags: ["Scenes"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "getSceneJob": { method: "GET", path: "/scenes/jobs/{jobId}", summary: "Get a scene job", tags: ["Scenes"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -767,6 +790,9 @@ export const ADMIN_OPERATIONS = {
   "listGeoServicesMigrationRuns": { method: "GET", path: "/import/geoservices-rest/migrations", summary: "List ArcGIS Migration Runs", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "listGpProcessBindings": { method: "GET", path: "/gp/process-releases/bindings", summary: "List gp process bindings", tags: ["Geoprocessing"], mutating: false, group: "release", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "listGpProcessReleases": { method: "GET", path: "/gp/process-releases", summary: "List gp process releases", tags: ["Geoprocessing"], mutating: false, group: "release", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "listImportReportRows": { method: "GET", path: "/import/reports/{reportId}/rows", summary: "List Import Report Rows", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "listImportReports": { method: "GET", path: "/import/reports", summary: "List Import Reports for a Dataset", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "listImportsNeedingAttention": { method: "GET", path: "/import/attention", summary: "List Imports Needing Attention", tags: ["Import"], mutating: false, group: "import", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "listInvestigations": { method: "GET", path: "/investigations", summary: "List Investigations", tags: ["Investigations"], mutating: false, group: "configure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "listManagedUsers": { method: "GET", path: "/users", summary: "List Users", tags: ["Users"], mutating: false, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "listMetadataReleasePackages": { method: "GET", path: "/metadata/release-packages", summary: "List Metadata Release Packages", tags: ["Metadata"], mutating: false, group: "release", requestContentTypes: [], responseContentTypes: ["application/json"] },
@@ -890,6 +916,7 @@ export const ADMIN_OPERATIONS = {
   "suggestLayerStyle": { method: "POST", path: "/metadata/layers/{storageLayerId}/suggest-style", summary: "Suggest Layer Style", tags: ["Styles"], mutating: true, group: "publish", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "suppressObservabilityAlert": { method: "POST", path: "/observability/alerts/{eventId}/suppress", summary: "Suppress Observability Alert", tags: ["Observability","Alerts"], mutating: true, group: "operate", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "suspendTenant": { method: "POST", path: "/tenants/{tenantId}/suspend", summary: "Suspend Tenant", tags: ["Tenants"], mutating: true, group: "secure", requestContentTypes: [], responseContentTypes: ["application/json"] },
+  "syncAdminLayerSchema": { method: "POST", path: "/metadata/layers/{storageLayerId}/sync-schema", summary: "Sync Layer Schema With Its Source Table", tags: ["Metadata"], mutating: true, group: "publish", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "testAlertRule": { method: "POST", path: "/alerts/rules/test", summary: "Test Alert Rule", tags: ["Alerts"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "testConnection": { method: "POST", path: "/connections/{id}/test", summary: "Test Saved Connection", tags: ["Connections"], mutating: true, group: "connect", requestContentTypes: [], responseContentTypes: ["application/json"] },
   "testDraftConnection": { method: "POST", path: "/connections/test", summary: "Test Draft Connection", tags: ["Connections"], mutating: true, group: "connect", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
@@ -923,6 +950,7 @@ export const ADMIN_OPERATIONS = {
   "updateOidcProvider": { method: "PUT", path: "/oidc/providers/{id}", summary: "Update OIDC Provider", tags: ["OIDC"], mutating: true, group: "secure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "updateRateLimitPolicy": { method: "PUT", path: "/rate-limits/{id}", summary: "Update Rate Limit Policy", tags: ["Rate Limits"], mutating: true, group: "secure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "updateRole": { method: "PUT", path: "/roles/{id}", summary: "Update Role", tags: ["Roles"], mutating: true, group: "secure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
+  "updateRuntimeCorsSettings": { method: "PUT", path: "/security/cors", summary: "Update Cross-Origin Settings", tags: ["Security"], mutating: true, group: "secure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "updateSceneDataset": { method: "PUT", path: "/scenes/{id}", summary: "Update Scene Dataset", tags: ["Scenes"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "updateServiceAccessPolicy": { method: "PUT", path: "/services/{serviceName}/access-policy", summary: "Update Service Access Policy", tags: ["Services"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },
   "updateServiceMapServer": { method: "PUT", path: "/services/{serviceName}/mapserver", summary: "Update MapServer Settings", tags: ["Services"], mutating: true, group: "configure", requestContentTypes: ["application/json"], responseContentTypes: ["application/json"] },

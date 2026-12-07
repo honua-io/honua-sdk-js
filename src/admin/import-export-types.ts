@@ -1,4 +1,7 @@
 import type { AdminOperationRequest, AdminOperationResult } from "../control-plane/admin-client.js";
+import type { HonuaImportLoadMode } from "../control-plane/import-errors.js";
+
+export type ImportLoadMode = HonuaImportLoadMode;
 
 export type AdminImportExportOperationId =
   | "getImportFormats"
@@ -60,7 +63,7 @@ export interface ImportDatasetRequest {
   readonly datumTransformationWkid?: number;
   readonly datumTransformationName?: string;
   readonly coordinateEpoch?: number;
-  readonly overwriteExisting?: boolean;
+  readonly loadMode?: ImportLoadMode;
   readonly forceBackground?: boolean;
   readonly trackProgress?: boolean;
   readonly uploadId?: string;

@@ -2,8 +2,8 @@
   "schemaVersion": "honua.admin-mcp-coverage.v1",
   "source": "docs/developer/api-specs/admin-api.json",
   "summary": {
-    "openApiOperationCount": 456,
-    "projectedOperationCount": 442,
+    "openApiOperationCount": 470,
+    "projectedOperationCount": 456,
     "excludedOperationCount": 14
   },
   "projected": [
@@ -568,11 +568,25 @@
       "path": "/api/v1/admin/oidc/providers/{id}"
     },
     {
+      "operationId": "admin.openapi.acknowledge-import-report",
+      "openApiOperationId": "acknowledgeImportReport",
+      "toolName": "honua_admin_openapi_acknowledge_import_report",
+      "method": "POST",
+      "path": "/api/v1/admin/import/reports/{reportId}/acknowledge"
+    },
+    {
       "operationId": "admin.openapi.acknowledge-observability-alert",
       "openApiOperationId": "acknowledgeObservabilityAlert",
       "toolName": "honua_admin_openapi_acknowledge_observability_alert",
       "method": "POST",
       "path": "/api/v1/admin/observability/alerts/{eventId}/acknowledge"
+    },
+    {
+      "operationId": "admin.openapi.acknowledge-ops-finding",
+      "openApiOperationId": "acknowledgeOpsFinding",
+      "toolName": "honua_admin_openapi_acknowledge_ops_finding",
+      "method": "POST",
+      "path": "/api/v1/admin/observability/findings/{findingId}/acknowledge"
     },
     {
       "operationId": "admin.openapi.activate-gp-process-release",
@@ -841,11 +855,25 @@
       "path": "/api/v1/admin/import/raster/{rasterId}"
     },
     {
+      "operationId": "admin.openapi.delete-layer",
+      "openApiOperationId": "deleteLayer",
+      "toolName": "honua_admin_openapi_delete_layer",
+      "method": "DELETE",
+      "path": "/api/v1/admin/connections/{id}/layers/{storageLayerId}"
+    },
+    {
       "operationId": "admin.openapi.delete-network-dataset",
       "openApiOperationId": "deleteNetworkDataset",
       "toolName": "honua_admin_openapi_delete_network_dataset",
       "method": "DELETE",
       "path": "/api/v1/admin/network-datasets/{id}"
+    },
+    {
+      "operationId": "admin.openapi.delete-service",
+      "openApiOperationId": "deleteService",
+      "toolName": "honua_admin_openapi_delete_service",
+      "method": "DELETE",
+      "path": "/api/v1/admin/connections/{id}/services/{serviceName}"
     },
     {
       "operationId": "admin.openapi.delete-share-export",
@@ -909,6 +937,13 @@
       "toolName": "honua_admin_openapi_discover_geoservices_service",
       "method": "POST",
       "path": "/api/v1/admin/import/geoservices/discover"
+    },
+    {
+      "operationId": "admin.openapi.download-import-rejected-rows",
+      "openApiOperationId": "downloadImportRejectedRows",
+      "toolName": "honua_admin_openapi_download_import_rejected_rows",
+      "method": "GET",
+      "path": "/api/v1/admin/import/reports/{reportId}/rejected-rows"
     },
     {
       "operationId": "admin.openapi.evaluate-residency-policy",
@@ -979,6 +1014,13 @@
       "toolName": "honua_admin_openapi_get_admin_layer_discovery",
       "method": "GET",
       "path": "/api/v1/admin/metadata/layers/{storageLayerId}/discovery"
+    },
+    {
+      "operationId": "admin.openapi.get-admin-layer-foreign-keys",
+      "openApiOperationId": "getAdminLayerForeignKeys",
+      "toolName": "honua_admin_openapi_get_admin_layer_foreign_keys",
+      "method": "GET",
+      "path": "/api/v1/admin/metadata/layers/{storageLayerId}/foreign-keys"
     },
     {
       "operationId": "admin.openapi.get-admin-layer-metadata-history",
@@ -1359,6 +1401,13 @@
       "path": "/api/v1/admin/identity/providers"
     },
     {
+      "operationId": "admin.openapi.get-import-report",
+      "openApiOperationId": "getImportReport",
+      "toolName": "honua_admin_openapi_get_import_report",
+      "method": "GET",
+      "path": "/api/v1/admin/import/reports/{reportId}"
+    },
+    {
       "operationId": "admin.openapi.get-investigation",
       "openApiOperationId": "getInvestigation",
       "toolName": "honua_admin_openapi_get_investigation",
@@ -1604,11 +1653,25 @@
       "path": "/api/v1/admin/import/raster/formats"
     },
     {
+      "operationId": "admin.openapi.get-raster-limits",
+      "openApiOperationId": "getRasterLimits",
+      "toolName": "honua_admin_openapi_get_raster_limits",
+      "method": "GET",
+      "path": "/api/v1/admin/limits/raster"
+    },
+    {
       "operationId": "admin.openapi.get-recent-errors",
       "openApiOperationId": "getRecentErrors",
       "toolName": "honua_admin_openapi_get_recent_errors",
       "method": "GET",
       "path": "/api/v1/admin/observability/errors"
+    },
+    {
+      "operationId": "admin.openapi.get-runtime-cors-settings",
+      "openApiOperationId": "getRuntimeCorsSettings",
+      "toolName": "honua_admin_openapi_get_runtime_cors_settings",
+      "method": "GET",
+      "path": "/api/v1/admin/security/cors"
     },
     {
       "operationId": "admin.openapi.get-scene-asset",
@@ -1959,6 +2022,27 @@
       "toolName": "honua_admin_openapi_list_gp_process_releases",
       "method": "GET",
       "path": "/api/v1/admin/gp/process-releases"
+    },
+    {
+      "operationId": "admin.openapi.list-import-report-rows",
+      "openApiOperationId": "listImportReportRows",
+      "toolName": "honua_admin_openapi_list_import_report_rows",
+      "method": "GET",
+      "path": "/api/v1/admin/import/reports/{reportId}/rows"
+    },
+    {
+      "operationId": "admin.openapi.list-import-reports",
+      "openApiOperationId": "listImportReports",
+      "toolName": "honua_admin_openapi_list_import_reports",
+      "method": "GET",
+      "path": "/api/v1/admin/import/reports"
+    },
+    {
+      "operationId": "admin.openapi.list-imports-needing-attention",
+      "openApiOperationId": "listImportsNeedingAttention",
+      "toolName": "honua_admin_openapi_list_imports_needing_attention",
+      "method": "GET",
+      "path": "/api/v1/admin/import/attention"
     },
     {
       "operationId": "admin.openapi.list-investigations",
@@ -2563,6 +2647,13 @@
       "path": "/api/v1/admin/observability/alerts/{eventId}/suppress"
     },
     {
+      "operationId": "admin.openapi.sync-admin-layer-schema",
+      "openApiOperationId": "syncAdminLayerSchema",
+      "toolName": "honua_admin_openapi_sync_admin_layer_schema",
+      "method": "POST",
+      "path": "/api/v1/admin/metadata/layers/{storageLayerId}/sync-schema"
+    },
+    {
       "operationId": "admin.openapi.test-alert-rule",
       "openApiOperationId": "testAlertRule",
       "toolName": "honua_admin_openapi_test_alert_rule",
@@ -2666,6 +2757,13 @@
       "toolName": "honua_admin_openapi_update_network_dataset",
       "method": "PUT",
       "path": "/api/v1/admin/network-datasets/{id}"
+    },
+    {
+      "operationId": "admin.openapi.update-runtime-cors-settings",
+      "openApiOperationId": "updateRuntimeCorsSettings",
+      "toolName": "honua_admin_openapi_update_runtime_cors_settings",
+      "method": "PUT",
+      "path": "/api/v1/admin/security/cors"
     },
     {
       "operationId": "admin.openapi.update-scene-dataset",

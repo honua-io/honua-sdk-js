@@ -1,6 +1,6 @@
 // GENERATED FILE - DO NOT EDIT.
-// Source: honua-io/honua-server@786dc6e3094dab77dd2a8c98d297524e97bd3980/docs/developer/api-specs/admin-api.json
-// SHA-256: 9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f; operations: 456
+// Source: honua-io/honua-server@e8c69ef1fd371565e2870501dcdc722504e5a367/docs/developer/api-specs/admin-api.json
+// SHA-256: d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3; operations: 470
 // Regenerate with: npm run admin-client:generate
 
 export type paths = {
@@ -491,7 +491,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Sign In Browser Administrator Bearer
-         * @description Exchanges the built-in administrator password for a short-lived (30 minute) operator bearer, for browser clients served from an explicitly allowed CORS origin that cannot use the session cookie. HTTPS only; the `Origin` header must be an explicitly configured CORS origin and the request must not carry an admin session cookie. Rate limited to 5 requests per minute. The response is `no-store` and is not wrapped in the standard admin envelope.
+         * @description Exchanges the built-in administrator password for a short-lived (30 minute) operator bearer, for browser clients served from an explicitly allowed CORS origin that cannot use the session cookie. HTTPS only; the `Origin` header must be an explicitly configured CORS origin and the request must not carry an admin session cookie. Throttled per source address by `RateLimiting:Throttles:PasswordSignInPerMinute` (default 30). The response is `no-store` and is not wrapped in the standard admin envelope.
          */
         readonly post: operations["createAdminPasswordBearer"];
         readonly delete?: never;
@@ -511,7 +511,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Create Admin Auth Authorize Url
-         * @description Starts the backend-assisted admin OIDC login. The server reads the provider's discovery document, generates the `state` and a PKCE (S256) verifier/challenge pair, stores them in a pending session (15 minute lifetime) referenced by an HttpOnly cookie, drops any existing authenticated session, and returns the fully-built provider authorization URL. Client secrets and connection details stay server-side. Rate limited to 5 requests per minute. The request body is a placeholder object; send `{}`.
+         * @description Starts the backend-assisted admin OIDC login. The server reads the provider's discovery document, generates the `state` and a PKCE (S256) verifier/challenge pair, stores them in a pending session (15 minute lifetime) referenced by an HttpOnly cookie, drops any existing authenticated session, and returns the fully-built provider authorization URL. Client secrets and connection details stay server-side. Throttled per source address by `RateLimiting:Throttles:SingleSignOnPerMinute` (default 300). The request body is a placeholder object; send `{}`.
          */
         readonly post: operations["createAdminAuthAuthorizeUrl"];
         readonly delete?: never;
@@ -551,7 +551,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Request Admin Auth Token
-         * @description Completes the backend-assisted admin OIDC login. Only the `authorization_code` grant is accepted. The server matches the supplied `state` against the pending-session cookie, exchanges the code with the provider using the stored PKCE verifier, validates the returned ID token (signature against the provider JWKS, issuer, audience, and lifetime), projects the claims into a server-side session, and sets the authenticated-session cookie. Tokens are never returned to the client: on success the response is 204 with no body. The session lifetime is clamped to the earlier of the provider's `expires_in` and the ID token `exp`. Rate limited to 5 requests per minute.
+         * @description Completes the backend-assisted admin OIDC login. Only the `authorization_code` grant is accepted. The server matches the supplied `state` against the pending-session cookie, exchanges the code with the provider using the stored PKCE verifier, validates the returned ID token (signature against the provider JWKS, issuer, audience, and lifetime), projects the claims into a server-side session, and sets the authenticated-session cookie. Tokens are never returned to the client: on success the response is 204 with no body. The session lifetime is clamped to the earlier of the provider's `expires_in` and the ID token `exp`. Throttled per source address by `RateLimiting:Throttles:SingleSignOnPerMinute` (default 300).
          */
         readonly post: operations["requestAdminAuthToken"];
         readonly delete?: never;
@@ -575,7 +575,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Sign In Browser Administrator Session
-         * @description Signs a browser administrator in with the built-in administrator password and sets a 30-minute HttpOnly, Secure admin session cookie. HTTPS only. The request must be same-origin and carry the antiforgery request token from `GET /auth/csrf` in the `X-Honua-CSRF` header together with its antiforgery cookie. Any existing session for the caller is replaced. Rate limited to 5 requests per minute. Responses from the handler are `no-store`.
+         * @description Signs a browser administrator in with the built-in administrator password and sets a 30-minute HttpOnly, Secure admin session cookie. HTTPS only. The request must be same-origin and carry the antiforgery request token from `GET /auth/csrf` in the `X-Honua-CSRF` header together with its antiforgery cookie. Any existing session for the caller is replaced. Throttled per source address by `RateLimiting:Throttles:PasswordSignInPerMinute` (default 30). Responses from the handler are `no-store`.
          */
         readonly post: operations["createAdminPasswordSession"];
         readonly delete?: never;
@@ -659,7 +659,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Register Cloud Raster
-         * @description Registers a cloud-hosted Cloud Optimized GeoTIFF for direct serving. The layer must already be published (otherwise 404), `Local` storage is rejected, and a duplicate layer/provider/bucket/object-key tuple returns 409. Image metadata is populated by a later refresh, not at registration time.
+         * @description Registers a cloud-hosted Cloud Optimized GeoTIFF for direct serving. The layer must already be published (otherwise 404), `Local` storage is rejected, and a duplicate layer/provider/bucket/object-key tuple returns 409. Image metadata is populated by a later refresh, not at registration time. When an object store reader is configured, the COG header is read and a source no tile could serve (non-EPSG:3857 CRS, off the WebMercatorQuad grid, untiled, unsupported codec or JPEG layout, unreadable header) returns 422 with a support-matrix code.
          */
         readonly post: operations["registerCloudRaster"];
         readonly delete?: never;
@@ -941,7 +941,7 @@ export type paths = {
         };
         /**
          * List Secure Connections
-         * @description Get all configured database connections (credential values are never exposed)
+         * @description Get every configured database connection, active and inactive, with its isActive state (credential values are never exposed)
          */
         readonly get: operations["getConnections"];
         readonly put?: never;
@@ -1003,6 +1003,26 @@ export type paths = {
          */
         readonly post: operations["publishLayer"];
         readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/connections/{id}/layers/{storageLayerId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /**
+         * Delete Layer
+         * @description Deletes a published layer from every service that publishes it: its catalog entries, its served feature rows, replicas and scheduled exports tied to it, and its cached responses. The source table and the connection are never changed. Refused with 409 while a map, app or relationship still references the layer.
+         */
+        readonly delete: operations["deleteLayer"];
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
@@ -1123,6 +1143,26 @@ export type paths = {
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/connections/{id}/services/{serviceName}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /**
+         * Delete Service
+         * @description Deletes a service and the layers only it publishes, as Delete Layer does; a layer the service shares with another service is unlinked and keeps serving there. The service name is released. Refused with 409 while a map, app or relationship still references one of its layers.
+         */
+        readonly delete: operations["deleteService"];
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
@@ -2283,6 +2323,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/import/attention": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List Imports Needing Attention
+         * @description Lists imports that failed or left rejected or repaired rows, that nobody acknowledged and that no later clean import to the same Dataset superseded (at most 200, newest first).
+         */
+        readonly get: operations["listImportsNeedingAttention"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/import/formats": {
         readonly parameters: {
             readonly query?: never;
@@ -2887,6 +2947,106 @@ export type paths = {
          * @description Returns the raster file extensions the active raster import service supports, with a short description for each.
          */
         readonly get: operations["getRasterImportFormats"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/import/reports": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List Import Reports for a Dataset
+         * @description Returns the newest saved import reports for one Dataset (at most 20), newest first. `table` matches the table name given at import or the stored table name.
+         */
+        readonly get: operations["listImportReports"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/import/reports/{reportId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Get an Import Report
+         * @description Returns one saved import report. A background import's report id is its job id.
+         */
+        readonly get: operations["getImportReport"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/import/reports/{reportId}/acknowledge": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Acknowledge an Import Report
+         * @description Marks the report as seen so it leaves the needs-attention list. Repeating it changes nothing.
+         */
+        readonly post: operations["acknowledgeImportReport"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/import/reports/{reportId}/rejected-rows": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Download Rejected Rows
+         * @description Streams the rejected source rows with `_honua_row`, `_honua_reason` and `_honua_field` added: CSV for CSV sources, GeoJSON otherwise. In CSV, a value a spreadsheet would run as a formula starts with an apostrophe, which a CSV import removes again. The `X-Honua-Rejected-Rows-Truncated: true` header marks an incomplete download: rows beyond the listing limits, or rows whose source data could not be kept.
+         */
+        readonly get: operations["downloadImportRejectedRows"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/import/reports/{reportId}/rows": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List Import Report Rows
+         * @description Pages through the source rows an import rejected or repaired, in source order.
+         */
+        readonly get: operations["listImportReportRows"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -3567,6 +3727,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/limits/raster": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Get Raster Admission Limits
+         * @description Returns the configured synchronous raster request budgets, concurrency caps, and promotion settings.
+         */
+        readonly get: operations["getRasterLimits"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/live": {
         readonly parameters: {
             readonly query?: never;
@@ -3861,6 +4041,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/metadata/layers/{storageLayerId}/foreign-keys": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List Layer Foreign Key Candidates
+         * @description Lists the single-column foreign keys declared on the layer's PostgreSQL table, in both directions, with the visible published layer for each related table and a suggested relationship. Read-only.
+         */
+        readonly get: operations["getAdminLayerForeignKeys"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/metadata/layers/{storageLayerId}/history": {
         readonly parameters: {
             readonly query?: never;
@@ -4027,6 +4227,26 @@ export type paths = {
          * @description Generate an advisory style suggestion for a layer based on data analysis. Community edition returns enhanced geometry-aware defaults. Pro edition attempts field-based classification with smart palette selection, falling back to enhanced geometry-aware defaults when no suitable classification field is available.
          */
         readonly post: operations["suggestLayerStyle"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/metadata/layers/{storageLayerId}/sync-schema": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Sync Layer Schema With Its Source Table
+         * @description Refreshes a layer read from a table on a registered connection: published fields the table no longer has are removed, retyped and import-added columns are followed, and the feature snapshot is rebuilt, in the same refresh as the connection's feature refresh. Any other new or renamed column is never published on its own: the response lists it in unpublishedSourceColumns, and naming it in addFields publishes it as a field. Returns the added, removed and updated field names, the unpublished source columns and the resulting field configuration.
+         */
+        readonly post: operations["syncAdminLayerSchema"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -5090,6 +5310,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/observability/findings/{findingId}/acknowledge": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Acknowledge Ops Finding
+         * @description Stop the reminders for an open Warning or Critical finding's current episode on every node. A new episode or a higher severity reminds again. The acknowledgement is recorded in the admin audit trail. Requires admin write access.
+         */
+        readonly post: operations["acknowledgeOpsFinding"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/observability/findings/{findingId}/propose": {
         readonly parameters: {
             readonly query?: never;
@@ -6011,7 +6251,7 @@ export type paths = {
         };
         /**
          * List Rate Limit Policies
-         * @description Lists every configured rate limit policy. The app-level rate limiter is opt-in (`RateLimiting:Enabled`, off by default); policies can be managed regardless of whether enforcement is currently active.
+         * @description Lists every configured rate limit policy. Policies apply when general request limiting is on (`RateLimiting:General:Enabled`, off by default); they can be managed regardless of whether enforcement is currently active.
          */
         readonly get: operations["listRateLimitPolicies"];
         readonly put?: never;
@@ -6618,6 +6858,30 @@ export type paths = {
          * @description Validates a supplied public client certificate against configured trust profiles without storing the certificate. A parsed-but-untrusted certificate returns 200 with data.valid=false and a stable data.code; 400 is reserved for missing/blank certificate bodies and unknown encoding values.
          */
         readonly post: operations["validateClientCertificate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/security/cors": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Get Cross-Origin Settings
+         * @description Returns the cross-origin settings in force: the origins saved at runtime, or the configured ones until an administrator saves origins. Platform administrators only.
+         */
+        readonly get: operations["getRuntimeCorsSettings"];
+        /**
+         * Update Cross-Origin Settings
+         * @description Replaces the configured production cross-origin settings on every server task without a restart. Origins follow the configured rules: explicit origins, and subdomain wildcards only when credentials are not allowed; any other origin is refused. Platform administrators only; every change is audited.
+         */
+        readonly put: operations["updateRuntimeCorsSettings"];
+        readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -7746,6 +8010,10 @@ export type components = {
             readonly supportedTransports: readonly ("https" | "grpc-https")[];
         };
         readonly AdminAuthConfigResponse: {
+            /** @description Why the built-in credential is not usable: loopbackOnly when this server accepts it only from the host itself, notConfigured when no built-in password is set. Null when usable. */
+            readonly builtinCredentialUnavailableReason?: string | null;
+            /** @description Whether a built-in administrator password sign-in from this caller can succeed. Nothing else about the credential is returned. */
+            readonly builtinCredentialUsable?: boolean;
             readonly clientCertificates: components["schemas"]["AdminAuthClientCertificateInfo"];
             /** @description Whether at least one configured OIDC provider is available for admin login. */
             readonly oidcEnabled: boolean;
@@ -8583,6 +8851,20 @@ export type components = {
             /** Format: date-time */
             readonly timestamp?: string;
         };
+        readonly ApiResponseLayerDeletionConflict: {
+            readonly data?: components["schemas"]["LayerDeletionConflict"];
+            readonly message?: string;
+            readonly success?: boolean;
+            /** Format: date-time */
+            readonly timestamp?: string;
+        };
+        readonly ApiResponseLayerDeletionResult: {
+            readonly data?: components["schemas"]["LayerDeletionResult"];
+            readonly message?: string;
+            readonly success?: boolean;
+            /** Format: date-time */
+            readonly timestamp?: string;
+        };
         readonly ApiResponseLayerDisplayResponse: {
             readonly data?: components["schemas"]["LayerDisplayResponse"];
             readonly message?: string;
@@ -9292,6 +9574,7 @@ export type components = {
             readonly fipsSource: string;
             /** Format: date-time */
             readonly lastRotationAt?: string | null;
+            readonly postQuantum?: components["schemas"]["CompliancePostQuantumView"];
             readonly retainedKeyVersions: number;
         };
         readonly ComplianceEvidenceView: {
@@ -9311,6 +9594,14 @@ export type components = {
             /** Format: date-time */
             readonly rotatedAt: string;
             readonly succeeded: boolean;
+        };
+        readonly CompliancePostQuantumView: {
+            /** @description operator-attested | runtime-capable | unverified */
+            readonly hybridTlsPosture: string;
+            readonly nativeMlDsaSupported: boolean;
+            readonly nativeMlKemSupported: boolean;
+            readonly signingAlgorithms: readonly string[];
+            readonly signingSurfaces: readonly string[];
         };
         readonly ComplianceResidencyEvaluationRequest: {
             /** @description Region code to evaluate against the active policy. */
@@ -9606,9 +9897,14 @@ export type components = {
             readonly connectionId?: string;
             /** @description Connection name */
             readonly connectionName?: string;
+            /**
+             * @description Stable reason code for a failed test
+             * @enum {string|null}
+             */
+            readonly failureCode?: "host-not-found" | "connection-refused" | "timeout" | "authentication-failed" | "tls-required" | "tls-failed" | "database-not-found" | "postgis-missing" | "insufficient-privilege" | "inactive" | "credentials-unreadable" | "security-policy" | "unknown" | null;
             /** @description Health check result */
             readonly isHealthy?: boolean;
-            /** @description Human-readable result message */
+            /** @description Human-readable result; for a failed test, a client-safe reason the operator can act on */
             readonly message?: string;
             /**
              * Format: date-time
@@ -10683,23 +10979,47 @@ export type components = {
             /** @description Top-level coordinated deployment status for this instance */
             readonly status: string;
         };
+        readonly DiscoveryContactPoint: {
+            readonly email?: string | null;
+            readonly name?: string | null;
+            readonly phone?: string | null;
+            readonly url?: string | null;
+        } | null;
         readonly DiscoveryMetadataEnvelope: {
             readonly data?: components["schemas"]["DiscoveryMetadataResponse"];
             readonly success?: boolean;
         };
         readonly DiscoveryMetadataResponse: {
+            readonly accessConstraints?: string | null;
             readonly affectedPublications?: readonly components["schemas"]["DiscoveryPublicationImpact"][];
+            readonly attribution?: string | null;
+            readonly contactPoint?: components["schemas"]["DiscoveryContactPoint"];
             readonly description?: string | null;
             readonly entityId?: string;
             readonly etag?: string;
+            readonly fees?: string | null;
             readonly keywords?: readonly string[];
+            readonly license?: string | null;
+            readonly publisher?: string | null;
             readonly title?: string | null;
         };
         readonly DiscoveryMetadataUpdateRequest: {
+            /** @description Access constraints statement published in OGC capabilities documents. Omit to preserve the stored value; send an empty string to clear. */
+            readonly accessConstraints?: string | null;
+            /** @description Attribution text. Omit to preserve the stored value; send an empty string to clear. */
+            readonly attribution?: string | null;
+            /** @description Contact point published in capabilities documents. Omit to preserve the stored value; send an empty object {} to clear. */
+            readonly contactPoint?: components["schemas"]["DiscoveryContactPoint"];
             readonly description?: string | null;
             /** @description Optimistic concurrency token supplied by the caller from the current layer discovery metadata. */
             readonly etag: string;
+            /** @description Fees statement published in OGC capabilities documents. Omit to preserve the stored value; send an empty string to clear. */
+            readonly fees?: string | null;
             readonly keywords?: readonly string[];
+            /** @description Canonical SPDX license expression or 'proprietary'. Omit to preserve the stored value; send an empty string to clear. */
+            readonly license?: string | null;
+            /** @description Publisher organization or steward name. Omit to preserve the stored value; send an empty string to clear. */
+            readonly publisher?: string | null;
             readonly title?: string | null;
         };
         readonly DiscoveryPublicationImpact: {
@@ -11830,6 +12150,8 @@ export type components = {
             readonly maxFeatureCount?: number | null;
             /** @description Optional explicit scene id (slug). Derived from the layer name and intent id when omitted. */
             readonly sceneId?: string | null;
+            /** @description Unit of the source geometry Z values: meters (default), feet or usSurveyFeet. Z values are converted to metres and treated as ellipsoidal heights. Other values are rejected by the generation executor. */
+            readonly verticalUnit?: string | null;
         };
         /** @description Result of a synchronous 3D Tiles generation run. */
         readonly GenerateSceneResponse: {
@@ -12179,6 +12501,26 @@ export type components = {
         readonly ImportActiveUploadsResponse: {
             readonly uploads: readonly components["schemas"]["ImportUploadProgress"][];
         };
+        readonly ImportAttentionItem: {
+            readonly acknowledgeUrl: string;
+            readonly dataset: components["schemas"]["ImportReportDataset"];
+            /** Format: date-time */
+            readonly finishedAt?: string | null;
+            /** @enum {string} */
+            readonly outcome: "running" | "succeeded" | "succeeded-with-issues" | "failed" | "cancelled";
+            readonly rejectedRowsUrl?: string | null;
+            readonly reportId: string;
+            readonly reportUrl: string;
+            readonly rowsRejected: number;
+            readonly rowsRepaired: number;
+            readonly runBy?: string | null;
+            readonly runByCaller: boolean;
+            readonly summary: string;
+            readonly title: string;
+        };
+        readonly ImportAttentionList: {
+            readonly items: readonly components["schemas"]["ImportAttentionItem"][];
+        };
         /** @description Returned when an upload is cancelled. */
         readonly ImportCancelUploadResponse: {
             /** @example Upload cancelled */
@@ -12198,8 +12540,12 @@ export type components = {
             readonly connectionId?: string;
             /** @description Object key; must lie under the connection prefix. */
             readonly key?: string;
-            /** @default false */
-            readonly overwriteExisting?: boolean;
+            /**
+             * @description Without a load mode the upload creates a new table and answers 409 import.target_exists when the table already exists. Append adds the rows to it; Replace replaces its rows.
+             * @default CreateOnly
+             * @enum {string}
+             */
+            readonly loadMode?: "CreateOnly" | "Append" | "Replace";
             /** Format: int32 */
             readonly sourceSrid?: number;
             /**
@@ -12220,8 +12566,12 @@ export type components = {
             readonly fileName?: string;
             /** @default false */
             readonly forceBackground?: boolean;
-            /** @default false */
-            readonly overwriteExisting?: boolean;
+            /**
+             * @description Without a load mode the upload creates a new table and answers 409 import.target_exists when the table already exists. Append adds the rows to it; Replace replaces its rows.
+             * @default CreateOnly
+             * @enum {string}
+             */
+            readonly loadMode?: "CreateOnly" | "Append" | "Replace";
             /** Format: int32 */
             readonly sourceSrid?: number;
             /** Format: uri */
@@ -13140,6 +13490,13 @@ export type components = {
             readonly classification: string;
             readonly declaredBands?: readonly string[];
             readonly declaredCrs?: readonly string[];
+            /** @description Why the coverage failed, naming the source HTTP status when there is one. */
+            readonly errorMessage?: string | null;
+            /**
+             * @description For a failed coverage: the source service was unreachable or answered an error status, timed out, or the downloaded data could not be imported.
+             * @enum {string|null}
+             */
+            readonly failureKind?: "source_unavailable" | "source_timeout" | "data" | null;
             readonly outputFormat: string;
             /** Format: int64 */
             readonly rasterId?: number | null;
@@ -13381,8 +13738,11 @@ export type components = {
             readonly parityEvidence: {
                 readonly [key: string]: unknown;
             };
+            /** @description True when some selected feature types were imported and others were skipped or need review. */
+            readonly partiallySucceeded?: boolean;
             readonly sourceServiceUrl: string;
             readonly sourceVersion?: string | null;
+            /** @description True only when every selected feature type was imported. */
             readonly success: boolean;
             readonly warnings?: readonly string[];
             readonly wasDryRun?: boolean;
@@ -13545,6 +13905,69 @@ export type components = {
             readonly warnings?: readonly string[];
             /** Format: int32 */
             readonly width?: number;
+        };
+        readonly ImportReport: {
+            /** Format: date-time */
+            readonly acknowledgedAt?: string | null;
+            readonly acknowledgedBy?: string | null;
+            readonly acknowledgeUrl: string;
+            /** @description Exact row count per category, kept even when the row list is capped. */
+            readonly categories: {
+                readonly [key: string]: number;
+            };
+            readonly dataset: components["schemas"]["ImportReportDataset"];
+            readonly errorCode?: string | null;
+            readonly errorMessage?: string | null;
+            /** Format: date-time */
+            readonly finishedAt?: string | null;
+            readonly loadMode: string;
+            /** @enum {string} */
+            readonly outcome: "running" | "succeeded" | "succeeded-with-issues" | "failed" | "cancelled";
+            readonly rejectedRowsTruncated?: boolean;
+            /** @description Present only when rows were rejected. */
+            readonly rejectedRowsUrl?: string | null;
+            readonly reportId: string;
+            readonly rowListTruncated?: boolean;
+            readonly rowsListed?: number;
+            readonly rowsRead?: number | null;
+            readonly rowsRejected: number;
+            readonly rowsRepaired: number;
+            readonly rowsStored: number;
+            readonly rowsUrl: string;
+            readonly runBy?: string | null;
+            readonly sourceFormat?: string | null;
+            readonly sourceKind: string;
+            readonly sourceName: string;
+            /** Format: date-time */
+            readonly startedAt: string;
+            readonly url: string;
+            readonly warnings: readonly string[];
+        };
+        readonly ImportReportDataset: {
+            /** @description Stored table name once the import created or found it. */
+            readonly physicalTable?: string | null;
+            readonly schema?: string | null;
+            readonly table: string;
+        };
+        readonly ImportReportList: {
+            readonly reports: readonly components["schemas"]["ImportReport"][];
+        };
+        readonly ImportReportRow: {
+            /** @enum {string} */
+            readonly action: "rejected" | "repaired";
+            /** @enum {string} */
+            readonly category: "invalid-geometry" | "repaired-geometry" | "geometry-too-large" | "coordinate-out-of-range" | "type-mismatch" | "missing-required" | "duplicate-key" | "unreadable-row" | "write-failed";
+            readonly entry: number;
+            readonly featureId?: string | null;
+            readonly field?: string | null;
+            readonly reason: string;
+            readonly sourceRow?: number | null;
+        };
+        readonly ImportReportRowPage: {
+            readonly limit: number;
+            readonly offset: number;
+            readonly rows: readonly components["schemas"]["ImportReportRow"][];
+            readonly total: number;
         };
         /**
          * Format: int32
@@ -13789,6 +14212,30 @@ export type components = {
              */
             readonly storageLayerId?: number;
         };
+        readonly LayerDeletionConflict: {
+            readonly references: readonly components["schemas"]["LayerReference"][];
+        };
+        readonly LayerDeletionResult: {
+            /** @description Scheduled export definitions removed with the layers. */
+            readonly deletedExportIds: readonly string[];
+            /**
+             * Format: int64
+             * @description Served feature rows removed.
+             */
+            readonly deletedFeatureRows: number;
+            /** @description Replicas removed with the layers. */
+            readonly deletedReplicaIds: readonly string[];
+            /** @description The deleted service, for a service delete. */
+            readonly deletedServiceName?: string;
+            /** @description Layers removed from the catalog and the served store. */
+            readonly deletedStorageLayerIds: readonly number[];
+            /** @description Services the deleted layers were published in. */
+            readonly serviceNames: readonly string[];
+            /** @description Layers a deleted service shared with another service; they keep serving there. */
+            readonly unlinkedStorageLayerIds: readonly number[];
+            /** @description Exports of the deleted layers that are no longer served. Their Versions are kept. */
+            readonly unpublishedExportIds?: readonly string[];
+        };
         readonly LayerDisplayResponse: {
             readonly defaultVisibility?: boolean;
             readonly displayField?: string | null;
@@ -13970,8 +14417,15 @@ export type components = {
             readonly rasterMosaic?: components["schemas"]["RasterMosaicResponse"];
             /** Format: int32 */
             readonly serviceLayerIndex: number;
+            /** @description Name of the service the layer index belongs to */
+            readonly serviceName?: string;
             /** @description Absolute source documentation URL, when authored */
             readonly sourceUrl?: string;
+            /**
+             * Format: int32
+             * @description Storage layer id: the layer id tile operations use when no service is given
+             */
+            readonly storageLayerId?: number;
             readonly timeInfo?: components["schemas"]["TimeInfoResponse"];
         };
         /** @description Permanent filter applied to public feature output for a layer. */
@@ -14033,6 +14487,12 @@ export type components = {
             readonly remediationRef: string;
             /** @enum {integer} */
             readonly status: 503;
+        };
+        readonly LayerReference: {
+            readonly id: string;
+            /** @description relationship, or the Studio item family (map, app, dashboard, ...). */
+            readonly kind: string;
+            readonly name: string;
         };
         readonly LayerRelationshipBatchResponse: {
             readonly layers?: readonly components["schemas"]["LayerRelationshipResponse"][];
@@ -14281,6 +14741,12 @@ export type components = {
             readonly primaryKey?: string | null;
             readonly schema: string;
             readonly serviceName?: string | null;
+            /**
+             * @description Storage the layer will be published with. The checks describe the outcome for that storage, for example whether invalid geometry is served as stored or stored repaired.
+             * @default source
+             * @enum {string}
+             */
+            readonly storageMode?: "source" | "managed";
             readonly table: string;
             /** Format: int32 */
             readonly targetSrid?: number | null;
@@ -14351,10 +14817,24 @@ export type components = {
             readonly expiresAt?: string | null;
             /** @description True when daysUntilExpiry is within Licensing:ExpiryWarningDays. */
             readonly expiryWarning?: boolean;
+            /**
+             * Format: date-time
+             * @description UTC deadline when the active fail-soft grace window expires, or null when not in grace.
+             */
+            readonly graceDeadline?: string | null;
+            /** @description Sanitized diagnostic reason that triggered fail-soft grace mode. */
+            readonly graceReason?: string | null;
+            /** @description True when operating under a bounded fail-soft grace window backed by the last verified signed license. */
+            readonly inGracePeriod?: boolean;
             /** Format: date-time */
             readonly issuedAt?: string | null;
             /** @description True when licensing is disabled or the active licensing snapshot is valid. */
             readonly isValid: boolean;
+            /**
+             * Format: date-time
+             * @description Timestamp when the active signed license was last cryptographically verified.
+             */
+            readonly lastVerifiedAt?: string | null;
             readonly licensedTo?: string | null;
             readonly licenseId?: string | null;
             /**
@@ -14366,7 +14846,7 @@ export type components = {
              * @description Runtime validation state for the active license snapshot.
              * @enum {string}
              */
-            readonly validationState: "NoLicenseConfigured" | "Valid" | "MissingFile" | "Malformed" | "UnknownKey" | "InvalidSignature" | "Expired" | "Disabled";
+            readonly validationState: "NoLicenseConfigured" | "Valid" | "MissingFile" | "Malformed" | "UnknownKey" | "InvalidSignature" | "Expired" | "Disabled" | "Revoked";
         };
         readonly LicenseUploadResponse: {
             /** @description Sanitized upload result or rejection message. */
@@ -16103,6 +16583,8 @@ export type components = {
             readonly generation?: number;
             /** @description Durable execution-job id; use /jobs/{jobId} for generic status, cancel and retry. */
             readonly operationId?: string;
+            /** @description Relative URL for polling the rebuild attempt; also sent as the Location header. */
+            readonly statusUrl?: string;
         };
         /** @description One turn-restriction create/update item in a batched topology edit. */
         readonly NetworkTurnRestrictionEditItem: {
@@ -16191,13 +16673,19 @@ export type components = {
         readonly ObjectStorageSetupResponse: {
             /** @description Single-use external id for the customer role trust policy. Expires after 24 hours unless used by create. */
             readonly externalId: string;
-            /** @description CloudFormation quick-create link for the read-only role, when a template URL is configured. */
+            /** @description Value of the honua-installation tag the customer role must carry. Null when the server does not know it. */
+            readonly installationId?: string | null;
+            /** @description CloudFormation quick-create link for the read-only role, offered when the template URL, trusted principal and installation id are all configured. */
             readonly quickCreateUrl?: string | null;
             /**
              * @description Required name prefix of the customer role.
              * @example honua-connection-
              */
             readonly roleNamePrefix: string;
+            /** @description The only principal the customer role may trust: the AWS identity this server runs as. Null when the server does not know it. */
+            readonly trustedPrincipalArn?: string | null;
+            /** @description One note for each of trustedPrincipalArn and installationId that the server does not know, saying where to find it. */
+            readonly unknownValueNotes?: readonly string[];
         };
         /** @description Body for the alert acknowledge action. */
         readonly ObservabilityAlertAcknowledgeBody: {
@@ -16411,7 +16899,7 @@ export type components = {
              * @description Event type category.
              * @enum {string}
              */
-            readonly eventType: "Authentication" | "Authorization" | "AdminAction" | "ConfigChange" | "DataExport" | "DataDelete";
+            readonly eventType: "Authentication" | "Authorization" | "AdminAction" | "ConfigChange" | "DataExport" | "DataDelete" | "DataCreate" | "DataUpdate";
             /**
              * @description Outcome classification.
              * @enum {string}
@@ -16805,7 +17293,14 @@ export type components = {
         readonly ObservabilityOpsFinding: {
             /**
              * Format: date-time
-             * @description Detection (evaluation) time.
+             * @description When an administrator acknowledged the current episode; reminders stop until a new episode or a higher severity.
+             */
+            readonly acknowledgedAt?: string | null;
+            /** @description Administrator who acknowledged the current episode. */
+            readonly acknowledgedBy?: string | null;
+            /**
+             * Format: date-time
+             * @description When the problem was first seen in its current episode (UTC); the evaluation time for Info findings.
              */
             readonly detectedAt: string;
             /** @description Supporting evidence references. */
@@ -16825,6 +17320,18 @@ export type components = {
             readonly subject: components["schemas"]["ObservabilityOpsFindingSubject"];
             /** @description Short title. */
             readonly title: string;
+        };
+        /** @description Outcome of acknowledging a finding. */
+        readonly ObservabilityOpsFindingAcknowledge: {
+            /**
+             * Format: date-time
+             * @description UTC time of the acknowledgement.
+             */
+            readonly acknowledgedAt: string;
+            /** @description Administrator who acknowledged the finding. */
+            readonly acknowledgedBy: string;
+            /** @description Finding identifier that was acknowledged. */
+            readonly findingId: string;
         };
         /** @description A finding's recommended action. The opaque execution payload is intentionally not surfaced; the console proposes by finding id and the server materializes the payload. */
         readonly ObservabilityOpsFindingAction: {
@@ -18462,6 +18969,17 @@ export type components = {
             readonly description?: string | null;
             /** @description Whether the layer is enabled */
             readonly enabled?: boolean;
+            /** @description Stored layer extent in EPSG:4326 longitude/latitude; null when the layer has no geometry extent. */
+            readonly extent?: {
+                /** Format: double */
+                readonly maxX: number;
+                /** Format: double */
+                readonly maxY: number;
+                /** Format: double */
+                readonly minX: number;
+                /** Format: double */
+                readonly minY: number;
+            } | null;
             /**
              * Format: int32
              * @description Published field count
@@ -18469,6 +18987,8 @@ export type components = {
             readonly fieldCount?: number;
             /** @description Geometry type */
             readonly geometryType?: string;
+            /** @description The invalid-geometry check for the storage mode the publish used, naming invalid rows and whether they are served as stored or stored repaired. When validation sampled the source, the message names the rows checked. Set on publish responses; omitted on listings. */
+            readonly invalidGeometryCheck?: components["schemas"]["LayerTablePublishValidationCheck"] | null;
             /**
              * Format: int32
              * @deprecated
@@ -18508,6 +19028,8 @@ export type components = {
             readonly storageMode?: "source" | "managed" | null;
             /** @description Source table name */
             readonly table?: string;
+            /** @description Changes the publication made that the caller should know about, such as a source column published under another name. Set on publish responses; null on listings. */
+            readonly warnings?: readonly string[] | null;
         };
         /** @description Captured source attribute rule. */
         readonly PublishLayerAttributeRule: {
@@ -18734,7 +19256,7 @@ export type components = {
             readonly description?: string | null;
             /**
              * Format: int32
-             * @description Published layer to associate the COG with. Must be positive.
+             * @description Storage layer id of the published raster to associate the COG with. Must be positive. A service layer index is rejected with 400.
              */
             readonly layerId: number;
             /** @description Human-readable registration name. */
@@ -19686,6 +20208,8 @@ export type components = {
             readonly startedAt?: string | null;
             /** @enum {string} */
             readonly status?: "Queued" | "Running" | "Succeeded" | "Failed" | "Cancelled";
+            /** @description Status resource for this run; it reaches a terminal status with lastError when the run fails. */
+            readonly statusUrl?: string;
             /** @description Human-readable destination summary, e.g. `S3 bucket exports`. */
             readonly targetSummary?: string | null;
             /** Format: date-time */
@@ -21873,7 +22397,7 @@ export interface operations {
     readonly listCloudRasters: {
         readonly parameters: {
             readonly query: {
-                /** @description Layer whose COG registrations should be returned. */
+                /** @description Storage layer id whose COG registrations should be returned. */
                 readonly layerId: number;
             };
             readonly header?: never;
@@ -21924,6 +22448,15 @@ export interface operations {
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
             readonly 409: components["responses"]["Conflict"];
+            /** @description The COG cannot be served directly; the problem's code and detail name the reason and the fix. */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
@@ -22279,7 +22812,10 @@ export interface operations {
     };
     readonly getConnections: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description Return only active (true) or only inactive (false) connections. Omit to list both. */
+                readonly isActive?: boolean;
+            };
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
@@ -22505,6 +23041,45 @@ export interface operations {
             };
         };
     };
+    readonly deleteLayer: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Connection identifier or name */
+                readonly id: string;
+                /** @description Internal storage layer identifier. */
+                readonly storageLayerId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Deleted. data lists what was removed. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiResponseLayerDeletionResult"];
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            /** @description A map, app or relationship still references what would be deleted. data.references names each one; remove those references first. Also returned when the catalog changed concurrently. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiResponseLayerDeletionConflict"];
+                };
+            };
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
     readonly setLayerEnabled: {
         readonly parameters: {
             readonly query?: {
@@ -22707,6 +23282,45 @@ export interface operations {
             };
         };
     };
+    readonly deleteService: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Connection identifier or name */
+                readonly id: string;
+                /** @description Service name. */
+                readonly serviceName: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Deleted. data lists what was removed. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiResponseLayerDeletionResult"];
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            /** @description A map, app or relationship still references what would be deleted. data.references names each one; remove those references first. Also returned when the catalog changed concurrently. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApiResponseLayerDeletionConflict"];
+                };
+            };
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
     readonly getConnectionTables: {
         readonly parameters: {
             readonly query?: never;
@@ -22732,7 +23346,25 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
+            /** @description The connection cannot be used: PostGIS is not installed in the database, or the resolved connection does not meet the connection's security settings */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             readonly 429: components["responses"]["TooManyRequests"];
+            /** @description The database could not be reached, the connection is inactive, or its stored credentials or secret reference could not be read */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     readonly validateConnectionTableForPublish: {
@@ -25121,6 +25753,38 @@ export interface operations {
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
+    readonly listImportsNeedingAttention: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Imports needing attention. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ImportAttentionList"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     readonly getImportFormats: {
         readonly parameters: {
             readonly query?: never;
@@ -25766,6 +26430,8 @@ export interface operations {
                         readonly errorCode?: string | null;
                         /** @description Honua-Instance identity of the process running the import (the AWS Batch job id for `batch`); until a worker claims a durable job, the instance that accepted it. */
                         readonly instanceId?: string;
+                        /** @description The job's saved import report, once the import has started. */
+                        readonly reportUrl?: string | null;
                         /**
                          * @description Where the background import runs: `batch` (a batch-compute execution worker, AWS Batch on the serverless topology) or `in-process` (a long-lived server process). Absent on records written before 2026.1.
                          * @enum {string}
@@ -26091,8 +26757,17 @@ export interface operations {
             readonly 400: components["responses"]["BadRequest"];
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
+            /** @description Nothing was imported and at least one coverage failed on its downloaded data. */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ImportProblemDetails"];
+                };
+            };
             readonly 429: components["responses"]["TooManyRequests"];
-            /** @description Failed to connect to the WCS source service. */
+            /** @description The source service could not be reached or answered an error status, and nothing was imported. */
             readonly 502: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -26101,7 +26776,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["ImportProblemDetails"];
                 };
             };
-            /** @description The WCS coverage import timed out. */
+            /** @description The source service timed out, and nothing was imported. */
             readonly 504: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -26192,8 +26867,17 @@ export interface operations {
             readonly 400: components["responses"]["BadRequest"];
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
+            /** @description Nothing was imported and at least one coverage failed on its downloaded data. */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ImportProblemDetails"];
+                };
+            };
             readonly 429: components["responses"]["TooManyRequests"];
-            /** @description Failed to connect to the coverage source service. */
+            /** @description The source service could not be reached or answered an error status, and nothing was imported. */
             readonly 502: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -26202,7 +26886,7 @@ export interface operations {
                     readonly "application/problem+json": components["schemas"]["ImportProblemDetails"];
                 };
             };
-            /** @description The coverage import timed out. */
+            /** @description The source service timed out, and nothing was imported. */
             readonly 504: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -26414,6 +27098,188 @@ export interface operations {
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
+    readonly listImportReports: {
+        readonly parameters: {
+            readonly query: {
+                readonly schema?: string;
+                readonly table: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Saved import reports. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ImportReportList"];
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readonly getImportReport: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly reportId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The import report. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readonly acknowledgeImportReport: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly reportId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The report was acknowledged. */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readonly downloadImportRejectedRows: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly reportId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The rejected rows as a file attachment. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/geo+json": {
+                        readonly [key: string]: unknown;
+                    };
+                    readonly "text/csv": string;
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readonly listImportReportRows: {
+        readonly parameters: {
+            readonly query?: {
+                readonly action?: "rejected" | "repaired";
+                readonly limit?: number;
+                readonly offset?: number;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly reportId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description A page of report rows. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ImportReportRowPage"];
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description Import reports need the system database. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     readonly scanMigrationSource: {
         readonly parameters: {
             readonly query?: {
@@ -26605,8 +27471,12 @@ export interface operations {
                     readonly file: string;
                     /** @default false */
                     readonly ForceBackground?: boolean;
-                    /** @default false */
-                    readonly OverwriteExisting?: boolean;
+                    /**
+                     * @description Without a load mode the upload creates a new table and answers 409 import.target_exists when the table already exists. Append adds the rows to it; Replace replaces its rows.
+                     * @default CreateOnly
+                     * @enum {string}
+                     */
+                    readonly LoadMode?: "CreateOnly" | "Append" | "Replace";
                     /**
                      * Format: int32
                      * @description Source EPSG code when the file does not embed one.
@@ -27889,6 +28759,31 @@ export interface operations {
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
+    readonly getRasterLimits: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current synchronous raster admission limits. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
     readonly GetAdminLive: {
         readonly parameters: {
             readonly query?: {
@@ -28632,6 +29527,41 @@ export interface operations {
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
+    readonly getAdminLayerForeignKeys: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Internal storage layer identifier, resolved through the storage binding. A service-local index cannot substitute for this identifier. */
+                readonly storageLayerId: components["parameters"]["AdminAuthoringLayerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Foreign key relationship candidates for the layer. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": Record<string, never>;
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description The layer's database could not be read. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readonly getAdminLayerMetadataHistory: {
         readonly parameters: {
             readonly query?: {
@@ -29070,6 +30000,42 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
+    readonly syncAdminLayerSchema: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Internal storage layer identifier, resolved through the storage binding. A service-local index cannot substitute for this identifier. */
+                readonly storageLayerId: components["parameters"]["AdminAuthoringLayerId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Source columns the layer does not publish yet, to publish as fields. A name that is not an unpublished column of the source table is refused with 400 and nothing changes. */
+                    readonly addFields?: readonly string[];
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Schema sync summary and refreshed field configuration. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": Record<string, never>;
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 409: components["responses"]["Conflict"];
             readonly 429: components["responses"]["TooManyRequests"];
         };
     };
@@ -30234,6 +31200,8 @@ export interface operations {
             /** @description The rebuild was accepted and a durable execution job was created. */
             readonly 202: {
                 headers: {
+                    /** @description Relative URL for polling the rebuild attempt. */
+                    readonly Location?: string;
                     readonly [name: string]: unknown;
                 };
                 content: {
@@ -30764,7 +31732,7 @@ export interface operations {
                 readonly correlationId?: string;
                 /** @description Opaque continuation cursor returned as nextCursor by a previous page. */
                 readonly cursor?: string;
-                /** @description Comma-separated event types (Authentication, Authorization, AdminAction, ConfigChange, DataExport, DataDelete). */
+                /** @description Comma-separated event types (Authentication, Authorization, AdminAction, ConfigChange, DataExport, DataDelete, DataCreate, DataUpdate). */
                 readonly eventType?: string;
                 /** @description Inclusive lower bound on the event timestamp (ISO-8601). */
                 readonly from?: string;
@@ -31176,6 +32144,42 @@ export interface operations {
             readonly 401: components["responses"]["Unauthorized"];
             readonly 403: components["responses"]["Forbidden"];
             readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
+    readonly acknowledgeOpsFinding: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description Deterministic finding identifier taken from the findings list. */
+                readonly findingId: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The finding's current episode is acknowledged. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ObservabilityOpsFindingAcknowledge"];
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 404: components["responses"]["NotFound"];
+            readonly 429: components["responses"]["TooManyRequests"];
+            /** @description The server is not using the PostgreSQL control-plane store that keeps acknowledgements. */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["ObservabilityProblemDetails"];
+                };
+            };
         };
     };
     readonly proposeOpsFinding: {
@@ -34260,6 +35264,66 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ApiResponseValidateClientCertificateResponse"];
+                };
+            };
+            readonly 400: components["responses"]["BadRequest"];
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
+    readonly getRuntimeCorsSettings: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Effective runtime CORS settings. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": Record<string, never>;
+                };
+            };
+            readonly 401: components["responses"]["Unauthorized"];
+            readonly 403: components["responses"]["Forbidden"];
+            readonly 429: components["responses"]["TooManyRequests"];
+        };
+    };
+    readonly updateRuntimeCorsSettings: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @default false */
+                    readonly allowCredentials?: boolean;
+                    readonly allowedOrigins: readonly string[];
+                    /**
+                     * Format: int32
+                     * @default 10
+                     */
+                    readonly preflightMaxAgeMinutes?: number;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Updated runtime CORS settings. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": Record<string, never>;
                 };
             };
             readonly 400: components["responses"]["BadRequest"];

@@ -1,21 +1,21 @@
 {
   "schemaVersion": "honua.admin-client-source.v1",
   "serverRepository": "honua-io/honua-server",
-  "serverSha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+  "serverSha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
   "specPath": "docs/developer/api-specs/admin-api.json",
-  "specBlobSha": "a618990e841b9ca85cf7dceec6cf1edf4a9bd626",
-  "specSha256": "9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f",
-  "operationCount": 456,
+  "specBlobSha": "4a04b0043f351640145a9ee7ccaf6962cc21ec7e",
+  "specSha256": "d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3",
+  "operationCount": 470,
   "adminMcpContract": {
     "serverSha": null,
-    "reviewServerSha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
+    "reviewServerSha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
     "coveragePath": "config/admin-mcp-coverage.v1.json",
-    "coverageSha256": "492898e4ce300a3ba13e22948d57001a5e5e1ee37d58da7689feb8adc7f2a660",
+    "coverageSha256": "73aa4b4ff6680f03ec594f1c9a0af879c1d90f7b73dd583c3a0126468847ba92",
     "exclusionRosterSha256": "49af9b41c46b47c1a6d63034775bea73420ff352c107e852dec1fc8ddcc98cdc",
-    "publishedOperationCount": 442,
+    "publishedOperationCount": 456,
     "excludedOperationCount": 14,
     "defaultStaticToolCount": 47,
-    "defaultTotalToolCount": 489,
+    "defaultTotalToolCount": 503,
     "status": "review-head-validated-awaiting-merged-trunk-pin"
   },
   "adminBasePath": "/api/v1/admin",
@@ -29,7 +29,7 @@
   "serverImage": "ghcr.io/honua-io/honua-server:nightly-87966c3@sha256:069f196bfa5c7201223d4d89868934242c4ace8805a6e48c122a88d84fa6eb1a",
   "localServerSourceSha": "87966c3f7b6c840ffc4d4da0b451714ab717b18a",
   "releaseManifestStatus": "compatible",
-  "releaseManifestServerSha": "786dc6e3094dab77dd2a8c98d297524e97bd3980",
-  "releaseManifestOperationCount": 456,
-  "releaseManifestSpecSha256": "9c882e79efe9a87a05096ea369eb30d577993bd79b4026f367ad1e9f46b44d6f"
+  "releaseManifestServerSha": "e8c69ef1fd371565e2870501dcdc722504e5a367",
+  "releaseManifestOperationCount": 470,
+  "releaseManifestSpecSha256": "d6c80277a07b87aec49df8892b1815dd0ad7ef03bfce5a52acbdb383a82aa5d3"
 }
