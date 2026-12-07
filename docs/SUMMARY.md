@@ -53,6 +53,7 @@
 * [Safe agent plan boundary](agent-safety.md)
 * [Honua AI Map Kit](ai-map-kit.md)
 * [HonuaController Application API](app-controller.md)
+* [Workspace package boundaries and dependency graph](architecture/workspace-package-boundaries.md)
 * [Authentication layer](auth.md)
 * [Prebuilt browser bundle (CDN / build-less)](browser-bundle.md)
 * [Experimental Cesium entity adapter](cesium-entity-adapter.md)
