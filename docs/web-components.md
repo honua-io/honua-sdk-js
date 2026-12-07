@@ -697,7 +697,7 @@ the clipboard and announces it, or says why it could not. Results arrive in
 place, so the field keeps focus and its text. `honua-coordinate-change` carries
 `{ origin, result }`. `convertCoordinate()` is the same conversion without the
 element, and React apps use `HonuaCoordinateConversion` and
-`useCoordinateConversion` from `@honua/react`.
+`useCoordinateConversion` from `@honua/sdk-js/react`.
 
 ## Time slider
 

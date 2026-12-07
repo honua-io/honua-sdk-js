@@ -4,6 +4,7 @@ import type {
   ConnectProtocolHint,
   ConnectResolvedProtocol,
   HonuaConnection as DiscoveredHonuaConnection,
+  StacStaticDiscoveryInspection,
 } from "../connect.js";
 import {
   type DiscoveryCapabilityDecision,
@@ -192,6 +193,7 @@ export interface ConnectionInspection {
   readonly sources: readonly SourceDiscoveryInspection[];
   readonly diagnostics: readonly DiscoveryDiagnostic[];
   readonly cacheStatus: ConnectCacheStatus;
+  readonly stacStatic?: StacStaticDiscoveryInspection;
 }
 
 /** Instance-scoped policy and cache bounds for {@link createHonua}. */
@@ -1141,6 +1143,7 @@ function createManagedConnectionState(
     sources: raw.sources,
     diagnostics: raw.diagnostics,
     cacheStatus: raw.cacheStatus,
+    ...(raw.stacStatic ? { stacStatic: raw.stacStatic } : {}),
   } satisfies ConnectionInspection;
   const inspection = cloneInspection(projected, secrets);
   const sourceIds = Object.freeze(

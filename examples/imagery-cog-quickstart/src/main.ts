@@ -1,7 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../../shared/maplibre-vite-worker.js";
 
-import { connect } from "@honua/sdk-js";
+import { createHonua } from "@honua/sdk-js";
 import {
   type CogDecoderFactory,
   type CogInspection,
@@ -145,6 +145,8 @@ const config = resolveImageryCogConfig({
   VITE_HONUA_IMAGERY_BASE_URL: import.meta.env.VITE_HONUA_IMAGERY_BASE_URL,
 });
 const cleanup = new SampleCleanupRegistry();
+const honua = createHonua();
+cleanup.add(() => honua.dispose());
 const clientOptions = clientOptionsFromImageryConfig(config);
 const appFetch = clientOptions.fetchFn;
 const client = new HonuaClient(clientOptions);
@@ -587,17 +589,21 @@ async function initializeDirectCog(signal: AbortSignal): Promise<boolean> {
         ).href;
 
   try {
-    const connection = await connect({
-      endpoint,
+    const connection = await honua.connect(endpoint, {
       protocol: "stac",
-      authorizationScopeFingerprint: "anonymous",
+      authorizationScopeFingerprint: config.mode === "fixture-safe" ? "fixture-cog" : "imagery-cog-same-origin",
       clientOptions: { fetchFn: appFetch },
       signal,
     });
-    if (signal.aborted || generation !== directGeneration || disposed) return false;
-    directCandidates = (connection.inspection.stacStatic?.assetCandidates ?? []).filter(
-      (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
-    );
+    try {
+      const inspection = await connection.inspect({ signal });
+      if (signal.aborted || generation !== directGeneration || disposed) return false;
+      directCandidates = (inspection.stacStatic?.assetCandidates ?? []).filter(
+        (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
+      );
+    } finally {
+      await connection.dispose();
+    }
     if (directCandidates.length === 0) {
       setDirectEvidence({
         phase: "failed",

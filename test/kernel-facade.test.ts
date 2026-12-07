@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ConnectOptions, HonuaConnection } from "../src/connect.js";
+import type { ConnectOptions, HonuaConnection, StacStaticDiscoveryInspection } from "../src/connect.js";
 import type { SourceDiscoveryInspection } from "../src/contract/discovery.js";
 import type { Dataset, Source, SourceDescriptor, SourceId } from "../src/contract/types.js";
 import { HonuaAbortError, HonuaDiscoveryError } from "../src/core/errors.js";
@@ -694,6 +694,92 @@ describe("createHonua application kernel facade", () => {
 
     expect(failure.message).toBe("Honua operation failed.");
     expect(getterCalls).toBe(0);
+    await honua.dispose();
+  });
+
+  it("projects static STAC discovery inspection as frozen credential-safe data and forwards stac traversal options", async () => {
+    const raw = mockConnection(["stac-item"], {
+      endpoint: "https://data.example.test/stac/item.json",
+    });
+    const stacSummary = {
+      url: "https://data.example.test/stac/item.json",
+      type: "item" as const,
+      id: "oahu-item",
+      stacVersion: "1.0.0",
+      contentDigest: `sha256:${"a".repeat(64)}` as const,
+      metadata: {},
+      provenance: [{ source: "https://data.example.test/stac/item.json", retrievedAt: "2026-07-15T00:00:00.000Z" }],
+    };
+    const stacStatic: StacStaticDiscoveryInspection = {
+      rootRequestUrl: "https://data.example.test/stac/item.json",
+      root: stacSummary,
+      documents: [stacSummary],
+      assetCandidates: [
+        {
+          id: "oahu-item:cog",
+          state: "classified",
+          kind: "cog",
+          confidence: "high",
+          documentUrl: "https://data.example.test/stac/item.json",
+          objectType: "item",
+          objectId: "oahu-item",
+          itemId: "oahu-item",
+          assetKey: "cog",
+          href: "https://data.example.test/assets/oahu.tif",
+          mediaType: "image/tiff; application=geotiff; profile=cloud-optimized",
+          roles: ["data"],
+          metadata: {},
+          evidence: [
+            {
+              kind: "media-type",
+              value: "image/tiff; application=geotiff; profile=cloud-optimized",
+              supports: ["cog"],
+            },
+          ],
+          provenance: [{ source: "https://data.example.test/stac/item.json", retrievedAt: "2026-07-15T00:00:00.000Z" }],
+        },
+      ],
+      diagnostics: [],
+      policy: {
+        maxDocuments: 4,
+        maxDepth: 1,
+        maxLinksPerDocument: 16,
+        maxAssets: 32,
+        maxAssetProbes: 2,
+        maxDocumentBytes: 65_536,
+      },
+      treeFingerprint: `sha256:${"b".repeat(64)}`,
+    };
+    const stacConnection: HonuaConnection = {
+      ...raw.connection,
+      inspection: {
+        ...raw.connection.inspection,
+        protocol: "stac",
+        stacStatic,
+      },
+    };
+    const calls: ConnectOptions[] = [];
+    const stacOptions = { maxDocuments: 4, maxDepth: 1 };
+    const honua = createHonuaKernel({ connectDelegate: sequenceDelegate(calls, [stacConnection]) });
+
+    const connection = await honua.connect("https://data.example.test/stac/item.json", {
+      protocol: "stac",
+      stac: stacOptions,
+    });
+    stacOptions.maxDocuments = 999;
+
+    const inspection = await connection.inspect();
+    expect(calls[0]?.stac).toEqual({ maxDocuments: 4, maxDepth: 1 });
+    expect(Object.isFrozen(calls[0]?.stac)).toBe(true);
+    expect(inspection.stacStatic?.root.id).toBe("oahu-item");
+    expect(inspection.stacStatic?.assetCandidates[0]?.kind).toBe("cog");
+    expect(inspection.stacStatic?.assetCandidates[0]?.href).toBe("https://data.example.test/assets/oahu.tif");
+    expect(Object.isFrozen(inspection.stacStatic)).toBe(true);
+    expect(Object.isFrozen(inspection.stacStatic?.assetCandidates)).toBe(true);
+    expect(() => {
+      (inspection.stacStatic?.assetCandidates as unknown[]).push({});
+    }).toThrow();
+
     await honua.dispose();
   });
 });

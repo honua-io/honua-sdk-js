@@ -27,7 +27,7 @@ import {
   summarizeImageryCache,
   summarizeImageryCapabilities,
 } from "../examples/imagery-cog-quickstart/src/model.js";
-import { HonuaClient } from "../src/index.js";
+import { HonuaClient, createHonua } from "../src/index.js";
 
 describe("Imagery and COG Quickstart sample", () => {
   it("keeps browser configuration credential-free and same-origin", () => {
@@ -351,5 +351,42 @@ describe("Imagery and COG Quickstart sample", () => {
     expect(activeImageryLayerCount(hidden)).toBe(1);
     expect(faded.layers.find((state) => state.layer.id === "oahu-wms-natural-color")?.opacity).toBe(0.35);
     expect(plan.layers.find((state) => state.layer.id === "oahu-wms-natural-color")?.opacity).toBe(0.82);
+  });
+
+  it("discovers the fixture STAC COG candidate through createHonua().connect() and inspect()", async () => {
+    const fixtureDirectory = new URL("../examples/imagery-cog-quickstart/public/fixtures/cog/", import.meta.url);
+    const physicalFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+      const relative = new URL(request.url).pathname.split("/fixtures/cog/")[1];
+      if (!relative) throw new Error(`unexpected physical fixture request ${request.url}`);
+      const bytes = new Uint8Array(await readFile(new URL(relative, fixtureDirectory)));
+      const contentType = relative.endsWith(".json") ? "application/geo+json" : "application/octet-stream";
+      return new Response(bytes.slice().buffer, { headers: { "content-type": contentType } });
+    }) as typeof fetch;
+    const fetchFn = createFixtureCogFetch({
+      appRootUrl: new URL("https://range.samples.test/"),
+      fixtureRootUrl: new URL("https://range.samples.test/fixtures/cog/"),
+      fetchImpl: physicalFetch,
+    });
+    const honua = createHonua();
+    try {
+      const connection = await honua.connect("https://range.samples.test/fixtures/cog/item.json", {
+        protocol: "stac",
+        authorizationScopeFingerprint: "fixture-cog",
+        clientOptions: { fetchFn },
+      });
+      try {
+        const inspection = await connection.inspect();
+        const candidates = (inspection.stacStatic?.assetCandidates ?? []).filter(
+          (candidate) => candidate.state === "classified" && candidate.kind === "cog" && Boolean(candidate.href),
+        );
+        expect(candidates.length).toBeGreaterThan(0);
+        expect(candidates.some((candidate) => candidate.assetKey === "cog")).toBe(true);
+      } finally {
+        await connection.dispose();
+      }
+    } finally {
+      await honua.dispose();
+    }
   });
 });
