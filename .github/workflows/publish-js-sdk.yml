@@ -129,6 +129,13 @@ jobs:
         run: npm audit --omit=dev
 
       - name: Validate package
+        # After #2945 removed post-merge derived-artifact resealing on trunk
+        # (ci.yml sets HONUA_DERIVED_ARTIFACTS_RELAX=1 on PRs and trunk pushes),
+        # scope the relaxation to Validate package so release tags do not fail
+        # on stale committed corpus/workbench byte pins while keeping every
+        # functional, split-package, browser, and publication prerequisite strict.
+        env:
+          HONUA_DERIVED_ARTIFACTS_RELAX: "1"
         run: |
           npm run typecheck
           npm run check

@@ -483,3 +483,13 @@ it("refuses an unpinned trunk publish", () => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /must run from a js-sdk-\* tag, or from trunk with allow_branch_publish/);
 });
+
+it("scopes HONUA_DERIVED_ARTIFACTS_RELAX to Validate package only", () => {
+  assert.equal(workflow.jobs["publish-js-packages"].env?.HONUA_DERIVED_ARTIFACTS_RELAX, undefined);
+  const validate = steps.find((candidate) => candidate.name === "Validate package");
+  assert.equal(validate?.env?.HONUA_DERIVED_ARTIFACTS_RELAX, "1");
+  for (const step of steps) {
+    if (step.name === "Validate package") continue;
+    assert.equal(step.env?.HONUA_DERIVED_ARTIFACTS_RELAX, undefined, step.name);
+  }
+});
