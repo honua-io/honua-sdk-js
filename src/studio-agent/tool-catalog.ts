@@ -3,13 +3,13 @@
  * composition tools.
  *
  * The session used to decide "is this an MCP composition tool?" by testing the
- * model's tool name against a 15-entry literal table compiled into the SDK
- * (`HONUA_STUDIO_MCP_TOOL_NAMES`). That table drifted the moment honua-server
- * grew a lifecycle verb, and it could never describe a per-principal catalog.
- * This module replaces it: the live server's `tools/list` result is ingested
- * verbatim — exact name, title, description, input schema, output schema, and
- * annotations — and a policy decides which of those descriptors this session is
- * allowed to route and advertise.
+ * model's tool name against a fixed literal table compiled into the SDK. That
+ * table drifted the moment honua-server grew or renamed a lifecycle verb, and
+ * it could never describe a per-principal catalog. This module replaces it: the
+ * live server's `tools/list` result is ingested verbatim — exact name, title,
+ * description, input schema, output schema, and annotations — and a policy
+ * decides which of those descriptors this session is allowed to route and
+ * advertise.
  *
  * ## Selection is metadata-driven, never prefix-driven
  *
@@ -174,7 +174,7 @@ export interface StudioToolPolicy {
    * Tool names this consumer depends on. Any that discovery does not end up
    * routing is reported as a migration diagnostic instead of being silently
    * dropped.
-   * @default HONUA_STUDIO_MCP_TOOL_NAMES
+   * @default []
    */
   readonly required?: readonly string[];
   /** Final veto, applied only to entries family/view/allowlist already approved. */
