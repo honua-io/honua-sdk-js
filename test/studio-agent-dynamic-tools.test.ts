@@ -105,33 +105,43 @@ interface RosterServer {
   setTools(tools: readonly McpToolDescriptor[]): void;
 }
 
-function handleMcp(
-  body: string,
-  state: { tools: readonly McpToolDescriptor[]; replies: McpReply[] },
-  mcpCalls: RosterServer["mcpCalls"],
-): Response {
+interface McpHandled {
+  readonly response: Response;
+  readonly call?: { readonly name: string; readonly arguments: Record<string, unknown> };
+}
+
+function handleMcp(body: string, tools: readonly McpToolDescriptor[], nextReply: () => McpReply): McpHandled {
   const { id, method, params } = JSON.parse(body) as { id: string; method: string; params?: Record<string, unknown> };
   if (method === "initialize") {
-    return jsonResponse({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26" } }, { "mcp-session-id": "s-1" });
+    return {
+      response: jsonResponse(
+        { jsonrpc: "2.0", id, result: { protocolVersion: "2025-03-26" } },
+        { "mcp-session-id": "s-1" },
+      ),
+    };
   }
   if (method === "tools/list") {
-    return jsonResponse({ jsonrpc: "2.0", id, result: { tools: state.tools } });
+    return { response: jsonResponse({ jsonrpc: "2.0", id, result: { tools } }) };
   }
-  const name = String(params?.name);
-  mcpCalls.push({ name, arguments: (params?.arguments ?? {}) as Record<string, unknown> });
-  const reply = state.replies.shift() ?? { result: { draftId: "draft-1", generation: 5 } };
-  return jsonResponse({
-    jsonrpc: "2.0",
-    id,
-    result: { ...(reply.isError ? { isError: true } : {}), structuredContent: reply.result },
-  });
+  const call = { name: String(params?.name), arguments: (params?.arguments ?? {}) as Record<string, unknown> };
+  const reply = nextReply();
+  return {
+    call,
+    response: jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: { ...(reply.isError ? { isError: true } : {}), structuredContent: reply.result },
+    }),
+  };
 }
 
 function createRosterServer(config: RosterServerConfig): RosterServer {
-  const state = { tools: config.tools, replies: [...(config.mcpReplies ?? [])] };
+  let currentTools = config.tools;
+  const replies = [...(config.mcpReplies ?? [])];
   const turns = [...config.turns];
   const chatRequests: StudioAiChatRequest[] = [];
   const mcpCalls: RosterServer["mcpCalls"] = [];
+  const nextReply = (): McpReply => replies.shift() ?? { result: { draftId: "draft-1", generation: 5 } };
 
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -141,7 +151,11 @@ function createRosterServer(config: RosterServerConfig): RosterServer {
       const events = turns.shift() ?? textTurn("done");
       return new Response(sseBody(events), { status: 200, headers: { "content-type": "text/event-stream" } });
     }
-    if (url.endsWith("/mcp")) return handleMcp(String(init?.body), state, mcpCalls);
+    if (url.endsWith("/mcp")) {
+      const handled = handleMcp(String(init?.body), currentTools, nextReply);
+      if (handled.call) mcpCalls.push(handled.call);
+      return handled.response;
+    }
     throw new Error(`Unexpected request: ${url}`);
   }) as typeof fetch;
 
@@ -150,7 +164,7 @@ function createRosterServer(config: RosterServerConfig): RosterServer {
     chatRequests,
     mcpCalls,
     setTools(tools) {
-      state.tools = tools;
+      currentTools = tools;
     },
   };
 }
