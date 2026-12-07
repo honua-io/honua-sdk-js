@@ -516,24 +516,16 @@ export class HonuaFeatureEditorElement<T = Record<string, unknown>> extends HTML
       `${control.required ? ' aria-required="true" required' : ""}` +
       `${invalid ? ' aria-invalid="true"' : ""}` +
       `${control.readOnly ? " disabled" : ""}${described}`;
-    const value = stringValue(control.value);
+    const value = control.inputValue;
     let field: string;
     if (control.kind === "select") {
-      const options = [
-        control.required && value === "" ? '<option value="">Select…</option>' : "",
-        ...(control.choices ?? []).map(
-          (choice) =>
-            `<option value="${escapeAttribute(choice.value)}"${choice.value === value ? " selected" : ""}>${escapeHtml(choice.label)}</option>`,
-        ),
-        ...(control.required ? [] : ['<option value="">(none)</option>']),
-      ].join("");
-      field = `<select ${common}>${options}</select>`;
+      field = `<select ${common}>${selectOptionsHtml(control)}</select>`;
     } else if (control.kind === "checkbox") {
       field = `<input type="checkbox" ${common}${value === "true" ? " checked" : ""} />`;
     } else if (control.kind === "textarea") {
       field = `<textarea ${common}${control.maxLength ? ` maxlength="${control.maxLength}"` : ""} rows="3">${escapeHtml(value)}</textarea>`;
     } else {
-      const type = control.kind === "number" ? "number" : control.kind === "text" ? "text" : control.kind;
+      const type = control.kind === "datetime" ? "datetime-local" : control.kind;
       const bounds =
         control.kind === "number"
           ? `${control.min !== undefined ? ` min="${control.min}"` : ""}${control.max !== undefined ? ` max="${control.max}"` : ""}`
@@ -893,11 +885,22 @@ function describeToken(token: unknown): string {
   return String(token);
 }
 
-function stringValue(value: unknown): string {
-  if (value === undefined || value === null) return "";
-  if (typeof value === "boolean") return String(value);
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+/**
+ * The current value is always the selected option, so an untouched select never reads as edited: an empty value
+ * selects the leading empty option, and a stored value outside the domain gets its own option.
+ */
+function selectOptionsHtml(control: HonuaEditorFieldControl): string {
+  const value = control.inputValue;
+  const choices = control.choices ?? [];
+  const option = (optionValue: string, label: string) =>
+    `<option value="${escapeAttribute(optionValue)}"${optionValue === value ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  const showsEmpty = !control.required || value === "";
+  const outOfDomain = value !== "" && !choices.some((choice) => choice.value === value);
+  return [
+    showsEmpty ? option("", control.required ? "Select…" : "(none)") : "",
+    outOfDomain ? option(value, value) : "",
+    ...choices.map((choice) => option(choice.value, choice.label)),
+  ].join("");
 }
 
 function controlValue(input: HTMLElement): string | boolean | null {

@@ -313,7 +313,7 @@ describe("<honua-feature-editor> schema-derived form", () => {
 
     const status = query<HTMLSelectElement>(element, "[data-field='status']");
     expect(status.tagName).toBe("SELECT");
-    expect([...status.options].map((option) => option.value)).toEqual(["open", "closed", ""]);
+    expect([...status.options].map((option) => option.value)).toEqual(["", "open", "closed"]);
 
     const priority = query<HTMLInputElement>(element, "[data-field='priority']");
     expect(priority.type).toBe("number");
@@ -364,7 +364,7 @@ describe("<honua-feature-editor> schema-derived form", () => {
 
     setControl(element, "permit_kind", "2");
     const status = query<HTMLSelectElement>(element, "[data-field='status']");
-    expect([...status.options].map((option) => option.value)).toEqual(["review", ""]);
+    expect([...status.options].map((option) => option.value)).toEqual(["", "open", "review"]);
     expect(root(element).querySelector("[data-error-for='status']")?.textContent).toMatch(/coded-value domain/i);
     expect(query<HTMLButtonElement>(element, "[data-action='submit']").disabled).toBe(true);
     expect(source.applyEdits).not.toHaveBeenCalled();

@@ -79,7 +79,7 @@ export function createHonuaFeatureTable<T = Record<string, unknown>>(
 
   async function setColumns(nextColumns: readonly HonuaFeatureTableColumn[]) {
     const before = (tableProjection(core.columns, core.identityField, core.budgets.maxFields) ?? []).join(",");
-    core.columns = resolveColumns(nextColumns);
+    core.columns = resolveColumns(nextColumns, options.source.descriptor?.schema?.fields);
     const fieldsExceeded = core.columns.filter((column) => column.visible).length > core.budgets.maxFields;
     if ((tableProjection(core.columns, core.identityField, core.budgets.maxFields) ?? []).join(",") === before) {
       if (fieldsExceeded) {

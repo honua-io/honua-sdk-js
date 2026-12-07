@@ -35,7 +35,7 @@ Per-control attributes:
 |---|---|---|
 | `honua-map` | `exploration-layers` | Comma-separated layer ids the shared filters are applied to as MapLibre filters (a clause with `appliesTo` reaches only layers drawing one of those sources). |
 | `honua-chart` | `filter-field`, `filter-sources` (and the `statisticSource` property) | A selected mark becomes a filter on `filter-field` under the chart's `id`: `=` the category, or `between` a histogram bin. With `statisticSource` the chart queries its own figure (see below) and the filter goes under `panelSelectionFilterId(source)`. |
-| `honua-time-slider` | `time-field` | The window becomes a `between` filter on `time-field` in ISO 8601 instants, under the slider's `id`; a window another view writes there moves the slider. |
+| `honua-time-slider` | `time-field` | The half-open window `[start, end)` becomes a filter on `time-field` (`>= start` and `< end`, ISO 8601 instants) under the slider's `id`, so linked tables and charts match the map; a window another view writes there moves the slider. |
 | `honua-indicator` | (`statisticSource` property) | The context watches `{ widgets, statistic, artifactId, mode? }` with `watchAnalyticsStatistic` and shows it, or, for `{ widgets, figure, figureId, mode? }`, joins the shared batch below; the watch is released when the indicator unbinds. |
 
 Controls that share a map controller (layer list, legend, search, bookmarks,
@@ -274,7 +274,7 @@ in step with the catalog and the adapters.
 | `web-components.locate-control` | yes | `extent` | none | none | `setFilter` | Publishes the located view through its map controller. |
 | `web-components.measure-control` | yes | none | none | none | `setFilter` | Measurements have no exploration slice. |
 | `web-components.measurement` | no | none | none | none | none | Owns its map binding; measurements have no exploration slice. |
-| `web-components.time-slider` | yes | `filters` | `filters` | `change` | `setFilter` | Publishes a between filter on time-field and moves its window start to one another view writes there; the window length stays its own. |
+| `web-components.time-slider` | yes | `filters` | `filters` | `change` | `setFilter` | Publishes the half-open window as a filter on time-field and moves its window start to one another view writes there; the window length stays its own. |
 | `web-components.sketch-control` | yes | `spatialFilter` | none | none | `setFilter` | Polygons become the shared spatial filter; points and lines are not published. |
 | `web-components.print-export` | no | none | none | none | none | Exports the map as drawn; no exploration slice. |
 | `web-components.map-status` | no | none | none | none | none | Map chrome with no exploration state. |

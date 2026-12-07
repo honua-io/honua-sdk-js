@@ -19,6 +19,7 @@
 import type { SortSpec } from "../contract/types.js";
 import { escapeHtml } from "../controls/element-utils.js";
 import { themedCss } from "../controls/theme-tokens.js";
+import type { DescribedField } from "../core/field-value-format.js";
 import {
   type HonuaFeatureTableConflict,
   type HonuaFeatureTableCount,
@@ -35,6 +36,7 @@ import {
   featureTableAriaSort,
   formatFeatureTableCell,
 } from "./feature-table-engine.js";
+import { resolveColumns } from "./feature-table/helpers.js";
 import type { HonuaComponentStatus, HonuaFeatureTableModel } from "./types.js";
 
 /** One rendered row. `placeholder` rows sit inside the window but are not resident. */
@@ -209,7 +211,7 @@ export function legacyFeatureTableViewModel<T>(
     readonly messages?: HonuaFeatureTableMessages;
   } = {},
 ): HonuaFeatureTableViewModel {
-  const columns = resolveLegacyColumns(model.fields);
+  const columns = resolveLegacyColumns(model.fields, model.fieldInfos);
   const partial = model.exceededTransferLimit === true;
   const count: HonuaFeatureTableCount = partial
     ? { kind: "partial", loaded: model.rows.length, evidence: "loaded-rows" }
@@ -223,7 +225,9 @@ export function legacyFeatureTableViewModel<T>(
       ariaRowIndex: index + 2,
       selected: options.selectedFeatureId !== undefined && options.selectedFeatureId === String(row.id),
       cells: Object.freeze(
-        columns.map((column) => formatFeatureTableCell((row.attributes as Record<string, unknown>)[column.field])),
+        columns.map((column) =>
+          formatFeatureTableCell((row.attributes as Record<string, unknown>)[column.field], column),
+        ),
       ),
       placeholder: false,
     }),
@@ -288,11 +292,13 @@ function legacyState(status: HonuaComponentStatus, partial: boolean): HonuaFeatu
   return partial ? "partial" : "ready";
 }
 
-function resolveLegacyColumns(fields: readonly string[]): readonly HonuaFeatureTableResolvedColumn[] {
-  return Object.freeze(
-    fields.map((field) =>
-      Object.freeze({ field, label: field, type: "unknown" as const, visible: true, sortable: false }),
-    ),
+function resolveLegacyColumns(
+  fields: readonly string[],
+  fieldInfos: readonly DescribedField[] = [],
+): readonly HonuaFeatureTableResolvedColumn[] {
+  return resolveColumns(
+    fields.map((field) => ({ field, sortable: false })),
+    fieldInfos,
   );
 }
 
