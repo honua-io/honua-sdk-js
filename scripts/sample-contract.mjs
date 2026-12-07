@@ -23,7 +23,17 @@ const CAPABILITY_CROSSWALK_PATH = "config/capability-crosswalk.v1.json";
 // The sample runner derives the selection from the catalog on every run; this
 // copy is an inspection aid and stays out of the committed tree.
 const CI_SELECTION_PATH = ".artifacts/sample-ci-selection.v2.json";
+const RETIRED_COMMITTED_CI_SELECTION_PATH = "samples/dist/sample-ci-selection.v2.json";
 const CI_SELECTION_SCHEMA_PATH = "samples/contract/v2/schemas/sample-ci-selection.schema.json";
+const COMMITTED_SITE_PROJECTION_PATHS = [
+  "samples/dist/honua-site-samples.v2.json",
+  "samples/dist/honua-site-samples.v3.json",
+  "samples/dist/honua-site-samples.v4.json",
+];
+const SITE_CONSUMER_HANDOFF_V2_PATH = "samples/dist/honua-site-consumer-handoff.v2.json";
+const SITE_CONSUMER_HANDOFF_V2_SCHEMA_PATH = "samples/contract/v2/schemas/site-consumer-handoff.v2.schema.json";
+const SITE_CONSUMER_FIXTURE_V4_PATH = "samples/contract/v2/consumer-fixtures/honua-site-consumer.v4.json";
+const SITE_CONSUMER_FIXTURE_V4_SCHEMA_PATH = "samples/contract/v2/schemas/site-consumer-fixture.v4.schema.json";
 const SITE_PROJECTION_SCHEMA_BY_FORMAT = new Map([
   [
     "honua.site.sdk-sample-projection.v2",
@@ -490,11 +500,48 @@ export function validateEvidenceEnvelope(evidence, options = {}) {
   return evidence;
 }
 
+async function assertFileDigestBinding(reference, label) {
+  assertRelativePath(reference.path, `${label}.path`);
+  const bytes = await readFile(path.join(PROJECT_ROOT, reference.path));
+  invariant(bytes.byteLength === reference.bytes, `${label}: byte length drift for ${reference.path}`);
+  invariant(sha256(bytes) === reference.sha256, `${label}: SHA-256 drift for ${reference.path}`);
+  if (reference.schemaPath) {
+    assertRelativePath(reference.schemaPath, `${label}.schemaPath`);
+    const schemaBytes = await readFile(path.join(PROJECT_ROOT, reference.schemaPath));
+    invariant(
+      schemaBytes.byteLength === reference.schemaBytes,
+      `${label}: schema byte length drift for ${reference.schemaPath}`,
+    );
+    invariant(
+      sha256(schemaBytes) === reference.schemaSha256,
+      `${label}: schema SHA-256 drift for ${reference.schemaPath}`,
+    );
+  }
+}
+
+export async function verifyCommittedSiteProjections() {
+  invariant(
+    !(await pathExists(RETIRED_COMMITTED_CI_SELECTION_PATH)),
+    `${RETIRED_COMMITTED_CI_SELECTION_PATH} is retired and must not be committed; scripts/sample-runner.mjs derives CI selection from ${CATALOG_PATH}`,
+  );
+  for (const projectionPath of COMMITTED_SITE_PROJECTION_PATHS) {
+    const projection = await readJson(projectionPath);
+    await validateSiteProjection(projection);
+  }
+  const handoffV2 = await readJson(SITE_CONSUMER_HANDOFF_V2_PATH);
+  await validateJsonSchema(handoffV2, SITE_CONSUMER_HANDOFF_V2_SCHEMA_PATH);
+  await assertFileDigestBinding(handoffV2.inputs.siteProjection, "honua-site-consumer-handoff.v2.inputs.siteProjection");
+  const consumerFixtureV4 = await readJson(SITE_CONSUMER_FIXTURE_V4_PATH);
+  await validateJsonSchema(consumerFixtureV4, SITE_CONSUMER_FIXTURE_V4_SCHEMA_PATH);
+  await assertFileDigestBinding(consumerFixtureV4.input, "honua-site-consumer.v4.input");
+}
+
 async function runCheck() {
   const catalog = await readJson(CATALOG_PATH);
   const packageJson = await readJson("package.json");
   await validateCatalog(catalog, packageJson);
   await validateCiSelection(generateCiSelection(catalog));
+  await verifyCommittedSiteProjections();
   process.stdout.write(
     `Verified ${catalog.samples.length} SDK and docs examples, seven reserved journey IDs, and ${catalog.siteMappings.length} honua.io routes (${catalog.format})\n`,
   );

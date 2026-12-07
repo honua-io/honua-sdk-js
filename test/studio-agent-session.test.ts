@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import { type HonuaAgentRuntime, createHonuaAiMapKit } from "@honua/sdk-js/agent-tools";
 import {
   CHAT_EVENT_TYPE_TO_SSE_NAME,
-  HONUA_STUDIO_MCP_TOOL_NAMES,
   McpClient,
   type McpToolDescriptor,
   type McpToolsListResult,
@@ -742,9 +741,14 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(session.toolDiscovery?.discovered).toBe(20);
 
     // Every classified composition descriptor across both pages is routed…
-    for (const name of HONUA_STUDIO_MCP_TOOL_NAMES) {
-      expect(session.compositionTools).toContain(name);
-    }
+    const expectedCompositionTools = TOOLS_LIST_PAGES.flatMap((page) => page.tools)
+      .filter(
+        (tool) =>
+          (tool._meta?.["honua.studio"] as { readonly family?: string } | undefined)?.family ===
+          "honua.studio.composition",
+      )
+      .map((tool) => tool.name);
+    expect(session.compositionTools).toEqual(expectedCompositionTools);
     // …and the exact server description/schema reaches the model, unmodified.
     const advertised = session.tools.find((tool) => tool.name === "honua_studio_add_layer");
     const source = TOOLS_LIST_PAGES[0]?.tools.find((tool) => tool.name === "honua_studio_add_layer");
@@ -763,9 +767,8 @@ describe("createStudioAgentSession tool discovery", () => {
 
     const turn = await session.chat("Save it.");
 
-    // `honua_studio_save_draft` is NOT in HONUA_STUDIO_MCP_TOOL_NAMES — under the
-    // old name table this call would have been rejected as unknown.
-    expect(HONUA_STUDIO_MCP_TOOL_NAMES as readonly string[]).not.toContain("honua_studio_save_draft");
+    // `honua_studio_save_draft` is routed purely because the server advertised
+    // and classified it — no fixed SDK name table is consulted.
     expect(session.compositionTools).toEqual(
       expect.arrayContaining([
         "honua_studio_save_draft",
@@ -888,19 +891,19 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(server.toolListCursors.at(-1)).toBeUndefined();
   });
 
-  it("reports a required tool the server stopped advertising as a migration diagnostic", async () => {
+  it("reports a consumer-required tool the server stopped advertising as a migration diagnostic", async () => {
     const { session, events } = makeSession({
       turns: [textTurn("ok")],
       toolPages: compositionPage("honua_studio_get_draft", "honua_studio_add_layer"),
+      session: {
+        studioTools: { required: ["honua_studio_get_draft", "honua_studio_propose_publication"] },
+      },
     });
 
     await session.chat("hello");
 
     const report = session.toolDiscovery;
-    // Not silently dropped: every name from the deprecated table the live
-    // server no longer advertises is named in a diagnostic.
-    expect(report?.missingRequired).toContain("honua_studio_propose_publication");
-    expect(report?.missingRequired).not.toContain("honua_studio_get_draft");
+    expect(report?.missingRequired).toEqual(["honua_studio_propose_publication"]);
     expect(report?.diagnostics.join("\n")).toContain(
       'Required Studio tool "honua_studio_propose_publication" was not advertised',
     );
@@ -909,10 +912,11 @@ describe("createStudioAgentSession tool discovery", () => {
     expect(discoveryEvents[0]).toMatchObject({ type: "toolDiscovery" });
   });
 
-  it("explains a required tool that was discovered but refused by policy", async () => {
+  it("explains a consumer-required tool that was discovered but refused by policy", async () => {
     const { session } = makeSession({
       turns: [textTurn("ok")],
       toolPages: onePage([descriptor("honua_studio_add_layer", { family: "honua.admin.tenancy" })]),
+      session: { studioTools: { required: ["honua_studio_add_layer"] } },
     });
 
     await session.chat("hello");

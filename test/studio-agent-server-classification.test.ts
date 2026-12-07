@@ -37,7 +37,6 @@ import { describe, expect, it } from "vitest";
 import { type HonuaAgentRuntime, createHonuaAiMapKit } from "@honua/sdk-js/agent-tools";
 import {
   CHAT_EVENT_TYPE_TO_SSE_NAME,
-  HONUA_STUDIO_MCP_TOOL_NAMES,
   HONUA_STUDIO_TOOL_FAMILY,
   HONUA_STUDIO_TOOL_METADATA_KEY,
   HONUA_STUDIO_TOOL_SETUP_VIEW,
@@ -50,6 +49,8 @@ import {
   createStudioAgentSession,
   readStudioToolClassification,
 } from "@honua/sdk-js/agent-tools";
+import * as agentToolsSurface from "@honua/sdk-js/agent-tools";
+import * as studioAgentSurface from "../src/studio-agent/index.js";
 
 // ── The pinned candidate catalog ──────────────────────────────
 
@@ -134,20 +135,24 @@ describe("honua-server Studio classification contract", () => {
     }
   });
 
-  it("routes the control verbs the deleted 15-name table never knew about", () => {
+  it("does not export a fixed Studio MCP tool-name table or name guard", () => {
+    for (const surface of [studioAgentSurface, agentToolsSurface] as ReadonlyArray<Record<string, unknown>>) {
+      expect("HONUA_STUDIO_MCP_TOOL_NAMES" in surface).toBe(false);
+      expect("isHonuaStudioMcpToolName" in surface).toBe(false);
+    }
+  });
+
+  it("routes server-added control verbs directly from classification metadata", () => {
     const catalog = StudioToolCatalog.fromDescriptors(CANDIDATE_DESCRIPTORS);
 
     for (const name of ["honua_studio_add_control", "honua_studio_remove_control"]) {
-      expect((HONUA_STUDIO_MCP_TOOL_NAMES as readonly string[]).includes(name)).toBe(false);
       expect(catalog.has(name)).toBe(true);
       expect(catalog.descriptor(name)?.name).toBe(name);
     }
   });
 
-  it("reports no migration diagnostic: the live server covers the whole deprecated baseline", () => {
-    const report = StudioToolCatalog.fromDescriptors(CANDIDATE_DESCRIPTORS, {
-      required: HONUA_STUDIO_MCP_TOOL_NAMES,
-    }).report(CANDIDATE_PAGES.length);
+  it("reports no missing-tool diagnostics under the default server-sourced policy", () => {
+    const report = StudioToolCatalog.fromDescriptors(CANDIDATE_DESCRIPTORS).report(CANDIDATE_PAGES.length);
 
     expect(report.missingRequired).toEqual([]);
     expect(report.diagnostics).toEqual([]);

@@ -58,6 +58,9 @@ export const ACCESSIBILITY_SCANNED_IDS = [
   "web-components.zoom-slider",
   "web-components.box-select",
   "web-components.split-map",
+  "web-components.measurement",
+  "controls.legend",
+  "controls.layer-list",
 ] as const;
 
 /** Why a catalog entry is not yet scanned, and who owns scanning it. */
@@ -66,20 +69,8 @@ export interface AccessibilityScanGap {
   readonly owner: string;
 }
 
-const SCAN_GAP_OWNER = "SDK maintainers";
-const MAP_STYLE_GAP =
-  "This map-style-derived implementation shares its tag with the canonical kit element the scan page registers, and derives its rows from a MapLibre style the scan has no double for.";
-
 /** Catalog entries the scan does not mount yet. The coverage suite admits no other unscanned entry. */
-export const ACCESSIBILITY_SCAN_GAPS: Readonly<Record<string, AccessibilityScanGap>> = {
-  "controls.legend": { reason: MAP_STYLE_GAP, owner: SCAN_GAP_OWNER },
-  "controls.layer-list": { reason: MAP_STYLE_GAP, owner: SCAN_GAP_OWNER },
-  "web-components.measurement": {
-    reason:
-      "The measurement panel draws on a MapLibre map; its open and result states need a map double that accepts its drawing handlers and clicks.",
-    owner: SCAN_GAP_OWNER,
-  },
-};
+export const ACCESSIBILITY_SCAN_GAPS: Readonly<Record<string, AccessibilityScanGap>> = {};
 
 export const ACCESSIBILITY_SCAN_DECLARATION: GateDeclaration = {
   passing: [
@@ -150,5 +141,15 @@ export const SCANNED_KEYBOARD_GROUPS: readonly QualificationGroup[] = [
     ids: ["web-components.overview-map", "web-components.box-select", "web-components.split-map"],
     evidence: [ACCESSIBILITY_SCAN_SPEC],
     note: "In Chromium Enter/Space toggles overview collapse, box-select activation/mode, and split-map camera sync, and arrow keys pan the overview viewport.",
+  },
+  {
+    ids: ["controls.layer-list"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium Space on a focused overlay checkbox toggles layer visibility on the style map double, dispatches change, and keeps focus on that checkbox.",
+  },
+  {
+    ids: ["web-components.measurement"],
+    evidence: [ACCESSIBILITY_SCAN_SPEC],
+    note: "In Chromium Enter/Space switches measurement modes and activates Finish and Cancel, and Escape discards an in-progress sketch.",
   },
 ];

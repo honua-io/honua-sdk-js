@@ -64,14 +64,32 @@ jobs:
           REVIEWED_RELEASE_SHA: ${{ inputs.reviewed_release_sha }}
           CANDIDATE_REF: ${{ inputs.candidate_ref }}
         run: node scripts/select-installed-candidate.mjs
+      - name: Require immutable release snapshot selection
+        if: steps.candidate.outputs.mode == 'release-snapshot'
+        env:
+          RELEASE_SHA: ${{ steps.candidate.outputs.reviewed_release_sha }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.candidate_ref }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'reviewed_release_sha must be an immutable release commit'; exit 1; }
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'candidate_ref must be an immutable nightly snapshot commit'; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.candidate.outputs.mode == 'release-snapshot'
         with:
           repository: honua-io/honua-release
-          ref: ${{ steps.candidate.outputs.reviewed_release_sha }}
+          ref: trunk
           path: .tmp/honua-release-input
           fetch-depth: 0
-      - uses: honua-io/honua-release/.github/actions/candidate-input@88ccc3d3fd0dad93c44b505575a6320de637e4ae # v2026.1-321-g88ccc3d candidate-input snapshot
+          persist-credentials: false
+      - name: Pin honua-release checkout to reviewed trunk commit
+        if: steps.candidate.outputs.mode == 'release-snapshot'
+        env:
+          RELEASE_SHA: ${{ steps.candidate.outputs.reviewed_release_sha }}
+        run: |
+          set -euo pipefail
+          git -C .tmp/honua-release-input merge-base --is-ancestor "$RELEASE_SHA" origin/trunk
+          git -C .tmp/honua-release-input checkout --detach "$RELEASE_SHA"
+      - uses: honua-io/honua-release/.github/actions/candidate-input@bfa161e36152371584a5fb6cc7db2cd16fb09ac6 # candidate-input snapshot (expected-GA allowlist)
         id: release_input
         if: steps.candidate.outputs.mode == 'release-snapshot'
         with:

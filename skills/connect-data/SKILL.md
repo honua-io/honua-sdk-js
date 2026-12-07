@@ -111,17 +111,14 @@ filter callbacks or MapLibre event listeners:
 ```
 
 ```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser DOM and a live server"
-import { connect } from "@honua/sdk-js";
+import { createHonua } from "@honua/sdk-js";
 import { createWidgetSource } from "@honua/sdk-js/honua";
 import { defineHonuaWebComponents } from "@honua/app-platform/web-components";
 
 defineHonuaWebComponents();
 
-const connection = await connect({
-  endpoint: "<server>/rest/services/<service>/FeatureServer/0",
-  protocol: "auto",
-  authorizationScopeFingerprint: "anonymous",
-});
+const honua = createHonua();
+const connection = await honua.connect("<server>/rest/services/<service>/FeatureServer/0");
 const widgets = createWidgetSource(connection.source());
 
 const chart = document.querySelector("honua-chart") as any;

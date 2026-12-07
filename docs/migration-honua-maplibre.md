@@ -28,7 +28,7 @@ credentials, or perform cloud import.
 
 ## Which import
 
-A new 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`. Server attach uses `HonuaClient` from `@honua/sdk-js/honua`. An ArcGIS app uses `@honua/sdk-client-compat` and `@honua/honua-migrate`. Widget paint registers `@honua/app-platform/web-components`. `@honua/sdk` is `HonuaClient`, not `createHonua`.
+Install `@honua/sdk-js` and import from its subpaths: a new 2D map imports `createHonua` from `@honua/sdk-js` and `maplibreRenderer` from `@honua/sdk-js/runtime`; server attach uses `HonuaClient` from `@honua/sdk-js` (or `@honua/sdk-js/grpc-web` in browser bundles); an ArcGIS migration app uses `@honua/sdk-js/client-compat` (published standalone as `@honua/sdk-client-compat`) and `@honua/honua-migrate`; widget paint registers `@honua/app-platform/web-components`.
 
 ## Widget kit registration
 

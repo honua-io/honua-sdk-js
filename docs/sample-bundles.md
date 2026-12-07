@@ -311,16 +311,15 @@ No workflow publishes the bundles as a GitHub Release.
 ## Discovery from the site projection
 
 The committed site projections under `samples/dist/` (`honua-site-samples.v3.json`
-and `honua-site-samples.v4.json`) carry a `sampleBundles` pointer: the format,
+and `honua-site-samples.v4.json`) carry a `sampleBundles` inventory: the format,
 the bundled sample IDs, a `published[]` list carrying each bundle's
 `runnability` and `hostFixtureRoutes`, and the `excluded[]` reason list above.
 A consumer that already fetches the projection can state every runnable card's
 prerequisites and explain every un-bundled card without guessing.
 
-The publication pointer is a template, `sample-bundles-{sourceCommit}`. It is
-named `releaseTag` in v3 and `releaseTagTemplate` in v4; the two projections are
-otherwise identical. No workflow publishes a release under that template, so
-take bundles from the `sample-bundles` CI workflow artifact instead.
+Neither projection carries a `sampleBundles.publication` GitHub Release pointer:
+no workflow publishes `sample-bundles-*` releases, so consumers take built
+bundles from the `sample-bundles` CI workflow artifact instead.
 
 `sampleBundles.excluded` and `sampleBundles.published` remain optional in the
 projection schemas for compatibility.

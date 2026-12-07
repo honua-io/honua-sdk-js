@@ -97,17 +97,16 @@ describe("playground smoke decisions", () => {
     }
   });
 
-  it("keeps unreleased cloud-native and agent-tools playgrounds in internal source-mode evidence", () => {
+  it("publishes the cloud-native and agent-tools playgrounds once the public SDK pin reaches 0.7.0", () => {
     for (const id of [
       "ai-spatial-app-builder",
       "columnar-query-quickstart",
       "coverages-wcs-basic",
       "stac-imagery-browser",
     ]) {
-      assert.ok(!publishedIds.includes(id), id);
+      assert.ok(publishedIds.includes(id), id);
       if (!relaxed) {
-        const exclusion = artifact.excluded.find((entry) => entry.sampleId === id);
-        assert.equal(exclusion?.category, "unreleased-sdk-surface", id);
+        assert.ok(artifact.playgrounds.some((entry) => entry.sampleId === id), id);
       }
     }
     const columnarSource = ["fixture.ts", "workflow.ts", "main.ts"]
