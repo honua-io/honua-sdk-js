@@ -115,25 +115,22 @@ entrypoint was removed earlier (its projection helpers are owned by the
 
 ### Pass an `@honua/sdk-js` source to `@honua/app-platform`
 
-Each package ships its own copy of the contract types, so TypeScript rejects a
-source from `@honua/sdk-js` (or `@honua/sdk`) where an app-platform component
-expects a `Source`: the typed `protocol()` and `adapter()` results come from two
-separate adapter maps. Pass the source through `adoptHonuaSdkSource`. It returns
-the same object, and the compiler still checks every other member:
+`@honua/app-platform` component and context inputs accept the protocol-neutral
+`Source` shape (`ProtocolNeutralSource`), so a source created with
+`@honua/sdk-js` or `@honua/sdk` passes directly without a helper or cast:
 
 ```ts doc-test=skip reason="needs a live endpoint; the packed SDK verifier compiles the same binding"
-import { adoptHonuaSdkSource, createHonuaApplicationContext } from "@honua/app-platform/web-components";
+import { createHonuaApplicationContext } from "@honua/app-platform/web-components";
 import { connect } from "@honua/sdk-js/honua";
 
 const connection = await connect({ endpoint, protocol: "geoservices-feature-service", authorizationScopeFingerprint });
-const source = adoptHonuaSdkSource(connection.source());
+const source = connection.source();
 createHonuaApplicationContext({ status: "ready", binding: { source, sourceIdentity: source.descriptor.id } });
 ```
 
-`createHonuaFeatureTable` takes only the query surface and accepts an SDK
-source directly. Use the helper instead of an `as unknown as` cast. The
-objects `protocol()` and `adapter()` return are still `@honua/sdk-js` adapter
-instances, so do not test them with `instanceof` against app-platform classes.
+The objects `protocol()` and `adapter()` return remain instances from whichever
+SDK package created the source, so do not test them with `instanceof` against
+classes imported from another package.
 
 ## Prerequisites
 

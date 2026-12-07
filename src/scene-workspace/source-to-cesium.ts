@@ -27,7 +27,7 @@
  *   alongside it is beta.
  */
 
-import type { Result, Source } from "../contract/types.js";
+import type { ProtocolNeutralSource, Result } from "../contract/types.js";
 import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import type { HonuaTypedFeature } from "../core/types.js";
@@ -361,7 +361,7 @@ interface AppliedEntityWrite {
 }
 
 export function projectSourceToCesium<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   result: Result<T>,
   options: ProjectSourceToCesiumOptions = {},
@@ -612,7 +612,7 @@ export function projectSourceToCesium<T>(
 
 export async function mountSourceToCesium<T>(
   collection: CesiumEntityCollectionTarget,
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   options: MountSourceToCesiumOptions = {},
 ): Promise<MountedCesiumEntitySource> {
@@ -1450,7 +1450,7 @@ function validOffsetIsoInstant(value: string): boolean {
 }
 
 function validatePlanAndOptions<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   options: ProjectSourceToCesiumOptions,
 ): number {
@@ -1536,7 +1536,7 @@ function unsupportedPlan(plan: QueryExecutionPlanV1): HonuaCesiumEntityAdapterEr
 }
 
 function executeAcceptedPlan<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   signal: AbortSignal,
 ): Promise<Result<T>> {
@@ -1545,7 +1545,7 @@ function executeAcceptedPlan<T>(
   return source.query(queryFromCanonical<T>(step.query, signal));
 }
 
-function assertProjectionPlanContext<T>(source: Source<T>, plan: QueryExecutionPlanV1): void {
+function assertProjectionPlanContext<T>(source: ProtocolNeutralSource<T>, plan: QueryExecutionPlanV1): void {
   if (hashQueryPlanV1(plan) !== plan.fingerprint) {
     throw new HonuaQueryPlanExecutionError("invalid-plan", "Plan content does not match its fingerprint.");
   }
@@ -1568,7 +1568,7 @@ function assertProjectionPlanContext<T>(source: Source<T>, plan: QueryExecutionP
 }
 
 function assertExecutionContext<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   options: ExecuteQueryPlanOptions,
 ): void {
@@ -1582,7 +1582,7 @@ function assertExecutionContext<T>(
 }
 
 function diagnostic<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
   plan: QueryExecutionPlanV1,
   code: CesiumEntityDiagnosticCode,
   severity: CesiumEntityDiagnostic["severity"],

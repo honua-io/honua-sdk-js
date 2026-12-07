@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { AttachmentInfo, Source } from "../contract/types.js";
+import type { AttachmentInfo, ProtocolNeutralSource } from "../contract/types.js";
 import type { HonuaFieldInfo, HonuaTypedFeature } from "../core/types.js";
 import type { SourceQualifiedFeatureSelectionTarget } from "../exploration/types.js";
 
@@ -22,7 +22,7 @@ export interface HonuaRelatedRecordWindow<T = Record<string, unknown>> {
 }
 
 export interface HonuaRelatedRecordWindowRequest<T = Record<string, unknown>> {
-  readonly source: Source<T>;
+  readonly source: ProtocolNeutralSource<T>;
   readonly target: SourceQualifiedFeatureSelectionTarget;
   readonly relationship: { readonly id: number; readonly outFields?: readonly string[] };
   readonly offset: number;
@@ -57,7 +57,7 @@ export async function loadRelatedRecordWindow<T>(
 }
 
 export interface HonuaAttachmentWindowRequest<T = Record<string, unknown>> {
-  readonly source: Source<T>;
+  readonly source: ProtocolNeutralSource<T>;
   readonly target: SourceQualifiedFeatureSelectionTarget;
   readonly offset: number;
   readonly limit: number;
@@ -69,7 +69,7 @@ export interface HonuaAttachmentWindowRequest<T = Record<string, unknown>> {
  * attachment lists, or `undefined` when it cannot bound them.
  */
 export function attachmentWindowLoader<T>(
-  source: Source<T>,
+  source: ProtocolNeutralSource<T>,
 ): ((request: HonuaAttachmentWindowRequest<T>) => Promise<HonuaAttachmentWindow>) | undefined {
   if (!source.attachments.listPage) return undefined;
   return async (request) => {

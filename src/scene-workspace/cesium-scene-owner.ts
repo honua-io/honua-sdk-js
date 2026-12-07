@@ -41,7 +41,7 @@
  * @module
  */
 
-import type { Source } from "../contract/types.js";
+import type { ProtocolNeutralSource } from "../contract/types.js";
 import { HonuaSdkError, mergeHonuaErrorContext } from "../core/error-envelope.js";
 import type { QueryExecutionPlanV1 } from "../query-planner/types.js";
 import type { CesiumSceneRuntimeTarget } from "./cesium-adapter.js";
@@ -164,7 +164,7 @@ export interface MountedCesiumScene {
    * entity ids.
    */
   mountSource<T>(
-    source: Source<T>,
+    source: ProtocolNeutralSource<T>,
     plan: QueryExecutionPlanV1,
     options?: MountSourceToCesiumOptions,
   ): Promise<MountedCesiumEntitySource>;
