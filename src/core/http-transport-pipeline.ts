@@ -159,6 +159,18 @@ export class HttpRequestExecutor {
     }
   }
 
+  /** Report a request that failed before it could be sent, such as when credentials cannot be resolved. */
+  public async reportUnsentRequestFailure(request: HonuaRequestContext, error: unknown): Promise<void> {
+    const telemetrySpan = this.runtime.telemetry?.startRequest(request);
+    telemetrySpan?.recordError(error, 0, undefined);
+    telemetrySpan?.end();
+    await runErrorInterceptors(this.runtime.interceptors, {
+      request: cloneRequestContext(request),
+      error,
+      durationMs: 0,
+    });
+  }
+
   private async runRetryLoop<T>(input: {
     readonly initialRequest: HonuaRequestContext;
     readonly startRequest: HonuaRequestContext;

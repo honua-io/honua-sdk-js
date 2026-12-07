@@ -221,6 +221,7 @@ export class FeatureTableCompat {
   public multiSortEnabled: boolean;
   public relatedRecordsEnabled: boolean;
   public readonly objectIdField: string;
+  private readonly objectIdFieldOption: string | undefined;
   public state: FeatureTableStateCompat;
   public loadStatus: FeatureTableLoadStatusCompat;
   public filterGeometry: Record<string, unknown> | null;
@@ -278,6 +279,7 @@ export class FeatureTableCompat {
     this.editingEnabled = options.editingEnabled ?? false;
     this.multiSortEnabled = options.multiSortEnabled ?? false;
     this.relatedRecordsEnabled = options.relatedRecordsEnabled ?? false;
+    this.objectIdFieldOption = options.objectIdField;
     this.objectIdField = options.objectIdField ?? "OBJECTID";
     this.state = "loading";
     this.loadStatus = "not-loaded";
@@ -385,7 +387,7 @@ export class FeatureTableCompat {
       if (refreshRevision !== this.refreshRevision) {
         return this.rows;
       }
-      this.rows = extractRows(response, this.objectIdField);
+      this.rows = extractRows(response, this.rowObjectIdField(response));
       this.notifyWatchers("rows", this.rows);
       this.notifyWatchers("size", this.size);
       this.state = "loaded";
@@ -551,6 +553,12 @@ export class FeatureTableCompat {
     for (const listener of listeners) {
       safeInvokeCompatListener(listener, value);
     }
+  }
+
+  private rowObjectIdField(response: unknown): string {
+    const named =
+      isRecord(response) && typeof response.objectIdFieldName === "string" ? response.objectIdFieldName : undefined;
+    return this.objectIdFieldOption ?? this.layer?.objectIdField ?? named ?? this.objectIdField;
   }
 
   private nextRefreshRevision(): number {

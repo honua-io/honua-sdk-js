@@ -23,6 +23,8 @@ export interface StoredCredential {
   refreshToken?: string;
   /** Absolute expiry as epoch milliseconds (from `expires_in`). */
   expiresAt?: number;
+  /** When the token endpoint issued this credential, as epoch milliseconds. */
+  issuedAt?: number;
   /** Granted scope string, if the token response narrowed it. */
   scope?: string;
   /** OpenID Connect ID token, when present (never sent to resource servers). */

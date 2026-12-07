@@ -46,7 +46,11 @@ export function resolveServiceKey(serviceKey: string | undefined, clientId: stri
 /** Default clock-skew tolerance (ms) applied to credential expiry checks. */
 export const DEFAULT_CLOCK_SKEW_MS = 60_000;
 
-/** True when a credential is missing or within `skewMs` of (or past) expiry. */
+/**
+ * True when a credential is missing or within `skewMs` of (or past) expiry. The
+ * skew never exceeds half the credential's issued lifetime, so a short-lived
+ * token is usable when it arrives instead of being refreshed on every request.
+ */
 export function isCredentialExpiring(credential: StoredCredential | undefined, skewMs: number): boolean {
   if (!credential) {
     return true;
@@ -54,7 +58,13 @@ export function isCredentialExpiring(credential: StoredCredential | undefined, s
   if (credential.expiresAt === undefined) {
     return false;
   }
-  return credential.expiresAt - Date.now() <= skewMs;
+  return credential.expiresAt - Date.now() <= lifetimeBoundedSkew(skewMs, credential.issuedAt, credential.expiresAt);
+}
+
+/** `skewMs`, capped at half of the lifetime from `issuedAtMs` to `expiresAtMs` when the issue time is known. */
+export function lifetimeBoundedSkew(skewMs: number, issuedAtMs: number | undefined, expiresAtMs: number): number {
+  if (issuedAtMs === undefined) return skewMs;
+  return Math.min(skewMs, Math.max(0, (expiresAtMs - issuedAtMs) / 2));
 }
 
 /** Map a token response into a {@link StoredCredential} (clock-skew tolerant). */
@@ -75,7 +85,8 @@ export function credentialFromTokenResponse(
     credential.refreshToken = refreshToken;
   }
   if (typeof response.expires_in === "number" && Number.isFinite(response.expires_in)) {
-    credential.expiresAt = Date.now() + response.expires_in * 1000;
+    credential.issuedAt = Date.now();
+    credential.expiresAt = credential.issuedAt + response.expires_in * 1000;
   }
   const scope = response.scope ?? previous?.scope;
   if (scope) {

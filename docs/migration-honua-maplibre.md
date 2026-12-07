@@ -201,33 +201,33 @@ the custom `honua-feature-service` type, which MapLibre's renderer does
 not understand. Adding that source to a `maplibre-gl` `Map` directly is
 a silent no-op — no error, no features.
 
-To render feature-service layers, run them through the MapLibre runtime
-adapter exported from `@honua/sdk-js/map`. It fetches features via the
-SDK query path and produces a standard `geojson` source MapLibre renders
-natively:
+To render a feature-service layer, connect to its URL and mount the
+resulting `Source` with `mountSource` from `@honua/sdk-js/map`. The bridge
+queries features through the SDK and adds a standard `geojson` (or query
+tile) source that MapLibre renders natively. Pass the migrated render layer
+in `layers` to keep its paint and its `minzoom`/`maxzoom` range; the bridge
+fills in the source id:
 
-```ts doc-test=skip reason="partial excerpt requires application host context"
+```ts doc-test=compile
+import { createHonua } from "@honua/sdk-js";
+import { createHonuaFeatureServiceLayer } from "@honua/sdk-js/client-compat";
+import { mountSource } from "@honua/sdk-js/map";
 import * as maplibregl from "maplibre-gl";
-import { HonuaClient } from "@honua/sdk-js";
-import {
-  createHonuaFeatureServiceLayer,
-  loadHonuaFeatureServiceGeoJson,
-} from "@honua/sdk-js/map";
 
-const client = new HonuaClient({ baseUrl: "https://gis.example.com" });
-const layer = createHonuaFeatureServiceLayer({ url, outFields: ["*"] });
+const url = "https://gis.example.com/rest/services/Parcels/FeatureServer/0";
+const map = new maplibregl.Map({ container: "map", style: { version: 8, sources: {}, layers: [] } });
+await map.once("load");
 
-// Replace the custom honua-feature-service source with a fetched geojson source.
-const source = await loadHonuaFeatureServiceGeoJson(client, layer.source.url);
-map.addSource(layer.sourceId, source);
-map.addLayer(layer.layer);
+await using honua = createHonua();
+const connection = await honua.connect(url);
+const migrated = createHonuaFeatureServiceLayer({ url, layerType: "fill", minScale: 100_000 });
+const { source, ...layer } = migrated.layer;
+const mounted = await mountSource(map, connection.source(), { layers: [layer] });
+console.log(mounted.diagnostics.strategy);
 ```
 
-For a whole `HonuaMap`, `registerHonuaFeatureServiceSources(map, honuaMap,
-client)` walks every `honua-feature-service` source and live-patches it
-on the MapLibre map (adding a new `geojson` source or calling `setData`
-on an existing one). Both helpers live in
-`src/map/feature-service-adapter.ts`.
+The same applies to `honua-feature-service` sources produced by WebMap
+import: mount each one from its `url` the same way.
 
 Every other constructor kind in `REWRITE_SPECS` — geometries,
 symbols, renderers, `WebMap`, `SceneView`, `GraphicsLayer`,

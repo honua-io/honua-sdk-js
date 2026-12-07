@@ -80,6 +80,61 @@ describe("classBreaksRenderer", () => {
   });
 });
 
+function evaluateStepExpression(expression: readonly unknown[], value: number): unknown {
+  let output = expression[2];
+  for (let index = 3; index < expression.length; index += 2) {
+    if (value >= (expression[index] as number)) output = expression[index + 1];
+  }
+  return output;
+}
+
+const maxOnlyBreaksRenderer = classBreaksRenderer({
+  field: "load",
+  breaks: [{ max: 10 }, { max: 50 }, { max: 1e308 }],
+  colors: ["yellow", "orange", "red"],
+  defaultColor: "grey",
+});
+const maxOnlyStep = maxOnlyBreaksRenderer.toMapLibre("point")[0].paint["circle-color"] as unknown[];
+
+it("starts each max-only class just above the previous maximum and uses the first class as the base", () => {
+  expect(maxOnlyStep[0]).toBe("step");
+  expect(maxOnlyStep[2]).toBe("yellow");
+  expect(maxOnlyStep.slice(4)).toEqual(["orange", maxOnlyStep[5], "red"]);
+  expect(maxOnlyStep[3]).toBeGreaterThan(10);
+  expect(maxOnlyStep[3]).toBeLessThan(10.000001);
+  expect(maxOnlyStep[5]).toBeGreaterThan(50);
+  expect(evaluateStepExpression(maxOnlyStep, 10)).toBe("yellow");
+});
+
+it("draws max-only class breaks in the colours the legend shows", () => {
+  const legend = maxOnlyBreaksRenderer.legendItems();
+  for (const [value, index] of [
+    [5, 0],
+    [20, 1],
+    [100, 2],
+  ] as const) {
+    expect(evaluateStepExpression(maxOnlyStep, value)).toBe(legend[index].color);
+  }
+});
+
+it("keeps a property only the first max-only class sets", () => {
+  const sized = classBreaksRenderer({
+    field: "load",
+    breaks: [
+      { max: 10, style: { paint: { "circle-color": "yellow", "circle-radius": 8 } } },
+      { max: 50, color: "red" },
+    ],
+  });
+  const paint = sized.toMapLibre("point")[0].paint;
+  expect(paint["circle-radius"]).toEqual(["step", ["get", "load"], 8, maxOnlyStep[3], 8]);
+});
+
+it("draws a single max-only class in its own colour", () => {
+  const single = classBreaksRenderer({ field: "load", breaks: [{ max: 10, color: "teal" }], defaultColor: "grey" });
+  const expression = single.toMapLibre("point")[0].paint["circle-color"] as unknown[];
+  expect(evaluateStepExpression(expression, 3)).toBe("teal");
+});
+
 describe("uniqueValueRenderer", () => {
   const renderer = uniqueValueRenderer({
     field: "priority",

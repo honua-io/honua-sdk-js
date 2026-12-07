@@ -74,6 +74,8 @@ export type HonuaAuthCredentialsProvider = (context: HonuaAuthProviderContext) =
 export interface HonuaAuthProvider {
   getCredentials(context: HonuaAuthProviderContext): HonuaAuthProviderResult;
   revokeCredentials?(credentials: HonuaAuthCredentials, context: HonuaAuthRevocationContext): void | Promise<void>;
+  /** Called when credentials the client may have cached stop being valid, such as on sign-out. */
+  onInvalidate?(listener: () => void): { remove(): void };
 }
 
 /** Parameters for querying features from a feature layer. */

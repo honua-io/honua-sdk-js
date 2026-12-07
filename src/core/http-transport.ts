@@ -49,6 +49,8 @@ import type {
 
 export type { PipelineFetchOptions, RedirectPolicy } from "./http-transport-interceptors.js";
 
+const BINARY_WITH_JSON_FALLBACK_ACCEPT = "application/x-protobuf, application/json;q=0.9";
+
 /** Standalone HTTP/auth/retry/cache transport implementing {@link HonuaProtocolTransport}. */
 export class HonuaHttpTransport implements HonuaProtocolTransport {
   public readonly baseUrl: string;
@@ -74,6 +76,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
     );
     this.fetchFn = (options.fetchFn ?? fetch).bind(globalThis);
     this.authStore = new AuthCredentialStore(options);
+    if (typeof options.auth === "object") options.auth.onInvalidate?.(() => this.metadataCache.clear());
     this.interceptors = options.interceptors ?? [];
     this.timeoutMs = normalizeTimeoutMs(options.timeoutMs);
     this.retryOptions = normalizeRetryOptions(options.retry);
@@ -123,6 +126,23 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
     return this.authStore.composeHeaders(...headersList);
   }
 
+  /** Header composition for one request; a failure reaches error interceptors and telemetry like a failed send. */
+  private async composeRequestHeaders(
+    target: { readonly path: string; readonly method: QueryMethod },
+    ...headersList: Array<HeadersInit | undefined>
+  ): Promise<Record<string, string>> {
+    try {
+      return await this.composeHeaders(...headersList);
+    } catch (error) {
+      const { path, method } = target;
+      await this.executor.reportUnsentRequestFailure(
+        { url: resolveRequestUrl(this.baseUrl, path), path, method, init: { method } },
+        error,
+      );
+      throw error;
+    }
+  }
+
   public pipelineRequestJson<T = unknown>(
     method: QueryMethod,
     path: string,
@@ -143,7 +163,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       method,
       init: {
         method,
-        headers: await this.composeHeaders({ Accept: "application/json" }, init?.headers),
+        headers: await this.composeRequestHeaders({ path, method }, { Accept: "application/json" }, init?.headers),
         body: init?.body,
       },
     };
@@ -174,7 +194,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       method,
       init: {
         method,
-        headers: await this.composeHeaders({ Accept: "application/x-protobuf, application/json;q=0.9" }),
+        headers: await this.composeRequestHeaders({ path, method }, { Accept: BINARY_WITH_JSON_FALLBACK_ACCEPT }),
       },
     };
     return this.executor.execute<T>(request, {
@@ -224,7 +244,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       method,
       init: {
         method,
-        headers: await this.composeHeaders(headers),
+        headers: await this.composeRequestHeaders({ path, method }, headers),
         ...(options?.body !== undefined ? { body: options.body } : {}),
       },
     };
@@ -258,7 +278,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       method,
       init: {
         method,
-        headers: await this.composeHeaders({ Accept: acceptHeader }, init?.headers),
+        headers: await this.composeRequestHeaders({ path, method }, { Accept: acceptHeader }, init?.headers),
         body: init?.body,
       },
     };
@@ -290,7 +310,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       init: {
         ...init,
         method,
-        headers: await this.composeHeaders(init?.headers),
+        headers: await this.composeRequestHeaders({ path, method }, init?.headers),
         body: init?.body ?? null,
         ...(init?.signal ? { signal: init.signal } : {}),
       },
@@ -327,7 +347,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       path,
       metadataOptions,
       cached,
-      composeHeaders: (...headersList) => this.composeHeaders(...headersList),
+      composeHeaders: (...headersList) => this.composeRequestHeaders({ path, method: "GET" }, ...headersList),
     });
     const shared = { cached, keyFingerprint, metadataOptions };
     return this.executor.execute<T>(request, {

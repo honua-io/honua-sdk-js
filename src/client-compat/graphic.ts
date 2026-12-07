@@ -131,7 +131,6 @@ export class GraphicCompat {
       symbol: this.symbol,
       attributes: { ...this.attributes },
       popupTemplate: this.popupTemplate,
-      layer: this.layer,
     };
   }
 

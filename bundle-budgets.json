@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "FeatureLayerCompat now maps every Esri Query property onto the core request (geometry type inference, spatial relationship names, time extents) and resolves the object ID field from layer metadata; the client it builds carries sign-out invalidation, abortable refresh locks, and lifetime-bounded refresh skew. Only tree-shake:client-compat-FeatureLayerCompat (109547 -> 120502 min, 32784 -> 36063 gzip) and /auth min (31795 -> 34975) are reset, to ceil(measured * 1.1).",
     "OGC Features longitude-first answers for latitude-first CRSs, the core.result-truncated paging error and the shared geometry position walker reset only the three exceeded metrics to ceil(measured * 1.1): root . min (934648 -> 1029909), /runtime gzip (267311 -> 294066) and /map gzip (63596 -> 70121). All other entrypoint metrics remain within existing ceilings.",
     "/agent-tools ships the lazy ML-DSA-65 transcript verifier. The full entrypoint measures 235359 minified / 74176 gzip bytes with its cryptography dependency and has ceilings at ceil(actual * 1.1).",
     "HonuaClient facade parity, HonuaRateLimitError, zero-dep OpenTelemetry hooks, and HonuaSpecClient (#2939, #2903): wiring terrain(), vectorTiles(), printing(), staticMap(), temporal(), versionManagement(), scenes(), and spec() onto HonuaClient plus HTTP transport OpenTelemetry tracing/metrics/W3C propagation and HTTP/GeoServices 429 HonuaRateLimitError parsing resets only the eleven exceeded metrics to ceil(measured * 1.1) — root . gzip (229276 -> 252204), /client-compat gzip (331918 -> 365110), /geocoding min (36899 -> 40589), /cloud-native (897863 / 253846 -> 987650 / 279231), browser-iife gzip (254138 -> 279552), browser-esm gzip (254014 -> 279416), tree-shake:HonuaClient (346862 / 94061 -> 381549 / 103468), and tree-shake:protocol-module (86197 / 26760 -> 94817 / 29436). All other 63 entrypoint metrics remain strictly within existing ceilings.",
@@ -198,7 +199,7 @@
       "gzip": 12619
     },
     "/auth": {
-      "min": 31305,
+      "min": 34975,
       "gzip": 9874
     },
     "/style": {
@@ -258,8 +259,8 @@
       "gzip": 73892
     },
     "tree-shake:client-compat-FeatureLayerCompat": {
-      "min": 103000,
-      "gzip": 30000
+      "min": 120502,
+      "gzip": 36063
     },
     "tree-shake:map-source-workflow": {
       "min": 74059,

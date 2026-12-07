@@ -201,8 +201,16 @@ function figureResult(figure: FigureContext, answer: OgcAggregateFigureResult): 
   switch (spec.kind) {
     case "count":
       return { ...responseBase(figure, "count"), value: nullableNumeric(answer.value) ?? 0, label: "Count" };
-    case "grouped-count":
-      return { ...responseBase(figure, "categories"), field: spec.field, buckets: categoryBuckets(answer) };
+    case "grouped-count": {
+      const base = responseBase(figure, "categories");
+      const degraded = [...(base.degraded ?? []), ...truncatedGroups(figure, answer)];
+      return {
+        ...base,
+        ...(degraded.length > 0 ? { degraded } : {}),
+        field: spec.field,
+        buckets: categoryBuckets(answer),
+      };
+    }
     case "histogram":
       return { ...responseBase(figure, "histogram"), field: spec.field, ...histogramBins(answer) };
     default: {
@@ -234,13 +242,30 @@ function responseBase<K extends "count" | "formula" | "categories" | "histogram"
   });
 }
 
+/** Percentages are shares of every matching row, so the groups the server left out count toward the total. */
 function categoryBuckets(answer: OgcAggregateFigureResult) {
   const groups = answer.groups ?? [];
-  const total = groups.reduce((sum, group) => sum + group.count, 0);
+  const otherCount = nullableNumeric(answer.otherCount) ?? 0;
+  const total = groups.reduce((sum, group) => sum + group.count, otherCount);
   return groups.map((group) => {
     const value = normalizeBucketValue(group.value);
     return { value, label: label(value), count: group.count, percent: total > 0 ? group.count / total : 0 };
   });
+}
+
+function truncatedGroups({ context, name }: FigureContext, answer: OgcAggregateFigureResult): DegradedReason[] {
+  if (answer.truncated !== true) return [];
+  const listed = answer.groups?.length ?? 0;
+  const otherCount = nullableNumeric(answer.otherCount);
+  const rest = otherCount === null ? "" : ` (${otherCount} more rows)`;
+  return [
+    {
+      capability: "queryAggregate",
+      reason: `Figure "${name}" lists the first ${listed} groups; the server left out the rest${rest}.`,
+      protocol: context.source.descriptor.protocol,
+      sourceId: context.source.descriptor.id,
+    },
+  ];
 }
 
 function histogramBins(answer: OgcAggregateFigureResult) {

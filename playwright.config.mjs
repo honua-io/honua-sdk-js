@@ -32,7 +32,7 @@ export default defineConfig({
   },
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: process.env.CI ? "dot" : "list",
+  reporter: process.env.CI ? "line" : "list",
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   use: {
     headless: true,

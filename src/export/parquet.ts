@@ -199,6 +199,7 @@ function verifiedFooter(
       geoparquet: publication.geometry.encoding === "wkb",
     });
     assertArtifactStamp(publication, "geoparquet", publicationStamp(metadata));
+    assertTextIdentityColumn(metadata, publication.identity.geoparquetColumn);
     return metadata;
   });
   return async (signal, meter) => {
@@ -210,6 +211,41 @@ function verifiedFooter(
       footerReaders.delete(meter);
     }
   };
+}
+
+/** Lookups compare identities as text; a column stored as anything else would silently match nothing. */
+function assertTextIdentityColumn(metadata: FileMetaData, column: string): void {
+  const element = topLevelSchemaElements(metadata.schema).find((entry) => entry.name === column && !entry.num_children);
+  const isText =
+    element?.type === "BYTE_ARRAY" && (element.logical_type?.type === "STRING" || element.converted_type === "UTF8");
+  if (isText) return;
+  const storedAs = element
+    ? [element.type, element.logical_type?.type ?? element.converted_type].filter(Boolean).join(" ")
+    : "missing";
+  throw new HonuaPublicationError(
+    "artifact-mismatch",
+    `The GeoParquet identity column ${column} must be stored as a string to look features up (it is ${storedAs}).`,
+  );
+}
+
+function topLevelSchemaElements(schema: FileMetaData["schema"]): FileMetaData["schema"] {
+  const topLevel: FileMetaData["schema"] = [];
+  let index = 1;
+  while (index < schema.length) {
+    const element = schema[index];
+    if (!element) break;
+    topLevel.push(element);
+    index += 1 + descendantCount(schema, index);
+  }
+  return topLevel;
+}
+
+function descendantCount(schema: FileMetaData["schema"], index: number): number {
+  let count = 0;
+  for (let child = 0; child < (schema[index]?.num_children ?? 0); child += 1) {
+    count += 1 + descendantCount(schema, index + 1 + count);
+  }
+  return count;
 }
 
 export function publicationParquet(publication: Publication, fetchImpl: typeof fetch): PublicationParquet {

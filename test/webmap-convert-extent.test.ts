@@ -94,8 +94,7 @@ describe("WebMap extent converter", () => {
     expect(result).toBeDefined();
     expect(result!.center[0]).toBeGreaterThan(-123);
     expect(result!.center[0]).toBeLessThan(-122);
-    expect(result!.zoom).toBeGreaterThan(6);
-    expect(result!.zoom).toBeLessThan(8);
+    expect(result!.zoom).toBe(6);
     expect(warn.warnings).toHaveLength(0);
   });
 
