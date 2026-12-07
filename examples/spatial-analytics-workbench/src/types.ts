@@ -285,6 +285,7 @@ export interface SpatialAnalyticsWorkbenchSession {
   advanceJob(jobId?: string): JobSnapshot<AnalyticsJobOutput>;
   retryJob(jobId?: string): string;
   visibleFeatures(): AnalyticsFeature[];
+  filterWarnings(): ReadonlyArray<string>;
   chartBuckets(): ReadonlyArray<{ readonly risk: AnalyticsRisk; readonly count: number; readonly score: number }>;
   aggregationCells(): readonly SpatialAggregationCell[];
   aggregationWidgets(): readonly SpatialAggregationWidgetMetadata[];

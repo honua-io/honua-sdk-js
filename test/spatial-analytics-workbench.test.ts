@@ -4,9 +4,13 @@ import { createAnalysisExecutionCoordinator } from "../examples/spatial-analytic
 import { createFixtureSpatialAnalyticsDataset } from "../examples/spatial-analytics-workbench/src/fixtures.js";
 import { createLinkedAnalysisController } from "../examples/spatial-analytics-workbench/src/linked-analysis.js";
 import {
+  applyProjection,
   buildHonuaCloudAnalysisRequest,
   createSpatialAnalyticsWorkbenchSession,
+  describeUnsupportedAnalyticsFilters,
 } from "../examples/spatial-analytics-workbench/src/model.js";
+import { queryFilter } from "../src/contract/query-filter.js";
+import { point } from "../src/core/spatial-filter.js";
 
 describe("Spatial Analytics Workbench sample", () => {
   it("builds a Honua Cloud process request with AOI, filters, operations, and materialization policy", () => {
@@ -258,5 +262,72 @@ describe("Spatial Analytics Workbench sample", () => {
     expect(request.inputs.aggregation?.groupBy).toEqual(["risk"]);
     expect(request.inputs.indexedAggregation?.summaries.map((summary) => summary.id)).toContain("bySeverity");
     expect(request.inputs.indexedAggregation?.resolution?.strategy).toBe("fit-viewport");
+  });
+
+  it("evaluates attribute-only expression clauses and reports within-distance, temporal, and pattern filters", () => {
+    const session = createSpatialAnalyticsWorkbenchSession();
+    session.selectAoi("airport-corridor");
+    const jobId = session.startAnalysis();
+    session.advanceJob(jobId);
+    session.advanceJob(jobId);
+
+    // Baseline airport-corridor features: route-1003 (high, AE, score 78), facility-1004 (moderate, X, score 61), facility-1006 (low, X, score 39).
+    // Any-of group: risk = high OR score <= 40 -> route-1003, facility-1006.
+    session.views.filters.setFilter("any-of", {
+      expression: queryFilter.or(queryFilter.eq("risk", "high"), queryFilter.lte("score", 40)),
+    });
+    expect(session.visibleFeatures().map((feature) => feature.id)).toEqual(["route-1003", "facility-1006"]);
+    expect(session.filterWarnings()).toEqual([]);
+
+    // Attribute combination covering list, range, null, and, not.
+    session.views.filters.clearFilter("any-of");
+    session.views.filters.setFilter("attr-combo", {
+      expression: queryFilter.and(
+        queryFilter.isIn("zone", ["AE", "X"]),
+        queryFilter.between("score", 50, 80),
+        queryFilter.isNotNull("floodZone"),
+        queryFilter.not(queryFilter.eq("risk", "moderate")),
+      ),
+    });
+    expect(session.visibleFeatures().map((feature) => feature.id)).toEqual(["route-1003"]);
+    expect(session.filterWarnings()).toEqual([]);
+
+    // Within-distance, temporal, and pattern clauses are stated in warnings while sibling attribute filters still apply.
+    session.views.filters.setFilter("near-airport", {
+      expression: queryFilter.spatial("within-distance", point(-157.919, 21.322), { distanceMeters: 500 }),
+    });
+    session.views.filters.setFilter("recent-only", {
+      expression: queryFilter.after("observedAt", "2026-05-05T08:00:00Z"),
+    });
+    session.views.filters.setFilter("title-pattern", {
+      expression: queryFilter.like("title", "Nimitz%"),
+    });
+    session.views.filters.setFilter("other-source-nearby", {
+      expression: queryFilter.spatial("within-distance", point(-157.919, 21.322), { distanceMeters: 500 }),
+      appliesTo: ["another-source"],
+    });
+
+    expect(session.visibleFeatures().map((feature) => feature.id)).toEqual(["route-1003"]);
+    const warnings = session.filterWarnings();
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain("near-airport");
+    expect(warnings[0]).toContain("location");
+    expect(warnings[1]).toContain("recent-only");
+    expect(warnings[1]).toContain("time");
+    expect(warnings[2]).toContain("title-pattern");
+    expect(warnings[2]).toContain("text pattern");
+
+    expect(session.createReport().warnings).toEqual(expect.arrayContaining([...warnings]));
+    const nextJob = session.startAnalysis();
+    session.advanceJob(nextJob);
+    session.advanceJob(nextJob);
+    expect(session.latestOutput()?.warnings).toEqual(expect.arrayContaining([...warnings]));
+
+    // Direct applyProjection + describeUnsupportedAnalyticsFilters check.
+    const projection = session.currentProjection();
+    expect(applyProjection(session.dataset.features, projection).map((feature) => feature.id)).toEqual(["route-1003"]);
+    expect(describeUnsupportedAnalyticsFilters(projection, session.dataset.resultSourceId)).toEqual(warnings);
+
+    session.dispose();
   });
 });

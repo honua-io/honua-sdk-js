@@ -319,10 +319,16 @@ export function createMapLibreStateSyncPort(
         for (const omission of compilation.omitted) {
           if (reportedForSource.has(omission.key)) continue;
           reportedForSource.add(omission.key);
+          const detail =
+            omission.field !== undefined
+              ? `${omission.operator} on ${omission.field}`
+              : omission.reason !== undefined
+                ? `expression testing ${omission.reason}`
+                : "expression clause";
           core.degrade(
             slice,
             "filters-clause-not-expressible",
-            `Clause ${omission.key} (${omission.operator} on ${omission.field}) has no 2D layer-filter expression for source ${layer.source}, so it was not applied.`,
+            `Clause ${omission.key} (${detail}) has no 2D layer-filter expression for source ${layer.source}, so it was not applied.`,
             { revision },
           );
         }

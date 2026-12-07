@@ -11,6 +11,15 @@
  * @module
  */
 
+import type {
+  QueryFilterComparisonOperator,
+  QueryFilterExpression,
+  QueryFilterLiteralNode,
+  QueryFilterPropertyNode,
+  QueryFilterSpatialPredicate,
+  QueryFilterTemporalLiteralNode,
+  QueryFilterTemporalPredicate,
+} from "../contract/query-filter.js";
 import { HonuaSdkError } from "../core/error-envelope.js";
 import { isRecord } from "../core/internal-guards.js";
 import type { FeatureSelectionTarget, FieldFilterClause, FilterClause } from "../exploration/index.js";
@@ -272,7 +281,11 @@ const MAX_FOREIGN_ARRAY = 2_048;
 const MAX_FOREIGN_NODES = 16_384;
 const MAX_FOREIGN_STRING = 1_048_576;
 const MAX_FOREIGN_STRING_TOTAL = 4_194_304;
+const MAX_FILTER_EXPRESSION_NODES = 512;
+const MAX_FILTER_STRING = 4_096;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+const FILTER_FIELD_ID = /^[A-Za-z0-9_][A-Za-z0-9._:-]*$/;
+const RFC3339_INSTANT = /^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:\d{2})?)?$/;
 
 /** Create one isolated renderer-neutral state synchronization lifecycle. */
 export function createSceneStateSynchronizer(options: CreateSceneStateSynchronizerOptions): SceneStateSynchronizer {
@@ -988,14 +1001,33 @@ function normalizeFilters(foreign: unknown): Readonly<Record<string, FilterClaus
     const appliesTo = optionalDataProperty(clause, "appliesTo");
     if (appliesTo !== undefined && (!Array.isArray(appliesTo) || appliesTo.length > 128))
       throw new HonuaSceneStateSyncError("invalid-input", `filter ${key}.appliesTo is invalid`);
+    const normalizedAppliesTo =
+      appliesTo === undefined ? undefined : Object.freeze(appliesTo.map((id) => boundedId(id, "source id")));
+    const filterId = boundedId(key, "filter id");
+    const expression = optionalDataProperty(clause, "expression");
+    if (expression !== undefined) {
+      if (
+        optionalDataProperty(clause, "field") !== undefined ||
+        optionalDataProperty(clause, "operator") !== undefined ||
+        optionalDataProperty(clause, "value") !== undefined
+      ) {
+        throw new HonuaSceneStateSyncError(
+          "invalid-input",
+          `filter ${key} cannot mix expression with field, operator, or value`,
+        );
+      }
+      result[filterId] = Object.freeze({
+        expression: normalizeFilterExpression(expression, `filter ${key}.expression`),
+        ...(normalizedAppliesTo === undefined ? {} : { appliesTo: normalizedAppliesTo }),
+      });
+      continue;
+    }
     const value = optionalDataProperty(clause, "value");
-    result[boundedId(key, "filter id")] = Object.freeze({
+    result[filterId] = Object.freeze({
       field: boundedId(dataProperty(clause, "field"), `filter ${key}.field`),
       operator: normalizeFilterOperator(dataProperty(clause, "operator")),
       ...(value === undefined ? {} : { value: snapshotJson(value) }),
-      ...(appliesTo === undefined
-        ? {}
-        : { appliesTo: Object.freeze(appliesTo.map((id) => boundedId(id, "source id"))) }),
+      ...(normalizedAppliesTo === undefined ? {} : { appliesTo: normalizedAppliesTo }),
     });
   }
   return Object.freeze(result);
@@ -1383,6 +1415,321 @@ function normalizeFilterOperator(value: unknown): FieldFilterClause["operator"] 
   if (!operators.includes(value as FieldFilterClause["operator"]))
     throw new HonuaSceneStateSyncError("invalid-input", "filter operator is invalid");
   return value as FieldFilterClause["operator"];
+}
+
+const COMPARISON_OPERATORS: readonly QueryFilterComparisonOperator[] = ["eq", "ne", "lt", "lte", "gt", "gte"];
+const SPATIAL_PREDICATES: readonly QueryFilterSpatialPredicate[] = [
+  "intersects",
+  "contains",
+  "within",
+  "crosses",
+  "touches",
+  "overlaps",
+  "bbox-intersects",
+  "within-distance",
+];
+const TEMPORAL_PREDICATES: readonly QueryFilterTemporalPredicate[] = ["before", "after", "during", "time-intersects"];
+
+function normalizeFilterExpression(foreign: unknown, label: string): QueryFilterExpression {
+  const budget = { nodes: 0 };
+  const ancestors = new WeakSet<object>();
+
+  const visit = (node: unknown, depth: number, nodeLabel: string): QueryFilterExpression => {
+    budget.nodes += 1;
+    if (budget.nodes > MAX_FILTER_EXPRESSION_NODES || depth > MAX_JSON_DEPTH) {
+      throw new HonuaSceneStateSyncError("invalid-input", `${nodeLabel} is too complex`);
+    }
+    if (!isRecord(node)) throw new HonuaSceneStateSyncError("invalid-input", `${nodeLabel} must be an object`);
+    if (ancestors.has(node)) throw new HonuaSceneStateSyncError("invalid-input", `${nodeLabel} is cyclic`);
+    ancestors.add(node);
+    try {
+      return normalizeExpressionNode(node, nodeLabel, (child, suffix) =>
+        visit(child, depth + 1, `${nodeLabel}.${suffix}`),
+      );
+    } finally {
+      ancestors.delete(node);
+    }
+  };
+
+  return visit(foreign, 1, label);
+}
+
+function normalizeExpressionNode(
+  node: Record<string, unknown>,
+  label: string,
+  recurse: (child: unknown, suffix: string) => QueryFilterExpression,
+): QueryFilterExpression {
+  switch (dataProperty(node, "kind")) {
+    case "comparison":
+      return normalizeComparisonNode(node, label);
+    case "list":
+      return normalizeListNode(node, label);
+    case "range":
+      return normalizeRangeNode(node, label);
+    case "null":
+      return normalizeNullNode(node, label);
+    case "pattern":
+      return normalizePatternNode(node, label);
+    case "spatial":
+      return normalizeSpatialNode(node, label);
+    case "temporal":
+      return normalizeTemporalNode(node, label);
+    case "boolean":
+      return normalizeBooleanNode(node, label, recurse);
+    case "not":
+      return Object.freeze({ kind: "not", arg: recurse(dataProperty(node, "arg"), "arg") });
+    default:
+      throw new HonuaSceneStateSyncError("invalid-input", `${label}.kind is invalid`);
+  }
+}
+
+function normalizeComparisonNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  const operator = dataProperty(node, "operator");
+  if (!COMPARISON_OPERATORS.includes(operator as QueryFilterComparisonOperator)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  return Object.freeze({
+    kind: "comparison",
+    operator: operator as QueryFilterComparisonOperator,
+    left: normalizePropertyNode(dataProperty(node, "left"), `${label}.left`),
+    right: normalizeLiteralNode(dataProperty(node, "right"), `${label}.right`),
+  });
+}
+
+function normalizeListNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  if (dataProperty(node, "operator") !== "in") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  const values = dataProperty(node, "values");
+  if (!Array.isArray(values) || values.length === 0 || values.length > MAX_JSON_PROPERTIES) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.values must be a non-empty bounded array`);
+  }
+  return Object.freeze({
+    kind: "list",
+    operator: "in",
+    operand: normalizePropertyNode(dataProperty(node, "operand"), `${label}.operand`),
+    values: Object.freeze(values.map((item, index) => normalizeLiteralNode(item, `${label}.values[${index}]`))),
+  });
+}
+
+function normalizeRangeNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  if (dataProperty(node, "operator") !== "between") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  return Object.freeze({
+    kind: "range",
+    operator: "between",
+    operand: normalizePropertyNode(dataProperty(node, "operand"), `${label}.operand`),
+    lower: normalizeLiteralNode(dataProperty(node, "lower"), `${label}.lower`),
+    upper: normalizeLiteralNode(dataProperty(node, "upper"), `${label}.upper`),
+  });
+}
+
+function normalizeNullNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  const operator = dataProperty(node, "operator");
+  if (operator !== "is-null" && operator !== "is-not-null") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  return Object.freeze({
+    kind: "null",
+    operator,
+    operand: normalizePropertyNode(dataProperty(node, "operand"), `${label}.operand`),
+  });
+}
+
+function normalizePatternNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  if (dataProperty(node, "operator") !== "like") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  const pattern = boundedNonEmptyFilterText(dataProperty(node, "pattern"), `${label}.pattern`);
+  const caseSensitive = optionalDataProperty(node, "caseSensitive");
+  if (caseSensitive !== undefined && typeof caseSensitive !== "boolean") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.caseSensitive must be boolean`);
+  }
+  return Object.freeze({
+    kind: "pattern",
+    operator: "like",
+    operand: normalizePropertyNode(dataProperty(node, "operand"), `${label}.operand`),
+    pattern,
+    ...(caseSensitive === undefined ? {} : { caseSensitive }),
+  });
+}
+
+function normalizeSpatialNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  const operator = dataProperty(node, "operator");
+  if (!SPATIAL_PREDICATES.includes(operator as QueryFilterSpatialPredicate)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  const geometryRaw = dataProperty(node, "geometry");
+  if (!isRecord(geometryRaw)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.geometry must be an object`);
+  }
+  const geometryPayload = dataProperty(geometryRaw, "geometry");
+  if (!isRecord(geometryPayload)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.geometry.geometry must be an object`);
+  }
+  const geometryType = boundedId(dataProperty(geometryRaw, "geometryType"), `${label}.geometry.geometryType`);
+  const propertyRaw = optionalDataProperty(node, "property");
+  const property = propertyRaw === undefined ? undefined : boundedFilterFieldName(propertyRaw, `${label}.property`);
+  const distanceMeters = normalizeSpatialDistance(
+    operator as QueryFilterSpatialPredicate,
+    optionalDataProperty(node, "distanceMeters"),
+    label,
+  );
+  return Object.freeze({
+    kind: "spatial",
+    operator: operator as QueryFilterSpatialPredicate,
+    geometry: Object.freeze({
+      geometry: snapshotJson(geometryPayload) as Record<string, unknown>,
+      geometryType,
+    }),
+    ...(property === undefined ? {} : { property }),
+    ...(distanceMeters === undefined ? {} : { distanceMeters }),
+  });
+}
+
+function normalizeSpatialDistance(
+  operator: QueryFilterSpatialPredicate,
+  distanceRaw: unknown,
+  label: string,
+): number | undefined {
+  if (operator === "within-distance") {
+    const parsed = finiteNumber(distanceRaw, `${label}.distanceMeters`);
+    if (parsed < 0) {
+      throw new HonuaSceneStateSyncError("invalid-input", `${label}.distanceMeters must be non-negative`);
+    }
+    return Object.is(parsed, -0) ? 0 : parsed;
+  }
+  if (distanceRaw !== undefined) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.distanceMeters is only allowed for within-distance`);
+  }
+  return undefined;
+}
+
+function normalizeTemporalNode(node: Record<string, unknown>, label: string): QueryFilterExpression {
+  const operator = dataProperty(node, "operator");
+  if (!TEMPORAL_PREDICATES.includes(operator as QueryFilterTemporalPredicate)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  return Object.freeze({
+    kind: "temporal",
+    operator: operator as QueryFilterTemporalPredicate,
+    operand: normalizePropertyNode(dataProperty(node, "operand"), `${label}.operand`),
+    value: normalizeTemporalLiteralNode(dataProperty(node, "value"), `${label}.value`),
+  });
+}
+
+function normalizeBooleanNode(
+  node: Record<string, unknown>,
+  label: string,
+  recurse: (child: unknown, suffix: string) => QueryFilterExpression,
+): QueryFilterExpression {
+  const operator = dataProperty(node, "operator");
+  if (operator !== "and" && operator !== "or") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.operator is invalid`);
+  }
+  const args = dataProperty(node, "args");
+  if (!Array.isArray(args) || args.length === 0 || args.length > MAX_JSON_PROPERTIES) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label}.args must be a non-empty bounded array`);
+  }
+  return Object.freeze({
+    kind: "boolean",
+    operator,
+    args: Object.freeze(args.map((arg, index) => recurse(arg, `args[${index}]`))),
+  });
+}
+
+function normalizePropertyNode(foreign: unknown, label: string): QueryFilterPropertyNode {
+  if (!isRecord(foreign) || dataProperty(foreign, "kind") !== "property") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be a property node`);
+  }
+  return Object.freeze({
+    kind: "property",
+    name: boundedFilterFieldName(dataProperty(foreign, "name"), `${label}.name`),
+  });
+}
+
+function normalizeLiteralNode(foreign: unknown, label: string): QueryFilterLiteralNode {
+  if (!isRecord(foreign) || dataProperty(foreign, "kind") !== "literal") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be a literal node`);
+  }
+  const value = dataProperty(foreign, "value");
+  if (value === null || typeof value === "boolean") {
+    return Object.freeze({ kind: "literal", value });
+  }
+  if (typeof value === "number") {
+    const normalized = finiteNumber(value, `${label}.value`);
+    return Object.freeze({ kind: "literal", value: Object.is(normalized, -0) ? 0 : normalized });
+  }
+  if (typeof value === "string") {
+    return Object.freeze({ kind: "literal", value: boundedFilterText(value, `${label}.value`) });
+  }
+  throw new HonuaSceneStateSyncError("invalid-input", `${label}.value must be a scalar literal`);
+}
+
+function normalizeTemporalLiteralNode(foreign: unknown, label: string): QueryFilterTemporalLiteralNode {
+  if (!isRecord(foreign) || dataProperty(foreign, "kind") !== "temporal-literal") {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be a temporal-literal node`);
+  }
+  const valueType = dataProperty(foreign, "valueType");
+  const value = dataProperty(foreign, "value");
+  if (valueType === "instant") {
+    return Object.freeze({
+      kind: "temporal-literal",
+      valueType: "instant",
+      value: rfc3339Instant(value, `${label}.value`),
+    });
+  }
+  if (valueType === "interval") {
+    if (!Array.isArray(value) || value.length !== 2) {
+      throw new HonuaSceneStateSyncError("invalid-input", `${label}.value must be a two-element interval`);
+    }
+    return Object.freeze({
+      kind: "temporal-literal",
+      valueType: "interval",
+      value: Object.freeze([
+        rfc3339Instant(value[0], `${label}.value[0]`),
+        rfc3339Instant(value[1], `${label}.value[1]`),
+      ] as const),
+    });
+  }
+  throw new HonuaSceneStateSyncError("invalid-input", `${label}.valueType is invalid`);
+}
+
+function boundedFilterFieldName(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256 || !FILTER_FIELD_ID.test(value)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be a bounded credential-free field name`);
+  }
+  return value;
+}
+
+function boundedFilterText(value: unknown, label: string): string {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_FILTER_STRING ||
+    [...value].some((character) => {
+      const code = character.charCodeAt(0);
+      return code <= 31 || code === 127;
+    })
+  ) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be bounded printable text`);
+  }
+  return value;
+}
+
+function boundedNonEmptyFilterText(value: unknown, label: string): string {
+  const text = boundedFilterText(value, label);
+  if (text.length === 0) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be non-empty printable text`);
+  }
+  return text;
+}
+
+function rfc3339Instant(value: unknown, label: string): string {
+  if (typeof value !== "string" || !RFC3339_INSTANT.test(value)) {
+    throw new HonuaSceneStateSyncError("invalid-input", `${label} must be an RFC 3339 timestamp`);
+  }
+  return value;
 }
 
 function isRealtimeStatus(value: unknown): value is SceneStateSyncRealtimeValue["status"] {

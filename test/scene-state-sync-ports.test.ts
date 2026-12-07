@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { queryFilter } from "../src/contract/query-filter.js";
+import { point } from "../src/core/spatial-filter.js";
+
 import {
   type CesiumStateSyncModule,
   type CesiumStateSyncTarget,
@@ -827,6 +830,73 @@ describe("Cesium state-sync port", () => {
     synchronizer.dispose();
   });
 
+  it("evaluates attribute-only expression clauses against Cesium entities and reports unevaluable clauses", async () => {
+    const viewer = fakeViewer();
+    const degradations: string[] = [];
+    const port = createCesiumStateSyncPort(viewer, {
+      identity: IDENTITY,
+      cesium: fakeCesiumModule(),
+      onDegraded: (entry) => degradations.push(entry.message),
+    });
+    const synchronizer = createSceneStateSynchronizer({ applicationId: "app", ports: [port], coalesceMs: 0 });
+    const peer = attachProbePort(synchronizer);
+
+    // Any-of group matches both when one branch hits incident-17 and the other hits incident-18.
+    peer.emit("filters", {
+      "any-of": {
+        expression: queryFilter.or(queryFilter.eq("status", "closed"), queryFilter.gte("severity", 5)),
+      },
+    });
+    await synchronizer.flush();
+    expect(viewer.entities?.values.map((entity) => entity.show)).toEqual([false, true]);
+    expect(port.degradations).toEqual([]);
+
+    // Exercise list, range, null, and, not together.
+    peer.emit("filters", {
+      "attr-combo": {
+        expression: queryFilter.and(
+          queryFilter.isIn("status", ["open", "assigned"]),
+          queryFilter.between("severity", 3, 5),
+          queryFilter.not(queryFilter.isNotNull("resolvedAt")),
+        ),
+      },
+    });
+    await synchronizer.flush();
+    expect(viewer.entities?.values.map((entity) => entity.show)).toEqual([true, false]);
+    expect(port.degradations).toEqual([]);
+
+    // Within-distance, temporal, and pattern clauses are reported in words while sibling attribute filters still apply.
+    peer.emit("filters", {
+      severity: { field: "severity", operator: ">=", value: 3 },
+      "near-pier": {
+        expression: queryFilter.spatial("within-distance", point(-157.858, 21.307), { distanceMeters: 500 }),
+      },
+      "recent-window": { expression: queryFilter.after("updatedAt", "2026-05-05T17:00:00Z") },
+      "title-pattern": { expression: queryFilter.like("status", "op%") },
+      "other-source": {
+        expression: queryFilter.spatial("within-distance", point(-157.858, 21.307), { distanceMeters: 200 }),
+        appliesTo: ["another-source"],
+      },
+    });
+    await synchronizer.flush();
+
+    expect(viewer.entities?.values.map((entity) => entity.show)).toEqual([true, false]);
+    expect(port.degradations.map((entry) => entry.code)).toEqual([
+      "filters-clause-not-expressible",
+      "filters-clause-not-expressible",
+      "filters-clause-not-expressible",
+    ]);
+    expect(degradations[0]).toContain("near-pier");
+    expect(degradations[0]).toContain("location");
+    expect(degradations[1]).toContain("recent-window");
+    expect(degradations[1]).toContain("time");
+    expect(degradations[2]).toContain("title-pattern");
+    expect(degradations[2]).toContain("text pattern");
+
+    port.dispose();
+    synchronizer.dispose();
+  });
+
   it("refuses the detail slice rather than double-driving the focused entity", async () => {
     const viewer = fakeViewer();
     const port = createCesiumStateSyncPort(viewer, { identity: IDENTITY, cesium: fakeCesiumModule() });
@@ -929,6 +999,45 @@ describe("shared filter compilation", () => {
       { key: "missing", operator: "=", field: "status" },
       { key: "alsoMissing", operator: "!=", field: "status" },
     ]);
+  });
+
+  it("compiles attribute-only expression clauses and reports unevaluable expression clauses in MapLibre state sync", async () => {
+    const anyOf = queryFilter.or(queryFilter.eq("status", "open"), queryFilter.gte("severity", 4));
+    const nearby = queryFilter.spatial("within-distance", point(-157.858, 21.307), { distanceMeters: 500 });
+
+    const compilation = compileMapLibreFilterSet(
+      {
+        "any-of": { expression: anyOf },
+        nearby: { expression: nearby },
+      },
+      "live-incidents",
+    );
+    expect(compilation.filter).toEqual(["all", ["any", ["==", "status", "open"], [">=", "severity", 4]]]);
+    expect(compilation.omitted).toEqual([{ key: "nearby", reason: "location" }]);
+
+    const map = fakeMap();
+    const port = createMapLibreStateSyncPort(map, { identity: IDENTITY });
+    const synchronizer = createSceneStateSynchronizer({ applicationId: "app", ports: [port], coalesceMs: 0 });
+    const peer = attachProbePort(synchronizer);
+
+    peer.emit("filters", {
+      "any-of": { expression: anyOf },
+      nearby: { expression: nearby },
+    });
+    await synchronizer.flush();
+
+    expect(map.filters.get("incidents")).toEqual([
+      "all",
+      ["!=", "archived", true],
+      ["any", ["==", "status", "open"], [">=", "severity", 4]],
+    ]);
+    expect(port.degradations.map((entry) => entry.code)).toEqual(["filters-clause-not-expressible"]);
+    expect(port.degradations[0]?.message).toContain("nearby");
+    expect(port.degradations[0]?.message).toContain("location");
+    expect(port.degradations[0]?.message).not.toContain("undefined");
+
+    port.dispose();
+    synchronizer.dispose();
   });
 });
 

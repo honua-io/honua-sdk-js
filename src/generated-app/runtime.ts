@@ -26,7 +26,11 @@ import {
   type ExplorationViewController,
   type FeatureSelectionTarget,
   type FilterClause,
+  compileFilterExpressionToMapLibre,
   createExplorationContext,
+  describeUnevaluableFilterExpression,
+  evaluateAttributeFilterExpression,
+  isExpressionFilterClause,
   isSourceQualifiedSelectionTarget,
   selectLinkedViewQueryProjection,
   sourceFeatureSelectionTarget,
@@ -121,6 +125,12 @@ export interface HonuaGeneratedAppPreviewInput {
 export type HonuaGeneratedAppRuntimeEvent =
   | { readonly type: "loaded"; readonly appId: string }
   | { readonly type: "widget-bound"; readonly appId: string; readonly widgetId: string; readonly widgetKind: string }
+  | {
+      readonly type: "filter-not-evaluated";
+      readonly appId: string;
+      readonly clauseId: string;
+      readonly message: string;
+    }
   | { readonly type: "rendered"; readonly appId: string; readonly visibleCount: number }
   | { readonly type: "error"; readonly appId?: string; readonly error: HonuaGeneratedAppError }
   | { readonly type: "disposed"; readonly appId: string };
@@ -227,6 +237,8 @@ export interface HonuaGeneratedAppRenderModel {
   readonly totalCount: number;
   readonly widgets: ReadonlyArray<HonuaGeneratedAppWidgetModel>;
   readonly snapshot: ExplorationStateSnapshot;
+  /** Shared expression filters that could not be evaluated against feature attributes. */
+  readonly filterDiagnostics?: ReadonlyArray<{ readonly clauseId: string; readonly message: string }>;
 }
 
 export type HonuaGeneratedAppPreviewResult<TAttributes extends Record<string, unknown> = Record<string, unknown>> =
@@ -510,6 +522,7 @@ export class HonuaGeneratedAppRuntime<TAttributes extends Record<string, unknown
     this.#assertLive("render");
     const sourceId = this.manifest.data.sourceId;
     const projection = selectLinkedViewQueryProjection(this.context.state, { sourceId });
+    const filterDiagnostics = collectUnevaluableFilterDiagnostics(projection.filters, sourceId);
     const filtered = applyProjection(this.#records, projection.filters, projection.selection, sourceId);
     const paged = applySortAndPagination(filtered, this.context.state.sort, this.context.state.page);
     const widgetModels =
@@ -526,7 +539,16 @@ export class HonuaGeneratedAppRuntime<TAttributes extends Record<string, unknown
       totalCount: this.#records.length,
       widgets,
       snapshot: this.context.snapshot(),
+      ...(filterDiagnostics.length > 0 ? { filterDiagnostics } : {}),
     };
+    for (const diagnostic of filterDiagnostics) {
+      this.#emit({
+        type: "filter-not-evaluated",
+        appId: this.manifest.appId,
+        clauseId: diagnostic.clauseId,
+        message: diagnostic.message,
+      });
+    }
     this.#emit({ type: "rendered", appId: this.manifest.appId, visibleCount: filtered.length });
     return model;
   }
@@ -1018,6 +1040,24 @@ function applySortAndPagination(
   return limit === undefined ? sorted.slice(offset) : sorted.slice(offset, offset + limit);
 }
 
+function collectUnevaluableFilterDiagnostics(
+  filters: Readonly<Record<string, FilterClause>>,
+  sourceId: string,
+): ReadonlyArray<{ readonly clauseId: string; readonly message: string }> {
+  const diagnostics: Array<{ readonly clauseId: string; readonly message: string }> = [];
+  for (const [clauseId, clause] of Object.entries(filters)) {
+    if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
+    if (!isExpressionFilterClause(clause)) continue;
+    const reason = describeUnevaluableFilterExpression(clause.expression);
+    if (reason === undefined) continue;
+    diagnostics.push({
+      clauseId,
+      message: `Generated app cannot evaluate shared filter "${clauseId}" because it tests ${reason}; features that filter excludes remain visible.`,
+    });
+  }
+  return diagnostics;
+}
+
 function matchesClause(
   record: HonuaGeneratedAppFeatureRecord<Record<string, unknown>>,
   clause: FilterClause,
@@ -1025,7 +1065,9 @@ function matchesClause(
 ): boolean {
   const sourceId = record.sourceId ?? fallbackSourceId;
   if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) return true;
-  if (clause.expression !== undefined) return true;
+  if (isExpressionFilterClause(clause)) {
+    return evaluateAttributeFilterExpression(clause.expression, (field) => record.attributes[field]) ?? true;
+  }
   const value = record.attributes[clause.field];
   switch (clause.operator) {
     case "=":
@@ -1071,6 +1113,9 @@ function compileMapLibreFilters(filters: Readonly<Record<string, FilterClause>>,
 }
 
 function clauseToMapLibreFilter(clause: FilterClause): unknown[] | undefined {
+  if (isExpressionFilterClause(clause)) {
+    return compileFilterExpressionToMapLibre(clause.expression);
+  }
   switch (clause.operator) {
     case "=":
       return ["==", clause.field, clause.value];

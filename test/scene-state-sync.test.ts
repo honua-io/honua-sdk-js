@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { queryFilter } from "../src/contract/query-filter.js";
+import { envelope, point } from "../src/core/spatial-filter.js";
+
 import {
   HonuaSceneStateSyncError,
   SCENE_STATE_SYNC_KIND,
@@ -492,6 +495,64 @@ describe("scene renderer state synchronization", () => {
     expect(sync.disposed).toBe(true);
     expect(source.listenerCount()).toBe(0);
     expect(() => sync.snapshot).toThrowError(HonuaSceneStateSyncError);
+    sync.dispose();
+  });
+
+  it("carries shared expression filter clauses (any-of, within-distance, multi-area) and rejects malformed ones", async () => {
+    const map = testPort("map", "maplibre");
+    const globe = testPort("globe", "cesium");
+    const sync = createSceneStateSynchronizer({
+      applicationId: "ops",
+      ports: [map.port, globe.port],
+      coalesceMs: 0,
+      now: () => AT,
+    });
+
+    const anyOf = queryFilter.or(queryFilter.eq("status", "open"), queryFilter.gte("severity", 4));
+    const nearby = queryFilter.spatial("within-distance", point(-157.858, 21.307), { distanceMeters: 500 });
+    const areas = queryFilter.or(
+      queryFilter.spatial("intersects", envelope(-157.9, 21.28, -157.85, 21.32)),
+      queryFilter.spatial("intersects", envelope(-157.84, 21.29, -157.8, 21.33)),
+    );
+
+    map.emit("filters", {
+      "any-of": { expression: anyOf, appliesTo: ["incidents"] },
+      nearby: { expression: nearby },
+      areas: { expression: areas },
+    });
+    await sync.flush();
+
+    expect(sync.snapshot.revision).toBe(1);
+    expect(sync.snapshot.diagnostics).toEqual([]);
+    expect(sync.snapshot.values.filters?.value).toEqual({
+      "any-of": { expression: anyOf, appliesTo: ["incidents"] },
+      nearby: { expression: nearby },
+      areas: { expression: areas },
+    });
+    expect(globe.applied).toHaveLength(1);
+    expect(globe.applied[0]?.envelope.value).toEqual(sync.snapshot.values.filters?.value);
+
+    // Hybrid clauses and malformed expressions are rejected without advancing revision.
+    map.emit("filters", {
+      hybrid: { field: "status", operator: "=", value: "open", expression: anyOf } as never,
+    });
+    map.emit("filters", {
+      badDistance: {
+        expression: {
+          kind: "spatial",
+          operator: "within-distance",
+          geometry: { geometry: { x: 0, y: 0 }, geometryType: "esriGeometryPoint" },
+          distanceMeters: -5,
+        },
+      },
+    });
+    map.emit("filters", {
+      badKind: { expression: { kind: "bogus" } as never },
+    });
+    await sync.flush();
+
+    expect(sync.snapshot.revision).toBe(1);
+    expect(sync.snapshot.diagnostics.filter((entry) => entry.code === "stale-update")).toHaveLength(3);
     sync.dispose();
   });
 });

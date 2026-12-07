@@ -14,7 +14,11 @@
 
 import { isCredentialQueryName } from "../connect-url-safety.js";
 import type { FeatureId, SourceId } from "../contract/types.js";
-import type { FieldFilterClause, FilterClause } from "../exploration/index.js";
+import {
+  compileFilterExpressionToMapLibre,
+  describeUnevaluableFilterExpression,
+} from "../exploration/expression-eval.js";
+import { type FieldFilterClause, type FilterClause, isExpressionFilterClause } from "../exploration/types.js";
 import type { SceneStateSyncFidelity } from "./state-sync.js";
 import type { SceneCameraState, SceneLayerState, SceneStoreState } from "./types.js";
 
@@ -2065,6 +2069,8 @@ export interface MapLibreFilterOmission {
   readonly operator?: FieldFilterClause["operator"];
   /** Field the clause addressed; absent for an expression clause. */
   readonly field?: string;
+  /** Plain-language reason an expression clause could not be lowered (e.g. `"location"`, `"time"`, `"a text pattern"`). */
+  readonly reason?: string;
 }
 
 /** A compiled 2D filter alongside the eligible clauses it could not express. */
@@ -2102,12 +2108,19 @@ export function compileMapLibreFilterSet(
   const omitted: MapLibreFilterOmission[] = [];
   for (const [key, clause] of Object.entries(filters)) {
     if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
-    const expression = clause.expression === undefined ? clauseToMapLibreFilter(clause) : undefined;
+    if (isExpressionFilterClause(clause)) {
+      const compiledExpression = compileFilterExpressionToMapLibre(clause.expression);
+      if (Array.isArray(compiledExpression)) {
+        compiled.push(compiledExpression);
+      } else {
+        const reason = describeUnevaluableFilterExpression(clause.expression);
+        omitted.push(Object.freeze(reason === undefined ? { key } : { key, reason }));
+      }
+      continue;
+    }
+    const expression = clauseToMapLibreFilter(clause);
     if (Array.isArray(expression)) compiled.push(expression);
-    else
-      omitted.push(
-        Object.freeze(clause.field === undefined ? { key } : { key, operator: clause.operator, field: clause.field }),
-      );
+    else omitted.push(Object.freeze({ key, operator: clause.operator, field: clause.field }));
   }
   return Object.freeze({
     filter: compiled.length === 0 ? ["all"] : ["all", ...compiled],

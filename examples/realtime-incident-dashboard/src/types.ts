@@ -84,4 +84,5 @@ export interface IncidentSummary {
 export interface IncidentProjectionResult {
   readonly incidents: IncidentFeature[];
   readonly summary: IncidentSummary;
+  readonly filterWarnings: readonly string[];
 }

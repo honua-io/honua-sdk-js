@@ -23,10 +23,16 @@ import type {
 } from "@honua/sdk-js/contract";
 import { createHonuaCacheState, envelope } from "@honua/sdk-js/honua";
 import type { HonuaExtent, JobSnapshot } from "@honua/sdk-js/honua";
-import { createExplorationContext, sourceFeatureSelectionTarget } from "@honua/sdk-js/runtime";
-import type { FilterClause } from "@honua/sdk-js/runtime";
-import { selectLinkedViewQueryProjection } from "@honua/sdk-js/runtime";
-import type { LinkedViewQueryProjection } from "@honua/sdk-js/runtime";
+import {
+  type FilterClause,
+  type LinkedViewQueryProjection,
+  createExplorationContext,
+  describeUnevaluableFilterExpression,
+  evaluateAttributeFilterExpression,
+  isExpressionFilterClause,
+  selectLinkedViewQueryProjection,
+  sourceFeatureSelectionTarget,
+} from "@honua/sdk-js/runtime";
 
 import { ANALYTICS_INDEXED_AGGREGATION_FIXTURE, createFixtureSpatialAnalyticsDataset } from "./fixtures.js";
 import type {
@@ -243,6 +249,9 @@ export function createSpatialAnalyticsWorkbenchSession(
       const records = tableModel.records.map((record) => record.feature);
       return applyProjection(records, session.currentProjection());
     },
+    filterWarnings(): ReadonlyArray<string> {
+      return describeUnsupportedAnalyticsFilters(session.currentProjection(), dataset.resultSourceId);
+    },
     chartBuckets(): ReadonlyArray<{ readonly risk: AnalyticsRisk; readonly count: number; readonly score: number }> {
       const aggregation = this.latestAggregation();
       if (aggregation) return aggregationSeverityBuckets(aggregation);
@@ -430,6 +439,30 @@ export function buildHonuaCloudAnalysisRequest(
       cachePolicy: plan.materializes ? "materialized-result" : "metadata-only",
     },
   };
+}
+
+export function describeUnsupportedAnalyticsFilters(
+  projection: LinkedViewQueryProjection,
+  sourceId?: string,
+): ReadonlyArray<string> {
+  const warnings: string[] = [];
+  for (const [clauseId, clause] of Object.entries(projection.filters)) {
+    if (
+      sourceId !== undefined &&
+      clause.appliesTo &&
+      clause.appliesTo.length > 0 &&
+      !clause.appliesTo.includes(sourceId)
+    ) {
+      continue;
+    }
+    if (!isExpressionFilterClause(clause)) continue;
+    const reason = describeUnevaluableFilterExpression(clause.expression);
+    if (reason === undefined) continue;
+    warnings.push(
+      `Spatial analytics workbench cannot evaluate shared filter "${clauseId}" client-side because it tests ${reason}; features that filter excludes remain visible.`,
+    );
+  }
+  return warnings;
 }
 
 export function applyProjection(
@@ -656,6 +689,7 @@ function materializeOutput(
     warnings: [
       "Layer metadata and process descriptions may be cached.",
       "AOI-specific analysis results are not reused unless the job output is explicitly materialized.",
+      ...describeUnsupportedAnalyticsFilters(projection, dataset.resultSourceId),
     ],
     report,
     linkedAnalysis,
@@ -758,6 +792,7 @@ function createAnalyticsReport(
       "Metadata cache entries are reusable across AOIs.",
       "Spatial analysis result reuse requires a materialized job artifact.",
       ...dataset.capabilityGaps.map((gap) => `${gap.ticket}: ${gap.title}`),
+      ...describeUnsupportedAnalyticsFilters(projection, dataset.resultSourceId),
     ],
     linkedAnalysis: linkedAnalysis
       ? {
@@ -893,7 +928,12 @@ function resultSourceMetadata(
 }
 
 function matchesFilter(feature: AnalyticsFeature, filter: FilterClause): boolean {
-  if (filter.expression !== undefined) return true;
+  if (filter.appliesTo && filter.appliesTo.length > 0 && !filter.appliesTo.includes(feature.sourceId)) {
+    return true;
+  }
+  if (isExpressionFilterClause(filter)) {
+    return evaluateAttributeFilterExpression(filter.expression, (field) => featureValue(feature, field)) ?? true;
+  }
   const value = featureValue(feature, filter.field);
   switch (filter.operator) {
     case "=":
