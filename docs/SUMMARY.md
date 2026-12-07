@@ -86,6 +86,7 @@
 * [Map Document Realtime Watch](map-package-realtime-watch.md)
 * [MapLibre GL JS Runtime (`@honua/sdk-js/runtime`)](maplibre-runtime.md)
 * [Natural-language map control (`@honua/sdk-js/agent-tools`)](nl-map-control.md)
+* [OpenTelemetry observability](observability.md)
 * [Downloadable offline regions (experimental)](offline-regions.md)
 * [OGC API Client](ogc-api.md)
 * [Operator Components](operator-components.md)

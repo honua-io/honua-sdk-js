@@ -64,4 +64,4 @@ For direct calls, import `HonuaClient` from `@honua/sdk-js/grpc-web`, then call
 `describeService({ serviceId, pageSize, pageToken, signal })` or
 `describeLayer({ serviceId, layerId, signal })`. Direct service calls return one
 page; continue with `nextPageToken` until it is empty. Both methods use the
-client's existing authentication, timeout and retry configuration.
+client's existing authentication, timeout, retry, and [OpenTelemetry observability](observability.md) configuration.

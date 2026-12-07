@@ -1,19 +1,33 @@
-import { isHonuaSdkError } from "./error-envelope.js";
-import { HonuaAuthError, HonuaHttpError } from "./errors.js";
+import {
+  applyFailureReceiptAttributes,
+  buildGrpcSpanAttributes,
+  buildGrpcTelemetryInterceptor,
+  classifyTelemetryErrorType,
+  collectMissingGrpcTraceMetadata,
+  extractTelemetryStatusCode,
+  normalizeGrpcTelemetryError,
+} from "./telemetry-grpc.js";
 import {
   HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE,
   HONUA_TELEMETRY_METER_NAME,
+  HONUA_TELEMETRY_OPERATION_ATTRIBUTE,
   HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE,
   HONUA_TELEMETRY_REQUEST_DURATION_METRIC,
   HONUA_TELEMETRY_REQUEST_ERRORS_METRIC,
+  HONUA_TELEMETRY_REQUEST_RETRIES_METRIC,
+  HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE,
+  HONUA_TELEMETRY_RPC_GRPC_STATUS_CODE_ATTRIBUTE,
   HONUA_TELEMETRY_SOURCE_NAME,
   HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE,
+  type HonuaGrpcInterceptor,
+  type HonuaGrpcTelemetryRequestContext,
   type HonuaTelemetryOptions,
   type HonuaTelemetryRecorder,
   type HonuaTelemetrySpanHandle,
   type OpenTelemetryApiLike,
   type OtelCounter,
   type OtelHistogram,
+  type OtelMeter,
   type OtelSpan,
   type OtelSpanContext,
   type OtelTextMapPropagator,
@@ -21,6 +35,7 @@ import {
 } from "./telemetry-types.js";
 import type { HonuaRequestContext, HonuaRequestInterceptor } from "./types.js";
 
+export { collectMissingGrpcTraceMetadata };
 export * from "./telemetry-types.js";
 
 const OTEL_SPAN_KIND_CLIENT = 2;
@@ -110,6 +125,23 @@ export async function tryLoadOpenTelemetryApi(): Promise<OpenTelemetryApiLike | 
   }
 }
 
+function createTelemetryMeters(meter: OtelMeter | undefined) {
+  return {
+    durationHistogram: meter?.createHistogram(HONUA_TELEMETRY_REQUEST_DURATION_METRIC, {
+      unit: "s",
+      description: "Duration of outbound Honua SDK client requests.",
+    }),
+    errorCounter: meter?.createCounter(HONUA_TELEMETRY_REQUEST_ERRORS_METRIC, {
+      unit: "{error}",
+      description: "Number of failed outbound Honua SDK client requests.",
+    }),
+    retryCounter: meter?.createCounter(HONUA_TELEMETRY_REQUEST_RETRIES_METRIC, {
+      unit: "{retry}",
+      description: "Number of retried outbound Honua SDK client requests.",
+    }),
+  };
+}
+
 /** Create a zero-dependency OpenTelemetry recorder aligned with `.NET` `HonuaTelemetry`. */
 export function createHonuaTelemetryRecorder(
   options: HonuaTelemetryOptions | false | undefined,
@@ -122,15 +154,8 @@ export function createHonuaTelemetryRecorder(
   const propagator = options.propagator ?? api?.propagation;
   if (!tracer && !meter && !propagator) return undefined;
 
-  const durationHistogram = meter?.createHistogram(HONUA_TELEMETRY_REQUEST_DURATION_METRIC, {
-    unit: "s",
-    description: "Duration of outbound Honua SDK client requests.",
-  });
-  const errorCounter = meter?.createCounter(HONUA_TELEMETRY_REQUEST_ERRORS_METRIC, {
-    unit: "{error}",
-    description: "Number of failed outbound Honua SDK client requests.",
-  });
   const propagateTraceContext = options.propagateTraceContext !== false;
+  const meters = createTelemetryMeters(meter);
 
   return {
     startRequest(request: Readonly<HonuaRequestContext>): HonuaTelemetrySpanHandle {
@@ -140,19 +165,35 @@ export function createHonuaTelemetryRecorder(
         attributes: { [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: protocol, "http.request.method": request.method },
       });
       const traceHeaders = propagateTraceContext ? collectTraceHeaders(span, propagator, api) : EMPTY_TRACE_HEADERS;
-      return buildTelemetrySpanHandle({ protocol, span, traceHeaders, durationHistogram, errorCounter });
+      return buildTelemetrySpanHandle({ protocol, span, traceHeaders, ...meters });
+    },
+    startGrpcRequest(request: Readonly<HonuaGrpcTelemetryRequestContext>): HonuaTelemetrySpanHandle {
+      const protocol = options.protocol ?? "grpc";
+      const operation = request.method || "unknown";
+      const span = tracer?.startSpan(`honua.${protocol}.${operation}`, {
+        kind: OTEL_SPAN_KIND_CLIENT,
+        attributes: buildGrpcSpanAttributes(protocol, operation, request),
+      });
+      const traceHeaders = propagateTraceContext ? collectTraceHeaders(span, propagator, api) : EMPTY_TRACE_HEADERS;
+      return buildTelemetrySpanHandle({ protocol, operation, isGrpc: true, span, traceHeaders, ...meters });
     },
   };
 }
 
-function buildTelemetrySpanHandle(deps: {
+interface SpanHandleDeps {
   readonly protocol: string;
+  readonly operation?: string;
+  readonly isGrpc?: boolean;
   readonly span: OtelSpan | undefined;
   readonly traceHeaders: Readonly<Record<string, string>>;
   readonly durationHistogram: OtelHistogram | undefined;
   readonly errorCounter: OtelCounter | undefined;
-}): HonuaTelemetrySpanHandle {
+  readonly retryCounter: OtelCounter | undefined;
+}
+
+function buildTelemetrySpanHandle(deps: SpanHandleDeps): HonuaTelemetrySpanHandle {
   let finished = false;
+  let retryCount = 0;
   const finish = () => {
     if (finished) return;
     finished = true;
@@ -160,59 +201,83 @@ function buildTelemetrySpanHandle(deps: {
   };
   return {
     traceHeaders: deps.traceHeaders,
+    recordRetry(error?: unknown, explicitStatusCode?: number): void {
+      retryCount += 1;
+      recordTelemetryRetry(deps, { retryCount, error, explicitStatusCode });
+    },
     recordSuccess(statusCode: number, durationMs: number): void {
-      recordTelemetrySuccess(deps, statusCode, durationMs);
+      recordTelemetrySuccess(deps, { statusCode, durationMs, retryCount });
       finish();
     },
     recordError(error: unknown, durationMs: number, explicitStatusCode?: number): void {
-      recordTelemetryFailure(deps, { error, durationMs, explicitStatusCode });
+      recordTelemetryFailure(deps, { error, durationMs, explicitStatusCode, retryCount });
       finish();
     },
     end: finish,
   };
 }
 
-function recordTelemetrySuccess(
-  deps: {
-    readonly protocol: string;
-    readonly span: OtelSpan | undefined;
-    readonly durationHistogram: OtelHistogram | undefined;
-  },
-  statusCode: number,
-  durationMs: number,
-): void {
-  const statusText = String(statusCode);
-  deps.span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
-  deps.span?.setStatus({ code: OTEL_SPAN_STATUS_OK });
-  deps.durationHistogram?.record(toDurationSeconds(durationMs), {
+function baseMetricAttributes(deps: SpanHandleDeps, statusText?: string): Record<string, TelemetryAttributeValue> {
+  return {
     [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: deps.protocol,
-    [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText,
+    ...(deps.operation ? { [HONUA_TELEMETRY_OPERATION_ATTRIBUTE]: deps.operation } : {}),
+    ...(statusText !== undefined ? { [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText } : {}),
+  };
+}
+
+function recordTelemetryRetry(
+  deps: SpanHandleDeps,
+  retry: { readonly retryCount: number; readonly error?: unknown; readonly explicitStatusCode?: number },
+): void {
+  const normalized = deps.isGrpc ? normalizeGrpcTelemetryError(retry.error) : retry.error;
+  const statusCode = retry.explicitStatusCode ?? extractTelemetryStatusCode(normalized);
+  const statusText = statusCode !== undefined ? String(statusCode) : undefined;
+  const errorType = normalized !== undefined ? classifyTelemetryErrorType(normalized) : undefined;
+  deps.span?.setAttribute(HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE, retry.retryCount);
+  deps.retryCounter?.add(1, {
+    ...baseMetricAttributes(deps, statusText),
+    ...(errorType ? { [HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]: errorType } : {}),
   });
 }
 
-function recordTelemetryFailure(
-  deps: {
-    readonly protocol: string;
-    readonly span: OtelSpan | undefined;
-    readonly durationHistogram: OtelHistogram | undefined;
-    readonly errorCounter: OtelCounter | undefined;
-  },
-  failure: { readonly error: unknown; readonly durationMs: number; readonly explicitStatusCode?: number },
+function recordTelemetrySuccess(
+  deps: SpanHandleDeps,
+  outcome: { readonly statusCode: number; readonly durationMs: number; readonly retryCount: number },
 ): void {
-  const errorType = classifyTelemetryErrorType(failure.error);
-  const statusCode = failure.explicitStatusCode ?? extractTelemetryStatusCode(failure.error);
+  const statusText = String(outcome.statusCode);
+  deps.span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
+  deps.span?.setAttribute(HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE, outcome.retryCount);
+  if (deps.isGrpc) deps.span?.setAttribute(HONUA_TELEMETRY_RPC_GRPC_STATUS_CODE_ATTRIBUTE, outcome.statusCode);
+  deps.span?.setStatus({ code: OTEL_SPAN_STATUS_OK });
+  deps.durationHistogram?.record(toDurationSeconds(outcome.durationMs), baseMetricAttributes(deps, statusText));
+}
+
+function recordTelemetryFailure(
+  deps: SpanHandleDeps,
+  failure: {
+    readonly error: unknown;
+    readonly durationMs: number;
+    readonly explicitStatusCode?: number;
+    readonly retryCount: number;
+  },
+): void {
+  const normalized = deps.isGrpc ? normalizeGrpcTelemetryError(failure.error) : failure.error;
+  const errorType = classifyTelemetryErrorType(normalized);
+  const statusCode = failure.explicitStatusCode ?? extractTelemetryStatusCode(normalized);
   const statusText = statusCode !== undefined ? String(statusCode) : undefined;
   deps.span?.setAttribute(HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE, errorType);
+  deps.span?.setAttribute(HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE, failure.retryCount);
   if (statusText !== undefined) deps.span?.setAttribute(HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE, statusText);
+  if (deps.isGrpc && statusCode !== undefined) {
+    deps.span?.setAttribute(HONUA_TELEMETRY_RPC_GRPC_STATUS_CODE_ATTRIBUTE, statusCode);
+  }
+  applyFailureReceiptAttributes(deps.span, normalized);
   deps.span?.recordException?.(failure.error);
   deps.span?.setStatus({
     code: OTEL_SPAN_STATUS_ERROR,
     message: failure.error instanceof Error ? failure.error.message : String(failure.error),
   });
-  const baseAttributes: Record<string, TelemetryAttributeValue> = {
-    [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: deps.protocol,
-    ...(statusText !== undefined ? { [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: statusText } : {}),
-  };
+  const baseAttributes = baseMetricAttributes(deps, statusText);
   deps.durationHistogram?.record(toDurationSeconds(failure.durationMs), baseAttributes);
   deps.errorCounter?.add(1, { ...baseAttributes, [HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]: errorType });
 }
@@ -254,6 +319,16 @@ export function createHonuaTelemetryInterceptor(options: HonuaTelemetryOptions):
       takeHandle(context.request)?.recordError(context.error, context.durationMs ?? 0);
     },
   };
+}
+
+/**
+ * Create a Connect-RPC / gRPC-Web interceptor that instruments outbound unary and
+ * server-streaming RPCs with OpenTelemetry spans, metrics, and W3C metadata propagation.
+ */
+export function createHonuaGrpcTelemetryInterceptor(options: HonuaTelemetryOptions): HonuaGrpcInterceptor {
+  const recorder = createHonuaTelemetryRecorder(options);
+  if (!recorder) return (next) => (req) => next(req);
+  return buildGrpcTelemetryInterceptor(recorder);
 }
 
 /** Merge trace headers into a `HeadersInit` without overwriting caller-provided `traceparent`/`tracestate`. */
@@ -326,21 +401,6 @@ function normalizeHeaderRecord(headers: HeadersInit | undefined): Record<string,
     for (const [key, value] of Object.entries(headers)) result[key] = value;
   }
   return result;
-}
-
-function classifyTelemetryErrorType(error: unknown): string {
-  if (isHonuaSdkError(error)) return error.code;
-  if (error instanceof Error && error.name) return error.name;
-  return "unknown";
-}
-
-function extractTelemetryStatusCode(error: unknown): number | undefined {
-  if (error instanceof HonuaHttpError) return error.statusCode;
-  if (error instanceof HonuaAuthError && error.statusCode !== undefined) return error.statusCode;
-  if (isHonuaSdkError(error) && error.receipt?.transportStatus !== undefined) {
-    return error.receipt.transportStatus;
-  }
-  return undefined;
 }
 
 function toDurationSeconds(durationMs: number): number {

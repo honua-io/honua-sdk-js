@@ -35,7 +35,7 @@ import {
   toGeoServicesError,
 } from "./request-pipeline.js";
 import { readBoundedResponseBytes } from "./response-body.js";
-import { createHonuaTelemetryRecorder } from "./telemetry.js";
+import { type HonuaTelemetryRecorder, createHonuaTelemetryRecorder } from "./telemetry.js";
 import { assertSecureCredentialedBaseUrl } from "./transport-security.js";
 import type {
   HonuaAuthCredentials,
@@ -57,6 +57,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
   protected readonly retryOptions: NormalizedRetryOptions | undefined;
   protected readonly timeoutMs: number | undefined;
   protected readonly preferBinary: boolean;
+  protected readonly telemetry: HonuaTelemetryRecorder | undefined;
   private readonly fetchFn: typeof fetch;
   private readonly authStore: AuthCredentialStore;
   private readonly interceptors: readonly HonuaRequestInterceptor[];
@@ -82,6 +83,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
     this.retryOptions = normalizeRetryOptions(options.retry);
     this.preferBinary = options.preferBinary === true;
     if (this.preferBinary) void loadPbfDecoder().catch(() => undefined);
+    this.telemetry = createHonuaTelemetryRecorder(options.telemetry);
     this.executor = new HttpRequestExecutor({
       baseUrl: this.baseUrl,
       timeoutMs: this.timeoutMs,
@@ -90,7 +92,7 @@ export class HonuaHttpTransport implements HonuaProtocolTransport {
       hasAuthProvider: this.authStore.hasProvider,
       fetchWithSafeRedirects: (url, init, policy) => this.fetchWithSafeRedirects(url, init, policy),
       refreshUnauthorizedAuth: () => this.authStore.refresh("unauthorized"),
-      telemetry: createHonuaTelemetryRecorder(options.telemetry),
+      telemetry: this.telemetry,
     });
   }
 
