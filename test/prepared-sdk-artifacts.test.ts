@@ -159,7 +159,13 @@ describe("prepared SDK artifact contract", () => {
     expect(publish).toContain("npm run build:split-packages:prepared");
     expect(publish).toContain("npm run verify:browser:prepared");
     expect(publish).toContain("npm run demo:examples:build:prepared");
-    expect(publish).not.toContain("HONUA_DERIVED_ARTIFACTS_RELAX");
+    const validateStep = publish.slice(
+      publish.indexOf("- name: Validate package"),
+      publish.indexOf("- name: Validate publish ref and version"),
+    );
+    const afterValidate = publish.slice(publish.indexOf("- name: Validate publish ref and version"));
+    expect(validateStep).toContain('HONUA_DERIVED_ARTIFACTS_RELAX: "1"');
+    expect(afterValidate).not.toContain("HONUA_DERIVED_ARTIFACTS_RELAX");
     expect(publish).toContain("EXPECTED_SOURCE_REVISION");
     expect(publish).toContain("from trunk with allow_branch_publish, release_version and source_revision");
     expect(releasePlease).toContain('-f source_revision="${target_sha}"');
