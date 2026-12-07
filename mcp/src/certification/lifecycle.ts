@@ -371,6 +371,31 @@ function queryFeatureKey(id: unknown): string {
   throw new Error("query feature must contain a finite numeric or nonempty string identifier");
 }
 
+async function fetchQueryPages(options: DeepContractOptions, target: EditTarget): Promise<ListPage[] | "single-page"> {
+  const pages: ListPage[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
+    const args: Record<string, unknown> = {
+      serviceId: target.serviceId,
+      [options.layerKey ?? "layerId"]: target.layerId,
+      limit: PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    };
+    const structuredContent = queryPagePayload(await callTool(options.client, QUERY_TOOL, args));
+    const nextCursor = structuredContent.nextCursor;
+    if (pages.length === 0 && nextCursor == null) {
+      return "single-page";
+    }
+    const keys = featureObjectIds({ structuredContent }).map(queryFeatureKey);
+    pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
+    if (typeof nextCursor !== "string") {
+      break;
+    }
+    cursor = nextCursor;
+  }
+  return pages;
+}
+
 // ── Contract 3: query_features pagination (read-only, safe against any target) ─
 
 async function runQueryPagination(options: DeepContractOptions, target: EditTarget): Promise<ContractCheck> {
@@ -382,36 +407,15 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
     return skip(contract, QUERY_TOOL, `no published layer to page: ${options.targetUnavailable}`);
   }
 
-  const { client } = options;
   try {
-    const pages: ListPage[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
-      const args: Record<string, unknown> = {
-        serviceId: target.serviceId,
-        [options.layerKey ?? "layerId"]: target.layerId,
-        limit: PAGE_LIMIT,
-      };
-      if (cursor) {
-        args.cursor = cursor;
-      }
-      const result = { structuredContent: queryPagePayload(await callTool(client, QUERY_TOOL, args)) };
-      const nextCursor = result.structuredContent?.nextCursor;
-      if (pages.length === 0 && nextCursor == null) {
-        return skip(
-          contract,
-          QUERY_TOOL,
-          "surface returned a single page with no nextCursor (pagination not exercised)",
-        );
-      }
-      const keys = featureObjectIds(result).map(queryFeatureKey);
-      pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
-      if (typeof nextCursor !== "string") {
-        break;
-      }
-      cursor = nextCursor;
+    const pages = await fetchQueryPages(options, target);
+    if (pages === "single-page") {
+      return skip(
+        contract,
+        QUERY_TOOL,
+        "surface returned a single page with no nextCursor (pagination not exercised)",
+      );
     }
-
     const outcome = checkPaginationContract(pages);
     return {
       contract,

@@ -1,18 +1,25 @@
+function parseJsonTextPart(part: unknown): unknown {
+  if (!part || typeof part !== "object") return undefined;
+  const candidate = part as { type?: string; text?: unknown };
+  if (candidate.type !== "text" || typeof candidate.text !== "string") return undefined;
+  try {
+    return JSON.parse(candidate.text);
+  } catch {
+    return undefined;
+  }
+}
+
 export function toolResultPayload(result: { structuredContent?: unknown; content?: unknown }): unknown {
   if (result.structuredContent !== undefined) {
     return result.structuredContent;
   }
-  if (Array.isArray(result.content)) {
-    for (const part of result.content) {
-      const text =
-        (part as { type?: string; text?: unknown }).type === "text" ? (part as { text?: unknown }).text : undefined;
-      if (typeof text === "string") {
-        try {
-          return JSON.parse(text);
-        } catch {
-          // not JSON; keep looking
-        }
-      }
+  if (!Array.isArray(result.content)) {
+    return undefined;
+  }
+  for (const part of result.content) {
+    const parsed = parseJsonTextPart(part);
+    if (parsed !== undefined) {
+      return parsed;
     }
   }
   return undefined;
