@@ -634,36 +634,14 @@
     },
     "sampleBundles": {
       "type": "object",
-      "required": ["format", "schemaVersion", "publication", "sampleIds"],
+      "required": ["format", "schemaVersion", "sampleIds"],
       "properties": {
         "format": {
-          "description": "Format of the bundle manifest this projection points at. Generation always emits `honua.sdk.sample-bundles.v2` (honua-io/honua-sdk-js#656); `...v1` remains accepted only so the currently-committed samples/dist/honua-site-samples.v2.json -- generated before the cutover and deliberately not resealed by a feature PR, per the derived-artifact decoupling policy in docs/sample-bundles.md -- stays schema-valid until the next regenerate-derived-artifacts.yml run. Tighten back to a v2 const once that reseal has landed.",
+          "description": "Format of the bundle manifest this projection describes (`honua.sdk.sample-bundles.v2`). `...v1` remains accepted for backwards compatibility.",
           "enum": ["honua.sdk.sample-bundles.v1", "honua.sdk.sample-bundles.v2"]
         },
         "schemaVersion": {
           "enum": [1, 2]
-        },
-        "publication": {
-          "type": "object",
-          "required": ["repo", "releaseTagTemplate", "manifestAsset", "bundleAsset"],
-          "properties": {
-            "repo": {
-              "type": "string"
-            },
-            "releaseTagTemplate": {
-              "type": "string",
-              "const": "sample-bundles-{sourceCommit}",
-              "description": "Template, not a literal tag. Substitute `{sourceCommit}` with the full 40-character source SHA whose bundles you want; publication is content-addressed, one immutable release per source commit. A consumer that uses this string verbatim resolves nothing, which is deliberate -- it fails loudly rather than silently serving stale bytes, the defect that froze the retired `sample-bundles-latest` pointer."
-            },
-            "manifestAsset": {
-              "type": "string"
-            },
-            "bundleAsset": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false,
-          "description": "`additionalProperties: false` together with the required `releaseTagTemplate` is what rejects the v3 `releaseTag` spelling, so a v3 payload cannot validate as v4 by accident."
         },
         "sampleIds": {
           "type": "array",
@@ -736,5 +714,5 @@
     }
   },
   "additionalProperties": false,
-  "description": "Identical to v3 except that `sampleBundles.publication.releaseTag` is renamed to `releaseTagTemplate`. The value has carried a template requiring `{sourceCommit}` substitution since honua-io/honua-sdk-js#1325 replaced the frozen `sample-bundles-latest` pointer with a content-addressed one; `releaseTag` implied a literal tag a consumer could use verbatim, which resolves to nothing. The rename could not be made in place -- the committed handoff content-binds v3's exact bytes -- so it is versioned instead (honua-io/honua-sdk-js#1338). v3 stays byte-valid until honua-site cuts over."
+  "description": "Presentation-safe site sample projection v4. The retired `sampleBundles.publication` GitHub Release pointer (`releaseTag` / `releaseTagTemplate` for `sample-bundles-{sourceCommit}`) is omitted because no workflow publishes those releases; consumers obtain built bundles from the `sample-bundles` CI workflow artifact."
 }
