@@ -23,6 +23,7 @@ export {
   isExpressionFilterClause,
 } from "./types.js";
 export {
+  compileFilterClauseToMapLibre,
   compileFilterExpressionToMapLibre,
   describeUnevaluableFilterExpression,
   evaluateAttributeFilterExpression,

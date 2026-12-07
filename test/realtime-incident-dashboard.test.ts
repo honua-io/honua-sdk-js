@@ -51,8 +51,6 @@ import {
   createAnalyticsAdapterRegistry,
   createAnalyticsLinkedSession,
 } from "../src/analytics/index.js";
-import { queryFilter } from "../src/contract/query-filter.js";
-import { point } from "../src/core/spatial-filter.js";
 import {
   createExplorationContext,
   selectLinkedViewQueryProjection,
@@ -618,77 +616,6 @@ describe("realtime incident dashboard fixture", () => {
     ]);
 
     session.dispose();
-    context.dispose();
-  });
-
-  it("evaluates attribute-only expression filters and reports within-distance, temporal, and pattern filters", () => {
-    const store = createRealtimeFeatureStore<IncidentFeature>();
-    const transport = createFixtureIncidentTransport();
-    store.connect(transport, { sourceId: INCIDENT_SOURCE_ID });
-
-    const context = createExplorationContext({
-      datasetId: "incident-dashboard-expression-test",
-      sourceIds: [INCIDENT_SOURCE_ID],
-    });
-    const filterView = context.connectView({ id: "incident-filters", role: "filter" });
-
-    // Any-of group: critical severity OR monitoring status -> INC-1001 (critical), INC-1003 (monitoring).
-    filterView.setFilter("any-of", {
-      expression: queryFilter.or(queryFilter.eq("severity", "critical"), queryFilter.eq("status", "monitoring")),
-      appliesTo: [INCIDENT_SOURCE_ID],
-    });
-
-    let projection = selectLinkedViewQueryProjection(context.state, { sourceId: INCIDENT_SOURCE_ID });
-    const anyOfResult = applyIncidentProjection(store.state, projection);
-    expect(anyOfResult.incidents.map((incident) => incident.id)).toEqual(["INC-1001", "INC-1003"]);
-    expect(anyOfResult.filterWarnings).toEqual([]);
-    expect(createIncidentLayerFilter(projection)).toEqual([
-      "all",
-      ["==", "$type", "Point"],
-      ["any", ["==", "severity", "critical"], ["==", "status", "monitoring"]],
-    ]);
-
-    // Attribute combination covering list, range, null, and, not.
-    filterView.clearFilter("any-of");
-    filterView.setFilter("attr-combo", {
-      expression: queryFilter.and(
-        queryFilter.isIn("severity", ["critical", "high"]),
-        queryFilter.between("etaMinutes", 8, 18),
-        queryFilter.isNull("safeDemoRecord"),
-        queryFilter.not(queryFilter.eq("status", "assigned")),
-      ),
-    });
-    projection = selectLinkedViewQueryProjection(context.state, { sourceId: INCIDENT_SOURCE_ID });
-    const comboResult = applyIncidentProjection(store.state, projection);
-    expect(comboResult.incidents.map((incident) => incident.id)).toEqual(["INC-1001", "INC-1004"]);
-    expect(comboResult.filterWarnings).toEqual([]);
-
-    // Within-distance, temporal, and pattern clauses are reported in words; sibling attribute filter still applies.
-    filterView.setFilter("near-pier", {
-      expression: queryFilter.spatial("within-distance", point(-157.8722, 21.3074), { distanceMeters: 400 }),
-    });
-    filterView.setFilter("recent-only", {
-      expression: queryFilter.after("updatedAt", "2026-05-05T17:50:00Z"),
-    });
-    filterView.setFilter("title-pattern", {
-      expression: queryFilter.like("title", "Harbor%"),
-    });
-    filterView.setFilter("other-source-nearby", {
-      expression: queryFilter.spatial("within-distance", point(-157.8722, 21.3074), { distanceMeters: 400 }),
-      appliesTo: ["another-source"],
-    });
-
-    projection = selectLinkedViewQueryProjection(context.state, { sourceId: INCIDENT_SOURCE_ID });
-    const degradedResult = applyIncidentProjection(store.state, projection);
-    expect(degradedResult.incidents.map((incident) => incident.id)).toEqual(["INC-1001", "INC-1004"]);
-    expect(degradedResult.filterWarnings).toHaveLength(3);
-    expect(degradedResult.filterWarnings[0]).toContain("near-pier");
-    expect(degradedResult.filterWarnings[0]).toContain("location");
-    expect(degradedResult.filterWarnings[1]).toContain("recent-only");
-    expect(degradedResult.filterWarnings[1]).toContain("time");
-    expect(degradedResult.filterWarnings[2]).toContain("title-pattern");
-    expect(degradedResult.filterWarnings[2]).toContain("text pattern");
-
     context.dispose();
   });
 

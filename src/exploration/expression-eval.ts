@@ -12,6 +12,7 @@
  */
 
 import type { QueryFilterComparisonOperator, QueryFilterExpression } from "../contract/query-filter.js";
+import { type FilterClause, isExpressionFilterClause } from "./types.js";
 
 const LEGACY_COMPARISON_OPERATORS: Readonly<Record<QueryFilterComparisonOperator, string>> = {
   eq: "==",
@@ -34,12 +35,6 @@ const UNSUPPORTED_CATEGORY_ORDER: readonly UnsupportedCategory[] = [
 const MAX_EXPRESSION_DEPTH = 32;
 const MAX_EXPRESSION_NODES = 512;
 
-interface UnsupportedTraversalState {
-  readonly unsupported: Set<UnsupportedCategory>;
-  readonly ancestors: WeakSet<object>;
-  visited: number;
-}
-
 /**
  * Describe in plain words why `expression` cannot be evaluated from feature
  * attributes alone (for example `"location"`, `"time"`, `"a text pattern"`, or
@@ -48,14 +43,31 @@ interface UnsupportedTraversalState {
  * `not`).
  */
 export function describeUnevaluableFilterExpression(expression: QueryFilterExpression): string | undefined {
-  const state: UnsupportedTraversalState = {
-    unsupported: new Set<UnsupportedCategory>(),
-    ancestors: new WeakSet<object>(),
-    visited: 0,
+  const ancestors = new WeakSet<object>();
+  let visited = 0;
+
+  const inspect = (node: QueryFilterExpression | undefined, depth: number): readonly UnsupportedCategory[] => {
+    visited += 1;
+    if (
+      !node ||
+      typeof node !== "object" ||
+      depth > MAX_EXPRESSION_DEPTH ||
+      visited > MAX_EXPRESSION_NODES ||
+      ancestors.has(node)
+    ) {
+      return ["an unsupported predicate"];
+    }
+    ancestors.add(node);
+    try {
+      return categoriesForNode(node, depth, inspect);
+    } finally {
+      ancestors.delete(node);
+    }
   };
-  collectUnsupportedCategories(expression, state, 1);
-  if (state.unsupported.size === 0) return undefined;
-  return formatCategoryList(UNSUPPORTED_CATEGORY_ORDER.filter((label) => state.unsupported.has(label)));
+
+  const found = new Set(inspect(expression, 1));
+  if (found.size === 0) return undefined;
+  return formatCategoryList(UNSUPPORTED_CATEGORY_ORDER.filter((label) => found.has(label)));
 }
 
 /**
@@ -83,58 +95,68 @@ export function compileFilterExpressionToMapLibre(expression: QueryFilterExpress
   return compileNode(expression);
 }
 
-function collectUnsupportedCategories(
-  node: QueryFilterExpression | undefined,
-  state: UnsupportedTraversalState,
-  depth: number,
-): void {
-  state.visited += 1;
-  if (
-    !node ||
-    typeof node !== "object" ||
-    depth > MAX_EXPRESSION_DEPTH ||
-    state.visited > MAX_EXPRESSION_NODES ||
-    state.ancestors.has(node)
-  ) {
-    state.unsupported.add("an unsupported predicate");
-    return;
-  }
-  state.ancestors.add(node);
-  try {
-    visitExpressionKind(node, state, depth);
-  } finally {
-    state.ancestors.delete(node);
+/**
+ * Compile any shared {@link FilterClause} (field comparison or attribute-only
+ * expression) into a legacy-style MapLibre layer filter, or return `undefined`
+ * when the clause cannot be represented.
+ */
+export function compileFilterClauseToMapLibre(clause: FilterClause): unknown[] | undefined {
+  if (isExpressionFilterClause(clause)) return compileFilterExpressionToMapLibre(clause.expression);
+  switch (clause.operator) {
+    case "=":
+      return clause.value === undefined ? undefined : ["==", clause.field, clause.value];
+    case "!=":
+      return clause.value === undefined ? undefined : ["!=", clause.field, clause.value];
+    case "<":
+    case "<=":
+    case ">":
+    case ">=":
+      return typeof clause.value === "number" ? [clause.operator, clause.field, clause.value] : undefined;
+    case "in":
+      return Array.isArray(clause.value) ? ["in", clause.field, ...clause.value] : undefined;
+    case "not-in":
+      return Array.isArray(clause.value) ? ["!in", clause.field, ...clause.value] : undefined;
+    case "is-null":
+      return ["==", clause.field, null];
+    case "is-not-null":
+      return ["!=", clause.field, null];
+    case "between":
+      return compileBetweenClause(clause.field, clause.value);
+    case "like":
+      return undefined;
   }
 }
 
-function visitExpressionKind(node: QueryFilterExpression, state: UnsupportedTraversalState, depth: number): void {
+function compileBetweenClause(field: string, value: unknown): unknown[] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  if (typeof value[0] !== "number" || typeof value[1] !== "number") return undefined;
+  return ["all", [">=", field, value[0]], ["<=", field, value[1]]];
+}
+
+function categoriesForNode(
+  node: QueryFilterExpression,
+  depth: number,
+  inspect: (child: QueryFilterExpression | undefined, childDepth: number) => readonly UnsupportedCategory[],
+): readonly UnsupportedCategory[] {
   switch (node.kind) {
     case "comparison":
     case "list":
     case "range":
     case "null":
-      return;
+      return [];
     case "boolean":
-      if (!Array.isArray(node.args) || node.args.length === 0) {
-        state.unsupported.add("an unsupported predicate");
-        return;
-      }
-      for (const arg of node.args) collectUnsupportedCategories(arg, state, depth + 1);
-      return;
+      if (!Array.isArray(node.args) || node.args.length === 0) return ["an unsupported predicate"];
+      return node.args.flatMap((arg) => inspect(arg, depth + 1));
     case "not":
-      collectUnsupportedCategories(node.arg, state, depth + 1);
-      return;
+      return inspect(node.arg, depth + 1);
     case "spatial":
-      state.unsupported.add("location");
-      return;
+      return ["location"];
     case "temporal":
-      state.unsupported.add("time");
-      return;
+      return ["time"];
     case "pattern":
-      state.unsupported.add("a text pattern");
-      return;
+      return ["a text pattern"];
     default:
-      state.unsupported.add("an unsupported predicate");
+      return ["an unsupported predicate"];
   }
 }
 

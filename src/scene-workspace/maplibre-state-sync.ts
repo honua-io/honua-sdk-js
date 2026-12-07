@@ -23,7 +23,7 @@ import {
   mapLibreViewToSceneCamera,
   sceneCameraToMapLibreView,
 } from "./camera-correspondence.js";
-import { compileMapLibreFilterSet } from "./primitives.js";
+import { type MapLibreFilterOmission, compileMapLibreFilterSet } from "./primitives.js";
 import {
   type SceneStateSyncPortDegradation,
   type SceneStateSyncRendererPort,
@@ -319,16 +319,10 @@ export function createMapLibreStateSyncPort(
         for (const omission of compilation.omitted) {
           if (reportedForSource.has(omission.key)) continue;
           reportedForSource.add(omission.key);
-          const detail =
-            omission.field !== undefined
-              ? `${omission.operator} on ${omission.field}`
-              : omission.reason !== undefined
-                ? `expression testing ${omission.reason}`
-                : "expression clause";
           core.degrade(
             slice,
             "filters-clause-not-expressible",
-            `Clause ${omission.key} (${detail}) has no 2D layer-filter expression for source ${layer.source}, so it was not applied.`,
+            `Clause ${omission.key} (${formatOmissionDetail(omission)}) has no 2D layer-filter expression for source ${layer.source}, so it was not applied.`,
             { revision },
           );
         }
@@ -607,6 +601,11 @@ function buildMappings(capabilities: {
       "Realtime status is shared for the host to render; a 2D map has no realtime surface of its own.",
     ),
   }) as SceneStateSyncMappings;
+}
+
+function formatOmissionDetail(omission: MapLibreFilterOmission): string {
+  if (omission.field !== undefined) return `${omission.operator} on ${omission.field}`;
+  return omission.reason !== undefined ? `expression testing ${omission.reason}` : "expression clause";
 }
 
 function positive(value: unknown): number | undefined {

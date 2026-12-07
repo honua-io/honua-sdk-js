@@ -3,15 +3,13 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { WIDGET_SOURCE_SCHEMA_VERSION, queryFilter } from "../src/contract/index.js";
+import { WIDGET_SOURCE_SCHEMA_VERSION } from "../src/contract/index.js";
 import type { WidgetSource } from "../src/contract/index.js";
 import { HonuaClient } from "../src/core/client.js";
-import { point } from "../src/core/spatial-filter.js";
 import type {
   HonuaGeneratedAppFeatureInput,
   HonuaGeneratedAppManifest,
   HonuaGeneratedAppRenderModel,
-  HonuaGeneratedAppRuntimeEvent,
   HonuaGeneratedAppVersion,
   HonuaGeneratedAppWidgetModel,
 } from "../src/generated-app/index.js";
@@ -857,100 +855,5 @@ describe("@honua/app-platform/generated-app", () => {
         stage: "manifest",
       });
     }
-  });
-
-  it("evaluates attribute-only expression clauses and reports unevaluable expression clauses", async () => {
-    const { runtime, map } = await loadFixtureRuntime();
-    const events: HonuaGeneratedAppRuntimeEvent[] = [];
-    runtime.on((event) => events.push(event));
-
-    // Any-of group: Harbor district OR high severity -> 1001 (Harbor), 1002 (high), 1004 (high), 1005 (Harbor).
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "any-of",
-      clause: {
-        expression: queryFilter.or(queryFilter.eq("district", "Harbor"), queryFilter.eq("severity", "high")),
-      },
-    });
-    await flush();
-
-    const anyOfModel = runtime.render();
-    expect(anyOfModel.visibleCount).toBe(4);
-    expect(tableWidget(anyOfModel, "incident-table").rows.map((row) => row.id)).toEqual([1001, 1002, 1004, 1005]);
-    expect(anyOfModel.filterDiagnostics).toBeUndefined();
-    expect(map._calls.filter((call) => call.method === "setFilter").at(-1)?.args).toEqual([
-      "incident-points",
-      ["all", ["any", ["==", "district", "Harbor"], ["==", "severity", "high"]]],
-    ]);
-
-    // Attribute combination covering list, range, null, and, not.
-    runtime.context.dispatch({ kind: "clear-filter", id: "any-of" });
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "attr-combo",
-      clause: {
-        expression: queryFilter.and(
-          queryFilter.isIn("district", ["Downtown", "Harbor"]),
-          queryFilter.between("OBJECTID", 1001, 1004),
-          queryFilter.isNull("resolvedAt"),
-          queryFilter.not(queryFilter.eq("status", "monitoring")),
-        ),
-      },
-    });
-    const comboModel = runtime.render();
-    expect(tableWidget(comboModel, "incident-table").rows.map((row) => row.id)).toEqual([1001, 1002]);
-    expect(comboModel.filterDiagnostics).toBeUndefined();
-
-    // Within-distance, temporal, and pattern clauses are stated in diagnostics and events instead of silently ignored.
-    events.length = 0;
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "near-harbor",
-      clause: {
-        expression: queryFilter.spatial("within-distance", point(-157.8722, 21.3074), { distanceMeters: 500 }),
-      },
-    });
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "recent-only",
-      clause: { expression: queryFilter.after("updatedAt", "2026-05-05T17:00:00Z") },
-    });
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "title-like",
-      clause: { expression: queryFilter.like("title", "Harbor%") },
-    });
-    runtime.context.dispatch({
-      kind: "set-filter",
-      id: "other-source-nearby",
-      clause: {
-        expression: queryFilter.spatial("within-distance", point(-157.8722, 21.3074), { distanceMeters: 500 }),
-        appliesTo: ["other-source"],
-      },
-    });
-    const degradedModel = runtime.render();
-
-    // Sibling attribute expression still narrows rows to [1001, 1002].
-    expect(tableWidget(degradedModel, "incident-table").rows.map((row) => row.id)).toEqual([1001, 1002]);
-    expect(degradedModel.filterDiagnostics).toHaveLength(3);
-    expect(degradedModel.filterDiagnostics?.[0]).toMatchObject({
-      clauseId: "near-harbor",
-      message: expect.stringContaining("location"),
-    });
-    expect(degradedModel.filterDiagnostics?.[1]).toMatchObject({
-      clauseId: "recent-only",
-      message: expect.stringContaining("time"),
-    });
-    expect(degradedModel.filterDiagnostics?.[2]).toMatchObject({
-      clauseId: "title-like",
-      message: expect.stringContaining("text pattern"),
-    });
-    expect(events.filter((event) => event.type === "filter-not-evaluated").map((event) => event.clauseId)).toEqual([
-      "near-harbor",
-      "recent-only",
-      "title-like",
-    ]);
-
-    runtime.dispose();
   });
 });

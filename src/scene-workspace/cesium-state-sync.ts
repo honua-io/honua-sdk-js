@@ -343,30 +343,14 @@ export function createCesiumStateSyncPort(
 
   function applyFilters(filters: Readonly<Record<string, FilterClause>>, revision: number): void {
     if (!entitiesCapable || !viewer.entities) return;
-    const evaluable: FilterClause[] = [];
-    for (const [key, clause] of Object.entries(filters)) {
-      if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
-      if (isExpressionFilterClause(clause)) {
-        const reason = describeUnevaluableFilterExpression(clause.expression);
-        if (reason !== undefined) {
-          core.degrade(
-            "filters",
-            "filters-clause-not-expressible",
-            `Clause ${key} cannot be evaluated against Cesium entity properties because it tests ${reason}; entities it would exclude stay visible.`,
-            { revision },
-          );
-          continue;
-        }
-      }
-      evaluable.push(clause);
+    const { evaluable, unevaluable } = partitionCesiumFilterClauses(filters, sourceId);
+    for (const omission of unevaluable) {
+      core.degrade("filters", "filters-clause-not-expressible", omission.message, { revision });
     }
     for (const entity of viewer.entities.values) {
       if (!baselineShow.has(entity.id)) baselineShow.set(entity.id, entity.show);
-      if (evaluable.length === 0) {
-        entity.show = baselineShow.get(entity.id) ?? true;
-        continue;
-      }
-      entity.show = (baselineShow.get(entity.id) ?? true) && evaluable.every((clause) => matches(entity, clause));
+      const base = baselineShow.get(entity.id) ?? true;
+      entity.show = evaluable.length === 0 ? base : base && evaluable.every((clause) => matches(entity, clause));
     }
     viewer.scene?.requestRender?.();
     core.markApplied("filters", revision, filters);
@@ -473,6 +457,32 @@ export function createCesiumStateSyncPort(
     },
   };
   return port;
+}
+
+function partitionCesiumFilterClauses(
+  filters: Readonly<Record<string, FilterClause>>,
+  sourceId: string,
+): {
+  readonly evaluable: readonly FilterClause[];
+  readonly unevaluable: readonly { readonly key: string; readonly message: string }[];
+} {
+  const evaluable: FilterClause[] = [];
+  const unevaluable: { readonly key: string; readonly message: string }[] = [];
+  for (const [key, clause] of Object.entries(filters)) {
+    if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
+    const reason = isExpressionFilterClause(clause)
+      ? describeUnevaluableFilterExpression(clause.expression)
+      : undefined;
+    if (reason === undefined) {
+      evaluable.push(clause);
+      continue;
+    }
+    unevaluable.push({
+      key,
+      message: `Clause ${key} cannot be evaluated against Cesium entity properties because it tests ${reason}; entities it would exclude stay visible.`,
+    });
+  }
+  return { evaluable, unevaluable };
 }
 
 function buildMappings(capabilities: {

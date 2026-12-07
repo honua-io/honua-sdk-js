@@ -14,10 +14,7 @@
 
 import { isCredentialQueryName } from "../connect-url-safety.js";
 import type { FeatureId, SourceId } from "../contract/types.js";
-import {
-  compileFilterExpressionToMapLibre,
-  describeUnevaluableFilterExpression,
-} from "../exploration/expression-eval.js";
+import { compileFilterClauseToMapLibre, describeUnevaluableFilterExpression } from "../exploration/expression-eval.js";
 import { type FieldFilterClause, type FilterClause, isExpressionFilterClause } from "../exploration/types.js";
 import type { SceneStateSyncFidelity } from "./state-sync.js";
 import type { SceneCameraState, SceneLayerState, SceneStoreState } from "./types.js";
@@ -2108,24 +2105,22 @@ export function compileMapLibreFilterSet(
   const omitted: MapLibreFilterOmission[] = [];
   for (const [key, clause] of Object.entries(filters)) {
     if (clause.appliesTo && clause.appliesTo.length > 0 && !clause.appliesTo.includes(sourceId)) continue;
-    if (isExpressionFilterClause(clause)) {
-      const compiledExpression = compileFilterExpressionToMapLibre(clause.expression);
-      if (Array.isArray(compiledExpression)) {
-        compiled.push(compiledExpression);
-      } else {
-        const reason = describeUnevaluableFilterExpression(clause.expression);
-        omitted.push(Object.freeze(reason === undefined ? { key } : { key, reason }));
-      }
-      continue;
-    }
-    const expression = clauseToMapLibreFilter(clause);
+    const expression = compileFilterClauseToMapLibre(clause);
     if (Array.isArray(expression)) compiled.push(expression);
-    else omitted.push(Object.freeze({ key, operator: clause.operator, field: clause.field }));
+    else omitted.push(omissionForClause(key, clause));
   }
   return Object.freeze({
     filter: compiled.length === 0 ? ["all"] : ["all", ...compiled],
     omitted: Object.freeze(omitted),
   });
+}
+
+function omissionForClause(key: string, clause: FilterClause): MapLibreFilterOmission {
+  if (!isExpressionFilterClause(clause)) {
+    return Object.freeze({ key, operator: clause.operator, field: clause.field });
+  }
+  const reason = describeUnevaluableFilterExpression(clause.expression);
+  return Object.freeze(reason === undefined ? { key } : { key, reason });
 }
 
 /**
@@ -2138,38 +2133,4 @@ export function compileMapLibreFilterSet(
  */
 export function compileMapLibreFilters(filters: Readonly<Record<string, FilterClause>>, sourceId: string): unknown[] {
   return compileMapLibreFilterSet(filters, sourceId).filter;
-}
-
-function clauseToMapLibreFilter(clause: FilterClause): unknown[] | undefined {
-  switch (clause.operator) {
-    // `FilterClause.value` is optional and the state-sync normalizer keeps a
-    // valueless clause, so an equality clause can arrive with nothing to
-    // compare against. Emitting `["==", field, undefined]` produced an
-    // unserializable filter that the renderer can reject wholesale, taking
-    // valid sibling clauses down with it; an absent operand is an omission.
-    // `null` is a legitimate operand and stays one.
-    case "=":
-      return clause.value === undefined ? undefined : ["==", clause.field, clause.value];
-    case "!=":
-      return clause.value === undefined ? undefined : ["!=", clause.field, clause.value];
-    case "<":
-    case "<=":
-    case ">":
-    case ">=":
-      return typeof clause.value === "number" ? [clause.operator, clause.field, clause.value] : undefined;
-    case "in":
-      return Array.isArray(clause.value) ? ["in", clause.field, ...clause.value] : undefined;
-    case "not-in":
-      return Array.isArray(clause.value) ? ["!in", clause.field, ...clause.value] : undefined;
-    case "is-null":
-      return ["==", clause.field, null];
-    case "is-not-null":
-      return ["!=", clause.field, null];
-    case "between":
-      return Array.isArray(clause.value) && typeof clause.value[0] === "number" && typeof clause.value[1] === "number"
-        ? ["all", [">=", clause.field, clause.value[0]], ["<=", clause.field, clause.value[1]]]
-        : undefined;
-    case "like":
-      return undefined;
-  }
 }

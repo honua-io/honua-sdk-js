@@ -26,7 +26,7 @@ import {
   type ExplorationViewController,
   type FeatureSelectionTarget,
   type FilterClause,
-  compileFilterExpressionToMapLibre,
+  compileFilterClauseToMapLibre,
   createExplorationContext,
   describeUnevaluableFilterExpression,
   evaluateAttributeFilterExpression,
@@ -1107,31 +1107,9 @@ function matchesClause(
 function compileMapLibreFilters(filters: Readonly<Record<string, FilterClause>>, sourceId: string): unknown[] {
   const compiled = Object.values(filters)
     .filter((clause) => !clause.appliesTo || clause.appliesTo.length === 0 || clause.appliesTo.includes(sourceId))
-    .map(clauseToMapLibreFilter)
+    .map(compileFilterClauseToMapLibre)
     .filter((entry): entry is unknown[] => Array.isArray(entry));
   return compiled.length === 0 ? ["all"] : ["all", ...compiled];
-}
-
-function clauseToMapLibreFilter(clause: FilterClause): unknown[] | undefined {
-  if (isExpressionFilterClause(clause)) {
-    return compileFilterExpressionToMapLibre(clause.expression);
-  }
-  switch (clause.operator) {
-    case "=":
-      return ["==", clause.field, clause.value];
-    case "!=":
-      return ["!=", clause.field, clause.value];
-    case "in":
-      return Array.isArray(clause.value) ? ["in", clause.field, ...clause.value] : undefined;
-    case "not-in":
-      return Array.isArray(clause.value) ? ["!in", clause.field, ...clause.value] : undefined;
-    case "is-null":
-      return ["==", clause.field, null];
-    case "is-not-null":
-      return ["!=", clause.field, null];
-    default:
-      return undefined;
-  }
 }
 
 function chartBuckets(
