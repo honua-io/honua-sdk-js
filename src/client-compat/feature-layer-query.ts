@@ -1,6 +1,12 @@
 import { HonuaCapabilityNotSupportedError } from "../core/errors.js";
 import { detectGeometryType } from "../core/spatial-filter.js";
-import type { GeoServicesSpatialRel, QueryFeaturesRequest, QueryMethod } from "../core/types.js";
+import type {
+  GeoServicesSpatialRel,
+  HonuaExtent,
+  HonuaFeature,
+  QueryFeaturesRequest,
+  QueryMethod,
+} from "../core/types.js";
 
 /** Feature layer query options in both the Esri `Query` spelling and the Honua request spelling. */
 export interface FeatureLayerQueryOptions {
@@ -175,4 +181,51 @@ function timeInstant(instant: unknown, layerId: string): string {
 
 function withoutUndefined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, member]) => member !== undefined)) as T;
+}
+
+export function memoryExtent(
+  features: readonly HonuaFeature[],
+  layerId: string,
+): { extent: HonuaExtent | null; count: number } {
+  let extent: HonuaExtent | null = null;
+  for (const { geometry } of features) {
+    if (!geometry) continue;
+    const spatialReference = geometry.spatialReference as HonuaExtent["spatialReference"];
+    for (const position of memoryGeometryCoordinates(geometry as Record<string, unknown>, layerId)) {
+      extent = extentIncluding(extent, position, spatialReference);
+    }
+  }
+  return { extent, count: features.length };
+}
+
+function extentIncluding(
+  extent: HonuaExtent | null,
+  [x, y]: number[],
+  spatialReference: HonuaExtent["spatialReference"],
+): HonuaExtent {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Invalid in-memory coordinates");
+  const px = x as number;
+  const py = y as number;
+  if (!extent) return { xmin: px, ymin: py, xmax: px, ymax: py, spatialReference };
+  return {
+    ...extent,
+    xmin: Math.min(extent.xmin, px),
+    ymin: Math.min(extent.ymin, py),
+    xmax: Math.max(extent.xmax, px),
+    ymax: Math.max(extent.ymax, py),
+  };
+}
+
+function memoryGeometryCoordinates(geometry: Record<string, unknown>, layerId: string): number[][] {
+  if (typeof geometry.x === "number") return [[geometry.x, geometry.y as number]];
+  if (typeof geometry.xmin === "number") {
+    return [
+      [geometry.xmin, geometry.ymin as number],
+      [geometry.xmax as number, geometry.ymax as number],
+    ];
+  }
+  if (Array.isArray(geometry.points)) return geometry.points;
+  if (Array.isArray(geometry.paths)) return geometry.paths.flat();
+  if (Array.isArray(geometry.rings)) return geometry.rings.flat();
+  throw new HonuaCapabilityNotSupportedError("geometry extent", "in-memory", layerId);
 }
