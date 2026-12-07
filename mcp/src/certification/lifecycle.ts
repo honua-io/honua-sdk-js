@@ -9,6 +9,7 @@ import {
   checkPaginationContract,
 } from "./contracts.js";
 import { type EditTarget, resolveEditTarget } from "./fixtures.js";
+import { queryPagePayload } from "./tool-result.js";
 
 /**
  * Deep, stateful certification contracts (A5 provability): the mutating-tool
@@ -40,6 +41,8 @@ export interface DeepContractOptions {
   client: Client;
   /** Layer-index argument name the target advertises (see `advertisedLayerKey`). */
   layerKey?: "layerId" | "serviceLayerIndex";
+  /** Protocol-neutral source reference when the target has no GeoServices layer addressing. */
+  sourceRef?: string;
   advertisedToolNames: Set<string>;
   /** Whether the backend is the disposable offline mock (auto-allows mutation). */
   isDisposableBackend: boolean;
@@ -363,6 +366,40 @@ async function runJobLifecycle(options: DeepContractOptions, mutationAllowed: bo
   }
 }
 
+function queryFeatureKey(id: unknown): string {
+  if ((typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id.trim().length > 0)) {
+    return String(id);
+  }
+  throw new Error("query feature must contain a finite numeric or nonempty string identifier");
+}
+
+async function fetchQueryPages(options: DeepContractOptions, target: EditTarget): Promise<ListPage[] | "single-page"> {
+  const pages: ListPage[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
+    const targetArgs: Record<string, unknown> = options.sourceRef
+      ? { source: options.sourceRef }
+      : { serviceId: target.serviceId, [options.layerKey ?? "layerId"]: target.layerId };
+    const args: Record<string, unknown> = {
+      ...targetArgs,
+      limit: PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    };
+    const structuredContent = queryPagePayload(await callTool(options.client, QUERY_TOOL, args));
+    const nextCursor = structuredContent.nextCursor;
+    if (pages.length === 0 && nextCursor == null) {
+      return "single-page";
+    }
+    const keys = featureObjectIds({ structuredContent }).map(queryFeatureKey);
+    pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
+    if (typeof nextCursor !== "string") {
+      break;
+    }
+    cursor = nextCursor;
+  }
+  return pages;
+}
+
 // ── Contract 3: query_features pagination (read-only, safe against any target) ─
 
 async function runQueryPagination(options: DeepContractOptions, target: EditTarget): Promise<ContractCheck> {
@@ -374,36 +411,10 @@ async function runQueryPagination(options: DeepContractOptions, target: EditTarg
     return skip(contract, QUERY_TOOL, `no published layer to page: ${options.targetUnavailable}`);
   }
 
-  const { client } = options;
   try {
-    const pages: ListPage[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < MAX_FEATURE_PAGES; i++) {
-      const args: Record<string, unknown> = {
-        serviceId: target.serviceId,
-        [options.layerKey ?? "layerId"]: target.layerId,
-        limit: PAGE_LIMIT,
-      };
-      if (cursor) {
-        args.cursor = cursor;
-      }
-      const result = await callTool(client, QUERY_TOOL, args);
-      const keys = featureObjectIds(result).map((id) => String(id));
-      const nextCursor = result.structuredContent?.nextCursor;
-      pages.push({ keys, nextCursor: typeof nextCursor === "string" ? nextCursor : undefined });
-      if (typeof nextCursor !== "string") {
-        break;
-      }
-      cursor = nextCursor;
-    }
-
-    const paginated = pages.length > 1 || pages[0]?.nextCursor !== undefined;
-    if (!paginated) {
-      return skip(
-        contract,
-        QUERY_TOOL,
-        `surface returned a single page with no nextCursor (pagination not exercised — pre-P1 surface or fewer than ${PAGE_LIMIT} features)`,
-      );
+    const pages = await fetchQueryPages(options, target);
+    if (pages === "single-page") {
+      return skip(contract, QUERY_TOOL, "surface returned a single page with no nextCursor (pagination not exercised)");
     }
     const outcome = checkPaginationContract(pages);
     return {

@@ -9,7 +9,7 @@
  * executes anything. `execute()` is the only execution path and accepts plans
  * only — never raw natural language. Read-only plans may auto-execute under
  * policy; anything mutating or viewport-changing requires a signed
- * agent-safety approval envelope. Every execution emits a receipt.
+ * agent-safety approval envelope. Resolved execution includes a receipt.
  *
  * The LLM transport is a caller-provided callback; this module depends on no
  * model-vendor SDK. Recorded request/response exchanges replay
@@ -60,6 +60,7 @@ import {
   toHonuaMcpToolDefinitions,
   toHonuaOpenAiToolDefinitions,
 } from "../agent-tools/index.js";
+import { validateToolArgsAgainstSchema } from "../agent-tools/validate-args.js";
 import type { Capability, Query } from "../contract/index.js";
 import { HonuaSdkError } from "../core/error-envelope.js";
 import {
@@ -228,7 +229,7 @@ export interface NlMapControlPolicy {
 export interface NlMapControlToolsOptions {
   /** The agent-tools runtime/map host the plan executes against. */
   readonly runtime: HonuaAgentRuntime;
-  /** Restrict the tool surface shown to the model. Default: all ten tools. */
+  /** Restrict the tool surface shown to the model. Default: all agent tools. */
   readonly tools?: ReadonlyArray<HonuaAgentToolName>;
   readonly context?: HonuaAgentContextOptions;
 }
@@ -274,7 +275,7 @@ export interface NlMapPlanReceiptStep {
   readonly status: HonuaAgentToolStatus | "skipped";
 }
 
-/** Emitted for every execution; content-addressed and optionally signed. */
+/** Included in resolved executions; content-addressed and optionally signed. */
 export interface NlMapPlanReceipt {
   readonly kind: typeof NL_MAP_PLAN_RECEIPT_KIND;
   readonly version: typeof NL_MAP_CONTROL_VERSION;
@@ -408,7 +409,7 @@ export const NL_MAP_CONTROL_TOOL_DEFINITIONS: readonly NlMapControlToolDefinitio
 ];
 
 export interface NlMapControlToolDefinitionsOptions {
-  /** Include the ten underlying agent tools alongside the NL surface. Default `true`. */
+  /** Include the underlying agent tools alongside the NL surface. Default `true`. */
   readonly includeAgentTools?: boolean;
 }
 
@@ -544,62 +545,31 @@ function assertNlMapPlan(input: unknown): NlMapPlan {
 
 // ── JSON-schema argument validation (agent-tools schema subset) ───────────
 
-function schemaTypeMatches(type: string, value: unknown): boolean {
-  switch (type) {
-    case "object":
-      return typeof value === "object" && value !== null && !Array.isArray(value);
-    case "array":
-      return Array.isArray(value);
-    case "string":
-      return typeof value === "string";
-    case "number":
-      return typeof value === "number" && Number.isFinite(value);
-    case "boolean":
-      return typeof value === "boolean";
-    default:
-      return true;
-  }
+function schemaIssues(schema: HonuaAgentJsonSchema, value: unknown, path: string): string[] {
+  const wrappedSchema: HonuaAgentJsonSchema = { type: "object", properties: { value: schema } };
+  const issues = validateToolArgsAgainstSchema(wrappedSchema, { value }).map(
+    (issue) => `${path}${issue.path.slice("value".length)}: ${issue.message}`,
+  );
+  return [...issues, ...additionalPropertyIssues(schema, value, path)];
 }
 
-function schemaIssues(schema: HonuaAgentJsonSchema, value: unknown, path: string): string[] {
-  const issues: string[] = [];
-  if (schema.type !== undefined) {
-    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-    if (!types.some((type) => schemaTypeMatches(type, value))) {
-      issues.push(`${path}: expected ${types.join(" | ")}`);
-      return issues;
-    }
-  }
-  if (schema.enum && !schema.enum.includes(value)) {
-    issues.push(`${path}: expected one of ${schema.enum.map((entry) => JSON.stringify(entry)).join(", ")}`);
-    return issues;
-  }
-  if (typeof value === "number") {
-    if (schema.minimum !== undefined && value < schema.minimum) issues.push(`${path}: minimum is ${schema.minimum}`);
-    if (schema.maximum !== undefined && value > schema.maximum) issues.push(`${path}: maximum is ${schema.maximum}`);
-  }
+function additionalPropertyIssues(schema: HonuaAgentJsonSchema, value: unknown, path: string): string[] {
   if (Array.isArray(value) && schema.items) {
-    value.forEach((entry, index) =>
-      issues.push(...schemaIssues(schema.items as HonuaAgentJsonSchema, entry, `${path}[${index}]`)),
+    return value.flatMap((entry, index) =>
+      additionalPropertyIssues(schema.items as HonuaAgentJsonSchema, entry, `${path}[${index}]`),
     );
   }
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
-    for (const required of schema.required ?? []) {
-      if (record[required] === undefined) issues.push(`${path}: missing required property "${required}"`);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.entries(value).flatMap(([key, entry]) => {
+    const childPath = `${path}.${key}`;
+    const propertySchema = schema.properties?.[key];
+    if (propertySchema) return additionalPropertyIssues(propertySchema, entry, childPath);
+    if (schema.additionalProperties === false) return [`${path}: unknown property "${key}"`];
+    if (typeof schema.additionalProperties === "object") {
+      return schemaIssues(schema.additionalProperties, entry, childPath);
     }
-    for (const [key, entry] of Object.entries(record)) {
-      const propertySchema = schema.properties?.[key];
-      if (propertySchema) {
-        issues.push(...schemaIssues(propertySchema, entry, `${path}.${key}`));
-      } else if (schema.additionalProperties === false) {
-        issues.push(`${path}: unknown property "${key}"`);
-      } else if (typeof schema.additionalProperties === "object") {
-        issues.push(...schemaIssues(schema.additionalProperties, entry, `${path}.${key}`));
-      }
-    }
-  }
-  return issues;
+    return [];
+  });
 }
 
 // ── Propose: completion parsing into a typed plan ─────────────────────────

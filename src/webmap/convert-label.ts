@@ -7,6 +7,7 @@
  * @module
  */
 
+import { scaleRangeToZoomRange } from "../core/map-scale.js";
 import type { HonuaLayerSpecification } from "../style/specification.js";
 import { geoServicesColorToCss } from "./convert-symbol.js";
 import type { WebMapLabelClass, WebMapTextSymbol } from "./types.js";
@@ -46,8 +47,7 @@ export function convertLabelingInfo(
     }
 
     // Apply scale constraints
-    if (lc.minScale) layer.maxzoom = scaleToZoom(lc.minScale);
-    if (lc.maxScale) layer.minzoom = scaleToZoom(lc.maxScale);
+    Object.assign(layer, scaleRangeToZoomRange(lc));
 
     // Apply where clause as filter
     if (lc.where) {
@@ -132,11 +132,4 @@ function applyTextSymbolStyle(symbol: WebMapTextSymbol, layer: HonuaLayerSpecifi
     if (symbol.font.size != null) layout["text-size"] = symbol.font.size;
     if (symbol.font.family) layout["text-font"] = [symbol.font.family];
   }
-}
-
-/** Approximate Esri scale denominator to MapLibre zoom level. */
-function scaleToZoom(scale: number): number {
-  if (scale <= 0) return 0;
-  // Esri uses 96 DPI; at zoom 0, scale ≈ 559082264
-  return Math.round(Math.log2(559082264 / scale) * 100) / 100;
 }

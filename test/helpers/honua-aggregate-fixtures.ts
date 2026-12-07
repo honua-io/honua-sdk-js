@@ -85,8 +85,9 @@ export interface AggregateCall {
   readonly figures: Readonly<Record<string, WireFigure & Record<string, unknown>>>;
 }
 
-/** An OGC API Features source whose aggregate route answers every figure from the recorded responses. */
-export function aggregateFixture() {
+/** An OGC API Features source whose aggregate route answers every figure from the recorded responses, or an override. */
+export function aggregateFixture(answerOverrides: Readonly<Record<string, unknown>> = {}) {
+  const recorded = { ...RECORDED_FIGURES, ...answerOverrides };
   const calls: AggregateCall[] = [];
   const fetchFn = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
@@ -94,7 +95,7 @@ export function aggregateFixture() {
     const { figures } = JSON.parse(String(init?.body)) as { figures: AggregateCall["figures"] };
     calls.push({ url, figures });
     const answers = Object.fromEntries(
-      Object.entries(figures).map(([name, figure]) => [name, RECORDED_FIGURES[recordedKey(figure)]]),
+      Object.entries(figures).map(([name, figure]) => [name, recorded[recordedKey(figure)]]),
     );
     return jsonResponse({ figures: answers });
   });
