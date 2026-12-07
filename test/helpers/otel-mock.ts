@@ -143,13 +143,13 @@ export function emptyGrpcQueryResponse(): Response {
   );
 }
 
-export function featurePageBytes(id: bigint, isLastPage: boolean, objectIdFieldName?: string): Uint8Array {
+export function firstFeaturePageBytes(id: bigint, objectIdFieldName: string): Uint8Array {
   return toBinary(
     FeaturePageSchema,
-    create(FeaturePageSchema, {
-      ...(objectIdFieldName ? { objectIdFieldName } : {}),
-      features: [{ id }],
-      isLastPage,
-    }),
+    create(FeaturePageSchema, { objectIdFieldName, features: [{ id }], isLastPage: false }),
   );
+}
+
+export function finalFeaturePageBytes(id: bigint): Uint8Array {
+  return toBinary(FeaturePageSchema, create(FeaturePageSchema, { features: [{ id }], isLastPage: true }));
 }

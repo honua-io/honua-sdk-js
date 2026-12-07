@@ -29,7 +29,8 @@ import { HonuaClient as BrowserGrpcWebHonuaClient } from "../src/grpc-web.js";
 import {
   createMockOtel,
   emptyGrpcQueryResponse,
-  featurePageBytes,
+  finalFeaturePageBytes,
+  firstFeaturePageBytes,
   grpcStreamWireResponse,
   grpcTrailerErrorResponse,
 } from "./helpers/otel-mock.js";
@@ -192,8 +193,8 @@ test("gRPC exhausted retries emit retry metrics, error counter, and failure-rece
 
 test("gRPC server-streaming calls complete and close spans on success and early break", async () => {
   const mock = createMockOtel();
-  const page1 = featurePageBytes(1n, false, "OBJECTID");
-  const page2 = featurePageBytes(2n, true);
+  const page1 = firstFeaturePageBytes(1n, "OBJECTID");
+  const page2 = finalFeaturePageBytes(2n);
   const client = createGrpcClient(
     vi.fn(async () => grpcStreamWireResponse([page1, page2], ["grpc-status: 0"])),
     { telemetry: { tracer: mock.tracer, meter: mock.meter } },
@@ -215,7 +216,7 @@ test("gRPC server-streaming calls complete and close spans on success and early 
 
 test("gRPC server-streaming mid-stream errors record status, receipt, and error counter", async () => {
   const mock = createMockOtel();
-  const page1 = featurePageBytes(1n, false, "OBJECTID");
+  const page1 = firstFeaturePageBytes(1n, "OBJECTID");
   const client = createGrpcClient(
     vi.fn(async () =>
       grpcStreamWireResponse(
