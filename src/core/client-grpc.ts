@@ -13,6 +13,8 @@ import {
   shouldRetryGrpcCall,
   sleep,
 } from "./request-pipeline.js";
+import { buildGrpcTelemetryInterceptor } from "./telemetry-grpc.js";
+import type { HonuaTelemetryRecorder, HonuaTelemetrySpanHandle } from "./telemetry-types.js";
 import type {
   ApplyEditsRequest,
   ApplyServiceEditsRequest,
@@ -116,12 +118,14 @@ export interface HonuaGrpcChannelConfig {
   readonly loadRuntime: () => Promise<GrpcWebRuntimeHandles>;
   readonly loadAdapter: () => Promise<GrpcAdapterModule>;
   readonly getOverrideClient?: () => HonuaGrpcConnectClient | undefined;
+  readonly telemetry?: HonuaTelemetryRecorder;
 }
 
 /** Lazy Connect-RPC / gRPC-Web channel owned by `HonuaClient`. */
 export class HonuaGrpcChannel {
   private connectClient: HonuaGrpcConnectClient | undefined;
   private connectClientPromise: Promise<HonuaGrpcConnectClient> | undefined;
+  private readonly activeTelemetryHandles = new WeakMap<object, HonuaTelemetrySpanHandle>();
 
   public constructor(private readonly config: HonuaGrpcChannelConfig) {}
 
@@ -272,13 +276,24 @@ export class HonuaGrpcChannel {
       if (req.stream || !this.config.retryOptions) return next(req);
       const { REPLAY_SAFE_GRPC_METHODS } = await this.config.loadAdapter();
       if (!REPLAY_SAFE_GRPC_METHODS.has(req.method?.name ?? "")) return next(req);
-      return executeWithGrpcRetries(this.config.retryOptions, () => next(req), req.signal);
+      const telemetryHandle = this.activeTelemetryHandles.get(req);
+      return executeWithGrpcRetries(this.config.retryOptions, () => next(req), {
+        signal: req.signal,
+        onRetry: telemetryHandle ? (error) => telemetryHandle.recordRetry?.(error) : undefined,
+      });
     };
+  }
+
+  public buildTelemetryInterceptor(): Interceptor {
+    const telemetry = this.config.telemetry;
+    if (!telemetry) return (next) => (req) => next(req);
+    return buildGrpcTelemetryInterceptor(telemetry, this.activeTelemetryHandles) as Interceptor;
   }
 
   public buildTransportOptions() {
     const interceptors: Interceptor[] = [this.buildAuthInterceptor()];
     if (this.config.retryOptions) interceptors.unshift(this.buildRetryInterceptor());
+    if (this.config.telemetry) interceptors.unshift(this.buildTelemetryInterceptor());
     return {
       baseUrl: this.config.baseUrl,
       fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -299,13 +314,16 @@ export class HonuaGrpcChannel {
 async function executeWithGrpcRetries<T>(
   retryOptions: NormalizedRetryOptions,
   invoke: () => Promise<T>,
-  signal: AbortSignal | undefined,
+  options: { readonly signal?: AbortSignal; readonly onRetry?: (error: unknown) => void },
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     const settled = await tryGrpcInvocation(invoke);
     if (settled.ok) return settled.value;
-    if (!shouldRetryGrpcCall(retryOptions, attempt, settled.error, signal?.aborted === true)) throw settled.error;
-    await sleep(resolveGrpcRetryDelayMs(retryOptions, attempt, settled.error), signal);
+    if (!shouldRetryGrpcCall(retryOptions, attempt, settled.error, options.signal?.aborted === true)) {
+      throw settled.error;
+    }
+    await sleep(resolveGrpcRetryDelayMs(retryOptions, attempt, settled.error), options.signal);
+    options.onRetry?.(settled.error);
   }
 }
 

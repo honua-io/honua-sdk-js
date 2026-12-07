@@ -5,10 +5,16 @@ import { HonuaHttpError, HonuaRateLimitError, isHonuaError } from "../src/core/e
 import { toGeoServicesError, toHttpError } from "../src/core/request-pipeline.js";
 import {
   HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE,
+  HONUA_TELEMETRY_FAILURE_CODE_ATTRIBUTE,
+  HONUA_TELEMETRY_FAILURE_KIND_ATTRIBUTE,
+  HONUA_TELEMETRY_FAILURE_RETRYABLE_ATTRIBUTE,
   HONUA_TELEMETRY_METER_NAME,
   HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE,
   HONUA_TELEMETRY_REQUEST_DURATION_METRIC,
   HONUA_TELEMETRY_REQUEST_ERRORS_METRIC,
+  HONUA_TELEMETRY_REQUEST_ID_ATTRIBUTE,
+  HONUA_TELEMETRY_REQUEST_RETRIES_METRIC,
+  HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE,
   HONUA_TELEMETRY_SOURCE_NAME,
   HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE,
   type OtelCounter,
@@ -56,6 +62,7 @@ function createMockOtel() {
   const spans: RecordedSpan[] = [];
   const durationRecords: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
   const errorCounts: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
+  const retryCounts: Array<{ value: number; attributes?: TelemetryAttributes }> = [];
   const createdInstruments: string[] = [];
 
   const tracer: OtelTracer = {
@@ -73,8 +80,11 @@ function createMockOtel() {
   const histogram: OtelHistogram = {
     record: (value, attributes) => durationRecords.push({ value, attributes }),
   };
-  const counter: OtelCounter = {
+  const errorCounter: OtelCounter = {
     add: (value, attributes) => errorCounts.push({ value, attributes }),
+  };
+  const retryCounter: OtelCounter = {
+    add: (value, attributes) => retryCounts.push({ value, attributes }),
   };
   const meter: OtelMeter = {
     createHistogram(name) {
@@ -83,10 +93,10 @@ function createMockOtel() {
     },
     createCounter(name) {
       createdInstruments.push(name);
-      return counter;
+      return name === HONUA_TELEMETRY_REQUEST_RETRIES_METRIC ? retryCounter : errorCounter;
     },
   };
-  return { tracer, meter, spans, durationRecords, errorCounts, createdInstruments };
+  return { tracer, meter, spans, durationRecords, errorCounts, retryCounts, createdInstruments };
 }
 
 function honuaNamedOpenTelemetryApi(mock: ReturnType<typeof createMockOtel>) {
@@ -219,10 +229,12 @@ test("HonuaClient records OpenTelemetry spans, duration histogram, and W3C trace
   expect(mock.createdInstruments).toEqual([
     HONUA_TELEMETRY_REQUEST_DURATION_METRIC,
     HONUA_TELEMETRY_REQUEST_ERRORS_METRIC,
+    HONUA_TELEMETRY_REQUEST_RETRIES_METRIC,
   ]);
   expect(capturedTraceparent).toBe("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
   expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]).toBe("featureserver");
   expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("200");
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE]).toBe(0);
   expect(mock.spans[0]?.status?.code).toBe(1);
   expect(mock.spans[0]?.ended).toBe(true);
   expect(mock.durationRecords[0]?.attributes).toEqual({
@@ -230,6 +242,7 @@ test("HonuaClient records OpenTelemetry spans, duration histogram, and W3C trace
     [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: "200",
   });
   expect(mock.errorCounts).toHaveLength(0);
+  expect(mock.retryCounts).toHaveLength(0);
 });
 
 test("HonuaClient records OpenTelemetry error counter and error span status on failed requests", async () => {
@@ -237,7 +250,7 @@ test("HonuaClient records OpenTelemetry error counter and error span status on f
   const fetchFn = vi.fn(async () => {
     return new Response(JSON.stringify({ message: "Throttled" }), {
       status: 429,
-      headers: { "Content-Type": "application/json", "Retry-After": "1" },
+      headers: { "Content-Type": "application/json", "Retry-After": "1", "x-request-id": "req-http-429" },
     });
   });
 
@@ -252,6 +265,10 @@ test("HonuaClient records OpenTelemetry error counter and error span status on f
   expect(mock.spans[0]?.status?.code).toBe(2);
   expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_ERROR_TYPE_ATTRIBUTE]).toBe("core.http.transient");
   expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("429");
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_FAILURE_KIND_ATTRIBUTE]).toBe("throttled");
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_FAILURE_CODE_ATTRIBUTE]).toBe("rate_limit_exceeded");
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_FAILURE_RETRYABLE_ATTRIBUTE]).toBe(true);
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_REQUEST_ID_ATTRIBUTE]).toBe("req-http-429");
   expect(mock.errorCounts[0]?.attributes).toEqual({
     [HONUA_TELEMETRY_PROTOCOL_ATTRIBUTE]: "ogc-features",
     [HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]: "429",
@@ -320,6 +337,10 @@ test("HonuaClient telemetry reports the status of the attempt that ended the req
   expect(fetchFn).toHaveBeenCalledTimes(2);
   expect((error as HonuaHttpError).statusCode).toBe(400);
   expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("400");
+  expect(mock.spans[0]?.attributes[HONUA_TELEMETRY_RETRY_COUNT_ATTRIBUTE]).toBe(1);
+  expect(mock.retryCounts).toHaveLength(1);
+  expect(mock.retryCounts[0]?.attributes?.[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("503");
+  expect(mock.errorCounts).toHaveLength(1);
   expect(mock.errorCounts[0]?.attributes?.[HONUA_TELEMETRY_STATUS_CODE_ATTRIBUTE]).toBe("400");
 });
 

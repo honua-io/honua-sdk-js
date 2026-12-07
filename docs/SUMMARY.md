@@ -86,6 +86,7 @@
 * [MapLibre GL JS Runtime (`@honua/sdk-js/runtime`)](maplibre-runtime.md)
 * [Natural-language map control (`@honua/sdk-js/agent-tools`)](nl-map-control.md)
 * [Downloadable offline regions (experimental)](offline-regions.md)
+* [OpenTelemetry observability](observability.md)
 * [OGC API Client](ogc-api.md)
 * [Operator Components](operator-components.md)
 * [Plugin manifest and certification contract](plugin-manifest-certification.md)

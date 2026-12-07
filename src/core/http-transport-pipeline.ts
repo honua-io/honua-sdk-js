@@ -69,6 +69,7 @@ interface AttemptState<T> {
   readonly retrySignal: AbortSignal | undefined;
   readonly timeout: ReturnType<typeof createTimeoutSignal>;
   readonly options: ExecuteRequestOptions<T>;
+  readonly onRetry?: (error: unknown, statusCode?: number) => void;
 }
 
 interface FetchAttemptInput<T> {
@@ -79,6 +80,7 @@ interface FetchAttemptInput<T> {
   readonly timeout: ReturnType<typeof createTimeoutSignal>;
   readonly startTime: number;
   readonly options: ExecuteRequestOptions<T>;
+  readonly onRetry?: (error: unknown, statusCode?: number) => void;
 }
 
 interface DeadlineTracker {
@@ -112,6 +114,7 @@ interface SingleAttemptInput<T> {
   readonly refreshedAuth: boolean;
   readonly options: ExecuteRequestOptions<T>;
   readonly onAttemptStatus?: (status: number | undefined) => void;
+  readonly onRetry?: (error: unknown, statusCode?: number) => void;
 }
 
 type SingleAttemptStep<T> =
@@ -185,6 +188,9 @@ export class HttpRequestExecutor {
     const retrySignal = options.callerSignal ?? request.init.signal ?? undefined;
     let refreshedAuth = false;
     const started = opStartTime ?? 0;
+    const onRetry = telemetrySpan?.recordRetry
+      ? (error: unknown, statusCode?: number) => telemetrySpan.recordRetry?.(error, statusCode)
+      : undefined;
 
     for (let attempt = 0; ; attempt += 1) {
       const step = await this.executeSingleAttempt({
@@ -195,6 +201,7 @@ export class HttpRequestExecutor {
         refreshedAuth,
         options,
         onAttemptStatus,
+        onRetry,
       });
       if (step.kind === "done") {
         telemetrySpan?.recordSuccess(step.status ?? 200, performance.now() - started);
@@ -219,6 +226,7 @@ export class HttpRequestExecutor {
       timeout,
       startTime,
       options,
+      onRetry: input.onRetry,
     });
     if (fetched.replay) return { kind: "replay" };
     if ("value" in fetched) return { kind: "done", value: fetched.value };
@@ -236,6 +244,7 @@ export class HttpRequestExecutor {
       retrySignal,
       timeout,
       options,
+      onRetry: input.onRetry,
     });
     if (!outcome.replay) return { kind: "done", value: outcome.value, status };
     return { kind: "replay", nextRequest: outcome.nextRequest, refreshedAuth: outcome.refreshedAuth };
@@ -268,6 +277,7 @@ export class HttpRequestExecutor {
     ) {
       await options.beforeReplay?.(cloneRequestContext(request), undefined, "retry");
       await this.sleepBeforeRetry(attempt, undefined, retrySignal);
+      input.onRetry?.(normalizedError, undefined);
       return { replay: true };
     }
     const fallback = options.onTerminalError?.(normalizedError);
@@ -429,7 +439,10 @@ export class HttpRequestExecutor {
       beforeReplay: state.options.beforeReplay,
     });
     if (recovery.action === "auth-refresh") return { replay: true, nextRequest: recovery.request, refreshedAuth: true };
-    if (recovery.action === "retry") return { replay: true };
+    if (recovery.action === "retry") {
+      state.onRetry?.(httpError, state.response.status);
+      return { replay: true };
+    }
     const fallback = state.options.onTerminalError?.(httpError);
     if (fallback !== undefined) return { replay: false, value: fallback };
     if (state.options.deadlineThroughFinalize) {
@@ -456,6 +469,7 @@ export class HttpRequestExecutor {
     ) {
       await options.beforeReplay?.(cloneRequestContext(request), undefined, "retry");
       await this.sleepBeforeRetry(attempt, undefined, retrySignal);
+      state.onRetry?.(terminalError, undefined);
       return { replay: true };
     }
     const fallback = timeout.didTimeout ? options.onTerminalError?.(terminalError) : undefined;

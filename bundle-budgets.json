@@ -1,5 +1,6 @@
 {
   "$comment": [
+    "gRPC OpenTelemetry tracing, metrics, retry counting, and failure-receipt attributes (#2903): adding gRPC-Web span/metric instrumentation (unary and server-streaming), W3C traceparent/tracestate metadata propagation, honua.client.request.retries counter, and Honua failure-receipt span attributes with zero @opentelemetry/api dependency resets only the single exceeded metric to ceil(measured * 1.1) — /honua gzip (316112 -> 347724). Root ., browser-iife, browser-esm, /honua min, tree-shake:HonuaClient, tree-shake:protocol-module, and all other 36 entrypoints remain strictly within existing ceilings.",
     "FeatureLayerCompat now maps every Esri Query property onto the core request (geometry type inference, spatial relationship names, time extents) and resolves the object ID field from layer metadata; the client it builds carries sign-out invalidation, abortable refresh locks, and lifetime-bounded refresh skew. Only tree-shake:client-compat-FeatureLayerCompat (109547 -> 120502 min, 32784 -> 36063 gzip) and /auth min (31795 -> 34975) are reset, to ceil(measured * 1.1).",
     "OGC Features longitude-first answers for latitude-first CRSs, the core.result-truncated paging error and the shared geometry position walker reset only the three exceeded metrics to ceil(measured * 1.1): root . min (934648 -> 1029909), /runtime gzip (267311 -> 294066) and /map gzip (63596 -> 70121). All other entrypoint metrics remain within existing ceilings.",
     "/agent-tools ships the lazy ML-DSA-65 transcript verifier. The full entrypoint measures 235359 minified / 74176 gzip bytes with its cryptography dependency and has ceilings at ceil(actual * 1.1).",
@@ -160,7 +161,7 @@
     },
     "/honua": {
       "min": 1165896,
-      "gzip": 315985
+      "gzip": 347724
     },
     "/contract": {
       "min": 1780458,

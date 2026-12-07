@@ -241,6 +241,7 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
         if (!Object.prototype.hasOwnProperty.call(this, "connectClient")) return undefined;
         return (this as unknown as { connectClient?: HonuaGrpcConnectClient }).connectClient;
       },
+      telemetry: this.telemetry,
     });
   }
 
@@ -831,6 +832,11 @@ export class HonuaClient extends HonuaHttpTransport implements HonuaProtocolTran
   /** @internal */
   protected buildConnectRetryInterceptor() {
     return this.grpcChannel.buildRetryInterceptor();
+  }
+
+  /** @internal */
+  protected buildConnectTelemetryInterceptor() {
+    return this.grpcChannel.buildTelemetryInterceptor();
   }
 
   /** @internal */
