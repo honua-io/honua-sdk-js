@@ -4,9 +4,10 @@ Slim, compile-gated agent skills verified against built `@honua/sdk` and `@honua
 
 | Skill | Purpose | Lines | Status |
 | --- | --- | ---: | --- |
-| [`build-a-map-app`](./build-a-map-app/SKILL.md) | One-call `honua.mount()`, visualization presets, escaped popups, `<honua-map>` | <= 100 | `verified-offline` |
-| [`build-a-dashboard`](./build-a-dashboard/SKILL.md) | Linked `<honua-exploration>` dashboards, live geofence streams, React hooks | <= 100 | `verified-offline` |
-| [`connect-data`](./connect-data/SKILL.md) | Protocol-neutral queries, GeoParquet 2.0, spatial joins, atomic `applyEdits` | <= 100 | `verified-offline` |
+| [`build-a-map-app`](./build-a-map-app/SKILL.md) | `honua.mount()`, live `setVisualization()`, `<honua-map>` overlays & click events, local/remote sources | <= 100 | `verified-offline` |
+| [`build-a-dashboard`](./build-a-dashboard/SKILL.md) | Linked `<honua-exploration>` dashboards, vanilla TS `ExplorationContext`, pinned filters, alerts, React hooks | <= 100 | `verified-offline` |
+| [`connect-data`](./connect-data/SKILL.md) | Local & remote sources, `@honua/sdk/geometry` & `/routing`, GeoParquet 2.0, atomic `applyEdits` & 409 receipts | <= 100 | `verified-offline` |
+| [`interactive-gis-apps`](./interactive-gis-apps/SKILL.md) | Live/offline `stream.push()` + dual-zone geofencing, spatial screening, draft-preserving editable inspectors | <= 100 | `verified-offline` |
 
 Every skill is enforced in CI by `packages/ui/test/skills-compile-gate.test.ts`:
 - `<= 100` lines per skill

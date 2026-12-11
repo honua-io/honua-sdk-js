@@ -11,6 +11,7 @@ const REQUIRED_SKILLS = [
   "skills/build-a-map-app/SKILL.md",
   "skills/build-a-dashboard/SKILL.md",
   "skills/connect-data/SKILL.md",
+  "skills/interactive-gis-apps/SKILL.md",
 ] as const;
 
 const FORBIDDEN_PATTERNS: readonly { readonly name: string; readonly re: RegExp }[] = [
@@ -153,7 +154,7 @@ function validateHonuaHtmlBlocks(html: string): string[] {
 }
 
 describe("Skill compile gate & HTML attribute validation", () => {
-  it("enforces <= 100 lines, 0 doc-test=skip, 0 as any, 0 Esri wire leaks, and safety checklist across all 3 skills", () => {
+  it("enforces <= 100 lines, 0 doc-test=skip, 0 as any, 0 Esri wire leaks, and safety checklist across all skills", () => {
     for (const rel of REQUIRED_SKILLS) {
       const text = readFileSync(resolve(ROOT, rel), "utf8");
       const lineCount = text.split(/\r?\n/).length;
@@ -190,7 +191,7 @@ describe("Skill compile gate & HTML attribute validation", () => {
     expect(snippets.length).toBeGreaterThanOrEqual(4);
     const errors = typecheckVirtualSnippets(snippets);
     expect(errors, `Skill TypeScript compile errors:\n${errors.join("\n")}`).toEqual([]);
-  });
+  }, 20_000);
 
   it("validates every <honua-*> tag and attribute in skills/*/SKILL.md against real observedAttributes", () => {
     const allErrors: string[] = [];

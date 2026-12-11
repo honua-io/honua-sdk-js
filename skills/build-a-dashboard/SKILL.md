@@ -1,56 +1,62 @@
 ---
 name: build-a-dashboard
-description: Build linked GIS dashboards and real-time geofence operations views with @honua/ui <honua-exploration>, cross-filtering widgets, and React hooks.
+description: Build linked GIS dashboards and real-time operational views with @honua/ui <honua-exploration>, ExplorationContext filters, alerts, and React hooks.
 status: verified-offline
 sdk: "@honua/ui@1.0.0-alpha.0"
 ---
 
 # Build a Dashboard with @honua/ui
 
-Use ONE container (`<honua-exploration>`) backed by ONE `ExplorationContext` store.
-Child controls discover the store via W3C `context-request` and compose filters
-non-destructively with `AND` — clearing one widget never clobbers another.
+Use ONE `<honua-exploration>` container backed by ONE `ExplorationContext` store.
+Child controls discover the store via W3C `context-request` and compose keyed filters
+non-destructively with `AND`. Import `maplibre-gl/dist/maplibre-gl.css` once in your app entry.
 
-## 1. Declarative cross-filtering GIS dashboard
+## 1. Declarative cross-filtering dashboard (with alerts & theme toggle)
 
 ```html
-<honua-exploration endpoint="https://demo.honua.io" source="maui-parcels/0" layout="grid" theme="light" color-field="zone">
+<honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone">
+  <honua-alert-banner allow-acknowledge show-nominal max-items="3"></honua-alert-banner>
   <honua-indicator stat="count" label="Active Parcels"></honua-indicator>
   <honua-indicator stat="sum" field="assessed_value" format="currency" label="Assessed Value"></honua-indicator>
   <honua-search placeholder="Search TMK or zone"></honua-search>
   <honua-filter-builder fields="zone,assessed_value"></honua-filter-builder>
   <honua-export format="csv" fields="tmk,zone,assessed_value" label="Export CSV"></honua-export>
-  <honua-map center="-156.34,20.80" zoom="10" basemap="light" color-field="zone" popup-fields="tmk,zone,assessed_value"></honua-map>
+  <honua-map center="-156.34,20.80" zoom="10" color-field="zone" popup-fields="tmk,zone,assessed_value"></honua-map>
   <honua-chart group-by="zone" stat="count" label="By Zone" cross-filter="true"></honua-chart>
   <honua-feature-table fields="tmk,zone,assessed_value,acres" label="Parcels" page-size="10"></honua-feature-table>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-## 2. Real-time fleet stream and geofence alerts
+- Toggle light/dark mode dynamically with `exp.setAttribute("theme", "dark")` — `<honua-map>` repaints immediately.
+- For remote servers, add `endpoint="https://demo.honua.io" source="maui-parcels/0"`.
+
+## 2. Vanilla TS `ExplorationContext` (local data, pinned filters, alerts)
 
 ```ts
-import { createHonua } from "@honua/sdk";
-import { createExplorationContext } from "@honua/ui";
+import { evaluateFilter, filter } from "@honua/sdk";
+import { combineFilterExprs, defineHonuaElements, ensureHonuaTheme, registerHonuaSource } from "@honua/ui";
+import type { HonuaExplorationElement } from "@honua/ui";
+import type { Feature } from "geojson";
 
-export async function runFleetMonitor(zoneUrl: string): Promise<void> {
-  await using honua = createHonua({ baseUrl: "https://ops.honua.io" });
-  using ctx = createExplorationContext({ sourceId: "fleet", colorField: "vesselType" });
+export function wireDashboard(exp: HonuaExplorationElement, features: readonly Feature[], signal: AbortSignal): void {
+  defineHonuaElements();
+  ensureHonuaTheme();
+  registerHonuaSource("maui-parcels", { features, colorField: "zone" });
 
-  const fleet = honua.layer<{ unitId: string; speedKnots: number }>("fleet", 0);
-  const zones = await honua.open(zoneUrl);
-  await using stream = await honua.stream(fleet);
+  const ctx = exp.context;
+  // Pin temporal/scope filters so <honua-filter-builder> "Reset all" preserves them:
+  ctx.setFilter("time-window", filter.between("week", 2, 3), { label: "Weeks 2–3", pinned: true });
+  ctx.setFilter("severity", filter.eq("severity", "high"), { label: "High severity" });
 
-  using _delta = stream.on("delta", ({ data }) => {
-    if (data.kind === "upsert" && data.feature) ctx.upsertFeature(data.feature);
-  });
-  using _alert = stream.onZoneEnter(zones, ({ data }) => {
-    ctx.notify({
-      severity: "high",
-      title: `Zone Entry · ${data.feature.properties.unitId}`,
-      detail: `Entered ${String(data.zone.properties.name ?? data.zoneId)}`,
-    });
-  });
+  const alertId = ctx.notify({ severity: "critical", title: "Surge Detected", detail: "+150% critical incidents" });
+  ctx.acknowledgeAlert(alertId);
+
+  ctx.subscribe((snap) => {
+    const combined = combineFilterExprs(Object.values(snap.filterClauses).map((c) => c.expr));
+    const checkCount = combined ? snap.allFeatures.filter((f) => evaluateFilter(f, combined)).length : snap.allFeatures.length;
+    console.log("Filtered:", snap.features.length, "verified:", checkCount);
+  }, { signal });
 }
 ```
 
@@ -79,6 +85,6 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
 
 ## 4. Safety, disposal, and error checklist
 
-- **Automatic cleanup:** `<honua-exploration>` disposes its context and client on `disconnectedCallback()`; in TS/React, dispose standalone contexts/streams via `using`/`await using`.
-- **XSS-safe rendering:** All built-in controls escape attribute templates and table values via `escapeHtml`.
-- **Capability adaptation & errors:** Controls automatically disable when `capabilities.filter` or `capabilities.query` is false; surface `HonuaError.receipt` instead of swallowing failures.
+- **Automatic cleanup:** `<honua-exploration>` disposes its context and client on `disconnectedCallback()`; pass `{ signal }` to `ctx.subscribe()` or call `ctx.dispose()` / `using`.
+- **XSS-safe rendering:** All built-in controls escape templates and table values with `escapeHtml`.
+- **Capability adaptation & errors:** Controls disable when `capabilities.filter`/`query` is false; inspect `HonuaError.receipt` instead of swallowing failures.
