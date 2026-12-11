@@ -196,17 +196,23 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
             .join("");
 
     if (this.headerMetaEl) {
-      const scopeHint = followExtent && snapshot.extent ? " in view" : "";
+      const extentActive = followExtent && snapshot.extent !== null;
+      const totalCount = snapshot.allFeatures.length;
+      const scopeBadge = extentActive
+        ? `<span class="honua-scope-pill" data-scope-badge="in-view">${rows.length !== totalCount ? `${rows.length} of ${totalCount} in view` : "In view"}</span>`
+        : "";
+      const scopeHint = extentActive ? " in view" : "";
       this.headerMetaEl.innerHTML =
         pageCount > 1
           ? `
-            <div style="display:flex;align-items:center;gap:6px">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              ${scopeBadge}
               <button type="button" class="honua-btn" data-page="prev" ${this.page === 0 ? "disabled" : ""} style="height:24px;padding:0 8px">Prev</button>
               <span class="honua-panel-meta">${this.page + 1} / ${pageCount} · ${rows.length}${scopeHint}</span>
               <button type="button" class="honua-btn" data-page="next" ${this.page >= pageCount - 1 ? "disabled" : ""} style="height:24px;padding:0 8px">Next</button>
             </div>
           `
-          : `<span class="honua-panel-meta">${rows.length} rows${scopeHint}</span>`;
+          : `<div style="display:flex;align-items:center;gap:6px">${scopeBadge}<span class="honua-panel-meta">${rows.length} rows${scopeHint}</span></div>`;
 
       this.headerMetaEl.querySelector("[data-page='prev']")?.addEventListener("click", () => {
         if (this.page > 0) {

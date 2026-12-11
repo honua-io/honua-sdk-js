@@ -1,6 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
 import type { BBox } from "geojson";
-import { buildPresetFromAttributes, parseCsvNumbers, parseDeclarativeFilter } from "../carto.js";
+import { buildPresetFromAttributes, parseCsvNumbers, parseDeclarativeFilter, prefersReducedMotion } from "../carto.js";
 import { getFeatureId } from "../context.js";
 import { parseCsvList } from "../format.js";
 import type { CameraState, ExplorationSnapshot } from "../types.js";
@@ -107,6 +107,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
   private activeIdx = 0;
   private observer: IntersectionObserver | null = null;
   private initialApplied = false;
+  private hasAppliedCamera = false;
   private lastFeatureCount = -1;
 
   constructor() {
@@ -155,6 +156,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
     this.observer?.disconnect();
     this.observer = null;
     this.initialApplied = false;
+    this.hasAppliedCamera = false;
     this.lastFeatureCount = -1;
   }
 
@@ -380,6 +382,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
       pitch !== undefined ||
       bearing !== undefined
     ) {
+      const instant = !this.hasAppliedCamera || prefersReducedMotion();
+      this.hasAppliedCamera = true;
       const cam: CameraState = {
         ...(centerNums.length === 2 ? { center: [centerNums[0], centerNums[1]] as const } : {}),
         ...(boundsNums.length === 4
@@ -388,7 +392,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
         ...(zoom !== undefined ? { zoom } : {}),
         ...(pitch !== undefined ? { pitch } : {}),
         ...(bearing !== undefined ? { bearing } : {}),
-        duration: 650,
+        duration: instant ? 0 : 650,
       };
       ctx.setCamera(cam, { actorId: this.actorId });
     }

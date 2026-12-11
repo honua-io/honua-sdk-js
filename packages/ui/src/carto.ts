@@ -2,24 +2,67 @@ import { filter } from "@honua/sdk";
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
 import type { BBox, Feature, Geometry, Position } from "geojson";
 
-export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = ["#e0f2fe", "#7dd3fc", "#38bdf8", "#0284c7", "#075985"];
+export const UI_PALETTES = {
+  blues: ["#b8d8eb", "#74b3d8", "#3587be", "#125c96", "#083661"],
+  "teal-gold": ["#c8e6df", "#6ec0b5", "#278e8d", "#c78b2a", "#784412"],
+  viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
+  "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
+  "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f"],
+} as const satisfies Record<string, readonly string[]>;
 
-export const DEFAULT_HEATMAP_PALETTE: readonly string[] = ["#38bdf8", "#f59e0b", "#dc2626"];
+export type UiPaletteName = keyof typeof UI_PALETTES;
+
+export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = UI_PALETTES.blues;
+export const DEFAULT_QUALITATIVE_PALETTE: readonly string[] = UI_PALETTES["okabe-ito"];
+export const DEFAULT_HEATMAP_PALETTE: readonly string[] = ["#21918c", "#e69f00", "#d55e00"];
+export const DEFAULT_NULL_COLOR = "#cbd5e1";
+export const DEFAULT_NULL_COLOR_DARK = "#475569";
+export const DEFAULT_OTHER_COLOR = "#94a3b8";
+export const MAX_QUALITATIVE_CATEGORIES = 7;
 
 export const BASEMAP_PALETTES: Record<
   string,
   { readonly bg: string; readonly land: string; readonly stroke: string; readonly dark: boolean }
 > = {
-  light: { bg: "#d8e6f0", land: "#edf2ee", stroke: "#b2c5bb", dark: false },
-  daylight: { bg: "#d8e6f0", land: "#edf2ee", stroke: "#b2c5bb", dark: false },
-  dark: { bg: "#0b1926", land: "#152536", stroke: "#294159", dark: true },
-  terrain: { bg: "#cfe2e8", land: "#e5ebd8", stroke: "#9eb398", dark: false },
-  satellite: { bg: "#0b1d2c", land: "#1b3329", stroke: "#315445", dark: true },
+  light: { bg: "#d7e1e7", land: "#e4e8e5", stroke: "#b3bfc6", dark: false },
+  daylight: { bg: "#d7e1e7", land: "#e4e8e5", stroke: "#b3bfc6", dark: false },
+  dark: { bg: "#121a22", land: "#1b2530", stroke: "#314254", dark: true },
+  terrain: { bg: "#cfdbe0", land: "#dfe4d8", stroke: "#a8b4a0", dark: false },
+  satellite: { bg: "#101b24", land: "#1b2b25", stroke: "#344e44", dark: true },
 };
 
 export function resolveBasemapPalette(basemap?: string | null) {
   const key = (basemap ?? "daylight").toLowerCase();
   return BASEMAP_PALETTES[key] ?? BASEMAP_PALETTES.daylight;
+}
+
+export function resolveUiPalette(
+  palette: readonly string[] | string | undefined,
+  fallback: UiPaletteName = "blues",
+): readonly string[] {
+  if (typeof palette === "string") {
+    const key = palette.trim().toLowerCase();
+    if (Object.hasOwn(UI_PALETTES, key)) {
+      return UI_PALETTES[key as UiPaletteName];
+    }
+    return UI_PALETTES[fallback];
+  }
+  if (Array.isArray(palette) && palette.length > 0) {
+    return palette;
+  }
+  return UI_PALETTES[fallback];
+}
+
+export function resolveNullColor(explicit?: string, dark = false): string {
+  return explicit ?? (dark ? DEFAULT_NULL_COLOR_DARK : DEFAULT_NULL_COLOR);
+}
+
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 export function isTruthyAttr(el: Element, name: string): boolean {
@@ -36,13 +79,32 @@ export function parseCsvNumbers(attr: string | null): number[] {
     .filter((n) => Number.isFinite(n));
 }
 
-export function computeNumericMinMax(features: readonly Feature[], field: string): readonly [number, number] {
+export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
+  const props = feature.properties as Record<string, unknown> | null;
+  const raw = props?.[field];
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num)) return null;
+  if (normalizeBy) {
+    const denomRaw = props?.[normalizeBy];
+    if (denomRaw === null || denomRaw === undefined || denomRaw === "") return null;
+    const denom = typeof denomRaw === "number" ? denomRaw : Number(denomRaw);
+    if (!Number.isFinite(denom) || denom <= 0) return null;
+    return num / denom;
+  }
+  return num;
+}
+
+export function computeNumericMinMax(
+  features: readonly Feature[],
+  field: string,
+  normalizeBy?: string,
+): readonly [number, number] {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   for (const f of features) {
-    const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    const num = typeof raw === "number" ? raw : Number(raw);
-    if (!Number.isFinite(num)) continue;
+    const num = extractNumericValue(f, field, normalizeBy);
+    if (num === null) continue;
     if (num < min) min = num;
     if (num > max) max = num;
   }
@@ -51,38 +113,123 @@ export function computeNumericMinMax(features: readonly Feature[], field: string
   return [min, max];
 }
 
-export function computeAutoBreaks(features: readonly Feature[], field: string, buckets = 5): readonly number[] {
+function niceRound(value: number): number {
+  if (!Number.isFinite(value) || value === 0) return 0;
+  const abs = Math.abs(value);
+  if (abs >= 100) {
+    const exp = 10 ** Math.max(0, Math.floor(Math.log10(abs)) - 2);
+    return Math.round(value / exp) * exp;
+  }
+  return Number(value.toPrecision(3));
+}
+
+function dedupeBreaks(raw: readonly number[]): number[] {
+  const out: number[] = [];
+  for (const v of raw) {
+    if (!Number.isFinite(v)) continue;
+    const r = niceRound(v);
+    if (out.length === 0 || r > out[out.length - 1]) out.push(r);
+  }
+  return out;
+}
+
+function computeJenks(sorted: readonly number[], classes: number): number[] {
+  const sample =
+    sorted.length <= 250
+      ? sorted
+      : Array.from({ length: 250 }, (_, i) => sorted[Math.floor((i * (sorted.length - 1)) / 249)]);
+  const n = sample.length;
+  const k = Math.max(2, Math.min(classes, n));
+  const lower: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(0));
+  const variance: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array<number>(k + 1).fill(Number.POSITIVE_INFINITY),
+  );
+  for (let i = 1; i <= k; i += 1) {
+    lower[1][i] = 1;
+    variance[1][i] = 0;
+  }
+  for (let l = 2; l <= n; l += 1) {
+    let sum = 0;
+    let sumSq = 0;
+    let w = 0;
+    for (let m = 1; m <= l; m += 1) {
+      const idx = l - m + 1;
+      const val = sample[idx - 1];
+      w += 1;
+      sum += val;
+      sumSq += val * val;
+      const v = Math.max(0, sumSq - (sum * sum) / w);
+      const prev = idx - 1;
+      if (prev !== 0) {
+        for (let j = 2; j <= k; j += 1) {
+          const cand = v + variance[prev][j - 1];
+          if (variance[l][j] >= cand) {
+            lower[l][j] = idx;
+            variance[l][j] = cand;
+          }
+        }
+      }
+    }
+    lower[l][1] = 1;
+    variance[l][1] = Math.max(0, sumSq - (sum * sum) / w);
+  }
+  const raw: number[] = [];
+  let cursor = n;
+  for (let c = k; c >= 2; c -= 1) {
+    const startIdx = lower[cursor][c] - 1;
+    if (startIdx > 0 && startIdx < n) raw.unshift(sample[startIdx]);
+    cursor = Math.max(1, lower[cursor][c] - 1);
+  }
+  return dedupeBreaks(raw);
+}
+
+export function computeAutoBreaks(
+  features: readonly Feature[],
+  field: string,
+  buckets = 5,
+  method: "quantile" | "equal-interval" | "jenks" | "manual" = "quantile",
+  normalizeBy?: string,
+): readonly number[] {
   const values: number[] = [];
   for (const f of features) {
-    const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    const num = typeof raw === "number" ? raw : Number(raw);
-    if (Number.isFinite(num)) values.push(num);
+    const num = extractNumericValue(f, field, normalizeBy);
+    if (num !== null) values.push(num);
   }
   if (values.length === 0) return [25, 50, 75, 100];
   values.sort((a, b) => a - b);
-  const breaks: number[] = [];
-  const count = Math.max(2, buckets);
+  const min = values[0];
+  const max = values[values.length - 1];
+  if (min === max) return [niceRound(min)];
+
+  const count = Math.max(2, Math.min(buckets, values.length));
+  if (method === "equal-interval") {
+    const step = (max - min) / count;
+    const breaks = dedupeBreaks(Array.from({ length: count - 1 }, (_, i) => min + step * (i + 1)));
+    return breaks.length > 0 ? breaks : [niceRound((min + max) / 2)];
+  }
+  if (method === "jenks") {
+    const breaks = computeJenks(values, count);
+    if (breaks.length > 0) return breaks;
+  }
+
+  const raw: number[] = [];
   for (let i = 1; i < count; i += 1) {
     const idx = Math.min(values.length - 1, Math.floor((values.length * i) / count));
-    const v = values[idx];
-    if (breaks.length === 0 || v > breaks[breaks.length - 1]) {
-      breaks.push(Number(v.toPrecision(3)));
-    }
+    raw.push(values[idx]);
   }
-  if (breaks.length === 0) {
-    const [min, max] = computeNumericMinMax(features, field);
-    return [min + (max - min) * 0.5];
-  }
-  return breaks;
+  const breaks = dedupeBreaks(raw);
+  return breaks.length > 0 ? breaks : [niceRound((min + max) / 2)];
 }
 
 export function resolveChoroplethColor(
   value: unknown,
   breaks: readonly number[],
   palette: readonly string[] = DEFAULT_CHOROPLETH_PALETTE,
+  nullColor: string = DEFAULT_NULL_COLOR,
 ): string {
+  if (value === null || value === undefined || value === "") return nullColor;
   const num = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(num)) return palette[0];
+  if (!Number.isFinite(num)) return nullColor;
   let bin = 0;
   for (let i = 0; i < breaks.length; i += 1) {
     if (num >= breaks[i]) bin = i + 1;
@@ -90,6 +237,10 @@ export function resolveChoroplethColor(
   return palette[Math.min(bin, palette.length - 1)];
 }
 
+/**
+ * Honest area-scaled proportional symbol radius (`Math.sqrt` scaling) so symbol area
+ * scales linearly with value instead of exaggerating visual differences.
+ */
 export function resolveProportionalRadius(
   value: unknown,
   minVal: number,
@@ -97,10 +248,123 @@ export function resolveProportionalRadius(
   minRadius = 5,
   maxRadius = 22,
 ): number {
+  if (value === null || value === undefined || value === "") return minRadius;
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num) || maxVal <= minVal) return minRadius;
   const t = Math.max(0, Math.min(1, (num - minVal) / (maxVal - minVal)));
-  return minRadius + t * (maxRadius - minRadius);
+  const minArea = minRadius * minRadius;
+  const maxArea = maxRadius * maxRadius;
+  return Math.sqrt(minArea + t * (maxArea - minArea));
+}
+
+export interface GroupedCategoryResult {
+  readonly primaryEntries: readonly { readonly category: string; readonly color: string; readonly count: number }[];
+  readonly colorMap: Readonly<Record<string, string>>;
+  readonly otherCategories: readonly string[];
+  readonly otherCount: number;
+  readonly otherLabel: string;
+  readonly otherColor: string;
+  readonly nullCount: number;
+}
+
+/**
+ * Groups categorical values into at most `maxCategories` (default 7) distinct colorblind-safe hues,
+ * collapsing overflow categories into a neutral `"Other"` group and counting missing/null values separately.
+ */
+export function groupCategoriesWithOverflow(
+  allFeatures: readonly Feature[],
+  scopeFeatures: readonly Feature[],
+  field: string,
+  options?: {
+    readonly explicitCategories?: Readonly<Record<string, string>>;
+    readonly fallbackColors?: Readonly<Record<string, string>>;
+    readonly palette?: readonly string[] | string;
+    readonly maxCategories?: number;
+    readonly otherLabel?: string;
+    readonly otherColor?: string;
+  },
+): GroupedCategoryResult {
+  const palette = resolveUiPalette(options?.palette, "okabe-ito");
+  const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+  const otherLabel = options?.otherLabel ?? "Other";
+  const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
+
+  const globalCounts = new Map<string, number>();
+  for (const f of allFeatures) {
+    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const key = String(raw);
+    globalCounts.set(key, (globalCounts.get(key) ?? 0) + 1);
+  }
+
+  const scopeCounts = new Map<string, number>();
+  let nullCount = 0;
+  for (const f of scopeFeatures) {
+    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === undefined || raw === null || raw === "") {
+      nullCount += 1;
+      continue;
+    }
+    const key = String(raw);
+    scopeCounts.set(key, (scopeCounts.get(key) ?? 0) + 1);
+  }
+
+  // Build ordered candidate list: explicit categories first, then global categories by descending frequency
+  const orderedKeys: string[] = [];
+  const seen = new Set<string>();
+  if (options?.explicitCategories) {
+    for (const k of Object.keys(options.explicitCategories)) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        orderedKeys.push(k);
+      }
+    }
+  }
+  const byFreq = [...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  for (const [k] of byFreq) {
+    if (!seen.has(k)) {
+      seen.add(k);
+      orderedKeys.push(k);
+    }
+  }
+  for (const k of scopeCounts.keys()) {
+    if (!seen.has(k)) {
+      seen.add(k);
+      orderedKeys.push(k);
+    }
+  }
+
+  const primaryKeys = orderedKeys.slice(0, maxCats);
+  const otherCategories = orderedKeys.slice(maxCats);
+  const colorMap: Record<string, string> = {};
+  const primaryEntries: { category: string; color: string; count: number }[] = [];
+
+  for (let i = 0; i < primaryKeys.length; i += 1) {
+    const cat = primaryKeys[i];
+    const color =
+      options?.explicitCategories?.[cat] ??
+      (options?.fallbackColors?.[cat] && options.fallbackColors[cat] !== otherColor
+        ? options.fallbackColors[cat]
+        : palette[i % palette.length]);
+    colorMap[cat] = color;
+    primaryEntries.push({ category: cat, color, count: scopeCounts.get(cat) ?? 0 });
+  }
+
+  let otherCount = 0;
+  for (const cat of otherCategories) {
+    colorMap[cat] = otherColor;
+    otherCount += scopeCounts.get(cat) ?? 0;
+  }
+
+  return {
+    primaryEntries,
+    colorMap,
+    otherCategories,
+    otherCount,
+    otherLabel,
+    otherColor,
+    nullCount,
+  };
 }
 
 /**
@@ -235,21 +499,42 @@ export function buildPresetFromAttributes(
   breaksAttr?: string | null,
   paletteAttr?: string | null,
   categoryColors?: Readonly<Record<string, string>>,
+  classificationAttr?: string | null,
+  unitAttr?: string | null,
 ): VisualizationPreset | null {
   if (!presetKind) return null;
   const kind = presetKind.trim().toLowerCase();
-  const palette = paletteAttr
-    ? paletteAttr
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
+  const trimmedPal = paletteAttr?.trim();
+  const palette: readonly string[] | undefined = trimmedPal
+    ? Object.hasOwn(UI_PALETTES, trimmedPal.toLowerCase())
+      ? UI_PALETTES[trimmedPal.toLowerCase() as UiPaletteName]
+      : trimmedPal
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
     : undefined;
+  const unit = unitAttr?.trim() || undefined;
 
   if (kind === "choropleth") {
     const f = field ?? "value";
     const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
-    const breaks = explicitBreaks.length > 0 ? explicitBreaks : computeAutoBreaks(features, f);
-    return { kind: "choropleth", field: f, breaks, ...(palette ? { palette } : {}) };
+    const method =
+      classificationAttr === "equal-interval" ||
+      classificationAttr === "jenks" ||
+      classificationAttr === "manual" ||
+      classificationAttr === "quantile"
+        ? classificationAttr
+        : "quantile";
+    const breaks =
+      explicitBreaks.length > 0 ? explicitBreaks : computeAutoBreaks(features, f, palette?.length ?? 5, method);
+    return {
+      kind: "choropleth",
+      field: f,
+      breaks,
+      classification: explicitBreaks.length > 0 ? "manual" : method,
+      ...(palette ? { palette } : {}),
+      ...(unit ? { unit } : {}),
+    };
   }
   if (kind === "categorical") {
     const f = field ?? "category";
@@ -258,6 +543,7 @@ export function buildPresetFromAttributes(
       field: f,
       ...(categoryColors ? { categories: categoryColors } : {}),
       ...(palette ? { palette } : {}),
+      ...(unit ? { unit } : {}),
     };
   }
   if (kind === "proportional-symbol") {
@@ -269,6 +555,7 @@ export function buildPresetFromAttributes(
       minValue,
       maxValue,
       ...(palette?.[0] ? { color: palette[0] } : {}),
+      ...(unit ? { unit } : {}),
     };
   }
   if (kind === "heatmap") {
@@ -276,6 +563,7 @@ export function buildPresetFromAttributes(
       kind: "heatmap",
       ...(field ? { weightField: field } : {}),
       ...(palette ? { palette } : {}),
+      ...(unit ? { unit } : {}),
     };
   }
   if (kind === "cluster") {
@@ -283,6 +571,7 @@ export function buildPresetFromAttributes(
       kind: "cluster",
       ...(palette?.[0] ? { color: palette[0] } : {}),
       ...(palette ? { palette } : {}),
+      ...(unit ? { unit } : {}),
     };
   }
   return null;

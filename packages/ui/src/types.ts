@@ -203,12 +203,11 @@ export const DEFAULT_CAPABILITIES: SourceCapabilities = {
 };
 
 export const DEFAULT_CATEGORY_PALETTE: readonly string[] = [
-  "#0b7285",
-  "#2b8a6e",
-  "#d97706",
-  "#5c6ac4",
-  "#c2416b",
-  "#49768e",
-  "#7c6a46",
-  "#0f9d8a",
+  "#0072b2",
+  "#e69f00",
+  "#009e73",
+  "#cc79a7",
+  "#d55e00",
+  "#56b4e9",
+  "#8c6d1f",
 ];

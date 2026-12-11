@@ -257,7 +257,7 @@ export class ExplorationContext implements Disposable {
       return this.categoryColors[category];
     }
     const keys = Object.keys(this.categoryColors);
-    const color = this.palette[keys.length % this.palette.length];
+    const color = keys.length < this.palette.length ? this.palette[keys.length] : "#94a3b8";
     this.categoryColors = { ...this.categoryColors, [category]: color };
     return color;
   }
@@ -823,12 +823,20 @@ export class ExplorationContext implements Disposable {
     entries.sort((a, b) => b.value - a.value || a.category.localeCompare(b.category));
     const totalValue = entries.reduce((sum, item) => sum + Math.max(0, item.value), 0);
 
-    return entries.map((item) => ({
+    const matchesColorField = !this.colorField || groupBy === this.colorField;
+    return entries.map((item, idx) => ({
       category: item.category,
       value: item.value,
       count: item.count,
       share: totalValue > 0 ? item.value / totalValue : 0,
-      color: this.getCategoryColor(item.category),
+      color:
+        item.category === "Unknown"
+          ? "#cbd5e1"
+          : matchesColorField
+            ? this.getCategoryColor(item.category)
+            : idx < this.palette.length
+              ? this.palette[idx]
+              : "#94a3b8",
       active: activeCategory === item.category,
     }));
   }
@@ -913,14 +921,19 @@ export class ExplorationContext implements Disposable {
   private rebuildCategoryColors(): void {
     if (!this.colorField) return;
     const next: Record<string, string> = { ...this.categoryColors };
-    let idx = Object.keys(next).length;
+    const counts = new Map<string, number>();
     for (const f of this.allFeatures) {
       const props = f.properties as Record<string, unknown> | null;
       const raw: unknown = props ? props[this.colorField] : undefined;
       if (raw === undefined || raw === null || raw === "") continue;
       const key = String(raw);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    let idx = Object.keys(next).length;
+    for (const [key] of sorted) {
       if (!Object.hasOwn(next, key)) {
-        next[key] = this.palette[idx % this.palette.length];
+        next[key] = idx < this.palette.length ? this.palette[idx] : "#94a3b8";
         idx += 1;
       }
     }
@@ -1035,6 +1048,7 @@ function aggregateMetric(features: readonly Feature[], stat: MetricStat, field?:
 
   for (const f of features) {
     const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === null || raw === undefined || raw === "") continue;
     const num = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isFinite(num)) continue;
     sum += num;

@@ -63,6 +63,13 @@ export class HonuaChartElement extends HonuaBaseElement {
       this.explorationContext?.computeGroups(groupBy, stat, valueField, ownerId, { followExtent, ignoreFilters }) ?? [];
     const maxVal = groups.reduce((m, g) => Math.max(m, g.value), 0);
     const hasActive = groups.some((g) => g.active);
+    const extentActive = followExtent && snapshot.extent !== null;
+    const scopedFeatures =
+      this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
+    const totalCount = snapshot.allFeatures.length;
+    const scopePillHtml = extentActive
+      ? `<span class="honua-scope-pill" data-scope-badge="in-view">${scopedFeatures.length !== totalCount ? `${scopedFeatures.length} of ${totalCount} in view` : "In view"}</span>`
+      : "";
 
     const rowsHtml =
       groups.length === 0
@@ -99,11 +106,14 @@ export class HonuaChartElement extends HonuaBaseElement {
       <section class="honua-panel">
         <div class="honua-panel-header">
           <h3 class="honua-panel-title">${escapeHtml(label)}</h3>
-          ${
-            hasActive
-              ? `<button type="button" class="honua-btn honua-btn-ghost" data-chart-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>`
-              : `<span class="honua-panel-meta">${groups.length} groups</span>`
-          }
+          <div class="honua-panel-actions">
+            ${scopePillHtml}
+            ${
+              hasActive
+                ? `<button type="button" class="honua-btn honua-btn-ghost" data-chart-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>`
+                : `<span class="honua-panel-meta">${groups.length} groups</span>`
+            }
+          </div>
         </div>
         <div class="honua-chart-body">${rowsHtml}</div>
       </section>

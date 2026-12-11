@@ -7,20 +7,19 @@ sdk: "@honua/ui@1.0.0-alpha.0"
 
 # Build a Dashboard with @honua/ui
 
-Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` or cross-filter sync JS**. Import `maplibre-gl/dist/maplibre-gl.css` once.
+Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` or cross-filter sync JS**. Import `maplibre-gl/dist/maplibre-gl.css`; register local sources **before** `defineHonuaElements()`.
 
 ## 1. Opt-in reactive coupling matrix (selective per control)
 
 | Attribute | Applies to | Effect |
 | --- | --- | --- |
-| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Opt-in viewport coupling: recalculates live on map pan/zoom |
-| `interactive` | `legend` | Opt-in swatch click cross-filtering (`legend` clause + live counts) |
+| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Viewport coupling + automatic `"In view"` scope pill on pan/zoom |
+| `interactive` | `legend` | Swatch click cross-filtering (`legend` clause, `"No data"`, >7 `"Other"`) |
 | `filterable` / `zoom-on-select` | `feature-table` | Inline `table-filter` syncing map/charts; row click flies map camera |
-| `follow="filters,selection,extent"` | Any `<honua-*>` | Explicitly choose which slices a control listens to (or `"none"`) |
-| `publish="filters,selection"` | Any `<honua-*>` | Explicitly choose which slices a control emits (or `"none"`) |
-| `isolated` | Any `<honua-*>` | Pin control to global baseline (ignores & emits no shared state) |
+| `unit` / `decimals` | `indicator` | Append unit suffix (`"%"`, `"ac"`) & control decimal precision |
+| `follow` / `publish` / `isolated` | Any `<honua-*>` | Selective slice opt-in/out or pin control to global baseline |
 
-Custom event hooks: drop `<script type="application/json">[{"on":"feature.selected","action":"notify","title":"Selected $event.properties.tmk"}]</script>` inside `<honua-exploration>`.
+`layout="grid"` applies zero-specificity 12-col defaults (map 8, KPI/chart/legend 4, table/slider 12, drawer out-of-flow). `<honua-time-slider>` supports both numeric (e.g. `year`) and ISO date string fields.
 
 ## 2. Zero-glue viewport-linked BI workbench
 
@@ -29,7 +28,7 @@ Custom event hooks: drop `<script type="application/json">[{"on":"feature.select
   <honua-alert-banner allow-acknowledge show-nominal max-items="3"></honua-alert-banner>
   <honua-indicator stat="count" follow-extent label="Parcels in View"></honua-indicator>
   <honua-indicator stat="avg" field="assessed_value" format="currency" follow-extent label="Avg Value"></honua-indicator>
-  <honua-indicator stat="count" isolated label="Dataset Total"></honua-indicator>
+  <honua-indicator stat="sum" field="acres" unit="ac" decimals="1" isolated label="Dataset Acres"></honua-indicator>
   <honua-basemap-switcher presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
   <honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider>
   <honua-search placeholder="Search TMK or zone"></honua-search>
@@ -52,12 +51,11 @@ import type { HonuaExplorationElement } from "@honua/ui";
 import type { Feature } from "geojson";
 
 export function wireDashboard(exp: HonuaExplorationElement, features: readonly Feature[], signal: AbortSignal): void {
-  defineHonuaElements();
   ensureHonuaTheme();
   registerHonuaSource("maui-parcels", { features, colorField: "zone" });
+  defineHonuaElements();
 
   const ctx = exp.context;
-  // Pinned clauses survive <honua-filter-builder> "Reset all" (used by <honua-time-slider> too):
   ctx.setFilter("time-window", filter.between("year", 2018, 2024), { label: "2018–2024", pinned: true });
   ctx.subscribe((snap) => {
     const inView = ctx.getVisibleFeatures({ followExtent: true });

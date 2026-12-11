@@ -39,7 +39,12 @@ export class HonuaSwipeElement extends HonuaBaseElement {
     if (this.getAttribute("active") === "false") {
       this.active = false;
     }
-    this.syncSwipeToContext();
+    if (this.explorationContext) {
+      const snap = this.explorationContext.getSnapshot();
+      if (snap.swipe === null && !snap.story) {
+        this.syncSwipeToContext();
+      }
+    }
   }
 
   protected override onDisconnected(): void {
@@ -64,12 +69,16 @@ export class HonuaSwipeElement extends HonuaBaseElement {
   protected override render(snapshot: ExplorationSnapshot): void {
     if (!this.syncedInitial) {
       this.syncedInitial = true;
-      this.syncSwipeToContext();
+      // Only push initial swipe when no external actor (e.g. <honua-story>) already owns swipe state
+      if (snapshot.swipe === null && !snapshot.story) {
+        this.syncSwipeToContext();
+      }
     }
 
     const beforeId = this.getAttribute("before") ?? snapshot.swipe?.beforeLayerId ?? "";
     const afterId = this.getAttribute("after") ?? snapshot.swipe?.afterLayerId ?? "";
-    const isActive = snapshot.swipe ? snapshot.swipe.active : this.active && Boolean(beforeId && afterId);
+    const isActive = Boolean(snapshot.swipe?.active);
+    this.active = isActive;
     const pos = snapshot.swipe ? snapshot.swipe.position : this.position;
 
     const beforeLayer = snapshot.layers.find((l) => l.id === beforeId);

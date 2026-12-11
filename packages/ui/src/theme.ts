@@ -23,10 +23,10 @@ honua-exploration[theme="light"] {
   --honua-warning-soft: #fef3e2;
   --honua-danger: #c02a2a;
   --honua-danger-soft: #fdeaea;
-  --honua-map-bg: #d9e7f0;
-  --honua-map-land: #eef2ee;
-  --honua-map-land-stroke: #c4d1c9;
-  --honua-map-grid: rgba(15, 27, 38, 0.06);
+  --honua-map-bg: #d7e1e7;
+  --honua-map-land: #e4e8e5;
+  --honua-map-land-stroke: #b3bfc6;
+  --honua-map-grid: rgba(15, 27, 38, 0.055);
   --honua-radius: 10px;
   --honua-radius-sm: 6px;
   --honua-shadow-overlay: 0 12px 32px rgba(15, 27, 38, 0.14);
@@ -55,10 +55,10 @@ honua-exploration[theme="dark"] {
   --honua-warning-soft: rgba(240, 164, 41, 0.15);
   --honua-danger: #f2555a;
   --honua-danger-soft: rgba(242, 85, 90, 0.16);
-  --honua-map-bg: #0c1926;
-  --honua-map-land: #142433;
-  --honua-map-land-stroke: #233b52;
-  --honua-map-grid: rgba(237, 243, 248, 0.05);
+  --honua-map-bg: #121a22;
+  --honua-map-land: #1b2530;
+  --honua-map-land-stroke: #314254;
+  --honua-map-grid: rgba(237, 243, 248, 0.045);
   --honua-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.48);
   color-scheme: dark;
 }
@@ -127,6 +127,37 @@ honua-exploration[layout="grid"] {
   align-items: stretch;
 }
 
+/* Zero-specificity default 12-column spans so unstyled direct children never collapse into skinny columns */
+:where(
+  honua-exploration[layout="grid"] > honua-alert-banner,
+  honua-exploration[layout="grid"] > honua-feature-table,
+  honua-exploration[layout="grid"] > honua-filter-builder,
+  honua-exploration[layout="grid"] > honua-time-slider
+) {
+  grid-column: span 12;
+}
+
+:where(honua-exploration[layout="grid"] > honua-map) {
+  grid-column: span 8;
+}
+
+:where(
+  honua-exploration[layout="grid"] > honua-indicator,
+  honua-exploration[layout="grid"] > honua-chart,
+  honua-exploration[layout="grid"] > honua-legend,
+  honua-exploration[layout="grid"] > honua-layer-list,
+  honua-exploration[layout="grid"] > honua-swipe,
+  honua-exploration[layout="grid"] > honua-search,
+  honua-exploration[layout="grid"] > honua-basemap-switcher,
+  honua-exploration[layout="grid"] > honua-export
+) {
+  grid-column: span 4;
+}
+
+:where(honua-exploration[layout="grid"] > honua-feature-inspection) {
+  display: contents;
+}
+
 honua-exploration[layout="split"] {
   display: grid;
   gap: 12px;
@@ -152,12 +183,36 @@ honua-exploration[layout="stack"] {
 
 .honua-panel-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--honua-border);
   background: var(--honua-surface);
+}
+
+.honua-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.honua-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--honua-border);
+  background: var(--honua-surface-subtle);
+  color: var(--honua-ink-secondary);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .honua-panel-title {
@@ -297,6 +352,14 @@ honua-indicator {
   flex-direction: column;
   gap: 6px;
   height: 100%;
+}
+
+.honua-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .honua-kpi-label {
@@ -522,6 +585,10 @@ honua-chart {
   flex-shrink: 0;
 }
 
+.honua-swatch-nodata {
+  border: 1px dashed var(--honua-border-strong);
+}
+
 .honua-chart-val {
   font-size: 12px;
   font-weight: 600;
@@ -580,6 +647,7 @@ honua-feature-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .honua-table th {
@@ -863,6 +931,7 @@ honua-story-step {
   gap: 6px;
   font-size: 11.5px;
   color: var(--honua-ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .honua-legend-btn {
@@ -876,6 +945,7 @@ honua-story-step {
   color: var(--honua-ink);
   font-family: inherit;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: background 140ms var(--honua-ease), border-color 140ms var(--honua-ease), opacity 140ms var(--honua-ease);
 }
@@ -912,6 +982,7 @@ honua-story-step {
   gap: 10px 14px;
   font-size: 11.5px;
   color: var(--honua-ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .honua-legend-prop-stop {
@@ -1296,6 +1367,19 @@ honua-story-step {
   honua-exploration[layout="grid"],
   honua-exploration[layout="split"] {
     grid-template-columns: 1fr;
+  }
+  :where(honua-exploration[layout="grid"] > *) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  honua-exploration *,
+  honua-map *,
+  honua-story * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 `;

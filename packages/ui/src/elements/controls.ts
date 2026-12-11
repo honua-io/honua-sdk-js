@@ -1,11 +1,16 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
 import {
-  DEFAULT_CHOROPLETH_PALETTE,
   DEFAULT_HEATMAP_PALETTE,
   computeAutoBreaks,
   computeNumericMinMax,
+  extractNumericValue,
+  groupCategoriesWithOverflow,
   isTruthyAttr,
+  resolveBasemapPalette,
+  resolveNullColor,
+  resolveProportionalRadius,
+  resolveUiPalette,
 } from "../carto.js";
 import { ICONS, formatLabel, formatMetricValue, parseCsvList } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
@@ -202,18 +207,22 @@ interface LegendInteractiveItem {
   readonly active: boolean;
   readonly expr: FilterExpr;
   readonly filterLabel: string;
+  readonly kind?: "normal" | "other" | "nodata";
+  readonly title?: string;
 }
 
 /**
  * `<honua-legend>` — Reactive cartographic legend displaying active category, choropleth class-breaks,
- * proportional-symbol, heatmap, cluster, and overlay swatches with live per-class counts.
- * Supports `interactive` (clicking swatches toggles keyed `legend` cross-filter) and `follow-extent`.
+ * proportional-symbol, heatmap, cluster, and overlay swatches with live per-class counts,
+ * explicit `"No data"` swatch when missing values exist, automatic `"Other"` overflow for > 7 categories,
+ * and explicit `"In view"` viewport scope badge when `follow-extent` is active.
  */
 export class HonuaLegendElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "source",
     "title",
     "field",
+    "unit",
     "interactive",
     "follow-extent",
     ...HONUA_COUPLING_ATTRIBUTES,
@@ -238,19 +247,53 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const scopeFeatures =
       this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters, excludeOwnerId: legendOwnerId }) ??
       snapshot.features;
+    const visibleFeatures =
+      this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
 
     const viz = snapshot.visualization;
+    const basemapDark = resolveBasemapPalette(snapshot.basemap).dark;
+    const unit = (viz && "unit" in viz ? viz.unit : undefined) ?? this.getAttribute("unit") ?? undefined;
+    const unitSuffix = unit ? (unit === "%" ? "%" : ` ${unit}`) : "";
     const interactiveItems: LegendInteractiveItem[] = [];
     let staticSummaryHtml = "";
     let subtitle = "";
 
+    const fmtBreak = (v: number): string => `${formatMetricValue(v, { format: "compact" })}${unitSuffix}`;
+
     if (viz?.kind === "choropleth") {
       const field = viz.field;
-      subtitle = `${formatLabel(field)} · Choropleth`;
-      const palette = viz.palette && viz.palette.length > 0 ? viz.palette : DEFAULT_CHOROPLETH_PALETTE;
-      const breaks = viz.breaks && viz.breaks.length > 0 ? viz.breaks : computeAutoBreaks(snapshot.allFeatures, field);
+      const methodLabel =
+        viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : "";
+      subtitle = `${formatLabel(field)}${unit ? ` (${unit})` : ""}${methodLabel}`;
+      const palette = resolveUiPalette(viz.palette, "blues");
+      const nullColor = resolveNullColor(viz.nullColor, basemapDark);
+      const breaks =
+        viz.breaks && viz.breaks.length > 0
+          ? viz.breaks
+          : computeAutoBreaks(
+              snapshot.allFeatures,
+              field,
+              viz.classes ?? palette.length,
+              viz.classification ?? "quantile",
+              viz.normalizeBy,
+            );
 
       const binCount = breaks.length + 1;
+      let nullCount = 0;
+      const binCounts = new Array<number>(binCount).fill(0);
+      for (const f of scopeFeatures) {
+        const num = extractNumericValue(f, field, viz.normalizeBy);
+        if (num === null) {
+          nullCount += 1;
+          continue;
+        }
+        let bin = 0;
+        for (let i = 0; i < breaks.length; i += 1) {
+          if (num >= breaks[i]) bin = i + 1;
+        }
+        binCounts[Math.min(bin, binCount - 1)] += 1;
+      }
+
       for (let i = 0; i < binCount; i += 1) {
         const color = palette[Math.min(i, palette.length - 1)];
         const minBound = i === 0 ? null : breaks[i - 1];
@@ -258,24 +301,14 @@ export class HonuaLegendElement extends HonuaBaseElement {
         let labelText: string;
         let expr: FilterExpr;
         if (minBound === null && maxBound !== null) {
-          labelText = `< ${formatMetricValue(maxBound, { format: "compact" })}`;
+          labelText = `< ${fmtBreak(maxBound)}`;
           expr = filter.lt(field, maxBound);
         } else if (minBound !== null && maxBound !== null) {
-          labelText = `${formatMetricValue(minBound, { format: "compact" })} – ${formatMetricValue(maxBound, { format: "compact" })}`;
+          labelText = `${formatMetricValue(minBound, { format: "compact" })} – ${fmtBreak(maxBound)}`;
           expr = filter.and(filter.gte(field, minBound), filter.lt(field, maxBound));
         } else {
-          labelText = `≥ ${formatMetricValue(minBound ?? 0, { format: "compact" })}`;
+          labelText = `≥ ${fmtBreak(minBound ?? 0)}`;
           expr = filter.gte(field, minBound ?? 0);
-        }
-
-        let count = 0;
-        for (const f of scopeFeatures) {
-          const raw = (f.properties as Record<string, unknown> | null)?.[field];
-          const num = typeof raw === "number" ? raw : Number(raw);
-          if (!Number.isFinite(num)) continue;
-          const okMin = minBound === null || num >= minBound;
-          const okMax = maxBound === null || num < maxBound;
-          if (okMin && okMax) count += 1;
         }
 
         const key = `bin:${i}`;
@@ -284,47 +317,81 @@ export class HonuaLegendElement extends HonuaBaseElement {
           key,
           label: labelText,
           color,
-          count,
+          count: binCounts[i],
           active,
           expr,
           filterLabel: `${formatLabel(field)}: ${labelText}`,
         });
       }
+
+      if (nullCount > 0) {
+        const filterLabel = `${formatLabel(field)}: No data`;
+        interactiveItems.push({
+          key: "nodata",
+          label: "No data",
+          color: nullColor,
+          count: nullCount,
+          active: activeClause?.label === filterLabel,
+          expr: filter.isNull(field),
+          filterLabel,
+          kind: "nodata",
+        });
+      }
     } else if (viz?.kind === "proportional-symbol") {
       const field = viz.field;
-      subtitle = `${formatLabel(field)} · Proportional`;
-      const [autoMin, autoMax] = computeNumericMinMax(snapshot.allFeatures, field);
+      subtitle = `${formatLabel(field)}${unit ? ` (${unit})` : ""} · Area-scaled`;
+      const [autoMin, autoMax] = computeNumericMinMax(snapshot.allFeatures, field, viz.normalizeBy);
       const minV = viz.minValue ?? autoMin;
       const maxV = viz.maxValue ?? autoMax;
       const midV = (minV + maxV) / 2;
-      const color = viz.color ?? "#0b7285";
+      const color = viz.color ?? "#0072b2";
+      const nullColor = resolveNullColor(viz.nullColor, basemapDark);
+      const rMin = resolveProportionalRadius(minV, minV, maxV, 4, 11);
+      const rMid = resolveProportionalRadius(midV, minV, maxV, 4, 11);
+      const rMax = resolveProportionalRadius(maxV, minV, maxV, 4, 11);
+      let nullCount = 0;
+      for (const f of scopeFeatures) {
+        if (extractNumericValue(f, field, viz.normalizeBy) === null) nullCount += 1;
+      }
+      const noDataBadge =
+        nullCount > 0
+          ? `<span class="honua-legend-entry" data-legend-nodata="true"><span class="honua-swatch honua-swatch-nodata" style="background:${escapeHtml(nullColor)}"></span><span>No data</span><span class="honua-legend-count">${nullCount}</span></span>`
+          : "";
       staticSummaryHtml = `
         <div class="honua-legend-prop">
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:8px;height:8px;background:${escapeHtml(color)}"></span><span>${escapeHtml(formatMetricValue(minV, { format: "compact" }))}</span></span>
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:14px;height:14px;background:${escapeHtml(color)}"></span><span>${escapeHtml(formatMetricValue(midV, { format: "compact" }))}</span></span>
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:20px;height:20px;background:${escapeHtml(color)}"></span><span>${escapeHtml(formatMetricValue(maxV, { format: "compact" }))}</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${(rMin * 2).toFixed(1)}px;height:${(rMin * 2).toFixed(1)}px;background:${escapeHtml(color)}"></span><span>${escapeHtml(fmtBreak(minV))}</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${(rMid * 2).toFixed(1)}px;height:${(rMid * 2).toFixed(1)}px;background:${escapeHtml(color)}"></span><span>${escapeHtml(fmtBreak(midV))}</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${(rMax * 2).toFixed(1)}px;height:${(rMax * 2).toFixed(1)}px;background:${escapeHtml(color)}"></span><span>${escapeHtml(fmtBreak(maxV))}</span></span>
+          ${noDataBadge}
           <span class="honua-panel-meta">${scopeFeatures.length} features</span>
         </div>
       `;
     } else if (viz?.kind === "heatmap") {
       const weightField = viz.weightField ?? viz.field;
-      subtitle = weightField ? `${formatLabel(weightField)} · Heatmap` : "Density · Heatmap";
-      const colors = viz.palette && viz.palette.length >= 3 ? viz.palette : DEFAULT_HEATMAP_PALETTE;
+      subtitle = weightField ? `${formatLabel(weightField)}${unit ? ` (${unit})` : ""} · Heatmap` : "Density · Heatmap";
+      const resolvedHeat = viz.palette ? resolveUiPalette(viz.palette, "viridis") : DEFAULT_HEATMAP_PALETTE;
+      const h0 = resolvedHeat[0] ?? DEFAULT_HEATMAP_PALETTE[0];
+      const h1 = resolvedHeat[Math.floor(resolvedHeat.length / 2)] ?? DEFAULT_HEATMAP_PALETTE[1];
+      const h2 = resolvedHeat[resolvedHeat.length - 1] ?? DEFAULT_HEATMAP_PALETTE[2];
       staticSummaryHtml = `
         <div class="honua-legend-heat">
-          <div class="honua-heat-ramp" style="background:linear-gradient(90deg, ${escapeHtml(colors[0])}, ${escapeHtml(colors[1])}, ${escapeHtml(colors[2])})"></div>
+          <div class="honua-heat-ramp" style="background:linear-gradient(90deg, ${escapeHtml(h0)}, ${escapeHtml(h1)}, ${escapeHtml(h2)})"></div>
           <div class="honua-heat-labels"><span>Low</span><span>${scopeFeatures.length} pts</span><span>High</span></div>
         </div>
       `;
     } else if (viz?.kind === "cluster") {
       subtitle = "Spatial Clusters";
-      const colors =
-        viz.palette && viz.palette.length >= 3 ? viz.palette : [viz.color ?? "#0284c7", "#0369a1", "#0c4a6e"];
+      const resolved = viz.palette
+        ? resolveUiPalette(viz.palette, "blues")
+        : [viz.color ?? "#0072b2", "#125c96", "#083661"];
+      const c0 = resolved[0] ?? "#0072b2";
+      const c1 = resolved[Math.floor(resolved.length / 2)] ?? "#125c96";
+      const c2 = resolved[resolved.length - 1] ?? "#083661";
       staticSummaryHtml = `
         <div class="honua-legend-prop">
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:12px;height:12px;background:${escapeHtml(colors[0])}"></span><span>&lt; 25</span></span>
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:16px;height:16px;background:${escapeHtml(colors[1])}"></span><span>25 – 99</span></span>
-          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:20px;height:20px;background:${escapeHtml(colors[2])}"></span><span>100+</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:12px;height:12px;background:${escapeHtml(c0)}"></span><span>&lt; 25</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:16px;height:16px;background:${escapeHtml(c1)}"></span><span>25 – 99</span></span>
+          <span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:20px;height:20px;background:${escapeHtml(c2)}"></span><span>100+</span></span>
           <span class="honua-panel-meta">${scopeFeatures.length} pts</span>
         </div>
       `;
@@ -332,38 +399,59 @@ export class HonuaLegendElement extends HonuaBaseElement {
       const field =
         (viz?.kind === "categorical" ? viz.field : null) ?? this.getAttribute("field") ?? snapshot.colorField;
       if (field) {
-        subtitle = formatLabel(field);
-        const counts = new Map<string, number>();
-        for (const f of scopeFeatures) {
-          const raw = (f.properties as Record<string, unknown> | null)?.[field];
-          if (raw === undefined || raw === null || raw === "") continue;
-          const key = String(raw);
-          counts.set(key, (counts.get(key) ?? 0) + 1);
-        }
-        const paletteEntries =
-          viz?.kind === "categorical" && viz.categories
-            ? Object.entries(viz.categories)
-            : Object.entries(snapshot.categoryColors);
-        const knownKeys = new Set<string>(paletteEntries.map(([k]) => k));
-        for (const k of counts.keys()) {
-          if (!knownKeys.has(k)) {
-            paletteEntries.push([k, this.explorationContext?.getCategoryColor(k) ?? "#0b7285"]);
-          }
-        }
+        subtitle = `${formatLabel(field)}${unit ? ` (${unit})` : ""}`;
+        const grouped = groupCategoriesWithOverflow(snapshot.allFeatures, scopeFeatures, field, {
+          explicitCategories: viz?.kind === "categorical" ? viz.categories : undefined,
+          fallbackColors: snapshot.categoryColors,
+          palette: viz?.kind === "categorical" ? viz.palette : undefined,
+          maxCategories: viz?.kind === "categorical" ? viz.maxCategories : undefined,
+          otherLabel: viz?.kind === "categorical" ? viz.otherLabel : undefined,
+          otherColor: viz?.kind === "categorical" ? viz.otherColor : undefined,
+        });
+        const nullColor = resolveNullColor(viz?.kind === "categorical" ? viz.nullColor : undefined, basemapDark);
         const activeVal =
           activeClause?.expr.op === "eq" && activeClause.expr.field === field && activeClause.expr.value !== null
             ? String(activeClause.expr.value)
             : null;
 
-        for (const [cat, color] of paletteEntries) {
+        for (const entry of grouped.primaryEntries) {
           interactiveItems.push({
-            key: `cat:${cat}`,
-            label: cat,
-            color,
-            count: counts.get(cat) ?? 0,
-            active: activeVal === cat,
-            expr: filter.eq(field, cat),
-            filterLabel: `${formatLabel(field)}: ${cat}`,
+            key: `cat:${entry.category}`,
+            label: entry.category,
+            color: entry.color,
+            count: entry.count,
+            active: activeVal === entry.category,
+            expr: filter.eq(field, entry.category),
+            filterLabel: `${formatLabel(field)}: ${entry.category}`,
+          });
+        }
+
+        if (grouped.otherCategories.length > 0) {
+          const otherFilterLabel = `${formatLabel(field)}: ${grouped.otherLabel}`;
+          interactiveItems.push({
+            key: "cat:__other__",
+            label: `${grouped.otherLabel} (+${grouped.otherCategories.length})`,
+            color: grouped.otherColor,
+            count: grouped.otherCount,
+            active: activeClause?.label === otherFilterLabel,
+            expr: filter.in(field, grouped.otherCategories),
+            filterLabel: otherFilterLabel,
+            kind: "other",
+            title: grouped.otherCategories.join(", "),
+          });
+        }
+
+        if (grouped.nullCount > 0) {
+          const noDataLabel = `${formatLabel(field)}: No data`;
+          interactiveItems.push({
+            key: "nodata",
+            label: "No data",
+            color: nullColor,
+            count: grouped.nullCount,
+            active: activeClause?.label === noDataLabel,
+            expr: filter.isNull(field),
+            filterLabel: noDataLabel,
+            kind: "nodata",
           });
         }
       }
@@ -380,23 +468,31 @@ export class HonuaLegendElement extends HonuaBaseElement {
         ? `<div class="honua-legend-grid">${interactiveItems
             .map((item) => {
               const dimmed = hasActive && !item.active ? " is-dimmed" : "";
+              const kindAttr =
+                item.kind === "nodata"
+                  ? ' data-legend-nodata="true"'
+                  : item.kind === "other"
+                    ? ' data-legend-other="true"'
+                    : "";
+              const swatchCls = item.kind === "nodata" ? "honua-swatch honua-swatch-nodata" : "honua-swatch";
+              const titleAttr = item.title ? ` title="${escapeHtml(item.title)}"` : "";
               if (interactive) {
                 return `
                   <button
                     type="button"
                     class="honua-legend-btn${dimmed}"
-                    data-legend-key="${escapeHtml(item.key)}"
+                    data-legend-key="${escapeHtml(item.key)}"${kindAttr}${titleAttr}
                     aria-pressed="${item.active ? "true" : "false"}"
                   >
-                    <span class="honua-swatch" style="background:${escapeHtml(item.color)}"></span>
+                    <span class="${swatchCls}" style="background:${escapeHtml(item.color)}"></span>
                     <span class="honua-legend-label">${escapeHtml(item.label)}</span>
                     <span class="honua-legend-count">${item.count}</span>
                   </button>
                 `;
               }
               return `
-                <span class="honua-legend-entry">
-                  <span class="honua-swatch" style="background:${escapeHtml(item.color)}"></span>
+                <span class="honua-legend-entry"${kindAttr}${titleAttr}>
+                  <span class="${swatchCls}" style="background:${escapeHtml(item.color)}"></span>
                   <span>${escapeHtml(item.label)}</span>
                   <span class="honua-legend-count">${item.count}</span>
                 </span>
@@ -425,17 +521,24 @@ export class HonuaLegendElement extends HonuaBaseElement {
         ? `${staticSummaryHtml}${interactiveHtml}${overlayHtml}`
         : `<div class="honua-empty">No legend items.</div>`;
 
+    const extentActive = followExtent && snapshot.extent !== null;
+    const totalCount = snapshot.allFeatures.length;
+    const scopePillHtml = extentActive
+      ? `<span class="honua-scope-pill" data-scope-badge="in-view">${visibleFeatures.length !== totalCount ? `${visibleFeatures.length} of ${totalCount} in view` : "In view"}</span>`
+      : "";
+
     this.innerHTML = `
       <section class="honua-panel">
-        <div class="honua-panel-header">
+        <div class="honua-panel-header honua-legend-header">
           <h3 class="honua-panel-title">${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}</h3>
-          ${
-            hasActive && interactive
-              ? `<button type="button" class="honua-btn honua-btn-ghost" data-legend-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>`
-              : followExtent && snapshot.extent
-                ? `<span class="honua-panel-meta">In view</span>`
+          <div class="honua-panel-actions">
+            ${scopePillHtml}
+            ${
+              hasActive && interactive
+                ? `<button type="button" class="honua-btn honua-btn-ghost" data-legend-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>`
                 : ""
-          }
+            }
+          </div>
         </div>
         <div class="honua-legend-items">${body}</div>
       </section>

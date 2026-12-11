@@ -19,9 +19,18 @@ export function formatLabel(key: string): string {
 
 export function formatMetricValue(
   value: number,
-  options?: { readonly format?: string | null; readonly prefix?: string | null; readonly suffix?: string | null },
+  options?: {
+    readonly format?: string | null;
+    readonly prefix?: string | null;
+    readonly suffix?: string | null;
+    readonly decimals?: number | null;
+  },
 ): string {
   const fmt = options?.format ?? "number";
+  const dec =
+    options?.decimals !== undefined && options?.decimals !== null && Number.isFinite(options.decimals)
+      ? Math.max(0, Math.min(6, Math.floor(options.decimals)))
+      : null;
   let core: string;
   if (!Number.isFinite(value)) {
     core = "—";
@@ -30,17 +39,21 @@ export function formatMetricValue(
       style: "currency",
       currency: "USD",
       notation: Math.abs(value) >= 1_000_000 ? "compact" : "standard",
-      maximumFractionDigits: Math.abs(value) >= 1_000_000 ? 1 : 0,
+      maximumFractionDigits: dec ?? (Math.abs(value) >= 1_000_000 ? 1 : 0),
     }).format(value);
   } else if (fmt === "compact") {
-    core = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+    core = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: dec ?? 1 }).format(value);
   } else if (fmt === "percent") {
-    core = `${value.toFixed(1)}%`;
+    core = `${value.toFixed(dec ?? 1)}%`;
   } else if (fmt === "decimal") {
-    core = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
+    core = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: dec ?? 0,
+      maximumFractionDigits: dec ?? 2,
+    }).format(value);
   } else {
     core = new Intl.NumberFormat("en-US", {
-      maximumFractionDigits: Number.isInteger(value) ? 0 : 1,
+      minimumFractionDigits: dec ?? 0,
+      maximumFractionDigits: dec ?? (Number.isInteger(value) ? 0 : 1),
     }).format(value);
   }
   return `${options?.prefix ?? ""}${core}${options?.suffix ?? ""}`;
