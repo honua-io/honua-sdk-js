@@ -581,36 +581,130 @@ honua-map {
   align-items: flex-end;
 }
 
-.honua-map-overlay honua-basemap-switcher .honua-basemap-bar {
-  gap: 0;
+.honua-basemap-compact {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
 }
 
-.honua-map-overlay honua-basemap-switcher .honua-panel-meta {
+.honua-basemap-trigger {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1.5px solid color-mix(in srgb, var(--honua-surface) 92%, var(--honua-border-strong));
+  background: var(--honua-surface);
+  box-shadow: 0 2px 8px rgba(15, 27, 38, 0.22);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms var(--honua-ease), box-shadow 120ms var(--honua-ease), border-color 120ms var(--honua-ease);
+}
+
+.honua-basemap-trigger:hover {
+  transform: translateY(-1px);
+  border-color: var(--honua-accent);
+  box-shadow: 0 4px 12px rgba(15, 27, 38, 0.26);
+}
+
+.honua-basemap-trigger:focus-visible {
+  outline: 2px solid var(--honua-accent);
+  outline-offset: 2px;
+}
+
+.honua-basemap-trigger-swatch,
+.honua-basemap-swatch {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(15, 27, 38, 0.12);
+}
+
+.honua-basemap-trigger-swatch svg,
+.honua-basemap-swatch svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.honua-basemap-popover {
+  position: absolute;
+  top: 0;
+  left: 42px;
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--honua-border-strong);
+  background: color-mix(in srgb, var(--honua-surface) 95%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--honua-shadow-overlay);
+  z-index: 6;
+}
+
+.honua-basemap-popover[hidden] {
   display: none;
 }
 
-.honua-map-overlay honua-basemap-switcher .honua-segmented {
-  background: color-mix(in srgb, var(--honua-surface) 90%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-color: color-mix(in srgb, var(--honua-border-strong) 85%, transparent);
-  border-radius: 8px;
-  padding: 3px;
-  box-shadow: 0 2px 10px rgba(15, 27, 38, 0.14);
+.honua-map-overlay-top-right .honua-basemap-popover,
+.honua-map-overlay-bottom-right .honua-basemap-popover {
+  left: auto;
+  right: 42px;
 }
 
-.honua-map-overlay honua-basemap-switcher .honua-seg-btn {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 5px;
+.honua-map-overlay-bottom-left .honua-basemap-popover,
+.honua-map-overlay-bottom-right .honua-basemap-popover {
+  top: auto;
+  bottom: 0;
+}
+
+.honua-basemap-tile {
+  appearance: none;
+  border: 1.5px solid transparent;
+  background: transparent;
+  padding: 2px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  color: var(--honua-ink-secondary);
+  font-family: inherit;
+  transition: background 120ms var(--honua-ease), border-color 120ms var(--honua-ease), color 120ms var(--honua-ease);
+}
+
+.honua-basemap-tile:hover {
+  background: var(--honua-surface-subtle);
+  color: var(--honua-ink);
+}
+
+.honua-basemap-tile .honua-basemap-swatch {
+  width: 38px;
+  height: 30px;
+}
+
+.honua-basemap-tile-label {
+  font-size: 10px;
   font-weight: 550;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
-.honua-map-overlay honua-basemap-switcher .honua-seg-btn.is-active {
-  background: var(--honua-accent);
-  color: var(--honua-accent-ink);
-  border-color: transparent;
-  box-shadow: 0 1px 3px rgba(15, 27, 38, 0.18);
+.honua-basemap-tile.is-active {
+  border-color: var(--honua-accent);
+  background: var(--honua-accent-soft);
+  color: var(--honua-ink);
+}
+
+.honua-basemap-tile.is-active .honua-basemap-tile-label {
+  font-weight: 650;
 }
 
 .honua-map-hud .honua-btn {
