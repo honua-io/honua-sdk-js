@@ -1,6 +1,6 @@
 {
   "name": "@honua/mcp-server",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Platform-free MCP server for geospatial services: expose discovery, query, and analysis over gRPC-Web, PMTiles, GeoParquet, COG, OGC API, and GeoServices REST endpoints to any MCP client, with no platform lock-in",
   "license": "Apache-2.0",
   "author": "Honua",
