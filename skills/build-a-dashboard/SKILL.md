@@ -1,48 +1,50 @@
 ---
 name: build-a-dashboard
-description: Build extent-linked GIS dashboards with @honua/ui <honua-exploration>, opt-in reactive coupling, bidirectional table/chart/legend/time-slider filters, and React hooks.
+description: Build extent-linked GIS dashboards with @honua/ui <honua-exploration sync-url>, conditional <honua-indicator where>, histogram & grouped <honua-chart>, pre-sorted <honua-feature-table>, and React hooks.
 status: verified-offline
 sdk: "@honua/ui@1.0.0-alpha.0"
 ---
 
 # Build a Dashboard with @honua/ui
 
-Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` or cross-filter sync JS**. Import `maplibre-gl/dist/maplibre-gl.css`; register local sources **before** `defineHonuaElements()`.
+Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` sync JS**. Import `maplibre-gl/dist/maplibre-gl.css`; use extensionless relative TS imports (`./data/parcels`); register local sources **before** `defineHonuaElements()`.
 
-## 1. Opt-in reactive coupling matrix (selective per control)
+## 1. Opt-in reactive coupling & declarative attributes
 
 | Attribute | Applies to | Effect |
 | --- | --- | --- |
-| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Viewport coupling + automatic `"In view"` scope pill on pan/zoom |
-| `interactive` | `legend` | Swatch click cross-filtering (`legend` clause, `"No data"`, >7 `"Other"`) |
-| `filterable` / `zoom-on-select` | `feature-table` | Inline `table-filter` syncing map/charts; row click flies map camera |
-| `unit` / `decimals` | `indicator` | Append unit suffix (`"%"`, `"ac"`) & control decimal precision |
-| `follow` / `publish` / `isolated` | Any `<honua-*>` | Selective slice opt-in/out or pin control to global baseline |
+| `sync-url` | `exploration` | Persists/restores `filters`, `basemap`, `search`, and `cam` in URL hash |
+| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Viewport coupling + automatic `"In view"` scope pill |
+| `where` / `unit` / `decimals` | `indicator` | Predicate filter (`where="risk=Critical\|High"`, `where="backup=Yes"`), unit & precision |
+| `stat` / `value-field` (`field`) / `type="histogram" bins` | `chart` | Grouped `count`/`avg`/`sum` (`value-field` or `field` alias) or interactive binned histogram |
+| `sort-by` / `sort-dir` / `filterable` / `zoom-on-select` | `feature-table` | Declarative initial sort (`asc`/`desc`), inline `table-filter`, row-click zoom |
+| `interactive` / `follow` / `publish` / `isolated` | `legend` / Any | Swatch cross-filtering; selective slice opt-in/out or pin to global baseline |
 
-`layout="grid"` applies zero-specificity 12-col defaults (map 8, KPI/chart/legend 4, table/slider 12, drawer out-of-flow). `<honua-time-slider>` supports both numeric (e.g. `year`) and ISO date string fields.
-
-## 2. Zero-glue viewport-linked BI workbench
+## 2. Zero-glue URL-synced BI workbench
 
 ```html
-<honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone">
+<honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone" sync-url>
   <honua-alert-banner allow-acknowledge show-nominal max-items="3"></honua-alert-banner>
   <honua-indicator stat="count" follow-extent label="Parcels in View"></honua-indicator>
+  <honua-indicator stat="count" where="zone=R-1|AG" follow-extent label="Priority Zones"></honua-indicator>
   <honua-indicator stat="avg" field="assessed_value" format="currency" follow-extent label="Avg Value"></honua-indicator>
   <honua-indicator stat="sum" field="acres" unit="ac" decimals="1" isolated label="Dataset Acres"></honua-indicator>
-  <honua-basemap-switcher presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
   <honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider>
   <honua-search placeholder="Search TMK or zone"></honua-search>
   <honua-filter-builder fields="zone,assessed_value"></honua-filter-builder>
   <honua-export format="csv" fields="tmk,zone,assessed_value" follow-extent label="Export View"></honua-export>
-  <honua-map center="-156.34,20.80" zoom="10" color-field="zone" popup-fields="tmk,zone,assessed_value"></honua-map>
-  <honua-chart group-by="zone" stat="count" follow-extent cross-filter="true" label="By Zone"></honua-chart>
+  <honua-map center="-156.34,20.80" zoom="10" color-field="zone" popup-fields="tmk,zone,assessed_value">
+    <honua-basemap-switcher position="top-left" presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
+  </honua-map>
+  <honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart>
+  <honua-chart type="histogram" field="assessed_value" bins="6" follow-extent label="Value Distribution"></honua-chart>
   <honua-legend title="Zoning" interactive follow-extent></honua-legend>
-  <honua-feature-table fields="tmk,zone,assessed_value,acres" filterable follow-extent zoom-on-select page-size="10"></honua-feature-table>
+  <honua-feature-table fields="tmk,zone,assessed_value,acres" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="10"></honua-feature-table>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-## 3. Programmatic `ExplorationContext` (local data, extent, pinned filters)
+## 3. Programmatic `ExplorationContext` (`snap` selection, `setCamera`, pinned filters)
 
 ```ts
 import { filter } from "@honua/sdk";
@@ -57,9 +59,10 @@ export function wireDashboard(exp: HonuaExplorationElement, features: readonly F
 
   const ctx = exp.context;
   ctx.setFilter("time-window", filter.between("year", 2018, 2024), { label: "2018–2024", pinned: true });
+  ctx.setCamera({ center: [-156.34, 20.8], zoom: 11, pitch: 0, bearing: 0, duration: 400 });
   ctx.subscribe((snap) => {
     const inView = ctx.getVisibleFeatures({ followExtent: true });
-    console.log("Filtered:", snap.features.length, "in view:", inView.length);
+    console.log("Filtered:", snap.features.length, "in view:", inView.length, "selected:", snap.selectedFeatureId, snap.selectedFeature?.properties);
   }, { signal });
 }
 ```
