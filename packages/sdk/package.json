@@ -1,0 +1,66 @@
+{
+  "name": "@honua/sdk",
+  "version": "1.0.0-alpha.0",
+  "description": "Lean, protocol-neutral GIS SDK for MapLibre, GeoParquet 2.0, PMTiles, COG, OGC API, gRPC-Web, and real-time geofenced streams.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./geometry": {
+      "types": "./dist/geometry/index.d.ts",
+      "default": "./dist/geometry/index.js"
+    },
+    "./offline": {
+      "types": "./dist/offline/index.d.ts",
+      "default": "./dist/offline/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.js"
+    },
+    "./geocoding": {
+      "types": "./dist/geocoding/index.d.ts",
+      "default": "./dist/geocoding/index.js"
+    },
+    "./routing": {
+      "types": "./dist/routing/index.d.ts",
+      "default": "./dist/routing/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "node": "./dist/node/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@connectrpc/connect": "^2.0.0",
+    "@connectrpc/connect-web": "^2.0.0",
+    "geotiff": "^2.1.0 || ^3.0.0",
+    "hyparquet": "~1.33.0",
+    "maplibre-gl": "^5.0.0 || ^6.0.0",
+    "pmtiles": "^4.0.0",
+    "proj4": "^2.11.0"
+  },
+  "peerDependenciesMeta": {
+    "@connectrpc/connect": { "optional": true },
+    "@connectrpc/connect-web": { "optional": true },
+    "geotiff": { "optional": true },
+    "hyparquet": { "optional": true },
+    "maplibre-gl": { "optional": true },
+    "pmtiles": { "optional": true },
+    "proj4": { "optional": true }
+  }
+}

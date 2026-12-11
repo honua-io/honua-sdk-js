@@ -1,0 +1,286 @@
+import { createEventBus, createHonua, escapeHtml, filter } from "@honua/sdk";
+import type { Feature, FeatureCollection, Polygon } from "geojson";
+import { describe, expect, it, vi } from "vitest";
+
+function createFakeMapLibre() {
+  const sources = new Map<string, any>();
+  const layers: any[] = [];
+  const handlers = new Map<string, Set<(...args: any[]) => void>>();
+  let lastPopupHtml = "";
+  let removed = false;
+  let constructedOptions: Record<string, unknown> | undefined;
+
+  class FakePopup {
+    setLngLat() {
+      return this;
+    }
+    setHTML(html: string) {
+      lastPopupHtml = html;
+      return this;
+    }
+    addTo() {
+      return this;
+    }
+    remove() {}
+  }
+
+  class FakeMap {
+    constructor(opts: Record<string, unknown>) {
+      constructedOptions = opts;
+    }
+    loaded() {
+      return true;
+    }
+    isStyleLoaded() {
+      return true;
+    }
+    addSource(id: string, def: any) {
+      const dataObj = {
+        ...def,
+        setData(next: any) {
+          dataObj.data = next;
+        },
+      };
+      sources.set(id, dataObj);
+    }
+    getSource(id: string) {
+      return sources.get(id);
+    }
+    addLayer(layer: any) {
+      layers.push(layer);
+    }
+    fitBounds() {}
+    on(event: string, layerOrFn: any, fn?: any) {
+      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
+      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      let set = handlers.get(key);
+      if (!set) {
+        set = new Set();
+        handlers.set(key, set);
+      }
+      set.add(cb);
+    }
+    off(event: string, layerOrFn: any, fn?: any) {
+      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
+      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      handlers.get(key)?.delete(cb);
+    }
+    emitClick(layerId: string, feature: Feature) {
+      for (const fn of handlers.get(`click:${layerId}`) ?? []) {
+        fn({ features: [feature], lngLat: { lng: -156.33, lat: 20.8 } });
+      }
+    }
+    remove() {
+      removed = true;
+    }
+  }
+
+  return {
+    peer: { Map: FakeMap, Popup: FakePopup },
+    getConstructedOptions: () => constructedOptions,
+    getSources: () => sources,
+    getLayers: () => layers,
+    getLastPopupHtml: () => lastPopupHtml,
+    isRemoved: () => removed,
+  };
+}
+
+describe("honua.mount(), unified events, and realtime geofence streams", () => {
+  it("mounts with top-level center/zoom/basemap/visualization/limit, HTML-escaped popup, and mounted.map getter", async () => {
+    const fake = createFakeMapLibre();
+    const xssFeature: Feature = {
+      type: "Feature",
+      id: "p1",
+      geometry: { type: "Point", coordinates: [-156.33, 20.8] },
+      properties: { tmk: "<script>alert(1)</script>", zone: "R-1", value: 420_000 },
+    };
+
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "parcels", features: [xssFeature] },
+      center: [-156.33, 20.8],
+      zoom: 11,
+      basemap: "dark",
+      limit: 500,
+      visualization: { kind: "choropleth", field: "value", breaks: [250_000, 500_000] },
+      popup: { title: "Parcel {tmk}", fields: ["zone", "value"] },
+      tooltip: "{tmk} ({zone})",
+      maplibre: fake.peer,
+    });
+
+    expect(mounted.map).toBeDefined();
+    expect(fake.getConstructedOptions()?.center).toEqual([-156.33, 20.8]);
+    expect(fake.getConstructedOptions()?.zoom).toBe(11);
+    expect(fake.getLayers().map((l) => l.id)).toContain("parcels-choropleth-fill");
+
+    const selected: Feature[] = [];
+    const sub = mounted.on("feature.selected", (ev) => {
+      if (ev.data.feature) selected.push(ev.data.feature);
+    });
+
+    mounted.map.emitClick("parcels-choropleth-fill", xssFeature);
+    expect(selected).toHaveLength(1);
+    expect(fake.getLastPopupHtml()).not.toContain("<script>");
+    expect(fake.getLastPopupHtml()).toContain(escapeHtml("<script>alert(1)</script>"));
+    expect(fake.getLastPopupHtml()).toContain("R-1");
+
+    // setFilter updates mounted source data
+    await mounted.setFilter(filter.eq("zone", "COMMERCIAL"));
+    expect(fake.getSources().get("parcels").data.features).toHaveLength(0);
+
+    sub();
+    await mounted.dispose();
+    expect(fake.isRemoved()).toBe(true);
+  });
+
+  it("supports callback popup and tooltip renderers alongside declarative templates", async () => {
+    const fake = createFakeMapLibre();
+    const feat: Feature = {
+      type: "Feature",
+      id: "p2",
+      geometry: { type: "Point", coordinates: [-156.33, 20.8] },
+      properties: { tmk: "2-1-002", zone: "AG" },
+    };
+
+    await using honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "parcels", features: [feat] },
+      popup: (f) => `<b>Custom ${String(f.properties?.tmk)}</b>`,
+      tooltip: (f) => `Tip: ${String(f.properties?.zone)}`,
+      maplibre: fake.peer,
+    });
+
+    mounted.map.emitClick("parcels-circle", feat);
+    expect(fake.getLastPopupHtml()).toBe("<b>Custom 2-1-002</b>");
+    await mounted.dispose();
+  });
+
+  it("supports HonuaSubscription callable, Symbol.dispose, and AbortSignal cleanup", () => {
+    const bus = createEventBus();
+    const received: string[] = [];
+
+    const ac = new AbortController();
+    bus.on("map.ready", (e) => received.push(`abort:${e.sourceId}`), { signal: ac.signal });
+
+    {
+      using _sub = bus.on("map.ready", (e) => received.push(`using:${e.sourceId}`));
+      bus.emit("map.ready", { sourceId: "s1" }, { sourceId: "s1" });
+    }
+
+    ac.abort();
+    bus.emit("map.ready", { sourceId: "s2" }, { sourceId: "s2" });
+
+    expect(received).toEqual(["abort:s1", "using:s1"]);
+    expect(bus.listenerCount).toBe(0);
+  });
+
+  it("streams SSE deltas and fires onZoneEnter / onZoneExit spatial geofence triggers", async () => {
+    const sseBody = [
+      `id: c1\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.5, 20.8] }, properties: { unitId: "U7" } })}\n\n`,
+      `id: c2\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.33, 20.85] }, properties: { unitId: "U7" } })}\n\n`,
+      `id: c3\ndata: ${JSON.stringify({ type: "Feature", id: "unit-7", geometry: { type: "Point", coordinates: [-156.1, 20.85] }, properties: { unitId: "U7" } })}\n\n`,
+    ].join("");
+
+    const mockFetch = vi.fn(
+      async () => new Response(sseBody, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    );
+
+    const restrictedZone: Feature<Polygon, { name: string }> = {
+      type: "Feature",
+      id: "hazard-1",
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-156.4, 20.8],
+            [-156.25, 20.8],
+            [-156.25, 20.9],
+            [-156.4, 20.9],
+            [-156.4, 20.8],
+          ],
+        ],
+      },
+      properties: { name: "Lahaina Restricted Zone" },
+    };
+
+    const entered: string[] = [];
+    const exited: string[] = [];
+
+    await using honua = createHonua({ baseUrl: "https://ops.honua.io", fetch: mockFetch as typeof fetch });
+    const fleet = honua.layer<{ unitId: string }>("fleet", "vehicles");
+    const stream = await honua.stream(fleet, { reconnect: false });
+
+    const enterSub = stream.onZoneEnter(restrictedZone, (e) => {
+      entered.push(`${e.data.feature.properties.unitId}->${e.data.zoneId}`);
+    });
+    const exitSub = stream.onZoneExit(restrictedZone, (e) => {
+      exited.push(`${e.data.feature.properties.unitId}<-${e.data.zoneId}`);
+    });
+
+    // Wait briefly for SSE body stream to drain
+    await new Promise((r) => setTimeout(r, 40));
+
+    expect(entered).toEqual(["U7->hazard-1"]);
+    expect(exited).toEqual(["U7<-hazard-1"]);
+
+    // Also verify push + AsyncIterable consumption
+    const iter = stream[Symbol.asyncIterator]();
+    const first = await iter.next();
+    expect(first.done).toBe(false);
+    expect(first.value.topic).toBe("realtime.delta");
+
+    enterSub();
+    exitSub();
+    await stream.close();
+  });
+
+  it("supports HonuaSource as dynamic geofence zone input on stream.onZoneEnter", async () => {
+    const zonesFc: FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: "z-port",
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [
+                [-156.48, 20.88],
+                [-156.45, 20.88],
+                [-156.45, 20.91],
+                [-156.48, 20.91],
+                [-156.48, 20.88],
+              ],
+            ],
+          },
+          properties: { name: "Kahului Harbor" },
+        },
+      ],
+    };
+
+    await using honua = createHonua();
+    const zones = await honua.open({ id: "zones", features: zonesFc });
+    const units = await honua.open({ id: "units", features: [] });
+    await using stream = units.stream();
+
+    const alerts: string[] = [];
+    stream.onZoneEnter(zones, (ev) => alerts.push(`${ev.data.featureId}@${ev.data.zone.properties.name}`));
+
+    // Allow zones.query() microtask to resolve
+    await Promise.resolve();
+    await Promise.resolve();
+
+    stream.push({
+      kind: "upsert",
+      id: "truck-1",
+      feature: {
+        type: "Feature",
+        id: "truck-1",
+        geometry: { type: "Point", coordinates: [-156.465, 20.895] },
+        properties: {},
+      },
+    });
+
+    expect(alerts).toEqual(["truck-1@Kahului Harbor"]);
+  });
+});

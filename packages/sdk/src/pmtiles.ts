@@ -1,0 +1,151 @@
+import type { BBox } from "geojson";
+import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
+import type { HttpTransport } from "./http.js";
+import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
+
+const PMTILES_MAGIC = "PMTiles";
+const TILE_TYPE_NAMES: Record<number, string> = {
+  0: "unknown",
+  1: "mvt",
+  2: "png",
+  3: "jpeg",
+  4: "webp",
+  5: "avif",
+};
+
+export interface PMTilesHeaderInfo {
+  readonly specVersion: number;
+  readonly tileType: string;
+  readonly minZoom: number;
+  readonly maxZoom: number;
+  readonly bounds: BBox;
+  readonly center: readonly [number, number, number];
+  readonly clustered: boolean;
+}
+
+/** Parses the 127-byte PMTiles v3 binary header directly without requiring any runtime peer. */
+export function parsePMTilesHeader(buffer: ArrayBuffer): PMTilesHeaderInfo {
+  if (buffer.byteLength < 127) {
+    throw new HonuaValidationError("PMTiles header truncated (expected at least 127 bytes)");
+  }
+  const bytes = new Uint8Array(buffer, 0, 127);
+  const magic = String.fromCharCode(...bytes.slice(0, 7));
+  if (magic !== PMTILES_MAGIC) {
+    throw new HonuaValidationError(`Invalid PMTiles magic bytes: "${magic}"`);
+  }
+  const view = new DataView(buffer, 0, 127);
+  const specVersion = view.getUint8(7);
+  if (specVersion !== 3) {
+    throw new HonuaValidationError(`Unsupported PMTiles spec version: ${specVersion}`);
+  }
+  const clustered = view.getUint8(97) === 1;
+  const tileTypeCode = view.getUint8(99);
+  const minZoom = view.getUint8(100);
+  const maxZoom = view.getUint8(101);
+  const minLon = view.getInt32(102, true) / 1e7;
+  const minLat = view.getInt32(106, true) / 1e7;
+  const maxLon = view.getInt32(110, true) / 1e7;
+  const maxLat = view.getInt32(114, true) / 1e7;
+  const centerZoom = view.getUint8(118);
+  const centerLon = view.getInt32(119, true) / 1e7;
+  const centerLat = view.getInt32(123, true) / 1e7;
+
+  return {
+    specVersion,
+    tileType: TILE_TYPE_NAMES[tileTypeCode] ?? "unknown",
+    minZoom,
+    maxZoom,
+    bounds: [minLon, minLat, maxLon, maxLat],
+    center: [centerLon, centerLat, centerZoom],
+    clustered,
+  };
+}
+
+const registeredMaplibreInstances = new WeakSet<object>();
+
+export async function ensurePMTilesProtocol(maplibre: {
+  addProtocol?: (scheme: string, handler: unknown) => void;
+}): Promise<boolean> {
+  if (typeof maplibre.addProtocol !== "function") return false;
+  if (registeredMaplibreInstances.has(maplibre)) return true;
+  const pmtilesMod = await import("pmtiles").catch(() => null);
+  if (!pmtilesMod?.Protocol) return false;
+  const protocol = new pmtilesMod.Protocol();
+  maplibre.addProtocol("pmtiles", protocol.tile.bind(protocol));
+  registeredMaplibreInstances.add(maplibre);
+  return true;
+}
+
+export function createPMTilesSource<P extends Record<string, unknown> = Record<string, unknown>>(
+  url: string,
+  transport: HttpTransport,
+  options: OpenOptions = {},
+): HonuaSource<P> {
+  const id =
+    options.id ??
+    (url
+      .split("/")
+      .pop()
+      ?.replace(/\.pmtiles$/i, "") ||
+      "pmtiles");
+  let cached: SourceMetadata | undefined;
+
+  return {
+    id,
+    protocol: "pmtiles",
+    url,
+
+    async inspect(opts) {
+      if (!opts?.refresh && cached) return cached;
+      const response = await transport.request(url, {
+        headers: { Range: "bytes=0-126", ...options.headers },
+        signal: opts?.signal ?? options.signal,
+      });
+      const buf = await response.arrayBuffer();
+      const header = parsePMTilesHeader(buf);
+      cached = {
+        id,
+        protocol: "pmtiles",
+        url,
+        crs: "OGC:CRS84",
+        bbox: header.bounds,
+        fields: [],
+        pmtiles: header as unknown as Record<string, unknown>,
+        capabilities: {
+          query: false,
+          filter: false,
+          spatialFilter: false,
+          pagination: false,
+          count: false,
+          extent: true,
+          edit: false,
+          stream: false,
+          vectorTiles: header.tileType === "mvt",
+          rasterTiles: header.tileType !== "mvt",
+        },
+      };
+      return cached;
+    },
+
+    async query() {
+      throw new HonuaCapabilityNotSupportedError("query", "pmtiles", id);
+    },
+
+    async count() {
+      throw new HonuaCapabilityNotSupportedError("count", "pmtiles", id);
+    },
+
+    async extent(_query, opts) {
+      const meta = await this.inspect({ signal: opts?.signal });
+      return meta.bbox ?? null;
+    },
+
+    stream() {
+      throw new HonuaCapabilityNotSupportedError("stream", "pmtiles", id);
+    },
+
+    async applyEdits() {
+      throw new HonuaCapabilityNotSupportedError("edit", "pmtiles", id);
+    },
+  };
+}
