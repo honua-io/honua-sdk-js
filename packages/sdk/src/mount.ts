@@ -120,6 +120,54 @@ function waitForMapLoad(map: any, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
+  const layers = map.getStyle?.()?.layers;
+  if (!Array.isArray(layers)) return undefined;
+  for (const layer of layers) {
+    if (layer && layer.type === "symbol") {
+      const layout = layer.layout as Record<string, unknown> | undefined;
+      if (layout && "text-field" in layout && typeof layer.id === "string") {
+        return layer.id;
+      }
+    }
+  }
+  return undefined;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function hydratePresetFromFeatures(
+  preset: VisualizationPreset | undefined,
+  features: readonly Feature[] | undefined,
+): VisualizationPreset | undefined {
+  if (!preset || !features || features.length === 0) return preset;
+  if (preset.kind === "choropleth" && (!preset.breaks || preset.breaks.length === 0) && !preset.values) {
+    const vals: number[] = [];
+    for (const f of features) {
+      const props = f.properties as Record<string, unknown> | null;
+      const raw = props?.[preset.field];
+      const num =
+        typeof raw === "number" ? raw : raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
+      if (!Number.isFinite(num)) continue;
+      if (preset.normalizeBy) {
+        const denom = Number(props?.[preset.normalizeBy]);
+        if (!Number.isFinite(denom) || denom <= 0) continue;
+        vals.push(num / denom);
+      } else {
+        vals.push(num);
+      }
+    }
+    if (vals.length > 0) return { ...preset, values: vals };
+  }
+  return preset;
+}
+
 function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): VisualizationPreset | undefined {
   if (options.visualization) return options.visualization;
   if (isVisualizationPreset(options.style)) return options.style;
@@ -285,10 +333,12 @@ export async function mountMap(
       map.getSource(sourceId)?.setData?.(fc);
     }
 
-    const layers = buildVisualizationLayers(sourceId, preset);
+    const layers = buildVisualizationLayers(sourceId, hydratePresetFromFeatures(preset, fc.features));
+    const labelBeforeId = findFirstLabelLayerId(map);
     for (const layerSpec of layers) {
       if (typeof map.addLayer === "function") {
-        map.addLayer(layerSpec);
+        const belowLabels = layerSpec.type === "fill" || layerSpec.type === "line" || layerSpec.type === "heatmap";
+        map.addLayer(layerSpec, belowLabels ? labelBeforeId : undefined);
         layerIds.push(String(layerSpec.id));
       }
     }
@@ -417,9 +467,14 @@ export async function mountMap(
       }
 
       const nextLayerIds: string[] = [];
-      for (const layerSpec of buildVisualizationLayers(targetSourceId, nextPreset)) {
+      const labelBeforeId = findFirstLabelLayerId(map);
+      for (const layerSpec of buildVisualizationLayers(
+        targetSourceId,
+        hydratePresetFromFeatures(nextPreset, entry.lastFc?.features),
+      )) {
         if (typeof map.addLayer === "function") {
-          map.addLayer(layerSpec);
+          const belowLabels = layerSpec.type === "fill" || layerSpec.type === "line" || layerSpec.type === "heatmap";
+          map.addLayer(layerSpec, belowLabels ? labelBeforeId : undefined);
           nextLayerIds.push(String(layerSpec.id));
         }
       }
@@ -434,7 +489,11 @@ export async function mountMap(
           [bbox[0], bbox[1]],
           [bbox[2], bbox[3]],
         ],
-        { padding: fitOpts?.padding ?? 36, maxZoom: fitOpts?.maxZoom ?? 16 },
+        {
+          padding: fitOpts?.padding ?? 36,
+          maxZoom: fitOpts?.maxZoom ?? 16,
+          ...(prefersReducedMotion() ? { duration: 0 } : {}),
+        },
       );
     },
 

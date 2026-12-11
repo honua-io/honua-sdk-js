@@ -2,7 +2,18 @@ import { createHonua } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 import { describe, expect, it, vi } from "vitest";
-import { buildVisualizationPreset, isVisualizationPreset, resolveBasemapStyle } from "../src/style.js";
+import {
+  DEFAULT_NULL_COLOR,
+  DEFAULT_OTHER_COLOR,
+  HONUA_PALETTES,
+  buildVisualizationPreset,
+  classifyBreaks,
+  computeAreaScaledRadius,
+  isVisualizationPreset,
+  resolveBasemapStyle,
+  resolveMutedBasemapPalette,
+  resolvePalette,
+} from "../src/style.js";
 
 const SAMPLE_POINTS: Feature<Point>[] = [
   {
@@ -135,6 +146,135 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(mock.layers.has("gauges-clusters")).toBe(true);
     expect(mock.sources.get("gauges")?.cluster).toBe(true);
 
+    await mounted.dispose();
+    await honua.dispose();
+  });
+
+  it("supports auto-classification (quantile, equal-interval, jenks) and colorblind-safe named palettes", () => {
+    // Bimodal / clustered data where Jenks separates natural clusters cleanly
+    const values = [5, 7, 8, 9, 10, 48, 50, 52, 54, 92, 95, 98, 100];
+
+    const quantileBreaks = classifyBreaks(values, "quantile", 4);
+    const equalBreaks = classifyBreaks(values, "equal-interval", 4);
+    const jenksBreaks = classifyBreaks(values, "jenks", 3);
+
+    expect(quantileBreaks.length).toBeGreaterThanOrEqual(2);
+    expect(equalBreaks).toEqual([28.8, 52.5, 76.3]);
+    expect(jenksBreaks.length).toBe(2);
+    // Natural breaks should sit between the 10..48 gap and 54..92 gap
+    expect(jenksBreaks[0]).toBeGreaterThan(10);
+    expect(jenksBreaks[0]).toBeLessThanOrEqual(50);
+    expect(jenksBreaks[1]).toBeGreaterThan(54);
+    expect(jenksBreaks[1]).toBeLessThanOrEqual(95);
+
+    // Diverging and sequential named palettes resolve accurately
+    expect(resolvePalette("blue-neutral-rust")).toEqual(HONUA_PALETTES["blue-neutral-rust"]);
+    expect(resolvePalette("teal-gold")).toEqual(HONUA_PALETTES["teal-gold"]);
+    expect(resolvePalette("viridis")).toEqual(HONUA_PALETTES.viridis);
+    expect(resolvePalette("okabe-ito")).toHaveLength(7);
+
+    // Choropleth auto-computes breaks when omitted and handles missing/null values with neutral nullColor
+    const choroplethLayers = buildVisualizationPreset("parcels", {
+      kind: "choropleth",
+      field: "risk",
+      classification: "jenks",
+      values,
+      classes: 3,
+      palette: "blue-neutral-rust",
+      normalizeBy: "area_km2",
+      unit: "idx/km²",
+    });
+    const fill = choroplethLayers.find((l) => l.id === "parcels-choropleth-fill") as any;
+    expect(fill.paint["fill-color"][0]).toBe("case");
+    // Missing/null fallback is the last branch of the case expression (never hidden as lowest class!)
+    expect(fill.paint["fill-color"][fill.paint["fill-color"].length - 1]).toBe(DEFAULT_NULL_COLOR);
+    // Step expression uses normalized division when normalizeBy is set
+    const stepExpr = fill.paint["fill-color"][2];
+    expect(stepExpr[0]).toBe("step");
+    expect(stepExpr[1][0]).toBe("/");
+    expect(stepExpr[2]).toBe(HONUA_PALETTES["blue-neutral-rust"][0]);
+  });
+
+  it("scales proportional symbols by area (Math.sqrt) instead of linear radius and honors nullColor", () => {
+    // Midpoint (50% of range) under area scaling r = sqrt(rMin^2 + 0.5*(rMax^2 - rMin^2))
+    const rMin = 4;
+    const rMax = 20;
+    const midLinear = (rMin + rMax) / 2; // 12
+    const midArea = computeAreaScaledRadius(50, 0, 100, rMin, rMax);
+    // sqrt(16 + 0.5 * 384) = sqrt(208) ≈ 14.422 (strictly greater than linear 12 so area is truly 50%!)
+    expect(midArea).toBeCloseTo(Math.sqrt(208), 3);
+    expect(midArea).toBeGreaterThan(midLinear);
+    expect(computeAreaScaledRadius(0, 0, 100, rMin, rMax)).toBeCloseTo(rMin, 5);
+    expect(computeAreaScaledRadius(100, 0, 100, rMin, rMax)).toBeCloseTo(rMax, 5);
+
+    const layers = buildVisualizationPreset("sites", {
+      kind: "proportional-symbol",
+      field: "rainfall",
+      minValue: 0,
+      maxValue: 200,
+      minRadius: 5,
+      maxRadius: 25,
+      nullColor: "#475569",
+    });
+    const circle = layers.find((l) => l.id === "sites-prop-circle") as any;
+    expect(circle.paint["circle-radius"][0]).toBe("interpolate");
+    expect(circle.paint["circle-radius"][2][0]).toBe("sqrt");
+    expect(circle.paint["circle-color"][0]).toBe("case");
+    expect(circle.paint["circle-color"][3]).toBe("#475569");
+  });
+
+  it("caps categorical hues at 7 with neutral Other overflow + explicit nullColor and inserts fills below place labels", async () => {
+    const nineCategories: Record<string, string> = {};
+    for (let i = 1; i <= 9; i += 1) {
+      nineCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
+    }
+    const catLayers = buildVisualizationPreset("zones", {
+      kind: "categorical",
+      field: "zone",
+      categories: nineCategories,
+    });
+    const fill = catLayers.find((l) => l.id === "zones-categorical-fill") as any;
+    expect(fill.paint["fill-color"][0]).toBe("case");
+    expect(fill.paint["fill-color"][2]).toBe(DEFAULT_NULL_COLOR);
+    const matchExpr = fill.paint["fill-color"][3];
+    expect(matchExpr[0]).toBe("match");
+    // 2 header items + 7*2 category pairs + 1 Other fallback = 17 entries (categories 8 & 9 overflow to Other!)
+    expect(matchExpr).toHaveLength(2 + 7 * 2 + 1);
+    expect(matchExpr[matchExpr.length - 1]).toBe(DEFAULT_OTHER_COLOR);
+
+    // Muted basemap palettes provide calm light/dark figure-ground tokens
+    expect(resolveMutedBasemapPalette("daylight").dark).toBe(false);
+    expect(resolveMutedBasemapPalette("dark").dark).toBe(true);
+
+    // Place labels render above thematic fills in honua.mount()
+    const addedOrder: Array<{ id: string; beforeId?: string }> = [];
+    const mock = createMockMapLibre();
+    const BaseMock = mock.Map;
+    class LabelAwareMap extends BaseMock {
+      getStyle() {
+        return {
+          layers: [
+            { id: "water", type: "fill" },
+            { id: "place-labels", type: "symbol", layout: { "text-field": ["get", "name"] } },
+          ],
+        };
+      }
+      override addLayer(spec: any, beforeId?: string) {
+        addedOrder.push({ id: spec.id, beforeId });
+        super.addLayer(spec);
+      }
+    }
+
+    const honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "parcels", features: SAMPLE_POINTS },
+      maplibre: { Map: LabelAwareMap },
+      visualization: { kind: "choropleth", field: "risk", classification: "quantile" },
+    });
+    const fillEntry = addedOrder.find((a) => a.id === "parcels-choropleth-fill");
+    const circleEntry = addedOrder.find((a) => a.id === "parcels-choropleth-circle");
+    expect(fillEntry?.beforeId).toBe("place-labels");
+    expect(circleEntry?.beforeId).toBeUndefined();
     await mounted.dispose();
     await honua.dispose();
   });

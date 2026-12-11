@@ -332,20 +332,36 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
   applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
 }
 
+export type NamedSequentialPalette = "blues" | "teal-gold" | "viridis";
+export type NamedDivergingPalette = "blue-neutral-rust";
+export type NamedQualitativePalette = "okabe-ito";
+export type ClassificationMethod = "quantile" | "equal-interval" | "jenks" | "manual";
+
 export type VisualizationPreset =
   | {
       readonly kind: "choropleth";
       readonly field: string;
       readonly breaks?: readonly number[];
-      readonly palette?: readonly string[];
+      readonly classification?: ClassificationMethod;
+      readonly values?: readonly number[];
+      readonly classes?: number;
+      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette;
+      readonly normalizeBy?: string;
+      readonly unit?: string;
+      readonly nullColor?: string;
       readonly opacity?: number;
     }
   | {
       readonly kind: "categorical";
       readonly field: string;
       readonly categories?: Readonly<Record<string, string>>;
-      readonly palette?: readonly string[];
+      readonly palette?: readonly string[] | NamedQualitativePalette;
+      readonly maxCategories?: number;
+      readonly otherLabel?: string;
+      readonly otherColor?: string;
+      readonly nullColor?: string;
       readonly fallbackColor?: string;
+      readonly unit?: string;
       readonly opacity?: number;
     }
   | {
@@ -355,7 +371,10 @@ export type VisualizationPreset =
       readonly maxRadius?: number;
       readonly minValue?: number;
       readonly maxValue?: number;
+      readonly normalizeBy?: string;
+      readonly unit?: string;
       readonly color?: string;
+      readonly nullColor?: string;
       readonly opacity?: number;
     }
   | {
@@ -363,7 +382,8 @@ export type VisualizationPreset =
       readonly radius?: number;
       readonly maxZoom?: number;
       readonly color?: string;
-      readonly palette?: readonly string[];
+      readonly palette?: readonly string[] | NamedSequentialPalette;
+      readonly unit?: string;
     }
   | {
       readonly kind: "heatmap";
@@ -371,7 +391,8 @@ export type VisualizationPreset =
       readonly field?: string;
       readonly radius?: number;
       readonly intensity?: number;
-      readonly palette?: readonly string[];
+      readonly palette?: readonly string[] | NamedSequentialPalette;
+      readonly unit?: string;
     };
 
 export interface PopupConfig {
@@ -409,6 +430,7 @@ export interface HonuaMapLike {
   setPaintProperty?(layerId: string, name: string, value: unknown): unknown;
   setLayoutProperty?(layerId: string, name: string, value: unknown): unknown;
   setStyle?(style: string | Record<string, unknown>): unknown;
+  getStyle?(): { readonly layers?: readonly Record<string, unknown>[] } | undefined;
   getCenter?(): { lng: number; lat: number };
   getZoom?(): number;
   getPitch?(): number;
@@ -417,6 +439,7 @@ export interface HonuaMapLike {
   zoomOut?(options?: Record<string, unknown>): unknown;
   easeTo?(options: Record<string, unknown>): unknown;
   flyTo?(options: Record<string, unknown>): unknown;
+  jumpTo?(options: Record<string, unknown>): unknown;
   unproject?(point: [number, number]): { lng: number; lat: number };
   getBounds?(): {
     getSouthWest?(): { lng: number; lat: number };
