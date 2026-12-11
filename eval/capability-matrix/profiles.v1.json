@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "matrixId": "honua.cross-sdk-capability-matrix.v1",
+  "description": "Shared real Honua.Server Docker capability profiles plus static cloud-native CDN profile for JS, Python, .NET, and Mobile SDK verification.",
+  "serverImageEnv": "HONUA_CANDIDATE_IMAGE",
+  "supportedSdks": ["js", "python", "dotnet", "mobile"],
+  "failureClasses": {
+    "Class C-Server": "Server failed readiness, violated advertised profile capabilities, returned 5xx on a supported operation, or permitted an explicitly disabled capability.",
+    "Class C-SDK": "Server honored the profile contract, but the SDK returned silent empty data, failed to emit typed HonuaCapabilityNotSupportedError/HonuaAuthError, or failed a supported operation.",
+    "Class D-Infra": "Container runtime, image pull, network, or harness timeout failure outside server/SDK contract logic."
+  },
+  "profiles": [
+    {
+      "id": "full-stack",
+      "kind": "docker-server",
+      "title": "Full-stack Honua.Server (gRPC + GeoServices + OGC + Editing + SSE)",
+      "env": {
+        "HONUA_PROFILE": "full-stack",
+        "HONUA_ENABLE_GEOSERVICES": "true",
+        "HONUA_ENABLE_OGC_FEATURES": "true",
+        "HONUA_ENABLE_GRPC": "true",
+        "HONUA_ENABLE_EDITING": "true",
+        "HONUA_ENABLE_REALTIME_SSE": "true",
+        "HONUA_AUTH_MODE": "none"
+      },
+      "healthCheck": {
+        "path": "/healthz/ready",
+        "expectedStatus": 200,
+        "timeoutMs": 30000
+      },
+      "protocols": ["grpc", "geoservices-feature-service", "ogc-features", "realtime-sse"],
+      "advertisedCapabilities": [
+        "query",
+        "queryAggregate",
+        "spatialAggregate",
+        "queryExtent",
+        "queryObjectIds",
+        "applyEdits",
+        "attachments",
+        "tiles",
+        "stream"
+      ],
+      "disabledCapabilities": [],
+      "expectedBehavior": {
+        "query": { "supported": true, "requireServerPushdown": true },
+        "queryAggregate": { "supported": true, "requireServerPushdown": true },
+        "applyEdits": { "supported": true, "requireAtomicRollback": true },
+        "stream": { "supported": true }
+      }
+    },
+    {
+      "id": "ogc-readonly",
+      "kind": "docker-server",
+      "title": "OGC API Features read-only profile (no editing, no server aggregation)",
+      "env": {
+        "HONUA_PROFILE": "ogc-readonly",
+        "HONUA_ENABLE_GEOSERVICES": "false",
+        "HONUA_ENABLE_OGC_FEATURES": "true",
+        "HONUA_ENABLE_GRPC": "false",
+        "HONUA_ENABLE_EDITING": "false",
+        "HONUA_ENABLE_REALTIME_SSE": "false",
+        "HONUA_AUTH_MODE": "none"
+      },
+      "healthCheck": {
+        "path": "/healthz/ready",
+        "expectedStatus": 200,
+        "timeoutMs": 30000
+      },
+      "protocols": ["ogc-features"],
+      "advertisedCapabilities": ["query", "queryExtent"],
+      "disabledCapabilities": ["applyEdits", "queryAggregate", "spatialAggregate", "attachments", "stream"],
+      "expectedBehavior": {
+        "query": { "supported": true, "requireServerPushdown": true },
+        "queryAggregate": {
+          "supported": false,
+          "expectedErrorCode": "core.capability-not-supported",
+          "forbidSilentEmpty": true
+        },
+        "applyEdits": {
+          "supported": false,
+          "expectedErrorCode": "core.capability-not-supported",
+          "forbidSilentEmpty": true
+        }
+      }
+    },
+    {
+      "id": "grpc-only",
+      "kind": "docker-server",
+      "title": "gRPC-only Honua.Server profile (REST surfaces disabled)",
+      "env": {
+        "HONUA_PROFILE": "grpc-only",
+        "HONUA_ENABLE_GEOSERVICES": "false",
+        "HONUA_ENABLE_OGC_FEATURES": "false",
+        "HONUA_ENABLE_GRPC": "true",
+        "HONUA_ENABLE_EDITING": "true",
+        "HONUA_ENABLE_REALTIME_SSE": "false",
+        "HONUA_AUTH_MODE": "none"
+      },
+      "healthCheck": {
+        "path": "/healthz/ready",
+        "expectedStatus": 200,
+        "timeoutMs": 30000
+      },
+      "protocols": ["grpc"],
+      "advertisedCapabilities": ["query", "queryAggregate", "queryExtent", "applyEdits", "pbf"],
+      "disabledCapabilities": ["attachments", "stream"],
+      "expectedBehavior": {
+        "query": { "supported": true, "requireServerPushdown": true },
+        "queryAggregate": { "supported": true, "requireServerPushdown": true },
+        "applyEdits": { "supported": true, "requireAtomicRollback": true },
+        "stream": {
+          "supported": false,
+          "expectedErrorCode": "core.capability-not-supported",
+          "forbidSilentEmpty": true
+        }
+      }
+    },
+    {
+      "id": "auth-rls-scoped",
+      "kind": "docker-server",
+      "title": "Bearer-authenticated row-level security scoped profile",
+      "env": {
+        "HONUA_PROFILE": "auth-rls-scoped",
+        "HONUA_ENABLE_GEOSERVICES": "true",
+        "HONUA_ENABLE_OGC_FEATURES": "true",
+        "HONUA_ENABLE_GRPC": "true",
+        "HONUA_ENABLE_EDITING": "false",
+        "HONUA_ENABLE_REALTIME_SSE": "false",
+        "HONUA_AUTH_MODE": "bearer-rls",
+        "HONUA_RLS_TENANT_CLAIM": "tenant_id"
+      },
+      "healthCheck": {
+        "path": "/healthz/ready",
+        "expectedStatus": 200,
+        "timeoutMs": 30000
+      },
+      "protocols": ["grpc", "geoservices-feature-service", "ogc-features"],
+      "advertisedCapabilities": ["query", "queryAggregate", "queryExtent"],
+      "disabledCapabilities": ["applyEdits", "attachments", "stream"],
+      "authRequirements": {
+        "unauthenticatedStatus": 401,
+        "forbiddenMutationStatus": 403,
+        "scopedTenantId": "maui"
+      },
+      "expectedBehavior": {
+        "query": { "supported": true, "requireTenantIsolation": true },
+        "queryAggregate": { "supported": true, "requireTenantIsolation": true },
+        "applyEdits": {
+          "supported": false,
+          "expectedErrorCode": "core.capability-not-supported",
+          "forbidSilentEmpty": true
+        }
+      }
+    },
+    {
+      "id": "cloud-native-static",
+      "kind": "static-cdn",
+      "title": "Static CDN profile (PMTiles + GeoParquet 2.0 + COG over HTTP Range)",
+      "env": {
+        "HONUA_PROFILE": "cloud-native-static"
+      },
+      "artifacts": ["pmtiles", "geoparquet-v2", "cog"],
+      "protocols": ["pmtiles", "geoparquet", "cog"],
+      "advertisedCapabilities": ["query", "tiles", "image"],
+      "disabledCapabilities": ["applyEdits", "queryAggregate", "spatialAggregate", "attachments", "stream"],
+      "staticFixtureRoutes": {
+        "pmtiles": "/tiles/parcels.pmtiles",
+        "geoparquetV2": "/data/parcels-v2.parquet",
+        "cog": "/raster/elevation.tif"
+      },
+      "expectedBehavior": {
+        "query": { "supported": true, "requireRangeRequests": true },
+        "tiles": { "supported": true, "requireRangeRequests": true },
+        "image": { "supported": true, "requireRangeRequests": true },
+        "applyEdits": {
+          "supported": false,
+          "expectedErrorCode": "core.capability-not-supported",
+          "forbidSilentEmpty": true
+        }
+      }
+    }
+  ]
+}
