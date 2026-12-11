@@ -84,8 +84,8 @@ vi.mock("maplibre-gl", () => {
 
 function makeMapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "order-test",
-    format: "honua_map_package.v1",
+    mapId: "order-test",
+    format: "honua_map.v1",
     status: "Ready",
     sourceBindings: [],
     initialView: { center: [0, 0], zoom: 2 },

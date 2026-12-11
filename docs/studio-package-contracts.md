@@ -61,7 +61,7 @@ exactly as on `HonuaMapDocument`. A loader refuses any other value.
 | --- | --- | --- | --- | --- |
 | query | `HONUA_QUERY_PACKAGE_FORMAT_V1` | `honua_query_package.v1` | `HonuaQueryPackage` | experimental (stub) |
 | analysis | `HONUA_ANALYSIS_PACKAGE_FORMAT_V1` | `honua_analysis_package.v1` | `HonuaAnalysisPackage` | experimental (stub) |
-| map | `HONUA_MAP_DOCUMENT_FORMAT_V1` | `honua_map_package.v1` | `HonuaMapDocument` | stable family, re-exported |
+| map | `HONUA_MAP_DOCUMENT_FORMAT_V1` | `honua_map.v1` | `HonuaMapDocument` | stable family, re-exported |
 | dashboard | `HONUA_DASHBOARD_PACKAGE_FORMAT_V1` | `honua_dashboard_package.v1` | `HonuaDashboardPackage` | experimental, Studio-authored |
 | report | `HONUA_REPORT_PACKAGE_FORMAT_V1` | `honua_report_package.v1` | `HonuaReportPackage` | experimental (stub) |
 | form | `HONUA_FORM_PACKAGE_FORMAT_V1` | `honua_form_package.v1` | `HonuaFormPackage` | experimental (stub) |
@@ -199,7 +199,7 @@ and validators never guess, downgrade, or rewrite an unknown format. Renderer
 state is derived and must not be serialized back into the authored package.
 
 The dashboard artifact may reference the portable map artifact through
-`mapPackageId`; it does not embed credentials or mint
+`mapId`; it does not embed credentials or mint
 another map representation. Publication state, stable lifecycle identity,
 tenant/actor, authorization, optimistic concurrency, audit, and correlation
 remain outside the package.

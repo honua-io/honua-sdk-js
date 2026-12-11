@@ -94,7 +94,7 @@ function makeClient(fetchFn: typeof fetch = async () => new Response("not used",
 
 function makePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "app-test",
+    mapId: "app-test",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [],
     initialView: { center: [-157.86, 21.3], zoom: 11 },
@@ -217,7 +217,7 @@ describe("createHonuaApp", () => {
     });
 
     expect(app.status).toBe("ready");
-    expect(app.runtime?.mapPackage.mapPackageId).toBe("app-test");
+    expect(app.runtime?.mapPackage.mapId).toBe("app-test");
     expect(app.controller.snapshot().visibility.layers["incident-points"]).toBe(true);
     expect(app.webComponentController.getState().layers[0]).toMatchObject({
       id: "incident-points",
@@ -344,7 +344,7 @@ describe("createHonuaApp", () => {
       client: makeClient(),
       mapPackage: makePackage(),
       webComponentControllerFactory: (context) => {
-        receivedPackageId = context.mapPackage.mapPackageId;
+        receivedPackageId = context.mapPackage.mapId;
         return webComponents.controller;
       },
     });

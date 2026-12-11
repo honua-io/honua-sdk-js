@@ -127,7 +127,7 @@ one is a faithful round trip rather than an opaque placeholder string.
 `envelopes/*.json` are standalone `StudioPackageEnvelope` documents (not
 request/response wrappers), one per package family, used for the lossless
 serialize/parse round-trip test. `map.v1.json` and `app.v1.json` bodies are
-shaped like the existing `honua_map_package.v1` / `honua_app_package.v1`
+shaped like the existing `honua_map.v1` / `honua_app.v1`
 models per the API doc; the remaining families currently receive only
 envelope-level validation, so their `body` fields are representative but not
 family-schema-pinned.

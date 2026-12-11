@@ -186,7 +186,7 @@ export type HonuaGeneratedAppWidgetModel =
       readonly kind: "map";
       readonly title?: string;
       readonly loaded: boolean;
-      readonly mapPackageId?: string;
+      readonly mapId?: string;
       readonly layerId?: string;
       readonly legend: ReadonlyArray<LegendEntry>;
       readonly searchFields: ReadonlyArray<string>;
@@ -742,7 +742,7 @@ export class HonuaGeneratedAppRuntime<TAttributes extends Record<string, unknown
           kind: "map",
           ...(widget.title ? { title: widget.title } : {}),
           loaded: Boolean(this.mapRuntime),
-          mapPackageId: this.mapRuntime?.mapPackage.mapPackageId ?? this.manifest.mapPackageId,
+          mapId: this.mapRuntime?.mapPackage.mapId ?? this.manifest.mapId,
           layerId: mapLayerIdForWidget(widget, this.manifest),
           legend: widget.showLegend === false ? [] : (this.mapRuntime?.getLegend() ?? []),
           searchFields: widget.showSearch === false ? [] : (this.manifest.bindings?.searchFields ?? []),
@@ -968,17 +968,17 @@ function assertMapPackageMatchesManifest(
   manifest: HonuaGeneratedAppManifest,
   mapPackage: HonuaMapDocument | undefined,
 ): void {
-  if (!manifest.mapPackageId || !mapPackage || manifest.mapPackageId === mapPackage.mapPackageId) return;
+  if (!manifest.mapId || !mapPackage || manifest.mapId === mapPackage.mapId) return;
   throw new HonuaGeneratedAppError(
     "map-package-mismatch",
-    `generated-app map document "${mapPackage.mapPackageId}" does not match manifest mapPackageId "${manifest.mapPackageId}"`,
+    `generated-app map document "${mapPackage.mapId}" does not match manifest mapId "${manifest.mapId}"`,
     {
       stage: "load",
       detail: {
         appId: manifest.appId,
-        path: "GeneratedAppManifest.mapPackageId",
-        expected: manifest.mapPackageId,
-        received: mapPackage.mapPackageId,
+        path: "GeneratedAppManifest.mapId",
+        expected: manifest.mapId,
+        received: mapPackage.mapId,
       },
     },
   );

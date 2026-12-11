@@ -35,8 +35,8 @@ const SECRETS = {
 
 function attributedState(): HonuaWebComponentState {
   const mapPackage: HonuaMapDocument = {
-    mapPackageId: "incident-response",
-    format: "honua_map_package.v1",
+    mapId: "incident-response",
+    format: "honua_map.v1",
     license: "CC-BY 4.0 — Example Data Cooperative",
     sourceBindings: [
       {

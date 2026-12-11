@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://honua.io/schemas/honua-dashboard-package.v1.json",
   "title": "Honua dashboard package v1",
-  "description": "The renderer-neutral dashboard artifact the sdk-js Studio agent path authors and every renderer, Console included, consumes read-only. Additive optional properties keep v1 compatible; removing or renaming a property, changing its meaning or changing its requiredness needs a new format. Readers keep properties they do not know. Lifecycle identity, publication state, tenant, actor, authorization, audit, correlation and optimistic-concurrency fields belong to the server-owned lifecycle envelope and are rejected here. A dashboard references the portable map artifact by mapPackageId and never embeds it.",
+  "description": "The renderer-neutral dashboard artifact the sdk-js Studio agent path authors and every renderer, Console included, consumes read-only. Additive optional properties keep v1 compatible; removing or renaming a property, changing its meaning or changing its requiredness needs a new format. Readers keep properties they do not know. Lifecycle identity, publication state, tenant, actor, authorization, audit, correlation and optimistic-concurrency fields belong to the server-owned lifecycle envelope and are rejected here. A dashboard references the portable map artifact by mapId and never embeds it.",
   "type": "object",
   "required": ["packageId", "format", "data", "layout"],
   "properties": {
@@ -11,9 +11,9 @@
     "title": { "type": "string" },
     "description": { "type": "string" },
     "data": { "$ref": "#/$defs/dataBinding" },
-    "mapPackageId": {
+    "mapId": {
       "$ref": "#/$defs/nonBlankString",
-      "description": "mapPackageId of a honua_map_package.v1 artifact. The map is referenced, never embedded."
+      "description": "mapId of a honua_map.v1 artifact. The map is referenced, never embedded."
     },
     "layout": { "$ref": "#/$defs/layout" },
     "bindings": { "$ref": "#/$defs/fieldBinding" },
@@ -48,7 +48,7 @@
       }
     },
     "embeddedMapFields": {
-      "description": "An embedded map copy. Reference the map through mapPackageId instead.",
+      "description": "An embedded map copy. Reference the map through mapId instead.",
       "propertyNames": { "not": { "enum": ["mapPackage"] } }
     },
     "dataBinding": {

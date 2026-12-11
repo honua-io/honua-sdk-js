@@ -187,7 +187,7 @@ describe("runtime / loadMapDocument registers pmtiles before setStyle", () => {
     const map = makeMockMap();
     const pkg = {
       format: HONUA_MAP_DOCUMENT_FORMAT_V1,
-      mapPackageId: "pm-static",
+      mapId: "pm-static",
       sourceBindings: [
         { sourceId: "basemap", protocol: "pmtiles" as const, locator: { url: "https://cdn.example/base.pmtiles" } },
       ],

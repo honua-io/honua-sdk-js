@@ -1,6 +1,6 @@
 {
-  "mapPackageId": "honolulu-places",
-  "format": "honua_map_package.v1",
+  "mapId": "honolulu-places",
+  "format": "honua_map.v1",
   "status": "Draft",
   "createdAt": "2026-09-15T00:00:00Z",
   "sourceBindings": [],

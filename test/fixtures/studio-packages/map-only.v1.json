@@ -1,6 +1,6 @@
 {
-  "mapPackageId": "pkg-map-mcp-001",
-  "format": "honua_map_package.v1",
+  "mapId": "pkg-map-mcp-001",
+  "format": "honua_map.v1",
   "status": "Ready",
   "title": "Honolulu flood zones",
   "createdAt": "2026-05-20T12:00:00Z",

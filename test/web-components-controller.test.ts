@@ -32,8 +32,8 @@ const features: HonuaFeatureRecord[] = [
 
 function mapPackage() {
   return {
-    mapPackageId: "component-test",
-    format: "honua_map_package.v1" as const,
+    mapId: "component-test",
+    format: "honua_map.v1" as const,
     sourceBindings: [],
     legend: [{ label: "Open incident", color: "#dc2626" }],
     initialView: { center: [-157.86, 21.3] as const, zoom: 10 },

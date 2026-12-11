@@ -169,7 +169,7 @@ function collectAnnotationNamedProperties(node: unknown, pointer = "#", insideSc
 
 function packageWithPopupTitle(title: unknown): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-drift",
+    mapId: "pkg-drift",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {

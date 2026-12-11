@@ -236,7 +236,7 @@ export function bindRuntimePopup(
 ): { remove(): void } {
   if (!env.popupFactory) {
     throw new HonuaMapDocumentError("bindPopup requires opts.popupFactory to be set on loadMapDocument", {
-      packageId: env.mapPackage.mapPackageId,
+      packageId: env.mapPackage.mapId,
       stage: "popup",
       detail: { layerId },
     });
@@ -247,7 +247,7 @@ export function bindRuntimePopup(
   if (!resolved) {
     throw new HonuaMapDocumentError(
       `no popupBinding found for layer "${layerId}"; supply a binding argument or add one to MapDocument.popupBindings`,
-      { packageId: env.mapPackage.mapPackageId, stage: "popup", detail: { layerId } },
+      { packageId: env.mapPackage.mapId, stage: "popup", detail: { layerId } },
     );
   }
 

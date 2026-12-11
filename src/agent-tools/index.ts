@@ -178,7 +178,7 @@ export interface HonuaAgentLayerSummary {
 
 export interface HonuaAgentMapSnapshot {
   readonly appId?: string;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly snapshotTimestamp?: string;
   readonly sourceVersion?: string;
   readonly viewport?: HonuaAgentViewport;
@@ -444,7 +444,7 @@ export interface HonuaAgentSemanticMapContext {
   readonly generatedAt: string;
   readonly actor?: string;
   readonly appId?: string;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly snapshotTimestamp?: string;
   readonly sourceVersion?: string;
   readonly visibleExtent?: HonuaAgentViewport;
@@ -1144,7 +1144,7 @@ export async function createHonuaAgentMapContext(
     generatedAt: options.now?.() ?? new Date().toISOString(),
     ...(options.actor ? { actor: options.actor } : {}),
     ...(snapshot.appId ? { appId: snapshot.appId } : {}),
-    ...(snapshot.mapPackageId ? { mapPackageId: snapshot.mapPackageId } : {}),
+    ...(snapshot.mapId ? { mapId: snapshot.mapId } : {}),
     ...(snapshot.snapshotTimestamp ? { snapshotTimestamp: snapshot.snapshotTimestamp } : {}),
     ...(snapshot.sourceVersion ? { sourceVersion: snapshot.sourceVersion } : {}),
     ...(snapshot.viewport ? { visibleExtent: snapshot.viewport } : {}),
@@ -1256,7 +1256,7 @@ export function adaptHonuaGeneratedAppRuntimeToAgentRuntime(
     id: runtime.manifest?.appId,
     snapshot: () => ({
       appId: runtime.manifest?.appId,
-      mapPackageId: runtime.mapRuntime?.mapPackage?.id,
+      mapId: runtime.mapRuntime?.mapPackage?.id,
       sources: sourceId ? [{ id: sourceId, title: runtime.manifest?.title, capabilities: ["query"] }] : [],
       layers:
         runtime.mapRuntime?.composedStyle?.layers?.map((layer) => ({
@@ -1602,7 +1602,7 @@ async function runtimeSnapshot(runtime: HonuaAgentRuntime): Promise<HonuaAgentMa
   ]);
   return {
     appId: snapshot.appId ?? runtime.id,
-    ...(snapshot.mapPackageId ? { mapPackageId: snapshot.mapPackageId } : {}),
+    ...(snapshot.mapId ? { mapId: snapshot.mapId } : {}),
     ...(snapshot.snapshotTimestamp ? { snapshotTimestamp: snapshot.snapshotTimestamp } : {}),
     ...(snapshot.sourceVersion ? { sourceVersion: snapshot.sourceVersion } : {}),
     ...(viewport ? { viewport } : {}),

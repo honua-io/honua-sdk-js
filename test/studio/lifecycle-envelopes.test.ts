@@ -41,11 +41,11 @@ describe("StudioPackageEnvelope round-trip fixtures", () => {
 
   it("types the map/app family bodies against their established SDK-native shapes", () => {
     const map = readEnvelopeFixture("map").parsed as StudioPackageEnvelope<{
-      readonly mapPackageId: string;
+      readonly mapId: string;
       readonly format: string;
     }>;
-    expect(map.body.mapPackageId).toBe("pkg-map-1");
-    expect(map.body.format).toBe("honua_map_package.v1");
+    expect(map.body.mapId).toBe("pkg-map-1");
+    expect(map.body.format).toBe("honua_map.v1");
 
     const app = readEnvelopeFixture("app").parsed as StudioPackageEnvelope<{
       readonly format: string;

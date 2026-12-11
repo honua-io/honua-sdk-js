@@ -172,7 +172,7 @@ describe("docs and examples use the current names", () => {
   }
 
   it("never names a renamed pre-vocabulary name", () => {
-    // Docs also named the bare server type MapPackage; the wire field mapPackageId stays.
+    // Docs also named the bare server type MapPackage.
     const pattern = new RegExp(`\\b(${[...renamed.keys(), "MapPackage"].join("|")})\\b`);
     const offenders = DOC_ROOTS.flatMap(documentFiles).filter(
       (file) => !MIGRATION_REFERENCES.has(file) && pattern.test(readFileSync(path.join(ROOT, file), "utf8")),

@@ -65,7 +65,7 @@ export async function composeStyle(
   } catch (cause) {
     if (cause instanceof HonuaMapDocumentError) throw cause;
     throw new HonuaMapDocumentError("style composition failed", {
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       stage: "style-compose",
       cause,
     });
@@ -95,7 +95,7 @@ export async function applyStyleRefs(
       for (const binding of bindings) {
         if (boundTargets.has(binding.targetLayerId))
           throw new HonuaMapDocumentError("Multiple shared styles claim the same explicit target layer.", {
-            packageId: pkg.mapPackageId,
+            packageId: pkg.mapId,
             stage: "style-compose",
           });
         boundTargets.add(binding.targetLayerId);
@@ -108,7 +108,7 @@ export async function applyStyleRefs(
     const body = ref.body ?? (resolve ? await resolve(ref.styleId, ref.presetId, bindings) : undefined);
     if (!body) {
       throw new HonuaMapDocumentError(`StyleRef "${ref.styleId}" has no inline body and no resolver was provided`, {
-        packageId: pkg.mapPackageId,
+        packageId: pkg.mapId,
         stage: "style-compose",
         detail: { styleId: ref.styleId },
       });
@@ -152,7 +152,7 @@ async function resolveTheme(
     return await resolve(pkg.themeId);
   } catch (cause) {
     throw new HonuaMapDocumentError(`theme resolution failed for themeId "${pkg.themeId}"`, {
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       stage: "style-compose",
       detail: { themeId: pkg.themeId },
       cause,

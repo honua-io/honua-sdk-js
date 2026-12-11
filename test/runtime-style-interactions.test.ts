@@ -148,7 +148,7 @@ function makeClient(): HonuaClient {
 
 function makePackage(): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-style-interactions",
+    mapId: "pkg-style-interactions",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {

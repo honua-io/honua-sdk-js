@@ -55,7 +55,7 @@ const MAP_PACKAGE = { id: "pkg-eval", version: "1.0.0", layers: [] } as unknown 
 const VALID_INPUT: Readonly<Record<string, Record<string, unknown>>> = {
   "connection.test": { connectionId: "conn-1" },
   "import.create": { sourceKind: "geojson", sourceUrl: "https://data.example.test/a.geojson" },
-  "map-package.publish": { package: MAP_PACKAGE },
+  "map-package.publish": { map: MAP_PACKAGE },
   "studio.draft.saveVersion": { draftId: "draft-1" },
 };
 

@@ -124,7 +124,7 @@ function makeClient(): HonuaClient {
  */
 function makeIncompatibleBasemapLayerPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-incompatible-overlay",
+    mapId: "pkg-incompatible-overlay",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Ready",
     sourceBindings: [],
@@ -204,7 +204,7 @@ describe("MapPackage round-trip validation (incompatible basemap + layer)", () =
   test("a compatible basemap + bound overlay round-trips cleanly", async () => {
     const pkg: HonuaMapDocument = {
       ...makeIncompatibleBasemapLayerPackage(),
-      mapPackageId: "pkg-compatible-overlay",
+      mapId: "pkg-compatible-overlay",
       mapSpec: {
         version: 8,
         sources: {

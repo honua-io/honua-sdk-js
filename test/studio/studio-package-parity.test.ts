@@ -142,7 +142,7 @@ describe("validateStudioPackage", () => {
       format: HONUA_DASHBOARD_PACKAGE_FORMAT_V1,
       packageId: "dashboard-1",
       data: { sourceId: "incidents" },
-      mapPackageId: "map-1",
+      mapId: "map-1",
       mapPackage: {},
       layout: { kind: "operations-dashboard", widgets: [] },
     });

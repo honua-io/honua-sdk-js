@@ -1,6 +1,6 @@
 {
-  "mapPackageId": "map-ops-dashboard-v1",
-  "format": "honua_map_package.v1",
+  "mapId": "map-ops-dashboard-v1",
+  "format": "honua_map.v1",
   "status": "Ready",
   "sourceBindings": [
     {

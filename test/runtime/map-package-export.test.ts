@@ -23,7 +23,7 @@ import {
 
 function basePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-1426",
+    mapId: "pkg-1426",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Ready",
     sourceBindings: [

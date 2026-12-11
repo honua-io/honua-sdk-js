@@ -5,7 +5,7 @@
 export const HONUA_DASHBOARD_PACKAGE_SCHEMA_ID = "https://honua.io/schemas/honua-dashboard-package.v1.json" as const;
 
 /** sha256 of the schema bytes. */
-export const HONUA_DASHBOARD_PACKAGE_SCHEMA_SHA256 = "015e613d50a2ab5553713044cda43f07ff4f31334035bf02197b2fa7e91c4ec0" as const;
+export const HONUA_DASHBOARD_PACKAGE_SCHEMA_SHA256 = "3ce351ac92fffa615102eb4cbe3e8f53c0dce22430c4fcb9eb55ae82319fa034" as const;
 
 /** Top-level properties the schema requires. */
 export const HONUA_DASHBOARD_PACKAGE_SCHEMA_REQUIRED = ["packageId","format","data","layout"] as const;

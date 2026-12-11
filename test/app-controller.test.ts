@@ -51,7 +51,7 @@ async function flush(): Promise<void> {
 
 function makeMapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "controller-package",
+    mapId: "controller-package",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {

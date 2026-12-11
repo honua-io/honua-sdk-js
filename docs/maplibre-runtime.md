@@ -297,7 +297,7 @@ runtime.dispose();
 | `HonuaMapRuntime` | class | `map`, `honuaMap`, `dataset`, `mapPackage`, `composedStyle`, `getLegend`, `setLayerVisibility`, `bindPopup`, `setViewState`, `updateMapDocument`, `on`, `reportSourceError`, `dispose`. |
 | `runtime.hitTest(input, opts)` | `Promise<HonuaHitTestResult>` | Renderer-neutral hit-test wrapper over MapLibre `queryRenderedFeatures`. Returns normalized pointer location, source-qualified feature identities, raw rendered features, geometry/properties when supplied by the renderer, optional detail payloads, and typed degraded states for unsupported or partial renderer data. |
 | `runtime.onPointer(handler, opts)` | `{ remove() }` | Subscribes to `"click"`, `"dblclick"`, or `"mousemove"` and invokes `hitTest` for each pointer event. |
-| `HonuaMapDocument` | type | v1 package shape. `format` is gated against `HONUA_MAP_DOCUMENT_FORMAT_V1` (`"honua_map_package.v1"`). |
+| `HonuaMapDocument` | type | v1 package shape. `format` is gated against `HONUA_MAP_DOCUMENT_FORMAT_V1` (`"honua_map.v1"`). |
 | `HONUA_MAP_DOCUMENT_FORMAT_V1` | const | Canonical format tag. |
 | `HonuaMapDocumentError` / `HonuaMapDocumentErrorStage` | class / union | Stage union: `"load" \| "update" \| "style-compose" \| "source-bind" \| "view" \| "popup" \| "dispose"`. |
 | `HonuaRuntimeEvent` / `HonuaRuntimeEventListener` | types | See Events below. |
@@ -433,7 +433,7 @@ watcher.dispose();
 ```
 
 `fetchMapDocument` accepts either an id (`"map_123"`), a direct path or
-same-origin URL, a `honua://map-packages/{id}` locator, or an object with
+same-origin URL, a `honua://maps/{id}` locator, or an object with
 `id`, `packageId`, `path`, `url`, or `href`. Id locators default to
 `/api/v1/map-packages/{id}`; pass `resolvePath` when a deployment uses a
 different hosted package route.
@@ -557,7 +557,7 @@ map.on("click", async (event) => {
 ## `HonuaMapDocument` version gate
 
 - `pkg.format` must equal `HONUA_MAP_DOCUMENT_FORMAT_V1`
-  (`"honua_map_package.v1"`). The loader throws
+  (`"honua_map.v1"`). The loader throws
   `HonuaMapDocumentError { stage: "load" }` for any other value.
 - `updateMapDocument(next)` throws `HonuaMapDocumentError { stage: "update" }`
   when `next.format` does not match the already-loaded format so

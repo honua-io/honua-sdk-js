@@ -87,7 +87,7 @@ await new Promise((resolve) => map.on("load", resolve));
 await loadMapDocument(
   {
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
-    mapPackageId: "pmtiles-basemap",
+    mapId: "pmtiles-basemap",
     sourceBindings: [
       {
         sourceId: "basemap",

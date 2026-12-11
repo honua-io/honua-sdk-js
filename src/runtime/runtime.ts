@@ -444,7 +444,7 @@ export class HonuaMapRuntime implements Disposable {
    */
   public async updateMapDocument(next: HonuaMapDocument): Promise<void> {
     this.#assertLive();
-    const span = this.#startSpan("update", next.mapPackageId, { previousId: this.#packageRef.current.mapPackageId });
+    const span = this.#startSpan("update", next.mapId, { previousId: this.#packageRef.current.mapId });
     try {
       await executeRuntimeDocumentUpdate(
         {
@@ -468,7 +468,7 @@ export class HonuaMapRuntime implements Disposable {
       this.#finishSpan(span, error);
       if (error instanceof HonuaMapDocumentError) throw error;
       throw new HonuaMapDocumentError("updateMapDocument failed", {
-        packageId: next.mapPackageId,
+        packageId: next.mapId,
         stage: "update",
         cause: error,
       });
@@ -500,7 +500,7 @@ export class HonuaMapRuntime implements Disposable {
       const startedAt = Date.now();
       this.#telemetry.error({
         kind: "source-bind",
-        packageId: this.#packageRef.current.mapPackageId,
+        packageId: this.#packageRef.current.mapId,
         startedAt,
         finishedAt: startedAt,
         durationMs: 0,
@@ -513,7 +513,7 @@ export class HonuaMapRuntime implements Disposable {
 
   public dispose(): void {
     if (this.#disposed) return;
-    const span = this.#startSpan("dispose", this.#packageRef.current.mapPackageId);
+    const span = this.#startSpan("dispose", this.#packageRef.current.mapId);
     try {
       for (const binding of this.#popupBindings.values()) binding.handle.remove();
       this.#popupBindings.clear();
@@ -525,7 +525,7 @@ export class HonuaMapRuntime implements Disposable {
         this.map.removeSource?.(sourceId);
       }
       this.#honuaMap.clear();
-      this.#emit({ type: "disposed", packageId: this.#packageRef.current.mapPackageId });
+      this.#emit({ type: "disposed", packageId: this.#packageRef.current.mapId });
       this.#listeners.clear();
       this.#disposed = true;
       this.#finishSpan(span);
@@ -570,7 +570,7 @@ export class HonuaMapRuntime implements Disposable {
   #assertLive(): void {
     if (this.#disposed) {
       throw new HonuaMapDocumentError("runtime is disposed", {
-        packageId: this.#packageRef.current.mapPackageId,
+        packageId: this.#packageRef.current.mapId,
         stage: "dispose",
       });
     }

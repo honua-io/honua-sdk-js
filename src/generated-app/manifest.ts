@@ -128,7 +128,7 @@ export interface HonuaGeneratedAppManifest {
   readonly description?: string;
   readonly version?: string;
   readonly data: HonuaGeneratedAppDataBinding;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly mapPackage?: HonuaMapDocument;
   readonly layout: HonuaGeneratedAppLayout;
   readonly bindings?: HonuaGeneratedAppFieldBinding;

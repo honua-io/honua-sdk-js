@@ -254,9 +254,9 @@ describe("control-plane client", () => {
       ifMatch: '"map-ops-v2"',
       mapId: "map-ops",
       message: "Publish reviewed operations map",
-      package: {
-        mapPackageId: "pkg-ops-ready",
-        format: "honua_map_package.v1",
+      map: {
+        mapId: "pkg-ops-ready",
+        format: "honua_map.v1",
         status: "Ready",
         sourceBindings: [],
         mapSpec: { version: 8, sources: {}, layers: [] },

@@ -118,7 +118,7 @@ function schemaErrorToDiagnostic(error: SchemaValidationError): Omit<HonuaMapDoc
 }
 
 function schemaErrorCode(fullPath: string, missing: string | undefined): HonuaMapDocumentDiagnosticCode {
-  if (fullPath === "mapPackageId") return "missing-map-package-id";
+  if (fullPath === "mapId") return "missing-map-package-id";
   if (fullPath === "format") return "unsupported-format";
   if (fullPath === "sourceBindings") return "missing-source-bindings";
   if (fullPath === "mapSpec") return "missing-map-spec";
@@ -163,7 +163,7 @@ export function validateMapDocument(
     return { mapPackage: undefined, diagnostics, valid: false };
   }
 
-  const packageId = typeof value.mapPackageId === "string" ? value.mapPackageId : undefined;
+  const packageId = typeof value.mapId === "string" ? value.mapId : undefined;
   const add = (diagnostic: Omit<HonuaMapDocumentDiagnostic, "packageId">): void => {
     diagnostics.push({ ...(packageId ? { packageId } : {}), ...diagnostic });
   };

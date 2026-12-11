@@ -16,8 +16,8 @@ function runtimeFor(
   };
   return {
     mapPackage: {
-      mapPackageId: "runtime-query-pkg",
-      format: "honua_map_package.v1",
+      mapId: "runtime-query-pkg",
+      format: "honua_map.v1",
       sourceBindings: [],
       legend: [],
       initialView: { center: [-157.8, 21.3], zoom: 11 },

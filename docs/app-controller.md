@@ -74,7 +74,7 @@ const controller = createHonuaController({
   layerSourcePersistence: {
     async save(payload) {
       await saveDraftMap({
-        packageId: payload.mapPackage?.mapPackageId,
+        packageId: payload.mapPackage?.mapId,
         style: payload.style,
         mutations: payload.mutations,
         ifMatch: payload.concurrencyToken,
@@ -82,7 +82,7 @@ const controller = createHonuaController({
       return { version: "map-version-42" };
     },
     async discard(payload) {
-      await discardDraftMap(payload.mapPackage?.mapPackageId);
+      await discardDraftMap(payload.mapPackage?.mapId);
     },
   },
 });

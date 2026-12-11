@@ -1,6 +1,6 @@
 /**
  * Typed mirror of the server-produced map document. The
- * package shape is `honua_map_package.v1` — the format string is the
+ * package shape is `honua_map.v1` — the format string is the
  * canonical version gate and the runtime loader refuses other values.
  *
  * Field names mirror the server's camelCase JSON; see
@@ -15,7 +15,7 @@
 import type { HonuaStyleSpecification } from "../style/specification.js";
 
 /** Canonical format string of a v1 map document. */
-export const HONUA_MAP_DOCUMENT_FORMAT_V1 = "honua_map_package.v1" as const;
+export const HONUA_MAP_DOCUMENT_FORMAT_V1 = "honua_map.v1" as const;
 
 /** Type of the v1 map document format string. */
 export type HonuaMapDocumentFormat = typeof HONUA_MAP_DOCUMENT_FORMAT_V1;
@@ -258,7 +258,7 @@ export interface HonuaMapDocumentProvenance {
  * minor additive changes do not break runtime consumers.
  */
 export interface HonuaMapDocument {
-  mapPackageId: string;
+  mapId: string;
   format: HonuaMapDocumentFormat;
   status?: HonuaMapDocumentStatus;
   createdAt?: string;

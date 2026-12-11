@@ -39,8 +39,8 @@ const { schema, sha256: schemaSha256 } = readSchema(SCHEMA_PATH);
 if (schema.$id !== "https://honua.io/schemas/honua-map-package.v1.json") {
   throw new Error(`Unexpected $id in ${path.relative(PROJECT_ROOT, SCHEMA_PATH)}: ${schema.$id}`);
 }
-if (schema.properties?.format?.const !== "honua_map_package.v1") {
-  throw new Error("The map-package schema must pin format to the canonical honua_map_package.v1 const");
+if (schema.properties?.format?.const !== "honua_map.v1") {
+  throw new Error("The map-package schema must pin format to the canonical honua_map.v1 const");
 }
 
 const generated = await renderStandaloneValidator({

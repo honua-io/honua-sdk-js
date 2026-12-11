@@ -199,7 +199,7 @@ export class HonuaMapElement<T = Record<string, unknown>> extends HonuaElementBa
 
   protected render(): void {
     const state = this.state ?? this.controller?.getState();
-    const label = this.getAttribute("label") ?? state?.mapPackage?.mapPackageId ?? "Honua map";
+    const label = this.getAttribute("label") ?? state?.mapPackage?.mapId ?? "Honua map";
     const root = this.shadowRoot ?? this;
     if (!root.querySelector?.(".map")) this.renderMapScaffold(label);
     this.updateMapChrome(state, label);

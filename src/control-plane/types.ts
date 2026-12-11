@@ -139,7 +139,6 @@ export type HonuaUpdateMapRequest = Partial<HonuaCreateMapRequest> & {
 
 export interface HonuaMapDocumentSummary extends HonuaEntityValidators {
   readonly id: string;
-  readonly mapPackageId?: string;
   readonly title?: string;
   readonly status?: string;
   readonly mapId?: string;
@@ -166,15 +165,15 @@ export interface HonuaMapPublicationIntent {
 export interface HonuaPublishMapDocumentRequest {
   readonly mapId?: string;
   readonly workspaceId?: string;
-  readonly package: HonuaMapDocument;
+  readonly map: HonuaMapDocument;
   readonly intent?: HonuaMapPublicationIntent;
   readonly message?: string;
   readonly ifMatch?: string;
 }
 
 export interface HonuaPublishMapDocumentResponse extends HonuaEntityValidators {
-  readonly packageId: string;
-  readonly mapPackage?: HonuaMapDocument;
+  readonly mapId: string;
+  readonly map?: HonuaMapDocument;
   readonly job?: HonuaControlPlaneJob;
   readonly links?: HonuaControlPlaneLinks;
   readonly [extra: string]: unknown;

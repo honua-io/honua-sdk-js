@@ -69,8 +69,8 @@ function createFakeMapClass(): unknown {
 
 function makeMapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "module-compat",
-    format: "honua_map_package.v1",
+    mapId: "module-compat",
+    format: "honua_map.v1",
     status: "Ready",
     sourceBindings: [],
     initialView: { center: [0, 0], zoom: 2 },

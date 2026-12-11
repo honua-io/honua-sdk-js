@@ -1,8 +1,8 @@
 {
   "serverRepository": "honua-io/honua-server",
-  "serverSha": "e8bff849ceef1ff039f443d4db932e526484e474",
+  "serverSha": "45d2e6e741a94d1091edd6ebb9bd62b872c00792",
   "specPath": "docs/developer/api-specs/studio-api.json",
-  "specSha256": "8bbe64c9a7ef78ce9132f29460f33d5920142986294ac25c133743ddb4586116",
-  "operationCount": 22,
+  "specSha256": "c4d19bf453c669d57fda9243ab6a5e546bfc2e35f899a850f79889a2be129201",
+  "operationCount": 28,
   "studioBasePath": "/api/v1/studio"
 }

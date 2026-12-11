@@ -50,11 +50,11 @@ const PUBLICATION_URL = "https://maps.example.com/published/pkg-1426";
  * A package as a *server preview* plausibly arrives: composed but not saved,
  * carrying a rendered-preview reference and an expiry, and stamped by the
  * server with the additive location fields the wire format permits
- * (`honua_map_package.v1` is `additionalProperties: true` everywhere).
+ * (`honua_map.v1` is `additionalProperties: true` everywhere).
  */
 function previewPackage(overrides: Record<string, unknown> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-1426",
+    mapId: "pkg-1426",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Composing",
     previewArtifactId: "preview-artifact-77",
@@ -156,7 +156,7 @@ describe("the portable map artifact never asserts where the map is published", (
   });
 
   it("refuses a publication claim smuggled beneath an open container in the package", () => {
-    // `honua_map_package.v1` is `additionalProperties: true` at every level, so
+    // `honua_map.v1` is `additionalProperties: true` at every level, so
     // a producer can put the claim anywhere. A name that means "published"
     // means it at every depth.
     const nested: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -291,14 +291,14 @@ describe("a command receipt never links to a resource the command did not create
 
   it("reports no package identity or link when `map-package.publish` is previewed, and both when it runs", async () => {
     const published = {
-      packageId: "pkg-ops-42",
-      links: { self: "https://example.test/api/v1/admin/packages/pkg-ops-42" },
+      mapId: "pkg-ops-42",
+      links: { self: "https://example.test/api/v1/admin/maps/pkg-ops-42" },
     };
     const mapPackage = { id: "pkg-ops", version: "1.0.0", layers: [] } as unknown as HonuaMapDocument;
 
     const preview = await runtimeFor(neverCalled()).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: mapPackage },
+      { mapId: "map-ops", map: mapPackage },
       { transport: "cli", dryRun: true },
     );
     const previewBytes = serializeHonuaCommandReceipt(preview);
@@ -314,7 +314,7 @@ describe("a command receipt never links to a resource the command did not create
       })) as unknown as typeof fetch;
     const executed = await runtimeFor(fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: mapPackage },
+      { mapId: "map-ops", map: mapPackage },
       { transport: "cli" },
     );
 
@@ -438,7 +438,7 @@ describe("a generated-app manifest never takes its identity from a preview", () 
 
     expect(manifest.appId).toBe("pkg-1426");
     expect(manifest.appId).not.toBe("preview-artifact-77");
-    expect(manifest.mapPackageId).toBe("pkg-1426");
+    expect(manifest.mapId).toBe("pkg-1426");
 
     // The preview reference is not erased — it stays where it means "a preview
     // was rendered", and nowhere that means "this is the thing's identity".

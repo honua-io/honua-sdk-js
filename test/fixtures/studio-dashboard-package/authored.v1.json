@@ -7,7 +7,7 @@
     "sourceId": "parcels",
     "previewLimit": 500
   },
-  "mapPackageId": "map-parcels-001",
+  "mapId": "map-parcels-001",
   "layout": {
     "kind": "operations-dashboard",
     "widgets": [

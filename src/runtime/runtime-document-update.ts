@@ -98,7 +98,7 @@ export async function executeRuntimeDocumentUpdate(
   for (const layerId of collectInvalidatedPopupLayers(ctx.popupBindings, reload.composed, next)) {
     ctx.popupBindings.delete(layerId);
   }
-  ctx.emit({ type: "package-updated", packageId: next.mapPackageId, diff });
+  ctx.emit({ type: "package-updated", packageId: next.mapId, diff });
   emitReloadFailures(ctx.emit, reload.failedSources);
 }
 
@@ -107,7 +107,7 @@ function assertCompatibleDocumentFormat(current: HonuaMapDocument, next: HonuaMa
   throw new HonuaMapDocumentError(
     `updateMapDocument: format "${next.format}" is incompatible with "${current.format}"`,
     {
-      packageId: next.mapPackageId,
+      packageId: next.mapId,
       stage: "update",
       detail: { expected: current.format, received: next.format },
     },

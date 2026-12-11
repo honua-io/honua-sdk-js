@@ -17,7 +17,7 @@
       "title": "Field operations app",
       "version": "1.2.0",
       "data": { "sourceId": "assets", "previewLimit": 250 },
-      "mapPackageId": "pkg-map-mcp-001",
+      "mapId": "pkg-map-mcp-001",
       "layout": {
         "kind": "operations-dashboard",
         "widgets": [

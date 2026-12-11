@@ -299,7 +299,7 @@ async function resolveMapDocumentStyleRefs(
     return { mapPackage: value, diagnostics: [] };
   }
 
-  const packageId = typeof value.mapPackageId === "string" ? value.mapPackageId : undefined;
+  const packageId = typeof value.mapId === "string" ? value.mapId : undefined;
 
   // Each unresolved ref triggers an independent `GET /ogc/styles/{id}`; resolve
   // them concurrently rather than one network round-trip at a time so map-load
@@ -415,9 +415,9 @@ function resolveCache(
 
 function resolveStringLocator(locator: string, resolvePath: MapDocumentPathResolver | undefined): string {
   if (locator.startsWith("/") || locator.startsWith("http://") || locator.startsWith("https://")) return locator;
-  const honuaPackagePrefix = "honua://map-packages/";
-  if (locator.startsWith(honuaPackagePrefix)) {
-    return (resolvePath ?? defaultMapDocumentPath)(decodeURIComponent(locator.slice(honuaPackagePrefix.length)));
+  const mapResourcePrefix = "honua://maps/";
+  if (locator.startsWith(mapResourcePrefix)) {
+    return (resolvePath ?? defaultMapDocumentPath)(decodeURIComponent(locator.slice(mapResourcePrefix.length)));
   }
   return (resolvePath ?? defaultMapDocumentPath)(locator);
 }
@@ -436,7 +436,7 @@ async function parseJsonBody(response: Response, path: string): Promise<unknown>
 
 function unwrapMapPackageEnvelope(body: unknown): unknown {
   if (!isRecord(body)) return body;
-  if (typeof body.mapPackageId === "string" || typeof body.format === "string") return body;
+  if (typeof body.mapId === "string" || typeof body.format === "string") return body;
   const direct = body.mapPackage ?? body.package;
   if (isRecord(direct)) return direct;
   if (isRecord(body.data)) return unwrapMapPackageEnvelope(body.data);
@@ -457,7 +457,7 @@ function stableObjectKeys(_key: string, value: unknown): unknown {
 }
 
 function packageIdFromUnknown(value: unknown): string | undefined {
-  return isRecord(value) && typeof value.mapPackageId === "string" ? value.mapPackageId : undefined;
+  return isRecord(value) && typeof value.mapId === "string" ? value.mapId : undefined;
 }
 
 function errorMessage(error: unknown): string {

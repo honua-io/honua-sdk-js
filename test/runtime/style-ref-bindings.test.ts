@@ -12,8 +12,8 @@ import type { HonuaStyleSpecification } from "../../src/style/specification.js";
 
 function mapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "published-map",
-    format: "honua_map_package.v1",
+    mapId: "published-map",
+    format: "honua_map.v1",
     sourceBindings: [],
     mapSpec: {
       version: 8,

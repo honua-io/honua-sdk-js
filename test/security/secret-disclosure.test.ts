@@ -219,7 +219,7 @@ describe("secret disclosure :: command receipts", () => {
     // Attacker: the terminal transcript is the artifact humans and agents both
     // re-read. `honua map publish --json` prints the whole receipt; anything on
     // it is now in scrollback, in CI logs, and in whatever the agent summarises.
-    const cli = recorder(() => ({ body: { packageId: "pkg-1", links: { self: "/api/v1/admin/packages/pkg-1" } } }));
+    const cli = recorder(() => ({ body: { mapId: "pkg-1", links: { self: "/api/v1/admin/maps/pkg-1" } } }));
     vi.stubGlobal("fetch", cli.fetchFn);
     const printed: string[] = [];
     vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {

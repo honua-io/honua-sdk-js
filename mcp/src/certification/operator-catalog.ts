@@ -367,24 +367,18 @@ export function buildOperatorTools(): OperatorTool[] {
       title: "Create map",
       description: "Compose a map from an intent and inputs.",
       inputSchema: vendoredInputSchema("honua_create_map"),
-      outputSchema: OBJECT_SCHEMA({ mapPackageId: { type: "string" }, uri: { type: "string" } }, [
-        "mapPackageId",
-        "uri",
-      ]),
+      outputSchema: OBJECT_SCHEMA({ mapId: { type: "string" }, uri: { type: "string" } }, ["mapId", "uri"]),
       readOnly: false,
-      sampleOutput: { mapPackageId: "map-001", uri: "honua://maps/map-001" },
+      sampleOutput: { mapId: "map-001", uri: "honua://maps/map-001" },
     },
     {
       name: "honua_create_app",
       title: "Create app",
       description: "Compose an app from an intent and inputs.",
       inputSchema: vendoredInputSchema("honua_create_app"),
-      outputSchema: OBJECT_SCHEMA({ appPackageId: { type: "string" }, uri: { type: "string" } }, [
-        "appPackageId",
-        "uri",
-      ]),
+      outputSchema: OBJECT_SCHEMA({ appId: { type: "string" }, uri: { type: "string" } }, ["appId", "uri"]),
       readOnly: false,
-      sampleOutput: { appPackageId: "app-001", uri: "honua://apps/app-001" },
+      sampleOutput: { appId: "app-001", uri: "honua://apps/app-001" },
     },
     {
       // OPTIONAL mutation-profile tool (geospatial-mcp `mutation` profile) — matched

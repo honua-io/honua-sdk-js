@@ -487,7 +487,7 @@ function mapPackageFromSource(source: HonuaAppSourceInput): HonuaMapDocument {
   const layer = normalizeSourceLayer(source);
   const layerId = layer?.id ?? `${source.id}-layer`;
   return {
-    mapPackageId: source.id,
+    mapId: source.id,
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [sourceBindingFromDescriptor(source.descriptor)],
     ...(source.initialView ? { initialView: source.initialView } : {}),

@@ -82,7 +82,7 @@ function geoJsonSources(): HonuaStyleSpecification["sources"] {
  */
 function makePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-1269",
+    mapId: "pkg-1269",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [],
     mapSpec: {
