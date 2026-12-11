@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.2](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.8.1...mcp-server-v0.8.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **mcp:** advance reviewed SDK peer bridge to 0.7 and 0.8 ([#3019](https://github.com/honua-io/honua-sdk-js/issues/3019)) ([bc54bd8](https://github.com/honua-io/honua-sdk-js/commit/bc54bd8a16c334634c89b7bb3de9159dae06fe38))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @honua/sdk-js bumped from file:.. to 0.9.0
+  * peerDependencies
+    * @honua/sdk-js bumped from ^0.7.0 || ^0.8.0 to ^0.9.0
+
 ## [0.8.1](https://github.com/honua-io/honua-sdk-js/compare/mcp-server-v0.8.0...mcp-server-v0.8.1) (2026-12-07)
 
 
