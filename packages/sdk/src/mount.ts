@@ -3,7 +3,13 @@ import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
 import { computeFeaturesBBox } from "./filter.js";
 import { escapeHtml } from "./redaction.js";
-import { buildVisualizationLayers, isVisualizationPreset, resolveBasemapStyle } from "./style.js";
+import {
+  MAX_QUALITATIVE_CATEGORIES,
+  buildVisualizationLayers,
+  isVisualizationPreset,
+  resolveBasemapStyle,
+  resolvePalette,
+} from "./style.js";
 import type {
   FilterExpr,
   HonuaMapLike,
@@ -147,6 +153,35 @@ function hydratePresetFromFeatures(
   features: readonly Feature[] | undefined,
 ): VisualizationPreset | undefined {
   if (!preset || !features || features.length === 0) return preset;
+  if (
+    preset.kind === "extrusion" &&
+    preset.colorField &&
+    !preset.categories &&
+    (!preset.breaks || preset.breaks.length === 0) &&
+    !preset.values
+  ) {
+    const counts = new Map<string, number>();
+    let hasNum = false;
+    for (const f of features) {
+      const raw = (f.properties as Record<string, unknown> | null)?.[preset.colorField];
+      if (raw === null || raw === undefined || raw === "") continue;
+      if (typeof raw === "number" || Number.isFinite(Number(raw))) {
+        hasNum = true;
+        break;
+      }
+      const key = String(raw);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (!hasNum && counts.size > 0) {
+      const pal = resolvePalette(preset.palette, "okabe-ito");
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const categories: Record<string, string> = {};
+      for (let i = 0; i < Math.min(sorted.length, MAX_QUALITATIVE_CATEGORIES); i += 1) {
+        categories[sorted[i][0]] = pal[i % pal.length];
+      }
+      return { ...preset, categories };
+    }
+  }
   if (
     (preset.kind === "choropleth" || preset.kind === "extrusion") &&
     (!preset.breaks || preset.breaks.length === 0) &&

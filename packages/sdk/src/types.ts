@@ -400,11 +400,12 @@ export type VisualizationPreset =
       readonly heightScale?: number;
       readonly baseField?: string;
       readonly colorField?: string;
+      readonly categories?: Readonly<Record<string, string>>;
       readonly breaks?: readonly number[];
       readonly classification?: ClassificationMethod;
       readonly values?: readonly number[];
       readonly classes?: number;
-      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette;
+      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
       readonly color?: string;
       readonly nullColor?: string;
       readonly opacity?: number;

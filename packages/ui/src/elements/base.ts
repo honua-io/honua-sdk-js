@@ -49,10 +49,10 @@ function parseSliceAttr(raw: string | null): Set<string> | null {
 export abstract class HonuaBaseElement extends BaseHTMLElement {
   protected explorationContext: ExplorationContext | null = null;
   protected readonly actorId: string;
-  private contextCleanup: (() => void) | null = null;
-  private storeUnsubscribe: HonuaSubscription | null = null;
-  private localCleanups: Array<() => void> = [];
-  private manualContext = false;
+  private ctxClean: (() => void) | null = null;
+  private unsub: HonuaSubscription | null = null;
+  private cleanups: Array<() => void> = [];
+  private manualCtx = false;
 
   constructor(actorPrefix: string) {
     super();
@@ -65,15 +65,15 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   set context(ctx: ExplorationContext | null) {
-    this.manualContext = ctx !== null;
+    this.manualCtx = ctx !== null;
     this.bindContext(ctx);
   }
 
   connectedCallback(): void {
     ensureHonuaTheme();
-    if (!this.manualContext) {
-      this.contextCleanup?.();
-      this.contextCleanup = requestExplorationContext(this, (ctx) => {
+    if (!this.manualCtx) {
+      this.ctxClean?.();
+      this.ctxClean = requestExplorationContext(this, (ctx) => {
         this.bindContext(ctx);
       });
     } else if (this.explorationContext) {
@@ -89,11 +89,11 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   disconnectedCallback(): void {
     this.onDisconnected();
-    this.storeUnsubscribe?.();
-    this.storeUnsubscribe = null;
-    this.contextCleanup?.();
-    this.contextCleanup = null;
-    for (const cleanup of this.localCleanups.splice(0)) {
+    this.unsub?.();
+    this.unsub = null;
+    this.ctxClean?.();
+    this.ctxClean = null;
+    for (const cleanup of this.cleanups.splice(0)) {
       cleanup();
     }
   }
@@ -138,8 +138,12 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     return explicit.has("all") || explicit.has("*") || explicit.has(slice);
   }
 
+  protected emit(name: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
+  }
+
   protected addCleanup(fn: () => void): void {
-    this.localCleanups.push(fn);
+    this.cleanups.push(fn);
   }
 
   protected subscribeSelfEcho(): boolean {
@@ -155,14 +159,14 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   protected abstract render(snapshot: ExplorationSnapshot): void;
 
   private bindContext(ctx: ExplorationContext | null): void {
-    if (this.explorationContext === ctx && this.storeUnsubscribe) return;
-    this.storeUnsubscribe?.();
-    this.storeUnsubscribe = null;
+    if (this.explorationContext === ctx && this.unsub) return;
+    this.unsub?.();
+    this.unsub = null;
     this.explorationContext = ctx;
     if (!ctx) return;
 
     const opts = this.subscribeSelfEcho() ? { actorId: this.actorId } : undefined;
-    this.storeUnsubscribe = ctx.subscribe((snapshot) => {
+    this.unsub = ctx.subscribe((snapshot) => {
       if (this.isConnected) {
         this.render(snapshot);
       }

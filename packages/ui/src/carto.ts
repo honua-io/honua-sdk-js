@@ -122,6 +122,22 @@ export function parseCsvNumbers(attr: string | null): number[] {
     : [];
 }
 
+export function openRing(ring: readonly number[][]): Array<[number, number]> {
+  const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+  return (closed ? ring.slice(0, -1) : ring).map((p) => [p[0], p[1]]);
+}
+
+export function isCategoricalField(features: readonly Feature[], field: string): boolean {
+  let hasStr = false;
+  for (const f of features) {
+    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === null || raw === undefined || raw === "") continue;
+    if (typeof raw === "number" || (typeof raw === "string" && Number.isFinite(Number(raw)))) return false;
+    if (typeof raw === "string") hasStr = true;
+  }
+  return hasStr;
+}
+
 export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
   const props = feature.properties as Record<string, unknown> | null;
   const raw = props?.[field];
@@ -464,6 +480,7 @@ export function buildPresetFromAttributes(
   classificationAttr?: string | null,
   unitAttr?: string | null,
   normalizeByAttr?: string | null,
+  colorFieldAttr?: string | null,
 ): VisualizationPreset | null {
   if (!presetKind) return null;
   const kind = presetKind.trim().toLowerCase();
@@ -528,10 +545,12 @@ export function buildPresetFromAttributes(
   }
   if (kind === "extrusion") {
     const f = field ?? "height";
+    const cf = colorFieldAttr?.trim() || undefined;
     const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
     return {
       kind: "extrusion",
       heightField: f,
+      ...(cf ? { colorField: cf } : {}),
       ...(explicitBreaks.length > 0 ? { breaks: explicitBreaks } : {}),
       ...(palette ? { palette } : {}),
       ...(unit ? { unit } : {}),

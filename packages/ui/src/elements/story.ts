@@ -41,11 +41,11 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
   connectedCallback(): void {
     this.classList.add("honua-story-step");
     this.ensureHeader();
-    this.addEventListener("click", this.handleSelectClick);
+    this.addEventListener("click", this.onPick);
   }
 
   disconnectedCallback(): void {
-    this.removeEventListener("click", this.handleSelectClick);
+    this.removeEventListener("click", this.onPick);
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -59,7 +59,7 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
     }
   }
 
-  private readonly handleSelectClick = (): void => {
+  private readonly onPick = (): void => {
     this.dispatchEvent(
       new CustomEvent("honua:story-step-select", {
         bubbles: true,
@@ -78,10 +78,7 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
       this.headEl.className = "honua-story-step-head";
       this.prepend(this.headEl);
     }
-    this.headEl.innerHTML = `
-      ${title ? `<h4 class="honua-story-step-title">${escapeHtml(title)}</h4>` : ""}
-      ${subtitle ? `<p class="honua-story-step-sub">${escapeHtml(subtitle)}</p>` : ""}
-    `;
+    this.headEl.innerHTML = `${title ? `<h4 class="honua-story-step-title">${escapeHtml(title)}</h4>` : ""}${subtitle ? `<p class="honua-story-step-sub">${escapeHtml(subtitle)}</p>` : ""}`;
   }
 }
 
@@ -97,9 +94,9 @@ export class HonuaStoryElement extends HonuaBaseElement {
   private navEl: HTMLDivElement | null = null;
   private activeIdx = 0;
   private observer: IntersectionObserver | null = null;
-  private initialApplied = false;
-  private hasAppliedCamera = false;
-  private lastFeatureCount = -1;
+  private initDone = false;
+  private camDone = false;
+  private lastN = -1;
 
   constructor() {
     super("story");
@@ -137,18 +134,18 @@ export class HonuaStoryElement extends HonuaBaseElement {
       this.activeIdx = Math.max(0, Math.floor(initialAttr));
     }
 
-    this.addEventListener("honua:story-step-select", this.handleStepClick as EventListener);
+    this.addEventListener("honua:story-step-select", this.onStep as EventListener);
     this.ensureNav();
-    this.setupScrollObserver();
+    this.watchScroll();
   }
 
   protected override onDisconnected(): void {
-    this.removeEventListener("honua:story-step-select", this.handleStepClick as EventListener);
+    this.removeEventListener("honua:story-step-select", this.onStep as EventListener);
     this.observer?.disconnect();
     this.observer = null;
-    this.initialApplied = false;
-    this.hasAppliedCamera = false;
-    this.lastFeatureCount = -1;
+    this.initDone = false;
+    this.camDone = false;
+    this.lastN = -1;
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -159,7 +156,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
         this.goTo(idx);
       }
     } else if (name === "mode") {
-      this.setupScrollObserver();
+      this.watchScroll();
     } else if (name === "label") {
       this.renderNav();
     }
@@ -171,17 +168,16 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const list = this.steps;
     if (list.length === 0) return;
 
-    const featureCountChanged =
-      snapshot.allFeatures.length !== this.lastFeatureCount && snapshot.allFeatures.length > 0;
-    if (!this.initialApplied || featureCountChanged) {
-      this.lastFeatureCount = snapshot.allFeatures.length;
-      this.initialApplied = true;
+    const featureCountChanged = snapshot.allFeatures.length !== this.lastN && snapshot.allFeatures.length > 0;
+    if (!this.initDone || featureCountChanged) {
+      this.lastN = snapshot.allFeatures.length;
+      this.initDone = true;
       this.applyStep(Math.min(this.activeIdx, list.length - 1));
     }
     this.renderNav();
   }
 
-  private readonly handleStepClick = (ev: Event): void => {
+  private readonly onStep = (ev: Event): void => {
     const step = (ev as CustomEvent<{ step: HonuaStoryStepElement }>).detail?.step;
     if (!step) return;
     const idx = this.steps.indexOf(step);
@@ -224,7 +220,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
     });
   }
 
-  private setupScrollObserver(): void {
+  private watchScroll(): void {
     this.observer?.disconnect();
     this.observer = null;
     if (this.getAttribute("mode") === "manual" || typeof IntersectionObserver === "undefined") return;
@@ -322,8 +318,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
       pitch !== undefined ||
       bearing !== undefined
     ) {
-      const instant = !this.hasAppliedCamera || prefersReducedMotion();
-      this.hasAppliedCamera = true;
+      const instant = !this.camDone || prefersReducedMotion();
+      this.camDone = true;
       const cam: CameraState = {
         ...(center.length === 2 ? { center: [center[0], center[1]] as const } : {}),
         ...(bounds.length === 4 ? { bounds: [bounds[0], bounds[1], bounds[2], bounds[3]] as BBox } : {}),

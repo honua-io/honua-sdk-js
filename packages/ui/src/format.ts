@@ -17,6 +17,8 @@ export function formatLabel(key: string): string {
     .join(" ");
 }
 
+const nf = (n: number, o: Intl.NumberFormatOptions) => new Intl.NumberFormat("en-US", o).format(n);
+
 export function formatMetricValue(
   value: number,
   options?: {
@@ -35,26 +37,23 @@ export function formatMetricValue(
   if (!Number.isFinite(value)) {
     core = "—";
   } else if (fmt === "currency") {
-    core = new Intl.NumberFormat("en-US", {
+    core = nf(value, {
       style: "currency",
       currency: "USD",
       notation: Math.abs(value) >= 1_000_000 ? "compact" : "standard",
       maximumFractionDigits: dec ?? (Math.abs(value) >= 1_000_000 ? 1 : 0),
-    }).format(value);
+    });
   } else if (fmt === "compact") {
-    core = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: dec ?? 1 }).format(value);
+    core = nf(value, { notation: "compact", maximumFractionDigits: dec ?? 1 });
   } else if (fmt === "percent") {
     core = `${value.toFixed(dec ?? 1)}%`;
   } else if (fmt === "decimal") {
-    core = new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: dec ?? 0,
-      maximumFractionDigits: dec ?? 2,
-    }).format(value);
+    core = nf(value, { minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 2 });
   } else {
-    core = new Intl.NumberFormat("en-US", {
+    core = nf(value, {
       minimumFractionDigits: dec ?? 0,
       maximumFractionDigits: dec ?? (Number.isInteger(value) ? 0 : 1),
-    }).format(value);
+    });
   }
   return `${options?.prefix ?? ""}${core}${options?.suffix ?? ""}`;
 }
@@ -64,23 +63,13 @@ export function formatCellValue(value: unknown, fieldName?: string): string {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") {
     const lower = (fieldName ?? "").toLowerCase();
-    if (lower.includes("year")) {
-      return String(Math.round(value));
-    }
-    if (lower.includes("heading")) {
-      return `${Math.round(value)}°`;
-    }
-    if (lower.includes("pct") || lower.includes("percent")) {
-      return `${Math.round(value)}%`;
-    }
+    if (lower.includes("year")) return String(Math.round(value));
+    if (lower.includes("heading")) return `${Math.round(value)}°`;
+    if (lower.includes("pct") || lower.includes("percent")) return `${Math.round(value)}%`;
     if (lower.includes("value") || lower.includes("price") || lower.includes("tax") || lower.includes("cost")) {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-        maximumFractionDigits: 0,
-      }).format(value);
+      return nf(value, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
     }
-    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
+    return nf(value, { maximumFractionDigits: 2 });
   }
   return String(value);
 }

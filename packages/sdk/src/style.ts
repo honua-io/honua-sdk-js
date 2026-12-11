@@ -574,21 +574,34 @@ export function buildVisualizationPreset(
     const colorField = preset.colorField ?? (preset.palette ? preset.heightField : undefined);
     let colorExpr: unknown = preset.color ?? resolvePalette(preset.palette, "blues")[2] ?? "#3587be";
     if (colorField) {
-      const palette = resolvePalette(preset.palette, "blues");
       const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
-      const breaks =
-        preset.breaks && preset.breaks.length > 0
-          ? preset.breaks
-          : preset.values && preset.values.length > 0 && preset.classification !== "manual"
-            ? classifyBreaks(preset.values, preset.classification ?? "quantile", preset.classes ?? palette.length)
-            : DEFAULT_CHOROPLETH_BREAKS;
-      const sampled = samplePalette(palette, breaks.length + 1);
-      const { valueExpr, validCond } = buildValueExpression(colorField);
-      const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
-      for (let i = 0; i < breaks.length; i += 1) {
-        stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
+      if (preset.categories && Object.keys(preset.categories).length > 0) {
+        const palette = resolvePalette(preset.palette, "okabe-ito");
+        const capped = Object.entries(preset.categories)
+          .slice(0, MAX_QUALITATIVE_CATEGORIES)
+          .map(([k, v], idx) => [k, v || palette[idx % palette.length]]);
+        colorExpr = [
+          "case",
+          ["any", ["!", ["has", colorField]], ["==", ["get", colorField], null], ["==", ["get", colorField], ""]],
+          nullColor,
+          ["match", ["to-string", ["get", colorField]], ...capped.flat(), DEFAULT_OTHER_COLOR],
+        ];
+      } else {
+        const palette = resolvePalette(preset.palette, "blues");
+        const breaks =
+          preset.breaks && preset.breaks.length > 0
+            ? preset.breaks
+            : preset.values && preset.values.length > 0 && preset.classification !== "manual"
+              ? classifyBreaks(preset.values, preset.classification ?? "quantile", preset.classes ?? palette.length)
+              : DEFAULT_CHOROPLETH_BREAKS;
+        const sampled = samplePalette(palette, breaks.length + 1);
+        const { valueExpr, validCond } = buildValueExpression(colorField);
+        const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
+        for (let i = 0; i < breaks.length; i += 1) {
+          stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
+        }
+        colorExpr = ["case", validCond, stepExpr, nullColor];
       }
-      colorExpr = ["case", validCond, stepExpr, nullColor];
     }
     return [
       {

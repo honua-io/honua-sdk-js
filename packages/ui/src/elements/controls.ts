@@ -6,6 +6,7 @@ import {
   computeNumericMinMax,
   extractNumericValue,
   groupCategoriesWithOverflow,
+  isCategoricalField,
   isTruthyAttr,
   resolveBasemapPalette,
   resolveNullColor,
@@ -47,18 +48,11 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
         ? `<div class="honua-chip-list">${activeClauses
             .map(
               (clause) =>
-                `<span class="honua-chip"><span>${escapeHtml(clause.label ?? clause.ownerId)}</span>${
-                  clause.pinned
-                    ? ""
-                    : `<button type="button" data-remove-owner="${escapeHtml(clause.ownerId)}" aria-label="Remove filter">${ICONS.close}</button>`
-                }</span>`,
+                `<span class="honua-chip"><span>${escapeHtml(clause.label ?? clause.ownerId)}</span>${clause.pinned ? "" : `<button type="button" data-remove-owner="${escapeHtml(clause.ownerId)}" aria-label="Remove filter">${ICONS.close}</button>`}</span>`,
             )
-            .join("")}
-            ${
-              hasRemovable
-                ? `<button type="button" class="honua-btn honua-btn-ghost" data-clear-all style="height:22px;padding:0 7px;font-size:11px">Reset all</button>`
-                : ""
-            }</div>`
+            .join(
+              "",
+            )}${hasRemovable ? `<button type="button" class="honua-btn honua-btn-ghost" data-clear-all style="height:22px;padding:0 7px;font-size:11px">Reset all</button>` : ""}</div>`
         : "";
 
     this.innerHTML = `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${canFilter ? "" : "disabled"}>${fieldOptions || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${canFilter ? "" : "disabled"}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${canFilter ? "Value…" : "Filtering unsupported"}" style="width:120px" ${canFilter ? "" : "disabled"}/><button type="button" class="honua-btn" data-fb-apply ${canFilter ? "" : "disabled"}>${ICONS.filter}<span>Apply</span></button></div>${chipsHtml}</div>`;
@@ -317,7 +311,10 @@ export class HonuaLegendElement extends HonuaBaseElement {
         `${scopeFeatures.length} pts`,
         "High",
       );
-    } else if (viz?.kind === "extrusion") {
+    } else if (
+      viz?.kind === "extrusion" &&
+      !(viz.colorField && (viz.categories || isCategoricalField(snapshot.allFeatures, viz.colorField)))
+    ) {
       subtitle = `${fmtFieldSubtitle(viz.heightField)} · 3D Extrusion`;
       const palette = resolveUiPalette(viz.palette, "blues");
       const [minH, maxH] = computeNumericMinMax(snapshot.allFeatures, viz.colorField ?? viz.heightField);
@@ -334,20 +331,20 @@ export class HonuaLegendElement extends HonuaBaseElement {
         `<span class="honua-panel-meta">${scopeFeatures.length} pts</span>`,
       );
     } else {
-      const field =
-        (viz?.kind === "categorical" ? viz.field : null) ?? this.getAttribute("field") ?? snapshot.colorField;
+      const extCat = viz?.kind === "extrusion" ? viz : undefined;
+      const catViz = viz?.kind === "categorical" ? viz : undefined;
+      const field = catViz?.field ?? extCat?.colorField ?? this.getAttribute("field") ?? snapshot.colorField;
       if (field) {
-        subtitle = fmtFieldSubtitle(field);
-        const catViz = viz?.kind === "categorical" ? viz : undefined;
+        subtitle = extCat ? `${fmtFieldSubtitle(field)} · 3D Extrusion` : fmtFieldSubtitle(field);
         const grouped = groupCategoriesWithOverflow(snapshot.allFeatures, scopeFeatures, field, {
-          explicitCategories: catViz?.categories,
+          explicitCategories: catViz?.categories ?? extCat?.categories,
           fallbackColors: snapshot.categoryColors,
-          palette: catViz?.palette,
+          palette: catViz?.palette ?? extCat?.palette,
           maxCategories: catViz?.maxCategories,
           otherLabel: catViz?.otherLabel,
           otherColor: catViz?.otherColor,
         });
-        const nullColor = resolveNullColor(catViz?.nullColor, basemapDark);
+        const nullColor = resolveNullColor(catViz?.nullColor ?? extCat?.nullColor, basemapDark);
         const activeVal =
           activeClause?.expr.op === "eq" && activeClause.expr.field === field && activeClause.expr.value !== null
             ? String(activeClause.expr.value)
@@ -396,7 +393,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     }
 
     const overlayEntries = snapshot.layers
-      .filter((l) => l.kind === "zone" || (l.kind === "overlay" && l.color))
+      .filter((l) => l.showInLegend !== false && (l.kind === "zone" || (l.kind === "overlay" && l.color)))
       .map((l) => ({ label: l.label, color: l.color ?? "#f2555a", count: l.features?.length ?? 0 }));
 
     const hasActive = interactiveItems.some((item) => item.active);
@@ -443,12 +440,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
       snapshot.allFeatures.length,
     );
 
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header honua-legend-header"><h3 class="honua-panel-title">${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}</h3><div class="honua-panel-actions">${scopePillHtml}
-            ${
-              hasActive && interactive
-                ? `<button type="button" class="honua-btn honua-btn-ghost" data-legend-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>`
-                : ""
-            }</div></div><div class="honua-legend-items">${body}</div></section>`;
+    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header honua-legend-header"><h3 class="honua-panel-title">${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}</h3><div class="honua-panel-actions">${scopePillHtml}${hasActive && interactive ? `<button type="button" class="honua-btn honua-btn-ghost" data-legend-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>` : ""}</div></div><div class="honua-legend-items">${body}</div></section>`;
 
     if (interactive) {
       this.querySelector("[data-legend-reset]")?.addEventListener("click", () => {
@@ -460,14 +452,11 @@ export class HonuaLegendElement extends HonuaBaseElement {
         btn.addEventListener("click", () => {
           const item = byKey.get(btn.dataset.legendKey ?? "");
           if (!item || !this.explorationContext) return;
-          if (item.active) {
-            this.explorationContext.setFilter(legendOwnerId, null, { actorId: this.actorId });
-          } else {
-            this.explorationContext.setFilter(legendOwnerId, item.expr, {
-              actorId: this.actorId,
-              label: item.filterLabel,
-            });
-          }
+          this.explorationContext.setFilter(
+            legendOwnerId,
+            item.active ? null : item.expr,
+            item.active ? { actorId: this.actorId } : { actorId: this.actorId, label: item.filterLabel },
+          );
         });
       });
     }
@@ -554,13 +543,7 @@ export class HonuaExportElement extends HonuaBaseElement {
         : this.explorationContext.exportCsv(fields.length > 0 ? fields : undefined, { followExtent, ignoreFilters });
       const filename =
         this.getAttribute("filename") ?? `${snapshot.sourceId ?? "honua-export"}.${isGeo ? "geojson" : "csv"}`;
-      this.dispatchEvent(
-        new CustomEvent("honua:export", {
-          bubbles: true,
-          composed: true,
-          detail: { format: fmt, filename, count, content: payload },
-        }),
-      );
+      this.emit("honua:export", { format: fmt, filename, count, content: payload });
       if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
       if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function") {
         try {
@@ -614,16 +597,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
       .map((alert) => {
         const timeText = alert.timestamp.slice(11, 19);
         const ackClass = alert.acknowledged ? " honua-alert-acknowledged" : "";
-        return `<div class="honua-alert honua-alert-${escapeHtml(alert.severity)}${ackClass}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(alert.title)}</span>${alert.detail ? `<span class="honua-alert-detail">${escapeHtml(alert.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(timeText)} UTC${alert.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${
-          allowAck && !alert.acknowledged
-            ? `<button type="button" class="honua-btn honua-btn-ghost" data-ack-alert="${escapeHtml(alert.id)}" aria-label="Acknowledge alert" style="height:24px;padding:0 8px;font-size:11px;color:inherit">Ack</button>`
-            : ""
-        }
-              ${
-                alert.dismissible
-                  ? `<button type="button" class="honua-btn honua-btn-ghost" data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="width:26px;height:26px;padding:0;color:inherit">${ICONS.close}</button>`
-                  : ""
-              }</div></div>`;
+        return `<div class="honua-alert honua-alert-${escapeHtml(alert.severity)}${ackClass}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(alert.title)}</span>${alert.detail ? `<span class="honua-alert-detail">${escapeHtml(alert.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(timeText)} UTC${alert.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !alert.acknowledged ? `<button type="button" class="honua-btn honua-btn-ghost" data-ack-alert="${escapeHtml(alert.id)}" aria-label="Acknowledge alert" style="height:24px;padding:0 8px;font-size:11px;color:inherit">Ack</button>` : ""}${alert.dismissible ? `<button type="button" class="honua-btn honua-btn-ghost" data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="width:26px;height:26px;padding:0;color:inherit">${ICONS.close}</button>` : ""}</div></div>`;
       })
       .join("");
 

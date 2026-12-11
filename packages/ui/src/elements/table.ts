@@ -47,31 +47,31 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   private sortDir: "asc" | "desc" = "asc";
   private userSorted = false;
   private page = 0;
-  private filterColumn = "__all__";
-  private filterValue = "";
-  private filterShellBuilt = false;
-  private filterColEl: HTMLSelectElement | null = null;
-  private filterInputEl: HTMLInputElement | null = null;
-  private filterClearEl: HTMLButtonElement | null = null;
-  private headerMetaEl: HTMLDivElement | null = null;
-  private tableHostEl: HTMLDivElement | null = null;
-  private lastColumnsKey = "";
+  private fCol = "__all__";
+  private fVal = "";
+  private shellOk = false;
+  private colEl: HTMLSelectElement | null = null;
+  private inEl: HTMLInputElement | null = null;
+  private clrEl: HTMLButtonElement | null = null;
+  private metaEl: HTMLDivElement | null = null;
+  private hostEl: HTMLDivElement | null = null;
+  private colKey = "";
 
   constructor() {
     super("table");
   }
 
-  private get filterOwnerId(): string {
+  private get fOwner(): string {
     return "table-filter";
   }
 
   protected override onDisconnected(): void {
-    this.filterShellBuilt = false;
-    this.filterColEl = null;
-    this.filterInputEl = null;
-    this.filterClearEl = null;
-    this.headerMetaEl = null;
-    this.tableHostEl = null;
+    this.shellOk = false;
+    this.colEl = null;
+    this.inEl = null;
+    this.clrEl = null;
+    this.metaEl = null;
+    this.hostEl = null;
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -108,7 +108,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const pageSize = Number.isFinite(pageSizeAttr) && pageSizeAttr > 0 ? Math.floor(pageSizeAttr) : 25;
 
     if (snapshot.loading) {
-      this.filterShellBuilt = false;
+      this.shellOk = false;
       this.innerHTML = `<section class="honua-panel" aria-busy="true"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3></div><div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div class="honua-skeleton" style="height:24px"></div><div class="honua-skeleton" style="height:24px"></div><div class="honua-skeleton" style="height:24px"></div></div></section>`;
       return;
     }
@@ -116,19 +116,19 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const activeFeatures =
       this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
 
-    const cols = this.resolveColumns(snapshot);
+    const cols = this.getCols(snapshot);
     const numericFields = new Set(snapshot.fields.filter((f) => f.type === "number").map((f) => f.name));
 
-    if (filterable && !snapshot.filterClauses[this.filterOwnerId] && this.filterValue) {
-      this.filterValue = "";
-      if (this.filterInputEl) this.filterInputEl.value = "";
+    if (filterable && !snapshot.filterClauses[this.fOwner] && this.fVal) {
+      this.fVal = "";
+      if (this.inEl) this.inEl.value = "";
     }
 
     this.ensureShell(label, filterable, cols, snapshot.capabilities.filter);
     const columns = cols;
 
-    if (this.filterClearEl) {
-      this.filterClearEl.hidden = this.filterValue.length === 0;
+    if (this.clrEl) {
+      this.clrEl.hidden = this.fVal.length === 0;
     }
 
     const rows = [...activeFeatures];
@@ -185,22 +185,22 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
             })
             .join("");
 
-    if (this.headerMetaEl) {
+    if (this.metaEl) {
       const extentActive = followExtent && snapshot.extent !== null;
       const scopeBadge = renderScopePill(extentActive, rows.length, snapshot.allFeatures.length);
       const scopeHint = extentActive ? " in view" : "";
-      this.headerMetaEl.innerHTML =
+      this.metaEl.innerHTML =
         pageCount > 1
           ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${scopeBadge}<button type="button" class="honua-btn" data-page="prev" ${this.page === 0 ? "disabled" : ""} style="height:24px;padding:0 8px">Prev</button><span class="honua-panel-meta">${this.page + 1} / ${pageCount} · ${rows.length}${scopeHint}</span><button type="button" class="honua-btn" data-page="next" ${this.page >= pageCount - 1 ? "disabled" : ""} style="height:24px;padding:0 8px">Next</button></div>`
           : `<div style="display:flex;align-items:center;gap:6px">${scopeBadge}<span class="honua-panel-meta">${rows.length} rows${scopeHint}</span></div>`;
 
-      this.headerMetaEl.querySelector("[data-page='prev']")?.addEventListener("click", () => {
+      this.metaEl.querySelector("[data-page='prev']")?.addEventListener("click", () => {
         if (this.page > 0) {
           this.page -= 1;
           if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
         }
       });
-      this.headerMetaEl.querySelector("[data-page='next']")?.addEventListener("click", () => {
+      this.metaEl.querySelector("[data-page='next']")?.addEventListener("click", () => {
         if (this.page < pageCount - 1) {
           this.page += 1;
           if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
@@ -208,11 +208,11 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       });
     }
 
-    if (this.tableHostEl) {
-      this.tableHostEl.innerHTML = `<table class="honua-table"><thead><tr>${headerCells}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
+    if (this.hostEl) {
+      this.hostEl.innerHTML = `<table class="honua-table"><thead><tr>${headerCells}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
 
       if (sortable) {
-        this.tableHostEl.querySelectorAll<HTMLButtonElement>("th button[data-sort]").forEach((btn) => {
+        this.hostEl.querySelectorAll<HTMLButtonElement>("th button[data-sort]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const field = btn.dataset.sort ?? null;
             if (!field) return;
@@ -228,7 +228,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         });
       }
 
-      this.tableHostEl.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row-id]").forEach((tr) => {
+      this.hostEl.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row-id]").forEach((tr) => {
         const selectRow = () => {
           const fid = tr.dataset.rowId;
           if (!fid || !this.explorationContext) return;
@@ -253,7 +253,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     }
   }
 
-  private resolveColumns(snapshot: ExplorationSnapshot): string[] {
+  private getCols(snapshot: ExplorationSnapshot): string[] {
     const attrFields = parseCsvList(this.getAttribute("fields"));
     if (attrFields.length > 0) return attrFields;
     if (snapshot.fields.length > 0) return snapshot.fields.slice(0, 6).map((f) => f.name);
@@ -261,60 +261,60 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   }
 
   private ensureShell(label: string, filterable: boolean, columns: readonly string[], canFilter: boolean): void {
-    const hasFilterBar = Boolean(this.filterInputEl);
-    if (!this.filterShellBuilt || hasFilterBar !== filterable) {
+    const hasFilterBar = Boolean(this.inEl);
+    if (!this.shellOk || hasFilterBar !== filterable) {
       this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><div data-table-meta></div></div>${filterable ? `<div class="honua-table-filterbar"><select class="honua-select" data-table-filter-col aria-label="Filter column"></select><input type="search" class="honua-input" data-table-filter-input placeholder="Filter rows (syncs map & charts)…" aria-label="Filter table rows" /><button type="button" class="honua-btn honua-btn-ghost" data-table-filter-clear hidden style="height:26px;padding:0 8px;font-size:11px">Clear</button></div>` : ""}<div class="honua-table-wrap" data-table-host></div></section>`;
 
-      this.headerMetaEl = this.querySelector("[data-table-meta]");
-      this.tableHostEl = this.querySelector("[data-table-host]");
-      this.filterColEl = this.querySelector("[data-table-filter-col]");
-      this.filterInputEl = this.querySelector("[data-table-filter-input]");
-      this.filterClearEl = this.querySelector("[data-table-filter-clear]");
-      this.lastColumnsKey = "";
-      this.filterShellBuilt = true;
+      this.metaEl = this.querySelector("[data-table-meta]");
+      this.hostEl = this.querySelector("[data-table-host]");
+      this.colEl = this.querySelector("[data-table-filter-col]");
+      this.inEl = this.querySelector("[data-table-filter-input]");
+      this.clrEl = this.querySelector("[data-table-filter-clear]");
+      this.colKey = "";
+      this.shellOk = true;
 
-      if (filterable && this.filterColEl && this.filterInputEl) {
+      if (filterable && this.colEl && this.inEl) {
         const applyFilter = () => {
           if (!this.explorationContext) return;
           const snap = this.explorationContext.getSnapshot();
-          const activeCols = this.resolveColumns(snap);
+          const activeCols = this.getCols(snap);
           const nums = new Set(snap.fields.filter((f) => f.type === "number").map((f) => f.name));
-          this.filterColumn = this.filterColEl?.value ?? "__all__";
-          this.filterValue = this.filterInputEl?.value ?? "";
+          this.fCol = this.colEl?.value ?? "__all__";
+          this.fVal = this.inEl?.value ?? "";
           this.page = 0;
-          const expr = buildTableFilterExpr(this.filterValue, this.filterColumn, activeCols, nums);
-          const colLabel = this.filterColumn === "__all__" ? "Table" : formatLabel(this.filterColumn);
-          this.explorationContext.setFilter(this.filterOwnerId, expr, {
+          const expr = buildTableFilterExpr(this.fVal, this.fCol, activeCols, nums);
+          const colLabel = this.fCol === "__all__" ? "Table" : formatLabel(this.fCol);
+          this.explorationContext.setFilter(this.fOwner, expr, {
             actorId: this.actorId,
-            label: expr ? `${colLabel}: ${this.filterValue.trim()}` : undefined,
+            label: expr ? `${colLabel}: ${this.fVal.trim()}` : undefined,
           });
         };
-        this.filterInputEl.addEventListener("input", applyFilter);
-        this.filterColEl.addEventListener("change", applyFilter);
-        this.filterClearEl?.addEventListener("click", () => {
-          if (this.filterInputEl) this.filterInputEl.value = "";
-          this.filterValue = "";
-          this.explorationContext?.setFilter(this.filterOwnerId, null, { actorId: this.actorId });
+        this.inEl.addEventListener("input", applyFilter);
+        this.colEl.addEventListener("change", applyFilter);
+        this.clrEl?.addEventListener("click", () => {
+          if (this.inEl) this.inEl.value = "";
+          this.fVal = "";
+          this.explorationContext?.setFilter(this.fOwner, null, { actorId: this.actorId });
         });
       }
     }
 
     const titleEl = this.querySelector(".honua-panel-title");
     if (titleEl && titleEl.textContent !== label) titleEl.textContent = label;
-    if (filterable && this.filterColEl && this.filterInputEl) {
+    if (filterable && this.colEl && this.inEl) {
       const colsKey = columns.join(",");
-      if (colsKey !== this.lastColumnsKey) {
-        this.lastColumnsKey = colsKey;
-        const prev = this.filterColumn;
-        this.filterColEl.innerHTML = [
+      if (colsKey !== this.colKey) {
+        this.colKey = colsKey;
+        const prev = this.fCol;
+        this.colEl.innerHTML = [
           `<option value="__all__">All columns</option>`,
           ...columns.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(formatLabel(c))}</option>`),
         ].join("");
-        this.filterColEl.value = columns.includes(prev) ? prev : "__all__";
-        this.filterColumn = this.filterColEl.value;
+        this.colEl.value = columns.includes(prev) ? prev : "__all__";
+        this.fCol = this.colEl.value;
       }
-      this.filterColEl.disabled = !canFilter;
-      this.filterInputEl.disabled = !canFilter;
+      this.colEl.disabled = !canFilter;
+      this.inEl.disabled = !canFilter;
     }
   }
 }

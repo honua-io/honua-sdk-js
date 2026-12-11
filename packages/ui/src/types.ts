@@ -68,6 +68,7 @@ export interface LayerEntry {
   readonly features?: readonly Feature[];
   readonly legendItems?: readonly LegendItem[];
   readonly interactive?: boolean;
+  readonly showInLegend?: boolean;
 }
 
 export interface ExplorationSnapshot {

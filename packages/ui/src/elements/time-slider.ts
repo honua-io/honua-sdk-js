@@ -55,8 +55,8 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   private cursor = -1;
   private playing = false;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private autoplayStarted = false;
-  private lastDomainKey = "";
+  private autoRan = false;
+  private domKey = "";
 
   constructor() {
     super("time-slider");
@@ -66,7 +66,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     if (this.playing || this.domain.length <= 1) return;
     if (this.cursor < 0 || this.cursor >= this.domain.length - 1) {
       this.cursor = 0;
-      this.applyTimeFilter();
+      this.setTimeFlt();
     }
     this.playing = true;
     const intervalAttr = Number(this.getAttribute("interval"));
@@ -77,7 +77,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
         return;
       }
       this.cursor = (this.cursor + 1) % this.domain.length;
-      this.applyTimeFilter();
+      this.setTimeFlt();
       this.render(this.explorationContext.getSnapshot());
     }, ms);
     if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
@@ -104,7 +104,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
 
   protected override onDisconnected(): void {
     this.pause();
-    this.autoplayStarted = false;
+    this.autoRan = false;
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
@@ -118,18 +118,18 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.getAttribute("step"),
     );
     const domainKey = nextDomain.join("|");
-    if (domainKey !== this.lastDomainKey) {
-      this.lastDomainKey = domainKey;
+    if (domainKey !== this.domKey) {
+      this.domKey = domainKey;
       this.domain = nextDomain;
       if (this.cursor < 0 || this.cursor >= this.domain.length) {
         this.cursor = Math.max(0, this.domain.length - 1);
       }
     }
 
-    if (!this.autoplayStarted && isTruthyAttr(this, "autoplay") && this.domain.length > 1) {
-      this.autoplayStarted = true;
+    if (!this.autoRan && isTruthyAttr(this, "autoplay") && this.domain.length > 1) {
+      this.autoRan = true;
       this.cursor = 0;
-      this.applyTimeFilter();
+      this.setTimeFlt();
       this.play();
       return;
     }
@@ -171,11 +171,11 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       const nextIdx = Number(rangeEl.value);
       if (!Number.isFinite(nextIdx)) return;
       this.cursor = Math.max(0, Math.min(this.domain.length - 1, Math.floor(nextIdx)));
-      this.applyTimeFilter();
+      this.setTimeFlt();
     });
   }
 
-  private applyTimeFilter(): void {
+  private setTimeFlt(): void {
     if (!this.explorationContext || this.domain.length === 0) return;
     const field = this.getAttribute("field") ?? "date";
     const mode = (this.getAttribute("mode") ?? "cumulative").toLowerCase();
