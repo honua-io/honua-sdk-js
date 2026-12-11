@@ -42,6 +42,9 @@ const DEFAULT_OUTPUT = "test-results/sample-playground-smoke.json";
  *  - `noBootFeatures` — why a sample publishes no count at boot. Every entry
  *    carries either `features` or this, so "nothing is asserted about its data"
  *    is always an answered question.
+ *  - `fixtureLaneQuery` — the query string a sample's own spec adds to stay on
+ *    its fixture lane, for a sample whose default view also mounts a live
+ *    basemap. The lane loads the page with it, so off-origin requests still fail.
  *
  * Booting every playground is the point: the two defects this lane found on its
  * first run (a stale `maplibre-gl` major, and the SDK's statically-imported
@@ -65,6 +68,7 @@ export const PLAYGROUND_SMOKE_JOURNEYS = new Map([
       state: "__HONUA_REACT_QUICKSTART__",
       readyField: "mapReady",
       features: { field: "featureCount", fixtureDocument: "features.json" },
+      fixtureLaneQuery: "?offline=1",
     },
   ],
   [
@@ -100,6 +104,7 @@ export const PLAYGROUND_SMOKE_JOURNEYS = new Map([
       canvasSelector: ".maplibregl-canvas",
       state: "__temporalPlaybackState",
       readyField: "ready",
+      fixtureLaneQuery: "?offline=1",
       noBootFeatures:
         "Its visible count is whatever the playback window holds at the moment of a tick, so a boot-time count " +
         "would assert the tile parser's timing rather than the sample.",

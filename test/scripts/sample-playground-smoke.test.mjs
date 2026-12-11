@@ -71,6 +71,18 @@ function playgroundSource(id) {
     .join("\n");
 }
 
+describe("playground smoke fixture lanes", () => {
+  it("loads each fixture-lane query the sample's own source reads", () => {
+    for (const [id, journey] of PLAYGROUND_SMOKE_JOURNEYS) {
+      if (journey.fixtureLaneQuery === undefined) continue;
+      const parameter = new URLSearchParams(journey.fixtureLaneQuery);
+      for (const [name, value] of parameter) {
+        assert.ok(playgroundSource(id).includes(`get("${name}") === "${value}"`), `${id} does not read ${name}=${value}`);
+      }
+    }
+  });
+});
+
 describe("playground smoke decisions", () => {
   it("drives every published playground, and nothing that is not published", () => {
     assert.deepEqual(planPlaygroundSmoke(publishedIds, undefined).sort(), [...publishedIds].sort());
