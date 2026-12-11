@@ -38,9 +38,9 @@ const MAP_PACKAGE = { id: "pkg-ops", version: "1.0.0", layers: [] } as unknown a
 const PUBLICATION_INTENT = { route: "/maps/operations", visibility: "team" } as const;
 
 const PUBLISH_RESPONSE = {
-  packageId: "pkg-ops-42",
+  mapId: "pkg-ops-42",
   etag: 'W/"7"',
-  links: { self: "/api/v1/admin/packages/pkg-ops-42" },
+  links: { self: "/api/v1/admin/maps/pkg-ops-42" },
 };
 
 const IDENTITY = { actor: "user-1", tenantId: "acme" } as const;
@@ -186,7 +186,7 @@ describe("transports adapt input and output only", () => {
           input: {
             mapId: "map-ops",
             workspaceId: "ws-1",
-            package: MAP_PACKAGE,
+            map: MAP_PACKAGE,
             message: "ship it",
             intent: PUBLICATION_INTENT,
           },
@@ -202,7 +202,7 @@ describe("transports adapt input and output only", () => {
     const jsSide = recorder();
     const jsReceipt = await runtimeFor(jsSide.fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", workspaceId: "ws-1", package: MAP_PACKAGE, message: "ship it", intent: PUBLICATION_INTENT },
+      { mapId: "map-ops", workspaceId: "ws-1", map: MAP_PACKAGE, message: "ship it", intent: PUBLICATION_INTENT },
       { transport: "sdk", identity: IDENTITY },
     );
 
@@ -231,7 +231,7 @@ describe("transports adapt input and output only", () => {
     try {
       const result = (await mcp.callTool({
         name: controlPlaneCommandToolName("map-package.publish"),
-        arguments: { input: { mapId: "map-ops", package: MAP_PACKAGE, intent: PUBLICATION_INTENT }, dryRun: true },
+        arguments: { input: { mapId: "map-ops", map: MAP_PACKAGE, intent: PUBLICATION_INTENT }, dryRun: true },
       })) as ToolCallResult;
       const receipt = payloadOf(result) as unknown as HonuaCommandReceipt;
       expect(side.requests).toHaveLength(0);
@@ -249,7 +249,7 @@ describe("transports adapt input and output only", () => {
       const result = (await mcp.callTool({
         name: controlPlaneCommandToolName("map-package.publish"),
         arguments: {
-          input: { mapId: "map-ops", package: MAP_PACKAGE },
+          input: { mapId: "map-ops", map: MAP_PACKAGE },
           idempotencyKey: "key-explicit",
           ifMatch: 'W/"6"',
         },
@@ -273,7 +273,7 @@ describe("no self-approval by selecting the MCP transport", () => {
       const result = (await mcp.callTool({
         name: controlPlaneCommandToolName("map-package.publish"),
         arguments: {
-          input: { mapId: "map-ops", package: MAP_PACKAGE, approvedBy: "self", approved: true },
+          input: { mapId: "map-ops", map: MAP_PACKAGE, approvedBy: "self", approved: true },
         },
       })) as ToolCallResult;
       expect(result.isError).toBe(true);
@@ -298,7 +298,7 @@ describe("no self-approval by selecting the MCP transport", () => {
     try {
       const result = (await mcp.callTool({
         name: controlPlaneCommandToolName("map-package.publish"),
-        arguments: { input: { mapId: "map-ops", package: MAP_PACKAGE } },
+        arguments: { input: { mapId: "map-ops", map: MAP_PACKAGE } },
       })) as ToolCallResult;
       const receipt = payloadOf(result) as unknown as HonuaCommandReceipt;
       expect(receipt.authorization).toBe("server-enforced");
@@ -340,7 +340,7 @@ it("rejects nested publication authority through the actual MCP tool before the 
   try {
     const result = (await mcp.callTool({
       name: controlPlaneCommandToolName("map-package.publish"),
-      arguments: { input: { package: MAP_PACKAGE, intent: { route: "/maps/operations", approvedBy: "self" } } },
+      arguments: { input: { map: MAP_PACKAGE, intent: { route: "/maps/operations", approvedBy: "self" } } },
     })) as ToolCallResult;
     expect(result.isError).toBe(true);
     expect(side.requests).toHaveLength(0);
