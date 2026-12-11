@@ -13,47 +13,24 @@ function buildDomain(
   maxAttr: string | null,
   stepAttr: string | null,
 ): DomainValue[] {
-  const numericMin = minAttr !== null && Number.isFinite(Number(minAttr)) ? Number(minAttr) : null;
-  const numericMax = maxAttr !== null && Number.isFinite(Number(maxAttr)) ? Number(maxAttr) : null;
-  const numericStep =
-    stepAttr !== null && Number.isFinite(Number(stepAttr)) && Number(stepAttr) > 0 ? Number(stepAttr) : null;
-
-  if (numericMin !== null && numericMax !== null && numericMax >= numericMin) {
-    const step = numericStep ?? Math.max(1, (numericMax - numericMin) / 10);
+  const num = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Number(v) : null);
+  const [nMin, nMax, nStep] = [num(minAttr), num(maxAttr), num(stepAttr)];
+  if (nMin !== null && nMax !== null && nMax >= nMin) {
+    const step = nStep && nStep > 0 ? nStep : Math.max(1, (nMax - nMin) / 10);
     const ticks: number[] = [];
-    for (let v = numericMin; v <= numericMax + 1e-9 && ticks.length < 256; v += step) {
-      ticks.push(Number(v.toFixed(6)));
-    }
+    for (let v = nMin; v <= nMax + 1e-9 && ticks.length < 256; v += step) ticks.push(Number(v.toFixed(6)));
     return ticks;
   }
-
-  const seen = new Set<string>();
-  const nums: number[] = [];
-  const strs: string[] = [];
-
+  const nums = new Set<number>();
+  const strs = new Set<string>();
   for (const f of snapshot.allFeatures) {
     const raw = (f.properties as Record<string, unknown> | null)?.[field];
-    if (raw === null || raw === undefined || raw === "") continue;
-    if (typeof raw === "number" && Number.isFinite(raw)) {
-      const k = String(raw);
-      if (!seen.has(k)) {
-        seen.add(k);
-        nums.push(raw);
-      }
-    } else if (typeof raw === "string") {
-      if (!seen.has(raw)) {
-        seen.add(raw);
-        strs.push(raw);
-      }
-    }
+    if (typeof raw === "number" && Number.isFinite(raw)) nums.add(raw);
+    else if (typeof raw === "string" && raw !== "") strs.add(raw);
   }
-
-  if (nums.length >= strs.length && nums.length > 0) {
-    nums.sort((a, b) => a - b);
-    return nums;
-  }
-  strs.sort((a, b) => a.localeCompare(b));
-  return strs;
+  return nums.size >= strs.size && nums.size > 0
+    ? [...nums].sort((a, b) => a - b)
+    : [...strs].sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -72,10 +49,6 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     "autoplay",
     "label",
     ...HONUA_COUPLING_ATTRIBUTES,
-    "source",
-    "for",
-    "exploration",
-    "map",
   ] as const;
 
   private domain: DomainValue[] = [];
@@ -174,42 +147,15 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
           ? String(endVal)
           : `${String(startVal)} → ${String(endVal)}`;
 
-    this.innerHTML = `
-      <section class="honua-panel">
-        <div class="honua-panel-header">
-          <h3 class="honua-panel-title">${escapeHtml(label)}</h3>
-          <span class="honua-panel-meta">${escapeHtml(rangeText)}</span>
-        </div>
-        <div class="honua-time-body">
-          <div class="honua-time-controls">
-            <button type="button" class="honua-btn ${this.playing ? "honua-btn-primary" : ""}" data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}">
-              ${this.playing ? "Pause" : "Play"}
-            </button>
-            <input
-              type="range"
-              class="honua-range"
-              data-time-range
-              min="0"
-              max="${Math.max(0, this.domain.length - 1)}"
-              step="1"
-              value="${idx}"
-              aria-label="${escapeHtml(label)} range"
-              ${canFilter ? "" : "disabled"}
-            />
-            ${
-              hasActiveClause
-                ? `<button type="button" class="honua-btn honua-btn-ghost" data-time-reset style="height:26px;padding:0 8px;font-size:11px">All</button>`
-                : ""
-            }
-          </div>
-          ${
-            this.domain.length > 1
-              ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>`
-              : ""
-          }
-        </div>
-      </section>
-    `;
+    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><span class="honua-panel-meta">${escapeHtml(rangeText)}</span></div><div class="honua-time-body"><div class="honua-time-controls"><button type="button" class="honua-btn ${this.playing ? "honua-btn-primary" : ""}" data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}">${this.playing ? "Pause" : "Play"}</button><input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${
+      hasActiveClause
+        ? `<button type="button" class="honua-btn honua-btn-ghost" data-time-reset style="height:26px;padding:0 8px;font-size:11px">All</button>`
+        : ""
+    }</div>${
+      this.domain.length > 1
+        ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>`
+        : ""
+    }</div></section>`;
 
     this.querySelector("[data-time-toggle]")?.addEventListener("click", () => {
       if (this.playing) this.pause();

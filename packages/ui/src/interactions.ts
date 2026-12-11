@@ -46,25 +46,10 @@ export function resolveEventExpression(template: unknown, payload: InteractionEv
 
 export function buildFilterFromRule(field: string, op: InteractionRule["op"], rawValue: unknown): FilterExpr | null {
   if (rawValue === undefined || rawValue === null || rawValue === "") return null;
-  const value = rawValue as ScalarFilterValue;
-  switch (op ?? "eq") {
-    case "eq":
-      return filter.eq(field, value);
-    case "neq":
-      return filter.neq(field, value);
-    case "gt":
-      return filter.gt(field, value as number | string);
-    case "gte":
-      return filter.gte(field, value as number | string);
-    case "lt":
-      return filter.lt(field, value as number | string);
-    case "lte":
-      return filter.lte(field, value as number | string);
-    case "like":
-      return filter.like(field, String(value));
-    default:
-      return filter.eq(field, value);
-  }
+  const v = rawValue as ScalarFilterValue;
+  const k = op ?? "eq";
+  if (k === "like") return filter.like(field, String(v));
+  return filter[k](field, v as never);
 }
 
 /**

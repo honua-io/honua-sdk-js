@@ -16,7 +16,15 @@ export type CouplingSlice =
   | "swipe"
   | "alerts";
 
-export const HONUA_COUPLING_ATTRIBUTES = ["follow", "publish", "isolated"] as const;
+export const HONUA_COUPLING_ATTRIBUTES = [
+  "follow",
+  "publish",
+  "isolated",
+  "source",
+  "for",
+  "exploration",
+  "map",
+] as const;
 
 let nextActorSeq = 0;
 
@@ -121,6 +129,13 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     if (explicit.size === 0 || explicit.has("none")) return false;
     if (explicit.has("all") || explicit.has("*")) return true;
     return explicit.has(slice);
+  }
+
+  protected hasExplicitPublish(slice: CouplingSlice): boolean {
+    if (this.isIsolated()) return false;
+    const explicit = parseSliceAttr(this.getAttribute("publish"));
+    if (explicit === null || explicit.size === 0 || explicit.has("none")) return false;
+    return explicit.has("all") || explicit.has("*") || explicit.has(slice);
   }
 
   protected addCleanup(fn: () => void): void {

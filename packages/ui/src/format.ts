@@ -128,16 +128,31 @@ export function parseCsvList(attr: string | null): string[] {
     .filter((s) => s.length > 0);
 }
 
+export function renderScopePill(extentActive: boolean, shown: number, total: number): string {
+  if (!extentActive) return "";
+  return `<span class="honua-scope-pill" data-scope-badge="in-view">${shown !== total ? `${shown} of ${total} in view` : "In view"}</span>`;
+}
+
+const svg = (body: string, sw = 1.6, sz = 14) =>
+  `<svg width="${sz}" height="${sz}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
 export const ICONS = {
-  search: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14"/></svg>`,
-  close: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`,
-  download: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M2.5 12.5h11"/></svg>`,
-  filter: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h12L9.5 8.5v4l-3 1.2V8.5L2 3.5z"/></svg>`,
-  layers: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5"/><path d="M2 11.5L8 15l6-3.5"/></svg>`,
-  alert: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2L14.2 13H1.8L8 2.2z"/><path d="M8 6.2v3.2"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor"/></svg>`,
-  check: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>`,
-  plus: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>`,
-  minus: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 8h9"/></svg>`,
-  fit: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5V2.5h3M13.5 5.5V2.5h-3M2.5 10.5v3h3M13.5 10.5v3h-3"/></svg>`,
-  pin: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14s4.5-3.8 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.2 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.5"/></svg>`,
+  search: svg(`<circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14"/>`),
+  close: svg(`<path d="M4 4l8 8M12 4l-8 8"/>`),
+  download: svg(`<path d="M8 2.5v7.5M5 7.5l3 3 3-3M2.5 12.5h11"/>`),
+  filter: svg(`<path d="M2 3.5h12L9.5 8.5v4l-3 1.2V8.5L2 3.5z"/>`, 1.5),
+  layers: svg(`<path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5"/><path d="M2 11.5L8 15l6-3.5"/>`, 1.5),
+  alert: svg(
+    `<path d="M8 2.2L14.2 13H1.8L8 2.2z"/><path d="M8 6.2v3.2"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor"/>`,
+    1.6,
+    15,
+  ),
+  check: svg(`<path d="M3.2 8.4l3.1 3.1 6.5-6.8"/>`, 1.8),
+  plus: svg(`<path d="M8 3.5v9M3.5 8h9"/>`, 1.7),
+  minus: svg(`<path d="M3.5 8h9"/>`, 1.7),
+  fit: svg(`<path d="M2.5 5.5V2.5h3M13.5 5.5V2.5h-3M2.5 10.5v3h3M13.5 10.5v3h-3"/>`, 1.5),
+  pin: svg(
+    `<path d="M8 14s4.5-3.8 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.2 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.5"/>`,
+    1.5,
+  ),
 } as const;

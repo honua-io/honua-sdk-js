@@ -147,16 +147,22 @@ function hydratePresetFromFeatures(
   features: readonly Feature[] | undefined,
 ): VisualizationPreset | undefined {
   if (!preset || !features || features.length === 0) return preset;
-  if (preset.kind === "choropleth" && (!preset.breaks || preset.breaks.length === 0) && !preset.values) {
+  if (
+    (preset.kind === "choropleth" || preset.kind === "extrusion") &&
+    (!preset.breaks || preset.breaks.length === 0) &&
+    !preset.values
+  ) {
+    const field = preset.kind === "choropleth" ? preset.field : (preset.colorField ?? preset.heightField);
+    const normalizeBy = preset.kind === "choropleth" ? preset.normalizeBy : undefined;
     const vals: number[] = [];
     for (const f of features) {
       const props = f.properties as Record<string, unknown> | null;
-      const raw = props?.[preset.field];
+      const raw = props?.[field];
       const num =
         typeof raw === "number" ? raw : raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
       if (!Number.isFinite(num)) continue;
-      if (preset.normalizeBy) {
-        const denom = Number(props?.[preset.normalizeBy]);
+      if (normalizeBy) {
+        const denom = Number(props?.[normalizeBy]);
         if (!Number.isFinite(denom) || denom <= 0) continue;
         vals.push(num / denom);
       } else {

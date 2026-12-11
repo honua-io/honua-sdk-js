@@ -92,16 +92,7 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
  * keyed `story` filter, highlights the featured asset, and updates all bound KPIs/charts/legend/grid.
  */
 export class HonuaStoryElement extends HonuaBaseElement {
-  static readonly observedAttributes = [
-    "active",
-    "mode",
-    "label",
-    ...HONUA_COUPLING_ATTRIBUTES,
-    "source",
-    "for",
-    "exploration",
-    "map",
-  ] as const;
+  static readonly observedAttributes = ["active", "mode", "label", ...HONUA_COUPLING_ATTRIBUTES] as const;
 
   private navEl: HTMLDivElement | null = null;
   private activeIdx = 0;
@@ -217,29 +208,11 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const pills = list
       .map((step, i) => {
         const title = step.getAttribute("title") ?? `Chapter ${i + 1}`;
-        return `
-          <button
-            type="button"
-            class="honua-story-pill${i === idx ? " is-active" : ""}"
-            data-story-idx="${i}"
-            aria-current="${i === idx ? "step" : "false"}"
-            title="${escapeHtml(title)}"
-          >${i + 1}</button>
-        `;
+        return `<button type="button" class="honua-story-pill${i === idx ? " is-active" : ""}" data-story-idx="${i}" aria-current="${i === idx ? "step" : "false"}" title="${escapeHtml(title)}" >${i + 1}</button>`;
       })
       .join("");
 
-    this.navEl.innerHTML = `
-      <div class="honua-story-nav-head">
-        <span class="honua-panel-title">${escapeHtml(label)}</span>
-        <span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span>
-      </div>
-      <div class="honua-story-nav-controls">
-        <button type="button" class="honua-btn" data-story-prev ${idx <= 0 ? "disabled" : ""} style="height:26px;padding:0 9px">Prev</button>
-        <div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>
-        <button type="button" class="honua-btn honua-btn-primary" data-story-next ${idx >= total - 1 ? "disabled" : ""} style="height:26px;padding:0 9px">Next</button>
-      </div>
-    `;
+    this.navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls"><button type="button" class="honua-btn" data-story-prev ${idx <= 0 ? "disabled" : ""} style="height:26px;padding:0 9px">Prev</button><div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div><button type="button" class="honua-btn honua-btn-primary" data-story-next ${idx >= total - 1 ? "disabled" : ""} style="height:26px;padding:0 9px">Next</button></div>`;
 
     this.navEl.querySelector("[data-story-prev]")?.addEventListener("click", () => this.prev());
     this.navEl.querySelector("[data-story-next]")?.addEventListener("click", () => this.next());
@@ -287,97 +260,64 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const list = this.steps;
     const step = list[index];
     if (!step) return;
-
-    for (let i = 0; i < list.length; i += 1) {
-      if (i === index) {
-        list[i].setAttribute("active", "");
-      } else {
-        list[i].removeAttribute("active");
-      }
-    }
+    list.forEach((s, i) => (i === index ? s.setAttribute("active", "") : s.removeAttribute("active")));
 
     const ctx = this.explorationContext;
     if (!ctx) return;
     const snap = ctx.getSnapshot();
-    const title = step.getAttribute("title") ?? `Chapter ${index + 1}`;
+    const a = (k: string) => step.getAttribute(k);
+    const title = a("title") ?? `Chapter ${index + 1}`;
+    const opts = { actorId: this.actorId };
 
-    // 1. Keyed story filter clause (clears previous story filter when omitted)
-    const filterAttr = step.getAttribute("filter");
+    const filterAttr = a("filter");
     const parsedFilter = parseDeclarativeFilter(filterAttr);
     ctx.setFilter("story", parsedFilter, {
-      actorId: this.actorId,
+      ...opts,
       label: parsedFilter ? `Chapter: ${filterAttr?.trim()}` : undefined,
     });
 
-    // 2. Cartographic visualization preset
-    const presetAttr = step.getAttribute("preset");
-    if (presetAttr) {
-      const preset = buildPresetFromAttributes(
-        presetAttr,
-        step.getAttribute("field") ?? snap.colorField,
-        snap.allFeatures,
-        step.getAttribute("breaks"),
-        step.getAttribute("palette"),
-        snap.categoryColors,
-      );
-      if (preset) {
-        ctx.setVisualization(preset, { actorId: this.actorId });
-      }
-    }
+    const preset = buildPresetFromAttributes(
+      a("preset"),
+      a("field") ?? snap.colorField,
+      snap.allFeatures,
+      a("breaks"),
+      a("palette"),
+      snap.categoryColors,
+    );
+    if (preset) ctx.setVisualization(preset, opts);
 
-    // 3. Layer visibility toggles
-    const layersAttr = step.getAttribute("layers");
+    const layersAttr = a("layers");
     if (layersAttr) {
       const wanted = new Set(parseCsvList(layersAttr));
       const showAll = wanted.has("all") || wanted.has("*");
-      for (const layer of snap.layers) {
-        if (layer.kind === "primary") continue;
-        ctx.toggleLayer(layer.id, showAll || wanted.has(layer.id), { actorId: this.actorId });
-      }
+      for (const l of snap.layers) if (l.kind !== "primary") ctx.toggleLayer(l.id, showAll || wanted.has(l.id), opts);
     }
 
-    // 4. Optional chapter basemap
-    const basemapAttr = step.getAttribute("basemap");
-    if (basemapAttr) {
-      ctx.setBasemap(basemapAttr, { actorId: this.actorId });
-    }
+    const bm = a("basemap");
+    if (bm) ctx.setBasemap(bm, opts);
 
-    // 5. Optional before/after swipe comparison
-    const swipeBefore = step.getAttribute("swipe-before");
-    const swipeAfter = step.getAttribute("swipe-after");
-    if (swipeBefore && swipeAfter) {
-      ctx.setSwipe(
-        { active: true, beforeLayerId: swipeBefore, afterLayerId: swipeAfter, position: 50 },
-        { actorId: this.actorId },
-      );
-    } else if (snap.swipe?.active) {
-      ctx.setSwipe(null, { actorId: this.actorId });
-    }
+    const [sb, sa] = [a("swipe-before"), a("swipe-after")];
+    if (sb && sa) ctx.setSwipe({ active: true, beforeLayerId: sb, afterLayerId: sa, position: 50 }, opts);
+    else if (snap.swipe?.active) ctx.setSwipe(null, opts);
 
-    // 6. Highlight featured asset
-    const highlightId = step.getAttribute("highlight");
-    if (highlightId) {
-      const target = snap.allFeatures.find((f, i) => getFeatureId(f, i) === highlightId) ?? null;
-      if (target) {
-        ctx.selectFeature(target, { actorId: this.actorId, openDrawer: false });
-      }
+    const hid = a("highlight");
+    if (hid) {
+      const target = snap.allFeatures.find((f, i) => getFeatureId(f, i) === hid) ?? null;
+      if (target) ctx.selectFeature(target, { ...opts, openDrawer: false });
     } else if (snap.selectedFeatureId) {
-      ctx.selectFeature(null, { actorId: this.actorId, openDrawer: false });
+      ctx.selectFeature(null, { ...opts, openDrawer: false });
     }
 
-    // 7. Camera transition (center/zoom/pitch/bearing/bounds)
-    const centerNums = parseCsvNumbers(step.getAttribute("center"));
-    const boundsNums = parseCsvNumbers(step.getAttribute("bounds"));
-    const zoomAttr = step.getAttribute("zoom");
-    const pitchAttr = step.getAttribute("pitch");
-    const bearingAttr = step.getAttribute("bearing");
-    const zoom = zoomAttr !== null && Number.isFinite(Number(zoomAttr)) ? Number(zoomAttr) : undefined;
-    const pitch = pitchAttr !== null && Number.isFinite(Number(pitchAttr)) ? Number(pitchAttr) : undefined;
-    const bearing = bearingAttr !== null && Number.isFinite(Number(bearingAttr)) ? Number(bearingAttr) : undefined;
-
+    const num = (k: string) => {
+      const raw = a(k);
+      return raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+    };
+    const center = parseCsvNumbers(a("center"));
+    const bounds = parseCsvNumbers(a("bounds"));
+    const [zoom, pitch, bearing] = [num("zoom"), num("pitch"), num("bearing")];
     if (
-      boundsNums.length === 4 ||
-      centerNums.length === 2 ||
+      bounds.length === 4 ||
+      center.length === 2 ||
       zoom !== undefined ||
       pitch !== undefined ||
       bearing !== undefined
@@ -385,26 +325,19 @@ export class HonuaStoryElement extends HonuaBaseElement {
       const instant = !this.hasAppliedCamera || prefersReducedMotion();
       this.hasAppliedCamera = true;
       const cam: CameraState = {
-        ...(centerNums.length === 2 ? { center: [centerNums[0], centerNums[1]] as const } : {}),
-        ...(boundsNums.length === 4
-          ? { bounds: [boundsNums[0], boundsNums[1], boundsNums[2], boundsNums[3]] as BBox }
-          : {}),
+        ...(center.length === 2 ? { center: [center[0], center[1]] as const } : {}),
+        ...(bounds.length === 4 ? { bounds: [bounds[0], bounds[1], bounds[2], bounds[3]] as BBox } : {}),
         ...(zoom !== undefined ? { zoom } : {}),
         ...(pitch !== undefined ? { pitch } : {}),
         ...(bearing !== undefined ? { bearing } : {}),
         duration: instant ? 0 : 650,
       };
-      ctx.setCamera(cam, { actorId: this.actorId });
+      ctx.setCamera(cam, opts);
     }
 
-    ctx.setStoryStep({ activeIndex: index, totalSteps: list.length, title }, { actorId: this.actorId });
-
+    ctx.setStoryStep({ activeIndex: index, totalSteps: list.length, title }, opts);
     this.dispatchEvent(
-      new CustomEvent("honua:story-step", {
-        bubbles: true,
-        composed: true,
-        detail: { index, title, step },
-      }),
+      new CustomEvent("honua:story-step", { bubbles: true, composed: true, detail: { index, title, step } }),
     );
   }
 }

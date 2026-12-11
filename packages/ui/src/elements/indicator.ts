@@ -1,5 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
-import { formatLabel, formatMetricValue } from "../format.js";
+import { parseDeclarativeFilter } from "../carto.js";
+import { formatLabel, formatMetricValue, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -10,9 +11,9 @@ import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
  */
 export class HonuaIndicatorElement extends HonuaBaseElement {
   static readonly observedAttributes = [
-    "source",
     "stat",
     "field",
+    "where",
     "label",
     "format",
     "decimals",
@@ -22,9 +23,6 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     "delta-label",
     "follow-extent",
     ...HONUA_COUPLING_ATTRIBUTES,
-    "for",
-    "exploration",
-    "map",
   ] as const;
 
   constructor() {
@@ -45,27 +43,17 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const ignoreFilters = !this.followsSlice("filters");
 
     if (snapshot.loading) {
-      this.innerHTML = `
-        <div class="honua-kpi" aria-busy="true">
-          <div class="honua-kpi-label">${escapeHtml(label)}</div>
-          <div class="honua-skeleton" style="height:26px;width:65%"></div>
-          <div class="honua-skeleton" style="height:14px;width:45%"></div>
-        </div>
-      `;
+      this.innerHTML = `<div class="honua-kpi" aria-busy="true"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div></div>`;
       return;
     }
 
     if (snapshot.error) {
-      this.innerHTML = `
-        <div class="honua-kpi">
-          <div class="honua-kpi-label">${escapeHtml(label)}</div>
-          <div class="honua-error">${escapeHtml(snapshot.error)}</div>
-        </div>
-      `;
+      this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-error">${escapeHtml(snapshot.error)}</div></div>`;
       return;
     }
 
-    const metric = this.explorationContext?.computeMetric(stat, field, { followExtent, ignoreFilters }) ?? {
+    const where = parseDeclarativeFilter(this.getAttribute("where"));
+    const metric = this.explorationContext?.computeMetric(stat, field, { followExtent, ignoreFilters, where }) ?? {
       value: 0,
       baseline: 0,
       delta: 0,
@@ -80,9 +68,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const extentActive = followExtent && snapshot.extent !== null;
     const scopeText = extentActive ? "in view" : "active";
 
-    const scopePillHtml = extentActive
-      ? `<span class="honua-scope-pill" data-scope-badge="in-view">${isFiltered ? `${metric.count} of ${metric.totalCount} in view` : "In view"}</span>`
-      : "";
+    const scopePillHtml = renderScopePill(extentActive, metric.count, metric.totalCount);
 
     let subHtml: string;
     if (isFiltered && metric.deltaPct !== null) {
@@ -96,15 +82,6 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       subHtml = `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
     }
 
-    this.innerHTML = `
-      <div class="honua-kpi">
-        <div class="honua-kpi-head">
-          <div class="honua-kpi-label">${escapeHtml(label)}</div>
-          ${scopePillHtml}
-        </div>
-        <div class="honua-kpi-value">${escapeHtml(formatted)}</div>
-        <div class="honua-kpi-sub">${subHtml}</div>
-      </div>
-    `;
+    this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
   }
 }

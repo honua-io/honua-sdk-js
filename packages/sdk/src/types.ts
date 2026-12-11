@@ -332,7 +332,7 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
   applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
 }
 
-export type NamedSequentialPalette = "blues" | "teal-gold" | "viridis";
+export type NamedSequentialPalette = "blues" | "yl-or-rd" | "teal-gold" | "viridis";
 export type NamedDivergingPalette = "blue-neutral-rust";
 export type NamedQualitativePalette = "okabe-ito";
 export type ClassificationMethod = "quantile" | "equal-interval" | "jenks" | "manual";
@@ -392,6 +392,22 @@ export type VisualizationPreset =
       readonly radius?: number;
       readonly intensity?: number;
       readonly palette?: readonly string[] | NamedSequentialPalette;
+      readonly unit?: string;
+    }
+  | {
+      readonly kind: "extrusion";
+      readonly heightField: string;
+      readonly heightScale?: number;
+      readonly baseField?: string;
+      readonly colorField?: string;
+      readonly breaks?: readonly number[];
+      readonly classification?: ClassificationMethod;
+      readonly values?: readonly number[];
+      readonly classes?: number;
+      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette;
+      readonly color?: string;
+      readonly nullColor?: string;
+      readonly opacity?: number;
       readonly unit?: string;
     };
 

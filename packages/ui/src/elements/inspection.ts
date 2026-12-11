@@ -15,16 +15,7 @@ import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
  * `<honua-feature-inspection>` — Slide-over detail drawer opening cleanly on feature selection.
  */
 export class HonuaFeatureInspectionElement extends HonuaBaseElement {
-  static readonly observedAttributes = [
-    "source",
-    "title",
-    "fields",
-    "empty-label",
-    ...HONUA_COUPLING_ATTRIBUTES,
-    "for",
-    "exploration",
-    "map",
-  ] as const;
+  static readonly observedAttributes = ["title", "fields", "empty-label", ...HONUA_COUPLING_ATTRIBUTES] as const;
 
   constructor() {
     super("inspection");
@@ -66,39 +57,15 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
       feature && displayFields.length > 0
         ? displayFields
             .map(
-              (key) => `
-                <div class="honua-kv-row">
-                  <dt>${escapeHtml(formatLabel(key))}</dt>
-                  <dd>${escapeHtml(formatCellValue(props[key], key))}</dd>
-                </div>
-              `,
+              (key) =>
+                `<div class="honua-kv-row"><dt>${escapeHtml(formatLabel(key))}</dt><dd>${escapeHtml(formatCellValue(props[key], key))}</dd></div>`,
             )
             .join("")
         : `<div class="honua-empty">Select a feature on the map or table to inspect its attributes.</div>`;
 
     const fid = feature ? getFeatureId(feature) : "";
 
-    this.innerHTML = `
-      <div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div>
-      <aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}">
-        <div class="honua-drawer-head">
-          <div>
-            <h2 class="honua-drawer-title">${titleHtml}</h2>
-            ${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}
-          </div>
-          <button type="button" class="honua-btn honua-btn-ghost" data-drawer-close aria-label="Close drawer" style="width:30px;padding:0">
-            ${ICONS.close}
-          </button>
-        </div>
-        <div class="honua-drawer-body">
-          <dl class="honua-kv-list">${rowsHtml}</dl>
-        </div>
-        <div class="honua-drawer-foot">
-          ${feature ? `<button type="button" class="honua-btn" data-drawer-clear>Clear selection</button>` : ""}
-          <button type="button" class="honua-btn honua-btn-primary" data-drawer-close>Done</button>
-        </div>
-      </aside>
-    `;
+    this.innerHTML = `<div class="honua-drawer-backdrop${isOpen ? " is-open" : ""}" data-drawer-close></div><aside class="honua-drawer${isOpen ? " is-open" : ""}" role="dialog" aria-label="Feature inspection" aria-hidden="${isOpen ? "false" : "true"}"><div class="honua-drawer-head"><div><h2 class="honua-drawer-title">${titleHtml}</h2>${coordMeta ? `<div class="honua-drawer-sub">${escapeHtml(fid ? `${fid} · ${coordMeta}` : coordMeta)}</div>` : ""}</div><button type="button" class="honua-btn honua-btn-ghost" data-drawer-close aria-label="Close drawer" style="width:30px;padding:0">${ICONS.close}</button></div><div class="honua-drawer-body"><dl class="honua-kv-list">${rowsHtml}</dl></div><div class="honua-drawer-foot">${feature ? `<button type="button" class="honua-btn" data-drawer-clear>Clear selection</button>` : ""}<button type="button" class="honua-btn honua-btn-primary" data-drawer-close>Done</button></div></aside>`;
 
     this.querySelectorAll("[data-drawer-close]").forEach((el) => {
       el.addEventListener("click", () => {

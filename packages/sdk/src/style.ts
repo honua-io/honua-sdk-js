@@ -277,7 +277,8 @@ export function isVisualizationPreset(value: unknown): value is VisualizationPre
     kind === "categorical" ||
     kind === "proportional-symbol" ||
     kind === "cluster" ||
-    kind === "heatmap"
+    kind === "heatmap" ||
+    kind === "extrusion"
   );
 }
 
@@ -561,6 +562,45 @@ export function buildVisualizationPreset(
           "circle-radius": 6,
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 1.6,
+        },
+      },
+    ];
+  }
+
+  if (preset.kind === "extrusion") {
+    const scale = preset.heightScale ?? 1;
+    const heightExpr: unknown[] = ["*", ["coalesce", ["to-number", ["get", preset.heightField]], 0], scale];
+    const baseExpr: unknown = preset.baseField ? ["coalesce", ["to-number", ["get", preset.baseField]], 0] : 0;
+    const colorField = preset.colorField ?? (preset.palette ? preset.heightField : undefined);
+    let colorExpr: unknown = preset.color ?? resolvePalette(preset.palette, "blues")[2] ?? "#3587be";
+    if (colorField) {
+      const palette = resolvePalette(preset.palette, "blues");
+      const nullColor = preset.nullColor ?? DEFAULT_NULL_COLOR;
+      const breaks =
+        preset.breaks && preset.breaks.length > 0
+          ? preset.breaks
+          : preset.values && preset.values.length > 0 && preset.classification !== "manual"
+            ? classifyBreaks(preset.values, preset.classification ?? "quantile", preset.classes ?? palette.length)
+            : DEFAULT_CHOROPLETH_BREAKS;
+      const sampled = samplePalette(palette, breaks.length + 1);
+      const { valueExpr, validCond } = buildValueExpression(colorField);
+      const stepExpr: unknown[] = ["step", valueExpr, sampled[0]];
+      for (let i = 0; i < breaks.length; i += 1) {
+        stepExpr.push(breaks[i], sampled[Math.min(i + 1, sampled.length - 1)]);
+      }
+      colorExpr = ["case", validCond, stepExpr, nullColor];
+    }
+    return [
+      {
+        id: `${sourceId}-extrusion`,
+        type: "fill-extrusion",
+        source: sourceId,
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: {
+          "fill-extrusion-color": colorExpr,
+          "fill-extrusion-height": heightExpr,
+          "fill-extrusion-base": baseExpr,
+          "fill-extrusion-opacity": preset.opacity ?? 0.85,
         },
       },
     ];

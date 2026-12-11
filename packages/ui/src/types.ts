@@ -8,6 +8,7 @@ export type AlertSeverity = "info" | "warning" | "high" | "critical" | "error" |
 export interface FilterClause {
   readonly ownerId: string;
   readonly expr: FilterExpr;
+  readonly geometry?: Geometry;
   readonly label?: string;
   readonly pinned?: boolean;
 }

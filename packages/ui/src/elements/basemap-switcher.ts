@@ -26,18 +26,28 @@ function parseBasemapPresets(attr: string | null): readonly { readonly id: strin
   return items.length > 0 ? items : DEFAULT_BASEMAPS;
 }
 
+const SWATCH_ART: Record<string, [string, string]> = {
+  dark: [
+    "#16212c",
+    `<path d="M0 13L24 22L36 19M13 0V36" stroke="#2f4558" stroke-width="2" fill="none"/><circle cx="22" cy="14" r="3" fill="#27b4d4"/>`,
+  ],
+  terrain: [
+    "#dfe7d6",
+    `<path d="M0 24Q18 14 36 16V36H0Z" fill="#c7d8bb"/><path d="M0 11Q18 6 36 9" stroke="#9eb392" stroke-width="1.5" fill="none"/>`,
+  ],
+  satellite: [
+    "#102536",
+    `<path d="M7 10Q20 2 30 14Q32 28 16 31Q5 25 7 10Z" fill="#2d5a3c"/><circle cx="20" cy="17" r="6" fill="#467647"/>`,
+  ],
+  daylight: [
+    "#dce6ec",
+    `<path d="M6 12Q22 2 31 14Q33 28 18 32Q5 26 6 12Z" fill="#f3f5f3"/><path d="M8 14L29 22M16 5L18 31" stroke="#c5d0d7" stroke-width="1.5" fill="none"/>`,
+  ],
+};
+
 function renderSwatchArt(id: string): string {
-  const key = id.toLowerCase();
-  if (key === "dark") {
-    return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#16212c"/><path d="M0 13 L15 11 L24 22 L36 19" stroke="#2f4558" stroke-width="2" fill="none"/><path d="M11 0 L15 11 L13 36" stroke="#293d4f" stroke-width="1.5" fill="none"/><circle cx="22" cy="14" r="3" fill="#27b4d4" opacity="0.7"/></svg>`;
-  }
-  if (key === "terrain") {
-    return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#dfe7d6"/><path d="M0 24 Q10 15 19 21 T36 16 L36 36 L0 36 Z" fill="#c7d8bb"/><path d="M0 11 Q13 7 23 13 T36 9" stroke="#9eb392" stroke-width="1.4" fill="none"/><path d="M6 0 L14 19 L28 36" stroke="#c89e68" stroke-width="1.5" fill="none"/></svg>`;
-  }
-  if (key === "satellite") {
-    return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#102536"/><path d="M8 6 Q20 2 30 12 Q34 24 22 32 Q10 30 6 19 Z" fill="#2d5a3c"/><path d="M14 11 Q21 9 25 17 Q22 25 14 23 Z" fill="#467647" opacity="0.85"/><path d="M18 14 Q22 15 21 20" stroke="#7d9d62" stroke-width="2" fill="none"/></svg>`;
-  }
-  return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#dce6ec"/><path d="M6 4 Q22 2 31 12 Q35 25 22 33 Q9 31 5 18 Z" fill="#f3f5f3"/><path d="M8 14 L22 12 L29 22" stroke="#c5d0d7" stroke-width="1.6" fill="none"/><path d="M16 5 L18 31" stroke="#cbd5dc" stroke-width="1.4" fill="none"/></svg>`;
+  const [bg, art] = SWATCH_ART[id.toLowerCase()] ?? SWATCH_ART.daylight;
+  return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="${bg}"/>${art}</svg>`;
 }
 
 /**
@@ -55,10 +65,6 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
     "compact",
     "variant",
     ...HONUA_COUPLING_ATTRIBUTES,
-    "source",
-    "for",
-    "exploration",
-    "map",
   ] as const;
 
   private popoverOpen = false;
@@ -129,38 +135,11 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
       const swatchHtml = presets
         .map((p) => {
           const isCurrent = p.id === active || (p.id === "light" && active === "daylight");
-          return `
-            <button
-              type="button"
-              class="honua-basemap-tile${isCurrent ? " is-active" : ""}"
-              role="radio"
-              aria-checked="${isCurrent ? "true" : "false"}"
-              data-basemap="${escapeHtml(p.id)}"
-            >
-              <span class="honua-basemap-swatch">${renderSwatchArt(p.id)}</span>
-              <span class="honua-basemap-tile-label">${escapeHtml(p.label)}</span>
-            </button>
-          `;
+          return `<button type="button" class="honua-basemap-tile${isCurrent ? " is-active" : ""}" role="radio" aria-checked="${isCurrent ? "true" : "false"}" data-basemap="${escapeHtml(p.id)}" ><span class="honua-basemap-swatch">${renderSwatchArt(p.id)}</span><span class="honua-basemap-tile-label">${escapeHtml(p.label)}</span></button>`;
         })
         .join("");
 
-      this.innerHTML = `
-        <div class="honua-basemap-compact">
-          <button
-            type="button"
-            class="honua-basemap-trigger"
-            aria-haspopup="true"
-            aria-expanded="${this.popoverOpen ? "true" : "false"}"
-            aria-label="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}"
-            title="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}"
-          >
-            <span class="honua-basemap-trigger-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span>
-          </button>
-          <div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.popoverOpen ? "" : " hidden"}>
-            ${swatchHtml}
-          </div>
-        </div>
-      `;
+      this.innerHTML = `<div class="honua-basemap-compact"><button type="button" class="honua-basemap-trigger" aria-haspopup="true" aria-expanded="${this.popoverOpen ? "true" : "false"}" aria-label="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}" title="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}" ><span class="honua-basemap-trigger-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span></button><div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.popoverOpen ? "" : " hidden"}>${swatchHtml}</div></div>`;
 
       const trigger = this.querySelector<HTMLButtonElement>(".honua-basemap-trigger");
       trigger?.addEventListener("click", (ev) => {
@@ -185,26 +164,11 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
     const buttonsHtml = presets
       .map((p) => {
         const isCurrent = p.id === active || (p.id === "light" && active === "daylight");
-        return `
-          <button
-            type="button"
-            class="honua-seg-btn${isCurrent ? " is-active" : ""}"
-            role="radio"
-            aria-checked="${isCurrent ? "true" : "false"}"
-            data-basemap="${escapeHtml(p.id)}"
-          >${escapeHtml(p.label)}</button>
-        `;
+        return `<button type="button" class="honua-seg-btn${isCurrent ? " is-active" : ""}" role="radio" aria-checked="${isCurrent ? "true" : "false"}" data-basemap="${escapeHtml(p.id)}" >${escapeHtml(p.label)}</button>`;
       })
       .join("");
 
-    this.innerHTML = `
-      <div class="honua-basemap-bar">
-        ${label ? `<span class="honua-panel-meta">${escapeHtml(label)}</span>` : ""}
-        <div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">
-          ${buttonsHtml}
-        </div>
-      </div>
-    `;
+    this.innerHTML = `<div class="honua-basemap-bar">${label ? `<span class="honua-panel-meta">${escapeHtml(label)}</span>` : ""}<div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">${buttonsHtml}</div></div>`;
 
     this.querySelectorAll<HTMLButtonElement>("button[data-basemap]").forEach((btn) => {
       btn.addEventListener("click", () => {

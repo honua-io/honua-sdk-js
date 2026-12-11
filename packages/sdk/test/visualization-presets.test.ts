@@ -280,4 +280,47 @@ describe("@honua/sdk cartographic visualization presets", () => {
     await mounted.dispose();
     await honua.dispose();
   });
+
+  it("supports yl-or-rd sequential palette and 3D fill-extrusion visualization preset", () => {
+    const choro = buildVisualizationPreset("solar", {
+      kind: "choropleth",
+      field: "adoption_rate_pct",
+      breaks: [20, 40, 60, 80],
+      palette: "yl-or-rd",
+    });
+    const choroFill = choro.find((l) => l.id === "solar-choropleth-fill") as any;
+    expect(choroFill.paint["fill-color"][2]).toEqual([
+      "step",
+      ["to-number", ["get", "adoption_rate_pct"]],
+      HONUA_PALETTES["yl-or-rd"][0],
+      20,
+      HONUA_PALETTES["yl-or-rd"][1],
+      40,
+      HONUA_PALETTES["yl-or-rd"][2],
+      60,
+      HONUA_PALETTES["yl-or-rd"][3],
+      80,
+      HONUA_PALETTES["yl-or-rd"][4],
+    ]);
+
+    const extPreset: VisualizationPreset = {
+      kind: "extrusion",
+      heightField: "height_m",
+      heightScale: 2,
+      baseField: "base_m",
+      colorField: "stories",
+      breaks: [3, 6, 10],
+      palette: "yl-or-rd",
+      opacity: 0.85,
+    };
+    const extLayers = buildVisualizationPreset("buildings", extPreset);
+    expect(extLayers).toHaveLength(1);
+    const ext = extLayers[0] as any;
+    expect(ext.id).toBe("buildings-extrusion");
+    expect(ext.type).toBe("fill-extrusion");
+    expect(ext.paint["fill-extrusion-height"]).toEqual(["*", ["coalesce", ["to-number", ["get", "height_m"]], 0], 2]);
+    expect(ext.paint["fill-extrusion-base"]).toEqual(["coalesce", ["to-number", ["get", "base_m"]], 0]);
+    expect(ext.paint["fill-extrusion-opacity"]).toBe(0.85);
+    expect(ext.paint["fill-extrusion-color"][0]).toBe("case");
+  });
 });

@@ -7,8 +7,9 @@ import type {
   SourceField,
   VisualizationPreset,
 } from "@honua/sdk";
-import { computeGeometryBBox } from "@honua/sdk/geometry";
+import { computeGeometryBBox, geometryIntersects } from "@honua/sdk/geometry";
 import type { BBox, Feature, Geometry } from "geojson";
+import { formatLabel } from "./format.js";
 import { buildFilterFromRule, compileInteractions, resolveEventExpression } from "./interactions.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
 import {
@@ -394,6 +395,30 @@ export class ExplorationContext implements Disposable {
     this.commit(options?.actorId);
   }
 
+  /**
+   * Keyed non-destructive spatial filter clause (`geometryIntersects`).
+   * Composes with attribute filters via logical `AND`. Passing `null` clears only `ownerId`.
+   */
+  setSpatialFilter(ownerId: string, geometry: Geometry | null, options?: MutationOptions): void {
+    if (this.disposed) return;
+    if (!this.capabilities.spatialFilter && !this.capabilities.filter && ownerId !== "base") {
+      return;
+    }
+    if (geometry === null) {
+      if (!this.filterClauses.has(ownerId)) return;
+      this.filterClauses.delete(ownerId);
+    } else {
+      this.filterClauses.set(ownerId, {
+        ownerId,
+        expr: filter.and(),
+        geometry,
+        label: options?.label ?? `Spatial filter (${ownerId})`,
+        ...(options?.pinned ? { pinned: true } : {}),
+      });
+    }
+    this.commit(options?.actorId);
+  }
+
   clearFilters(options?: {
     readonly keepBase?: boolean;
     readonly keepPinned?: boolean;
@@ -423,20 +448,14 @@ export class ExplorationContext implements Disposable {
     this.commit(options?.actorId);
   }
 
-  selectFeature(feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }): void {
-    if (this.disposed) return;
-    if (!feature) {
-      this.selectedFeature = null;
-      this.selectedFeatureId = null;
-      if (options?.openDrawer === false) this.drawerOpen = false;
-      this.commit(options?.actorId);
-      return;
-    }
-
+  private normalizeSelectedFeature(feature: Feature): {
+    fid: string;
+    normalized: Feature<Geometry, Record<string, unknown>>;
+    mergedProps: Record<string, unknown>;
+  } {
     const fid = getFeatureId(feature);
-    const cached = fid ? this.propertyCache.get(fid) : undefined;
     const mergedProps: Record<string, unknown> = {
-      ...(cached ?? {}),
+      ...(fid ? (this.propertyCache.get(fid) ?? {}) : {}),
       ...((feature.properties as Record<string, unknown> | null) ?? {}),
     };
     const normalized: Feature<Geometry, Record<string, unknown>> = {
@@ -447,11 +466,21 @@ export class ExplorationContext implements Disposable {
     this.captureLayerProperties(normalized);
     this.selectedFeature = normalized;
     this.selectedFeatureId = fid;
-    if (options?.openDrawer) {
-      this.drawerOpen = true;
-    }
-    this.commit(options?.actorId);
+    return { fid, normalized, mergedProps };
+  }
 
+  selectFeature(feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }): void {
+    if (this.disposed) return;
+    if (!feature) {
+      this.selectedFeature = null;
+      this.selectedFeatureId = null;
+      if (options?.openDrawer === false) this.drawerOpen = false;
+      this.commit(options?.actorId);
+      return;
+    }
+    const { fid, normalized, mergedProps } = this.normalizeSelectedFeature(feature);
+    if (options?.openDrawer) this.drawerOpen = true;
+    this.commit(options?.actorId);
     this.dispatchInteraction({
       type: "feature.selected",
       sourceId: this.sourceId ?? undefined,
@@ -464,28 +493,16 @@ export class ExplorationContext implements Disposable {
 
   hoverFeature(feature: Feature | null, options?: MutationOptions): void {
     if (this.disposed) return;
-    if (feature) {
-      this.captureLayerProperties(feature);
-    }
-    const prevId = this.hoveredFeature ? getFeatureId(this.hoveredFeature) : null;
-    const nextId = feature ? getFeatureId(feature) : null;
-    if (prevId === nextId) return;
+    if (feature) this.captureLayerProperties(feature);
+    if ((this.hoveredFeature ? getFeatureId(this.hoveredFeature) : null) === (feature ? getFeatureId(feature) : null))
+      return;
     this.hoveredFeature = feature;
     this.commit(options?.actorId);
   }
 
   openDrawer(feature?: Feature | null, options?: MutationOptions): void {
     if (this.disposed) return;
-    if (feature) {
-      const fid = getFeatureId(feature);
-      const mergedProps = {
-        ...(fid ? (this.propertyCache.get(fid) ?? {}) : {}),
-        ...((feature.properties as Record<string, unknown> | null) ?? {}),
-      };
-      this.selectedFeature = { ...feature, id: feature.id ?? fid, properties: mergedProps };
-      this.selectedFeatureId = fid;
-      this.captureLayerProperties(this.selectedFeature);
-    }
+    if (feature) this.normalizeSelectedFeature(feature);
     this.drawerOpen = true;
     this.commit(options?.actorId);
   }
@@ -523,6 +540,26 @@ export class ExplorationContext implements Disposable {
     this.commit(options?.actorId);
   }
 
+  private filterByClauses(excludeOwnerId?: string): {
+    readonly filtered: Feature[];
+    readonly combinedFilter: FilterExpr | null;
+    readonly clauseRecord: Record<string, FilterClause>;
+  } {
+    const clauseRecord: Record<string, FilterClause> = {};
+    const exprs: FilterExpr[] = [];
+    const geoms: Geometry[] = [];
+    for (const [key, clause] of this.filterClauses.entries()) {
+      clauseRecord[key] = clause;
+      if (key === excludeOwnerId) continue;
+      if (clause.geometry) geoms.push(clause.geometry);
+      if (!(clause.expr.op === "and" && clause.expr.exprs.length === 0)) exprs.push(clause.expr);
+    }
+    const combinedFilter = combineFilterExprs(exprs);
+    let out = combinedFilter ? this.allFeatures.filter((f) => evaluateFilter(f, combinedFilter)) : this.allFeatures;
+    if (geoms.length > 0) out = out.filter((f) => f.geometry && geoms.every((g) => geometryIntersects(f.geometry, g)));
+    return { filtered: this.applySearch(out), combinedFilter, clauseRecord };
+  }
+
   /**
    * Returns active filtered features, optionally intersected with the current map `extent`
    * (or when `viewportFilter` is globally enabled) using `computeGeometryBBox`.
@@ -535,16 +572,7 @@ export class ExplorationContext implements Disposable {
     if (!options?.excludeOwnerId) {
       return follow && this.extent ? this.snapshot.extentFeatures : this.snapshot.features;
     }
-    const otherClauses: FilterExpr[] = [];
-    for (const [key, clause] of this.filterClauses.entries()) {
-      if (key === options.excludeOwnerId) continue;
-      otherClauses.push(clause.expr);
-    }
-    const baseSet = this.applySearch(
-      otherClauses.length === 0
-        ? this.allFeatures
-        : this.allFeatures.filter((f) => evaluateFilter(f, combineFilterExprs(otherClauses)!)),
-    );
+    const baseSet = this.filterByClauses(options.excludeOwnerId).filtered;
     return follow && this.extent ? filterFeaturesByExtent(baseSet, this.extent) : baseSet;
   }
 
@@ -713,65 +741,66 @@ export class ExplorationContext implements Disposable {
   }
 
   executeRule(rule: InteractionRule, payload: InteractionEventPayload): void {
-    const actorId = payload.from;
+    const opts = { actorId: payload.from };
     switch (rule.action) {
       case "setFilter": {
         if (!rule.field) return;
-        const resolved = resolveEventExpression(rule.value, payload);
-        const expr = buildFilterFromRule(rule.field, rule.op, resolved);
-        const ownerId = rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`;
-        const label = rule.label ?? `${rule.field} = ${String(resolved ?? "")}`;
-        this.setFilter(ownerId, expr, { actorId, label });
+        const val = resolveEventExpression(rule.value, payload);
+        this.setFilter(
+          rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`,
+          buildFilterFromRule(rule.field, rule.op, val),
+          {
+            ...opts,
+            label: rule.label ?? `${rule.field} = ${String(val ?? "")}`,
+          },
+        );
         break;
       }
-      case "clearFilter": {
-        if (rule.ownerId) {
-          this.setFilter(rule.ownerId, null, { actorId });
-        } else {
-          this.clearFilters({ keepBase: true, actorId });
-        }
+      case "clearFilter":
+        if (rule.ownerId) this.setFilter(rule.ownerId, null, opts);
+        else this.clearFilters({ keepBase: true, ...opts });
         break;
-      }
-      case "selectFeature": {
-        if (payload.feature) {
-          this.selectFeature(payload.feature, { actorId });
-        }
+      case "selectFeature":
+        if (payload.feature) this.selectFeature(payload.feature, opts);
         break;
-      }
-      case "openDrawer": {
-        this.openDrawer(payload.feature ?? undefined, { actorId });
+      case "openDrawer":
+        this.openDrawer(payload.feature ?? undefined, opts);
         break;
-      }
-      case "closeDrawer": {
-        this.closeDrawer({ actorId });
+      case "closeDrawer":
+        this.closeDrawer(opts);
         break;
-      }
-      case "notify": {
-        const title = String(resolveEventExpression(rule.title ?? "Alert", payload));
-        const detail = rule.detail ? String(resolveEventExpression(rule.detail, payload)) : undefined;
-        this.notify({ severity: rule.severity ?? "info", title, detail }, { actorId });
+      case "notify":
+        this.notify(
+          {
+            severity: rule.severity ?? "info",
+            title: String(resolveEventExpression(rule.title ?? "Alert", payload)),
+            detail: rule.detail ? String(resolveEventExpression(rule.detail, payload)) : undefined,
+          },
+          opts,
+        );
         break;
-      }
-      case "setViewport": {
-        if (payload.viewport) {
-          this.setViewport(payload.viewport, { actorId });
-        }
+      case "setViewport":
+        if (payload.viewport) this.setViewport(payload.viewport, opts);
         break;
-      }
     }
   }
 
   computeMetric(
     stat: MetricStat,
     field?: string,
-    options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
+    options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean; readonly where?: FilterExpr | null },
   ): MetricResult {
-    const active = this.getVisibleFeatures({
+    const visible = this.getVisibleFeatures({
       followExtent: options?.followExtent,
       ignoreFilters: options?.ignoreFilters,
     });
+    const where = options?.where ?? null;
+    const active = where ? visible.filter((f) => evaluateFilter(f, where)) : visible;
+    const baselineSet = where
+      ? this.snapshot.allFeatures.filter((f) => evaluateFilter(f, where))
+      : this.snapshot.allFeatures;
     const current = aggregateMetric(active, stat, field);
-    const baseline = aggregateMetric(this.snapshot.allFeatures, stat, field);
+    const baseline = aggregateMetric(baselineSet, stat, field);
     const delta = current - baseline;
     const deltaPct = baseline !== 0 ? (delta / Math.abs(baseline)) * 100 : null;
     return {
@@ -780,7 +809,7 @@ export class ExplorationContext implements Disposable {
       delta,
       deltaPct,
       count: active.length,
-      totalCount: this.snapshot.allFeatures.length,
+      totalCount: where ? visible.length : this.snapshot.allFeatures.length,
     };
   }
 
@@ -896,6 +925,8 @@ export class ExplorationContext implements Disposable {
   private ensurePrimaryLayer(label: string): void {
     if (!this.sourceId) return;
     const exists = this.layers.some((l) => l.id === this.sourceId);
+    const displayLabel =
+      label === this.sourceId && /[-_]/.test(label) && !/\s/.test(label) ? formatLabel(label) : label;
     const legendItems =
       this.colorField && Object.keys(this.categoryColors).length > 0
         ? Object.entries(this.categoryColors).map(([cat, color]) => ({ label: cat, color }))
@@ -904,7 +935,7 @@ export class ExplorationContext implements Disposable {
       this.layers = [
         {
           id: this.sourceId,
-          label,
+          label: displayLabel,
           visible: true,
           kind: "primary",
           color: this.palette[0],
@@ -958,17 +989,7 @@ export class ExplorationContext implements Disposable {
   }
 
   private buildSnapshot(): ExplorationSnapshot {
-    const clauseRecord: Record<string, FilterClause> = {};
-    const exprs: FilterExpr[] = [];
-    for (const [key, clause] of this.filterClauses.entries()) {
-      clauseRecord[key] = clause;
-      exprs.push(clause.expr);
-    }
-    const combinedFilter = combineFilterExprs(exprs);
-    const filteredByExpr = combinedFilter
-      ? this.allFeatures.filter((feature) => evaluateFilter(feature, combinedFilter))
-      : this.allFeatures;
-    const attrFiltered = this.applySearch(filteredByExpr);
+    const { filtered: attrFiltered, combinedFilter, clauseRecord } = this.filterByClauses();
     const extentFeatures = this.extent ? filterFeaturesByExtent(attrFiltered, this.extent) : attrFiltered;
     const features = this.viewportFilter && this.extent ? extentFeatures : attrFiltered;
 
