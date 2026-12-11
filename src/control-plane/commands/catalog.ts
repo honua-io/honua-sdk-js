@@ -280,15 +280,15 @@ export interface MapDocumentPublishInput {
   /** Hosted map the package belongs to. */
   readonly mapId?: string;
   readonly workspaceId?: string;
-  /** The `honua_map_package.v1` document to publish. */
-  readonly package: HonuaMapDocument;
+  /** The `honua_map.v1` document to publish. */
+  readonly map: HonuaMapDocument;
   /** Requested destination and audience, subject to server approval. */
   readonly intent?: HonuaMapPublicationIntent;
   /** Publication message recorded with the version. */
   readonly message?: string;
 }
 
-/** `POST /packages` — publish a map package version. */
+/** `POST /maps` — publish a map document version. */
 export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, HonuaPublishMapDocumentResponse> = {
   id: "map-package.publish",
   title: "Publish a map document",
@@ -301,7 +301,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
     properties: {
       mapId: { type: "string", minLength: 1, description: "Hosted map the package version belongs to." },
       workspaceId: { type: "string", minLength: 1, description: "Owning workspace." },
-      package: { type: "object", description: "The `honua_map_package.v1` document." },
+      map: { type: "object", description: "The `honua_map.v1` document." },
       message: { type: "string", description: "Publication message recorded with the version." },
       intent: {
         type: "object",
@@ -313,7 +313,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
         additionalProperties: false,
       },
     },
-    required: ["package"],
+    required: ["map"],
     additionalProperties: false,
   },
   validate(input) {
@@ -326,7 +326,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
     const { input } = context;
     return {
       method: "POST",
-      path: "/packages",
+      path: "/maps",
       summary: input.mapId ? `Publish a map document version for map ${input.mapId}` : "Publish a map document version",
       resourceRef: {
         type: "map-package",
@@ -338,7 +338,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
     const { input } = context;
     const result = await context.controlPlane.mapDocuments.publish(
       {
-        package: input.package,
+        map: input.map,
         ...(input.intent ? { intent: input.intent } : {}),
         ...(input.mapId ? { mapId: input.mapId } : {}),
         ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
@@ -354,7 +354,7 @@ export const mapDocumentPublishCommand: HonuaCommand<MapDocumentPublishInput, Ho
       output: response,
       resourceRef: {
         type: "map-package",
-        ...(response?.packageId ? { id: response.packageId } : {}),
+        ...(response?.mapId ? { id: response.mapId } : {}),
         ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
         ...(response?.links?.self ? { href: response.links.self } : {}),
       },

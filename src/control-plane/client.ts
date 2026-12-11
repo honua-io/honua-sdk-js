@@ -268,7 +268,7 @@ export class HonuaMapDocumentsClient {
     options: HonuaControlPlaneRequestOptions = {},
   ): Promise<HonuaControlPlaneResult<HonuaPublishMapDocumentResponse>> {
     const { ifMatch, ...body } = request;
-    return this.#controlPlane.requestJson("map-packages", "POST", "/packages", body, {
+    return this.#controlPlane.requestJson("map-packages", "POST", "/maps", body, {
       ...options,
       headers: withIfMatch(options.headers, ifMatch),
     });

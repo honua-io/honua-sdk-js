@@ -78,7 +78,7 @@ export function mapPublishInvocation(parsed: ParsedArgs): {
   const intent = getString(parsed, "intent");
   return {
     input: {
-      package: readJsonObjectFlag(packageRaw, "package") as HonuaMapDocument,
+      map: readJsonObjectFlag(packageRaw, "package") as HonuaMapDocument,
       ...(intent ? { intent: readJsonObjectFlag(intent, "intent") as HonuaMapPublicationIntent } : {}),
       ...(mapId ? { mapId } : {}),
       ...(workspaceId ? { workspaceId } : {}),

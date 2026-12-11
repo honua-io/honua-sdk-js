@@ -44,9 +44,9 @@ const MAP_PACKAGE = { id: "pkg-ops", version: "1.0.0", layers: [] } as unknown a
 const PUBLICATION_INTENT = { route: "/maps/operations", visibility: "team" } as const;
 
 const PUBLISH_RESPONSE = {
-  packageId: "pkg-ops-42",
+  mapId: "pkg-ops-42",
   etag: 'W/"7"',
-  links: { self: "/api/v1/admin/packages/pkg-ops-42" },
+  links: { self: "/api/v1/admin/maps/pkg-ops-42" },
 };
 
 /** A recording transport; every test drives the real clients over this. */
@@ -158,13 +158,13 @@ describe("command receipts", () => {
     const { requests, fetchFn } = recorder();
     const receipt = await runtimeFor(fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", workspaceId: "ws-1", package: MAP_PACKAGE },
+      { mapId: "map-ops", workspaceId: "ws-1", map: MAP_PACKAGE },
       { transport: "sdk", identity: { actor: "user-1", tenantId: "acme", scopes: ["maps:write"] }, ifMatch: 'W/"6"' },
     );
 
     expect(requests).toHaveLength(1);
     expect(requests[0].method).toBe("POST");
-    expect(requests[0].path).toBe("/api/v1/admin/packages");
+    expect(requests[0].path).toBe("/api/v1/admin/maps");
     expect(requests[0].headers["idempotency-key"]).toBe(receipt.idempotencyKey);
     expect(requests[0].headers["if-match"]).toBe('W/"6"');
     expect(requests[0].headers["x-correlation-id"]).toBe(receipt.correlationId);
@@ -176,7 +176,7 @@ describe("command receipts", () => {
       type: "map-package",
       id: "pkg-ops-42",
       workspaceId: "ws-1",
-      href: "/api/v1/admin/packages/pkg-ops-42",
+      href: "/api/v1/admin/maps/pkg-ops-42",
     });
     expect(receipt.validators).toEqual({ etag: 'W/"7"' });
     expect(receipt.authorization).toBe("server-enforced");
@@ -185,18 +185,18 @@ describe("command receipts", () => {
   it("derives a stable idempotency key and audit key from the command, input, and tenant", async () => {
     const first = await runtimeFor(recorder().fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: MAP_PACKAGE },
+      { mapId: "map-ops", map: MAP_PACKAGE },
       { transport: "sdk", identity: { tenantId: "acme" } },
     );
     const second = await runtimeFor(recorder().fetchFn).execute(
       mapDocumentPublishCommand,
       // Same logical input, different key order.
-      { package: MAP_PACKAGE, mapId: "map-ops" },
+      { map: MAP_PACKAGE, mapId: "map-ops" },
       { transport: "sdk", identity: { tenantId: "acme" } },
     );
     const otherTenant = await runtimeFor(recorder().fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: MAP_PACKAGE },
+      { mapId: "map-ops", map: MAP_PACKAGE },
       { transport: "sdk", identity: { tenantId: "globex" } },
     );
 
@@ -211,14 +211,14 @@ describe("command receipts", () => {
     const { requests, fetchFn } = recorder();
     const receipt = await runtimeFor(fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: MAP_PACKAGE },
+      { mapId: "map-ops", map: MAP_PACKAGE },
       { transport: "mcp", dryRun: true },
     );
     expect(requests).toHaveLength(0);
     expect(receipt.status).toBe("dry-run");
     expect(receipt.plan).toEqual({
       method: "POST",
-      path: "/packages",
+      path: "/maps",
       summary: "Publish a map document version for map map-ops",
       resourceRef: { type: "map-package" },
     });
@@ -231,7 +231,7 @@ describe("command receipts", () => {
       const { requests, fetchFn } = recorder();
       const receipt = await runtimeFor(fetchFn).execute(
         mapDocumentPublishCommand,
-        { mapId: "map-ops", package: MAP_PACKAGE },
+        { mapId: "map-ops", map: MAP_PACKAGE },
         { transport, correlationId: "  release.2026:abc_123-xyz  ", headers: new Headers({ "X-Client-Version": "1" }) },
       );
       expect(receipt.correlationId).toBe("release.2026:abc_123-xyz");
@@ -248,7 +248,7 @@ describe("command receipts", () => {
         await expect(
           runtimeFor(fetchFn).execute(
             mapDocumentPublishCommand,
-            { mapId: "map-ops", package: MAP_PACKAGE },
+            { mapId: "map-ops", map: MAP_PACKAGE },
             { transport: "sdk", correlationId, dryRun },
           ),
         ).rejects.toMatchObject({ kind: "validation", issues: [{ path: "correlationId" }] });
@@ -339,14 +339,14 @@ describe("command error taxonomy", () => {
       return { body: PUBLISH_RESPONSE };
     });
     const error = await runtimeFor(fetchFn)
-      .execute(mapDocumentPublishCommand, { package: MAP_PACKAGE }, { transport: "sdk", signal: controller.signal })
+      .execute(mapDocumentPublishCommand, { map: MAP_PACKAGE }, { transport: "sdk", signal: controller.signal })
       .catch((thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(HonuaCommandError);
     expect((error as HonuaCommandError).kind).toBe("cancelled");
 
     const preAborted = AbortSignal.abort();
     const early = await runtimeFor(recorder().fetchFn)
-      .execute(mapDocumentPublishCommand, { package: MAP_PACKAGE }, { transport: "sdk", signal: preAborted })
+      .execute(mapDocumentPublishCommand, { map: MAP_PACKAGE }, { transport: "sdk", signal: preAborted })
       .catch((thrown: unknown) => thrown);
     expect((early as HonuaCommandError).kind).toBe("cancelled");
   });
@@ -491,7 +491,7 @@ describe("transports adapt input and output only", () => {
     const js = recorder();
     const jsReceipt = await runtimeFor(js.fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", workspaceId: "ws-1", package: MAP_PACKAGE, message: "ship it", intent: PUBLICATION_INTENT },
+      { mapId: "map-ops", workspaceId: "ws-1", map: MAP_PACKAGE, message: "ship it", intent: PUBLICATION_INTENT },
       { transport: "sdk", identity: { actor: "user-1", tenantId: "acme" } },
     );
 
@@ -524,7 +524,7 @@ describe("transports adapt input and output only", () => {
         "dry-run": true,
       },
     });
-    expect(input).toEqual({ mapId: "map-ops", workspaceId: "ws-1", message: "ship it", package: MAP_PACKAGE });
+    expect(input).toEqual({ mapId: "map-ops", workspaceId: "ws-1", message: "ship it", map: MAP_PACKAGE });
     expect(invocation).toEqual({
       transport: "cli",
       idempotencyKey: "key-explicit",
@@ -542,7 +542,7 @@ describe("no shared administrator credential and no client-side authorization by
         const error = await runtimeFor(fetchFn)
           .execute(
             mapDocumentPublishCommand,
-            { mapId: "map-ops", package: MAP_PACKAGE },
+            { mapId: "map-ops", map: MAP_PACKAGE },
             { transport, headers: { [header]: "forged" } },
           )
           .catch((thrown: unknown) => thrown);
@@ -564,7 +564,7 @@ describe("no shared administrator credential and no client-side authorization by
       const attempt = await runtimeFor(fetchFn)
         .execute(
           mapDocumentPublishCommand,
-          { mapId: "map-ops", package: MAP_PACKAGE, approvedBy: "self", approved: true } as never,
+          { mapId: "map-ops", map: MAP_PACKAGE, approvedBy: "self", approved: true } as never,
           { transport },
         )
         .catch((thrown: unknown) => thrown);
@@ -617,7 +617,7 @@ describe("no shared administrator credential and no client-side authorization by
         const error = await runtimeFor(fetchFn)
           .execute(
             mapDocumentPublishCommand,
-            { mapId: "map-ops", package: MAP_PACKAGE },
+            { mapId: "map-ops", map: MAP_PACKAGE },
             { transport, headers: { [header]: "forged" } },
           )
           .catch((thrown: unknown) => thrown);
@@ -663,7 +663,7 @@ describe("no shared administrator credential and no client-side authorization by
     const { requests, fetchFn } = recorder();
     const receipt = await runtimeFor(fetchFn).execute(
       mapDocumentPublishCommand,
-      { mapId: "map-ops", package: MAP_PACKAGE },
+      { mapId: "map-ops", map: MAP_PACKAGE },
       { transport: "mcp", identity: { actor: "user-1", tenantId: "acme", scopes: ["maps:admin"] } },
     );
     const sent = Object.keys(requests[0].headers);
@@ -951,7 +951,7 @@ describe("map publication intent", () => {
     const adapter = createHonuaStudioCommandAdapter({
       client: new HonuaClient({ baseUrl: "https://example.test", fetchFn: studio.fetchFn }),
     });
-    const input = { package: MAP_PACKAGE, intent: PUBLICATION_INTENT };
+    const input = { map: MAP_PACKAGE, intent: PUBLICATION_INTENT };
     const receipt = await adapter.execute(mapDocumentPublishCommand, input);
     const js = recorder();
     const direct = await runtimeFor(js.fetchFn).execute(mapDocumentPublishCommand, input, { transport: "sdk" });
@@ -985,7 +985,7 @@ describe("map publication intent", () => {
       for (const dryRun of [false, true]) {
         const side = recorder();
         const error = await runtimeFor(side.fetchFn)
-          .execute(mapDocumentPublishCommand, { package: MAP_PACKAGE, intent } as never, { dryRun, transport: "sdk" })
+          .execute(mapDocumentPublishCommand, { map: MAP_PACKAGE, intent } as never, { dryRun, transport: "sdk" })
           .catch((value: unknown) => value);
         expect(error).toBeInstanceOf(HonuaCommandError);
         expect((error as HonuaCommandError).kind).toBe("validation");

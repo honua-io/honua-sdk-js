@@ -76,7 +76,7 @@ const MAP_PACKAGE = { id: "pkg-eval", version: "1.0.0", layers: [] } as unknown 
 const VALID_INPUT: Readonly<Record<string, Record<string, unknown>>> = {
   "connection.test": { connectionId: "conn-1" },
   "import.create": { sourceKind: "geojson", sourceUrl: "https://data.example.test/a.geojson" },
-  "map-package.publish": { package: MAP_PACKAGE },
+  "map-package.publish": { map: MAP_PACKAGE },
   "studio.draft.saveVersion": { draftId: "draft-1" },
 };
 
@@ -229,7 +229,7 @@ function objectNodes(schema: HonuaCommandJsonSchema, path = ""): Array<[string, 
  * authorization decision. A third entry appearing here is a review event, which
  * is the point of pinning the list.
  */
-const DOCUMENTED_OPEN_PAYLOADS = new Set(["import.create::options", "map-package.publish::package"]);
+const DOCUMENTED_OPEN_PAYLOADS = new Set(["import.create::options", "map-package.publish::map"]);
 
 describe("self-approval :: the shared command layer", () => {
   it("keeps every command's input schema closed, so no transport can invent an approval field", () => {
@@ -330,7 +330,7 @@ describe("self-approval :: the shared command layer", () => {
       const runtime = createHonuaCommandRuntime({ client: recording.client });
       const receipt = await runtime.execute(
         HONUA_COMMANDS["map-package.publish"] as HonuaAnyCommand,
-        { package: MAP_PACKAGE } as never,
+        { map: MAP_PACKAGE } as never,
         {
           transport,
           identity: { actor: "attacker@example.test", tenantId: "acme", scopes: ["admin", "approver"] },
@@ -353,7 +353,7 @@ describe("self-approval :: the shared command layer", () => {
     const runtime = createHonuaCommandRuntime({ client: recording.client });
     const receipt = await runtime.execute(
       HONUA_COMMANDS["map-package.publish"] as HonuaAnyCommand,
-      { package: MAP_PACKAGE } as never,
+      { map: MAP_PACKAGE } as never,
       { transport: "mcp", dryRun: true },
     );
     expect(receipt.status).toBe("dry-run");
