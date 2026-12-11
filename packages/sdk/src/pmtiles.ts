@@ -68,7 +68,8 @@ export async function ensurePMTilesProtocol(maplibre: {
 }): Promise<boolean> {
   if (typeof maplibre.addProtocol !== "function") return false;
   if (registeredMaplibreInstances.has(maplibre)) return true;
-  const pmtilesMod = await import("pmtiles").catch(() => null);
+  const pmtilesPkg = "pmtiles";
+  const pmtilesMod: any = await import(/* @vite-ignore */ pmtilesPkg).catch(() => null);
   if (!pmtilesMod?.Protocol) return false;
   const protocol = new pmtilesMod.Protocol();
   maplibre.addProtocol("pmtiles", protocol.tile.bind(protocol));

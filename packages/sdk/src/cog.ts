@@ -57,7 +57,8 @@ export function createCogSource(
       const buf = await response.arrayBuffer();
       let header = validateTiffHeader(buf);
 
-      const geotiff = await import("geotiff").catch(() => null);
+      const geotiffPkg = "geotiff";
+      const geotiff: any = options.driver ?? (await import(/* @vite-ignore */ geotiffPkg).catch(() => null));
       if (geotiff?.fromUrl) {
         try {
           const tiff = await geotiff.fromUrl(url);

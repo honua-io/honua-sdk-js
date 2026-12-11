@@ -324,17 +324,34 @@ export class ExplorationContext implements Disposable {
       if (!this.filterClauses.has(ownerId)) return;
       this.filterClauses.delete(ownerId);
     } else {
-      this.filterClauses.set(ownerId, { ownerId, expr, label: options?.label });
+      this.filterClauses.set(ownerId, {
+        ownerId,
+        expr,
+        label: options?.label,
+        ...(options?.pinned ? { pinned: true } : {}),
+      });
     }
     this.commit(options?.actorId);
   }
 
-  clearFilters(options?: { readonly keepBase?: boolean; readonly actorId?: string }): void {
+  clearFilters(options?: {
+    readonly keepBase?: boolean;
+    readonly keepPinned?: boolean;
+    readonly actorId?: string;
+  }): void {
     if (this.disposed) return;
     const keepBase = options?.keepBase ?? true;
-    const base = keepBase ? this.filterClauses.get("base") : undefined;
+    const keepPinned = options?.keepPinned ?? true;
+    const preserved: FilterClause[] = [];
+    for (const [key, clause] of this.filterClauses.entries()) {
+      if ((keepBase && key === "base") || (keepPinned && clause.pinned)) {
+        preserved.push(clause);
+      }
+    }
     this.filterClauses.clear();
-    if (base) this.filterClauses.set("base", base);
+    for (const clause of preserved) {
+      this.filterClauses.set(clause.ownerId, clause);
+    }
     this.searchText = "";
     this.commit(options?.actorId);
   }
@@ -474,6 +491,18 @@ export class ExplorationContext implements Disposable {
     this.alerts = [entry, ...deduped].slice(0, 20);
     this.commit(options?.actorId);
     return id;
+  }
+
+  acknowledgeAlert(id: string, options?: MutationOptions): void {
+    if (this.disposed) return;
+    let changed = false;
+    const now = new Date().toISOString();
+    this.alerts = this.alerts.map((alert) => {
+      if (alert.id !== id || alert.acknowledged) return alert;
+      changed = true;
+      return { ...alert, acknowledged: true, acknowledgedAt: now };
+    });
+    if (changed) this.commit(options?.actorId);
   }
 
   dismissAlert(id: string, options?: MutationOptions): void {

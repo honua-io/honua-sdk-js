@@ -101,6 +101,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (oldValue === newValue || !this.isConnected) return;
     if (name === "color-field") {
       this.explorationContext.setColorField(newValue);
+    } else if (name === "theme") {
+      this.querySelectorAll("honua-map").forEach((el) => {
+        (el as { syncTheme?: () => void }).syncTheme?.();
+      });
     } else if (name === "endpoint" || name === "source") {
       void this.hydrateFromAttributes();
     }

@@ -8,7 +8,7 @@ import {
   createFailureReceipt,
   parseRetryAfterMs,
 } from "./errors.js";
-import type { HonuaOptions } from "./types.js";
+import type { HonuaFieldFailure, HonuaOptions } from "./types.js";
 
 const RETRYABLE_STATUSES = new Set([408, 429, 502, 503, 504]);
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -51,6 +51,72 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function extractStructuredErrorBody(body: unknown): {
+  readonly code?: string;
+  readonly fieldErrors?: readonly HonuaFieldFailure[];
+  readonly correlationId?: string;
+  readonly requestId?: string;
+  readonly details?: Readonly<Record<string, unknown>>;
+} {
+  if (!body || typeof body !== "object") return {};
+  const record = body as Record<string, unknown>;
+  const nestedReceipt =
+    record.receipt && typeof record.receipt === "object" ? (record.receipt as Record<string, unknown>) : undefined;
+
+  const code =
+    typeof record.code === "string"
+      ? record.code
+      : typeof nestedReceipt?.code === "string"
+        ? nestedReceipt.code
+        : undefined;
+
+  const rawFieldErrors = Array.isArray(record.fieldErrors)
+    ? record.fieldErrors
+    : Array.isArray(nestedReceipt?.fieldErrors)
+      ? nestedReceipt.fieldErrors
+      : undefined;
+  const fieldErrors: HonuaFieldFailure[] | undefined = rawFieldErrors
+    ?.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+    .map((item) => ({
+      ...(typeof item.code === "string" ? { code: item.code } : {}),
+      ...(typeof item.path === "string" ? { path: item.path } : {}),
+      ...(typeof item.field === "string" ? { field: item.field } : {}),
+      ...(typeof item.itemIndex === "number" ? { itemIndex: item.itemIndex } : {}),
+      ...(typeof item.message === "string" ? { message: item.message } : {}),
+    }));
+
+  const requestId =
+    typeof record.requestId === "string"
+      ? record.requestId
+      : typeof nestedReceipt?.requestId === "string"
+        ? nestedReceipt.requestId
+        : undefined;
+  const correlationId =
+    typeof record.correlationId === "string"
+      ? record.correlationId
+      : typeof nestedReceipt?.correlationId === "string"
+        ? nestedReceipt.correlationId
+        : requestId;
+
+  const details: Record<string, unknown> = {};
+  if (record.details && typeof record.details === "object" && !Array.isArray(record.details)) {
+    Object.assign(details, record.details as Record<string, unknown>);
+  }
+  for (const key of ["serverFeature", "serverVersion", "clientVersion", "expectedVersion", "conflict"] as const) {
+    if (key in record && record[key] !== undefined) {
+      details[key] = record[key];
+    }
+  }
+
+  return {
+    ...(code ? { code } : {}),
+    ...(fieldErrors && fieldErrors.length > 0 ? { fieldErrors } : {}),
+    ...(correlationId ? { correlationId } : {}),
+    ...(requestId ? { requestId } : {}),
+    ...(Object.keys(details).length > 0 ? { details } : {}),
+  };
 }
 
 async function readErrorBody(response: Response): Promise<unknown> {
@@ -148,6 +214,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         }
 
         const body = await readErrorBody(response);
+        const structured = extractStructuredErrorBody(body);
         const msg =
           typeof body === "object" && body !== null && "message" in body && typeof (body as any).message === "string"
             ? (body as any).message
@@ -158,29 +225,32 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
           combinedHeaders[k] = v;
         });
 
-        if (response.status === 401 || response.status === 403) {
-          throw new HonuaAuthError(msg, {
-            status: response.status,
-            body,
-            url,
-            method,
-            headers: combinedHeaders,
-          });
-        }
-        if (response.status === 429) {
-          throw new HonuaRateLimitError(msg, {
-            body,
-            url,
-            method,
-            headers: combinedHeaders,
-            retryAfterMs,
-          });
-        }
-        throw new HonuaHttpError(response.status, msg, {
+        const sharedErrorOpts = {
           body,
           url,
           method,
           headers: combinedHeaders,
+          ...(structured.code ? { code: structured.code } : {}),
+          ...(structured.fieldErrors ? { fieldErrors: structured.fieldErrors } : {}),
+          ...(structured.correlationId ? { correlationId: structured.correlationId } : {}),
+          ...(structured.requestId ? { requestId: structured.requestId } : {}),
+          ...(structured.details ? { details: structured.details } : {}),
+        };
+
+        if (response.status === 401 || response.status === 403) {
+          throw new HonuaAuthError(msg, {
+            ...sharedErrorOpts,
+            status: response.status,
+          });
+        }
+        if (response.status === 429) {
+          throw new HonuaRateLimitError(msg, {
+            ...sharedErrorOpts,
+            retryAfterMs,
+          });
+        }
+        throw new HonuaHttpError(response.status, msg, {
+          ...sharedErrorOpts,
           retryAfterMs,
         });
       } catch (err) {

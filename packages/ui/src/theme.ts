@@ -869,11 +869,23 @@ honua-alert-banner {
   font-size: 12.5px;
 }
 
+.honua-alert-critical,
 .honua-alert-high,
 .honua-alert-error {
   background: var(--honua-danger-soft);
   border-color: var(--honua-danger);
   color: var(--honua-danger);
+}
+
+.honua-alert-acknowledged {
+  opacity: 0.65;
+}
+
+.honua-alert-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .honua-alert-warning {

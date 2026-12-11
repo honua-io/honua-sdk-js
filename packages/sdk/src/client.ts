@@ -1,11 +1,8 @@
-import { createCogSource } from "./cog.js";
 import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
-import { createGeoParquetSource } from "./geoparquet.js";
 import { createHttpTransport } from "./http.js";
 import { mountMap } from "./mount.js";
 import { openSource } from "./open.js";
-import { createPMTilesSource } from "./pmtiles.js";
 import { createRemoteFeatureSource } from "./protocols.js";
 import type {
   HonuaClient,
@@ -85,6 +82,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       openOpts?: OpenOptions,
     ): Promise<HonuaSource<P>> {
       ensureActive();
+      const { createPMTilesSource } = await import("./pmtiles.js");
       return createPMTilesSource<P>(url, transport, openOpts);
     },
 
@@ -93,11 +91,13 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
       openOpts?: OpenOptions,
     ): Promise<HonuaSource<P>> {
       ensureActive();
+      const { createGeoParquetSource } = await import("./geoparquet.js");
       return createGeoParquetSource<P>(url, transport, openOpts);
     },
 
     async cog(url: string, openOpts?: OpenOptions): Promise<HonuaSource<Record<string, unknown>>> {
       ensureActive();
+      const { createCogSource } = await import("./cog.js");
       return createCogSource(url, transport, openOpts);
     },
 
@@ -115,6 +115,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
         addLayer: mounted.addLayer.bind(mounted),
         setFeatures: mounted.setFeatures.bind(mounted),
         setFilter: mounted.setFilter.bind(mounted),
+        setVisualization: mounted.setVisualization.bind(mounted),
         fitBounds: mounted.fitBounds.bind(mounted),
         on: mounted.on.bind(mounted),
         async dispose() {

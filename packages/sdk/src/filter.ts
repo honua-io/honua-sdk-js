@@ -254,7 +254,7 @@ export function bboxesIntersect(a: BBox, b: BBox): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }
 
-export function pointInRing(point: Position, ring: readonly Position[]): boolean {
+export function pointInRing(point: readonly number[], ring: readonly (readonly number[])[]): boolean {
   const [px, py] = point;
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -268,7 +268,7 @@ export function pointInRing(point: Position, ring: readonly Position[]): boolean
   return inside;
 }
 
-export function pointInPolygon(point: Position, rings: readonly (readonly Position[])[]): boolean {
+export function pointInPolygon(point: readonly number[], rings: readonly (readonly (readonly number[])[])[]): boolean {
   if (rings.length === 0 || !pointInRing(point, rings[0])) return false;
   for (let i = 1; i < rings.length; i += 1) {
     if (pointInRing(point, rings[i])) return false;
@@ -282,29 +282,137 @@ export function representativePoint(geometry: Geometry): Position | null {
   return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null;
 }
 
+function orient2d(a: readonly number[], b: readonly number[], c: readonly number[]): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function onSegment(p: readonly number[], a: readonly number[], b: readonly number[]): boolean {
+  return (
+    p[0] >= Math.min(a[0], b[0]) - 1e-12 &&
+    p[0] <= Math.max(a[0], b[0]) + 1e-12 &&
+    p[1] >= Math.min(a[1], b[1]) - 1e-12 &&
+    p[1] <= Math.max(a[1], b[1]) + 1e-12
+  );
+}
+
+function segmentsIntersect(
+  a1: readonly number[],
+  a2: readonly number[],
+  b1: readonly number[],
+  b2: readonly number[],
+): boolean {
+  const o1 = orient2d(a1, a2, b1);
+  const o2 = orient2d(a1, a2, b2);
+  const o3 = orient2d(b1, b2, a1);
+  const o4 = orient2d(b1, b2, a2);
+  if ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) {
+    if ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0)) return true;
+  }
+  if (Math.abs(o1) <= 1e-12 && onSegment(b1, a1, a2)) return true;
+  if (Math.abs(o2) <= 1e-12 && onSegment(b2, a1, a2)) return true;
+  if (Math.abs(o3) <= 1e-12 && onSegment(a1, b1, b2)) return true;
+  if (Math.abs(o4) <= 1e-12 && onSegment(a2, b1, b2)) return true;
+  return false;
+}
+
+function lineIntersectsLine(a: readonly (readonly number[])[], b: readonly (readonly number[])[]): boolean {
+  for (let i = 0; i + 1 < a.length; i += 1) {
+    for (let j = 0; j + 1 < b.length; j += 1) {
+      if (segmentsIntersect(a[i], a[i + 1], b[j], b[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+function lineIntersectsPolygon(
+  line: readonly (readonly number[])[],
+  rings: readonly (readonly (readonly number[])[])[],
+): boolean {
+  for (const pt of line) {
+    if (pointInPolygon(pt, rings)) return true;
+  }
+  for (const ring of rings) {
+    if (lineIntersectsLine(line, ring)) return true;
+  }
+  return false;
+}
+
+function polygonIntersectsPolygon(
+  polyA: readonly (readonly (readonly number[])[])[],
+  polyB: readonly (readonly (readonly number[])[])[],
+): boolean {
+  if (polyA.length === 0 || polyB.length === 0) return false;
+  for (const pt of polyA[0]) {
+    if (pointInPolygon(pt, polyB)) return true;
+  }
+  for (const pt of polyB[0]) {
+    if (pointInPolygon(pt, polyA)) return true;
+  }
+  for (const ringA of polyA) {
+    for (const ringB of polyB) {
+      if (lineIntersectsLine(ringA, ringB)) return true;
+    }
+  }
+  return false;
+}
+
+function pointOnLine(point: readonly number[], line: readonly (readonly number[])[]): boolean {
+  for (let i = 0; i + 1 < line.length; i += 1) {
+    if (Math.abs(orient2d(line[i], line[i + 1], point)) <= 1e-10 && onSegment(point, line[i], line[i + 1])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function flattenAtomicGeometries(geometry: Geometry): Geometry[] {
+  switch (geometry.type) {
+    case "GeometryCollection":
+      return geometry.geometries.flatMap(flattenAtomicGeometries);
+    case "MultiPoint":
+      return geometry.coordinates.map((coordinates) => ({ type: "Point", coordinates }));
+    case "MultiLineString":
+      return geometry.coordinates.map((coordinates) => ({ type: "LineString", coordinates }));
+    case "MultiPolygon":
+      return geometry.coordinates.map((coordinates) => ({ type: "Polygon", coordinates }));
+    default:
+      return [geometry];
+  }
+}
+
+function atomicGeometryIntersects(a: Geometry, b: Geometry): boolean {
+  const ba = computeGeometryBBox(a);
+  const bb = computeGeometryBBox(b);
+  if (!ba || !bb || !bboxesIntersect(ba, bb)) return false;
+
+  if (a.type === "Point" && b.type === "Point") {
+    return a.coordinates[0] === b.coordinates[0] && a.coordinates[1] === b.coordinates[1];
+  }
+  if (a.type === "Point" && b.type === "LineString") return pointOnLine(a.coordinates, b.coordinates);
+  if (b.type === "Point" && a.type === "LineString") return pointOnLine(b.coordinates, a.coordinates);
+  if (a.type === "Point" && b.type === "Polygon") return pointInPolygon(a.coordinates, b.coordinates);
+  if (b.type === "Point" && a.type === "Polygon") return pointInPolygon(b.coordinates, a.coordinates);
+  if (a.type === "LineString" && b.type === "LineString") return lineIntersectsLine(a.coordinates, b.coordinates);
+  if (a.type === "LineString" && b.type === "Polygon") return lineIntersectsPolygon(a.coordinates, b.coordinates);
+  if (b.type === "LineString" && a.type === "Polygon") return lineIntersectsPolygon(b.coordinates, a.coordinates);
+  if (a.type === "Polygon" && b.type === "Polygon") return polygonIntersectsPolygon(a.coordinates, b.coordinates);
+  return true;
+}
+
 export function geometryIntersects(a: Geometry | null | undefined, b: Geometry | null | undefined): boolean {
   if (!a || !b) return false;
   const ba = computeGeometryBBox(a);
   const bb = computeGeometryBBox(b);
   if (!ba || !bb || !bboxesIntersect(ba, bb)) return false;
 
-  if (a.type === "Point" && b.type === "Polygon") return pointInPolygon(a.coordinates, b.coordinates);
-  if (b.type === "Point" && a.type === "Polygon") return pointInPolygon(b.coordinates, a.coordinates);
-  if (a.type === "Point" && b.type === "MultiPolygon") {
-    return b.coordinates.some((poly) => pointInPolygon(a.coordinates, poly));
-  }
-  if (b.type === "Point" && a.type === "MultiPolygon") {
-    return a.coordinates.some((poly) => pointInPolygon(b.coordinates, poly));
-  }
-  if (b.type === "Polygon" || b.type === "MultiPolygon") {
-    const pt = representativePoint(a);
-    if (pt) {
-      return b.type === "Polygon"
-        ? pointInPolygon(pt, b.coordinates)
-        : b.coordinates.some((poly) => pointInPolygon(pt, poly));
+  const atomsA = flattenAtomicGeometries(a);
+  const atomsB = flattenAtomicGeometries(b);
+  for (const ga of atomsA) {
+    for (const gb of atomsB) {
+      if (atomicGeometryIntersects(ga, gb)) return true;
     }
   }
-  return true;
+  return false;
 }
 
 export function applyQueryInMemory<P extends Record<string, unknown>>(

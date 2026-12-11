@@ -241,4 +241,81 @@ describe("@honua/ui Web Components & React hooks", () => {
     expect(ctx.subscriberCount).toBe(0);
     ctx.dispose();
   });
+
+  it("renders interactive overlay Points/Lines, emits honua:layer-click, and supports alert acknowledgement", async () => {
+    registerHonuaSource("dispatch-test", { features: DEMO_FEATURES, colorField: "zone" });
+
+    document.body.innerHTML = `
+      <honua-exploration source="dispatch-test" theme="light">
+        <honua-alert-banner allow-acknowledge></honua-alert-banner>
+        <honua-map></honua-map>
+      </honua-exploration>
+    `;
+    await flushMicrotasks();
+
+    const exp = document.querySelector("honua-exploration") as HonuaExplorationElement;
+    const mapEl = document.querySelector("honua-map")!;
+    const ctx = exp.context;
+
+    ctx.registerLayer({
+      id: "incidents",
+      label: "Active Incidents",
+      visible: true,
+      kind: "overlay",
+      color: "#f59e0b",
+      interactive: true,
+      features: [
+        {
+          type: "Feature",
+          id: "inc-1",
+          geometry: { type: "Point", coordinates: [-156.45, 20.88] },
+          properties: { code: "INC-401" },
+        },
+      ],
+    });
+    ctx.registerLayer({
+      id: "route",
+      label: "Dispatch Route",
+      visible: true,
+      kind: "overlay",
+      color: "#38bdf8",
+      features: [
+        {
+          type: "Feature",
+          id: "rt-1",
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [-156.45, 20.88],
+              [-156.44, 20.89],
+            ],
+          },
+          properties: {},
+        },
+      ],
+    });
+    ctx.notify({ severity: "critical", title: "Breach", detail: "Airport zone" });
+    await flushMicrotasks();
+
+    // Overlay Point renders <circle> and LineString renders fill="none"
+    const overlayCircle = mapEl.querySelector('circle[data-layer-id="incidents"]') as SVGElement | null;
+    expect(overlayCircle).not.toBeNull();
+    expect(mapEl.innerHTML).toContain('fill="none"');
+
+    // Interactive overlay click emits honua:layer-click
+    let clickedLayerId = "";
+    mapEl.addEventListener("honua:layer-click", (ev) => {
+      clickedLayerId = (ev as CustomEvent<{ layerId: string }>).detail.layerId;
+    });
+    overlayCircle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(clickedLayerId).toBe("incidents");
+
+    // Alert banner renders critical alert with Acknowledge button
+    const ackBtn = document.querySelector<HTMLButtonElement>("[data-ack-alert]");
+    expect(ackBtn).not.toBeNull();
+    ackBtn!.click();
+    await flushMicrotasks();
+    expect(ctx.getSnapshot().alerts[0]?.acknowledged).toBe(true);
+    expect(document.querySelector(".honua-alert-acknowledged")).not.toBeNull();
+  });
 });

@@ -23,6 +23,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
       explicitFields.length > 0 ? explicitFields : snapshot.fields.length > 0 ? snapshot.fields.map((f) => f.name) : [];
 
     const activeClauses = Object.values(snapshot.filterClauses).filter((c) => c.ownerId !== "base");
+    const hasRemovable = activeClauses.some((c) => !c.pinned);
 
     const fieldOptions = fields
       .map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(formatLabel(f))}</option>`)
@@ -36,12 +37,20 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
                 (clause) => `
                   <span class="honua-chip">
                     <span>${escapeHtml(clause.label ?? clause.ownerId)}</span>
-                    <button type="button" data-remove-owner="${escapeHtml(clause.ownerId)}" aria-label="Remove filter">${ICONS.close}</button>
+                    ${
+                      clause.pinned
+                        ? ""
+                        : `<button type="button" data-remove-owner="${escapeHtml(clause.ownerId)}" aria-label="Remove filter">${ICONS.close}</button>`
+                    }
                   </span>
                 `,
               )
               .join("")}
-            <button type="button" class="honua-btn honua-btn-ghost" data-clear-all style="height:22px;padding:0 7px;font-size:11px">Reset all</button>
+            ${
+              hasRemovable
+                ? `<button type="button" class="honua-btn honua-btn-ghost" data-clear-all style="height:22px;padding:0 7px;font-size:11px">Reset all</button>`
+                : ""
+            }
           </div>`
         : "";
 
@@ -109,7 +118,7 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
     });
 
     this.querySelector("[data-clear-all]")?.addEventListener("click", () => {
-      this.explorationContext?.clearFilters({ keepBase: true, actorId: this.actorId });
+      this.explorationContext?.clearFilters({ keepBase: true, keepPinned: true, actorId: this.actorId });
     });
   }
 }
@@ -338,6 +347,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     "max-items",
     "show-nominal",
     "nominal-label",
+    "allow-acknowledge",
     "for",
     "exploration",
     "map",
@@ -350,6 +360,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
   protected override render(snapshot: ExplorationSnapshot): void {
     const maxItemsAttr = Number(this.getAttribute("max-items"));
     const maxItems = Number.isFinite(maxItemsAttr) && maxItemsAttr > 0 ? Math.floor(maxItemsAttr) : 3;
+    const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxItems);
 
     if (alerts.length === 0) {
@@ -370,27 +381,42 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     const itemsHtml = alerts
       .map((alert) => {
         const timeText = alert.timestamp.slice(11, 19);
+        const ackClass = alert.acknowledged ? " honua-alert-acknowledged" : "";
         return `
-          <div class="honua-alert honua-alert-${escapeHtml(alert.severity)}" role="alert">
+          <div class="honua-alert honua-alert-${escapeHtml(alert.severity)}${ackClass}" role="alert">
             <div class="honua-alert-main">
               ${ICONS.alert}
               <div class="honua-alert-copy">
                 <span class="honua-alert-title">${escapeHtml(alert.title)}</span>
                 ${alert.detail ? `<span class="honua-alert-detail">${escapeHtml(alert.detail)}</span>` : ""}
-                <span class="honua-alert-time">${escapeHtml(timeText)} UTC</span>
+                <span class="honua-alert-time">${escapeHtml(timeText)} UTC${alert.acknowledged ? " · Ack" : ""}</span>
               </div>
             </div>
-            ${
-              alert.dismissible
-                ? `<button type="button" class="honua-btn honua-btn-ghost" data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="width:26px;height:26px;padding:0;color:inherit">${ICONS.close}</button>`
-                : ""
-            }
+            <div class="honua-alert-actions">
+              ${
+                allowAck && !alert.acknowledged
+                  ? `<button type="button" class="honua-btn honua-btn-ghost" data-ack-alert="${escapeHtml(alert.id)}" aria-label="Acknowledge alert" style="height:24px;padding:0 8px;font-size:11px;color:inherit">Ack</button>`
+                  : ""
+              }
+              ${
+                alert.dismissible
+                  ? `<button type="button" class="honua-btn honua-btn-ghost" data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="width:26px;height:26px;padding:0;color:inherit">${ICONS.close}</button>`
+                  : ""
+              }
+            </div>
           </div>
         `;
       })
       .join("");
 
     this.innerHTML = `<div class="honua-alert-stack">${itemsHtml}</div>`;
+
+    this.querySelectorAll<HTMLButtonElement>("[data-ack-alert]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.ackAlert;
+        if (id) this.explorationContext?.acknowledgeAlert(id, { actorId: this.actorId });
+      });
+    });
 
     this.querySelectorAll<HTMLButtonElement>("[data-dismiss-alert]").forEach((btn) => {
       btn.addEventListener("click", () => {

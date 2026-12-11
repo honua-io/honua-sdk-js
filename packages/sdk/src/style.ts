@@ -75,13 +75,28 @@ export function buildVisualizationLayers(
         id: `${sourceId}-choropleth-fill`,
         type: "fill",
         source: sourceId,
+        filter: ["==", ["geometry-type"], "Polygon"],
         paint: { "fill-color": stepExpr, "fill-opacity": preset.opacity ?? 0.72 },
       },
       {
         id: `${sourceId}-choropleth-outline`,
         type: "line",
         source: sourceId,
+        filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString"]]],
         paint: { "line-color": "#0f172a", "line-opacity": 0.35, "line-width": 1 },
+      },
+      {
+        id: `${sourceId}-choropleth-circle`,
+        type: "circle",
+        source: sourceId,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-color": stepExpr,
+          "circle-radius": 6.5,
+          "circle-opacity": preset.opacity ?? 0.88,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
+        },
       },
     ];
   }

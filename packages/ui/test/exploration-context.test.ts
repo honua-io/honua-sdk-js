@@ -200,4 +200,29 @@ describe("@honua/ui ExplorationContext", () => {
     expect(ctx.computeMetric("sum", "assessed_value").value).toBe(1_780_000);
     ctx.dispose();
   });
+
+  it("preserves pinned filter clauses on clearFilters and supports critical + acknowledged alerts", () => {
+    const ctx = createExplorationContext({ features: PARCELS, sourceId: "maui" });
+    ctx.setFilter("time-window", filter.gte("assessed_value", 500_000), { label: "High value", pinned: true });
+    ctx.setFilter("chart:zone", filter.eq("zone", "R-1"), { label: "Zone = R-1" });
+
+    ctx.clearFilters({ keepBase: true });
+    const afterClear = ctx.getSnapshot();
+    expect(Object.keys(afterClear.filterClauses)).toEqual(["time-window"]);
+    expect(afterClear.filterClauses["time-window"]?.pinned).toBe(true);
+
+    const alertId = ctx.notify({
+      severity: "critical",
+      title: "Perimeter Breach",
+      detail: "UNIT-04 entered Airport Perimeter",
+    });
+    expect(ctx.getSnapshot().alerts[0]?.severity).toBe("critical");
+    expect(ctx.getSnapshot().alerts[0]?.acknowledged).toBeUndefined();
+
+    ctx.acknowledgeAlert(alertId);
+    const acked = ctx.getSnapshot().alerts[0];
+    expect(acked?.acknowledged).toBe(true);
+    expect(acked?.acknowledgedAt).toBeDefined();
+    ctx.dispose();
+  });
 });

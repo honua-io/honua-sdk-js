@@ -1,8 +1,5 @@
-import { createCogSource } from "./cog.js";
 import { HonuaValidationError } from "./errors.js";
-import { createGeoParquetSource } from "./geoparquet.js";
 import type { HttpTransport } from "./http.js";
-import { createPMTilesSource } from "./pmtiles.js";
 import { createMemorySource, createRemoteFeatureSource } from "./protocols.js";
 import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
 
@@ -60,12 +57,18 @@ export async function openSource<P extends Record<string, unknown> = Record<stri
   const mergedOptions: OpenOptions = { ...options, id: explicitId, protocol };
 
   switch (protocol) {
-    case "geoparquet":
+    case "geoparquet": {
+      const { createGeoParquetSource } = await import("./geoparquet.js");
       return createGeoParquetSource<P>(url, transport, mergedOptions);
-    case "pmtiles":
+    }
+    case "pmtiles": {
+      const { createPMTilesSource } = await import("./pmtiles.js");
       return createPMTilesSource<P>(url, transport, mergedOptions);
-    case "cog":
+    }
+    case "cog": {
+      const { createCogSource } = await import("./cog.js");
       return createCogSource(url, transport, mergedOptions) as HonuaSource<P>;
+    }
     case "memory":
       throw new HonuaValidationError("Memory sources require a features array or FeatureCollection");
     default:

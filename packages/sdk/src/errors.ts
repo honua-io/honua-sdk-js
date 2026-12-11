@@ -43,14 +43,21 @@ export function createFailureReceipt(input: {
   readonly status?: number;
   readonly retryAfterMs?: number;
   readonly correlationId?: string;
+  readonly requestId?: string;
   readonly url?: string;
   readonly method?: string;
   readonly headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
   readonly fieldErrors?: readonly HonuaFieldFailure[];
+  readonly details?: Readonly<Record<string, unknown>>;
 }): HonuaFailureReceipt {
   const safeHeaders = input.headers ? redactHeaders(input.headers) : undefined;
   const correlationId =
-    input.correlationId ?? safeHeaders?.["x-request-id"] ?? safeHeaders?.["x-correlation-id"] ?? undefined;
+    input.correlationId ??
+    input.requestId ??
+    safeHeaders?.["x-request-id"] ??
+    safeHeaders?.["x-correlation-id"] ??
+    undefined;
+  const requestId = input.requestId ?? correlationId;
   return {
     kind: input.kind,
     code: input.code,
@@ -58,10 +65,12 @@ export function createFailureReceipt(input: {
     ...(input.status !== undefined ? { status: input.status } : {}),
     ...(input.retryAfterMs !== undefined ? { retryAfterMs: input.retryAfterMs } : {}),
     ...(correlationId ? { correlationId } : {}),
+    ...(requestId ? { requestId } : {}),
     ...(input.url ? { url: redactUrl(input.url) } : {}),
     ...(input.method ? { method: input.method } : {}),
     ...(safeHeaders && Object.keys(safeHeaders).length > 0 ? { headers: safeHeaders } : {}),
     fieldErrors: input.fieldErrors ?? [],
+    ...(input.details && Object.keys(input.details).length > 0 ? { details: input.details } : {}),
     timestamp: new Date().toISOString(),
   };
 }
@@ -72,7 +81,7 @@ export class HonuaError extends Error {
   readonly retryable: boolean;
   readonly status?: number;
   readonly retryAfterMs?: number;
-  readonly receipt?: HonuaFailureReceipt;
+  readonly receipt: HonuaFailureReceipt;
 
   constructor(message: string, options: HonuaErrorOptions = {}) {
     super(redactText(message), options.cause !== undefined ? { cause: options.cause } : undefined);
@@ -82,7 +91,15 @@ export class HonuaError extends Error {
     this.retryable = options.retryable ?? options.receipt?.retryable ?? false;
     this.status = options.status ?? options.receipt?.status;
     this.retryAfterMs = options.retryAfterMs ?? options.receipt?.retryAfterMs;
-    this.receipt = options.receipt;
+    this.receipt =
+      options.receipt ??
+      createFailureReceipt({
+        kind: this.kind,
+        code: this.code,
+        retryable: this.retryable,
+        status: this.status,
+        retryAfterMs: this.retryAfterMs,
+      });
   }
 }
 
@@ -92,6 +109,9 @@ export interface HonuaHttpErrorOptions extends Omit<HonuaErrorOptions, "status">
   readonly method?: string;
   readonly headers?: Headers | Readonly<Record<string, string | readonly string[] | undefined>>;
   readonly fieldErrors?: readonly HonuaFieldFailure[];
+  readonly correlationId?: string;
+  readonly requestId?: string;
+  readonly details?: Readonly<Record<string, unknown>>;
 }
 
 export class HonuaHttpError extends HonuaError {
@@ -109,10 +129,13 @@ export class HonuaHttpError extends HonuaError {
         retryable,
         status,
         retryAfterMs: options.retryAfterMs,
+        correlationId: options.correlationId,
+        requestId: options.requestId,
         url: options.url,
         method: options.method,
         headers: options.headers,
         fieldErrors: options.fieldErrors,
+        details: options.details,
       });
     super(message, {
       ...options,

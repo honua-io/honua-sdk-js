@@ -391,7 +391,8 @@ export function createGeoParquetSource<P extends Record<string, unknown> = Recor
       signal: signal ?? options.signal,
     });
     const buffer = await response.arrayBuffer();
-    const hyparquet = await import("hyparquet").catch(() => null);
+    const hyparquetPkg = "hyparquet";
+    const hyparquet: any = options.driver ?? (await import(/* @vite-ignore */ hyparquetPkg).catch(() => null));
     if (!hyparquet) {
       throw new HonuaCapabilityNotSupportedError(
         "geoparquet-decode (install optional peer `hyparquet`)",

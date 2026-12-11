@@ -26,10 +26,12 @@ export interface HonuaFailureReceipt {
   readonly status?: number;
   readonly retryAfterMs?: number;
   readonly correlationId?: string;
+  readonly requestId?: string;
   readonly url?: string;
   readonly method?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly fieldErrors: readonly HonuaFieldFailure[];
+  readonly details?: Readonly<Record<string, unknown>>;
   readonly timestamp: string;
 }
 
@@ -70,6 +72,8 @@ export interface OpenOptions {
   readonly protocol?: SourceProtocol;
   readonly id?: string;
   readonly crs?: string;
+  /** Optional explicit driver module (e.g. `geotiff`, `hyparquet`, `pmtiles`) for bundled browser runtimes. */
+  readonly driver?: unknown;
 }
 
 export type SourceLocator =
@@ -370,8 +374,41 @@ export interface MountOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface HonuaMapSourceLike {
+  setData?(data: FeatureCollection | Feature | string): unknown;
+}
+
+export interface HonuaMapLike {
+  addSource?(id: string, source: Record<string, unknown>): unknown;
+  removeSource?(id: string): unknown;
+  getSource?(id: string): HonuaMapSourceLike | undefined;
+  addLayer?(layer: Record<string, unknown>, beforeId?: string): unknown;
+  removeLayer?(id: string): unknown;
+  getLayer?(id: string): unknown;
+  setPaintProperty?(layerId: string, name: string, value: unknown): unknown;
+  setLayoutProperty?(layerId: string, name: string, value: unknown): unknown;
+  setStyle?(style: string | Record<string, unknown>): unknown;
+  getCenter?(): { lng: number; lat: number };
+  getZoom?(): number;
+  zoomIn?(options?: Record<string, unknown>): unknown;
+  zoomOut?(options?: Record<string, unknown>): unknown;
+  easeTo?(options: Record<string, unknown>): unknown;
+  getBounds?(): {
+    getSouthWest?(): { lng: number; lat: number };
+    getNorthEast?(): { lng: number; lat: number };
+  };
+  fitBounds?(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): unknown;
+  getCanvas?(): HTMLCanvasElement;
+  loaded?(): boolean;
+  isStyleLoaded?(): boolean;
+  on?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
+  off?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
+  once?(event: string, listener: (ev: any) => void): unknown;
+  remove?(): unknown;
+}
+
 export interface MountedMap extends AsyncDisposable {
-  readonly map: any;
+  readonly map: HonuaMapLike;
   readonly ready: Promise<void>;
   readonly sourceId: string;
   addLayer(
@@ -380,6 +417,7 @@ export interface MountedMap extends AsyncDisposable {
   ): Promise<string>;
   setFeatures(features: FeatureCollection | readonly Feature[], sourceId?: string): void;
   setFilter(expr: FilterExpr | null, sourceId?: string): Promise<void>;
+  setVisualization(preset: VisualizationPreset | null, sourceId?: string): void;
   fitBounds(bbox: BBox, options?: { readonly padding?: number; readonly maxZoom?: number }): void;
   on<K extends keyof HonuaEventMap>(
     topic: K,
@@ -391,6 +429,15 @@ export interface MountedMap extends AsyncDisposable {
 
 export interface HonuaClient extends AsyncDisposable {
   readonly baseUrl?: string;
+  open<P extends Record<string, unknown>>(
+    locator: {
+      readonly id?: string;
+      readonly features: FeatureCollection<Geometry, P> | readonly Feature<Geometry, P>[];
+      readonly capabilities?: Partial<SourceCapabilities>;
+      readonly fields?: readonly SourceField[];
+    },
+    options?: OpenOptions,
+  ): Promise<HonuaSource<P>>;
   open<P extends Record<string, unknown> = Record<string, unknown>>(
     locator: string | SourceLocator,
     options?: OpenOptions,

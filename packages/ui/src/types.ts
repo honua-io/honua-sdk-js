@@ -3,12 +3,13 @@ import type { BBox, Feature, Geometry } from "geojson";
 
 export type MetricStat = "count" | "sum" | "avg" | "min" | "max";
 
-export type AlertSeverity = "info" | "warning" | "high" | "error" | "success";
+export type AlertSeverity = "info" | "warning" | "high" | "critical" | "error" | "success";
 
 export interface FilterClause {
   readonly ownerId: string;
   readonly expr: FilterExpr;
   readonly label?: string;
+  readonly pinned?: boolean;
 }
 
 export interface AlertMessage {
@@ -18,6 +19,8 @@ export interface AlertMessage {
   readonly detail?: string;
   readonly timestamp: string;
   readonly dismissible: boolean;
+  readonly acknowledged?: boolean;
+  readonly acknowledgedAt?: string;
 }
 
 export interface ViewportState {
@@ -128,6 +131,7 @@ export interface ExplorationListenerOptions {
 export interface MutationOptions {
   readonly actorId?: string;
   readonly label?: string;
+  readonly pinned?: boolean;
 }
 
 export interface AttachSourceOptions {
