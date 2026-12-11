@@ -108,14 +108,6 @@ export const SHIPPING_CHANNELS: readonly Feature[] = [
 
 export const FLEET_CONTEXT_LAYERS: readonly LayerEntry[] = [
   {
-    id: "oahu-coast",
-    label: "South Oahu Coastline",
-    visible: true,
-    kind: "context",
-    color: "#152536",
-    features: [OAHU_SOUTH_SHORE],
-  },
-  {
     id: "shipping-channels",
     label: "Harbor Approach Channels",
     visible: true,

@@ -114,7 +114,9 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(typeof resolveBasemapStyle("daylight")).toBe("string");
     expect(typeof resolveBasemapStyle("terrain")).toBe("string");
     expect(typeof resolveBasemapStyle("dark")).toBe("string");
-    expect(typeof resolveBasemapStyle("satellite")).toBe("string");
+    const satStyle = resolveBasemapStyle("satellite") as Record<string, unknown>;
+    expect(satStyle.version).toBe(8);
+    expect(satStyle.sources).toHaveProperty("honua-satellite-imagery");
   });
 
   it("switches mounted maps cleanly across all 5 presets via setVisualization()", async () => {

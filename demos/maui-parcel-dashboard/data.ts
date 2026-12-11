@@ -506,21 +506,4 @@ export const MAUI_HIGHWAYS: readonly Feature[] = [
   },
 ];
 
-export const MAUI_CONTEXT_LAYERS: readonly LayerEntry[] = [
-  {
-    id: "maui-coastline",
-    label: "Maui Island Coastline",
-    visible: true,
-    kind: "context",
-    color: "#e6ece7",
-    features: [MAUI_ISLAND_CONTEXT],
-  },
-  {
-    id: "maui-highways",
-    label: "State Highways",
-    visible: true,
-    kind: "overlay",
-    color: "#8ba0ae",
-    features: MAUI_HIGHWAYS,
-  },
-];
+export const MAUI_CONTEXT_LAYERS: readonly LayerEntry[] = [];

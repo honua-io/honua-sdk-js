@@ -31,9 +31,76 @@ export const BASEMAP_PALETTES: Record<
   satellite: { bg: "#101b24", land: "#1b2b25", stroke: "#344e44", dark: true },
 };
 
+export const BASEMAP_STYLE_URLS: Readonly<Record<string, string>> = {
+  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  daylight: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+  terrain: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+};
+
 export function resolveBasemapPalette(basemap?: string | null) {
   const key = (basemap ?? "daylight").toLowerCase();
   return BASEMAP_PALETTES[key] ?? BASEMAP_PALETTES.daylight;
+}
+
+export function buildBlankBasemapStyle(basemap?: string | null): Record<string, unknown> {
+  const key = (basemap ?? "daylight").toLowerCase();
+  const pal = resolveBasemapPalette(key);
+  return {
+    version: 8,
+    name: `honua-${key}`,
+    sources: {},
+    layers: [
+      {
+        id: "honua-bg",
+        type: "background",
+        paint: {
+          "background-color": pal.bg,
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Resolves a basemap preset name (`daylight`, `light`, `dark`, `terrain`, `satellite`, `none`)
+ * or custom `https://` style URL into a real MapLibre GL style URL or v8 style spec.
+ */
+export function resolveBasemapStyleSpec(basemap?: string | null): string | Record<string, unknown> {
+  const raw = (basemap ?? "daylight").trim();
+  const key = raw.toLowerCase();
+  if (!key || key === "none" || key === "blank") {
+    return buildBlankBasemapStyle(key);
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  if (key === "satellite") {
+    return {
+      version: 8,
+      name: "honua-satellite",
+      glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+      sources: {
+        "honua-satellite-imagery": {
+          type: "raster",
+          tiles: [
+            "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg",
+          ],
+          tileSize: 256,
+          maxzoom: 14,
+          attribution: "Sentinel-2 cloudless by EOX",
+        },
+      },
+      layers: [
+        { id: "honua-bg", type: "background", paint: { "background-color": "#0b1926" } },
+        { id: "honua-satellite-imagery", type: "raster", source: "honua-satellite-imagery" },
+      ],
+    };
+  }
+  if (Object.hasOwn(BASEMAP_STYLE_URLS, key)) {
+    return BASEMAP_STYLE_URLS[key];
+  }
+  return BASEMAP_STYLE_URLS.daylight;
 }
 
 export function resolveUiPalette(

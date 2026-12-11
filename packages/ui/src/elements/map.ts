@@ -4,6 +4,7 @@ import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
 import {
   DEFAULT_HEATMAP_PALETTE,
   bboxFromCenterZoom,
+  buildBlankBasemapStyle,
   buildPresetFromAttributes,
   clipFeaturesByLng,
   computeAutoBreaks,
@@ -12,6 +13,7 @@ import {
   groupCategoriesWithOverflow,
   prefersReducedMotion,
   resolveBasemapPalette,
+  resolveBasemapStyleSpec,
   resolveChoroplethColor,
   resolveNullColor,
   resolveProportionalRadius,
@@ -79,9 +81,13 @@ function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
   const layers = map.getStyle?.()?.layers;
   if (!Array.isArray(layers)) return undefined;
   for (const layer of layers) {
-    if (layer && layer.type === "symbol") {
+    if (!layer || typeof layer.id !== "string") continue;
+    if (layer.id === "honua-satellite-labels") {
+      return layer.id;
+    }
+    if (layer.type === "symbol") {
       const layout = layer.layout as Record<string, unknown> | undefined;
-      if (layout && "text-field" in layout && typeof layer.id === "string") {
+      if (layout && "text-field" in layout) {
         return layer.id;
       }
     }
@@ -129,21 +135,7 @@ export function applyMapCamera(map: HonuaMapLike, cam: CameraState, reducedMotio
 }
 
 function buildLocalMapStyle(basemap: string): Record<string, unknown> {
-  const pal = resolveBasemapPalette(basemap);
-  return {
-    version: 8,
-    name: `honua-${basemap}`,
-    sources: {},
-    layers: [
-      {
-        id: "honua-bg",
-        type: "background",
-        paint: {
-          "background-color": pal.bg,
-        },
-      },
-    ],
-  };
+  return buildBlankBasemapStyle(basemap);
 }
 
 function detectWebGLSupport(): boolean {
@@ -206,6 +198,8 @@ export class HonuaMapElement extends HonuaBaseElement {
   private standaloneClient: HonuaClient | null = null;
   private lastSnapshot: ExplorationSnapshot | null = null;
   private mapInitStarted = false;
+  private usedOfflineStyleFallback = false;
+  private hasCompletedInitialLoad = false;
   private lastRenderedBasemap: string | null = null;
   private lastAppliedCameraSeq = -1;
   private lastPrimaryVizKey = "";
@@ -383,6 +377,16 @@ export class HonuaMapElement extends HonuaBaseElement {
     const basemap = this.resolveBasemapKey(snapshot);
     if (this.lastRenderedBasemap === basemap) return;
     this.lastRenderedBasemap = basemap;
+    const mapAny = this.maplibreInstance as HonuaMapLike & { setStyle?: (style: unknown) => void };
+    if (!this.usedOfflineStyleFallback && typeof mapAny.setStyle === "function") {
+      this.mapReady = false;
+      this.primaryLayerIds = [];
+      this.boundInteractiveLayers.clear();
+      this.lastPrimaryVizKey = "";
+      this.primaryClustered = false;
+      mapAny.setStyle(resolveBasemapStyleSpec(basemap));
+      return;
+    }
     const pal = resolveBasemapPalette(basemap);
     this.maplibreInstance.setPaintProperty?.("honua-bg", "background-color", pal.bg);
     for (const layer of snapshot.layers) {
@@ -620,7 +624,7 @@ export class HonuaMapElement extends HonuaBaseElement {
 
       const basemapKey = this.resolveBasemapKey(this.lastSnapshot);
       this.lastRenderedBasemap = basemapKey;
-      const style = /^https?:\/\//i.test(basemapKey) ? basemapKey : buildLocalMapStyle(basemapKey);
+      const style = resolveBasemapStyleSpec(basemapKey);
       const center = parseCenter(this.getAttribute("center")) ?? [-156.45, 20.82];
       const zoomAttr = Number(this.getAttribute("zoom"));
       const zoom = Number.isFinite(zoomAttr) && this.getAttribute("zoom") !== null ? zoomAttr : 10;
@@ -638,22 +642,50 @@ export class HonuaMapElement extends HonuaBaseElement {
       });
 
       this.maplibreInstance = map;
-      map.on?.("load", () => {
+      try {
+        const mapWithControls = map as HonuaMapLike & {
+          addControl?: (ctrl: unknown, pos?: string) => void;
+        };
+        if (typeof mapWithControls.addControl === "function") {
+          if (typeof maplibre.ScaleControl === "function") {
+            mapWithControls.addControl(new maplibre.ScaleControl({ maxWidth: 110, unit: "imperial" }), "bottom-right");
+          }
+          if (typeof maplibre.AttributionControl === "function") {
+            mapWithControls.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-right");
+          }
+        }
+      } catch {
+        // Ignore optional controls on minimal mock map instances.
+      }
+
+      const handleStyleReady = () => {
         if (!this.isConnected || this.useSvgFallback) return;
         this.mapReady = true;
+        this.primaryLayerIds = [];
+        this.boundInteractiveLayers.clear();
+        this.lastPrimaryVizKey = "";
+        this.primaryClustered = false;
         const snap = this.lastSnapshot ?? this.explorationContext?.getSnapshot();
         if (snap) {
           this.syncMapLibreLayers(snap);
-          if (snap.camera && snap.camera.seq !== this.lastAppliedCameraSeq) {
-            this.applyCameraFromSnapshot(snap, true);
-          } else if (!this.getAttribute("center")) {
-            this.fitToData(true);
+          if (!this.hasCompletedInitialLoad) {
+            this.hasCompletedInitialLoad = true;
+            if (snap.camera && snap.camera.seq !== this.lastAppliedCameraSeq) {
+              this.applyCameraFromSnapshot(snap, true);
+            } else if (!this.getAttribute("center")) {
+              this.fitToData(true);
+            }
+            this.publishCurrentMapLibreExtent();
           }
-          this.publishCurrentMapLibreExtent();
           const fresh = this.explorationContext?.getSnapshot() ?? snap;
           this.lastSnapshot = fresh;
           this.updateStatus(fresh);
         }
+      };
+
+      map.on?.("style.load", handleStyleReady);
+      map.on?.("load", () => {
+        if (!this.mapReady) handleStyleReady();
       });
 
       map.on?.("moveend", () => {
@@ -685,6 +717,16 @@ export class HonuaMapElement extends HonuaBaseElement {
 
       map.on?.("error", () => {
         if (!this.mapReady && this.isConnected) {
+          const mapAny = map as HonuaMapLike & { setStyle?: (style: unknown) => void };
+          if (!this.usedOfflineStyleFallback && typeof mapAny.setStyle === "function") {
+            this.usedOfflineStyleFallback = true;
+            try {
+              mapAny.setStyle(buildLocalMapStyle(this.lastRenderedBasemap ?? "daylight"));
+              return;
+            } catch {
+              // Fall through to SVG fallback if WebGL style switch also fails.
+            }
+          }
           this.fallbackToSvg(map);
         }
       });
@@ -745,29 +787,36 @@ export class HonuaMapElement extends HonuaBaseElement {
       }));
       const fc: FeatureCollection = { type: "FeatureCollection", features: indexedFeatures };
       if (!map.getSource?.(srcId)) {
+        const ctxLabelBeforeId = findFirstLabelLayerId(map);
         map.addSource?.(srcId, { type: "geojson", data: fc });
         if (layer.kind === "zone") {
-          map.addLayer?.({
-            id: `${srcId}-fill`,
-            type: "fill",
-            source: srcId,
-            filter: ["==", ["geometry-type"], "Polygon"],
-            paint: {
-              "fill-color": layer.color ?? "#f2555a",
-              "fill-opacity": pal.dark ? 0.24 : 0.18,
+          map.addLayer?.(
+            {
+              id: `${srcId}-fill`,
+              type: "fill",
+              source: srcId,
+              filter: ["==", ["geometry-type"], "Polygon"],
+              paint: {
+                "fill-color": layer.color ?? "#f2555a",
+                "fill-opacity": pal.dark ? 0.24 : 0.18,
+              },
             },
-          });
-          map.addLayer?.({
-            id: `${srcId}-line`,
-            type: "line",
-            source: srcId,
-            filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]],
-            paint: {
-              "line-color": layer.color ?? "#f2555a",
-              "line-width": 2,
-              "line-dasharray": [3, 2],
+            ctxLabelBeforeId,
+          );
+          map.addLayer?.(
+            {
+              id: `${srcId}-line`,
+              type: "line",
+              source: srcId,
+              filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]],
+              paint: {
+                "line-color": layer.color ?? "#f2555a",
+                "line-width": 2,
+                "line-dasharray": [3, 2],
+              },
             },
-          });
+            ctxLabelBeforeId,
+          );
           map.addLayer?.({
             id: `${srcId}-point`,
             type: "circle",
@@ -782,27 +831,33 @@ export class HonuaMapElement extends HonuaBaseElement {
           });
         } else {
           const isOverlay = layer.kind === "overlay";
-          map.addLayer?.({
-            id: `${srcId}-fill`,
-            type: "fill",
-            source: srcId,
-            filter: ["==", ["geometry-type"], "Polygon"],
-            paint: {
-              "fill-color": layer.color ?? pal.land,
-              "fill-opacity": isOverlay ? 0.34 : 0.96,
+          map.addLayer?.(
+            {
+              id: `${srcId}-fill`,
+              type: "fill",
+              source: srcId,
+              filter: ["==", ["geometry-type"], "Polygon"],
+              paint: {
+                "fill-color": layer.color ?? pal.land,
+                "fill-opacity": isOverlay ? 0.3 : 0.14,
+              },
             },
-          });
-          map.addLayer?.({
-            id: `${srcId}-line`,
-            type: "line",
-            source: srcId,
-            filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]],
-            paint: {
-              "line-color": isOverlay ? (layer.color ?? pal.stroke) : pal.stroke,
-              "line-width": isOverlay ? 2.2 : 1.3,
-              ...(isOverlay ? { "line-dasharray": [4, 3] } : {}),
+            ctxLabelBeforeId,
+          );
+          map.addLayer?.(
+            {
+              id: `${srcId}-line`,
+              type: "line",
+              source: srcId,
+              filter: ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]],
+              paint: {
+                "line-color": isOverlay ? (layer.color ?? pal.stroke) : pal.stroke,
+                "line-width": isOverlay ? 2.2 : 1.3,
+                ...(isOverlay ? { "line-dasharray": [4, 3] } : {}),
+              },
             },
-          });
+            ctxLabelBeforeId,
+          );
           if (isOverlay) {
             map.addLayer?.({
               id: `${srcId}-point`,
@@ -1011,7 +1066,11 @@ export class HonuaMapElement extends HonuaBaseElement {
           type: "symbol",
           source: sourceId,
           filter: ["has", "point_count"],
-          layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12 },
+          layout: {
+            "text-field": ["get", "point_count_abbreviated"],
+            "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+            "text-size": 12,
+          },
           paint: { "text-color": "#ffffff" },
         },
         {

@@ -53,8 +53,30 @@ const BASEMAP_URLS: Record<string, string> = {
   daylight: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
   terrain: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
-  satellite: "https://demotiles.maplibre.org/style.json",
 };
+
+function buildSatelliteBasemapStyle(): Record<string, unknown> {
+  return {
+    version: 8,
+    name: "honua-satellite",
+    glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+    sources: {
+      "honua-satellite-imagery": {
+        type: "raster",
+        tiles: [
+          "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg",
+        ],
+        tileSize: 256,
+        maxzoom: 14,
+        attribution: "Sentinel-2 cloudless by EOX",
+      },
+    },
+    layers: [
+      { id: "honua-bg", type: "background", paint: { "background-color": "#0b1926" } },
+      { id: "honua-satellite-imagery", type: "raster", source: "honua-satellite-imagery" },
+    ],
+  };
+}
 
 export function resolveMutedBasemapPalette(basemap?: string | null): MutedBasemapPalette {
   const key = (basemap ?? "daylight").toLowerCase();
@@ -65,8 +87,12 @@ export function resolveBasemapStyle(basemap?: string): string | Record<string, u
   if (!basemap || basemap === "none") {
     return { version: 8, sources: {}, layers: [] };
   }
-  if (Object.hasOwn(BASEMAP_URLS, basemap)) {
-    return BASEMAP_URLS[basemap];
+  const key = basemap.toLowerCase();
+  if (key === "satellite") {
+    return buildSatelliteBasemapStyle();
+  }
+  if (Object.hasOwn(BASEMAP_URLS, key)) {
+    return BASEMAP_URLS[key];
   }
   return basemap;
 }

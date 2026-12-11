@@ -425,6 +425,110 @@ honua-map {
   display: block;
 }
 
+.honua-map-canvas .maplibregl-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font: 11px/1.4 var(--honua-font);
+}
+
+.honua-map-canvas .maplibregl-canvas-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.honua-map-canvas .maplibregl-canvas-container:active {
+  cursor: grabbing;
+}
+
+.honua-map-canvas .maplibregl-control-container {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.honua-map-canvas .maplibregl-ctrl-bottom-right {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.honua-map-canvas .maplibregl-ctrl {
+  pointer-events: auto;
+}
+
+.honua-map-canvas .maplibregl-ctrl-scale {
+  background: color-mix(in srgb, var(--honua-surface) 88%, transparent);
+  color: var(--honua-ink-secondary);
+  border: 1.5px solid var(--honua-ink-secondary);
+  border-top: none;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0 0 2px 2px;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--honua-surface) 86%, transparent);
+  color: var(--honua-ink-muted);
+  border: 1px solid var(--honua-border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10px;
+  line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-inner {
+  display: none;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib.maplibregl-compact.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+  display: inline;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib-button {
+  position: static;
+  flex-shrink: 0;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--honua-ink-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib-button::before {
+  content: "i";
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib a {
+  color: var(--honua-ink-secondary);
+  text-decoration: none;
+}
+
+.honua-map-canvas .maplibregl-ctrl-attrib a:hover {
+  text-decoration: underline;
+}
+
 .honua-map-hud {
   position: absolute;
   top: 10px;
