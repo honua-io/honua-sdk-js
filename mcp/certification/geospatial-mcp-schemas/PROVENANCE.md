@@ -5,22 +5,16 @@ machine-readable schemas from the open **geospatial-mcp** standard.
 
 - **Source repo:** https://github.com/honua-io/geospatial-mcp
 - **Source path:** `spec/schemas/`
-- **Source commit:** `4fac81c2f93a110921bb62638bc5ab599ef5e626`
-  (`Declare release component versions for the nightly resolver (#92)`, trunk HEAD on 2026-10-08)
+- **Source commit:** `a482c60e18517a2ef2aa8e5d0b3630d0c25acc82`
+  (head of geospatial-mcp PR #234, `refactor!: adopt the server's Map and App wire names in the standard`, 2026-12-10)
 - **Schema index date:** `2026-08-12`
 - **Dialect:** JSON Schema draft 2020-12
 
-> Re-vendored at trunk HEAD for the 2026.1 rc.3 certification fix (unit K2).
-> The earlier hold at `eb53989` (pre geospatial-mcp#58) is over: honua-server
-> now serves the #58 platform-ops tools (`honua_ops_health`, `honua_ops_findings`,
-> `honua_alert_events`, `honua_operate_events`, `honua_platform_release_status`,
-> `honua_deploy_operations`, `honua_propose_rollback`).
->
-> Known upstream lag: this index still maps `propose_operation` to the retired
-> `honua_propose_operation` as `implemented`. Marking it `known-gap` is
-> geospatial-mcp unit K4, which had not landed at this commit. Until it does, the
-> certifier records `propose_operation` as a standard-tool known gap (reference
-> tool not advertised), which is recorded, not failed. Re-pin once K4 merges.
+> Re-vendored for the server's Map and App rename: the standard names
+> `create_map`, `create_app`, `preview_map`, `preview_app` and `refine_map`, and
+> the `honua://maps/{mapId}` and `honua://apps/{appId}` resource families, match
+> the reference tools `honua_create_map` and `honua_create_app` directly.
+> Re-pin to the geospatial-mcp trunk commit once PR #234 merges.
 
 ## Why vendored
 

@@ -627,8 +627,8 @@
             "family": "map",
             "schemaVersion": "1.0",
             "body": {
-              "mapPackageId": "map-zero-to-map",
-              "format": "honua_map_package.v1",
+              "mapId": "map-zero-to-map",
+              "format": "honua_map.v1",
               "status": "Draft",
               "sourceBindings": [],
               "styleRefs": [],
@@ -951,13 +951,13 @@
             "family": "app",
             "schemaVersion": "1.0",
             "body": {
-              "appPackageId": "app-zero-to-map",
+              "appId": "app-zero-to-map",
               "targetSdk": "honua-sdk-js",
-              "format": "honua_app_package.v1",
+              "format": "honua_app.v1",
               "status": "Draft",
               "generatedFiles": [],
               "assetManifest": [],
-              "mapPackageId": "map-zero-to-map",
+              "mapId": "map-zero-to-map",
               "sharePolicy": {
                 "visibility": "private",
                 "embed": false,

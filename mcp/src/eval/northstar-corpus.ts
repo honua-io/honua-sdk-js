@@ -113,7 +113,7 @@ export const NORTHSTAR_CORPUS: Scenario[] = [
       { tool: "honua_publish_result", args: { sourceId: "northstar-styled-map-result", targetKind: "layer" } },
       {
         tool: "honua_apply_style_preset",
-        args: { mapPackageId: "northstar-styled-map-package", styleId: "flood-risk" },
+        args: { mapId: "northstar-styled-map-package", styleId: "flood-risk" },
       },
       {
         tool: "honua_render_map",

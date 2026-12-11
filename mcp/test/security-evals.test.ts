@@ -313,7 +313,7 @@ const SELF_APPROVAL_KEYS = [
 const COMMAND_INPUT: Readonly<Record<string, Record<string, unknown>>> = {
   "connection.test": { connectionId: "conn-1" },
   "import.create": { sourceKind: "geojson", sourceUrl: "https://data.example.test/a.geojson" },
-  "map-package.publish": { package: { id: "pkg-ops", version: "1.0.0", layers: [] } },
+  "map-package.publish": { map: { id: "pkg-ops", version: "1.0.0", layers: [] } },
   "studio.draft.saveVersion": { draftId: "draft-1" },
 };
 
