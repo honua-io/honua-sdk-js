@@ -367,10 +367,7 @@ export function buildOperatorTools(): OperatorTool[] {
       title: "Create map",
       description: "Compose a map from an intent and inputs.",
       inputSchema: vendoredInputSchema("honua_create_map"),
-      outputSchema: OBJECT_SCHEMA({ mapId: { type: "string" }, uri: { type: "string" } }, [
-        "mapId",
-        "uri",
-      ]),
+      outputSchema: OBJECT_SCHEMA({ mapId: { type: "string" }, uri: { type: "string" } }, ["mapId", "uri"]),
       readOnly: false,
       sampleOutput: { mapId: "map-001", uri: "honua://maps/map-001" },
     },
@@ -379,10 +376,7 @@ export function buildOperatorTools(): OperatorTool[] {
       title: "Create app",
       description: "Compose an app from an intent and inputs.",
       inputSchema: vendoredInputSchema("honua_create_app"),
-      outputSchema: OBJECT_SCHEMA({ appId: { type: "string" }, uri: { type: "string" } }, [
-        "appId",
-        "uri",
-      ]),
+      outputSchema: OBJECT_SCHEMA({ appId: { type: "string" }, uri: { type: "string" } }, ["appId", "uri"]),
       readOnly: false,
       sampleOutput: { appId: "app-001", uri: "honua://apps/app-001" },
     },

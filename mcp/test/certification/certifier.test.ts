@@ -360,11 +360,11 @@ describe("vendored schema index", () => {
       "honua_publish_service",
     );
 
-    expect(index.tools.find((t) => t.standardName === "create_map")?.referenceToolName).toBe(
-      "honua_create_map",
+    expect(index.tools.find((t) => t.standardName === "create_map_package")?.referenceToolName).toBe(
+      "honua_create_map_package",
     );
-    expect(index.tools.find((t) => t.standardName === "create_app")?.referenceToolName).toBe(
-      "honua_create_app",
+    expect(index.tools.find((t) => t.standardName === "create_app_package")?.referenceToolName).toBe(
+      "honua_create_app_package",
     );
 
     // The vendored index stays byte-aligned with upstream: no SDK-invented fields.

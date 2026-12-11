@@ -5,18 +5,17 @@
   "description": "Argument shape for the discovery/query feature-query tool (advertised name honua_query_features). Reads features from a published layer with an optional attribute and spatial filter. x-honua-reference-shape: this shape tracks the reference implementation.",
   "x-honua-reference-shape": true,
   "type": "object",
-  "allOf": [{ "$ref": "../common/service-layer-reference.schema.json" }],
-  "required": ["serviceId", "serviceLayerIndex"],
+  "required": ["serviceId", "layerId"],
   "properties": {
     "serviceId": {
       "type": "string",
       "minLength": 1,
       "description": "Published service identifier or name (from list_layers.serviceId)."
     },
-    "serviceLayerIndex": {
+    "layerId": {
       "type": "integer",
       "minimum": 0,
-      "description": "Service-local layer index (from list_layers.serviceLayerIndex)."
+      "description": "Service-local layer index (from list_layers.layerId)."
     },
     "where": {
       "type": "string",
