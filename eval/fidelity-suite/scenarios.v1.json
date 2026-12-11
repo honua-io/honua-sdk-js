@@ -1,0 +1,234 @@
+{
+  "version": "1.0.0",
+  "description": "Vendor-neutral spatial web application evaluation archetypes for fidelity and velocity benchmarking.",
+  "scenarios": [
+    {
+      "id": "g1-proximity-locator",
+      "title": "Proximity & Buffer Locator",
+      "tier": 1,
+      "prompt": "Build a runnable Vite + TypeScript web mapping application for a Maui Emergency Shelter & Clinic Finder. Include a realistic dataset of 35+ emergency shelters, urgent care clinics, and community resilience hubs across Maui (coordinates, name, category, capacity, backup_power, accessible, district, status). Render an interactive map with a real vector/satellite basemap, a compact corner basemap switcher (Daylight / Dark / Terrain / Satellite), and a scale bar. Users can click anywhere on the map or pick/search a community origin (Lahaina, Kahului, Kihei, Wailuku, Paia, Hana) and drag a distance buffer slider (1-15 km, default 8 km). Render the geodesic buffer ring polygon on the map, highlight matching in-radius facilities while dimming out-of-range sites, and synchronize live KPI cards (count in radius, total bed capacity, backup power count, and an isolated island-wide total), an interactive category filter/legend, a distance-sorted proximity table (row click flies to the facility and opens a detail drawer), and CSV export of matching facilities. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 220
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g2-zone-lookup",
+      "title": "Multi-Layer Zone Lookup",
+      "tier": 1,
+      "prompt": "Build a runnable Vite + TypeScript web mapping application for a Maui Property Hazard & District Lookup Portal. Include four overlapping realistic polygon layers across Maui (Flood Hazard Zones: Zone VE, Zone AE, Zone X; Tsunami Evacuation Zones: Extreme Evacuation, Standard Evacuation, Safe Area; Wildfire Risk Corridors: Very High, High, Moderate; Community Planning Districts: West Maui, Central Maui, South Maui, Upcountry, East Maui) plus 30+ addressable parcels. Render an interactive map with a real vector/satellite basemap, compact corner basemap switcher, scale bar, layer visibility toggles, and interactive legend. Clicking any point on the map or selecting/searching an address immediately runs a point-in-polygon lookup across all four overlapping polygon layers, highlights the queried location, and renders a structured Zone Lookup Report grouped by layer with severity badges, explicit 'Outside hazard zone' states, and a combined risk summary. Include extent-linked KPIs (visible parcels, high-hazard parcels, total acreage), a filterable parcel table with an inspection drawer, and CSV export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g3-rate-choropleth",
+      "title": "Normalized Rate Choropleth Atlas",
+      "tier": 1,
+      "prompt": "Build a runnable Vite + TypeScript web mapping application for a Maui Solar & Clean-Energy Adoption Choropleth Atlas. Include a realistic polygon dataset of 36 neighborhood/census-tract polygons across Maui (including 3-4 polygons with null/missing survey values) with attributes: tract_id, name, district, households, solar_installations, adoption_rate_pct, median_income, and grid_capacity_mw. Render a true areal polygon choropleth shading polygons by normalized adoption rate on a real vector/satellite basemap with a compact corner basemap switcher, scale bar, and place labels legible above polygon fills. Provide live controls to switch classification method (Quantile / Jenks / Equal-Interval) and colorblind-safe palette (Blues / Teal-Gold / Yl-Or-Rd / Viridis), dynamically updating both map polygon breaks and interactive legend counts/swatches including an explicit 'No data' swatch. Clicking a legend swatch cross-filters the map with muted ghost dimming for unmatched tracts. Synchronize extent-linked KPIs (visible tracts, mean adoption rate, total installations, plus an isolated county total), a district breakdown chart, a filterable tract table (row click zooms and opens an inspection drawer), and CSV export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 220
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g4-live-telemetry-ops",
+      "title": "Real-Time Telemetry & Operations Monitor",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript operations dashboard tracking 40+ simulated maritime response vessels, environmental buoys, and mobile field units across coastal waters and harbors. Render heading/status symbols on a real vector/satellite basemap with a compact corner basemap switcher and scale bar. Provide a live telemetry stream toggle (Play / Pause / Refresh interval) that smoothly updates positions, speeds, and alert severities without re-mounting the map or interrupting user pan/zoom. Synchronize extent-linked operational KPIs (active units in view, active alerts, average response speed, and isolated fleet total), an alert banner/feed with click-to-fly focus, a status cross-filter legend, a searchable unit table with detail drawer, and CSV snapshot export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g5-narrative-story",
+      "title": "Scrollytelling Spatial Narrative",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript interactive spatial narrative telling a 5-chapter story about island watershed restoration and coastal resilience across 35+ watershed sub-basins and monitoring polygons. Pair a scrollable chapter rail (with Previous/Next navigation and keyboard support) alongside a sticky interactive map featuring a real vector/satellite basemap, compact corner basemap switcher, and scale bar. Each chapter smoothly transitions camera bounds, active thematic visualization mode (categorical basins, rainfall intensity, sediment risk choropleth, monitoring hotspots, and before/after restoration split comparison), and highlight filters. Keep extent-linked KPIs, an interactive legend, and a basin summary chart synchronized as chapters advance or when the reader manually pans and zooms. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 200
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g6-field-qa-editor",
+      "title": "Field Inspection & Geometry QA Workbench",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript field quality-assurance workbench for reviewing and updating 35+ municipal infrastructure parcel and drainage asset polygons. Render assets color-coded by QA status (Verified, Needs Review, Flagged, Deferred) on a real vector/satellite basemap with a compact corner basemap switcher and scale bar. Clicking any polygon or table row opens an attribute editing form with client-side validation (status transition, inspector notes, priority score, inspection date) plus Save, Undo, and Reset actions that immediately update map styling, KPI progress counts, and the QA queue table. Include a queue filter for unresolved records, change history log, and CSV export of audited records. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": false,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g7-3d-building-massing",
+      "title": "3D Urban Massing & Zoning Envelope Explorer",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript 3D urban massing explorer displaying 40+ realistic building footprint polygons across a coastal downtown district with height_m, floors, zoning_code, gross_floor_area_sqm, year_built, and use_type attributes. Render 3D extruded building volumes on a pitched real vector/satellite basemap with a compact corner basemap switcher, scale bar, and pitch/bearing preset controls (2D Plan / 3D Isometric / Street Oblique). Allow coloring buildings by use type or height tier, interactive legend cross-filtering, height range filtering, extent-linked KPIs (visible buildings, total floor area, average height, tallest structure), a sortable building table with click-to-focus inspection drawer, and CSV export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g8-draw-measure-screen",
+      "title": "Interactive Draw, Measure & Spatial Screening Tool",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript site feasibility and corridor screening studio over 40+ environmental constraint polygons (wetlands, cultural preserves, steep slopes, coastal buffers) and developable parcels. Render a real vector/satellite basemap with a compact corner basemap switcher and scale bar. Provide interactive map drawing and measurement tools allowing users to sketch a study polygon or measure a polyline distance/area directly on the map (plus preset study sites for one-click evaluation), compute geodesic area (hectares/acres) and perimeter/length (km), and immediately run an intersection screening report listing all overlapping constraint polygons with overlap percentages and mitigation flags. Include a clear/reset action, screening summary KPIs, overlapping constraints table, and CSV/GeoJSON export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": false,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g9-dual-sync-compare",
+      "title": "Synchronized Multi-Epoch Spatial Comparator",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript shoreline and land-cover change comparison explorer contrasting 2015 baseline polygons against 2025 surveyed polygons across 35+ coastal and agricultural management zones. Render a real vector/satellite basemap with a compact corner basemap switcher and scale bar, supporting both a draggable split-curtain swipe comparator and synchronized side-by-side comparison mode with zero camera feedback loops. Provide epoch change KPIs (net area change, improved zones, degraded zones, and isolated region total), an interactive change-category legend with cross-filtering, a filterable zone delta table (row click flies and opens a before/after inspection drawer), and CSV delta export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 220
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g10-url-state-bi",
+      "title": "Shareable URL-State Spatial BI Workbench",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript spatial business-intelligence workbench over 48+ commercial and residential parcels with valuation, zoning, building class, acreage, and assessment year attributes. Render an interactive map with a real vector/satellite basemap, compact corner basemap switcher, and scale bar, coupled to extent-linked KPIs, dual cross-filtering bar charts, an interactive zoning legend, a time-range slider, a filterable table with inspection drawer, and CSV export. Persist active camera center/zoom, basemap preset, active category filters, time range, and selected parcel ID into URL query parameters (and provide a 'Copy Share Link' button plus 'Reset View') so reloading the page restores the exact analytical state cleanly without echo loops. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 200
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "g11-cloud-native-atlas",
+      "title": "Cloud-Native Open-Format Geospatial Atlas",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + TypeScript cloud-native geospatial data atlas showcasing open cloud-optimized formats (GeoParquet tabular footprints, PMTiles vector/raster pyramids, and Cloud-Optimized GeoTIFF elevation/imagery metadata overlays) over a regional catalog of 30+ coverage footprint polygons. Render footprints on a real vector/satellite basemap with a compact corner basemap switcher, scale bar, layer opacity/visibility controls, and a format filter (GeoParquet / PMTiles / COG / GeoJSON). Clicking a coverage polygon inspects spatial extent, CRS, band/schema metadata, and byte-range access stats in a detail drawer, alongside extent-linked catalog KPIs, a filterable dataset table, and CSV catalog export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": false,
+        "expectCodecChunksAllowed": true
+      }
+    },
+    {
+      "id": "g12-react-workbench",
+      "title": "Componentized React Spatial Workbench",
+      "tier": 2,
+      "prompt": "Build a runnable Vite + React + TypeScript spatial portfolio workbench for managing 40+ regional public infrastructure project polygons (water, transit, coastal protection, clean energy) with budget, phase, district, completion_pct, and risk_tier attributes. Render an interactive map with a real vector/satellite basemap, compact corner basemap switcher, and scale bar inside a clean React component layout supporting view-mode tabs (Portfolio Overview / Risk Matrix / Budget Breakdown), live React state synchronized with map selection and viewport extent, interactive legend cross-filtering, extent-linked KPIs, a searchable project table with detail drawer, and CSV export. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 120,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false
+      }
+    }
+  ]
+}
