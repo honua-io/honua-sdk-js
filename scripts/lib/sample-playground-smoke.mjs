@@ -104,6 +104,7 @@ export const PLAYGROUND_SMOKE_JOURNEYS = new Map([
       canvasSelector: ".maplibregl-canvas",
       state: "__temporalPlaybackState",
       readyField: "ready",
+      fixtureLaneQuery: "?offline=1",
       noBootFeatures:
         "Its visible count is whatever the playback window holds at the moment of a tick, so a boot-time count " +
         "would assert the tile parser's timing rather than the sample.",
