@@ -1,0 +1,173 @@
+import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField } from "@honua/sdk";
+import type { BBox, Feature, Geometry } from "geojson";
+
+export type MetricStat = "count" | "sum" | "avg" | "min" | "max";
+
+export type AlertSeverity = "info" | "warning" | "high" | "error" | "success";
+
+export interface FilterClause {
+  readonly ownerId: string;
+  readonly expr: FilterExpr;
+  readonly label?: string;
+}
+
+export interface AlertMessage {
+  readonly id: string;
+  readonly severity: AlertSeverity;
+  readonly title: string;
+  readonly detail?: string;
+  readonly timestamp: string;
+  readonly dismissible: boolean;
+}
+
+export interface ViewportState {
+  readonly bbox: BBox;
+  readonly zoom: number;
+  readonly center: readonly [number, number];
+}
+
+export interface LegendItem {
+  readonly label: string;
+  readonly color: string;
+  readonly value?: string | number;
+}
+
+export interface LayerEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly visible: boolean;
+  readonly color?: string;
+  readonly kind?: "primary" | "overlay" | "context" | "zone";
+  readonly features?: readonly Feature[];
+  readonly legendItems?: readonly LegendItem[];
+  readonly interactive?: boolean;
+}
+
+export interface ExplorationSnapshot {
+  readonly sourceId: string | null;
+  readonly fields: readonly SourceField[];
+  readonly allFeatures: readonly Feature[];
+  readonly features: readonly Feature[];
+  readonly filterClauses: Readonly<Record<string, FilterClause>>;
+  readonly combinedFilter: FilterExpr | null;
+  readonly searchText: string;
+  readonly selectedFeature: Feature | null;
+  readonly selectedFeatureId: string | null;
+  readonly hoveredFeature: Feature | null;
+  readonly drawerOpen: boolean;
+  readonly viewport: ViewportState | null;
+  readonly layers: readonly LayerEntry[];
+  readonly capabilities: SourceCapabilities;
+  readonly alerts: readonly AlertMessage[];
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly colorField: string | null;
+  readonly categoryColors: Readonly<Record<string, string>>;
+  readonly version: number;
+}
+
+export interface MetricResult {
+  readonly value: number;
+  readonly baseline: number;
+  readonly delta: number;
+  readonly deltaPct: number | null;
+  readonly count: number;
+  readonly totalCount: number;
+}
+
+export interface ChartGroupDatum {
+  readonly category: string;
+  readonly value: number;
+  readonly count: number;
+  readonly share: number;
+  readonly color: string;
+  readonly active: boolean;
+}
+
+export type InteractionActionType =
+  | "setFilter"
+  | "clearFilter"
+  | "selectFeature"
+  | "openDrawer"
+  | "closeDrawer"
+  | "notify"
+  | "setViewport";
+
+export interface InteractionRule {
+  readonly id?: string;
+  readonly on: string;
+  readonly from?: string;
+  readonly action: InteractionActionType;
+  readonly ownerId?: string;
+  readonly field?: string;
+  readonly op?: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like";
+  readonly value?: string | number | boolean;
+  readonly label?: string;
+  readonly severity?: AlertSeverity;
+  readonly title?: string;
+  readonly detail?: string;
+}
+
+export interface InteractionEventPayload {
+  readonly type: string;
+  readonly sourceId?: string;
+  readonly from?: string;
+  readonly feature?: Feature<Geometry, Record<string, unknown>> | null;
+  readonly featureId?: string | null;
+  readonly properties?: Readonly<Record<string, unknown>>;
+  readonly category?: string;
+  readonly value?: unknown;
+  readonly viewport?: ViewportState;
+}
+
+export interface ExplorationListenerOptions {
+  readonly actorId?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface MutationOptions {
+  readonly actorId?: string;
+  readonly label?: string;
+}
+
+export interface AttachSourceOptions {
+  readonly baseFilter?: FilterExpr;
+  readonly colorField?: string;
+  readonly label?: string;
+  readonly signal?: AbortSignal;
+}
+
+export type RegisteredSourceInput =
+  | HonuaSource<any>
+  | {
+      readonly id?: string;
+      readonly features: readonly Feature[];
+      readonly fields?: readonly SourceField[];
+      readonly capabilities?: Partial<SourceCapabilities>;
+      readonly layers?: readonly LayerEntry[];
+      readonly colorField?: string;
+    };
+
+export const DEFAULT_CAPABILITIES: SourceCapabilities = {
+  query: true,
+  filter: true,
+  spatialFilter: true,
+  pagination: true,
+  count: true,
+  extent: true,
+  edit: false,
+  stream: false,
+  vectorTiles: false,
+  rasterTiles: false,
+};
+
+export const DEFAULT_CATEGORY_PALETTE: readonly string[] = [
+  "#0b7285",
+  "#2b8a6e",
+  "#d97706",
+  "#5c6ac4",
+  "#c2416b",
+  "#49768e",
+  "#7c6a46",
+  "#0f9d8a",
+];
