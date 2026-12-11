@@ -63,7 +63,7 @@ the browser-safe projection of canonical builder/package output.
 | `BuildSpec.initialState` | `manifest.initialState` | Optional initial `ExplorationState` seed. |
 | `AppVersion.id` / `AppVersion.version` | `manifest.appId` / `manifest.version` fallback | `projectAppVersionToGeneratedAppManifest` fills these when the artifact omits them. |
 | `AppVersion.manifest_artifact` / `AppVersion.manifestArtifact` | `HonuaGeneratedAppManifestArtifact` | Inline artifact with kind/version plus `manifest`. `manifest_artifact` is the preferred Portal handoff; the SDK also accepts a bare manifest for draft/test callers. |
-| `HonuaMapDocument.mapPackageId` | `manifest.mapPackageId` | Used to verify the map asset referenced by the app version. |
+| `HonuaMapDocument.mapId` | `manifest.mapId` | Used to verify the map asset referenced by the app version. |
 | `HonuaMapDocument.sourceBindings[]` | `manifest.data.sourceId` plus runtime source ids | The generated runtime reuses `loadMapDocument`; source/protocol logic stays in `@honua/sdk-js/runtime`. |
 | `HonuaMapDocument.mapSpec`, `legend`, `popupBindings`, `initialView` | map widget model / `HonuaMapRuntime` | The generated runtime does not duplicate map style, legend, popup, or view logic. |
 
@@ -95,8 +95,8 @@ if (preview.status === "error") {
 ```
 
 Manifests with a `map` widget require a `HonuaMapDocument`, `mapFactory`, and
-`mapLoadOptions`. When `manifest.mapPackageId` is present, the resolved
-`HonuaMapDocument.mapPackageId` must match before the SDK constructs the host map;
+`mapLoadOptions`. When `manifest.mapId` is present, the resolved
+`HonuaMapDocument.mapId` must match before the SDK constructs the host map;
 mismatches return a `map-package-mismatch` diagnostic. `mapFactory` returns the
 host-owned MapLibre map plus an optional `dispose` callback. The SDK calls that
 callback during normal runtime teardown and if the map loads but the initial
@@ -134,7 +134,7 @@ Widget models are framework-neutral render data, not DOM instructions:
 
 | Widget kind | Model fields |
 | --- | --- |
-| `map` | `loaded`, `mapPackageId`, `layerId`, `legend`, and `searchFields`; `layerId` uses the widget value with a manifest binding fallback. |
+| `map` | `loaded`, `mapId`, `layerId`, `legend`, and `searchFields`; `layerId` uses the widget value with a manifest binding fallback. |
 | `table` / `list` | `sourceId`, rendered `rows`, and visible `fields`; fields come from the widget, manifest table binding, or first-record inference. |
 | `count` | `label` and numeric `value`. |
 | `chart` | `sourceId`, `groupBy`, and selected/count-bearing `buckets` with source-qualified selection targets. |

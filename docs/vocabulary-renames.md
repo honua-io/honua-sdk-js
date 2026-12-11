@@ -33,9 +33,23 @@ Use `client.maps` instead of `client.savedMaps`, and `client.joinMap()` instead 
 `client.joinSavedMap()`. The collaboration envelope version remains
 `honua.saved-map-collaboration.v1`, matching the server wire contract.
 
-Unchanged: server-owned wire fields (`mapPackageId`, `mapPackage` in JSON bodies and the export
-envelope, `links.mapPackage`), routes, capability keys, error codes (`runtime.map-package.*`), format
-ids (`honua_map_package.v1`) and `schemas/honua-map-package.v1.json`.
+## Server Map and App wire names
+
+The server renamed its Map and App wire names with no aliases, and the SDK follows it:
+
+| Surface | Old | New |
+| --- | --- | --- |
+| Map document identity (`HonuaMapDocument`, dashboard, app manifest, agent snapshots) | `mapPackageId` | `mapId` |
+| App identity | `appPackageId` | `appId` |
+| Map document format (`HONUA_MAP_DOCUMENT_FORMAT_V1`) | `honua_map_package.v1` | `honua_map.v1` |
+| App format | `honua_app_package.v1` | `honua_app.v1` |
+| MCP resource locators | `honua://map-packages/{id}`, `honua://app-packages/{id}` | `honua://maps/{mapId}`, `honua://apps/{appId}` |
+| MCP creation tools | `honua_create_map_package`, `honua_create_app_package` | `honua_create_map`, `honua_create_app` |
+| Map publication (`mapDocuments.publish`, `map-package.publish`) | `POST /api/v1/admin/packages`, body `package`, response `packageId` | `POST /api/v1/admin/maps`, body `map`, response `mapId` |
+| Studio generation routes | `/api/v1/studio/map-packages/generate`, `/api/v1/studio/app-packages/generate` | `/api/v1/studio/maps/generate`, `/api/v1/studio/apps/generate` |
+
+Unchanged: the export envelope field `mapPackage`, `links.mapPackage`, capability keys, error codes
+(`runtime.map-package.*`) and the schema file name `schemas/honua-map-package.v1.json`.
 
 ## Exported names
 

@@ -211,7 +211,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 const mapPackage = {
-  mapPackageId: "sites",
+  mapId: "sites",
   format: HONUA_MAP_DOCUMENT_FORMAT_V1,
   sourceBindings: [],
   mapSpec: { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#0b1021" } }] },

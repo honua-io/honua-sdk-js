@@ -299,7 +299,7 @@ runtime.dispose();
 - Full runtime reference: [`docs/maplibre-runtime.md`](./maplibre-runtime.md).
 - Protocol routing (server `SourceBinding` → MapLibre / contract adapter):
   [`docs/source-binding-alignment.md`](./source-binding-alignment.md#runtime-consumer-honuasdk-jsruntime).
-- `HonuaMapDocument` format tag: `honua_map_package.v1`. The loader throws
+- `HonuaMapDocument` format tag: `honua_map.v1`. The loader throws
   `HonuaMapDocumentError { stage: "load" }` on any other value, and `updateMapDocument` rejects format
   mismatches without mutating the map.
 
@@ -349,8 +349,8 @@ The preview response is a discriminated union: ready responses include the resol
 render model, and `errors: []`; error responses include serializable `HonuaGeneratedAppDiagnostic` objects and never
 throw from `previewGeneratedApp`. Call `loadGeneratedAppRuntime` directly when the host wants exceptions. Full
 contract reference: [`docs/generated-app-runtime.md`](./generated-app-runtime.md). For map-backed manifests,
-the host must provide a `HonuaMapDocument`, `mapFactory`, and `mapLoadOptions`; when `manifest.mapPackageId` is present,
-the supplied `HonuaMapDocument.mapPackageId` must match before map construction. Map filter bindings use the widget
+the host must provide a `HonuaMapDocument`, `mapFactory`, and `mapLoadOptions`; when `manifest.mapId` is present,
+the supplied `HonuaMapDocument.mapId` must match before map construction. Map filter bindings use the widget
 `layerId` with `manifest.bindings.layerId` as fallback, and failed initial feature loads dispose partially loaded map
 resources before returning an error result.
 
