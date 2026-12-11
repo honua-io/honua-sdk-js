@@ -111,13 +111,13 @@
     },
     {
       "path": "mcp/release/zero-to-map/journey.v1.json",
-      "bytes": 51361,
-      "sha256": "sha256:591c0cb1b51a05e1be8d1f663e4b978847d7afc6e1c586e492f9ebff8f1ed40b"
+      "bytes": 51324,
+      "sha256": "sha256:9f52929c388e312f682315ae5a33012435eb17b812daeee20c9944220bd28a54"
     },
     {
       "path": "schemas/honua-map-package.v1.json",
-      "bytes": 20869,
-      "sha256": "sha256:7d34a2b27b25135ad09795a66959596ce3b8593298d3a7e28bb5142bea597ec9"
+      "bytes": 20827,
+      "sha256": "sha256:1b028374adfd5a54acc3daec6e11cd29ee81589137373aab538d0eb6ec835dd2"
     },
     {
       "path": "config/protocol-certification.v1.json",
@@ -540,7 +540,7 @@
     }
   },
   "digests": {
-    "inputs": "sha256:382a0eaf938c4919ec70794394d46a77e62d392a8249820539e118dda4cfb51f",
+    "inputs": "sha256:e83aaec470611efdca0de2ca98e60c5fcfe8f7a314fe1c05c94ee0bf19492c49",
     "capabilityProfile": "sha256:a97d83f8266c6dea9569469c36c3e1dbade46f6c6fe80a8e3601d686479b62ef",
     "supportProfile": "sha256:0edcae4e878ab9262e7f9ea958a3390efb75b1879159bb76395731b197988124",
     "rows": "sha256:3a71a0e91853501cf4d6e02b22b418678a5c8435cec9b234754cf0950748f444"
