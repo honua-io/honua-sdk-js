@@ -7,13 +7,13 @@ sdk: "@honua/ui@1.0.0-alpha.0"
 
 # Build a Dashboard with @honua/ui
 
-Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` sync JS**. Import `maplibre-gl/dist/maplibre-gl.css`; use extensionless relative TS imports (`./data/parcels`); register local sources **before** `defineHonuaElements()`.
+Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` sync JS**. `<honua-legend>`, `<honua-chart>`, `<honua-feature-table>`, and `<honua-layer-list>` include built-in card chrome (do not double-wrap in cards), and `<honua-exploration layout="grid">` enforces 12-col grid tracks on direct children. Import `maplibre-gl/dist/maplibre-gl.css`; use extensionless relative TS imports (`./data/parcels`); register local sources **before** `defineHonuaElements()`.
 
 ## 1. Opt-in reactive coupling & declarative attributes
 
 | Attribute | Applies to | Effect |
 | --- | --- | --- |
-| `sync-url` | `exploration` | Persists/restores `filters`, `basemap`, `search`, and `cam` in URL hash |
+| `sync-url` | `exploration` | Persists/restores `filters`, `draw` polygons, `basemap`, `search`, and `cam` in URL hash |
 | `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Viewport coupling + automatic `"In view"` scope pill |
 | `where` / `unit` / `decimals` | `indicator` | Predicate filter (`where="risk=Critical\|High"`, `where="backup=Yes"`), unit & precision |
 | `stat` / `value-field` (`field`) / `type="histogram" bins` | `chart` | Grouped `count`/`avg`/`sum` (`value-field` or `field` alias) or interactive binned histogram |

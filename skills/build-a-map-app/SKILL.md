@@ -31,7 +31,7 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
   const presets: VisualizationPreset[] = [
     { kind: "categorical", field: "zone", palette: "okabe-ito", categories: { "R-1": "#0072b2", AG: "#009e73" } },
     { kind: "proportional-symbol", field: "assessed_value", minValue: 100_000, maxValue: 3_000_000, minRadius: 5, maxRadius: 22, unit: "USD" },
-    { kind: "extrusion", heightField: "height_m", heightScale: 1.5, baseField: "base_m", colorField: "assessed_value", palette: ["#e0f2fe", "#0284c7", "#0c4a6e"], opacity: 0.85 },
+    { kind: "extrusion", heightField: "height_m", heightScale: 1.5, baseField: "base_m", colorField: "zone", palette: "okabe-ito", opacity: 0.85 },
     { kind: "heatmap", field: "assessed_value", radius: 28, intensity: 1.2, palette: "viridis" },
     { kind: "cluster", radius: 48, palette: "blues" },
   ];
@@ -45,7 +45,7 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
 
 ## 2. Declarative `<honua-map>`, corner basemap switcher, draw/measure & dual-map camera sync
 
-`<honua-map>` publishes debounced `extent` on pan/zoom and never clobbers an already-set programmatic `ctx.setVisualization()`. Place `<honua-basemap-switcher position="top-left">` inside `<honua-map>` for a compact corner thumbnail + popover. Add `draw-mode="both"` for live area (`ac / ha`) & distance (`km / mi`) readouts plus keyed `ownerId: "draw"` spatial filtering, `normalize-by`, `scale-unit="metric|imperial"`, or `publish="camera" follow="camera"` for continuous dual-map camera sync.
+`<honua-map>` publishes debounced `extent` on pan/zoom and never clobbers an already-set programmatic `ctx.setVisualization()`. Place `<honua-basemap-switcher position="top-left">` inside `<honua-map>` for a compact corner thumbnail + popover. Add `draw-mode="both"` for live area (`ac / ha`) & distance (`km / mi`) readouts plus keyed `ownerId: "draw"` spatial filtering, `normalize-by`, `scale-unit="metric|imperial"`, or `publish="camera" follow="camera,filters,basemap"` (omitting `visualization` lets dual maps inside ONE `<honua-exploration>` render independent `preset`/`field`/`palette` views!). Use `showInLegend: false` on transient overlay/zone `LayerEntry` items.
 
 ```html
 <honua-exploration source="maui-local" layout="split" theme="light" color-field="zone">
