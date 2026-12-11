@@ -233,7 +233,7 @@ async function smokePlayground(record, workspace, journey) {
     finishStage("build");
     preview = await startPreview(projectDirectory);
     finishStage("serve");
-    const journeyResult = await probePlayground(preview.url, journey, expectation);
+    const journeyResult = await probePlayground(`${preview.url}${journey.fixtureLaneQuery ?? ""}`, journey, expectation);
     finishStage("map");
     const clean = journeyResult.consoleErrors.length === 0 && journeyResult.externalRequests.length === 0;
     const rendered = featuresSatisfied(expectation, journeyResult.renderedFeatureCount);

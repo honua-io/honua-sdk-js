@@ -85,6 +85,16 @@ describe("playground smoke decisions", () => {
     }
   });
 
+  it("loads each fixture-lane query the sample's own source reads", () => {
+    for (const [id, journey] of PLAYGROUND_SMOKE_JOURNEYS) {
+      if (journey.fixtureLaneQuery === undefined) continue;
+      const parameter = new URLSearchParams(journey.fixtureLaneQuery);
+      for (const [name, value] of parameter) {
+        assert.ok(playgroundSource(id).includes(`get("${name}") === "${value}"`), `${id} does not read ${name}=${value}`);
+      }
+    }
+  });
+
   it("holds every rendersNoMap claim to the generated project's own dependencies", () => {
     for (const [id, journey] of PLAYGROUND_SMOKE_JOURNEYS) {
       const manifest = readJson(`playgrounds/${id}/package.json`);
