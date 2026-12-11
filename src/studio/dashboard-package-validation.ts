@@ -54,7 +54,7 @@ function forbiddenFieldDiagnostic(error: SchemaValidationError, path: string): S
     return {
       code: "embedded-dashboard-map-package",
       severity: "error",
-      message: "dashboard package must reference a portable map through mapPackageId rather than embed mapPackage.",
+      message: "dashboard package must reference a portable map through mapId rather than embed mapPackage.",
       path,
     };
   }

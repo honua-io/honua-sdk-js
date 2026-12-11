@@ -105,7 +105,7 @@ function buildPackage(): HonuaMapDocument {
   } as unknown as HonuaMapDocument["mapSpec"];
   return {
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
-    mapPackageId: "pmtiles-static",
+    mapId: "pmtiles-static",
     sourceBindings: [
       {
         sourceId: "basemap",

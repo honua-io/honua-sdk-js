@@ -181,7 +181,7 @@ function loadKnownToolNames() {
 const KNOWN_TOOLS = loadKnownToolNames();
 
 /**
- * Studio package `format` constants (`honua_map_package.v1`, ...) share the
+ * Studio package `format` constants (`honua_map.v1`, ...) share the
  * `honua_*` prefix but are package versions, not MCP tools. They are collected
  * from the SDK source so a skill can cite one without the tool gate misreading
  * it — and so a constant that stops existing still fails.

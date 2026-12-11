@@ -20,7 +20,7 @@ export class HonuaMapStatusElement<T = Record<string, unknown>> extends HonuaEle
 
   protected render(): void {
     const label = this.messages.label ?? this.getAttribute("label") ?? "Map status";
-    const attribution = this.getAttribute("attribution") ?? this.state?.mapPackage?.mapPackageId ?? "Honua";
+    const attribution = this.getAttribute("attribution") ?? this.state?.mapPackage?.mapId ?? "Honua";
     this.setShadowHtml(`
       <style>${baseStyles()}${mapStatusStyles()}</style>
       <section class="map-status" part="panel" aria-label="${escapeHtml(label)}">

@@ -144,7 +144,7 @@ function makeClient(): HonuaClient {
 
 function makePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-001",
+    mapId: "pkg-001",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {
@@ -196,7 +196,7 @@ describe("loadMapDocument", () => {
     expect(runtime.dataset.sourceIds()).toEqual(["parcels"]);
 
     expect(events.some((e) => e.type === "source-ready" && e.sourceId === "parcels")).toBe(true);
-    expect(events.some((e) => e.type === "package-loaded" && e.packageId === pkg.mapPackageId)).toBe(true);
+    expect(events.some((e) => e.type === "package-loaded" && e.packageId === pkg.mapId)).toBe(true);
   });
 
   test("loads inline MapLibre sources before adding package layers", async () => {
@@ -844,7 +844,7 @@ describe("loadMapDocument: onEvent captures initial lifecycle events", () => {
     });
 
     expect(captured.some((e) => e.type === "source-ready" && e.sourceId === "parcels")).toBe(true);
-    expect(captured.some((e) => e.type === "package-loaded" && e.packageId === pkg.mapPackageId)).toBe(true);
+    expect(captured.some((e) => e.type === "package-loaded" && e.packageId === pkg.mapId)).toBe(true);
   });
 });
 

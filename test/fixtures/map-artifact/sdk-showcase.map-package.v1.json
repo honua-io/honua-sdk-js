@@ -1,6 +1,6 @@
 {
-  "mapPackageId": "sdk-showcase",
-  "format": "honua_map_package.v1",
+  "mapId": "sdk-showcase",
+  "format": "honua_map.v1",
   "status": "Ready",
   "createdAt": "2026-05-01T12:00:00.000Z",
   "updatedAt": "2026-05-01T12:00:00.000Z",

@@ -28,7 +28,7 @@ function authorParcelDashboard() {
     bindings: { sourceId: "parcels", primaryKey: "parcel_id", titleField: "address", categoryField: "zone" },
     metadata: { audience: "permit desk" },
   });
-  const withMap = referenceDashboardMap(created, { mapPackageId: "map-parcels-001" });
+  const withMap = referenceDashboardMap(created, { mapId: "map-parcels-001" });
   const steps = [
     { id: "map", kind: "map", sourceId: "parcels", showLegend: true },
     { id: "draft-note", kind: "count", sourceId: "parcels" },
@@ -69,9 +69,9 @@ describe("dashboard package authoring helpers", () => {
   });
 
   it("reference a map by id only, never copying the map document in", () => {
-    const map = { mapPackageId: "map-2", format: "honua_map_package.v1", sourceBindings: [] };
+    const map = { mapId: "map-2", format: "honua_map.v1", sourceBindings: [] };
     const pkg = referenceDashboardMap(authorParcelDashboard(), map);
-    expect(pkg.mapPackageId).toBe("map-2");
+    expect(pkg.mapId).toBe("map-2");
     expect(JSON.stringify(pkg)).not.toContain("sourceBindings");
   });
 

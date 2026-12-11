@@ -45,7 +45,7 @@ const FAMILY_FORMAT: Partial<Record<string, string>> = {
 
 /** The package-identity field each family uses. */
 function packageIdOf(family: string, value: Record<string, unknown>): string | undefined {
-  if (family === "map") return typeof value.mapPackageId === "string" ? value.mapPackageId : undefined;
+  if (family === "map") return typeof value.mapId === "string" ? value.mapId : undefined;
   if (family === "app") return typeof value.id === "string" ? value.id : undefined;
   return typeof value.packageId === "string" ? value.packageId : undefined;
 }

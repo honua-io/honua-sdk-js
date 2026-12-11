@@ -45,7 +45,7 @@
   "portableMapArtifact": {
     "schema": "schemas/honua-map-package.v1.json",
     "$id": "https://honua.io/schemas/honua-map-package.v1.json",
-    "title": "Honua Map Package (honua_map_package.v1)",
+    "title": "Honua Map (honua_map.v1)",
     "sourceProtocols": [
       "geoservices-feature-service",
       "geoservices-map-service",

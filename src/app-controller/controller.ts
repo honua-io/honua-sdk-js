@@ -1247,7 +1247,7 @@ function resolveInternals(options: HonuaControllerOptions): ControllerInternals 
   }
 
   const sourceIds = options.sourceIds ?? runtime?.mapPackage.sourceBindings.map((binding) => binding.sourceId) ?? [];
-  const datasetId = options.datasetId ?? runtime?.mapPackage.mapPackageId ?? "honua-controller";
+  const datasetId = options.datasetId ?? runtime?.mapPackage.mapId ?? "honua-controller";
   const ownedContext = createExplorationContext({
     datasetId,
     sourceIds,
@@ -1319,7 +1319,7 @@ function createMapRuntimeControllerAdapter(runtime: HonuaControllerRuntimeLike):
     typeof map.removeSource === "function";
 
   const adapter: HonuaControllerAdapter = {
-    id: `map-runtime:${runtime.mapPackage.mapPackageId}`,
+    id: `map-runtime:${runtime.mapPackage.mapId}`,
     getStyle(): HonuaStyleSpecification | undefined {
       return runtime.composedStyle;
     },

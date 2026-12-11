@@ -306,7 +306,7 @@ export function watchMapDocument(
       const subscription = source.transport.subscribe(
         {
           locator,
-          packageId: packageIdFromLocator(locator) ?? previousPackage?.mapPackageId ?? lastFetchedPackage?.mapPackageId,
+          packageId: packageIdFromLocator(locator) ?? previousPackage?.mapId ?? lastFetchedPackage?.mapId,
           path,
           client: options.client,
           headers: options.headers,
@@ -631,7 +631,7 @@ export function watchMapDocument(
     });
     if (hasMapDocumentDiagnosticErrors(validation.diagnostics) && options.allowInvalid !== true) {
       throw new HonuaMapDocumentError("Map document validation failed", {
-        packageId: mapPackage.mapPackageId,
+        packageId: mapPackage.mapId,
         stage: "validate",
         detail: { diagnostics: validation.diagnostics, path },
       });
@@ -650,7 +650,7 @@ export function watchMapDocument(
 
   const isExpectedPackageMessage = (message: MapDocumentRealtimeMessage): boolean => {
     if (!message.packageId) return true;
-    const expected = previousPackage?.mapPackageId ?? lastFetchedPackage?.mapPackageId ?? packageIdFromLocator(locator);
+    const expected = previousPackage?.mapId ?? lastFetchedPackage?.mapId ?? packageIdFromLocator(locator);
     if (!expected || expected === message.packageId) return true;
     emit({
       type: "error",
@@ -796,7 +796,7 @@ function isAbsoluteHttpUrl(value: string): boolean {
 function packageIdFromLocator(locator: MapDocumentLocator): string | undefined {
   if (typeof locator === "string") {
     if (locator.startsWith("/") || locator.startsWith("http://") || locator.startsWith("https://")) return undefined;
-    const prefix = "honua://map-packages/";
+    const prefix = "honua://maps/";
     if (locator.startsWith(prefix)) return decodeURIComponent(locator.slice(prefix.length));
     return locator;
   }

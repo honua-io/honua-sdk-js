@@ -31,7 +31,7 @@ export interface ProjectBuildSpecToGeneratedAppManifestOptions {
   readonly version?: string;
   readonly sourceId?: string;
   readonly mapPackage?: HonuaMapDocument;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly bindings?: HonuaGeneratedAppFieldBinding;
   readonly widgets?: ReadonlyArray<HonuaGeneratedAppWidget>;
 }
@@ -83,7 +83,7 @@ export function projectAppVersionToGeneratedAppManifest(
     ...manifest,
     appId: manifest.appId || pkg.id,
     version: manifest.version ?? pkg.version,
-    ...(mapPackage ? { mapPackage, mapPackageId: manifest.mapPackageId ?? mapPackage.mapPackageId } : {}),
+    ...(mapPackage ? { mapPackage, mapId: manifest.mapId ?? mapPackage.mapId } : {}),
   });
 }
 
@@ -129,9 +129,7 @@ export function projectBuildSpecToGeneratedAppManifest(
       sourceId,
       ...(previewLimit === undefined ? {} : { previewLimit }),
     },
-    ...((options.mapPackageId ?? options.mapPackage?.mapPackageId)
-      ? { mapPackageId: options.mapPackageId ?? options.mapPackage?.mapPackageId }
-      : {}),
+    ...((options.mapId ?? options.mapPackage?.mapId) ? { mapId: options.mapId ?? options.mapPackage?.mapId } : {}),
     ...(options.mapPackage ? { mapPackage: options.mapPackage } : {}),
     layout: {
       kind: "operations-dashboard",
@@ -179,11 +177,11 @@ export function projectMapDocumentToGeneratedAppManifest(
     // in preference to the package's real server-assigned id. #1426: a preview
     // is never reported as persisted. The preview reference still travels, in
     // its own field, on `manifest.mapPackage.previewArtifactId`.
-    appId: options.appId ?? mapPackage.mapPackageId,
+    appId: options.appId ?? mapPackage.mapId,
     title: options.title ?? mapPackage.templateId ?? "Generated operations dashboard",
     ...(options.version ? { version: options.version } : {}),
     data: { sourceId },
-    mapPackageId: mapPackage.mapPackageId,
+    mapId: mapPackage.mapId,
     mapPackage,
     layout: {
       kind: "operations-dashboard",
@@ -191,7 +189,7 @@ export function projectMapDocumentToGeneratedAppManifest(
     },
     bindings,
     metadata: {
-      mapPackageId: mapPackage.mapPackageId,
+      mapId: mapPackage.mapId,
     },
   });
 }

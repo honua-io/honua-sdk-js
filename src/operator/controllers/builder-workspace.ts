@@ -92,7 +92,7 @@ export class BuilderController {
         this.#pkg = pkg;
         this.#bag.emit({ kind: "package-loaded", pkg });
       },
-      { appPackageId: pkg.id },
+      { appId: pkg.id },
     );
   }
 

@@ -169,7 +169,7 @@ describe("@honua/app-platform/generated-app", () => {
     const manifest = projectAppVersionToGeneratedAppManifest(appPackage, { mapPackage });
     expect(manifest.format).toBe(HONUA_GENERATED_APP_MANIFEST_FORMAT_V1);
     expect(manifest.profile).toBe(HONUA_GENERATED_APP_PROFILE_OPERATIONS_DASHBOARD_V1);
-    expect(manifest.mapPackage?.mapPackageId).toBe("map-ops-dashboard-v1");
+    expect(manifest.mapPackage?.mapId).toBe("map-ops-dashboard-v1");
 
     const artifact = createGeneratedAppManifestArtifact(manifest);
     expect(artifact.artifactKind).toBe(HONUA_GENERATED_APP_MANIFEST_ARTIFACT_KIND);
@@ -199,7 +199,7 @@ describe("@honua/app-platform/generated-app", () => {
       bindings: { categoryField: "district", filterField: "district" },
     });
     expect(mapManifest.data.sourceId).toBe("incidents");
-    expect(mapManifest.mapPackageId).toBe("map-ops-dashboard-v1");
+    expect(mapManifest.mapId).toBe("map-ops-dashboard-v1");
   });
 
   it("clamps generated manifest widget counts and preview limits during projection", () => {
@@ -746,7 +746,7 @@ describe("@honua/app-platform/generated-app", () => {
     const mapPackage = readFixture<HonuaMapDocument>("operations-dashboard-map-package.v1.json");
     const mismatchedMapPackage: HonuaMapDocument = {
       ...mapPackage,
-      mapPackageId: "map-ops-dashboard-v2",
+      mapId: "map-ops-dashboard-v2",
     };
     let mapFactoryCalled = false;
 

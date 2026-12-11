@@ -140,7 +140,7 @@ export interface HonuaAnalysisPackage extends HonuaStudioPackageBase {
  * authoring fields are preserved within v1; incompatible semantics require a
  * new format discriminator.
  *
- * `mapPackageId` references the portable map artifact owned by the runtime
+ * `mapId` references the portable map artifact owned by the runtime
  * contract. A dashboard must not embed credentials or a second map shape.
  *
  * @experimental
@@ -151,7 +151,7 @@ export interface HonuaDashboardPackage {
   readonly title?: string;
   readonly description?: string;
   readonly data: HonuaGeneratedAppDataBinding;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly layout: HonuaGeneratedAppLayout;
   readonly bindings?: HonuaGeneratedAppFieldBinding;
   readonly metadata?: Readonly<Record<string, unknown>>;
@@ -180,7 +180,7 @@ export interface HonuaReportPackage extends HonuaStudioPackageBase {
   readonly title?: string;
   readonly templateId?: string;
   readonly sections?: readonly HonuaReportSectionSpec[];
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
 }
 
 /**

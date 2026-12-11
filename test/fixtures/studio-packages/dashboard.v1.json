@@ -3,7 +3,7 @@
   "packageId": "dashboard-qgis-002",
   "title": "Active incidents dashboard",
   "data": { "sourceId": "incidents", "previewLimit": 500 },
-  "mapPackageId": "pkg-map-mcp-001",
+  "mapId": "pkg-map-mcp-001",
   "layout": {
     "kind": "operations-dashboard",
     "widgets": [

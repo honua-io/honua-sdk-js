@@ -186,7 +186,7 @@ function makeMockFetch(): {
 
 function makeMixedPackage(overrides: { ogcLocatorUrl?: string } = {}): HonuaMapDocument {
   return {
-    mapPackageId: "mixed-composition-pkg",
+    mapId: "mixed-composition-pkg",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {

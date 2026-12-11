@@ -109,8 +109,8 @@ describe("layersFromMapDocument opacity extraction", () => {
 function makeRuntimeLike(overrides: Partial<HonuaWebComponentRuntimeLike>): HonuaWebComponentRuntimeLike {
   return {
     mapPackage: {
-      mapPackageId: "test",
-      format: "honua_map_package.v1",
+      mapId: "test",
+      format: "honua_map.v1",
       status: "Ready",
       sourceBindings: [],
       initialView: {},

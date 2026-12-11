@@ -504,7 +504,7 @@ function emptyStyle(): Record<string, unknown> {
 }
 
 function mapPackageKey(mapPackage: HonuaMapDocument): string {
-  return `${mapPackage.mapPackageId}:${stableKey({
+  return `${mapPackage.mapId}:${stableKey({
     sources: Object.keys(mapPackage.mapSpec.sources).sort(),
     layers: mapPackage.mapSpec.layers.map((layer) => [layer.id, layer.type, layer.source]),
     initialView: mapPackage.initialView,

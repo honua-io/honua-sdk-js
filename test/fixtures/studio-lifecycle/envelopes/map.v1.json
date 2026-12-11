@@ -9,8 +9,8 @@
   "publicationIntent": { "route": "/studio/flood-zones", "visibility": "public" },
   "provenance": [{ "kind": "prompt", "ref": "prompt-map-1", "rel": "generated-by" }],
   "body": {
-    "mapPackageId": "pkg-map-1",
-    "format": "honua_map_package.v1",
+    "mapId": "pkg-map-1",
+    "format": "honua_map.v1",
     "status": "Ready",
     "sourceBindings": [
       { "sourceId": "flood-zones", "protocol": "ogc_features", "locator": { "url": "https://example.test/collections/flood-zones" } }

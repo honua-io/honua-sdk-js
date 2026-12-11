@@ -23,7 +23,7 @@
         "sourceId": "incidents",
         "previewLimit": 50
       },
-      "mapPackageId": "map-ops-dashboard-v1",
+      "mapId": "map-ops-dashboard-v1",
       "linkedViewPreset": "globalLinked",
       "bindings": {
         "sourceId": "incidents",

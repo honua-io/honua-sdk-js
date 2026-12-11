@@ -167,8 +167,8 @@ const connected = await source.query({ pagination: { limit: 3 } });
 assert.equal(connected.features.length, 3, "connect: canonical Source query must return the fixture records");
 
 const mapPackage = {
-  mapPackageId: "packed-reference",
-  format: "honua_map_package.v1",
+  mapId: "packed-reference",
+  format: "honua_map.v1",
   status: "Ready",
   sourceBindings: [],
   initialView: { center: [-157.86, 21.3], zoom: 11 },
@@ -320,7 +320,7 @@ await tableEngine.refresh();
 const exported = await runHonuaExport({
   kind: "state",
   state: {
-    packageId: mapPackage.mapPackageId,
+    packageId: mapPackage.mapId,
     status: context.snapshot.status,
     layers: controller.getState().layers,
     legend: controller.getState().legend,

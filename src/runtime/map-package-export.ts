@@ -162,7 +162,7 @@ export function exportMapDocument(
   pkg: HonuaMapDocument,
   options: ExportMapDocumentOptions = {},
 ): HonuaMapDocumentExport {
-  const packageId = typeof pkg?.mapPackageId === "string" ? pkg.mapPackageId : undefined;
+  const packageId = typeof pkg?.mapId === "string" ? pkg.mapId : undefined;
   const maxEmbeddedBytes = normalizeBudget(options.maxEmbeddedBytes, DEFAULT_MAX_EMBEDDED_BYTES);
   const maxMapDocumentBytes = normalizeBudget(options.maxMapDocumentBytes, DEFAULT_MAX_MAP_DOCUMENT_BYTES);
   const rejectCredentials = options.credentials === "reject";
@@ -269,7 +269,7 @@ export function importMapDocument(value: unknown, options: ImportMapDocumentOpti
   }
 
   const mapPackage = value.mapPackage as unknown as HonuaMapDocument;
-  const packageId = typeof mapPackage.mapPackageId === "string" ? mapPackage.mapPackageId : undefined;
+  const packageId = typeof mapPackage.mapId === "string" ? mapPackage.mapId : undefined;
   const maxEmbeddedBytes = normalizeBudget(options.maxEmbeddedBytes, DEFAULT_MAX_EMBEDDED_BYTES);
   const maxMapDocumentBytes = normalizeBudget(options.maxMapDocumentBytes, DEFAULT_MAX_MAP_DOCUMENT_BYTES);
 

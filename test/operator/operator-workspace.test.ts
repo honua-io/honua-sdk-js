@@ -153,7 +153,7 @@ class FakeJobRun implements IJobRun<ExecutionResult> {
 
 function makeMapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "operator-map",
+    mapId: "operator-map",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [
       {
@@ -465,7 +465,7 @@ describe("OperatorShell", () => {
   it("recreates ExplorationContext on map refinement when datasetId or sourceIds change", async () => {
     const map = makeMockMap();
     const refined: HonuaMapDocument = {
-      mapPackageId: "operator-map-v2",
+      mapId: "operator-map-v2",
       format: HONUA_MAP_DOCUMENT_FORMAT_V1,
       sourceBindings: [
         {
@@ -762,9 +762,9 @@ describe("OperatorShell", () => {
   it("does not let a slow map loadMapDocument overwrite a newer load's runtime", async () => {
     const mapA = makeMockMap();
     const mapB = makeMockMap();
-    const pkgA: HonuaMapDocument = { ...makeMapPackage(), mapPackageId: "pkg-A" };
+    const pkgA: HonuaMapDocument = { ...makeMapPackage(), mapId: "pkg-A" };
     const pkgB: HonuaMapDocument = {
-      mapPackageId: "pkg-B",
+      mapId: "pkg-B",
       format: HONUA_MAP_DOCUMENT_FORMAT_V1,
       sourceBindings: [
         {
@@ -822,7 +822,7 @@ describe("OperatorShell", () => {
     const mapLoadedEvents = events.filter((event) => event.kind === "map-loaded");
     expect(mapLoadedEvents).toHaveLength(1);
     if (mapLoadedEvents[0]?.kind !== "map-loaded") throw new Error("expected map-loaded");
-    expect(mapLoadedEvents[0].pkg.mapPackageId).toBe("pkg-B");
+    expect(mapLoadedEvents[0].pkg.mapId).toBe("pkg-B");
 
     workspace.dispose();
   });
@@ -928,7 +928,7 @@ describe("OperatorShell", () => {
     await workspace.execution.start(makePlan("intent-1"));
     await waitForEvent(events, "execution-terminal");
     await flushMicrotasks();
-    expect(workspace.builder.preview().mapPackage?.mapPackageId).toBe("operator-map");
+    expect(workspace.builder.preview().mapPackage?.mapId).toBe("operator-map");
 
     await workspace.execution.start(makePlan("intent-1"));
     await waitForEvent(events.slice(events.findIndex((event) => event.kind === "app-loaded") + 1), "app-loaded");

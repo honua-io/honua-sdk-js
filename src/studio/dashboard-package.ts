@@ -30,7 +30,7 @@ export interface HonuaDashboardPackageInput {
   readonly title?: string;
   readonly description?: string;
   readonly data: HonuaGeneratedAppDataBinding;
-  readonly mapPackageId?: string;
+  readonly mapId?: string;
   readonly layout?: HonuaGeneratedAppLayout;
   readonly bindings?: HonuaGeneratedAppFieldBinding;
   readonly metadata?: Readonly<Record<string, unknown>>;
@@ -70,7 +70,7 @@ const CANONICAL_ORDER = [
   "title",
   "description",
   "data",
-  "mapPackageId",
+  "mapId",
   "layout",
   "bindings",
   "metadata",
@@ -119,15 +119,15 @@ export function removeDashboardWidget(pkg: HonuaDashboardPackage, widgetId: stri
 }
 
 /**
- * Points the dashboard at a portable map artifact by its `mapPackageId`.
+ * Points the dashboard at a portable map artifact by its `mapId`.
  * Passing the map document itself takes only its id; the map is never copied in.
  */
 export function referenceDashboardMap(
   pkg: HonuaDashboardPackage,
-  map: Pick<HonuaMapDocument, "mapPackageId"> | string,
+  map: Pick<HonuaMapDocument, "mapId"> | string,
 ): HonuaDashboardPackage {
-  const mapPackageId = typeof map === "string" ? map : map.mapPackageId;
-  return assertValid(inCanonicalOrder({ ...pkg, mapPackageId }), "reference the map package");
+  const mapId = typeof map === "string" ? map : map.mapId;
+  return assertValid(inCanonicalOrder({ ...pkg, mapId }), "reference the map package");
 }
 
 /** The canonical bytes of a valid package: two-space JSON in its own property order, newline-terminated. */

@@ -168,7 +168,7 @@ function safeJson(raw: string): unknown {
 /** A minimal ready map document; `overrides` replace top-level fields. */
 export function baseMapDocument(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-1425-security",
+    mapId: "pkg-1425-security",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Ready",
     sourceBindings: [

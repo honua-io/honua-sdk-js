@@ -181,7 +181,7 @@ describe("HonuaMapRuntime hitTest", () => {
       },
       packageRef: {
         current: {
-          mapPackageId: "pkg-hit-test",
+          mapId: "pkg-hit-test",
           format: HONUA_MAP_DOCUMENT_FORMAT_V1,
           sourceBindings: [
             {

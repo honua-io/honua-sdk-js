@@ -247,7 +247,7 @@ describe("offline region style rewriting", () => {
 describe("loadMapDocument offline-region binding", () => {
   const pkg = {
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
-    mapPackageId: "offline-region-package",
+    mapId: "offline-region-package",
     sourceBindings: [],
     mapSpec: {
       version: 8 as const,

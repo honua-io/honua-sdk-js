@@ -78,7 +78,7 @@ export class HonuaInMemoryWebComponentController<T = Record<string, unknown>>
         : [];
     const featuresBySource = normalizeFeaturesBySource(options.featuresBySource ?? {});
     this.#state = {
-      packageId: options.mapPackage?.mapPackageId,
+      packageId: options.mapPackage?.mapId,
       status: options.status ?? "ready",
       ...(options.mapPackage ? { mapPackage: options.mapPackage } : {}),
       layers,

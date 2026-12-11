@@ -121,7 +121,7 @@ export class MapController {
   public async loadMapDocument(pkg: HonuaMapDocument): Promise<HonuaMapRuntime> {
     if (!this.#loadOptions) {
       throw new HonuaOperatorMapError("loadMapDocument requires loadOptions on the controller", {
-        detail: { mapPackageId: pkg.mapPackageId },
+        detail: { mapId: pkg.mapId },
       });
     }
 
@@ -145,7 +145,7 @@ export class MapController {
           if (gen !== this.#opGeneration) {
             disposeFactoryResult(factoryResult);
             throw new HonuaOperatorMapError("map load superseded by newer load", {
-              detail: { mapPackageId: pkg.mapPackageId },
+              detail: { mapId: pkg.mapId },
             });
           }
           runtime = await loadMapDocument(pkg, factoryResult.map, {
@@ -155,13 +155,13 @@ export class MapController {
             disposeRuntime(runtime);
             disposeFactoryResult(factoryResult);
             throw new HonuaOperatorMapError("map load superseded by newer load", {
-              detail: { mapPackageId: pkg.mapPackageId },
+              detail: { mapId: pkg.mapId },
             });
           }
           this.#disposeMap = factoryResult.dispose;
           this.#runtime = runtime;
           this.#context = createExplorationContext({
-            datasetId: pkg.mapPackageId,
+            datasetId: pkg.mapId,
             sourceIds: pkg.sourceBindings.map((binding) => binding.sourceId),
             preset: this.#preset,
           });
@@ -188,13 +188,13 @@ export class MapController {
               ? error
               : new HonuaOperatorMapError("map document load failed", {
                   cause: error,
-                  detail: { mapPackageId: pkg.mapPackageId },
+                  detail: { mapId: pkg.mapId },
                 });
           this.#bag.emit({ kind: "error", error: wrapped });
           throw wrapped;
         }
       },
-      { mapPackageId: pkg.mapPackageId },
+      { mapId: pkg.mapId },
     );
   }
 
@@ -298,7 +298,7 @@ export class MapController {
     const nextSourceIds = pkg.sourceBindings.map((binding) => binding.sourceId);
     if (
       this.#context &&
-      this.#context.datasetId === pkg.mapPackageId &&
+      this.#context.datasetId === pkg.mapId &&
       sameSourceIds(this.#context.sourceIds, nextSourceIds)
     ) {
       return;
@@ -312,7 +312,7 @@ export class MapController {
       this.#context = undefined;
     }
     this.#context = createExplorationContext({
-      datasetId: pkg.mapPackageId,
+      datasetId: pkg.mapId,
       sourceIds: nextSourceIds,
       preset: this.#preset,
     });

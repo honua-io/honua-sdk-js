@@ -41,7 +41,7 @@ import type {
 
 function minimalValidMapPackage(): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-studio-1",
+    mapId: "pkg-studio-1",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     sourceBindings: [{ sourceId: "s1", protocol: "ogc_features", locator: { url: "https://example.test/s1" } }],
     mapSpec: {
@@ -75,9 +75,9 @@ const FROZEN_MANIFEST_WIRE = JSON.stringify({
   },
   environment: { environmentId: "prod", requested: true, available: true, revision: 42 },
   packages: {
-    schemaVersions: ["honua_map_package.v1"],
+    schemaVersions: ["honua_map.v1"],
     families: [
-      { id: "map", kind: "storage", schemaVersion: "honua_map_package.v1", supported: true },
+      { id: "map", kind: "storage", schemaVersion: "honua_map.v1", supported: true },
       { id: "etl", kind: "storage", schemaVersion: "honua_etl_package.v1", supported: false },
     ],
     storageFamilies: ["map"],
@@ -194,7 +194,7 @@ describe("StudioPackageValidationResponse adapter", () => {
 
     expect(response.valid).toBe(true);
     expect(response.diagnostics).toEqual([]);
-    expect(response.pkg?.mapPackageId).toBe("pkg-studio-1");
+    expect(response.pkg?.mapId).toBe("pkg-studio-1");
   });
 
   it("preserves diagnostics and omits pkg when the map package is invalid", () => {

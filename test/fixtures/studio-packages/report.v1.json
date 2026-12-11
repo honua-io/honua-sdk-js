@@ -4,7 +4,7 @@
   "status": "Ready",
   "title": "Quarterly flood exposure report",
   "templateId": "standard-report.v1",
-  "mapPackageId": "pkg-map-mcp-001",
+  "mapId": "pkg-map-mcp-001",
   "sections": [
     { "id": "summary", "kind": "text", "title": "Executive summary" },
     { "id": "exposure-map", "kind": "map", "title": "Exposure map" },

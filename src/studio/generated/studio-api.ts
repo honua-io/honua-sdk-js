@@ -1,8 +1,25 @@
-// Generated from honua-io/honua-server@e8bff849ceef1ff039f443d4db932e526484e474
-// Source: docs/developer/api-specs/studio-api.json (sha256:8bbe64c9a7ef78ce9132f29460f33d5920142986294ac25c133743ddb4586116)
+// Generated from honua-io/honua-server@45d2e6e741a94d1091edd6ebb9bd62b872c00792
+// Source: docs/developer/api-specs/studio-api.json (sha256:c4d19bf453c669d57fda9243ab6a5e546bfc2e35f899a850f79889a2be129201)
 // Do not edit by hand; run npm run studio-client:generate.
 
 export type paths = {
+    readonly "/{kind}/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /** Delete a saved Studio map, app, dashboard, report, form, query, analysis, workflow, gp, or etl artifact when no other Studio artifact depends on it. */
+        readonly delete: operations["deleteStudioArtifact"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/{kind}/{id}/export": {
         readonly parameters: {
             readonly query?: never;
@@ -51,7 +68,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/app-packages/generate": {
+    readonly "/apps/generate": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -60,7 +77,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        readonly post: operations["generateStudioAppPackage"];
+        readonly post: operations["generateStudioApp"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -195,7 +212,39 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/map-packages/generate": {
+    readonly "/drafts/{draftId}/revisions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["listStudioDraftRevisions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/drafts/{draftId}/revisions/{generation}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get: operations["getStudioDraftRevision"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/drafts/{draftId}/revisions/{generation}/restore": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -204,7 +253,23 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        readonly post: operations["generateStudioMapPackage"];
+        readonly post: operations["restoreStudioDraftRevision"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/maps/generate": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post: operations["generateStudioMap"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -309,6 +374,40 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/published/{route}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Serves an accepted Studio publication's activeUrl (honua-server#4907): resolves the governed route to the content item's Active version (its published pointer, so republish and rollback are honoured), enforcing the publication visibility. Public routes are readable anonymously; organization and team routes require an authorized reader; personal routes are owner or admin only. Responses are Cache-Control: no-store. */
+        readonly get: operations["getStudioPublishedRoute"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/session": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Studio session bootstrap for the browser Console: the caller's Studio principal id, the server environment id and the API path base. */
+        readonly get: operations["getStudioSession"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -334,6 +433,14 @@ export type components = {
             readonly data: components["schemas"]["StudioPackageDraftListResponse"];
             readonly success: boolean;
         };
+        readonly ApiResponseDraftRevision: {
+            readonly data: components["schemas"]["StudioDraftRevision"];
+            readonly success: boolean;
+        };
+        readonly ApiResponseDraftRevisionList: {
+            readonly data: components["schemas"]["StudioDraftRevisionListResponse"];
+            readonly success: boolean;
+        };
         readonly ApiResponseExport: components["schemas"]["GenericApiResponse"];
         readonly ApiResponseGeneratedPackage: components["schemas"]["GenericApiResponse"];
         readonly ApiResponsePackageFamilies: components["schemas"]["GenericApiResponse"];
@@ -342,7 +449,15 @@ export type components = {
             readonly data: components["schemas"]["StudioPublicationRequest"];
             readonly success: boolean;
         };
+        readonly ApiResponsePublishedArtifact: {
+            readonly data: components["schemas"]["StudioPublishedArtifact"];
+            readonly success: boolean;
+        };
         readonly ApiResponseRollback: components["schemas"]["GenericApiResponse"];
+        readonly ApiResponseSession: {
+            readonly data: components["schemas"]["StudioSessionBootstrap"];
+            readonly success: boolean;
+        };
         readonly ApiResponseValidation: components["schemas"]["GenericApiResponse"];
         readonly ApiResponseVersionComparison: components["schemas"]["GenericApiResponse"];
         readonly CompareStudioContentVersionsRequest: {
@@ -388,6 +503,10 @@ export type components = {
             /** Format: uri */
             readonly type?: string;
         };
+        readonly RestoreStudioDraftRevisionRequest: {
+            /** Format: int64 */
+            readonly expectedGeneration: number;
+        };
         readonly SaveStudioContentVersionRequest: {
             readonly changeNote?: string;
         };
@@ -426,7 +545,13 @@ export type components = {
             readonly workspaceId?: string | null;
         };
         readonly StudioContentVersion: {
+            /** @description Lower-case hexadecimal SHA-256 of contentHashInput. */
             readonly contentHash: string;
+            /**
+             * Format: byte
+             * @description Canonical content-hash input (honua-server#5449): base64 (RFC 4648, standard alphabet, padded) of the exact UTF-8 bytes the server hashed. contentHash is the lower-case hexadecimal SHA-256 of the decoded bytes, so a client recomputes it without reproducing the server's envelope serialization. The bytes are the server's JSON serialization of the version envelope with validation.generatedAt removed. Returned by the single-version read, the save response and the published-route read; omitted from version enumerations. Absent when the server cannot supply bytes that hash to contentHash: bridged Form and Analysis versions (their hash is owned by the native store) and versions saved before the input was persisted whose stored envelope no longer reproduces it. The input is about the size of the envelope.
+             */
+            readonly contentHashInput?: string;
             readonly createdAt: components["schemas"]["Timestamp"];
             readonly dependencies: readonly {
                 readonly [key: string]: unknown;
@@ -446,6 +571,25 @@ export type components = {
         readonly StudioContentVersionListResponse: {
             readonly itemId: components["schemas"]["Uuid"];
             readonly versions: readonly components["schemas"]["StudioContentVersion"][];
+        };
+        readonly StudioDraftRevision: {
+            readonly envelope: components["schemas"]["StudioPackageEnvelope"];
+            /** Format: int64 */
+            readonly generation: number;
+            readonly updatedAt: components["schemas"]["Timestamp"];
+            readonly updatedBy?: string | null;
+        };
+        readonly StudioDraftRevisionListResponse: {
+            /** Format: int64 */
+            readonly currentGeneration: number;
+            readonly draftId: components["schemas"]["Uuid"];
+            readonly items: readonly components["schemas"]["StudioDraftRevisionSummary"][];
+        };
+        readonly StudioDraftRevisionSummary: {
+            /** Format: int64 */
+            readonly generation: number;
+            readonly updatedAt: components["schemas"]["Timestamp"];
+            readonly updatedBy?: string | null;
         };
         readonly StudioPackageDraft: {
             readonly createdAt: components["schemas"]["Timestamp"];
@@ -486,6 +630,8 @@ export type components = {
                 readonly [key: string]: unknown;
             } | null;
             readonly itemId: components["schemas"]["Uuid"];
+            /** @description Final publication URL (honua-server#5788): the root-relative published-route URL serving the item's Active version, the same value as the activeUrl resource id on the publication operation handle. Present only when status is accepted, the intent names a route, and the publication governs a Studio route; absent for pending and rejected requests and for a publication that resolved through a native family store (honua-server#5825). */
+            readonly publicationUrl?: string;
             readonly requestedBy?: string | null;
             readonly requestId: components["schemas"]["Uuid"];
             /** @enum {string} */
@@ -493,6 +639,50 @@ export type components = {
             readonly validation: components["schemas"]["StudioValidationSummary"];
             readonly versionId: components["schemas"]["Uuid"];
             readonly warningAcknowledgement?: string | null;
+        };
+        readonly StudioPublishedArtifact: {
+            /** @description Lower-case hexadecimal SHA-256 of contentHashInput. */
+            readonly contentHash: string;
+            /**
+             * Format: byte
+             * @description Canonical content-hash input (honua-server#5449): base64 (RFC 4648, standard alphabet, padded) of the exact UTF-8 bytes the server hashed. contentHash is the lower-case hexadecimal SHA-256 of the decoded bytes, so a client recomputes it without reproducing the server's envelope serialization. The bytes are the server's JSON serialization of the version envelope with validation.generatedAt removed. Returned by the single-version read, the save response and the published-route read; omitted from version enumerations. Absent when the server cannot supply bytes that hash to contentHash: bridged Form and Analysis versions (their hash is owned by the native store) and versions saved before the input was persisted whose stored envelope no longer reproduces it. The input is about the size of the envelope.
+             */
+            readonly contentHashInput?: string;
+            readonly envelope: components["schemas"]["StudioPackageEnvelope"];
+            readonly family: components["schemas"]["StudioPackageFamily"];
+            readonly itemId: components["schemas"]["Uuid"];
+            readonly packageKey: string;
+            readonly publicationId: components["schemas"]["Uuid"];
+            readonly publishedAt: components["schemas"]["Timestamp"];
+            readonly route: string;
+            /** @description Opt-in current-reader source metadata. Absent unless includeSources=true. Outside the sealed envelope and its content hash. */
+            readonly sourceCatalog?: readonly components["schemas"]["StudioPublishedSource"][] | null;
+            readonly versionId: components["schemas"]["Uuid"];
+            readonly versionNumber: number;
+            readonly visibility?: string | null;
+        };
+        readonly StudioPublishedSource: {
+            readonly geometryType: string;
+            /** @description Canonical Studio source identity. */
+            readonly id: string;
+            readonly locator: components["schemas"]["StudioPublishedSourceLocator"];
+            /** @default geoservices-feature-service */
+            readonly protocol: string;
+            readonly title: string;
+        };
+        readonly StudioPublishedSourceLocator: {
+            readonly layerId: number;
+            readonly serviceId: string;
+            readonly url: string;
+        };
+        readonly StudioSessionBootstrap: {
+            readonly authenticated: boolean;
+            readonly environmentId: string;
+            /** @description Opaque Studio actor id of the authenticated caller. */
+            readonly principalId: string;
+            /** @description API path prefix without a trailing slash; empty at the origin root. */
+            readonly sourcePathBase: string;
+            readonly tenantId?: string;
         };
         readonly StudioValidationSummary: {
             readonly diagnostics: readonly {
@@ -565,6 +755,24 @@ export type components = {
                 readonly "application/json": components["schemas"]["ApiResponseDraftList"];
             };
         };
+        /** @description Retained draft revision envelope. */
+        readonly DraftRevision: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["ApiResponseDraftRevision"];
+            };
+        };
+        /** @description Retained draft revision summaries, newest first. */
+        readonly DraftRevisionList: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["ApiResponseDraftRevisionList"];
+            };
+        };
         /** @description Export result or binary deliverable. */
         readonly Export: {
             headers: {
@@ -621,6 +829,15 @@ export type components = {
                 readonly "application/json": components["schemas"]["ApiResponsePublicationRequest"];
             };
         };
+        /** @description Active version served for a governed Studio publication route. */
+        readonly PublishedArtifact: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["ApiResponsePublishedArtifact"];
+            };
+        };
         /** @description Rollback result. */
         readonly Rollback: {
             headers: {
@@ -628,6 +845,15 @@ export type components = {
             };
             content: {
                 readonly "application/json": components["schemas"]["ApiResponseRollback"];
+            };
+        };
+        /** @description Studio session bootstrap. */
+        readonly Session: {
+            headers: {
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["ApiResponseSession"];
             };
         };
         /** @description Validation result. */
@@ -653,6 +879,7 @@ export type components = {
         readonly Cursor: string;
         readonly DraftId: components["schemas"]["Uuid"];
         readonly Family: components["schemas"]["StudioPackageFamily"];
+        readonly Generation: number;
         readonly ItemId: components["schemas"]["Uuid"];
         readonly Limit: number;
         readonly OwnerId: string;
@@ -693,6 +920,11 @@ export type components = {
                 readonly "application/json": components["schemas"]["GenerateStudioPackageRequest"];
             };
         };
+        readonly RestoreDraftRevision: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["RestoreStudioDraftRevisionRequest"];
+            };
+        };
         readonly SaveVersion: {
             readonly content: {
                 readonly "application/json": components["schemas"]["SaveStudioContentVersionRequest"];
@@ -709,6 +941,28 @@ export type components = {
 };
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly deleteStudioArtifact: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly id: components["schemas"]["Uuid"];
+                readonly kind: "map" | "maps" | "app" | "apps" | "dashboard" | "dashboards" | "report" | "reports" | "form" | "forms" | "query" | "queries" | "analysis" | "analyses" | "workflow" | "workflows" | "gp" | "geoprocessing" | "etl";
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Studio artifact deleted. */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            readonly default: components["responses"]["Problem"];
+        };
+    };
     readonly exportStudioDeliverable: {
         readonly parameters: {
             readonly query: {
@@ -763,7 +1017,7 @@ export interface operations {
             readonly default: components["responses"]["Problem"];
         };
     };
-    readonly generateStudioAppPackage: {
+    readonly generateStudioApp: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -907,7 +1161,59 @@ export interface operations {
             readonly default: components["responses"]["Problem"];
         };
     };
-    readonly generateStudioMapPackage: {
+    readonly listStudioDraftRevisions: {
+        readonly parameters: {
+            readonly query?: {
+                readonly beforeGeneration?: number;
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly draftId: components["parameters"]["DraftId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: components["responses"]["DraftRevisionList"];
+            readonly default: components["responses"]["Problem"];
+        };
+    };
+    readonly getStudioDraftRevision: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly draftId: components["parameters"]["DraftId"];
+                readonly generation: components["parameters"]["Generation"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: components["responses"]["DraftRevision"];
+            readonly default: components["responses"]["Problem"];
+        };
+    };
+    readonly restoreStudioDraftRevision: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: {
+                readonly "Idempotency-Key"?: string;
+            };
+            readonly path: {
+                readonly draftId: components["parameters"]["DraftId"];
+                readonly generation: components["parameters"]["Generation"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: components["requestBodies"]["RestoreDraftRevision"];
+        readonly responses: {
+            readonly 200: components["responses"]["Draft"];
+            readonly default: components["responses"]["Problem"];
+        };
+    };
+    readonly generateStudioMap: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1059,6 +1365,38 @@ export interface operations {
         readonly requestBody?: never;
         readonly responses: {
             readonly 200: components["responses"]["PackageFamilies"];
+            readonly default: components["responses"]["Problem"];
+        };
+    };
+    readonly getStudioPublishedRoute: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description When true, include sourceCatalog for referenced sources the current reader can access. Public visibility does not grant data access. The sealed envelope and content hash are unchanged. */
+                readonly includeSources?: boolean;
+            };
+            readonly header?: never;
+            readonly path: {
+                /** @description Governed publication route without its leading slash. Catch-all: may span /-separated, percent-encoded segments (for example maps/parcels). */
+                readonly route: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: components["responses"]["PublishedArtifact"];
+            readonly default: components["responses"]["Problem"];
+        };
+    };
+    readonly getStudioSession: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            readonly 200: components["responses"]["Session"];
             readonly default: components["responses"]["Problem"];
         };
     };

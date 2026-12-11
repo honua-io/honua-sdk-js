@@ -158,8 +158,8 @@ const chart: HonuaChartModel = {
 
 const controller = createHonuaWebComponentController({
   mapPackage: {
-    mapPackageId: "web-components-demo",
-    format: "honua_map_package.v1",
+    mapId: "web-components-demo",
+    format: "honua_map.v1",
     status: "Ready",
     sourceBindings: [],
     initialView: { center: [-157.86, 21.3], zoom: 11 },

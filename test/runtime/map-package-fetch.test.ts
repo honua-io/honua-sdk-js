@@ -49,7 +49,7 @@ describe("fetchMapDocument", () => {
     const second = await fetchMapDocument("pkg-001", { client });
 
     expect(requests[0].url).toBe("https://mock.honua.test/api/v1/map-packages/pkg-001");
-    expect(first.mapPackage.mapPackageId).toBe("pkg-001");
+    expect(first.mapPackage.mapId).toBe("pkg-001");
     expect(first.cache.status).toBe("miss");
     expect(second.cache.status).toBe("not-modified");
     expect(second.mapPackage).toEqual(first.mapPackage);
@@ -58,7 +58,7 @@ describe("fetchMapDocument", () => {
   test("throws typed validation diagnostics instead of leaking raw package shape errors", async () => {
     const client = makeClient(async () =>
       jsonResponse({
-        mapPackageId: "bad",
+        mapId: "bad",
         format: "honua_map_package.v999",
         sourceBindings: [],
         mapSpec: { version: 8, sources: {}, layers: [] },
@@ -273,7 +273,7 @@ describe("loadMapDocumentFromId", () => {
       applyInitialView: false,
     });
 
-    expect(result.runtime.mapPackage.mapPackageId).toBe("pkg-001");
+    expect(result.runtime.mapPackage.mapId).toBe("pkg-001");
     expect(map.calls.some((call) => call.method === "setStyle")).toBe(true);
   });
 });
@@ -305,7 +305,7 @@ describe("watchMapDocument", () => {
 
 function makePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-001",
+    mapId: "pkg-001",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Ready",
     updatedAt: "2026-05-11T00:00:00.000Z",
@@ -405,7 +405,7 @@ function makeMockMap(): MockMap {
 describe("BoundedMapDocumentFetchCache", () => {
   function entry(id: string): MapDocumentFetchCacheEntry {
     return {
-      mapPackage: { mapPackageId: id, format: HONUA_MAP_DOCUMENT_FORMAT_V1 } as unknown as HonuaMapDocument,
+      mapPackage: { mapId: id, format: HONUA_MAP_DOCUMENT_FORMAT_V1 } as unknown as HonuaMapDocument,
       cachedAtMs: 0,
       fingerprint: id,
     };

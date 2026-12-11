@@ -373,7 +373,7 @@ describe("watchMapDocument realtime", () => {
 
 function makePackage(overrides: Partial<HonuaMapDocument> = {}): HonuaMapDocument {
   return {
-    mapPackageId: "pkg-001",
+    mapId: "pkg-001",
     format: HONUA_MAP_DOCUMENT_FORMAT_V1,
     status: "Ready",
     updatedAt: "2026-05-11T00:00:00.000Z",

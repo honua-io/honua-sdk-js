@@ -206,7 +206,7 @@ export async function loadMapDocument(
   const startedAt = Date.now();
   options.telemetry?.before?.({
     kind: "load",
-    packageId: pkg.mapPackageId,
+    packageId: pkg.mapId,
     startedAt,
   });
 
@@ -231,10 +231,10 @@ export async function loadMapDocument(
     honuaMap: HonuaMap;
     failedSources: ReadonlyArray<{ sourceId: string; error: unknown }>;
   }> => {
-    const projection = projectSourceBindings(target.mapPackageId, target.sourceBindings);
+    const projection = projectSourceBindings(target.mapId, target.sourceBindings);
 
     const dataset = createDataset({
-      id: target.mapPackageId,
+      id: target.mapId,
       client: options.client,
       sources: projection.descriptors,
       resolveSource: options.resolveSource,
@@ -251,7 +251,7 @@ export async function loadMapDocument(
       if (sourceErrorPolicy === "fail-fast") {
         if (cause instanceof HonuaMapDocumentError) throw cause;
         throw new HonuaMapDocumentError(`binding source "${descriptor.id}" failed`, {
-          packageId: target.mapPackageId,
+          packageId: target.mapId,
           stage: "source-bind",
           detail: { sourceId: descriptor.id, protocol: descriptor.protocol },
           cause,
@@ -309,7 +309,7 @@ export async function loadMapDocument(
       resolveStyleRef: styleRefResolver,
       resolveTheme: options.resolveTheme,
     });
-    const composed = bindOfflineRegionStyle(styled, target.mapPackageId, options.offlineRegion);
+    const composed = bindOfflineRegionStyle(styled, target.mapId, options.offlineRegion);
     // Auto-register the MapLibre `pmtiles://` protocol before the caller (or
     // `runtime.reload`) hands this style to `map.setStyle`, so PMTiles-backed
     // sources render with no manual `addProtocol` wiring. Idempotent across
@@ -327,7 +327,7 @@ export async function loadMapDocument(
         throw new HonuaMapDocumentError(
           "the composed style addresses an offline region but no offlineRegion tile handler was supplied",
           {
-            packageId: target.mapPackageId,
+            packageId: target.mapId,
             stage: "style-compose",
             detail: { scheme: OFFLINE_REGION_PROTOCOL_SCHEME },
           },
@@ -360,7 +360,7 @@ export async function loadMapDocument(
       reload: async (next): Promise<HonuaMapRuntimeReload> => {
         const result = await compose(next);
         for (const failed of result.failedSources) {
-          emitSourceBindFailure(options.telemetry, next.mapPackageId, failed);
+          emitSourceBindFailure(options.telemetry, next.mapId, failed);
         }
         return {
           composed: result.composed,
@@ -389,7 +389,7 @@ export async function loadMapDocument(
         });
       } catch (cause) {
         throw new HonuaMapDocumentError("applying initialView failed", {
-          packageId: pkg.mapPackageId,
+          packageId: pkg.mapId,
           stage: "view",
           cause,
         });
@@ -402,15 +402,15 @@ export async function loadMapDocument(
       runtime._emit({ type: "source-ready", sourceId });
     }
     for (const failed of failedSources) {
-      emitSourceBindFailure(options.telemetry, pkg.mapPackageId, failed);
+      emitSourceBindFailure(options.telemetry, pkg.mapId, failed);
       runtime._emit({ type: "source-error", sourceId: failed.sourceId, error: failed.error });
     }
-    runtime._emit({ type: "package-loaded", packageId: pkg.mapPackageId });
+    runtime._emit({ type: "package-loaded", packageId: pkg.mapId });
 
     const finishedAt = Date.now();
     options.telemetry?.after?.({
       kind: "load",
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       startedAt,
       finishedAt,
       durationMs: finishedAt - startedAt,
@@ -421,7 +421,7 @@ export async function loadMapDocument(
     const finishedAt = Date.now();
     options.telemetry?.error?.({
       kind: "load",
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       startedAt,
       finishedAt,
       durationMs: finishedAt - startedAt,
@@ -429,7 +429,7 @@ export async function loadMapDocument(
     });
     if (error instanceof HonuaMapDocumentError) throw error;
     throw new HonuaMapDocumentError("loadMapDocument failed", {
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       stage: "load",
       cause: error,
     });
@@ -471,7 +471,7 @@ function assertPackageFormat(pkg: HonuaMapDocument): void {
     throw new HonuaMapDocumentError(
       `unsupported map document format "${String(pkg.format)}"; runtime supports "${HONUA_MAP_DOCUMENT_FORMAT_V1}"`,
       {
-        packageId: pkg.mapPackageId,
+        packageId: pkg.mapId,
         stage: "load",
         detail: { received: pkg.format, expected: HONUA_MAP_DOCUMENT_FORMAT_V1 },
       },
@@ -479,13 +479,13 @@ function assertPackageFormat(pkg: HonuaMapDocument): void {
   }
   if (!Array.isArray(pkg.sourceBindings)) {
     throw new HonuaMapDocumentError("MapDocument.sourceBindings must be an array", {
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       stage: "load",
     });
   }
   if (!pkg.mapSpec || typeof pkg.mapSpec !== "object") {
     throw new HonuaMapDocumentError("MapDocument.mapSpec is required", {
-      packageId: pkg.mapPackageId,
+      packageId: pkg.mapId,
       stage: "load",
     });
   }
