@@ -9,7 +9,7 @@ import {
   parseCsvList,
 } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
-import { HonuaBaseElement } from "./base.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 /**
  * `<honua-feature-inspection>` — Slide-over detail drawer opening cleanly on feature selection.
@@ -20,6 +20,7 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
     "title",
     "fields",
     "empty-label",
+    ...HONUA_COUPLING_ATTRIBUTES,
     "for",
     "exploration",
     "map",
@@ -42,8 +43,9 @@ export class HonuaFeatureInspectionElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const feature = snapshot.selectedFeature;
-    const isOpen = Boolean(snapshot.drawerOpen && feature);
+    const followSel = this.followsSlice("selection");
+    const feature = followSel ? snapshot.selectedFeature : null;
+    const isOpen = Boolean(followSel && snapshot.drawerOpen && feature);
     const titleTemplate = this.getAttribute("title") ?? "Feature {id}";
     const explicitFields = parseCsvList(this.getAttribute("fields"));
 

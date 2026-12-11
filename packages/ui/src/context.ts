@@ -1,12 +1,20 @@
-import { evaluateFilter, filter } from "@honua/sdk";
-import type { FilterExpr, HonuaSource, HonuaSubscription, SourceCapabilities, SourceField } from "@honua/sdk";
-import { createSubscription } from "@honua/sdk";
-import type { Feature, Geometry } from "geojson";
+import { createSubscription, evaluateFilter, filter } from "@honua/sdk";
+import type {
+  FilterExpr,
+  HonuaSource,
+  HonuaSubscription,
+  SourceCapabilities,
+  SourceField,
+  VisualizationPreset,
+} from "@honua/sdk";
+import { computeGeometryBBox } from "@honua/sdk/geometry";
+import type { BBox, Feature, Geometry } from "geojson";
 import { buildFilterFromRule, compileInteractions, resolveEventExpression } from "./interactions.js";
 import { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
 import {
   type AlertMessage,
   type AttachSourceOptions,
+  type CameraState,
   type ChartGroupDatum,
   DEFAULT_CAPABILITIES,
   DEFAULT_CATEGORY_PALETTE,
@@ -19,7 +27,10 @@ import {
   type MetricResult,
   type MetricStat,
   type MutationOptions,
+  type StoryState,
+  type SwipeState,
   type ViewportState,
+  type VisibleFeaturesOptions,
 } from "./types.js";
 
 export function getFeatureId(feature: Feature | null | undefined, fallbackIndex?: number): string {
@@ -31,6 +42,33 @@ export function getFeatureId(feature: Feature | null | undefined, fallbackIndex?
     return String(candidate);
   }
   return fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
+}
+
+export function bboxesIntersect(a: BBox, b: BBox): boolean {
+  return !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
+}
+
+function bboxesEqual(a: BBox | null, b: BBox | null, eps = 1e-6): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Math.abs(a[0] - b[0]) <= eps &&
+    Math.abs(a[1] - b[1]) <= eps &&
+    Math.abs(a[2] - b[2]) <= eps &&
+    Math.abs(a[3] - b[3]) <= eps
+  );
+}
+
+function filterFeaturesByExtent(features: readonly Feature[], extent: BBox | null): Feature[] {
+  if (!extent) return [...features];
+  const out: Feature[] = [];
+  for (const f of features) {
+    const fb = computeGeometryBBox(f.geometry);
+    if (fb && bboxesIntersect(fb, extent)) {
+      out.push(f);
+    }
+  }
+  return out;
 }
 
 function inferFieldsFromFeatures(features: readonly Feature[]): SourceField[] {
@@ -73,6 +111,10 @@ export interface ExplorationContextOptions {
   readonly layers?: readonly LayerEntry[];
   readonly rules?: readonly InteractionRule[];
   readonly captureCacheCapacity?: number;
+  readonly visualization?: VisualizationPreset;
+  readonly basemap?: string;
+  readonly camera?: CameraState;
+  readonly viewportFilter?: boolean;
 }
 
 /**
@@ -82,6 +124,8 @@ export interface ExplorationContextOptions {
  * - Microtask-coalesced notifications (burst writes deliver one coalesced frame)
  * - Self-echo suppression via optional `actorId`
  * - Non-destructive keyed filter clauses composed via `AND` (clearing one widget never clobbers another)
+ * - First-class viewport extent coupling (`extent`, `viewportFilter`, `getVisibleFeatures({ followExtent })`)
+ * - Reactive camera, cartographic visualization preset, basemap, swipe, and story slices
  * - Bounded 256-entry LRU cache for `captureLayerProperties`
  */
 export class ExplorationContext implements Disposable {
@@ -99,6 +143,14 @@ export class ExplorationContext implements Disposable {
   private hoveredFeature: Feature | null = null;
   private drawerOpen = false;
   private viewport: ViewportState | null = null;
+  private extent: BBox | null = null;
+  private viewportFilter: boolean;
+  private camera: CameraState | null;
+  private cameraSeq = 0;
+  private visualization: VisualizationPreset | null;
+  private basemap: string;
+  private swipe: SwipeState | null = null;
+  private story: StoryState | null = null;
   private layers: LayerEntry[];
   private capabilities: SourceCapabilities;
   private alerts: AlertMessage[] = [];
@@ -126,6 +178,10 @@ export class ExplorationContext implements Disposable {
     this.capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
     this.layers = options.layers ? [...options.layers] : [];
     this.colorField = options.colorField ?? null;
+    this.visualization = options.visualization ?? null;
+    this.basemap = options.basemap ?? "daylight";
+    this.viewportFilter = options.viewportFilter ?? false;
+    this.camera = options.camera ? { ...options.camera, seq: ++this.cameraSeq } : null;
     if (options.baseFilter) {
       this.filterClauses.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
     }
@@ -191,6 +247,7 @@ export class ExplorationContext implements Disposable {
   setColorField(field: string | null, options?: MutationOptions): void {
     if (this.colorField === field) return;
     this.colorField = field;
+    this.categoryColors = {};
     this.rebuildCategoryColors();
     this.commit(options?.actorId);
   }
@@ -260,7 +317,10 @@ export class ExplorationContext implements Disposable {
     if (options?.capabilities) {
       this.capabilities = { ...this.capabilities, ...options.capabilities };
     }
-    if (options?.colorField !== undefined) this.colorField = options.colorField;
+    if (options?.colorField !== undefined && options.colorField !== this.colorField) {
+      this.colorField = options.colorField;
+      this.categoryColors = {};
+    }
     this.allFeatures = [...features];
     this.fields = options?.fields ? [...options.fields] : inferFieldsFromFeatures(this.allFeatures);
     this.loading = false;
@@ -440,6 +500,130 @@ export class ExplorationContext implements Disposable {
   setViewport(viewport: ViewportState, options?: MutationOptions): void {
     if (this.disposed) return;
     this.viewport = viewport;
+    this.extent = viewport.bbox;
+    this.commit(options?.actorId);
+  }
+
+  /**
+   * Publish the map's active geographic viewport bounding box (`[minLng, minLat, maxLng, maxLat]`).
+   * Respects `actorId` self-echo suppression so programmatic camera moves never loop.
+   */
+  setExtent(bbox: BBox | null, actorIdOrOptions?: string | MutationOptions): void {
+    if (this.disposed) return;
+    if (bboxesEqual(this.extent, bbox)) return;
+    this.extent = bbox ? ([bbox[0], bbox[1], bbox[2], bbox[3]] as BBox) : null;
+    const actorId = typeof actorIdOrOptions === "string" ? actorIdOrOptions : actorIdOrOptions?.actorId;
+    this.commit(actorId);
+  }
+
+  setViewportFilter(enabled: boolean, options?: MutationOptions): void {
+    if (this.disposed) return;
+    if (this.viewportFilter === enabled) return;
+    this.viewportFilter = enabled;
+    this.commit(options?.actorId);
+  }
+
+  /**
+   * Returns active filtered features, optionally intersected with the current map `extent`
+   * (or when `viewportFilter` is globally enabled) using `computeGeometryBBox`.
+   */
+  getVisibleFeatures(options?: VisibleFeaturesOptions): readonly Feature[] {
+    const follow = options?.followExtent ?? this.viewportFilter;
+    if (options?.ignoreFilters) {
+      return follow && this.extent ? filterFeaturesByExtent(this.allFeatures, this.extent) : this.allFeatures;
+    }
+    if (!options?.excludeOwnerId) {
+      return follow && this.extent ? this.snapshot.extentFeatures : this.snapshot.features;
+    }
+    const otherClauses: FilterExpr[] = [];
+    for (const [key, clause] of this.filterClauses.entries()) {
+      if (key === options.excludeOwnerId) continue;
+      otherClauses.push(clause.expr);
+    }
+    const baseSet = this.applySearch(
+      otherClauses.length === 0
+        ? this.allFeatures
+        : this.allFeatures.filter((f) => evaluateFilter(f, combineFilterExprs(otherClauses)!)),
+    );
+    return follow && this.extent ? filterFeaturesByExtent(baseSet, this.extent) : baseSet;
+  }
+
+  /**
+   * Command bound `<honua-map>` instances to smoothly transition camera (`center`/`zoom`/`pitch`/`bearing`/`bounds`).
+   */
+  setCamera(camera: CameraState | null, options?: MutationOptions): void {
+    if (this.disposed) return;
+    this.cameraSeq += 1;
+    this.camera = camera ? { ...camera, seq: this.cameraSeq } : null;
+    this.commit(options?.actorId);
+  }
+
+  /**
+   * Flies bound `<honua-map>` instances to the given feature's bounding box or point coordinates.
+   */
+  flyToFeature(
+    feature: Feature | null | undefined,
+    options?: MutationOptions & { readonly zoom?: number; readonly duration?: number },
+  ): void {
+    if (this.disposed || !feature?.geometry) return;
+    const bbox = computeGeometryBBox(feature.geometry);
+    if (!bbox) return;
+    const isPoint = Math.abs(bbox[2] - bbox[0]) < 1e-6 && Math.abs(bbox[3] - bbox[1]) < 1e-6;
+    if (isPoint) {
+      this.setCamera(
+        {
+          center: [bbox[0], bbox[1]],
+          zoom: options?.zoom ?? 14,
+          duration: options?.duration ?? 450,
+        },
+        options,
+      );
+    } else {
+      this.setCamera(
+        {
+          bounds: bbox,
+          center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2],
+          zoom: options?.zoom,
+          duration: options?.duration ?? 450,
+        },
+        options,
+      );
+    }
+  }
+
+  setVisualization(preset: VisualizationPreset | null, options?: MutationOptions): void {
+    if (this.disposed) return;
+    this.visualization = preset;
+    if (preset?.kind === "categorical" && preset.field && this.colorField !== preset.field) {
+      this.colorField = preset.field;
+      this.categoryColors = preset.categories ? { ...preset.categories } : {};
+      this.rebuildCategoryColors();
+    }
+    this.commit(options?.actorId);
+  }
+
+  setBasemap(basemap: string, options?: MutationOptions): void {
+    if (this.disposed) return;
+    const normalized = basemap.trim() || "daylight";
+    if (this.basemap === normalized) return;
+    this.basemap = normalized;
+    this.commit(options?.actorId);
+  }
+
+  setSwipe(swipe: SwipeState | null, options?: MutationOptions): void {
+    if (this.disposed) return;
+    this.swipe = swipe
+      ? {
+          ...swipe,
+          position: Math.max(0, Math.min(100, swipe.position)),
+        }
+      : null;
+    this.commit(options?.actorId);
+  }
+
+  setStoryStep(story: StoryState | null, options?: MutationOptions): void {
+    if (this.disposed) return;
+    this.story = story;
     this.commit(options?.actorId);
   }
 
@@ -577,8 +761,16 @@ export class ExplorationContext implements Disposable {
     }
   }
 
-  computeMetric(stat: MetricStat, field?: string): MetricResult {
-    const current = aggregateMetric(this.snapshot.features, stat, field);
+  computeMetric(
+    stat: MetricStat,
+    field?: string,
+    options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
+  ): MetricResult {
+    const active = this.getVisibleFeatures({
+      followExtent: options?.followExtent,
+      ignoreFilters: options?.ignoreFilters,
+    });
+    const current = aggregateMetric(active, stat, field);
     const baseline = aggregateMetric(this.snapshot.allFeatures, stat, field);
     const delta = current - baseline;
     const deltaPct = baseline !== 0 ? (delta / Math.abs(baseline)) * 100 : null;
@@ -587,7 +779,7 @@ export class ExplorationContext implements Disposable {
       baseline,
       delta,
       deltaPct,
-      count: this.snapshot.features.length,
+      count: active.length,
       totalCount: this.snapshot.allFeatures.length,
     };
   }
@@ -597,26 +789,21 @@ export class ExplorationContext implements Disposable {
     stat: MetricStat = "count",
     valueField?: string,
     ownerId?: string,
+    options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
   ): readonly ChartGroupDatum[] {
-    // Evaluate groups against features filtered by ALL OTHER clauses (excluding this chart's own ownerId)
-    // so users can see sibling categories and switch selection cleanly!
-    const otherClauses: FilterExpr[] = [];
     let activeCategory: string | null = null;
-    for (const [key, clause] of this.filterClauses.entries()) {
-      if (ownerId && key === ownerId) {
-        if (clause.expr.op === "eq" && clause.expr.field === groupBy && clause.expr.value !== null) {
-          activeCategory = String(clause.expr.value);
-        }
-        continue;
+    if (ownerId && !options?.ignoreFilters) {
+      const ownClause = this.filterClauses.get(ownerId);
+      if (ownClause?.expr.op === "eq" && ownClause.expr.field === groupBy && ownClause.expr.value !== null) {
+        activeCategory = String(ownClause.expr.value);
       }
-      otherClauses.push(clause.expr);
     }
 
-    const baseSet = this.applySearch(
-      otherClauses.length === 0
-        ? this.allFeatures
-        : this.allFeatures.filter((f) => evaluateFilter(f, combineFilterExprs(otherClauses)!)),
-    );
+    const baseSet = this.getVisibleFeatures({
+      followExtent: options?.followExtent,
+      excludeOwnerId: ownerId,
+      ignoreFilters: options?.ignoreFilters,
+    });
 
     const grouped = new Map<string, Feature[]>();
     for (const feature of baseSet) {
@@ -646,8 +833,14 @@ export class ExplorationContext implements Disposable {
     }));
   }
 
-  exportCsv(fields?: readonly string[]): string {
-    const rows = this.snapshot.features;
+  exportCsv(
+    fields?: readonly string[],
+    options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
+  ): string {
+    const rows = this.getVisibleFeatures({
+      followExtent: options?.followExtent,
+      ignoreFilters: options?.ignoreFilters,
+    });
     const cols =
       fields && fields.length > 0
         ? [...fields]
@@ -664,11 +857,15 @@ export class ExplorationContext implements Disposable {
     return lines.join("\n");
   }
 
-  exportGeoJson(): string {
+  exportGeoJson(options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean }): string {
+    const rows = this.getVisibleFeatures({
+      followExtent: options?.followExtent,
+      ignoreFilters: options?.ignoreFilters,
+    });
     return JSON.stringify(
       {
         type: "FeatureCollection",
-        features: this.snapshot.features,
+        features: rows,
       },
       null,
       2,
@@ -758,13 +955,16 @@ export class ExplorationContext implements Disposable {
     const filteredByExpr = combinedFilter
       ? this.allFeatures.filter((feature) => evaluateFilter(feature, combinedFilter))
       : this.allFeatures;
-    const features = this.applySearch(filteredByExpr);
+    const attrFiltered = this.applySearch(filteredByExpr);
+    const extentFeatures = this.extent ? filterFeaturesByExtent(attrFiltered, this.extent) : attrFiltered;
+    const features = this.viewportFilter && this.extent ? extentFeatures : attrFiltered;
 
     return {
       sourceId: this.sourceId,
       fields: this.fields,
       allFeatures: this.allFeatures,
       features,
+      extentFeatures,
       filterClauses: clauseRecord,
       combinedFilter,
       searchText: this.searchText,
@@ -773,6 +973,13 @@ export class ExplorationContext implements Disposable {
       hoveredFeature: this.hoveredFeature,
       drawerOpen: this.drawerOpen,
       viewport: this.viewport,
+      extent: this.extent,
+      viewportFilter: this.viewportFilter,
+      camera: this.camera,
+      visualization: this.visualization,
+      basemap: this.basemap,
+      swipe: this.swipe,
+      story: this.story,
       layers: this.layers,
       capabilities: this.capabilities,
       alerts: this.alerts,

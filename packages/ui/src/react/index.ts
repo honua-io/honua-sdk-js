@@ -145,10 +145,16 @@ export function useFilters(explicit?: ExplorationContext): UseFiltersResult {
   );
 }
 
-export function useMetric(stat: MetricStat, field?: string, explicit?: ExplorationContext): MetricResult {
+export function useMetric(
+  stat: MetricStat,
+  field?: string,
+  explicit?: ExplorationContext,
+  options?: { readonly followExtent?: boolean },
+): MetricResult {
   const [snapshot, ctx] = useExploration(explicit);
+  const followExtent = options?.followExtent;
   return useMemo(() => {
     void snapshot.version;
-    return ctx.computeMetric(stat, field);
-  }, [ctx, stat, field, snapshot.version]);
+    return ctx.computeMetric(stat, field, { followExtent });
+  }, [ctx, stat, field, followExtent, snapshot.version]);
 }

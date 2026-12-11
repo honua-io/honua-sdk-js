@@ -1,6 +1,13 @@
 // @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext (<45 KB gz)
 
-export { ExplorationContext, combineFilterExprs, createExplorationContext, getFeatureId } from "./context.js";
+export { buildPresetFromAttributes, computeAutoBreaks, parseDeclarativeFilter } from "./carto.js";
+export {
+  ExplorationContext,
+  bboxesIntersect,
+  combineFilterExprs,
+  createExplorationContext,
+  getFeatureId,
+} from "./context.js";
 export {
   ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,
@@ -10,6 +17,7 @@ export {
   unregisterHonuaSource,
 } from "./context-protocol.js";
 export { HonuaBaseElement } from "./elements/base.js";
+export { HonuaBasemapSwitcherElement } from "./elements/basemap-switcher.js";
 export { HonuaChartElement } from "./elements/chart.js";
 export {
   HonuaAlertBannerElement,
@@ -24,7 +32,10 @@ export { HonuaIndicatorElement } from "./elements/indicator.js";
 export { HonuaFeatureInspectionElement } from "./elements/inspection.js";
 export { HonuaMapElement } from "./elements/map.js";
 export { HONUA_ELEMENTS, HONUA_ELEMENT_ATTRIBUTES, defineHonuaElements } from "./elements/register.js";
+export { HonuaStoryElement, HonuaStoryStepElement } from "./elements/story.js";
+export { HonuaSwipeElement } from "./elements/swipe.js";
 export { HonuaFeatureTableElement } from "./elements/table.js";
+export { HonuaTimeSliderElement } from "./elements/time-slider.js";
 export {
   buildFilterFromRule,
   compileInteractions,
@@ -39,6 +50,7 @@ export type {
   AlertMessage,
   AlertSeverity,
   AttachSourceOptions,
+  CameraState,
   ChartGroupDatum,
   ExplorationListenerOptions,
   ExplorationSnapshot,
@@ -52,7 +64,10 @@ export type {
   MetricStat,
   MutationOptions,
   RegisteredSourceInput,
+  StoryState,
+  SwipeState,
   ViewportState,
+  VisibleFeaturesOptions,
 } from "./types.js";
 
 export const HONUA_UI_VERSION = "1.0.0-alpha.0";

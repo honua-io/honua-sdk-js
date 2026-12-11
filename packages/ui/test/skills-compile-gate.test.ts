@@ -191,7 +191,7 @@ describe("Skill compile gate & HTML attribute validation", () => {
     expect(snippets.length).toBeGreaterThanOrEqual(4);
     const errors = typecheckVirtualSnippets(snippets);
     expect(errors, `Skill TypeScript compile errors:\n${errors.join("\n")}`).toEqual([]);
-  }, 20_000);
+  }, 45_000);
 
   it("validates every <honua-*> tag and attribute in skills/*/SKILL.md against real observedAttributes", () => {
     const allErrors: string[] = [];

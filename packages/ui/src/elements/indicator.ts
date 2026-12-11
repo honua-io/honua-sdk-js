@@ -1,10 +1,11 @@
 import { escapeHtml } from "@honua/sdk";
 import { formatLabel, formatMetricValue } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
-import { HonuaBaseElement } from "./base.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 /**
- * `<honua-indicator>` — KPI metric readout synced to `ExplorationContext` with formatted units and delta vs baseline.
+ * `<honua-indicator>` — KPI metric readout synced to `ExplorationContext` with formatted units,
+ * delta vs baseline, and optional `follow-extent` viewport coupling.
  */
 export class HonuaIndicatorElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -17,6 +18,8 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     "prefix",
     "suffix",
     "delta-label",
+    "follow-extent",
+    ...HONUA_COUPLING_ATTRIBUTES,
     "for",
     "exploration",
     "map",
@@ -34,6 +37,8 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const prefix = this.getAttribute("prefix");
     const unit = this.getAttribute("unit");
     const suffix = this.getAttribute("suffix") ?? (unit ? ` ${unit}` : null);
+    const followExtent = this.followsSlice("extent");
+    const ignoreFilters = !this.followsSlice("filters");
 
     if (snapshot.loading) {
       this.innerHTML = `
@@ -56,7 +61,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       return;
     }
 
-    const metric = this.explorationContext?.computeMetric(stat, field) ?? {
+    const metric = this.explorationContext?.computeMetric(stat, field, { followExtent, ignoreFilters }) ?? {
       value: 0,
       baseline: 0,
       delta: 0,
@@ -68,15 +73,16 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const formatted = formatMetricValue(metric.value, { format: fmt, prefix, suffix });
     const isFiltered = metric.count !== metric.totalCount;
     const deltaLabel = this.getAttribute("delta-label");
+    const scopeText = followExtent && snapshot.extent ? "in view" : "active";
 
     let subHtml: string;
     if (isFiltered && metric.deltaPct !== null) {
       const sign = metric.deltaPct > 0 ? "+" : "";
-      subHtml = `<span class="honua-kpi-badge">${sign}${metric.deltaPct.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} active</span>`;
+      subHtml = `<span class="honua-kpi-badge">${sign}${metric.deltaPct.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`;
     } else if (deltaLabel) {
       subHtml = `<span>${escapeHtml(deltaLabel)}</span>`;
     } else {
-      subHtml = `<span>${metric.totalCount} total records</span>`;
+      subHtml = `<span>${metric.totalCount} ${followExtent && snapshot.extent ? "in view" : "total records"}</span>`;
     }
 
     this.innerHTML = `

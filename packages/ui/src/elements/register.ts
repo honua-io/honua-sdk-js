@@ -1,3 +1,4 @@
+import { HonuaBasemapSwitcherElement } from "./basemap-switcher.js";
 import { HonuaChartElement } from "./chart.js";
 import {
   HonuaAlertBannerElement,
@@ -11,7 +12,10 @@ import { HonuaExplorationElement } from "./exploration.js";
 import { HonuaIndicatorElement } from "./indicator.js";
 import { HonuaFeatureInspectionElement } from "./inspection.js";
 import { HonuaMapElement } from "./map.js";
+import { HonuaStoryElement, HonuaStoryStepElement } from "./story.js";
+import { HonuaSwipeElement } from "./swipe.js";
 import { HonuaFeatureTableElement } from "./table.js";
+import { HonuaTimeSliderElement } from "./time-slider.js";
 
 export interface HonuaElementDescriptor {
   readonly tag: string;
@@ -79,6 +83,31 @@ export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = [
     tag: "honua-alert-banner",
     ctor: HonuaAlertBannerElement as unknown as CustomElementConstructor,
     observedAttributes: HonuaAlertBannerElement.observedAttributes,
+  },
+  {
+    tag: "honua-time-slider",
+    ctor: HonuaTimeSliderElement as unknown as CustomElementConstructor,
+    observedAttributes: HonuaTimeSliderElement.observedAttributes,
+  },
+  {
+    tag: "honua-swipe",
+    ctor: HonuaSwipeElement as unknown as CustomElementConstructor,
+    observedAttributes: HonuaSwipeElement.observedAttributes,
+  },
+  {
+    tag: "honua-basemap-switcher",
+    ctor: HonuaBasemapSwitcherElement as unknown as CustomElementConstructor,
+    observedAttributes: HonuaBasemapSwitcherElement.observedAttributes,
+  },
+  {
+    tag: "honua-story",
+    ctor: HonuaStoryElement as unknown as CustomElementConstructor,
+    observedAttributes: HonuaStoryElement.observedAttributes,
+  },
+  {
+    tag: "honua-story-step",
+    ctor: HonuaStoryStepElement as unknown as CustomElementConstructor,
+    observedAttributes: HonuaStoryStepElement.observedAttributes,
   },
 ];
 

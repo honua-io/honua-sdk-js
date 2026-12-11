@@ -1,4 +1,4 @@
-import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField } from "@honua/sdk";
+import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField, VisualizationPreset } from "@honua/sdk";
 import type { BBox, Feature, Geometry } from "geojson";
 
 export type MetricStat = "count" | "sum" | "avg" | "min" | "max";
@@ -29,6 +29,29 @@ export interface ViewportState {
   readonly center: readonly [number, number];
 }
 
+export interface CameraState {
+  readonly center?: readonly [number, number];
+  readonly zoom?: number;
+  readonly pitch?: number;
+  readonly bearing?: number;
+  readonly bounds?: BBox;
+  readonly duration?: number;
+  readonly seq?: number;
+}
+
+export interface SwipeState {
+  readonly active: boolean;
+  readonly beforeLayerId: string;
+  readonly afterLayerId: string;
+  readonly position: number;
+}
+
+export interface StoryState {
+  readonly activeIndex: number;
+  readonly totalSteps: number;
+  readonly title?: string;
+}
+
 export interface LegendItem {
   readonly label: string;
   readonly color: string;
@@ -51,6 +74,7 @@ export interface ExplorationSnapshot {
   readonly fields: readonly SourceField[];
   readonly allFeatures: readonly Feature[];
   readonly features: readonly Feature[];
+  readonly extentFeatures: readonly Feature[];
   readonly filterClauses: Readonly<Record<string, FilterClause>>;
   readonly combinedFilter: FilterExpr | null;
   readonly searchText: string;
@@ -59,6 +83,13 @@ export interface ExplorationSnapshot {
   readonly hoveredFeature: Feature | null;
   readonly drawerOpen: boolean;
   readonly viewport: ViewportState | null;
+  readonly extent: BBox | null;
+  readonly viewportFilter: boolean;
+  readonly camera: CameraState | null;
+  readonly visualization: VisualizationPreset | null;
+  readonly basemap: string;
+  readonly swipe: SwipeState | null;
+  readonly story: StoryState | null;
   readonly layers: readonly LayerEntry[];
   readonly capabilities: SourceCapabilities;
   readonly alerts: readonly AlertMessage[];
@@ -85,6 +116,12 @@ export interface ChartGroupDatum {
   readonly share: number;
   readonly color: string;
   readonly active: boolean;
+}
+
+export interface VisibleFeaturesOptions {
+  readonly followExtent?: boolean;
+  readonly excludeOwnerId?: string;
+  readonly ignoreFilters?: boolean;
 }
 
 export type InteractionActionType =

@@ -1,17 +1,41 @@
 import type { HonuaSubscription } from "@honua/sdk";
+import { isTruthyAttr } from "../carto.js";
 import { requestExplorationContext } from "../context-protocol.js";
 import type { ExplorationContext } from "../context.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot } from "../types.js";
+
+export type CouplingSlice =
+  | "filters"
+  | "selection"
+  | "extent"
+  | "camera"
+  | "visualization"
+  | "basemap"
+  | "layers"
+  | "swipe"
+  | "alerts";
+
+export const HONUA_COUPLING_ATTRIBUTES = ["follow", "publish", "isolated"] as const;
 
 let nextActorSeq = 0;
 
 const BaseHTMLElement: typeof HTMLElement =
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
 
+function parseSliceAttr(raw: string | null): Set<string> | null {
+  if (raw === null) return null;
+  const tokens = raw
+    .split(/[\s,]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0);
+  return new Set(tokens);
+}
+
 /**
  * Base class for all `@honua/ui` custom elements.
  * - Discovers enclosing `<honua-exploration>` via W3C `context-request` (zero MutationObserver).
+ * - Supports opt-in / selective reactive coupling via `follow`, `publish`, `isolated`, and `follow-extent`.
  * - Automatically disposes subscriptions and local listeners in `disconnectedCallback()`.
  */
 export abstract class HonuaBaseElement extends BaseHTMLElement {
@@ -71,6 +95,32 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     if (this.explorationContext) {
       this.render(this.explorationContext.getSnapshot());
     }
+  }
+
+  protected isIsolated(): boolean {
+    return isTruthyAttr(this, "isolated");
+  }
+
+  protected followsSlice(slice: CouplingSlice): boolean {
+    if (this.isIsolated()) return false;
+    const explicit = parseSliceAttr(this.getAttribute("follow"));
+    if (explicit !== null) {
+      if (explicit.size === 0 || explicit.has("none")) return false;
+      if (explicit.has("all") || explicit.has("*")) return true;
+      if (slice === "extent" && isTruthyAttr(this, "follow-extent")) return true;
+      return explicit.has(slice);
+    }
+    if (slice === "extent") return isTruthyAttr(this, "follow-extent");
+    return true;
+  }
+
+  protected canPublish(slice: CouplingSlice): boolean {
+    if (this.isIsolated()) return false;
+    const explicit = parseSliceAttr(this.getAttribute("publish"));
+    if (explicit === null) return true;
+    if (explicit.size === 0 || explicit.has("none")) return false;
+    if (explicit.has("all") || explicit.has("*")) return true;
+    return explicit.has(slice);
   }
 
   protected addCleanup(fn: () => void): void {

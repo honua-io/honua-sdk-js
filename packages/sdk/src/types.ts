@@ -336,8 +336,26 @@ export type VisualizationPreset =
   | {
       readonly kind: "choropleth";
       readonly field: string;
-      readonly breaks: readonly number[];
+      readonly breaks?: readonly number[];
       readonly palette?: readonly string[];
+      readonly opacity?: number;
+    }
+  | {
+      readonly kind: "categorical";
+      readonly field: string;
+      readonly categories?: Readonly<Record<string, string>>;
+      readonly palette?: readonly string[];
+      readonly fallbackColor?: string;
+      readonly opacity?: number;
+    }
+  | {
+      readonly kind: "proportional-symbol";
+      readonly field: string;
+      readonly minRadius?: number;
+      readonly maxRadius?: number;
+      readonly minValue?: number;
+      readonly maxValue?: number;
+      readonly color?: string;
       readonly opacity?: number;
     }
   | {
@@ -345,12 +363,15 @@ export type VisualizationPreset =
       readonly radius?: number;
       readonly maxZoom?: number;
       readonly color?: string;
+      readonly palette?: readonly string[];
     }
   | {
       readonly kind: "heatmap";
       readonly weightField?: string;
+      readonly field?: string;
       readonly radius?: number;
       readonly intensity?: number;
+      readonly palette?: readonly string[];
     };
 
 export interface PopupConfig {
@@ -362,7 +383,7 @@ export interface MountOptions {
   readonly source: string | SourceLocator | HonuaSource<any>;
   readonly center?: readonly [number, number];
   readonly zoom?: number;
-  readonly basemap?: "light" | "dark" | "satellite" | "none" | string;
+  readonly basemap?: "light" | "daylight" | "dark" | "terrain" | "satellite" | "none" | string;
   readonly style?: VisualizationPreset | Readonly<Record<string, unknown>>;
   readonly visualization?: VisualizationPreset;
   readonly limit?: number;
@@ -390,9 +411,13 @@ export interface HonuaMapLike {
   setStyle?(style: string | Record<string, unknown>): unknown;
   getCenter?(): { lng: number; lat: number };
   getZoom?(): number;
+  getPitch?(): number;
+  getBearing?(): number;
   zoomIn?(options?: Record<string, unknown>): unknown;
   zoomOut?(options?: Record<string, unknown>): unknown;
   easeTo?(options: Record<string, unknown>): unknown;
+  flyTo?(options: Record<string, unknown>): unknown;
+  unproject?(point: [number, number]): { lng: number; lat: number };
   getBounds?(): {
     getSouthWest?(): { lng: number; lat: number };
     getNorthEast?(): { lng: number; lat: number };

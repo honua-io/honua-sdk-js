@@ -1,11 +1,11 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import { formatLabel, formatMetricValue } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
-import { HonuaBaseElement } from "./base.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 /**
- * `<honua-chart>` — Interactive summary bar chart with non-destructive keyed cross-filtering.
- * Clicking a bar sets/toggles ONLY this chart's `ownerId` filter clause (`AND`-composed with all other widgets).
+ * `<honua-chart>` — Interactive summary bar chart with non-destructive keyed cross-filtering
+ * and optional `follow-extent` viewport coupling.
  */
 export class HonuaChartElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -15,6 +15,8 @@ export class HonuaChartElement extends HonuaBaseElement {
     "value-field",
     "label",
     "cross-filter",
+    "follow-extent",
+    ...HONUA_COUPLING_ATTRIBUTES,
     "format",
     "on-select",
     "for",
@@ -37,7 +39,10 @@ export class HonuaChartElement extends HonuaBaseElement {
     const valueField = this.getAttribute("value-field") ?? undefined;
     const label = this.getAttribute("label") ?? `By ${formatLabel(groupBy)}`;
     const fmt = this.getAttribute("format") ?? (stat === "count" ? "number" : "compact");
-    const crossFilterEnabled = this.getAttribute("cross-filter") !== "false" && snapshot.capabilities.filter;
+    const crossFilterEnabled =
+      this.getAttribute("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter;
+    const followExtent = this.followsSlice("extent");
+    const ignoreFilters = !this.followsSlice("filters");
 
     if (snapshot.loading) {
       this.innerHTML = `
@@ -54,13 +59,14 @@ export class HonuaChartElement extends HonuaBaseElement {
     }
 
     const ownerId = this.filterOwnerId;
-    const groups = this.explorationContext?.computeGroups(groupBy, stat, valueField, ownerId) ?? [];
+    const groups =
+      this.explorationContext?.computeGroups(groupBy, stat, valueField, ownerId, { followExtent, ignoreFilters }) ?? [];
     const maxVal = groups.reduce((m, g) => Math.max(m, g.value), 0);
     const hasActive = groups.some((g) => g.active);
 
     const rowsHtml =
       groups.length === 0
-        ? `<div class="honua-empty">No matching records to chart. Clear active filters to inspect distribution.</div>`
+        ? `<div class="honua-empty">No matching records to chart. Clear active filters or pan map to inspect distribution.</div>`
         : groups
             .map((g) => {
               const pct = maxVal > 0 ? Math.max(4, Math.round((g.value / maxVal) * 100)) : 0;

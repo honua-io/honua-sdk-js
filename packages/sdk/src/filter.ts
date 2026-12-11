@@ -161,7 +161,10 @@ export function evaluateFilter(feature: Feature | Record<string, unknown>, expr:
       return expr.values.includes(getProperty(feature, expr.field) as FilterValue);
     case "like": {
       const v = getProperty(feature, expr.field);
-      return typeof v === "string" && likeToRegExp(String(expr.value ?? "")).test(v);
+      return (
+        (typeof v === "string" || typeof v === "number" || typeof v === "boolean") &&
+        likeToRegExp(String(expr.value ?? "")).test(String(v))
+      );
     }
     case "between": {
       const v = getProperty(feature, expr.field);

@@ -175,8 +175,8 @@ describe("@honua/ui Web Components & React hooks", () => {
     unregisterHonuaSource("readonly-src");
   });
 
-  it("exposes all 12 custom elements with observedAttributes metadata", () => {
-    expect(Object.keys(HONUA_ELEMENT_ATTRIBUTES)).toHaveLength(12);
+  it("exposes all 17 custom elements with observedAttributes metadata", () => {
+    expect(Object.keys(HONUA_ELEMENT_ATTRIBUTES)).toHaveLength(17);
     expect(HONUA_ELEMENT_ATTRIBUTES["honua-exploration"]).toContain("layout");
     expect(HONUA_ELEMENT_ATTRIBUTES["honua-map"]).toContain("popup-fields");
     expect(HONUA_ELEMENT_ATTRIBUTES["honua-chart"]).toContain("cross-filter");
