@@ -1,6 +1,6 @@
 ---
 name: build-a-map-app
-description: Build a browser map app with @honua/sdk and @honua/ui using honua.mount(), live visualization switching, <honua-map> overlays/events, and local or remote sources.
+description: Build a browser map app with @honua/sdk and @honua/ui using honua.mount(), all 5 cartographic presets, <honua-map>, <honua-swipe>, <honua-basemap-switcher>, and local or remote sources.
 status: verified-offline
 sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
@@ -8,85 +8,91 @@ sdk: "@honua/sdk@1.0.0-alpha.0"
 # Build a Map App with @honua/sdk
 
 Use `createHonua()` + `honua.mount()` (or `<honua-map>`) instead of `new maplibregl.Map(...)`.
-MapLibre GL v6 worker URLs are resolved automatically by `@honua/sdk` and `@honua/ui`.
+MapLibre GL v6 worker URLs are resolved automatically. Import `maplibre-gl/dist/maplibre-gl.css` once, then call `defineHonuaElements()` and `ensureHonuaTheme()`.
 
-## 1. Install & bootstrap (`npm install @honua/sdk @honua/ui maplibre-gl`)
+## 1. Mount a map & switch all 5 cartographic presets (`honua.mount`)
 
-Import `maplibre-gl/dist/maplibre-gl.css` once in your app entry, then call `defineHonuaElements()` and `ensureHonuaTheme()`. Override theme tokens via `[data-honua-theme="dark"]` or `--honua-*` CSS variables.
-
-## 2. Mount a map & switch presets live (`honua.mount`)
+Presets: `choropleth`, `categorical`, `proportional-symbol`, `heatmap`, and `cluster`.
 
 ```ts
 import { createHonua } from "@honua/sdk";
+import type { VisualizationPreset } from "@honua/sdk";
 
-export async function mountIncidentMap(el: HTMLElement): Promise<void> {
+export async function mountCartographyMap(el: HTMLElement): Promise<void> {
   const honua = createHonua({ baseUrl: "https://demo.honua.io" });
   const mounted = await honua.mount(el, {
     source: honua.layer("maui-parcels", 0),
     center: [-156.34, 20.8],
     zoom: 10,
-    basemap: "light", // or inline offline style: `{ version: 8, sources: {}, layers: [] }`
+    basemap: "daylight", // daylight | dark | terrain | satellite | none | style URL
     visualization: { kind: "choropleth", field: "assessed_value", breaks: [500_000, 1_000_000, 2_500_000] },
     popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
     tooltip: "{tmk} ({zone})",
     viewportQuery: { limit: 2_000, debounceMs: 180 },
   });
-
-  // Switch between choropleth / cluster / heatmap in-place (preserves camera):
-  mounted.setVisualization({ kind: "cluster", radius: 48, color: "#0284c7" });
-  const sub = mounted.on("feature.selected", ({ data }) => {
-    console.log("Selected:", data.feature?.properties?.tmk, mounted.map.getZoom?.());
-  });
+  const presets: VisualizationPreset[] = [
+    { kind: "categorical", field: "zone", categories: { "R-1": "#0b7285", AG: "#2b8a6e" } },
+    { kind: "proportional-symbol", field: "assessed_value", minValue: 100_000, maxValue: 3_000_000, minRadius: 5, maxRadius: 22 },
+    { kind: "heatmap", field: "assessed_value", radius: 28, intensity: 1.2 },
+    { kind: "cluster", radius: 48, color: "#0284c7" },
+  ];
+  for (const preset of presets) mounted.setVisualization(preset);
+  const sub = mounted.on("feature.selected", ({ data }) => console.log(data.feature?.properties?.tmk));
   sub();
   await mounted.dispose();
   await honua.dispose();
 }
 ```
 
-## 3. Declarative `<honua-map>` + local sources, overlays & click events
+## 2. Declarative `<honua-map>`, `<honua-swipe>`, `<honua-basemap-switcher>` & presets
 
-| Capability | `<honua-map>` (inside `<honua-exploration>`) | `honua.mount()` |
-| --- | --- | --- |
-| Offline basemap + SVG fallback | Built-in (`theme="light" \| "dark"` repaints live) | Pass inline `style` object |
-| Multi-layer overlays & clicks | `ctx.registerLayer({ kind: "context" \| "overlay" \| "zone", interactive })` | `mounted.addLayer(source, { visualization })` |
-| Data-driven presets | Category `color-field` + `inRestrictedZone` alert halo | `choropleth`, `cluster`, `heatmap` + `setVisualization()` |
+`<honua-map>` publishes debounced viewport `extent` on pan/zoom and reacts automatically to `ctx.setVisualization()`, `ctx.setCamera()`, `ctx.setBasemap()`, and `ctx.setSwipe()`.
 
 ```html
 <honua-exploration source="maui-local" layout="split" theme="light" color-field="zone">
-  <honua-map center="-156.34,20.80" zoom="10" popup-title="Parcel {tmk}" popup-fields="zone,assessed_value" tooltip="{tmk}"></honua-map>
+  <honua-basemap-switcher presets="daylight,dark,terrain,satellite" label="Basemap"></honua-basemap-switcher>
+  <honua-swipe before="reef-2015" after="reef-2025" position="50" label="Reef Change"></honua-swipe>
+  <honua-map center="-156.34,20.80" zoom="10" preset="categorical" field="zone" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}"></honua-map>
   <honua-layer-list label="Layers"></honua-layer-list>
-  <honua-legend title="Legend"></honua-legend>
-  <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value"></honua-feature-inspection>
+  <honua-legend title="Legend" interactive follow-extent></honua-legend>
+  <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>
 </honua-exploration>
 ```
 
 ```ts
 import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource, unregisterHonuaSource } from "@honua/ui";
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
+import type { VisualizationPreset } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 
-export function bindLocalMap(exp: HonuaExplorationElement, mapEl: HonuaMapElement, pins: Feature<Point>[]): () => void {
+export function bindCartoStudio(
+  exp: HonuaExplorationElement,
+  mapEl: HonuaMapElement,
+  sites: readonly Feature<Point>[],
+): () => void {
   defineHonuaElements();
   ensureHonuaTheme();
-  registerHonuaSource("maui-local", { features: pins, colorField: "zone" });
-
-  exp.context.registerLayer({
-    id: "incidents", label: "Incidents", visible: true, kind: "overlay", color: "#f59e0b", interactive: true, features: pins,
+  registerHonuaSource("maui-local", {
+    features: sites,
+    colorField: "zone",
+    layers: [
+      { id: "reef-2015", label: "Reef 2015", visible: true, kind: "overlay", color: "#2b8a6e", features: sites.slice(0, 1) },
+      { id: "reef-2025", label: "Reef 2025", visible: true, kind: "overlay", color: "#c2416b", features: sites.slice(1, 2) },
+    ],
   });
-  const onMapClick = (ev: Event) => console.log((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat);
-  const onLayerClick = (ev: Event) => console.log((ev as CustomEvent<{ layerId: string; feature: Feature }>).detail.feature);
-  mapEl.addEventListener("honua:map-click", onMapClick);
-  mapEl.addEventListener("honua:layer-click", onLayerClick);
+  const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22 };
+  exp.context.setVisualization(preset);
+  const onClick = (ev: Event) => console.log((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat);
+  mapEl.addEventListener("honua:map-click", onClick);
   return () => {
-    mapEl.removeEventListener("honua:map-click", onMapClick);
-    mapEl.removeEventListener("honua:layer-click", onLayerClick);
+    mapEl.removeEventListener("honua:map-click", onClick);
     unregisterHonuaSource("maui-local");
   };
 }
 ```
 
-## 4. Safety, disposal, and error checklist
+## 3. Safety, disposal, and error checklist
 
-- **Dispose resources:** Use `await using` or `try/finally` calling `mounted.dispose()` / `honua.dispose()`; custom elements auto-dispose in `disconnectedCallback()`.
+- **Dispose resources:** Call `mounted.dispose()` / `honua.dispose()` (or `await using`); custom elements auto-dispose in `disconnectedCallback()`.
 - **XSS-safe popups:** Use declarative `popup: { title, fields }` and `tooltip: "{field}"` (auto-escaped via `escapeHtml`).
-- **Typed receipts:** Catch `HonuaError` (`isHonuaError(err)`) and surface `err.kind`, `err.retryable`, and `err.receipt` (credentials auto-redacted).
+- **Typed receipts:** Catch `HonuaError` (`isHonuaError(err)`) and surface `err.kind`, `err.retryable`, and `err.receipt`.

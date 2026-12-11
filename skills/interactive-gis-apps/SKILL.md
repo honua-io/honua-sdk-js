@@ -1,96 +1,98 @@
 ---
 name: interactive-gis-apps
-description: Patterns for live geofenced fleet streams, offline stream.push() replay, spatial screening overlays, and editable parcel inspectors with @honua/sdk and @honua/ui.
+description: Patterns for declarative <honua-story> story maps, live geofenced fleet streams, offline stream.push() replay, and editable inspectors with @honua/sdk and @honua/ui.
 status: verified-offline
 sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
 
-# Interactive GIS Apps: Streaming, Geofencing & Editing
+# Interactive GIS Apps: Story Maps, Streaming & Editing
+Use these verified patterns for declarative story maps, live geofenced fleet dispatch, and editable inspectors without raw MapLibre boilerplate or shadow stores.
 
-Use these verified patterns for real-time fleet dispatch, spatial buffer screening,
-and multi-user editable inspectors without raw MapLibre boilerplate or shadow stores.
+## 1. Declarative story map (`<honua-story>` + `<honua-story-step>` + `<honua-swipe>`)
 
-## 1. Offline/live stream + dual-zone geofencing (`onZoneEnter` / `onZoneExit`)
+Each `<honua-story-step>` transitions camera (`center`/`zoom`/`pitch`/`bearing`/`bounds`), `preset` + `field` (`categorical`, `proportional-symbol`, `choropleth`, `heatmap`, `cluster`), keyed `story` `filter`, `layers`, `highlight` ID, and `swipe-before`/`swipe-after`. Bound `follow-extent` KPIs, charts, and legends update automatically!
+
+```html
+<honua-exploration source="maui-watershed" layout="split" theme="light" color-field="zone">
+  <honua-story label="Maui Watershed Story">
+    <honua-story-step title="1. Overview" center="-156.45,20.82" zoom="10" preset="categorical" field="zone">
+      <p>All monitored watershed and coastal sites.</p>
+    </honua-story-step>
+    <honua-story-step title="2. Rainfall" center="-156.40,20.86" zoom="11" preset="proportional-symbol" field="rainfall_mm">
+      <p>Proportional circles scale by precipitation.</p>
+    </honua-story-step>
+    <honua-story-step title="3. Flood Risk" center="-156.63,20.90" zoom="12" preset="choropleth" field="risk_score" breaks="40,70" filter="risk_score>=60" highlight="site-1">
+      <p>West Maui high-risk flood basins in focus.</p>
+    </honua-story-step>
+    <honua-story-step title="4. Hotspot" center="-156.47,20.76" zoom="11" preset="heatmap" field="risk_score">
+      <p>Coastal flood density surface.</p>
+    </honua-story-step>
+    <honua-story-step title="5. Reef Change" center="-156.55,20.84" zoom="11" layers="reef-2015,reef-2025" swipe-before="reef-2015" swipe-after="reef-2025">
+      <p>Split curtain comparing 2015 vs 2025 reef cover.</p>
+    </honua-story-step>
+  </honua-story>
+  <honua-map popup-title="{name}" popup-fields="zone,risk_score"></honua-map>
+  <honua-swipe before="reef-2015" after="reef-2025" position="50"></honua-swipe>
+  <honua-indicator stat="count" follow-extent label="Sites in View"></honua-indicator>
+  <honua-chart group-by="zone" stat="count" follow-extent cross-filter="true"></honua-chart>
+  <honua-legend interactive follow-extent></honua-legend>
+  <honua-feature-inspection title="{name}" fields="zone,risk_score,rainfall_mm"></honua-feature-inspection>
+</honua-exploration>
+```
+
+## 2. Offline/live stream + geofencing (`onZoneEnter`) & editable draft sync
 
 ```ts
-import { createHonua } from "@honua/sdk";
+import { createHonua, isHonuaError } from "@honua/sdk";
+import type { HonuaSource } from "@honua/sdk";
 import { haversineDistanceMeters } from "@honua/sdk/geometry";
 import { createExplorationContext } from "@honua/ui";
-import type { Feature, Point, Polygon } from "geojson";
+import type { ExplorationContext } from "@honua/ui";
+import type { Feature, Geometry, Point, Polygon } from "geojson";
 
 interface Unit { [key: string]: unknown; unitId: string; status: string; inRestrictedZone?: boolean; }
 
 export async function runDispatchStream(
-  initialUnits: readonly Feature<Point, Unit>[],
-  airportZone: Feature<Polygon, { name: string }>,
-  stagingZone: Feature<Polygon, { name: string }>,
+  units: readonly Feature<Point, Unit>[],
+  airport: Feature<Polygon, { name: string }>,
   signal: AbortSignal,
 ): Promise<void> {
   const honua = createHonua();
-  const ctx = createExplorationContext({ sourceId: "fleet", features: initialUnits, colorField: "status" });
-  const stream = await honua.stream(await honua.open({ id: "fleet", features: initialUnits }), { signal });
-
-  ctx.registerLayer({ id: "airport", label: "Restricted Perimeter", visible: true, kind: "zone", color: "#f2555a", features: [airportZone] });
-  ctx.registerLayer({ id: "staging", label: "Port Staging", visible: true, kind: "zone", color: "#38bdf8", features: [stagingZone] });
+  const ctx = createExplorationContext({ sourceId: "fleet", features: units, colorField: "status" });
+  const stream = await honua.stream(await honua.open({ id: "fleet", features: units }), { signal });
+  ctx.registerLayer({ id: "airport", label: "Restricted", visible: true, kind: "zone", color: "#f2555a", features: [airport] });
   stream.on("delta", ({ data }) => { if (data.kind === "upsert" && data.feature) ctx.upsertFeature(data.feature); }, { signal });
-  stream.onZoneEnter(airportZone, ({ data }) => {
+  stream.onZoneEnter(airport, ({ data }) => {
     ctx.notify({ severity: "critical", title: `Breach · ${data.feature.properties.unitId}`, detail: String(data.zone.properties.name) });
   }, { signal });
-  stream.onZoneExit(stagingZone, ({ data }) => {
-    ctx.notify({ severity: "info", title: `Departed Staging · ${data.feature.properties.unitId}` });
-  }, { signal });
-
-  // Offline replay pushes directly into the same geofence pipeline:
-  stream.push({ kind: "upsert", feature: initialUnits[0] });
-  console.log("Nearest unit (m):", Math.round(haversineDistanceMeters(initialUnits[0].geometry.coordinates, [-156.45, 20.88] as const)));
+  stream.push({ kind: "upsert", feature: units[0] });
+  console.log("Dist (m):", Math.round(haversineDistanceMeters(units[0].geometry.coordinates, [-156.45, 20.88] as const)));
   await stream.close();
-  ctx.dispose();
-  await honua.dispose();
+  ctx.dispose(); await honua.dispose();
 }
-```
 
-## 2. Editable inspector with draft preservation & `ctx.upsertFeature()` sync
-
-```ts
-import { isHonuaError } from "@honua/sdk";
-import type { HonuaSource } from "@honua/sdk";
-import type { ExplorationContext } from "@honua/ui";
-import type { Feature, Geometry } from "geojson";
-
-export function attachDraftEditor(
+export async function commitDraft(
   ctx: ExplorationContext,
   layer: HonuaSource<Record<string, unknown>>,
+  draft: Feature<Geometry, Record<string, unknown>>,
   signal: AbortSignal,
-): { commit: (draft: Feature<Geometry, Record<string, unknown>>) => Promise<boolean> } {
-  let dirtyId: string | null = null;
-  ctx.subscribe((snap) => {
-    if (snap.selectedFeatureId && snap.selectedFeatureId !== dirtyId) {
-      dirtyId = null; // Load newly selected feature into form only when no unsaved draft for it
+): Promise<boolean> {
+  try {
+    await layer.applyEdits({ updates: [draft] }, { rollbackOnFailure: true, signal });
+    ctx.upsertFeature(draft);
+    return true;
+  } catch (err) {
+    if (isHonuaError(err) && err.kind === "conflict") {
+      ctx.notify({ severity: "high", title: "409 Conflict", detail: `${err.code} (${err.receipt.requestId ?? "n/a"})` });
+      return false;
     }
-  }, { signal });
-
-  return {
-    async commit(draft) {
-      try {
-        await layer.applyEdits({ updates: [draft] }, { rollbackOnFailure: true, signal });
-        dirtyId = null;
-        ctx.upsertFeature(draft); // Updates table, map, AND snap.selectedFeature atomically
-        return true;
-      } catch (err) {
-        if (isHonuaError(err) && err.kind === "conflict") {
-          dirtyId = String(draft.id ?? ""); // Preserve unsaved draft and surface conflict receipt
-          ctx.notify({ severity: "high", title: "409 Edit Conflict", detail: `${err.code} (${err.receipt.requestId ?? "n/a"})` });
-          return false;
-        }
-        throw err;
-      }
-    },
-  };
+    throw err;
+  }
 }
 ```
 
 ## 3. Safety, disposal, and error checklist
 
-- **Teardown:** Pass an `AbortSignal` to `honua.stream()`, `stream.on*()`, and `ctx.subscribe()`, and call `stream.close()`, `ctx.dispose()`, and `honua.dispose()` on unload.
-- **XSS-safe alerts & templates:** Escape any custom HTML output with `escapeHtml()`; `<honua-alert-banner>` and `<honua-map>` popups auto-escape values.
-- **Typed receipts:** Handle `HonuaError` (`err.kind === "conflict"` / `"validation"`) and inspect `err.receipt` (`requestId`, `fieldErrors`, `details`).
+- **Teardown:** Pass `AbortSignal` to `honua.stream()`, `stream.on*()`, `ctx.subscribe()`; call `stream.close()`, `ctx.dispose()`, `honua.dispose()` on unload.
+- **XSS-safe alerts & templates:** Escape custom HTML with `escapeHtml()`; `<honua-alert-banner>` and `<honua-map>` popups auto-escape values.
+- **Typed receipts:** Handle `HonuaError` (`err.kind === "conflict"` / `"validation"`) and inspect `err.receipt` (`requestId`, `fieldErrors`).

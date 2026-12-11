@@ -1,41 +1,53 @@
 ---
 name: build-a-dashboard
-description: Build linked GIS dashboards and real-time operational views with @honua/ui <honua-exploration>, ExplorationContext filters, alerts, and React hooks.
+description: Build extent-linked GIS dashboards with @honua/ui <honua-exploration>, opt-in reactive coupling, bidirectional table/chart/legend/time-slider filters, and React hooks.
 status: verified-offline
 sdk: "@honua/ui@1.0.0-alpha.0"
 ---
 
 # Build a Dashboard with @honua/ui
 
-Use ONE `<honua-exploration>` container backed by ONE `ExplorationContext` store.
-Child controls discover the store via W3C `context-request` and compose keyed filters
-non-destructively with `AND`. Import `maplibre-gl/dist/maplibre-gl.css` once in your app entry.
+Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` or cross-filter sync JS**. Import `maplibre-gl/dist/maplibre-gl.css` once.
 
-## 1. Declarative cross-filtering dashboard (with alerts & theme toggle)
+## 1. Opt-in reactive coupling matrix (selective per control)
+
+| Attribute | Applies to | Effect |
+| --- | --- | --- |
+| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Opt-in viewport coupling: recalculates live on map pan/zoom |
+| `interactive` | `legend` | Opt-in swatch click cross-filtering (`legend` clause + live counts) |
+| `filterable` / `zoom-on-select` | `feature-table` | Inline `table-filter` syncing map/charts; row click flies map camera |
+| `follow="filters,selection,extent"` | Any `<honua-*>` | Explicitly choose which slices a control listens to (or `"none"`) |
+| `publish="filters,selection"` | Any `<honua-*>` | Explicitly choose which slices a control emits (or `"none"`) |
+| `isolated` | Any `<honua-*>` | Pin control to global baseline (ignores & emits no shared state) |
+
+Custom event hooks: drop `<script type="application/json">[{"on":"feature.selected","action":"notify","title":"Selected $event.properties.tmk"}]</script>` inside `<honua-exploration>`.
+
+## 2. Zero-glue viewport-linked BI workbench
 
 ```html
 <honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone">
   <honua-alert-banner allow-acknowledge show-nominal max-items="3"></honua-alert-banner>
-  <honua-indicator stat="count" label="Active Parcels"></honua-indicator>
-  <honua-indicator stat="sum" field="assessed_value" format="currency" label="Assessed Value"></honua-indicator>
+  <honua-indicator stat="count" follow-extent label="Parcels in View"></honua-indicator>
+  <honua-indicator stat="avg" field="assessed_value" format="currency" follow-extent label="Avg Value"></honua-indicator>
+  <honua-indicator stat="count" isolated label="Dataset Total"></honua-indicator>
+  <honua-basemap-switcher presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
+  <honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider>
   <honua-search placeholder="Search TMK or zone"></honua-search>
   <honua-filter-builder fields="zone,assessed_value"></honua-filter-builder>
-  <honua-export format="csv" fields="tmk,zone,assessed_value" label="Export CSV"></honua-export>
+  <honua-export format="csv" fields="tmk,zone,assessed_value" follow-extent label="Export View"></honua-export>
   <honua-map center="-156.34,20.80" zoom="10" color-field="zone" popup-fields="tmk,zone,assessed_value"></honua-map>
-  <honua-chart group-by="zone" stat="count" label="By Zone" cross-filter="true"></honua-chart>
-  <honua-feature-table fields="tmk,zone,assessed_value,acres" label="Parcels" page-size="10"></honua-feature-table>
+  <honua-chart group-by="zone" stat="count" follow-extent cross-filter="true" label="By Zone"></honua-chart>
+  <honua-legend title="Zoning" interactive follow-extent></honua-legend>
+  <honua-feature-table fields="tmk,zone,assessed_value,acres" filterable follow-extent zoom-on-select page-size="10"></honua-feature-table>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-- Toggle light/dark mode dynamically with `exp.setAttribute("theme", "dark")` — `<honua-map>` repaints immediately.
-- For remote servers, add `endpoint="https://demo.honua.io" source="maui-parcels/0"`.
-
-## 2. Vanilla TS `ExplorationContext` (local data, pinned filters, alerts)
+## 3. Programmatic `ExplorationContext` (local data, extent, pinned filters)
 
 ```ts
-import { evaluateFilter, filter } from "@honua/sdk";
-import { combineFilterExprs, defineHonuaElements, ensureHonuaTheme, registerHonuaSource } from "@honua/ui";
+import { filter } from "@honua/sdk";
+import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource } from "@honua/ui";
 import type { HonuaExplorationElement } from "@honua/ui";
 import type { Feature } from "geojson";
 
@@ -45,22 +57,16 @@ export function wireDashboard(exp: HonuaExplorationElement, features: readonly F
   registerHonuaSource("maui-parcels", { features, colorField: "zone" });
 
   const ctx = exp.context;
-  // Pin temporal/scope filters so <honua-filter-builder> "Reset all" preserves them:
-  ctx.setFilter("time-window", filter.between("week", 2, 3), { label: "Weeks 2–3", pinned: true });
-  ctx.setFilter("severity", filter.eq("severity", "high"), { label: "High severity" });
-
-  const alertId = ctx.notify({ severity: "critical", title: "Surge Detected", detail: "+150% critical incidents" });
-  ctx.acknowledgeAlert(alertId);
-
+  // Pinned clauses survive <honua-filter-builder> "Reset all" (used by <honua-time-slider> too):
+  ctx.setFilter("time-window", filter.between("year", 2018, 2024), { label: "2018–2024", pinned: true });
   ctx.subscribe((snap) => {
-    const combined = combineFilterExprs(Object.values(snap.filterClauses).map((c) => c.expr));
-    const checkCount = combined ? snap.allFeatures.filter((f) => evaluateFilter(f, combined)).length : snap.allFeatures.length;
-    console.log("Filtered:", snap.features.length, "verified:", checkCount);
+    const inView = ctx.getVisibleFeatures({ followExtent: true });
+    console.log("Filtered:", snap.features.length, "in view:", inView.length);
   }, { signal });
 }
 ```
 
-## 3. React hooks over the same `ExplorationContext`
+## 4. React hooks over the same `ExplorationContext`
 
 ```tsx
 import { filter } from "@honua/sdk";
@@ -70,12 +76,12 @@ import type { ExplorationContext } from "@honua/ui";
 export function SummaryBar({ context }: { context: ExplorationContext }) {
   const { setFilter } = useFilters(context);
   const { featureId, openDrawer } = useSelection(context);
-  const total = useMetric("sum", "assessed_value", context);
+  const inView = useMetric("sum", "assessed_value", context, { followExtent: true });
 
   return (
     <ExplorationProvider context={context}>
-      <button type="button" onClick={() => setFilter("bar", filter.eq("zone", "Residential"))}>
-        Residential ({total.count} · {featureId ?? "none"})
+      <button type="button" onClick={() => setFilter("bar", filter.eq("zone", "R-1"))}>
+        R-1 ({inView.count} in view · {featureId ?? "none"})
       </button>
       <button type="button" onClick={() => openDrawer()}>Inspect</button>
     </ExplorationProvider>
@@ -83,8 +89,8 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
 }
 ```
 
-## 4. Safety, disposal, and error checklist
+## 5. Safety, disposal, and error checklist
 
-- **Automatic cleanup:** `<honua-exploration>` disposes its context and client on `disconnectedCallback()`; pass `{ signal }` to `ctx.subscribe()` or call `ctx.dispose()` / `using`.
-- **XSS-safe rendering:** All built-in controls escape templates and table values with `escapeHtml`.
-- **Capability adaptation & errors:** Controls disable when `capabilities.filter`/`query` is false; inspect `HonuaError.receipt` instead of swallowing failures.
+- **Automatic cleanup:** `<honua-exploration>` and `<honua-time-slider>` auto-dispose contexts/timers on `disconnectedCallback()`; pass `{ signal }` to `ctx.subscribe()` or call `ctx.dispose()`.
+- **XSS-safe rendering:** All built-in controls escape templates and cell values with `escapeHtml`.
+- **Capability adaptation & errors:** Controls disable when `capabilities.filter`/`query` is false; inspect `HonuaError.receipt`.
