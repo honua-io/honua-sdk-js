@@ -77,6 +77,39 @@ function computeBBox(features: readonly Feature[]): BBox | null {
   return Number.isFinite(minX) ? [minX, minY, maxX, maxY] : null;
 }
 
+function computeGeometryCentroid(geom: Geometry): [number, number] | null {
+  if (geom.type === "Point") return [geom.coordinates[0], geom.coordinates[1]];
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  const visit = (coords: unknown): void => {
+    if (!Array.isArray(coords) || coords.length === 0) return;
+    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+      if (coords[0] < minX) minX = coords[0];
+      if (coords[1] < minY) minY = coords[1];
+      if (coords[0] > maxX) maxX = coords[0];
+      if (coords[1] > maxY) maxY = coords[1];
+      return;
+    }
+    for (const c of coords) visit(c);
+  };
+  if ("coordinates" in geom) visit(geom.coordinates);
+  return Number.isFinite(minX) ? [(minX + maxX) / 2, (minY + maxY) / 2] : null;
+}
+
+function geometryForPreset(geom: Geometry, viz: VisualizationPreset | null): Geometry {
+  if (!viz) return geom;
+  if (
+    (viz.kind === "proportional-symbol" || viz.kind === "heatmap" || viz.kind === "cluster") &&
+    (geom.type === "Polygon" || geom.type === "MultiPolygon")
+  ) {
+    const c = computeGeometryCentroid(geom);
+    if (c) return { type: "Point", coordinates: c };
+  }
+  return geom;
+}
+
 function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
   const layers = map.getStyle?.()?.layers;
   if (!Array.isArray(layers)) return undefined;
@@ -1002,6 +1035,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         const fid = getFeatureId(f, idx);
         return {
           ...f,
+          geometry: geometryForPreset(f.geometry, viz),
           properties: {
             ...(f.properties ?? {}),
             __honuaId: fid,
@@ -1021,6 +1055,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         const isAlert = Boolean((f.properties as Record<string, unknown> | null)?.inRestrictedZone);
         return {
           ...f,
+          geometry: geometryForPreset(f.geometry, viz),
           properties: {
             ...(f.properties ?? {}),
             __honuaId: fid,

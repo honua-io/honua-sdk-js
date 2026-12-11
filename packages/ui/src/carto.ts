@@ -4,6 +4,7 @@ import type { BBox, Feature, Geometry, Position } from "geojson";
 
 export const UI_PALETTES = {
   blues: ["#b8d8eb", "#74b3d8", "#3587be", "#125c96", "#083661"],
+  "yl-or-rd": ["#fee5c2", "#fdbb74", "#f17942", "#d73827", "#8f0f19"],
   "teal-gold": ["#c8e6df", "#6ec0b5", "#278e8d", "#c78b2a", "#784412"],
   viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
   "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
@@ -288,6 +289,22 @@ export function computeAutoBreaks(
   return breaks.length > 0 ? breaks : [niceRound((min + max) / 2)];
 }
 
+/**
+ * Evenly samples `count` colors spanning from the first to the last stop of `palette`
+ * so 3-class and 4-class choropleths always use the full perceptual luminance range.
+ */
+export function sampleUiPalette(palette: readonly string[], count: number): readonly string[] {
+  if (count <= 0 || palette.length === 0) return palette;
+  if (count === palette.length) return palette;
+  if (count === 1) return [palette[Math.floor(palette.length / 2)]];
+  const out: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const idx = Math.round((i * (palette.length - 1)) / (count - 1));
+    out.push(palette[Math.min(idx, palette.length - 1)]);
+  }
+  return out;
+}
+
 export function resolveChoroplethColor(
   value: unknown,
   breaks: readonly number[],
@@ -297,11 +314,12 @@ export function resolveChoroplethColor(
   if (value === null || value === undefined || value === "") return nullColor;
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num)) return nullColor;
+  const sampled = sampleUiPalette(palette, breaks.length + 1);
   let bin = 0;
   for (let i = 0; i < breaks.length; i += 1) {
     if (num >= breaks[i]) bin = i + 1;
   }
-  return palette[Math.min(bin, palette.length - 1)];
+  return sampled[Math.min(bin, sampled.length - 1)];
 }
 
 /**

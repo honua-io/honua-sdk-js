@@ -11,6 +11,7 @@ import {
   resolveNullColor,
   resolveProportionalRadius,
   resolveUiPalette,
+  sampleUiPalette,
 } from "../carto.js";
 import { ICONS, formatLabel, formatMetricValue, parseCsvList } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
@@ -279,6 +280,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
             );
 
       const binCount = breaks.length + 1;
+      const sampledPalette = sampleUiPalette(palette, binCount);
       let nullCount = 0;
       const binCounts = new Array<number>(binCount).fill(0);
       for (const f of scopeFeatures) {
@@ -295,7 +297,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
       }
 
       for (let i = 0; i < binCount; i += 1) {
-        const color = palette[Math.min(i, palette.length - 1)];
+        const color = sampledPalette[Math.min(i, sampledPalette.length - 1)];
         const minBound = i === 0 ? null : breaks[i - 1];
         const maxBound = i < breaks.length ? breaks[i] : null;
         let labelText: string;
