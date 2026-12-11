@@ -164,6 +164,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     "pitch",
     "bearing",
     "basemap",
+    "basemap-switcher",
     "preset",
     "field",
     "breaks",
@@ -492,6 +493,7 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   private ensureDom(): void {
     if (this.shellEl) return;
+    const slottedChildren = Array.from(this.children);
     this.innerHTML = "";
 
     const shell = document.createElement("div");
@@ -505,6 +507,43 @@ export class HonuaMapElement extends HonuaBaseElement {
     swipeOverlay.className = "honua-map-swipe-overlay";
     swipeOverlay.hidden = true;
     shell.appendChild(swipeOverlay);
+
+    const overlaySlots: Record<string, HTMLDivElement> = {
+      "top-left": document.createElement("div"),
+      "top-right": document.createElement("div"),
+      "bottom-left": document.createElement("div"),
+      "bottom-right": document.createElement("div"),
+    };
+    for (const [pos, el] of Object.entries(overlaySlots)) {
+      el.className = `honua-map-overlay honua-map-overlay-${pos}`;
+      shell.appendChild(el);
+    }
+
+    let hasChildBasemapSwitcher = false;
+    for (const child of slottedChildren) {
+      if (child.tagName.toLowerCase() === "honua-basemap-switcher") {
+        hasChildBasemapSwitcher = true;
+      }
+      const requested = (child.getAttribute("slot") ?? child.getAttribute("position") ?? "top-left")
+        .trim()
+        .toLowerCase();
+      const targetSlot = overlaySlots[requested] ?? overlaySlots["top-left"];
+      targetSlot.appendChild(child);
+    }
+
+    const basemapSwitcherAttr = this.getAttribute("basemap-switcher");
+    if (
+      this.hasAttribute("basemap-switcher") &&
+      basemapSwitcherAttr !== "false" &&
+      basemapSwitcherAttr !== "0" &&
+      !hasChildBasemapSwitcher
+    ) {
+      const switcher = document.createElement("honua-basemap-switcher");
+      if (basemapSwitcherAttr && basemapSwitcherAttr !== "true" && basemapSwitcherAttr !== "") {
+        switcher.setAttribute("presets", basemapSwitcherAttr);
+      }
+      overlaySlots["top-left"].appendChild(switcher);
+    }
 
     const hud = document.createElement("div");
     hud.className = "honua-map-hud";

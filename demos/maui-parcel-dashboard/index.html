@@ -38,7 +38,7 @@
           <honua-export format="csv" fields="tmk,community,zone,assessed_value,acres,flood_zone" label="Export CSV"></honua-export>
         </div>
 
-        <honua-map class="map-slot" center="-156.34,20.80" zoom="9.3" basemap="light" color-field="zone" popup-title="Parcel {tmk}" popup-fields="community,zone,assessed_value,acres" tooltip="{tmk} · {community} ({zone})"></honua-map>
+        <honua-map class="map-slot" center="-156.34,20.80" zoom="9.3" basemap="light" basemap-switcher color-field="zone" popup-title="Parcel {tmk}" popup-fields="community,zone,assessed_value,acres" tooltip="{tmk} · {community} ({zone})"></honua-map>
 
         <div class="side-stack">
           <honua-chart group-by="zone" stat="count" label="Parcels by Zoning" cross-filter="true"></honua-chart>

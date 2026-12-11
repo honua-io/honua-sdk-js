@@ -48,9 +48,10 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
 
 ```html
 <honua-exploration source="maui-local" layout="split" theme="light" color-field="zone">
-  <honua-basemap-switcher presets="daylight,dark,terrain,satellite" label="Basemap"></honua-basemap-switcher>
   <honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe>
-  <honua-map center="-156.34,20.80" zoom="10" preset="categorical" field="zone" filter-mode="dim" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}"></honua-map>
+  <honua-map center="-156.34,20.80" zoom="10" preset="categorical" field="zone" filter-mode="dim" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}">
+    <honua-basemap-switcher position="top-left" presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
+  </honua-map>
   <honua-layer-list label="Layers"></honua-layer-list>
   <honua-legend title="Legend" interactive follow-extent></honua-legend>
   <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>

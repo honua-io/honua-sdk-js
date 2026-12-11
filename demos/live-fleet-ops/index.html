@@ -34,7 +34,7 @@
         <honua-indicator class="span-3" stat="avg" field="fuelPct" format="percent" label="Average Fuel Reserve" delta-label="Across active vessels"></honua-indicator>
         <honua-indicator class="span-3" stat="max" field="speedKnots" format="decimal" unit="kn" label="Peak Vessel Speed" delta-label="Current reporting interval"></honua-indicator>
 
-        <honua-map class="map-slot" center="-157.90,21.298" zoom="11.2" basemap="dark" color-field="vesselType" popup-title="{unitId} · {callsign}" popup-fields="vesselType,status,speedKnots,heading,zoneName" tooltip="{unitId} ({callsign}) · {speedKnots} kn"></honua-map>
+        <honua-map class="map-slot" center="-157.90,21.298" zoom="11.2" basemap="dark" basemap-switcher color-field="vesselType" popup-title="{unitId} · {callsign}" popup-fields="vesselType,status,speedKnots,heading,zoneName" tooltip="{unitId} ({callsign}) · {speedKnots} kn"></honua-map>
 
         <div class="side-stack">
           <honua-chart group-by="vesselType" stat="count" label="Units by Vessel Class" cross-filter="true"></honua-chart>

@@ -35,6 +35,7 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
     "presets",
     "value",
     "label",
+    "position",
     ...HONUA_COUPLING_ATTRIBUTES,
     "source",
     "for",
