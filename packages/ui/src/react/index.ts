@@ -225,6 +225,7 @@ export interface HonuaIntrinsicElements {
       pitch?: NumAttr;
       bearing?: NumAttr;
       basemap?: string;
+      projection?: "mercator" | "globe" | string;
       "basemap-switcher"?: BoolAttr;
       preset?: string;
       field?: string;
@@ -356,6 +357,7 @@ export interface HonuaIntrinsicElements {
       max?: NumAttr;
       mode?: string;
       interval?: NumAttr;
+      speeds?: string;
       autoplay?: BoolAttr;
       label?: string;
     }

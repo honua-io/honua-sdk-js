@@ -24,27 +24,27 @@ export interface HonuaElementDescriptor {
 }
 
 const ELEMENT_PAIRS: readonly (readonly [string, { readonly observedAttributes: readonly string[] }])[] = [
-  ["honua-exploration", HonuaExplorationElement],
-  ["honua-map", HonuaMapElement],
-  ["honua-indicator", HonuaIndicatorElement],
-  ["honua-chart", HonuaChartElement],
-  ["honua-feature-table", HonuaFeatureTableElement],
-  ["honua-feature-inspection", HonuaFeatureInspectionElement],
-  ["honua-filter-builder", HonuaFilterBuilderElement],
-  ["honua-layer-list", HonuaLayerListElement],
-  ["honua-legend", HonuaLegendElement],
-  ["honua-search", HonuaSearchElement],
-  ["honua-export", HonuaExportElement],
-  ["honua-alert-banner", HonuaAlertBannerElement],
-  ["honua-time-slider", HonuaTimeSliderElement],
-  ["honua-swipe", HonuaSwipeElement],
-  ["honua-basemap-switcher", HonuaBasemapSwitcherElement],
-  ["honua-story", HonuaStoryElement],
-  ["honua-story-step", HonuaStoryStepElement],
+  ["exploration", HonuaExplorationElement],
+  ["map", HonuaMapElement],
+  ["indicator", HonuaIndicatorElement],
+  ["chart", HonuaChartElement],
+  ["feature-table", HonuaFeatureTableElement],
+  ["feature-inspection", HonuaFeatureInspectionElement],
+  ["filter-builder", HonuaFilterBuilderElement],
+  ["layer-list", HonuaLayerListElement],
+  ["legend", HonuaLegendElement],
+  ["search", HonuaSearchElement],
+  ["export", HonuaExportElement],
+  ["alert-banner", HonuaAlertBannerElement],
+  ["time-slider", HonuaTimeSliderElement],
+  ["swipe", HonuaSwipeElement],
+  ["basemap-switcher", HonuaBasemapSwitcherElement],
+  ["story", HonuaStoryElement],
+  ["story-step", HonuaStoryStepElement],
 ];
 
-export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = ELEMENT_PAIRS.map(([tag, ctor]) => ({
-  tag,
+export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = ELEMENT_PAIRS.map(([t, ctor]) => ({
+  tag: `honua-${t}`,
   ctor: ctor as unknown as CustomElementConstructor,
   observedAttributes: ctor.observedAttributes,
 }));

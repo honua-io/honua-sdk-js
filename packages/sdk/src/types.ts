@@ -447,6 +447,7 @@ export interface HonuaMapLike {
   setPaintProperty?(layerId: string, name: string, value: unknown): unknown;
   setLayoutProperty?(layerId: string, name: string, value: unknown): unknown;
   setStyle?(style: string | Record<string, unknown>): unknown;
+  setProjection?(projection: { readonly type: "mercator" | "globe" | string }): unknown;
   getStyle?(): { readonly layers?: readonly Record<string, unknown>[] } | undefined;
   getCenter?(): { lng: number; lat: number };
   getZoom?(): number;

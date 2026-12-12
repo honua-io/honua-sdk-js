@@ -219,6 +219,7 @@ export function classifyBreaks(
   values: readonly number[],
   method: ClassificationMethod = "quantile",
   classes = 5,
+  palette?: readonly string[] | string | boolean,
 ): readonly number[] {
   const finite = values.filter((v) => Number.isFinite(v));
   if (finite.length === 0) return DEFAULT_CHOROPLETH_BREAKS;
@@ -228,6 +229,23 @@ export function classifyBreaks(
   if (min === max) return [niceRound(min)];
 
   const count = Math.max(2, Math.min(classes, sorted.length));
+  const isDiv =
+    palette === true ||
+    (typeof palette === "string" && palette.trim().toLowerCase() === "blue-neutral-rust") ||
+    (Array.isArray(palette) &&
+      palette.length === HONUA_PALETTES["blue-neutral-rust"].length &&
+      palette.every((c, i) => c === HONUA_PALETTES["blue-neutral-rust"][i]));
+  if (isDiv && min < 0 && max > 0) {
+    const m = Math.max(Math.abs(min), Math.abs(max));
+    const half = Math.floor((count - 1) / 2);
+    const pos: number[] = [];
+    for (let i = 1; i <= half; i += 1) {
+      const idx = count % 2 === 0 ? i : i - 0.5;
+      pos.push(niceRound((2 * m * idx) / count));
+    }
+    const sym = dedupeSortedBreaks([...pos.map((v) => -v).reverse(), ...(count % 2 === 0 ? [0] : []), ...pos]);
+    return sym.length > 0 ? sym : [0];
+  }
   if (method === "equal-interval") {
     const step = (max - min) / count;
     const raw: number[] = [];
@@ -359,7 +377,12 @@ export function buildVisualizationPreset(
       preset.breaks && preset.breaks.length > 0
         ? preset.breaks
         : preset.values && preset.values.length > 0 && preset.classification !== "manual"
-          ? classifyBreaks(preset.values, preset.classification ?? "quantile", preset.classes ?? palette.length)
+          ? classifyBreaks(
+              preset.values,
+              preset.classification ?? "quantile",
+              preset.classes ?? palette.length,
+              preset.palette,
+            )
           : DEFAULT_CHOROPLETH_BREAKS;
 
     const sampledPalette = samplePalette(palette, breaks.length + 1);
@@ -594,7 +617,12 @@ export function buildVisualizationPreset(
           preset.breaks && preset.breaks.length > 0
             ? preset.breaks
             : preset.values && preset.values.length > 0 && preset.classification !== "manual"
-              ? classifyBreaks(preset.values, preset.classification ?? "quantile", preset.classes ?? palette.length)
+              ? classifyBreaks(
+                  preset.values,
+                  preset.classification ?? "quantile",
+                  preset.classes ?? palette.length,
+                  preset.palette,
+                )
               : DEFAULT_CHOROPLETH_BREAKS;
         const sampled = samplePalette(palette, breaks.length + 1);
         const { valueExpr, validCond } = buildValueExpression(colorField);

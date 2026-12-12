@@ -1,54 +1,73 @@
 ---
 name: connect-data
-description: Connect to Honua layers, local datasets, OGC APIs, GeoParquet 2.0, PMTiles, and COG with @honua/sdk using typed filters, exact geometry helper signatures, and atomic edits.
+description: Connect to Honua layers, local datasets, STAC v1.1 catalogs, OGC APIs, GeoParquet 2.0, routing/isochrones, geocoding, and offline edit queues with @honua/sdk.
 status: verified-offline
 sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
 
 # Connect Data with @honua/sdk
 
-Use one client (`createHonua()`) across Honua REST layers (`/layers/{service}/{layer}[/query|/edits]`),
-local in-memory FeatureCollections, OGC API Features, GeoParquet v1/v2, PMTiles, and COG. Use extensionless relative TS imports (`./data/parcels`).
+Use one client (`createHonua()`) across Honua REST layers (`/layers/{service}/{layer}[/query|/edits]`), local FeatureCollections, STAC v1.1 `catalog.json`, OGC API Features, GeoParquet v1/v2, PMTiles, and COG. Use extensionless relative TS imports (`./data/parcels`).
 
-## 1. Local datasets, custom `fetch`, & protocol-neutral queries
+## 1. Local datasets, STAC v1.1 discovery, GeoParquet & geometry
 
 ```ts
-import { createHonua, filter } from "@honua/sdk";
+import { createHonua, filter, parseGeoParquetMetadata } from "@honua/sdk";
 import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
 import type { Feature, Polygon } from "geojson";
 
 interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_value: number; }
 
-export async function screenLocalAndRemote(parcels: readonly Feature<Polygon, Parcel>[]): Promise<void> {
-  const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // pass `{ fetch }` for mock/custom transport
+export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[]): Promise<void> {
+  const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // pass `{ fetch }` for custom transport
   try {
-    // 1. Local in-memory source infers Parcel automatically from typed features:
     const local = await honua.open({ id: "parcels", features: parcels });
     const origin = [-156.45, 20.88] as const;
-    const zoneRing = bufferPoint(origin, 500);
-    const hits = await local.query({ intersects: zoneRing, filter: filter.gte("assessed_value", 500_000) });
-
-    // 2. Subpath @honua/sdk/geometry helpers (exact signatures):
+    const ring = bufferPoint(origin, 500);
+    const hits = await local.query({ intersects: ring, filter: filter.gte("assessed_value", 500_000) });
     const distM = haversineDistanceMeters(origin, [-156.44, 20.89] as const);
-    const areaM2 = geodesicAreaSqMeters(zoneRing);
-    const inside = pointInPolygon(origin, zoneRing.coordinates); // (point: readonly number[], rings: Position[][])
-    const overlaps = hits.features.filter((f) => geometryIntersects(f.geometry, zoneRing));
-
-    // 3. Remote Honua layer & cloud-native GeoParquet v2:
-    const remote = honua.layer<Parcel>("maui-parcels", 0);
+    const areaM2 = geodesicAreaSqMeters(ring);
+    const inside = pointInPolygon(origin, ring.coordinates); // (point, rings: Position[][])
+    const overlaps = hits.features.filter((f) => geometryIntersects(f.geometry, ring));
+    const stac = await honua.open("https://cdn.honua.io/stac/catalog.json"); // STAC v1.1 auto-discovery
     const parks = await honua.geoparquet("https://cdn.honua.io/places-v2.parquet");
-    const [r, p] = await Promise.all([remote.query({ limit: 50 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] })]);
-    console.log(distM, areaM2, inside, overlaps.length, r.features.length, p.features.length);
+    const gpMeta = parseGeoParquetMetadata({ version: "2.0.0", primary_column: "geometry", columns: { geometry: {} } });
+    const [s, p] = await Promise.all([stac.query({ limit: 25 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] })]);
+    console.log(distM, areaM2, inside, overlaps.length, gpMeta.primaryColumn, s.features.length, p.features.length);
   } finally {
     await honua.dispose();
   }
 }
 ```
 
-## 2. Atomic edits & structured 409 conflict receipts
+## 2. Routing, isochrones, geocoding & offline edit queue
 
 ```ts
-import { HonuaHttpError, createHonua, isHonuaError } from "@honua/sdk";
+import { createHonua } from "@honua/sdk";
+import { createGeocoder } from "@honua/sdk/geocoding";
+import { createOfflineQueue } from "@honua/sdk/offline";
+import { isochrone, route } from "@honua/sdk/routing";
+import type { Feature, Point } from "geojson";
+
+export async function planFieldWork(draft: Feature<Point, { siteId: string; notes: string }>): Promise<void> {
+  const origin = [-156.45, 20.88] as const;
+  const catchments = isochrone({ origin, minutes: [5, 10, 15], mode: "drive" });
+  const trip = await route([origin, [-156.42, 20.91]], { mode: "drive" }); // offline fallback or remote `{ baseUrl }`
+  const places = await createGeocoder({ baseUrl: "https://demo.honua.io" }).forward("Wailuku", { limit: 3 });
+  const honua = createHonua({ baseUrl: "https://demo.honua.io" });
+  const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
+  queue.enqueue("inspections", { adds: [draft] });
+  try {
+    if (queue.pending().length > 0) await queue.flush(() => honua.layer("field", 0));
+    console.log(catchments.features.length, trip.durationSeconds, places.length);
+  } finally { await honua.dispose(); }
+}
+```
+
+## 3. Atomic edits, 409 conflicts & capability errors
+
+```ts
+import { HonuaCapabilityNotSupportedError, HonuaHttpError, createHonua, isHonuaError } from "@honua/sdk";
 import type { HonuaFieldFailure } from "@honua/sdk";
 import type { Feature, Point } from "geojson";
 
@@ -62,28 +81,17 @@ export async function saveParcelEdit(
     await parcels.applyEdits({ updates: [feature] }, { rollbackOnFailure: true });
     return { ok: true };
   } catch (err) {
-    if (isHonuaError(err)) {
-      // `err.receipt` is always defined; HTTP 409 JSON `{ code, requestId, fieldErrors, serverFeature }` is parsed automatically:
-      if (err.kind === "conflict") {
-        console.warn("Conflict", err.code, err.receipt.requestId, err.receipt.correlationId);
-        return {
-          ok: false,
-          fieldErrors: err.receipt.fieldErrors,
-          serverFeature: err.receipt.details?.serverFeature ?? (err instanceof HonuaHttpError ? err.body : undefined),
-        };
-      }
-      if (err.kind === "capability") return { ok: false };
+    if (err instanceof HonuaCapabilityNotSupportedError) return { ok: false };
+    if (isHonuaError(err) && err.kind === "conflict") {
+      return { ok: false, fieldErrors: err.receipt.fieldErrors, serverFeature: err.receipt.details?.serverFeature ?? (err instanceof HonuaHttpError ? err.body : undefined) };
     }
     throw err;
-  } finally {
-    await honua.dispose();
-  }
+  } finally { await honua.dispose(); }
 }
 ```
 
-## 3. Subpath exports & safety checklist
+## 4. Subpath exports & safety checklist
 
-- **Subpaths:** `@honua/sdk/geometry` (`bufferPoint(lngLat, radiusM)`, `buffer(geom, radiusM)`, `geometryIntersects(a, b)`, `pointInPolygon(lngLat, polygon.coordinates)`, `haversineDistanceMeters(a, b)`, `geodesicAreaSqMeters(geom)`, `computeGeometryBBox(geom)`, `reprojectPoint(lngLat, fromCrs, toCrs)`), `@honua/sdk/routing` (`createRouter`), `@honua/sdk/offline` (`createOfflineEditQueue`).
-- **Dispose clients:** Use `try/finally` with `await honua.dispose()` (works everywhere) or `await using` when ESNext explicit resource management is enabled.
-- **Keep every spatial match:** Collect `matches.features.map(...)` instead of only `features[0]`.
-- **XSS & receipt safety:** Escape rendered properties with `escapeHtml()`; build filters with `filter.*` (never raw SQL); log `err.receipt` (credentials auto-redacted).
+- **Subpaths:** `@honua/sdk/geometry` (`bufferPoint`, `buffer`, `geometryIntersects`, `pointInPolygon`, `haversineDistanceMeters`, `geodesicAreaSqMeters`, `computeGeometryBBox`, `reprojectPoint`), `@honua/sdk/routing` (`route`, `isochrone`, `createRouter`), `@honua/sdk/geocoding` (`createGeocoder`), `@honua/sdk/offline` (`createOfflineQueue`, `createOfflineEditQueue`).
+- **Dispose & errors:** Always `await honua.dispose()` (or `await using`); inspect `HonuaCapabilityNotSupportedError` and `err.receipt` (credentials auto-redacted).
+- **Spatial fidelity & XSS:** Keep every match (`matches.features.map(...)`), build filters with `filter.*`, and escape rendered properties with `escapeHtml()`.

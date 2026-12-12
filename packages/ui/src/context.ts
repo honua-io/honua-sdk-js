@@ -71,20 +71,10 @@ function filterByExtent(features: readonly Feature[], extent: BBox | null): Feat
 function inferFields(features: readonly Feature[]): SourceField[] {
   const m = new Map<string, SourceField["type"]>();
   for (const f of features.slice(0, 64)) {
-    const p = f.properties;
-    if (!p) continue;
-    for (const [k, v] of Object.entries(p)) {
+    for (const [k, v] of Object.entries(f.properties ?? {})) {
       if (m.has(k) || v === null || v === undefined) continue;
-      m.set(
-        k,
-        typeof v === "number"
-          ? "number"
-          : typeof v === "boolean"
-            ? "boolean"
-            : typeof v === "string"
-              ? "string"
-              : "json",
-      );
+      const t = typeof v;
+      m.set(k, t === "number" || t === "boolean" || t === "string" ? t : "json");
     }
   }
   return [...m.entries()].map(([name, type]) => ({ name, type }));
@@ -226,7 +216,7 @@ export class ExplorationContext implements Disposable {
     this.cf = field;
     this.cc = {};
     this.buildCat();
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   getCategoryColor(category: string): string {
@@ -295,7 +285,7 @@ export class ExplorationContext implements Disposable {
     this.err = null;
     this.buildCat();
     if (this.sid) this.syncPrim(options?.label ?? this.sid);
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   upsertFeature(feature: Feature, options?: MutationOptions): void {
@@ -310,7 +300,7 @@ export class ExplorationContext implements Disposable {
     this.captureLayerProperties(feature);
     if (!this.flds.length) this.flds = inferFields(this.allF);
     this.buildCat();
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   deleteFeature(id: string | number, options?: MutationOptions): void {
@@ -321,13 +311,13 @@ export class ExplorationContext implements Disposable {
       this.sf = null;
       this.sfId = null;
     }
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setCapabilities(capabilities: Partial<SourceCapabilities>, options?: MutationOptions): void {
     if (this.dis) return;
     this.cap = { ...this.cap, ...capabilities };
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setFilter(ownerId: string, expr: FilterExpr | null, options?: MutationOptions): void {
@@ -338,7 +328,7 @@ export class ExplorationContext implements Disposable {
     } else {
       this.fc.set(ownerId, { ownerId, expr, label: options?.label, ...(options?.pinned ? { pinned: true } : {}) });
     }
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setSpatialFilter(ownerId: string, geometry: Geometry | null, options?: MutationOptions): void {
@@ -355,7 +345,7 @@ export class ExplorationContext implements Disposable {
         ...(options?.pinned ? { pinned: true } : {}),
       });
     }
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   clearFilters(options?: {
@@ -370,13 +360,13 @@ export class ExplorationContext implements Disposable {
     this.fc.clear();
     for (const [k, c] of keep) this.fc.set(k, c);
     this.sq = "";
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setSearch(text: string, options?: MutationOptions): void {
     if (this.dis || this.sq === text) return;
     this.sq = text;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   private normSel(feature: Feature) {
@@ -402,12 +392,12 @@ export class ExplorationContext implements Disposable {
       this.sf = null;
       this.sfId = null;
       if (options?.openDrawer === false) this.dr = false;
-      this.commit(options?.actorId);
+      this.cm(options);
       return;
     }
     const { fid, normalized, mergedProps } = this.normSel(feature);
     if (options?.openDrawer) this.dr = true;
-    this.commit(options?.actorId);
+    this.cm(options);
     this.dispatchInteraction({
       type: "feature.selected",
       sourceId: this.sid ?? undefined,
@@ -423,39 +413,39 @@ export class ExplorationContext implements Disposable {
     if (feature) this.captureLayerProperties(feature);
     if ((this.hf ? getFeatureId(this.hf) : null) === (feature ? getFeatureId(feature) : null)) return;
     this.hf = feature;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   openDrawer(feature?: Feature | null, options?: MutationOptions): void {
     if (this.dis) return;
     if (feature) this.normSel(feature);
     this.dr = true;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   closeDrawer(options?: MutationOptions): void {
     if (this.dis || !this.dr) return;
     this.dr = false;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setViewport(viewport: ViewportState, options?: MutationOptions): void {
     if (this.dis) return;
     this.vp = viewport;
     this.ext = viewport.bbox;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setExtent(bbox: BBox | null, actorIdOrOptions?: string | MutationOptions): void {
     if (this.dis || bboxesEqual(this.ext, bbox)) return;
     this.ext = bbox ? ([bbox[0], bbox[1], bbox[2], bbox[3]] as BBox) : null;
-    this.commit(typeof actorIdOrOptions === "string" ? actorIdOrOptions : actorIdOrOptions?.actorId);
+    this.cm(actorIdOrOptions);
   }
 
   setViewportFilter(enabled: boolean, options?: MutationOptions): void {
     if (this.dis || this.vf === enabled) return;
     this.vf = enabled;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   private evalFlt(excludeOwnerId?: string) {
@@ -486,7 +476,7 @@ export class ExplorationContext implements Disposable {
     if (this.dis) return;
     this.cSeq += 1;
     this.cam = camera ? { ...camera, seq: this.cSeq } : null;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   flyToFeature(
@@ -518,7 +508,7 @@ export class ExplorationContext implements Disposable {
       this.cc = preset.categories ? { ...preset.categories } : {};
       this.buildCat();
     }
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setBasemap(basemap: string, options?: MutationOptions): void {
@@ -526,26 +516,26 @@ export class ExplorationContext implements Disposable {
     const n = basemap.trim() || "daylight";
     if (this.bm === n) return;
     this.bm = n;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setSwipe(swipe: SwipeState | null, options?: MutationOptions): void {
     if (this.dis) return;
     this.sw = swipe ? { ...swipe, position: Math.max(0, Math.min(100, swipe.position)) } : null;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   setStoryStep(story: StoryState | null, options?: MutationOptions): void {
     if (this.dis) return;
     this.st = story;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   registerLayer(entry: LayerEntry, options?: MutationOptions): void {
     if (this.dis) return;
     const i = this.ly.findIndex((l) => l.id === entry.id);
     this.ly = i >= 0 ? this.ly.map((l, j) => (j === i ? entry : l)) : [...this.ly, entry];
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   toggleLayer(layerId: string, visible?: boolean, options?: MutationOptions): void {
@@ -557,7 +547,7 @@ export class ExplorationContext implements Disposable {
       if (nv !== l.visible) changed = true;
       return { ...l, visible: nv };
     });
-    if (changed) this.commit(options?.actorId);
+    if (changed) this.cm(options);
   }
 
   notify(
@@ -580,7 +570,7 @@ export class ExplorationContext implements Disposable {
       dismissible: alert.dismissible ?? true,
     };
     this.al = [entry, ...this.al.filter((a) => a.id !== id)].slice(0, 20);
-    this.commit(options?.actorId);
+    this.cm(options);
     return id;
   }
 
@@ -593,7 +583,7 @@ export class ExplorationContext implements Disposable {
       changed = true;
       return { ...a, acknowledged: true, acknowledgedAt: now };
     });
-    if (changed) this.commit(options?.actorId);
+    if (changed) this.cm(options);
   }
 
   dismissAlert(id: string, options?: MutationOptions): void {
@@ -601,13 +591,13 @@ export class ExplorationContext implements Disposable {
     const next = this.al.filter((a) => a.id !== id);
     if (next.length === this.al.length) return;
     this.al = next;
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   clearAlerts(options?: MutationOptions): void {
     if (this.dis || !this.al.length) return;
     this.al = [];
-    this.commit(options?.actorId);
+    this.cm(options);
   }
 
   dispatchInteraction(payload: InteractionEventPayload): void {
@@ -617,46 +607,35 @@ export class ExplorationContext implements Disposable {
 
   executeRule(rule: InteractionRule, payload: InteractionEventPayload): void {
     const o = { actorId: payload.from };
-    switch (rule.action) {
-      case "setFilter": {
-        if (!rule.field) return;
-        const v = resolveEventExpression(rule.value, payload);
-        this.setFilter(
-          rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`,
-          buildFilterFromRule(rule.field, rule.op, v),
-          {
-            ...o,
-            label: rule.label ?? `${rule.field} = ${String(v ?? "")}`,
-          },
-        );
-        break;
-      }
-      case "clearFilter":
-        if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
-        else this.clearFilters({ keepBase: true, ...o });
-        break;
-      case "selectFeature":
-        if (payload.feature) this.selectFeature(payload.feature, o);
-        break;
-      case "openDrawer":
-        this.openDrawer(payload.feature ?? undefined, o);
-        break;
-      case "closeDrawer":
-        this.closeDrawer(o);
-        break;
-      case "notify":
-        this.notify(
-          {
-            severity: rule.severity ?? "info",
-            title: String(resolveEventExpression(rule.title ?? "Alert", payload)),
-            detail: rule.detail ? String(resolveEventExpression(rule.detail, payload)) : undefined,
-          },
-          o,
-        );
-        break;
-      case "setViewport":
-        if (payload.viewport) this.setViewport(payload.viewport, o);
-        break;
+    const a = rule.action;
+    if (a === "setFilter") {
+      if (!rule.field) return;
+      const v = resolveEventExpression(rule.value, payload);
+      this.setFilter(
+        rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`,
+        buildFilterFromRule(rule.field, rule.op, v),
+        { ...o, label: rule.label ?? `${rule.field} = ${String(v ?? "")}` },
+      );
+    } else if (a === "clearFilter") {
+      if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
+      else this.clearFilters({ keepBase: true, ...o });
+    } else if (a === "selectFeature") {
+      if (payload.feature) this.selectFeature(payload.feature, o);
+    } else if (a === "openDrawer") {
+      this.openDrawer(payload.feature ?? undefined, o);
+    } else if (a === "closeDrawer") {
+      this.closeDrawer(o);
+    } else if (a === "notify") {
+      this.notify(
+        {
+          severity: rule.severity ?? "info",
+          title: String(resolveEventExpression(rule.title ?? "Alert", payload)),
+          detail: rule.detail ? String(resolveEventExpression(rule.detail, payload)) : undefined,
+        },
+        o,
+      );
+    } else if (a === "setViewport" && payload.viewport) {
+      this.setViewport(payload.viewport, o);
     }
   }
 
@@ -766,17 +745,15 @@ export class ExplorationContext implements Disposable {
 
   private syncPrim(label: string): void {
     if (!this.sid) return;
-    const exists = this.ly.some((l) => l.id === this.sid);
-    const displayLabel = label === this.sid && /[-_]/.test(label) && !/\s/.test(label) ? formatLabel(label) : label;
     const legendItems =
       this.cf && Object.keys(this.cc).length
         ? Object.entries(this.cc).map(([l, color]) => ({ label: l, color }))
         : undefined;
-    if (!exists) {
+    if (!this.ly.some((l) => l.id === this.sid)) {
       this.ly = [
         {
           id: this.sid,
-          label: displayLabel,
+          label: label === this.sid && /[-_]/.test(label) && !/\s/.test(label) ? formatLabel(label) : label,
           visible: true,
           kind: "primary",
           color: this.pal[0],
@@ -813,13 +790,11 @@ export class ExplorationContext implements Disposable {
   private doSearch(features: readonly Feature[]): Feature[] {
     const q = this.sq.trim().toLowerCase();
     if (!q) return [...features];
-    return features.filter((f) => {
-      if (getFeatureId(f).toLowerCase().includes(q)) return true;
-      const p = f.properties;
-      return p
-        ? Object.values(p).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q))
-        : false;
-    });
+    return features.filter(
+      (f) =>
+        getFeatureId(f).toLowerCase().includes(q) ||
+        Object.values(f.properties ?? {}).some((v) => v != null && String(v).toLowerCase().includes(q)),
+    );
   }
 
   private mkSnap(): ExplorationSnapshot {
@@ -855,6 +830,10 @@ export class ExplorationContext implements Disposable {
       categoryColors: this.cc,
       version: this.ver,
     };
+  }
+
+  private cm(o?: MutationOptions | string): void {
+    this.commit(typeof o === "string" ? o : o?.actorId);
   }
 
   private commit(actorId?: string): void {

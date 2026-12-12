@@ -28,7 +28,7 @@ export const HONUA_COUPLING_ATTRIBUTES = [
 
 let nextActorSeq = 0;
 
-const BaseHTMLElement: typeof HTMLElement =
+export const BaseHTMLElement: typeof HTMLElement =
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
 
 function parseSliceAttr(raw: string | null): Set<string> | null {
@@ -62,8 +62,23 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     this.cx = ctx;
   }
 
+  protected get ao(): { readonly actorId: string } {
+    return { actorId: this.actorId };
+  }
+
   protected ga(name: string): string | null {
     return this.getAttribute(name);
+  }
+
+  protected gn(name: string): number | null {
+    const r = this.getAttribute(name);
+    if (r === null) return null;
+    const n = Number(r);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  protected on<T extends Element = HTMLElement>(sel: string, fn: (el: T, ev: Event) => void, ev = "click"): void {
+    this.querySelectorAll<T>(sel).forEach((el) => el.addEventListener(ev, (e) => fn(el, e)));
   }
 
   constructor(actorPrefix: string) {
@@ -113,39 +128,29 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     if (this.cx) this.render(this.cx.getSnapshot());
   }
 
+  private chkSlice(attr: "follow" | "publish", slice: CouplingSlice, fallback: boolean): boolean {
+    if (this.isIsolated()) return false;
+    const ex = parseSliceAttr(this.ga(attr));
+    if (!ex) return fallback;
+    if (!ex.size || ex.has("none")) return false;
+    return ex.has("all") || ex.has("*") || ex.has(slice);
+  }
+
   protected isIsolated(): boolean {
     return isTruthyAttr(this, "isolated");
   }
 
   protected followsSlice(slice: CouplingSlice): boolean {
-    if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.ga("follow"));
-    if (explicit !== null) {
-      if (explicit.size === 0 || explicit.has("none")) return false;
-      if (explicit.has("all") || explicit.has("*")) return true;
-      if (slice === "extent" && isTruthyAttr(this, "follow-extent")) return true;
-      return explicit.has(slice);
-    }
-    return slice === "extent" ? isTruthyAttr(this, "follow-extent") : true;
+    if (slice === "extent" && !this.isIsolated() && isTruthyAttr(this, "follow-extent")) return true;
+    return this.chkSlice("follow", slice, slice !== "extent");
   }
 
   protected canPublish(slice: CouplingSlice): boolean {
-    if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.ga("publish"));
-    if (explicit === null) return true;
-    if (explicit.size === 0 || explicit.has("none")) return false;
-    return explicit.has("all") || explicit.has("*") || explicit.has(slice);
+    return this.chkSlice("publish", slice, true);
   }
 
   protected hasExplicitPublish(slice: CouplingSlice): boolean {
-    if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.ga("publish"));
-    return (
-      explicit !== null &&
-      explicit.size > 0 &&
-      !explicit.has("none") &&
-      (explicit.has("all") || explicit.has("*") || explicit.has(slice))
-    );
+    return this.chkSlice("publish", slice, false);
   }
 
   protected emit(name: string, detail: unknown): void {

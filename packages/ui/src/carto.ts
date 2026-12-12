@@ -144,20 +144,15 @@ export function isCategoricalField(features: readonly Feature[], field: string):
 }
 
 export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
-  const props = feature.properties as Record<string, unknown> | null;
-  const toN = (v: unknown) =>
-    v === null || v === undefined || v === ""
-      ? null
-      : typeof v === "number"
-        ? Number.isFinite(v)
-          ? v
-          : null
-        : Number.isFinite(Number(v))
-          ? Number(v)
-          : null;
-  const num = toN(props?.[field]);
+  const p = feature.properties as Record<string, unknown> | null;
+  const toN = (v: unknown) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const num = toN(p?.[field]);
   if (num === null || !normalizeBy) return num;
-  const d = toN(props?.[normalizeBy]);
+  const d = toN(p?.[normalizeBy]);
   return d !== null && d > 0 ? num / d : null;
 }
 
@@ -166,8 +161,7 @@ export function computeNumericMinMax(
   field: string,
   normalizeBy?: string,
 ): readonly [number, number] {
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
+  let [min, max] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (const f of features) {
     const n = extractNumericValue(f, field, normalizeBy);
     if (n !== null) {
@@ -175,17 +169,15 @@ export function computeNumericMinMax(
       if (n > max) max = n;
     }
   }
-  return !Number.isFinite(min) || !Number.isFinite(max) ? [0, 100] : min === max ? [min, min + 1] : [min, max];
+  return !Number.isFinite(min) ? [0, 100] : min === max ? [min, min + 1] : [min, max];
 }
 
 const niceRound = (v: number): number => {
   if (!Number.isFinite(v) || v === 0) return 0;
   const a = Math.abs(v);
-  if (a >= 100) {
-    const e = 10 ** Math.max(0, Math.floor(Math.log10(a)) - 2);
-    return Math.round(v / e) * e;
-  }
-  return Number(v.toPrecision(3));
+  if (a < 100) return Number(v.toPrecision(3));
+  const e = 10 ** Math.max(0, Math.floor(Math.log10(a)) - 2);
+  return Math.round(v / e) * e;
 };
 
 const dedupeBreaks = (raw: readonly number[]): number[] => {
@@ -203,14 +195,11 @@ function computeJenks(sorted: readonly number[], classes: number): number[] {
     sorted.length <= 250
       ? sorted
       : Array.from({ length: 250 }, (_, i) => sorted[Math.floor((i * (sorted.length - 1)) / 249)]);
-  const n = s.length;
-  const k = Math.max(2, Math.min(classes, n));
-  const lo = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(0));
-  const va = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(Number.POSITIVE_INFINITY));
-  for (let i = 1; i <= k; i += 1) {
-    lo[1][i] = 1;
-    va[1][i] = 0;
-  }
+  const [n, k] = [s.length, Math.max(2, Math.min(classes, s.length))];
+  const lo = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(1));
+  const va = Array.from({ length: n + 1 }, (_, r) =>
+    new Array<number>(k + 1).fill(r === 1 ? 0 : Number.POSITIVE_INFINITY),
+  );
   for (let l = 2; l <= n; l += 1) {
     let [sum, sumSq, w] = [0, 0, 0];
     for (let m = 1; m <= l; m += 1) {
@@ -220,10 +209,9 @@ function computeJenks(sorted: readonly number[], classes: number): number[] {
       sum += val;
       sumSq += val * val;
       const v = Math.max(0, sumSq - (sum * sum) / w);
-      const prev = idx - 1;
-      if (prev) {
+      if (idx > 1) {
         for (let j = 2; j <= k; j += 1) {
-          const c = v + va[prev][j - 1];
+          const c = v + va[idx - 1][j - 1];
           if (va[l][j] >= c) {
             lo[l][j] = idx;
             va[l][j] = c;
@@ -231,17 +219,47 @@ function computeJenks(sorted: readonly number[], classes: number): number[] {
         }
       }
     }
-    lo[l][1] = 1;
     va[l][1] = Math.max(0, sumSq - (sum * sum) / w);
   }
   const raw: number[] = [];
-  let cur = n;
-  for (let c = k; c >= 2; c -= 1) {
+  for (let c = k, cur = n; c >= 2; c -= 1) {
     const si = lo[cur][c] - 1;
     if (si > 0 && si < n) raw.unshift(s[si]);
-    cur = Math.max(1, lo[cur][c] - 1);
+    cur = Math.max(1, si);
   }
   return dedupeBreaks(raw);
+}
+
+export function isDivergingPalette(palette?: readonly string[] | string | boolean): boolean {
+  if (palette === true) return true;
+  if (typeof palette === "string") return palette.trim().toLowerCase() === "blue-neutral-rust";
+  if (Array.isArray(palette)) {
+    const div: readonly string[] = UI_PALETTES["blue-neutral-rust"];
+    return palette.length === div.length && palette.every((c, i) => c === div[i]);
+  }
+  return false;
+}
+
+export function resolveThreeStops(
+  palette: readonly string[] | string | undefined,
+  fallback: readonly string[],
+  defaultName: UiPaletteName = "blues",
+): readonly [string, string, string] {
+  const r = palette ? resolveUiPalette(palette, defaultName) : fallback;
+  return [
+    r[0] ?? fallback[0],
+    r[Math.floor(r.length / 2)] ?? fallback[1] ?? fallback[0],
+    r[r.length - 1] ?? fallback[2] ?? fallback[0],
+  ];
+}
+
+export function isExtrusionCategorical(
+  viz: VisualizationPreset | null | undefined,
+  allFeatures: readonly Feature[],
+): boolean {
+  return Boolean(
+    viz?.kind === "extrusion" && viz.colorField && (viz.categories || isCategoricalField(allFeatures, viz.colorField)),
+  );
 }
 
 export function computeAutoBreaks(
@@ -250,6 +268,7 @@ export function computeAutoBreaks(
   buckets = 5,
   method: "quantile" | "equal-interval" | "jenks" | "manual" = "quantile",
   normalizeBy?: string,
+  palette?: readonly string[] | string | boolean,
 ): readonly number[] {
   const vals = features
     .map((f) => extractNumericValue(f, field, normalizeBy))
@@ -259,6 +278,17 @@ export function computeAutoBreaks(
   const [min, max] = [vals[0], vals[vals.length - 1]];
   if (min === max) return [niceRound(min)];
   const count = Math.max(2, Math.min(buckets, vals.length));
+  if (isDivergingPalette(palette) && min < 0 && max > 0) {
+    const m = Math.max(Math.abs(min), Math.abs(max));
+    const half = Math.floor((count - 1) / 2);
+    const pos: number[] = [];
+    for (let i = 1; i <= half; i += 1) {
+      const idx = count % 2 === 0 ? i : i - 0.5;
+      pos.push(niceRound((2 * m * idx) / count));
+    }
+    const sym = dedupeBreaks([...pos.map((v) => -v).reverse(), ...(count % 2 === 0 ? [0] : []), ...pos]);
+    return sym.length ? sym : [0];
+  }
   const raw =
     method === "equal-interval"
       ? Array.from({ length: count - 1 }, (_, i) => min + ((max - min) / count) * (i + 1))
@@ -270,6 +300,17 @@ export function computeAutoBreaks(
           );
   const breaks = method === "jenks" ? raw : dedupeBreaks(raw);
   return breaks.length ? breaks : [niceRound((min + max) / 2)];
+}
+
+export function resolveChoroplethBreaks(
+  viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>,
+  allFeatures: readonly Feature[],
+  palLen: number,
+): readonly number[] {
+  if (viz.breaks?.length) return viz.breaks;
+  const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
+  const norm = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
+  return computeAutoBreaks(allFeatures, f, viz.classes ?? palLen, viz.classification ?? "quantile", norm, viz.palette);
 }
 
 export function sampleUiPalette(palette: readonly string[], count: number): readonly string[] {
@@ -381,6 +422,16 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
     const n = Number(s);
     return s !== "" && Number.isFinite(n) ? n : s;
   };
+  const ops: Record<string, (f: string, v: any, r: string) => FilterExpr> = {
+    ">=": (f, v) => filter.gte(f, v),
+    "<=": (f, v) => filter.lte(f, v),
+    ">": (f, v) => filter.gt(f, v),
+    "<": (f, v) => filter.lt(f, v),
+    "!=": (f, v) => filter.neq(f, v),
+    "<>": (f, v) => filter.neq(f, v),
+    "~": (f, _v, r) => filter.like(f, `%${r}%`),
+    "=": (f, v) => filter.eq(f, v),
+  };
   const exprs: FilterExpr[] = [];
   for (const part of trimmed.split(";")) {
     const m = part.trim().match(/^([A-Za-z_][A-Za-z0-9_.-]*)\s*(>=|<=|!=|<>|=|>|<|~)\s*(.+)$/);
@@ -400,22 +451,7 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
       }
     }
     const v = coerce(rawVal);
-    const nv = typeof v === "boolean" ? rawVal : v;
-    exprs.push(
-      op === ">="
-        ? filter.gte(field, nv)
-        : op === "<="
-          ? filter.lte(field, nv)
-          : op === ">"
-            ? filter.gt(field, nv)
-            : op === "<"
-              ? filter.lt(field, nv)
-              : op === "!=" || op === "<>"
-                ? filter.neq(field, v)
-                : op === "~"
-                  ? filter.like(field, `%${rawVal}%`)
-                  : filter.eq(field, v),
-    );
+    exprs.push(ops[op](field, typeof v === "boolean" && op !== "=" && op !== "!=" && op !== "<>" ? rawVal : v, rawVal));
   }
   return !exprs.length ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
 }
@@ -434,11 +470,11 @@ export function buildPresetFromAttributes(
 ): VisualizationPreset | null {
   if (!presetKind) return null;
   const kind = presetKind.trim().toLowerCase();
-  const trimmedPal = paletteAttr?.trim();
-  const palette: readonly string[] | undefined = trimmedPal
-    ? Object.hasOwn(UI_PALETTES, trimmedPal.toLowerCase())
-      ? UI_PALETTES[trimmedPal.toLowerCase() as UiPaletteName]
-      : trimmedPal
+  const tp = paletteAttr?.trim();
+  const palette: readonly string[] | undefined = tp
+    ? Object.hasOwn(UI_PALETTES, tp.toLowerCase())
+      ? UI_PALETTES[tp.toLowerCase() as UiPaletteName]
+      : tp
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean)
@@ -446,61 +482,51 @@ export function buildPresetFromAttributes(
   const unit = unitAttr?.trim() || undefined;
   const normalizeBy = normalizeByAttr?.trim() || undefined;
   const common = { ...(palette ? { palette } : {}), ...(unit ? { unit } : {}) };
+  const normObj = normalizeBy ? { normalizeBy } : {};
+  const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
 
   if (kind === "choropleth") {
     const f = field ?? "value";
-    const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
-    const method =
-      classificationAttr === "equal-interval" ||
-      classificationAttr === "jenks" ||
-      classificationAttr === "manual" ||
-      classificationAttr === "quantile"
-        ? classificationAttr
-        : "quantile";
-    const breaks = explicitBreaks.length
-      ? explicitBreaks
-      : computeAutoBreaks(features, f, palette?.length ?? 5, method, normalizeBy);
+    const method = (["equal-interval", "jenks", "manual", "quantile"] as const).includes(classificationAttr as never)
+      ? (classificationAttr as "equal-interval" | "jenks" | "manual" | "quantile")
+      : "quantile";
     return {
-      kind: "choropleth",
+      kind,
       field: f,
-      breaks,
+      breaks: explicitBreaks.length
+        ? explicitBreaks
+        : computeAutoBreaks(features, f, palette?.length ?? 5, method, normalizeBy, palette),
       classification: explicitBreaks.length ? "manual" : method,
-      ...(normalizeBy ? { normalizeBy } : {}),
+      ...normObj,
       ...common,
     };
   }
   if (kind === "categorical")
-    return {
-      kind: "categorical",
-      field: field ?? "category",
-      ...(categoryColors ? { categories: categoryColors } : {}),
-      ...common,
-    };
+    return { kind, field: field ?? "category", ...(categoryColors ? { categories: categoryColors } : {}), ...common };
   if (kind === "proportional-symbol") {
     const f = field ?? "value";
     const [minValue, maxValue] = computeNumericMinMax(features, f, normalizeBy);
     return {
-      kind: "proportional-symbol",
+      kind,
       field: f,
       minValue,
       maxValue,
-      ...(normalizeBy ? { normalizeBy } : {}),
+      ...normObj,
       ...(palette?.[0] ? { color: palette[0] } : {}),
       ...(unit ? { unit } : {}),
     };
   }
   if (kind === "extrusion") {
     const cf = colorFieldAttr?.trim() || undefined;
-    const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
     return {
-      kind: "extrusion",
+      kind,
       heightField: field ?? "height",
       ...(cf ? { colorField: cf } : {}),
       ...(explicitBreaks.length ? { breaks: explicitBreaks } : {}),
       ...common,
     };
   }
-  if (kind === "heatmap") return { kind: "heatmap", ...(field ? { weightField: field } : {}), ...common };
-  if (kind === "cluster") return { kind: "cluster", ...(palette?.[0] ? { color: palette[0] } : {}), ...common };
+  if (kind === "heatmap") return { kind, ...(field ? { weightField: field } : {}), ...common };
+  if (kind === "cluster") return { kind, ...(palette?.[0] ? { color: palette[0] } : {}), ...common };
   return null;
 }

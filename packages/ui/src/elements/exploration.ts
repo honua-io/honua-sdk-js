@@ -1,38 +1,25 @@
 import { createHonua } from "@honua/sdk";
-import type { FilterExpr, HonuaClient, HonuaSource } from "@honua/sdk";
+import type { FilterExpr, HonuaClient } from "@honua/sdk";
 import type { Feature } from "geojson";
 import { isTruthyAttr, openRing } from "../carto.js";
 import {
   type ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,
   getRegisteredHonuaSource,
+  hydrateSourceInput,
   onRegisteredHonuaSource,
 } from "../context-protocol.js";
 import { type ExplorationContext, createExplorationContext } from "../context.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
+import { BaseHTMLElement } from "./base.js";
 
-const BaseHTMLElement: typeof HTMLElement =
-  typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
-
-function isHonuaSource(input: unknown): input is HonuaSource<any> {
-  return typeof input === "object" && input !== null && typeof (input as HonuaSource<any>).query === "function";
-}
-
-function parseSourceLocator(endpoint: string | null, sourceAttr: string): string | { service: string; layer: string } {
-  if (/^https?:\/\//i.test(sourceAttr) || sourceAttr.startsWith("/") || sourceAttr.startsWith("./")) {
-    return sourceAttr;
-  }
-  // Support `service:layer/id` or `service/layer`
-  const cleaned = sourceAttr.includes(":") ? sourceAttr.slice(sourceAttr.indexOf(":") + 1) : sourceAttr;
-  const slashIdx = cleaned.lastIndexOf("/");
-  if (slashIdx > 0 && endpoint) {
-    return {
-      service: cleaned.slice(0, slashIdx),
-      layer: cleaned.slice(slashIdx + 1),
-    };
-  }
-  return endpoint ? `${endpoint.replace(/\/+$/, "")}/${sourceAttr.replace(/^\/+/, "")}` : sourceAttr;
+function parseSourceLocator(endpoint: string | null, src: string): string | { service: string; layer: string } {
+  if (/^(?:https?:\/\/|\.?\/)/i.test(src)) return src;
+  const cleaned = src.includes(":") ? src.slice(src.indexOf(":") + 1) : src;
+  const i = cleaned.lastIndexOf("/");
+  if (i > 0 && endpoint) return { service: cleaned.slice(0, i), layer: cleaned.slice(i + 1) };
+  return endpoint ? `${endpoint.replace(/\/+$/, "")}/${src.replace(/^\/+/, "")}` : src;
 }
 
 /**
@@ -222,8 +209,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         const pts = d
           .split(";")
           .map((s) => s.split(",").map(Number))
-          .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1]))
-          .map((xy) => [xy[0], xy[1]] as [number, number]);
+          .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
         if (pts.length >= 3)
           this.ctx.setSpatialFilter(
             "draw",
@@ -246,8 +232,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     if (ctr && z !== undefined) {
       const parts = [ctr[0].toFixed(4), ctr[1].toFixed(4), z.toFixed(2)];
       if (snap.camera?.pitch || snap.camera?.bearing) {
-        parts.push((snap.camera?.pitch ?? 0).toFixed(0));
-        if (snap.camera?.bearing) parts.push(snap.camera.bearing.toFixed(0));
+        parts.push((snap.camera.pitch ?? 0).toFixed(0));
+        if (snap.camera.bearing) parts.push(snap.camera.bearing.toFixed(0));
       }
       p.set("cam", parts.join(","));
     }
@@ -261,11 +247,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       if (open.length >= 3) p.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
     }
     const next = p.toString() ? `#${p.toString()}` : "";
-    if (window.location.hash !== next) {
+    if (window.location.hash !== next)
       try {
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
       } catch {}
-    }
   }
 
   private togglePres(): void {
@@ -295,121 +280,78 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   };
 
   private readInline(): void {
-    const scripts = this.querySelectorAll('script[type="application/json"]');
-    for (const script of scripts) {
-      const raw = script.textContent?.trim();
+    for (const s of this.querySelectorAll('script[type="application/json"]')) {
+      const raw = s.textContent?.trim();
       if (!raw) continue;
       try {
         const parsed = JSON.parse(raw) as unknown;
         if (
-          script.hasAttribute("data-honua-features") ||
+          s.hasAttribute("data-honua-features") ||
           (typeof parsed === "object" && parsed !== null && "features" in parsed)
         ) {
           const fc = parsed as { features?: Feature[]; id?: string; colorField?: string };
-          if (Array.isArray(fc.features)) {
+          if (Array.isArray(fc.features))
             this.ctx.setFeatures(fc.features, {
               sourceId: fc.id ?? this.getAttribute("source") ?? "inline",
               colorField: fc.colorField ?? this.getAttribute("color-field") ?? undefined,
             });
-          }
-        } else if (Array.isArray(parsed)) {
-          this.ctx.addRules(parsed as InteractionRule[]);
-        }
-      } catch {
-        // ignore malformed inline JSON script
-      }
+        } else if (Array.isArray(parsed)) this.ctx.addRules(parsed as InteractionRule[]);
+      } catch {}
     }
   }
 
   private async hydAttrs(): Promise<void> {
-    const sourceAttr = this.getAttribute("source");
-    const endpoint = this.getAttribute("endpoint");
-    if (!sourceAttr) return;
-
-    const key = `${endpoint ?? ""}::${sourceAttr}`;
+    const src = this.getAttribute("source");
+    const ep = this.getAttribute("endpoint");
+    if (!src) return;
+    const key = `${ep ?? ""}::${src}`;
     if (this.hydKey === key) return;
     this.hydKey = key;
-
-    const registered = getRegisteredHonuaSource(sourceAttr);
-    if (registered) {
-      await this.hydInput(registered);
-      return;
-    }
-
-    // Yield one microtask so sibling ES module top-level `registerHonuaSource()` runs before HTTP fallback
+    const reg = getRegisteredHonuaSource(src);
+    if (reg) return this.hydInput(reg);
     await Promise.resolve();
     if (!this.isConnected) {
       if (this.hydKey === key) this.hydKey = null;
       return;
     }
-
-    const lateRegistered = getRegisteredHonuaSource(sourceAttr);
-    if (lateRegistered) {
-      await this.hydInput(lateRegistered);
-      return;
-    }
-
-    // Also subscribe in case the app registers a named source asynchronously
-    const looksLikeNamedKey =
-      !/^https?:\/\//i.test(sourceAttr) && !sourceAttr.startsWith("/") && !sourceAttr.startsWith("./") && !endpoint;
-    if (looksLikeNamedKey) {
+    const late = getRegisteredHonuaSource(src);
+    if (late) return this.hydInput(late);
+    if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
       this.srcWait?.();
-      this.srcWait = onRegisteredHonuaSource(sourceAttr, (input) => {
-        if (this.isConnected) {
-          void this.hydInput(input);
-        }
+      this.srcWait = onRegisteredHonuaSource(src, (input) => {
+        if (this.isConnected) void this.hydInput(input);
       });
       return;
     }
-
     this.loadAbort?.abort();
     this.loadAbort = new AbortController();
-
-    if (!this.client) {
-      this.client = createHonua({ baseUrl: endpoint ?? undefined });
-    }
-
-    const locator = parseSourceLocator(endpoint, sourceAttr);
+    this.client ??= createHonua({ baseUrl: ep ?? undefined });
+    const loc = parseSourceLocator(ep, src);
     try {
-      const source =
-        typeof locator === "string"
-          ? await this.client.open(locator, { signal: this.loadAbort.signal })
-          : this.client.layer(locator.service, locator.layer);
-      await this.ctx.attachSource(source, {
+      const s =
+        typeof loc === "string"
+          ? await this.client.open(loc, { signal: this.loadAbort.signal })
+          : this.client.layer(loc.service, loc.layer);
+      await this.ctx.attachSource(s, {
         colorField: this.getAttribute("color-field") ?? undefined,
         signal: this.loadAbort.signal,
       });
     } catch (err) {
-      if (this.loadAbort.signal.aborted) return;
-      this.ctx.notify({
-        severity: "error",
-        title: "Failed to load source",
-        detail: err instanceof Error ? err.message : String(err),
-      });
+      if (!this.loadAbort.signal.aborted)
+        this.ctx.notify({
+          severity: "error",
+          title: "Failed to load source",
+          detail: err instanceof Error ? err.message : String(err),
+        });
     }
   }
 
   private async hydInput(input: RegisteredSourceInput): Promise<void> {
-    if (isHonuaSource(input)) {
-      await this.ctx.attachSource(input, {
-        colorField: this.getAttribute("color-field") ?? undefined,
-      });
-      return;
-    }
-
-    if (!input || !Array.isArray(input.features)) return;
-
-    if (input.layers) {
-      for (const layer of input.layers) {
-        this.ctx.registerLayer(layer);
-      }
-    }
-
-    this.ctx.setFeatures(input.features, {
-      sourceId: input.id ?? this.getAttribute("source") ?? "dataset",
-      fields: input.fields,
-      capabilities: input.capabilities,
-      colorField: input.colorField ?? this.getAttribute("color-field") ?? undefined,
-    });
+    await hydrateSourceInput(
+      this.ctx,
+      input,
+      this.getAttribute("source") ?? "dataset",
+      this.getAttribute("color-field") ?? undefined,
+    );
   }
 }

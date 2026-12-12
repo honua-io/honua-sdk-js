@@ -9,8 +9,8 @@ export function detectProtocol(url: string, override?: SourceProtocol): Exclude<
   if (clean.endsWith(".parquet") || clean.endsWith(".geoparquet")) return "geoparquet";
   if (clean.endsWith(".pmtiles")) return "pmtiles";
   if (clean.endsWith(".tif") || clean.endsWith(".tiff") || clean.endsWith(".cog")) return "cog";
-  if (clean.endsWith(".geojson") || clean.endsWith(".json")) return "geojson";
   if (/\/stac\b|catalog\.json$/i.test(clean)) return "stac";
+  if (clean.endsWith(".geojson") || clean.endsWith(".json")) return "geojson";
   if (/\/odata\b/i.test(clean)) return "odata";
   if (/\/wfs\b/i.test(clean) || /[?&]service=wfs\b/i.test(url)) return "wfs";
   if (/\/collections\//i.test(clean)) return "ogc";

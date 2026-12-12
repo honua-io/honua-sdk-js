@@ -1,56 +1,45 @@
 export const DEFAULT_CAPTURE_CACHE_CAPACITY = 256;
 
-/**
- * Bounded LRU cache used to capture feature properties on hover/selection
- * without unbounded memory growth during pointer movement.
- */
 export class BoundedPropertyCache {
-  private readonly capacity: number;
-  private readonly store = new Map<string, Readonly<Record<string, unknown>>>();
+  private readonly cap: number;
+  private readonly m = new Map<string, Readonly<Record<string, unknown>>>();
 
   constructor(capacity = DEFAULT_CAPTURE_CACHE_CAPACITY) {
-    this.capacity = Math.max(1, Math.floor(capacity));
+    this.cap = Math.max(1, Math.floor(capacity));
   }
 
   get size(): number {
-    return this.store.size;
+    return this.m.size;
   }
 
   get maxSize(): number {
-    return this.capacity;
+    return this.cap;
   }
 
-  capture(
-    featureId: string,
-    properties: Record<string, unknown> | null | undefined,
-  ): Readonly<Record<string, unknown>> {
-    const cloned: Record<string, unknown> = properties ? { ...properties } : {};
-    if (this.store.has(featureId)) {
-      this.store.delete(featureId);
-    } else if (this.store.size >= this.capacity) {
-      const oldestKey = this.store.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.store.delete(oldestKey);
-      }
+  capture(id: string, props: Record<string, unknown> | null | undefined): Readonly<Record<string, unknown>> {
+    const c: Record<string, unknown> = props ? { ...props } : {};
+    if (this.m.has(id)) this.m.delete(id);
+    else if (this.m.size >= this.cap) {
+      const k = this.m.keys().next().value;
+      if (k !== undefined) this.m.delete(k);
     }
-    this.store.set(featureId, cloned);
-    return cloned;
+    this.m.set(id, c);
+    return c;
   }
 
-  get(featureId: string): Readonly<Record<string, unknown>> | undefined {
-    const existing = this.store.get(featureId);
-    if (!existing) return undefined;
-    // Promote on access for true LRU semantics
-    this.store.delete(featureId);
-    this.store.set(featureId, existing);
-    return existing;
+  get(id: string): Readonly<Record<string, unknown>> | undefined {
+    const v = this.m.get(id);
+    if (!v) return undefined;
+    this.m.delete(id);
+    this.m.set(id, v);
+    return v;
   }
 
-  has(featureId: string): boolean {
-    return this.store.has(featureId);
+  has(id: string): boolean {
+    return this.m.has(id);
   }
 
   clear(): void {
-    this.store.clear();
+    this.m.clear();
   }
 }

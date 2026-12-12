@@ -2,7 +2,7 @@ import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
 import { isTruthyAttr, parseDeclarativeFilter } from "../carto.js";
 import { getFeatureId } from "../context.js";
-import { formatCellValue, formatLabel, parseCsvList, renderScopePill } from "../format.js";
+import { btnHtml, formatCellValue, formatLabel, panelHtml, parseCsvList, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -67,11 +67,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
   protected override onDisconnected(): void {
     this.shellOk = false;
-    this.colEl = null;
-    this.inEl = null;
-    this.clrEl = null;
-    this.metaEl = null;
-    this.hostEl = null;
+    this.colEl = this.inEl = this.clrEl = this.metaEl = this.hostEl = null;
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -100,12 +96,15 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     const ignoreFilters = !this.followsSlice("filters");
     const followSelection = this.followsSlice("selection");
     const zoomOnSelect = isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera");
-    const ps = Number(this.ga("page-size"));
-    const pageSize = Number.isFinite(ps) && ps > 0 ? Math.floor(ps) : 25;
+    const ps = this.gn("page-size");
+    const pageSize = ps && ps > 0 ? Math.floor(ps) : 25;
 
     if (snapshot.loading) {
       this.shellOk = false;
-      this.innerHTML = `<section class="honua-panel" aria-busy="true"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3></div><div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div class="honua-skeleton" style="height:24px"></div><div class="honua-skeleton" style="height:24px"></div><div class="honua-skeleton" style="height:24px"></div></div></section>`;
+      this.innerHTML = panelHtml(
+        escapeHtml(label),
+        `<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">${`<div class="honua-skeleton" style="height:24px"></div>`.repeat(3)}</div>`,
+      );
       return;
     }
 
@@ -128,16 +127,17 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
     const rows = [...activeFeatures];
     if (this.sortField) {
-      const field = this.sortField;
-      const mult = this.sortDir === "asc" ? 1 : -1;
+      const f = this.sortField;
+      const m = this.sortDir === "asc" ? 1 : -1;
       rows.sort((a, b) => {
-        const av = (a.properties as Record<string, unknown> | null)?.[field];
-        const bv = (b.properties as Record<string, unknown> | null)?.[field];
+        const [av, bv] = [
+          (a.properties as Record<string, unknown> | null)?.[f],
+          (b.properties as Record<string, unknown> | null)?.[f],
+        ];
         if (av === bv) return 0;
-        if (av === null || av === undefined) return 1;
-        if (bv === null || bv === undefined) return -1;
-        if (typeof av === "number" && typeof bv === "number") return (av - bv) * mult;
-        return String(av).localeCompare(String(bv)) * mult;
+        if (av == null) return 1;
+        if (bv == null) return -1;
+        return (typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv))) * m;
       });
     }
 
@@ -159,7 +159,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
     const bodyHtml =
       visibleRows.length === 0
-        ? `<tr><td colspan="${Math.max(1, columns.length)}" class="honua-empty">No features match the active filters${followExtent && snapshot.extent ? " in the current view" : ""}.</td></tr>`
+        ? `<tr><td colspan="${Math.max(1, columns.length)}" class="honua-empty">No matching features${followExtent && snapshot.extent ? " in view" : ""}.</td></tr>`
         : visibleRows
             .map((feature, idx) => {
               const fid = getFeatureId(feature, start + idx);
@@ -186,18 +186,13 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       const scopeHint = extentActive ? " in view" : "";
       this.metaEl.innerHTML =
         pageCount > 1
-          ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${scopeBadge}<button type="button" class="honua-btn" data-page="prev" ${this.page === 0 ? "disabled" : ""} style="height:24px;padding:0 8px">Prev</button><span class="honua-panel-meta">${this.page + 1} / ${pageCount} · ${rows.length}${scopeHint}</span><button type="button" class="honua-btn" data-page="next" ${this.page >= pageCount - 1 ? "disabled" : ""} style="height:24px;padding:0 8px">Next</button></div>`
+          ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${scopeBadge}${btnHtml("honua-btn-sm", `data-page="-1" ${this.page === 0 ? "disabled" : ""}`, "Prev")}<span class="honua-panel-meta">${this.page + 1} / ${pageCount} · ${rows.length}${scopeHint}</span>${btnHtml("honua-btn-sm", `data-page="1" ${this.page >= pageCount - 1 ? "disabled" : ""}`, "Next")}</div>`
           : `<div style="display:flex;align-items:center;gap:6px">${scopeBadge}<span class="honua-panel-meta">${rows.length} rows${scopeHint}</span></div>`;
 
-      this.metaEl.querySelector("[data-page='prev']")?.addEventListener("click", () => {
-        if (this.page > 0) {
-          this.page -= 1;
-          if (this.cx) this.render(this.cx.getSnapshot());
-        }
-      });
-      this.metaEl.querySelector("[data-page='next']")?.addEventListener("click", () => {
-        if (this.page < pageCount - 1) {
-          this.page += 1;
+      this.on<HTMLButtonElement>("[data-page]", (btn) => {
+        const next = this.page + Number(btn.dataset.page);
+        if (next >= 0 && next < pageCount) {
+          this.page = next;
           if (this.cx) this.render(this.cx.getSnapshot());
         }
       });
@@ -206,39 +201,32 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
     if (this.hostEl) {
       this.hostEl.innerHTML = `<table class="honua-table"><thead><tr>${headerCells}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
       if (sortable) {
-        this.hostEl.querySelectorAll<HTMLButtonElement>("th button[data-sort]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const field = btn.dataset.sort ?? null;
-            if (!field) return;
-            if (this.sortField === field) this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
-            else {
-              this.sortField = field;
-              this.sortDir = "asc";
-            }
-            this.userSorted = true;
-            if (this.cx) this.render(this.cx.getSnapshot());
-          });
+        this.on<HTMLButtonElement>("th button[data-sort]", (btn) => {
+          const field = btn.dataset.sort ?? null;
+          if (!field) return;
+          this.sortDir = this.sortField === field && this.sortDir === "asc" ? "desc" : "asc";
+          this.sortField = field;
+          this.userSorted = true;
+          if (this.cx) this.render(this.cx.getSnapshot());
         });
       }
-      this.hostEl.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row-id]").forEach((tr) => {
-        const selectRow = () => {
-          const fid = tr.dataset.rowId;
-          if (!fid || !this.cx) return;
-          const feature = visibleRows.find((f, idx) => getFeatureId(f, start + idx) === fid);
-          if (feature) {
-            if (this.canPublish("selection"))
-              this.cx.selectFeature(feature, { actorId: this.actorId, openDrawer: true });
-            if (zoomOnSelect) this.cx.flyToFeature(feature, { actorId: this.actorId });
-          }
-        };
-        tr.addEventListener("click", selectRow);
-        tr.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault();
-            selectRow();
-          }
-        });
+      this.on<HTMLTableRowElement>("tbody tr[data-row-id]", (tr) => {
+        const fid = tr.dataset.rowId;
+        const feature = fid && this.cx ? visibleRows.find((f, idx) => getFeatureId(f, start + idx) === fid) : undefined;
+        if (!feature || !this.cx) return;
+        if (this.canPublish("selection")) this.cx.selectFeature(feature, { ...this.ao, openDrawer: true });
+        if (zoomOnSelect) this.cx.flyToFeature(feature, this.ao);
       });
+      this.on<HTMLTableRowElement>(
+        "tbody tr[data-row-id]",
+        (tr, ev) => {
+          if ((ev as KeyboardEvent).key === "Enter" || (ev as KeyboardEvent).key === " ") {
+            ev.preventDefault();
+            tr.click();
+          }
+        },
+        "keydown",
+      );
     }
   }
 
@@ -252,7 +240,11 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   private ensureShell(label: string, filterable: boolean, columns: readonly string[], canFilter: boolean): void {
     const hasFilterBar = Boolean(this.inEl);
     if (!this.shellOk || hasFilterBar !== filterable) {
-      this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><div data-table-meta></div></div>${filterable ? `<div class="honua-table-filterbar"><select class="honua-select" data-table-filter-col aria-label="Filter column"></select><input type="search" class="honua-input" data-table-filter-input placeholder="Filter rows (syncs map & charts)…" aria-label="Filter table rows" /><button type="button" class="honua-btn honua-btn-ghost" data-table-filter-clear hidden style="height:26px;padding:0 8px;font-size:11px">Clear</button></div>` : ""}<div class="honua-table-wrap" data-table-host></div></section>`;
+      this.innerHTML = panelHtml(
+        escapeHtml(label),
+        `${filterable ? `<div class="honua-table-filterbar"><select class="honua-select" data-table-filter-col aria-label="Filter column"></select><input type="search" class="honua-input" data-table-filter-input placeholder="Filter rows…" aria-label="Filter table rows" />${btnHtml("honua-btn-ghost honua-btn-sm", "data-table-filter-clear hidden", "Clear")}</div>` : ""}<div class="honua-table-wrap" data-table-host></div>`,
+        "<div data-table-meta></div>",
+      );
 
       this.metaEl = this.querySelector("[data-table-meta]");
       this.hostEl = this.querySelector("[data-table-host]");
@@ -274,7 +266,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
           const expr = buildTableFilterExpr(this.fVal, this.fCol, activeCols, nums);
           const colLabel = this.fCol === "__all__" ? "Table" : formatLabel(this.fCol);
           this.cx.setFilter(this.fOwner, expr, {
-            actorId: this.actorId,
+            ...this.ao,
             label: expr ? `${colLabel}: ${this.fVal.trim()}` : undefined,
           });
         };
@@ -283,7 +275,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         this.clrEl?.addEventListener("click", () => {
           if (this.inEl) this.inEl.value = "";
           this.fVal = "";
-          this.cx?.setFilter(this.fOwner, null, { actorId: this.actorId });
+          this.cx?.setFilter(this.fOwner, null, this.ao);
         });
       }
     }

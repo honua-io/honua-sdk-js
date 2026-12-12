@@ -27,6 +27,7 @@ Match layout, surface, and palette to the app's personality — **never default 
 | `nominal-label` / `show-nominal` | `alert-banner` | Custom nominal status copy when zero alerts are active |
 | `stat` / `value-field` / `type="histogram"` | `chart` | Grouped `count`/`avg`/`sum` (`field` alias) or interactive binned `bins="6"` histogram |
 | `sort-by` / `sort-dir` / `filterable` | `feature-table` | Initial sort (`asc`/`desc`), inline `table-filter`, `zoom-on-select` |
+| `speeds` | `time-slider` | Multiplier speed presets (e.g. `speeds="1,4,10"`) cycled via toolbar button |
 
 ## 3. Full-bleed URL-synced spatial BI workbench (`layout="canvas" surface="glass"`)
 
@@ -38,7 +39,7 @@ Match layout, surface, and palette to the app's personality — **never default 
   <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or zone"></honua-search><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
   <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Assessed Value" interactive follow-extent></honua-legend></div>
   <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="count" where="assessed_value>=500000" follow-extent label="High Value"></honua-indicator><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="histogram" field="assessed_value" bins="6" follow-extent label="Distribution"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table><honua-export format="csv" fields="tmk,zone,assessed_value" follow-extent label="Export CSV"></honua-export></div>
-  <div slot="bottom"><honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider></div>
+  <div slot="bottom"><honua-time-slider field="year" interval="850" speeds="1,4,10" label="Build Year"></honua-time-slider></div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```

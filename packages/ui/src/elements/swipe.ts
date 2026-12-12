@@ -1,5 +1,5 @@
 import { escapeHtml } from "@honua/sdk";
-import { formatLabel } from "../format.js";
+import { btnHtml, formatLabel, panelHtml } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -28,8 +28,8 @@ export class HonuaSwipeElement extends HonuaBaseElement {
   }
 
   protected override onConnected(): void {
-    const p = Number(this.ga("position"));
-    if (Number.isFinite(p) && this.ga("position") !== null) this.pos = Math.max(0, Math.min(100, p));
+    const p = this.gn("position");
+    if (p !== null) this.pos = Math.max(0, Math.min(100, p));
     if (this.ga("active") === "false") this.act = false;
     const s = this.cx?.getSnapshot();
     if (s && s.swipe === null && !s.story) this.sync();
@@ -70,28 +70,37 @@ export class HonuaSwipeElement extends HonuaBaseElement {
       (afterId ? formatLabel(afterId) : "After");
     const title = this.ga("label") ?? "Compare Layers";
     const ready = Boolean(beforeId && afterId);
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(title)}</h3><button type="button" class="honua-btn ${isActive ? "honua-btn-primary" : ""}" data-swipe-toggle ${ready ? "" : "disabled"} style="height:24px;padding:0 8px;font-size:11px">${isActive ? "Split On" : "Split Off"}</button></div><div class="honua-swipe-body"><div class="honua-swipe-labels"><span>${escapeHtml(beforeLabel)} (${Math.round(pos)}%)</span><span>${escapeHtml(afterLabel)} (${Math.round(100 - pos)}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${Math.round(pos)}" aria-label="Layer comparison split position" ${ready && isActive ? "" : "disabled"} /></div></section>`;
-    this.querySelector("[data-swipe-toggle]")?.addEventListener("click", () => {
+    this.innerHTML = panelHtml(
+      escapeHtml(title),
+      `<div class="honua-swipe-labels"><span>${escapeHtml(beforeLabel)} (${Math.round(pos)}%)</span><span>${escapeHtml(afterLabel)} (${Math.round(100 - pos)}%)</span></div><input type="range" class="honua-range" data-swipe-range min="0" max="100" step="1" value="${Math.round(pos)}" aria-label="Layer comparison split position" ${ready && isActive ? "" : "disabled"} />`,
+      btnHtml(
+        `honua-btn-sm ${isActive ? "honua-btn-primary" : ""}`,
+        `data-swipe-toggle ${ready ? "" : "disabled"}`,
+        isActive ? "Split On" : "Split Off",
+      ),
+      "honua-swipe-body",
+    );
+    this.on("[data-swipe-toggle]", () => {
       this.act = !isActive;
       this.sync();
     });
-    const rangeEl = this.querySelector<HTMLInputElement>("[data-swipe-range]");
-    rangeEl?.addEventListener("input", () => {
-      const n = Number(rangeEl.value);
-      if (!Number.isFinite(n)) return;
-      this.pos = Math.max(0, Math.min(100, n));
-      this.act = true;
-      this.sync();
-    });
+    this.on<HTMLInputElement>(
+      "[data-swipe-range]",
+      (el) => {
+        const n = Number(el.value);
+        if (!Number.isFinite(n)) return;
+        this.pos = Math.max(0, Math.min(100, n));
+        this.act = true;
+        this.sync();
+      },
+      "input",
+    );
   }
 
   private sync(): void {
     const beforeId = this.ga("before") ?? "";
     const afterId = this.ga("after") ?? "";
     if (!this.cx || !this.canPublish("swipe") || !beforeId || !afterId) return;
-    this.cx.setSwipe(
-      { active: this.act, beforeLayerId: beforeId, afterLayerId: afterId, position: this.pos },
-      { actorId: this.actorId },
-    );
+    this.cx.setSwipe({ active: this.act, beforeLayerId: beforeId, afterLayerId: afterId, position: this.pos }, this.ao);
   }
 }

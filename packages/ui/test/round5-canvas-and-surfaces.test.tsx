@@ -73,7 +73,7 @@ describe("Round 5 full-bleed canvas/workbench layouts, glass/editorial surfaces,
     expect(HONUA_THEME_CSS).toContain('Georgia,"Iowan Old Style",serif');
     expect(HONUA_THEME_CSS).toContain("width:310px");
     expect(HONUA_THEME_CSS).toContain("width:320px");
-    expect(HONUA_THEME_CSS).toContain("max-height:calc(100vh - 84px)");
+    expect(HONUA_THEME_CSS).toContain("max-height:calc(100vh - 112px)");
   });
 
   it("toggles floating docks via [data-honua-toggle] and presentation mode via Ctrl+. / Cmd+. only on layout=canvas", async () => {

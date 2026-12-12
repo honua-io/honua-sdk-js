@@ -46,41 +46,39 @@ export function parseDeclarativeActionString(
   from?: string,
 ): readonly InteractionRule[] {
   const rules: InteractionRule[] = [];
-  for (const clause of actionString
+  for (const c of actionString
     .split(";")
     .map((s) => s.trim())
     .filter(Boolean)) {
-    if (clause.startsWith("filter:")) {
-      const body = clause.slice(7).trim();
-      const eq = body.indexOf("=");
+    const base = { on: eventType, from };
+    if (c.startsWith("filter:")) {
+      const b = c.slice(7).trim();
+      const eq = b.indexOf("=");
       if (eq > 0) {
-        const field = body.slice(0, eq).trim();
+        const field = b.slice(0, eq).trim();
         rules.push({
-          on: eventType,
-          from,
+          ...base,
           action: "setFilter",
-          ownerId: from ? `${from}:${field}` : `rule:${field}`,
+          ownerId: `${from ?? "rule"}:${field}`,
           field,
           op: "eq",
-          value: body.slice(eq + 1).trim(),
+          value: b.slice(eq + 1).trim(),
         });
       }
-    } else if (clause === "clear-filter" || clause.startsWith("clear-filter:")) {
+    } else if (c === "clear-filter" || c.startsWith("clear-filter:")) {
       rules.push({
-        on: eventType,
-        from,
+        ...base,
         action: "clearFilter",
-        ownerId: clause.includes(":") ? clause.slice(clause.indexOf(":") + 1).trim() : undefined,
+        ownerId: c.includes(":") ? c.slice(c.indexOf(":") + 1).trim() : undefined,
       });
-    } else if (clause === "open:drawer" || clause === "openDrawer") {
-      rules.push({ on: eventType, from, action: "openDrawer" });
-    } else if (clause === "close:drawer" || clause === "closeDrawer") {
-      rules.push({ on: eventType, from, action: "closeDrawer" });
-    } else if (clause.startsWith("notify:")) {
-      const [sev, title, ...rest] = clause.slice(7).split(":");
+    } else if (/^open:?drawer$/i.test(c)) {
+      rules.push({ ...base, action: "openDrawer" });
+    } else if (/^close:?drawer$/i.test(c)) {
+      rules.push({ ...base, action: "closeDrawer" });
+    } else if (c.startsWith("notify:")) {
+      const [sev, title, ...rest] = c.slice(7).split(":");
       rules.push({
-        on: eventType,
-        from,
+        ...base,
         action: "notify",
         severity: (sev?.trim() || "info") as AlertSeverity,
         title: title?.trim() || "Notification",

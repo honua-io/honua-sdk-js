@@ -8,24 +8,27 @@ import {
   buildBlankBasemapStyle,
   buildPresetFromAttributes,
   clipFeaturesByLng,
-  computeAutoBreaks,
   computeNumericMinMax,
   extractNumericValue,
   groupCategoriesWithOverflow,
-  isCategoricalField,
+  isExtrusionCategorical,
   openRing,
+  parseCsvNumbers,
   prefersReducedMotion,
   resolveBasemapPalette,
   resolveBasemapStyleSpec,
+  resolveChoroplethBreaks,
   resolveChoroplethColor,
   resolveNullColor,
   resolveProportionalRadius,
+  resolveThreeStops,
   resolveUiPalette,
 } from "../carto.js";
-import { getRegisteredHonuaSource } from "../context-protocol.js";
+import { getRegisteredHonuaSource, hydrateSourceInput } from "../context-protocol.js";
 import { createExplorationContext, getFeatureId } from "../context.js";
 import {
   ICONS,
+  btnHtml,
   computeGeometryCentroid,
   formatCellValue,
   formatLabel,
@@ -38,43 +41,23 @@ import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 type HonuaMapLike = MountedMap["map"];
 
-function ensureMapLibreWorkerUrl(maplibre: {
-  getWorkerUrl?: () => string;
-  setWorkerUrl?: (url: string) => void;
-}): void {
-  if (typeof maplibre.setWorkerUrl !== "function") return;
-  if (typeof maplibre.getWorkerUrl === "function" && maplibre.getWorkerUrl()) return;
+function ensureMapLibreWorkerUrl(ml: { getWorkerUrl?: () => string; setWorkerUrl?: (url: string) => void }): void {
+  if (typeof ml.setWorkerUrl !== "function" || ml.getWorkerUrl?.()) return;
   try {
-    const workerUrl = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
-    if (workerUrl && /^(?:https?:|blob:|data:|\/)/.test(workerUrl)) {
-      maplibre.setWorkerUrl(workerUrl);
-    }
-  } catch {
-    // Ignore when bundler/runtime does not expose separate maplibre-gl v6 worker asset.
-  }
+    const u = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
+    if (/^(?:https?:|blob:|data:|\/)/.test(u)) ml.setWorkerUrl(u);
+  } catch {}
 }
 
-function getGhostFeatures(snapshot: ExplorationSnapshot): Feature[] {
-  const refs = new Set<Feature>(snapshot.features);
-  const ids = new Set<string>();
-  for (const f of snapshot.features) {
-    const id = getFeatureId(f);
-    if (id) ids.add(id);
-  }
-  return snapshot.allFeatures.filter((f) => {
-    if (refs.has(f)) return false;
-    const id = getFeatureId(f);
-    return !id || !ids.has(id);
-  });
+function getGhostFeatures(s: ExplorationSnapshot): Feature[] {
+  const refs = new Set(s.features);
+  const ids = new Set(s.features.map((f) => getFeatureId(f)).filter(Boolean));
+  return s.allFeatures.filter((f) => !refs.has(f) && !ids.has(getFeatureId(f)));
 }
 
 function parseCenter(attr: string | null): [number, number] | null {
-  if (!attr) return null;
-  const parts = attr.split(",").map((s) => Number(s.trim()));
-  if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
-    return [parts[0], parts[1]];
-  }
-  return null;
+  const p = parseCsvNumbers(attr);
+  return p.length === 2 ? [p[0], p[1]] : null;
 }
 
 const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
@@ -99,21 +82,16 @@ function geometryForPreset(geom: Geometry, viz: VisualizationPreset | null): Geo
 }
 
 function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
-  const layers = map.getStyle?.()?.layers;
-  if (!Array.isArray(layers)) return undefined;
-  for (const layer of layers) {
-    if (!layer || typeof layer.id !== "string") continue;
-    if (layer.id === "honua-satellite-labels") {
-      return layer.id;
-    }
-    if (layer.type === "symbol") {
-      const layout = layer.layout as Record<string, unknown> | undefined;
-      if (layout && "text-field" in layout) {
-        return layer.id;
-      }
-    }
-  }
-  return undefined;
+  const l = map
+    .getStyle?.()
+    ?.layers?.find(
+      (x) =>
+        x &&
+        typeof x.id === "string" &&
+        (x.id === "honua-satellite-labels" ||
+          (x.type === "symbol" && x.layout && "text-field" in (x.layout as Record<string, unknown>))),
+    );
+  return typeof l?.id === "string" ? l.id : undefined;
 }
 
 /**
@@ -121,40 +99,39 @@ function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
  * `prefers-reduced-motion: reduce` (using instant `jumpTo` / `duration: 0` instead of animated `flyTo`).
  */
 export function applyMapCamera(map: HonuaMapLike, cam: CameraState, reducedMotion = prefersReducedMotion()): void {
-  const instant = reducedMotion || cam.duration === 0;
+  const dur = reducedMotion || cam.duration === 0 ? 0 : (cam.duration ?? 550);
   if (cam.bounds) {
     map.fitBounds?.(
       [
         [cam.bounds[0], cam.bounds[1]],
         [cam.bounds[2], cam.bounds[3]],
       ],
-      { padding: 48, maxZoom: cam.zoom ?? 15, duration: instant ? 0 : (cam.duration ?? 550) },
+      { padding: 48, maxZoom: cam.zoom ?? 15, duration: dur },
     );
     return;
   }
-  const opts: Record<string, unknown> = {};
-  if (cam.center) opts.center = [cam.center[0], cam.center[1]];
-  if (cam.zoom !== undefined) opts.zoom = cam.zoom;
-  if (cam.pitch !== undefined) opts.pitch = cam.pitch;
-  if (cam.bearing !== undefined) opts.bearing = cam.bearing;
-
-  if (instant) {
-    if (typeof map.jumpTo === "function") map.jumpTo(opts);
-    else map.easeTo?.({ ...opts, duration: 0 });
-    return;
+  const o: Record<string, unknown> = {
+    ...(cam.center ? { center: [cam.center[0], cam.center[1]] } : {}),
+    ...(cam.zoom !== undefined ? { zoom: cam.zoom } : {}),
+    ...(cam.pitch !== undefined ? { pitch: cam.pitch } : {}),
+    ...(cam.bearing !== undefined ? { bearing: cam.bearing } : {}),
+  };
+  if (dur === 0) {
+    if (map.jumpTo) map.jumpTo(o);
+    else map.easeTo?.({ ...o, duration: 0 });
+  } else {
+    const a = { ...o, duration: dur };
+    if (map.flyTo) map.flyTo(a);
+    else map.easeTo?.(a);
   }
-  const animOpts = { ...opts, duration: cam.duration ?? 550 };
-  if (typeof map.flyTo === "function") map.flyTo(animOpts);
-  else map.easeTo?.(animOpts);
 }
 
 function detectWebGLSupport(): boolean {
-  if (typeof document === "undefined") return false;
-  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return false;
+  if (typeof document === "undefined" || (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)))
+    return false;
   try {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
-    return Boolean(gl);
+    const c = document.createElement("canvas");
+    return Boolean(c.getContext("webgl2") ?? c.getContext("webgl"));
   } catch {
     return false;
   }
@@ -173,6 +150,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     "pitch",
     "bearing",
     "basemap",
+    "projection",
     "basemap-switcher",
     "preset",
     "field",
@@ -228,9 +206,38 @@ export class HonuaMapElement extends HonuaBaseElement {
   private dCl = false;
   private pDw = false;
   private ncU = 0;
+  private proj: "mercator" | "globe" | null = null;
 
   constructor() {
     super("map");
+  }
+
+  get projection(): "mercator" | "globe" {
+    return (this.proj ?? this.ga("projection") ?? "mercator").trim().toLowerCase() === "globe" ? "globe" : "mercator";
+  }
+
+  set projection(mode: "mercator" | "globe") {
+    this.setProjection(mode);
+  }
+
+  setProjection(mode: "mercator" | "globe"): void {
+    const next: "mercator" | "globe" = mode === "globe" ? "globe" : "mercator";
+    const changed = this.ga("projection") !== next;
+    this.proj = next;
+    if (changed) this.setAttribute("projection", next);
+    if (!changed || !this.isConnected) this.apProj();
+  }
+
+  private apProj(): void {
+    try {
+      this.ml?.setProjection?.({ type: this.projection });
+    } catch {}
+  }
+
+  private finDraw(): void {
+    this.dCl = true;
+    this.ncU = Date.now() + 280;
+    this.cDraw();
   }
 
   private rst(): void {
@@ -250,14 +257,11 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   set visualization(preset: VisualizationPreset | null) {
-    const cx = this.cx;
-    if (this.followsSlice("visualization") && this.canPublish("visualization") && cx) {
+    if (this.followsSlice("visualization") && this.canPublish("visualization") && this.cx) {
       this.lVz = null;
-      cx.setVisualization(preset, { actorId: this.actorId });
-    } else {
-      this.lVz = preset;
-    }
-    const snap = cx?.getSnapshot() ?? this.ls;
+      this.cx.setVisualization(preset, this.ao);
+    } else this.lVz = preset;
+    const snap = this.cx?.getSnapshot() ?? this.ls;
     if (this.isConnected && snap) this.render(snap);
   }
 
@@ -300,18 +304,12 @@ export class HonuaMapElement extends HonuaBaseElement {
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
     if (name === "basemap") {
-      if (newValue) this.cx?.setBasemap(newValue, { actorId: this.actorId });
+      if (newValue) this.cx?.setBasemap(newValue, this.ao);
       this.syncTheme();
-    } else if (
-      name === "preset" ||
-      name === "field" ||
-      name === "normalize-by" ||
-      name === "breaks" ||
-      name === "palette" ||
-      name === "classification" ||
-      name === "unit" ||
-      name === "color-field"
-    ) {
+    } else if (name === "projection") {
+      this.proj = newValue?.trim().toLowerCase() === "globe" ? "globe" : "mercator";
+      this.apProj();
+    } else if (/^(?:preset|field|normalize-by|breaks|palette|classification|unit|color-field)$/.test(name)) {
       this.attrP(true);
     } else if (name === "follow") {
       if (!this.followsSlice("visualization") && !this.lVz && this.ga("preset")) this.attrP(false);
@@ -331,11 +329,9 @@ export class HonuaMapElement extends HonuaBaseElement {
     const onSel = a("on-select");
     if (onSel && cx) cx.addRules(parseDeclarativeActionString("feature.selected", onSel, this.actorId));
     const cf = a("color-field");
-    if (cf && cx) cx.setColorField(cf, { actorId: this.actorId });
+    if (cf && cx) cx.setColorField(cf, this.ao);
     const bm = a("basemap");
-    if (bm && cx && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") {
-      cx.setBasemap(bm, { actorId: this.actorId });
-    }
+    if (bm && cx && this.canPublish("basemap") && cx.getSnapshot().basemap === "daylight") cx.setBasemap(bm, this.ao);
     const src = a("source");
     if (!cx && src) {
       const localCtx = createExplorationContext({ sourceId: src, colorField: cf ?? undefined });
@@ -405,14 +401,6 @@ export class HonuaMapElement extends HonuaBaseElement {
     return this.followsSlice("visualization") ? (snapshot.visualization ?? this.lVz) : this.lVz;
   }
 
-  private eCat(viz: VisualizationPreset | null, allFeatures: readonly Feature[]): boolean {
-    return Boolean(
-      viz?.kind === "extrusion" &&
-        viz.colorField &&
-        (viz.categories || isCategoricalField(allFeatures, viz.colorField)),
-    );
-  }
-
   private noCk(): boolean {
     return (this.dTl !== "off" && !this.dCl) || Date.now() < this.ncU;
   }
@@ -455,7 +443,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (preset) {
       this.iPr = snap.allFeatures.length > 0;
       if (!fViz || !this.canPublish("visualization")) this.lVz = preset;
-      else cx.setVisualization(preset, { actorId: this.actorId });
+      else cx.setVisualization(preset, this.ao);
     }
   }
 
@@ -474,11 +462,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     const bm = this.bmK(snapshot);
     if (this.lBm === bm) return;
     this.lBm = bm;
-    const m = this.ml as HonuaMapLike & { setStyle?: (style: unknown) => void };
-    if (!this.offF && typeof m.setStyle === "function") {
+    if (!this.offF && this.ml.setStyle) {
       this.ready = false;
       this.rst();
-      m.setStyle(resolveBasemapStyleSpec(bm));
+      this.ml.setStyle(resolveBasemapStyleSpec(bm));
       return;
     }
     const pal = resolveBasemapPalette(bm);
@@ -562,7 +549,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (!c || z === undefined) return;
     cx.setCamera(
       { center: [c.lng, c.lat], zoom: z, pitch: m.getPitch?.() ?? 0, bearing: m.getBearing?.() ?? 0, duration: 0 },
-      { actorId: this.actorId },
+      this.ao,
     );
     const seq = cx.getSnapshot().camera?.seq;
     if (seq !== undefined) this.lCs = seq;
@@ -593,52 +580,56 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   private mkDom(): void {
     if (this.sh) return;
-    const slotted = Array.from(this.children);
+    const slotted = [...this.children];
     this.innerHTML = "";
-    const mk = (cls: string, parent: HTMLElement, hidden = false) => {
+    const mk = (cls: string, p: HTMLElement, h = false) => {
       const el = document.createElement("div");
       el.className = cls;
-      if (hidden) el.hidden = true;
-      parent.appendChild(el);
+      if (h) el.hidden = true;
+      p.appendChild(el);
       return el;
     };
-    const shell = mk("honua-map-shell", this);
-    const canvasHost = mk("honua-map-canvas", shell);
-    const swipeOverlay = mk("honua-map-swipe-overlay", shell, true);
+    const sh = mk("honua-map-shell", this);
+    this.cv = mk("honua-map-canvas", sh);
+    this.swEl = mk("honua-map-swipe-overlay", sh, true);
     const slots: Record<string, HTMLDivElement> = {};
-    for (const pos of ["top-left", "top-right", "bottom-left", "bottom-right"]) {
-      slots[pos] = mk(`honua-map-overlay honua-map-overlay-${pos}`, shell);
-    }
+    for (const pos of ["top-left", "top-right", "bottom-left", "bottom-right"])
+      slots[pos] = mk(`honua-map-overlay honua-map-overlay-${pos}`, sh);
     let hasBs = false;
     for (const ch of slotted) {
       if (ch.tagName.toLowerCase() === "honua-basemap-switcher") hasBs = true;
       const req = (ch.getAttribute("slot") ?? ch.getAttribute("position") ?? "top-left").trim().toLowerCase();
       (slots[req] ?? slots["top-left"]).appendChild(ch);
     }
-    const bsAttr = this.ga("basemap-switcher");
-    if (this.hasAttribute("basemap-switcher") && bsAttr !== "false" && bsAttr !== "0" && !hasBs) {
+    const bs = this.ga("basemap-switcher");
+    if (this.hasAttribute("basemap-switcher") && bs !== "false" && bs !== "0" && !hasBs) {
       const sw = document.createElement("honua-basemap-switcher");
-      if (bsAttr && bsAttr !== "true") sw.setAttribute("presets", bsAttr);
+      if (bs && bs !== "true") sw.setAttribute("presets", bs);
       slots["top-left"].appendChild(sw);
     }
-    const drawEl = mk("honua-draw-bar", slots["top-left"], true);
-    const hud = mk("honua-map-hud", shell);
-    hud.innerHTML = `<button type="button" class="honua-btn" data-map-action="zoom-in" aria-label="Zoom in">${ICONS.plus}</button><button type="button" class="honua-btn" data-map-action="zoom-out" aria-label="Zoom out">${ICONS.minus}</button><button type="button" class="honua-btn" data-map-action="fit" aria-label="Reset view">${ICONS.fit}</button>`;
+    this.dwEl = mk("honua-draw-bar", slots["top-left"], true);
+    const hud = mk("honua-map-hud", sh);
+    hud.innerHTML = (
+      [
+        ["zoom-in", "Zoom in", ICONS.plus],
+        ["zoom-out", "Zoom out", ICONS.minus],
+        ["fit", "Reset view", ICONS.fit],
+      ] as const
+    )
+      .map(([a, l, ic]) => btnHtml("", `data-map-action="${a}" aria-label="${l}"`, ic))
+      .join("");
     hud.addEventListener("click", (ev) => {
-      const act = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-map-action]")?.dataset
+      const a = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-map-action]")?.dataset
         .mapAction;
-      if (act === "zoom-in") this.zBy(1);
-      else if (act === "zoom-out") this.zBy(-1);
-      else if (act === "fit") this.fitD();
+      if (a === "zoom-in") this.zBy(1);
+      else if (a === "zoom-out") this.zBy(-1);
+      else if (a === "fit") this.fitD();
     });
-    this.sh = shell;
-    this.cv = canvasHost;
-    this.swEl = swipeOverlay;
-    this.ppEl = mk("honua-map-popup", shell, true);
-    this.ttEl = mk("honua-map-tooltip", shell, true);
-    this.stEl = mk("honua-map-status", shell);
+    this.sh = sh;
+    this.ppEl = mk("honua-map-popup", sh, true);
+    this.ttEl = mk("honua-map-tooltip", sh, true);
+    this.stEl = mk("honua-map-status", sh);
     this.stEl.textContent = "Loading map…";
-    this.dwEl = drawEl;
     this.dUi();
   }
 
@@ -646,11 +637,9 @@ export class HonuaMapElement extends HonuaBaseElement {
     const r = (this.ga("draw-mode") ?? "").trim().toLowerCase();
     return !r || r === "off" || r === "false" || r === "0"
       ? []
-      : r === "polygon"
-        ? ["polygon"]
-        : r === "line"
-          ? ["line"]
-          : ["polygon", "line"];
+      : r === "polygon" || r === "line"
+        ? [r]
+        : ["polygon", "line"];
   }
 
   private dGeom(): Polygon | LineString | null {
@@ -681,18 +670,17 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   private cDraw(): void {
     const m = this.dMet();
-    const cx = this.cx;
     if (m.geometry?.type === "Polygon" && this.canPublish("filters")) {
       this.pDw = true;
-      cx?.setSpatialFilter("draw", m.geometry, {
-        actorId: this.actorId,
+      this.cx?.setSpatialFilter("draw", m.geometry, {
+        ...this.ao,
         label: `Drawn area (${m.acres >= 1 ? `${m.acres.toFixed(1)} ac` : `${m.hectares.toFixed(2)} ha`})`,
       });
     } else if (this.pDw) {
       this.pDw = false;
-      cx?.setSpatialFilter("draw", null, { actorId: this.actorId });
+      this.cx?.setSpatialFilter("draw", null, this.ao);
     }
-    const fresh = cx?.getSnapshot() ?? this.ls;
+    const fresh = this.cx?.getSnapshot() ?? this.ls;
     if (fresh) this.render(fresh);
     else {
       this.dUi();
@@ -717,76 +705,54 @@ export class HonuaMapElement extends HonuaBaseElement {
         : this.dTl === "line" && m.distanceMeters > 0
           ? `${m.km.toFixed(2)} km · ${m.miles.toFixed(2)} mi`
           : this.dTl !== "off"
-            ? n === 0
-              ? `Click map to draw ${this.dTl}`
-              : `${n} pt${n > 1 ? "s" : ""} · click to add`
+            ? n
+              ? `${n} pt${n > 1 ? "s" : ""}`
+              : `Click to draw ${this.dTl}`
             : "";
     const btn = (tool: "polygon" | "line", lbl: string) =>
       modes.includes(tool)
-        ? `<button type="button" class="honua-btn${this.dTl === tool ? " honua-btn-primary" : ""}" data-draw-tool="${tool}">${lbl}</button>`
+        ? btnHtml(this.dTl === tool ? "honua-btn-primary" : "", `data-draw-tool="${tool}"`, lbl)
         : "";
-    this.dwEl.innerHTML = `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n > 0 && !this.dCl ? `<button type="button" class="honua-btn" data-draw-finish>Done</button>` : ""}${n > 0 || this.dTl !== "off" ? `<button type="button" class="honua-btn honua-btn-ghost" data-draw-clear>Clear</button>` : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`;
-    this.dwEl.querySelectorAll<HTMLButtonElement>("[data-draw-tool]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const next = b.dataset.drawTool as "polygon" | "line";
-        this.dTl = this.dTl === next && !this.dCl ? "off" : next;
-        this.dPt = [];
-        this.dCl = false;
-        this.cDraw();
-      });
-    });
-    this.dwEl.querySelector("[data-draw-finish]")?.addEventListener("click", () => {
-      this.dCl = true;
-      this.ncU = Date.now() + 280;
+    this.dwEl.innerHTML = `<div class="honua-draw-btns">${btn("polygon", "Area")}${btn("line", "Measure")}${n > 0 && !this.dCl ? btnHtml("", "data-draw-finish", "Done") : ""}${n > 0 || this.dTl !== "off" ? btnHtml("honua-btn-ghost", "data-draw-clear", "Clear") : ""}</div>${readout ? `<span class="honua-draw-readout" data-draw-readout>${escapeHtml(readout)}</span>` : ""}`;
+    this.on<HTMLButtonElement>("[data-draw-tool]", (b) => {
+      const next = b.dataset.drawTool as "polygon" | "line";
+      this.dTl = this.dTl === next && !this.dCl ? "off" : next;
+      this.dPt = [];
+      this.dCl = false;
       this.cDraw();
     });
-    this.dwEl.querySelector("[data-draw-clear]")?.addEventListener("click", () => this.clearDraw());
+    this.on("[data-draw-finish]", () => this.finDraw());
+    this.on("[data-draw-clear]", () => this.clearDraw());
   }
 
   private sDraw(): void {
     const map = this.ml;
     if (!map || !this.ready) return;
-    const srcId = "honua-draw-src";
+    const id = "honua-draw-src";
     const features: Feature[] = [];
-    const geom = this.dGeom();
-    if (geom) features.push({ type: "Feature", geometry: geom, properties: {} });
-    else if (this.dPt.length >= 2)
-      features.push({ type: "Feature", geometry: { type: "LineString", coordinates: [...this.dPt] }, properties: {} });
+    const g = this.dGeom() ?? (this.dPt.length >= 2 ? { type: "LineString", coordinates: [...this.dPt] } : null);
+    if (g) features.push({ type: "Feature", geometry: g, properties: {} });
     for (const pt of this.dPt)
       features.push({ type: "Feature", geometry: { type: "Point", coordinates: pt }, properties: {} });
     const fc: FeatureCollection = { type: "FeatureCollection", features };
-    if (!map.getSource?.(srcId)) {
-      if (!features.length) return;
-      map.addSource?.(srcId, { type: "geojson", data: fc });
-      map.addLayer?.({
-        id: `${srcId}-fill`,
-        type: "fill",
-        source: srcId,
-        filter: POLY_FILTER,
-        paint: { "fill-color": "#0b6e8c", "fill-opacity": 0.2 },
-      });
-      map.addLayer?.({
-        id: `${srcId}-line`,
-        type: "line",
-        source: srcId,
-        filter: LINE_FILTER,
-        paint: { "line-color": "#0b6e8c", "line-width": 2.4, "line-dasharray": [4, 2] },
-      });
-      map.addLayer?.({
-        id: `${srcId}-pts`,
-        type: "circle",
-        source: srcId,
-        filter: PT_FILTER,
-        paint: {
-          "circle-radius": 4.5,
-          "circle-color": "#fff",
-          "circle-stroke-color": "#0b6e8c",
-          "circle-stroke-width": 2,
-        },
-      });
-    } else {
-      map.getSource?.(srcId)?.setData?.(fc);
+    if (map.getSource?.(id)) {
+      map.getSource?.(id)?.setData?.(fc);
+      return;
     }
+    if (!features.length) return;
+    map.addSource?.(id, { type: "geojson", data: fc });
+    const layers: [string, string, unknown, Record<string, unknown>][] = [
+      ["fill", "fill", POLY_FILTER, { "fill-color": "#0b6e8c", "fill-opacity": 0.2 }],
+      ["line", "line", LINE_FILTER, { "line-color": "#0b6e8c", "line-width": 2.4, "line-dasharray": [4, 2] }],
+      [
+        "pts",
+        "circle",
+        PT_FILTER,
+        { "circle-radius": 4.5, "circle-color": "#fff", "circle-stroke-color": "#0b6e8c", "circle-stroke-width": 2 },
+      ],
+    ];
+    for (const [sfx, type, filter, paint] of layers)
+      map.addLayer?.({ id: `${id}-${sfx}`, type, source: id, filter, paint });
   }
 
   private uSw(snapshot: ExplorationSnapshot): void {
@@ -804,19 +770,7 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   private async lSolo(ctx: ReturnType<typeof createExplorationContext>, sourceName: string): Promise<void> {
     const reg = getRegisteredHonuaSource(sourceName);
-    if (reg) {
-      if ("query" in reg && typeof reg.query === "function") await ctx.attachSource(reg);
-      else if ("features" in reg) {
-        if (reg.layers) for (const l of reg.layers) ctx.registerLayer(l);
-        ctx.setFeatures(reg.features, {
-          sourceId: reg.id ?? sourceName,
-          fields: reg.fields,
-          capabilities: reg.capabilities,
-          colorField: reg.colorField ?? this.ga("color-field") ?? undefined,
-        });
-      }
-      return;
-    }
+    if (reg) return hydrateSourceInput(ctx, reg, sourceName, this.ga("color-field") ?? undefined);
     this.sc = createHonua();
     try {
       await ctx.attachSource(await this.sc.open(sourceName), { colorField: this.ga("color-field") ?? undefined });
@@ -848,11 +802,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         return;
       }
       ensureMapLibreWorkerUrl(maplibre);
-      const numA = (k: string) => {
-        const r = this.ga(k);
-        const v = Number(r);
-        return r !== null && Number.isFinite(v) ? v : undefined;
-      };
+      const numA = (k: string) => this.gn(k) ?? undefined;
       const initSnap = this.ls ?? this.cx?.getSnapshot();
       const ic = this.followsSlice("camera") ? initSnap?.camera : null;
       const bm = this.bmK(initSnap);
@@ -872,8 +822,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.ml = map;
       try {
         const mc = map as HonuaMapLike & { addControl?: (ctrl: unknown, pos?: string) => void };
-        if (typeof mc.addControl === "function") {
-          if (typeof maplibre.ScaleControl === "function") {
+        if (mc.addControl) {
+          if (maplibre.ScaleControl)
             mc.addControl(
               new maplibre.ScaleControl({
                 maxWidth: 110,
@@ -881,16 +831,15 @@ export class HonuaMapElement extends HonuaBaseElement {
               }),
               "bottom-right",
             );
-          }
-          if (typeof maplibre.AttributionControl === "function") {
+          if (maplibre.AttributionControl)
             mc.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-right");
-          }
         }
       } catch {}
       const onStyle = () => {
         if (!this.isConnected || this.svgMode) return;
         this.ready = true;
         this.rst();
+        this.apProj();
         const snap = this.ls ?? this.cx?.getSnapshot();
         if (!snap) return;
         this.syncL(snap);
@@ -903,61 +852,68 @@ export class HonuaMapElement extends HonuaBaseElement {
         this.ls = this.cx?.getSnapshot() ?? snap;
         this.uStat(this.ls);
       };
-      map.on?.("style.load", onStyle);
-      map.on?.("load", () => {
-        if (!this.ready) onStyle();
-      });
       const clrIfUser = () => {
         if (this.extCam && !this.startExtCam) this.clearExtCam();
       };
-      map.on?.("dragstart", clrIfUser);
-      map.on?.("wheel", clrIfUser);
-      map.on?.("move", () => {
-        if (this.isConnected && this.ready) this.pubCam();
-      });
-      map.on?.("moveend", () => {
-        if (!this.isConnected || !this.ready || this.startExtCam) return;
-        const w = this.extCam;
-        if (w) this.clearExtCam();
-        this.sExt();
-        if (!w) this.pubCam();
-        if (this.ls?.swipe?.active) this.syncL(this.ls);
-      });
-      map.on?.("resize", () => {
-        if (this.isConnected && this.ready) this.sExt();
-      });
-      map.on?.("click", (ev: any) => {
-        if (!ev?.lngLat) return;
-        const lngLat: [number, number] = [Number(ev.lngLat.lng), Number(ev.lngLat.lat)];
-        if (this.dTl !== "off" && !this.dCl) {
-          this.dPt = [...this.dPt, lngLat];
-          this.cDraw();
-        }
-        this.emit("honua:map-click", {
-          lngLat,
-          point: ev.point ? ([Number(ev.point.x), Number(ev.point.y)] as [number, number]) : undefined,
-        });
-      });
-      map.on?.("dblclick", (ev: any) => {
-        if (this.dTl !== "off" && !this.dCl && this.dPt.length >= 2) {
-          ev?.preventDefault?.();
-          this.dCl = true;
-          this.ncU = Date.now() + 280;
-          this.cDraw();
-        }
-      });
-      map.on?.("error", () => {
-        if (this.ready || !this.isConnected) return;
-        const ma = map as HonuaMapLike & { setStyle?: (style: unknown) => void };
-        if (!this.offF && typeof ma.setStyle === "function") {
-          this.offF = true;
-          try {
-            ma.setStyle(buildBlankBasemapStyle(this.lBm ?? "daylight"));
-            return;
-          } catch {}
-        }
-        this.toSvg(map);
-      });
+      const evs: [string, (ev?: any) => void][] = [
+        ["style.load", onStyle],
+        ["load", () => !this.ready && onStyle()],
+        ["dragstart", clrIfUser],
+        ["wheel", clrIfUser],
+        ["move", () => this.isConnected && this.ready && this.pubCam()],
+        [
+          "moveend",
+          () => {
+            if (!this.isConnected || !this.ready || this.startExtCam) return;
+            const w = this.extCam;
+            if (w) this.clearExtCam();
+            this.sExt();
+            if (!w) this.pubCam();
+            if (this.ls?.swipe?.active) this.syncL(this.ls);
+          },
+        ],
+        ["resize", () => this.isConnected && this.ready && this.sExt()],
+        [
+          "click",
+          (ev: any) => {
+            if (!ev?.lngLat) return;
+            const lngLat: [number, number] = [Number(ev.lngLat.lng), Number(ev.lngLat.lat)];
+            if (this.dTl !== "off" && !this.dCl) {
+              this.dPt = [...this.dPt, lngLat];
+              this.cDraw();
+            }
+            this.emit("honua:map-click", {
+              lngLat,
+              point: ev.point ? ([Number(ev.point.x), Number(ev.point.y)] as [number, number]) : undefined,
+            });
+          },
+        ],
+        [
+          "dblclick",
+          (ev: any) => {
+            if (this.dTl !== "off" && !this.dCl && this.dPt.length >= 2) {
+              ev?.preventDefault?.();
+              this.finDraw();
+            }
+          },
+        ],
+        [
+          "error",
+          () => {
+            if (this.ready || !this.isConnected) return;
+            const ma = map as HonuaMapLike & { setStyle?: (style: unknown) => void };
+            if (!this.offF && typeof ma.setStyle === "function") {
+              this.offF = true;
+              try {
+                ma.setStyle(buildBlankBasemapStyle(this.lBm ?? "daylight"));
+                return;
+              } catch {}
+            }
+            this.toSvg(map);
+          },
+        ],
+      ];
+      for (const [e, fn] of evs) map.on?.(e, fn);
     } catch {
       this.toSvg();
     }
@@ -981,6 +937,10 @@ export class HonuaMapElement extends HonuaBaseElement {
   private syncL(snapshot: ExplorationSnapshot): void {
     const map = this.ml;
     if (!map || !this.ready) return;
+    const gs = (id: string) => map.getSource?.(id);
+    const gl = (id: string) => map.getLayer?.(id);
+    const setVis = (ids: readonly string[], v: string) =>
+      ids.forEach((id) => gl(id) && map.setLayoutProperty?.(id, "visibility", v));
     const pal = resolveBasemapPalette(this.bmK(snapshot));
     const swipe = snapshot.swipe?.active ? snapshot.swipe : null;
     const splitLng = swipe ? this.sLng(swipe.position) : null;
@@ -1000,60 +960,57 @@ export class HonuaMapElement extends HonuaBaseElement {
           properties: { ...(f.properties ?? {}), __honuaLayerId: layer.id, __honuaLayerIndex: idx },
         })),
       };
-      if (!map.getSource?.(srcId)) {
+      if (!gs(srcId)) {
         const before = findFirstLabelLayerId(map);
         map.addSource?.(srcId, { type: "geojson", data: fc });
-        const isZ = layer.kind === "zone";
-        const isO = layer.kind === "overlay";
-        map.addLayer?.(
-          {
-            id: `${srcId}-fill`,
-            type: "fill",
-            source: srcId,
-            filter: POLY_FILTER,
-            paint: {
+        const [isZ, isO] = [layer.kind === "zone", layer.kind === "overlay"];
+        const specs: [string, string, unknown, Record<string, unknown>, string | undefined][] = [
+          [
+            "fill",
+            "fill",
+            POLY_FILTER,
+            {
               "fill-color": layer.color ?? (isZ ? "#f2555a" : pal.land),
               "fill-opacity": isZ ? (pal.dark ? 0.24 : 0.18) : isO ? 0.3 : 0.14,
             },
-          },
-          before,
-        );
-        map.addLayer?.(
-          {
-            id: `${srcId}-line`,
-            type: "line",
-            source: srcId,
-            filter: LINE_FILTER,
-            paint: {
+            before,
+          ],
+          [
+            "line",
+            "line",
+            LINE_FILTER,
+            {
               "line-color": isZ ? (layer.color ?? "#f2555a") : isO ? (layer.color ?? pal.stroke) : pal.stroke,
               "line-width": isZ ? 2 : isO ? 2.2 : 1.3,
               ...(isZ ? { "line-dasharray": [3, 2] } : isO ? { "line-dasharray": [4, 3] } : {}),
             },
-          },
-          before,
-        );
-        if (isZ || isO) {
-          map.addLayer?.({
-            id: `${srcId}-point`,
-            type: "circle",
-            source: srcId,
-            filter: PT_FILTER,
-            paint: {
+            before,
+          ],
+        ];
+        if (isZ || isO)
+          specs.push([
+            "point",
+            "circle",
+            PT_FILTER,
+            {
               "circle-radius": isZ ? 7 : 7.5,
               "circle-color": layer.color ?? (isZ ? "#f2555a" : "#f59e0b"),
               "circle-stroke-color": "#fff",
               "circle-stroke-width": 2,
             },
-          });
-        }
+            undefined,
+          ]);
+        for (const [sfx, type, filter, paint, bf] of specs)
+          map.addLayer?.({ id: `${srcId}-${sfx}`, type, source: srcId, filter, paint }, bf);
       } else {
-        map.getSource?.(srcId)?.setData?.(fc);
+        gs(srcId)?.setData?.(fc);
       }
+      const lids = [`${srcId}-point`, `${srcId}-fill`, `${srcId}-line`];
       if (layer.interactive && !this.bLy.has(layer.id)) {
         this.bLy.add(layer.id);
         const layerId = layer.id;
-        for (const lid of [`${srcId}-point`, `${srcId}-fill`, `${srcId}-line`]) {
-          if (!map.getLayer?.(lid)) continue;
+        for (const lid of lids) {
+          if (!gl(lid)) continue;
           map.on?.("click", lid, (ev: any) => {
             if (this.noCk()) return;
             const hit = ev?.features?.[0];
@@ -1070,12 +1027,12 @@ export class HonuaMapElement extends HonuaBaseElement {
           map.on?.("mouseleave", lid, () => this.sCur(""));
         }
       }
-      const vis =
+      setVis(
+        lids,
         layer.visible || (swipe && (layer.id === swipe.beforeLayerId || layer.id === swipe.afterLayerId))
           ? "visible"
-          : "none";
-      for (const lid of [`${srcId}-fill`, `${srcId}-line`, `${srcId}-point`])
-        if (map.getLayer?.(lid)) map.setLayoutProperty?.(lid, "visibility", vis);
+          : "none",
+      );
     }
 
     const pLayer = snapshot.layers.find((l) => l.kind === "primary");
@@ -1115,11 +1072,11 @@ export class HonuaMapElement extends HonuaBaseElement {
       type: "FeatureCollection",
       features: [...ghostF.map((f, i) => wrap(f, i, true)), ...activeF.map((f, i) => wrap(f, i, false))],
     };
-    if (!map.getSource?.(pSrc) || this.cl !== wantCl || this.lVk !== vizKey) {
-      for (const lid of this.pIds) if (map.getLayer?.(lid)) map.removeLayer?.(lid);
+    if (!gs(pSrc) || this.cl !== wantCl || this.lVk !== vizKey) {
+      for (const lid of this.pIds) if (gl(lid)) map.removeLayer?.(lid);
       this.pIds = [];
-      if (!map.getSource?.(pSrc) || this.cl !== wantCl) {
-        if (map.getSource?.(pSrc)) map.removeSource?.(pSrc);
+      if (!gs(pSrc) || this.cl !== wantCl) {
+        if (gs(pSrc)) map.removeSource?.(pSrc);
         map.addSource?.(pSrc, {
           type: "geojson",
           data: pFc,
@@ -1129,7 +1086,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         });
         this.cl = wantCl;
       } else {
-        map.getSource?.(pSrc)?.setData?.(pFc);
+        gs(pSrc)?.setData?.(pFc);
       }
       const before = findFirstLabelLayerId(map);
       for (const spec of this.bSpec(pSrc, viz, pal.dark)) {
@@ -1143,10 +1100,9 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.sDraw();
       this.lVk = vizKey;
     } else {
-      map.getSource?.(pSrc)?.setData?.(pFc);
+      gs(pSrc)?.setData?.(pFc);
     }
-    const pVis = !pLayer || pLayer.visible ? "visible" : "none";
-    for (const lid of this.pIds) if (map.getLayer?.(lid)) map.setLayoutProperty?.(lid, "visibility", pVis);
+    setVis(this.pIds, !pLayer || pLayer.visible ? "visible" : "none");
   }
 
   private isDim(s: ExplorationSnapshot, v: VisualizationPreset | null, f: boolean): boolean {
@@ -1161,33 +1117,35 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   private bSpec(sourceId: string, viz: VisualizationPreset | null, isDark: boolean): Record<string, unknown>[] {
     const L = (
-      id: string,
+      sfx: string,
       type: string,
       filter: unknown,
       paint: Record<string, unknown>,
       layout?: Record<string, unknown>,
     ) => ({
-      id,
+      id: `${sourceId}-${sfx}`,
       type,
       source: sourceId,
       ...(filter ? { filter } : {}),
       paint,
       ...(layout ? { layout } : {}),
     });
+    const cG = (a: unknown, b: unknown) => ["case", IS_GHOST, a, b];
+    const cS = (a: unknown, b: unknown) => ["case", IS_SEL, a, b];
+    const cGS = (g: unknown, s: unknown, n: unknown) => ["case", IS_GHOST, g, IS_SEL, s, n];
 
     if (viz?.kind === "cluster") {
-      const r = viz.palette ? resolveUiPalette(viz.palette, "blues") : [viz.color ?? "#0072b2", "#125c96", "#083661"];
-      const [c0, c1, c2] = [r[0] ?? "#0072b2", r[Math.floor(r.length / 2)] ?? "#125c96", r[r.length - 1] ?? "#083661"];
+      const [c0, c1, c2] = resolveThreeStops(viz.palette, [viz.color ?? "#0072b2", "#125c96", "#083661"]);
       const hasCount = ["has", "point_count"];
       return [
-        L("honua-primary-clusters", "circle", hasCount, {
+        L("clusters", "circle", hasCount, {
           "circle-color": ["step", ["get", "point_count"], c0, 15, c1, 50, c2],
           "circle-radius": ["step", ["get", "point_count"], 16, 15, 22, 50, 28],
           "circle-stroke-color": "#fff",
           "circle-stroke-width": 2,
         }),
         L(
-          "honua-primary-cluster-count",
+          "cluster-count",
           "symbol",
           hasCount,
           { "text-color": "#fff" },
@@ -1197,8 +1155,8 @@ export class HonuaMapElement extends HonuaBaseElement {
             "text-size": 12,
           },
         ),
-        L("honua-primary-point", "circle", ["!", hasCount], {
-          "circle-radius": ["case", IS_SEL, 9, 6.5],
+        L("point", "circle", ["!", hasCount], {
+          "circle-radius": cS(9, 6.5),
           "circle-color": GET_COL,
           "circle-stroke-color": "#fff",
           "circle-stroke-width": 2,
@@ -1208,14 +1166,9 @@ export class HonuaMapElement extends HonuaBaseElement {
 
     if (viz?.kind === "heatmap") {
       const wf = viz.weightField ?? viz.field;
-      const rh = viz.palette ? resolveUiPalette(viz.palette, "viridis") : DEFAULT_HEATMAP_PALETTE;
-      const [h0, h1, h2] = [
-        rh[0] ?? DEFAULT_HEATMAP_PALETTE[0],
-        rh[Math.floor(rh.length / 2)] ?? DEFAULT_HEATMAP_PALETTE[1],
-        rh[rh.length - 1] ?? DEFAULT_HEATMAP_PALETTE[2],
-      ];
+      const [h0, h1, h2] = resolveThreeStops(viz.palette, DEFAULT_HEATMAP_PALETTE, "viridis");
       return [
-        L("honua-primary-heatmap", "heatmap", null, {
+        L("heatmap", "heatmap", null, {
           "heatmap-radius": viz.radius ?? 26,
           "heatmap-intensity": viz.intensity ?? 1.1,
           ...(wf ? { "heatmap-weight": ["coalesce", ["to-number", ["get", wf]], 1] } : {}),
@@ -1233,30 +1186,29 @@ export class HonuaMapElement extends HonuaBaseElement {
             h2,
           ],
         }),
-        L("honua-primary-point", "circle", PT_FILTER, {
-          "circle-radius": ["case", IS_SEL, 8, 4],
+        L("point", "circle", PT_FILTER, {
+          "circle-radius": cS(8, 4),
           "circle-color": GET_COL,
-          "circle-opacity": ["case", IS_SEL, 0.95, 0.35],
+          "circle-opacity": cS(0.95, 0.35),
           "circle-stroke-color": "#fff",
-          "circle-stroke-width": ["case", IS_SEL, 2, 0.5],
+          "circle-stroke-width": cS(2, 0.5),
         }),
       ];
     }
 
     if (viz?.kind === "extrusion") {
       return [
-        L("honua-primary-extrusion", "fill-extrusion", POLY_FILTER, {
+        L("extrusion", "fill-extrusion", POLY_FILTER, {
           "fill-extrusion-color": GET_COL,
-          "fill-extrusion-height": [
-            "case",
-            IS_GHOST,
-            0,
-            ["*", ["coalesce", ["to-number", ["get", viz.heightField]], 0], viz.heightScale ?? 1],
-          ],
+          "fill-extrusion-height": cG(0, [
+            "*",
+            ["coalesce", ["to-number", ["get", viz.heightField]], 0],
+            viz.heightScale ?? 1,
+          ]),
           "fill-extrusion-base": viz.baseField ? ["coalesce", ["to-number", ["get", viz.baseField]], 0] : 0,
           "fill-extrusion-opacity": viz.opacity ?? 0.86,
         }),
-        L("honua-primary-selected-halo", "line", ["all", POLY_FILTER, IS_SEL], {
+        L("selected-halo", "line", ["all", POLY_FILTER, IS_SEL], {
           "line-color": isDark ? "#fff" : "#0b1117",
           "line-width": 3,
         }),
@@ -1265,46 +1217,43 @@ export class HonuaMapElement extends HonuaBaseElement {
 
     const isProp = viz?.kind === "proportional-symbol";
     const ghostCol = isDark ? "#475569" : "#94a3b8";
-    const lineW = (g: number, s: number, n: number) => ["case", IS_GHOST, g, IS_SEL, s, n];
     return [
-      L("honua-primary-fill", "fill", POLY_FILTER, {
+      L("fill", "fill", POLY_FILTER, {
         "fill-color": GET_COL,
-        "fill-opacity": ["case", IS_GHOST, 0.16, IS_SEL, 0.92, isProp ? 0.36 : 0.78],
+        "fill-opacity": cGS(0.16, 0.92, isProp ? 0.36 : 0.78),
       }),
-      L("honua-primary-selected-halo", "line", ["all", LINE_FILTER, IS_SEL], {
+      L("selected-halo", "line", ["all", LINE_FILTER, IS_SEL], {
         "line-color": isDark ? "rgba(255,255,255,0.45)" : "rgba(15,27,38,0.28)",
         "line-width": 6,
         "line-blur": 1.5,
       }),
-      L("honua-primary-outline", "line", LINE_FILTER, {
-        "line-color": ["case", IS_GHOST, ghostCol, IS_SEL, isDark ? "#fff" : "#0b1117", isDark ? "#1e293b" : "#fff"],
-        "line-opacity": ["case", IS_GHOST, 0.32, 0.92],
+      L("outline", "line", LINE_FILTER, {
+        "line-color": cGS(ghostCol, isDark ? "#fff" : "#0b1117", isDark ? "#1e293b" : "#fff"),
+        "line-opacity": cG(0.32, 0.92),
         "line-width": [
           "interpolate",
           ["linear"],
           ["zoom"],
           6,
-          lineW(0.6, 2.6, 0.8),
+          cGS(0.6, 2.6, 0.8),
           11,
-          lineW(0.8, 3.2, 1.25),
+          cGS(0.8, 3.2, 1.25),
           15,
-          lineW(1.0, 3.8, 2.0),
+          cGS(1.0, 3.8, 2.0),
         ],
       }),
-      L("honua-primary-point-halo", "circle", ["all", PT_FILTER, ["!=", ["get", "__honuaGhost"], 1]], {
-        "circle-radius": isProp ? ["+", GET_RAD, ["case", IS_SEL, 5.5, 3.5]] : ["case", IS_ALERT, 16, IS_SEL, 15, 10.5],
+      L("point-halo", "circle", ["all", PT_FILTER, ["!=", ["get", "__honuaGhost"], 1]], {
+        "circle-radius": isProp ? ["+", GET_RAD, cS(5.5, 3.5)] : ["case", IS_ALERT, 16, IS_SEL, 15, 10.5],
         "circle-color": ["case", IS_ALERT, "#f2555a", GET_COL],
         "circle-opacity": ["case", IS_ALERT, 0.34, IS_SEL, 0.34, 0.2],
       }),
-      L("honua-primary-point", "circle", PT_FILTER, {
-        "circle-radius": isProp
-          ? ["case", IS_GHOST, 4.5, IS_SEL, ["+", GET_RAD, 2.5], GET_RAD]
-          : ["case", IS_GHOST, 4.5, IS_SEL, 8.5, 6.5],
+      L("point", "circle", PT_FILTER, {
+        "circle-radius": isProp ? cGS(4.5, ["+", GET_RAD, 2.5], GET_RAD) : cGS(4.5, 8.5, 6.5),
         "circle-color": ["case", IS_ALERT, "#f2555a", GET_COL],
-        "circle-opacity": ["case", IS_GHOST, 0.16, 0.94],
-        "circle-stroke-color": ["case", IS_GHOST, ghostCol, isDark ? "#0f172a" : "#fff"],
-        "circle-stroke-opacity": ["case", IS_GHOST, 0.28, 1],
-        "circle-stroke-width": lineW(1, 2.5, 1.8),
+        "circle-opacity": cG(0.16, 0.94),
+        "circle-stroke-color": cG(ghostCol, isDark ? "#0f172a" : "#fff"),
+        "circle-stroke-opacity": cG(0.28, 1),
+        "circle-stroke-width": cGS(1, 2.5, 1.8),
       }),
     ];
   }
@@ -1317,37 +1266,32 @@ export class HonuaMapElement extends HonuaBaseElement {
   private bEv(map: HonuaMapLike): void {
     for (const lid of ["honua-primary-fill", "honua-primary-extrusion", "honua-primary-point"]) {
       if (!map.getLayer?.(lid)) continue;
+      const pick = (ev: any) => {
+        const hit = ev?.features?.find((f: any) => f?.properties?.__honuaGhost !== 1);
+        return hit ? this.byId(String(hit.properties?.__honuaId ?? "")) : undefined;
+      };
       map.on?.("click", lid, (ev: any) => {
         if (this.noCk()) return;
-        const hit = ev?.features?.find((f: any) => f?.properties?.__honuaGhost !== 1);
-        const orig = this.byId(String(hit?.properties?.__honuaId ?? ""));
-        const cx = this.cx;
-        if (orig && cx && this.canPublish("selection")) {
-          cx.selectFeature(orig, { actorId: this.actorId, openDrawer: true });
-          this.render(cx.getSnapshot());
+        const orig = pick(ev);
+        if (orig && this.cx && this.canPublish("selection")) {
+          this.cx.selectFeature(orig, { ...this.ao, openDrawer: true });
+          this.render(this.cx.getSnapshot());
         }
       });
       map.on?.("mousemove", lid, (ev: any) => {
-        if (this.dTl !== "off" && !this.dCl) {
-          this.sCur("crosshair");
-          return;
-        }
-        const hit = ev?.features?.find((f: any) => f?.properties?.__honuaGhost !== 1);
-        if (!hit) {
-          this.sCur("");
-          return;
-        }
+        if (this.dTl !== "off" && !this.dCl) return this.sCur("crosshair");
+        const orig = pick(ev);
+        if (!orig) return this.sCur("");
         this.sCur("pointer");
-        const orig = this.byId(String(hit?.properties?.__honuaId ?? ""));
-        if (orig && this.cx) {
-          this.cx.hoverFeature(orig, { actorId: this.actorId });
+        if (this.cx) {
+          this.cx.hoverFeature(orig, this.ao);
           this.sTip(orig, ev.point?.x ?? 20, ev.point?.y ?? 20);
         }
       });
       map.on?.("mouseleave", lid, () => {
         this.sCur("");
         this.hTip();
-        this.cx?.hoverFeature(null, { actorId: this.actorId });
+        this.cx?.hoverFeature(null, this.ao);
       });
     }
   }
@@ -1384,11 +1328,12 @@ export class HonuaMapElement extends HonuaBaseElement {
       w / 2 + (x - mx) * scale + this.svgX,
       h / 2 - (y - my) * scale + this.svgY,
     ];
+    const fx = (n: number) => n.toFixed(1);
     const ring = (r: readonly number[][], close = true) =>
       `${r
         .map(([x, y], i) => {
           const [px, py] = proj(x, y);
-          return `${i === 0 ? "M" : "L"}${px.toFixed(1)},${py.toFixed(1)}`;
+          return `${i ? "L" : "M"}${fx(px)},${fx(py)}`;
         })
         .join(" ")}${close ? " Z" : ""}`;
     const gPath = (g: Geometry) =>
@@ -1399,45 +1344,44 @@ export class HonuaMapElement extends HonuaBaseElement {
           : g.type === "LineString"
             ? ring(g.coordinates, false)
             : "";
+    const parts = [`<rect width="${w}" height="${h}" fill="${escapeHtml(pal.bg)}"/>`];
+    const draw = (g: Geometry | null | undefined, r: number, a: string, pA?: string) => {
+      if (!g) return;
+      if (g.type === "Point") {
+        const [cx, cy] = proj(g.coordinates[0], g.coordinates[1]);
+        parts.push(`<circle cx="${fx(cx)}" cy="${fx(cy)}" r="${fx(r)}" ${a}/>`);
+      } else {
+        const d = gPath(g);
+        if (d) parts.push(`<path d="${d}" ${pA ?? a}/>`);
+      }
+    };
 
     const sw = snapshot.swipe?.active ? snapshot.swipe : null;
-    const sx = sw ? (w * sw.position) / 100 : w;
-    const parts = [`<rect width="${w}" height="${h}" fill="${escapeHtml(pal.bg)}"/>`];
-    if (sw)
+    if (sw) {
+      const sx = (w * sw.position) / 100;
       parts.push(
-        `<defs><clipPath id="honua-clip-before"><rect width="${sx.toFixed(1)}" height="${h}"/></clipPath><clipPath id="honua-clip-after"><rect x="${sx.toFixed(1)}" width="${(w - sx).toFixed(1)}" height="${h}"/></clipPath></defs>`,
+        `<defs><clipPath id="honua-clip-before"><rect width="${fx(sx)}" height="${h}"/></clipPath><clipPath id="honua-clip-after"><rect x="${fx(sx)}" width="${fx(w - sx)}" height="${h}"/></clipPath></defs>`,
       );
+    }
 
     for (const l of snapshot.layers) {
       const isSw = sw && (l.id === sw.beforeLayerId || l.id === sw.afterLayerId);
       if (l.kind === "primary" || (!l.visible && !isSw) || !l.features) continue;
-      const clip =
-        sw && l.id === sw.beforeLayerId
-          ? ' clip-path="url(#honua-clip-before)"'
-          : sw && l.id === sw.afterLayerId
-            ? ' clip-path="url(#honua-clip-after)"'
-            : "";
+      const clip = isSw ? ` clip-path="url(#honua-clip-${l.id === sw.beforeLayerId ? "before" : "after"})"` : "";
+      const isZ = l.kind === "zone";
+      const isO = l.kind === "overlay";
       parts.push(`<g data-honua-layer="${escapeHtml(l.id)}"${clip}>`);
       l.features.forEach((f, fi) => {
-        if (!f.geometry) return;
         const ia = l.interactive
           ? ` data-layer-id="${escapeHtml(l.id)}" data-layer-index="${fi}" style="cursor:pointer"`
           : "";
-        if (f.geometry.type === "Point") {
-          const [cx, cy] = proj(f.geometry.coordinates[0], f.geometry.coordinates[1]);
-          parts.push(
-            `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${escapeHtml(l.color ?? (l.kind === "zone" ? "#f2555a" : "#f59e0b"))}" stroke="#fff" stroke-width="2"${ia}/>`,
-          );
-        } else {
-          const d = gPath(f.geometry);
-          if (!d) return;
-          const col = escapeHtml(
-            l.color ?? (l.kind === "zone" ? "#f2555a" : l.kind === "overlay" ? "#0ea5e9" : pal.land),
-          );
-          parts.push(
-            `<path d="${d}" fill="${l.kind === "overlay" && f.geometry.type.includes("Line") ? "none" : col}" fill-opacity="${l.kind === "zone" ? ".18" : l.kind === "overlay" ? ".28" : "1"}" stroke="${l.kind === "context" ? escapeHtml(pal.stroke) : col}" stroke-width="${l.kind === "context" ? "1.2" : "2"}"${ia}/>`,
-          );
-        }
+        const col = escapeHtml(l.color ?? (isZ ? "#f2555a" : isO ? "#0ea5e9" : pal.land));
+        draw(
+          f.geometry,
+          7,
+          `fill="${escapeHtml(l.color ?? (isZ ? "#f2555a" : "#f59e0b"))}" stroke="#fff" stroke-width="2"${ia}`,
+          `fill="${isO && f.geometry?.type.includes("Line") ? "none" : col}" fill-opacity="${isZ ? ".18" : isO ? ".28" : "1"}" stroke="${l.kind === "context" ? escapeHtml(pal.stroke) : col}" stroke-width="${l.kind === "context" ? "1.2" : "2"}"${ia}`,
+        );
       });
       parts.push("</g>");
     }
@@ -1445,56 +1389,42 @@ export class HonuaMapElement extends HonuaBaseElement {
     const pLayer = snapshot.layers.find((l) => l.kind === "primary");
     const viz = this.gViz(snapshot);
     const fFlt = this.followsSlice("filters");
-    const svgF = fFlt ? snapshot.features : snapshot.allFeatures;
-    const isDim = this.isDim(snapshot, viz, fFlt);
     const catMap = this.cMap(snapshot);
-
     if (!pLayer || pLayer.visible) {
-      if (isDim) {
+      if (this.isDim(snapshot, viz, fFlt)) {
         const gs = pal.dark ? "#475569" : "#94a3b8";
-        getGhostFeatures(snapshot).forEach((f, i) => {
-          if (!f.geometry) return;
-          const ga = `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(f, i))}" fill="${gs}" fill-opacity="0.16" stroke="${gs}" stroke-opacity="0.32"`;
-          if (f.geometry.type === "Point") {
-            const [cx, cy] = proj(f.geometry.coordinates[0], f.geometry.coordinates[1]);
-            parts.push(`<circle ${ga} cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5"/>`);
-          } else {
-            const d = gPath(f.geometry);
-            if (d) parts.push(`<path ${ga} d="${d}"/>`);
-          }
-        });
+        getGhostFeatures(snapshot).forEach((f, i) =>
+          draw(
+            f.geometry,
+            4.5,
+            `data-ghost="true" data-ghost-id="${escapeHtml(getFeatureId(f, i))}" fill="${gs}" fill-opacity="0.16" stroke="${gs}" stroke-opacity="0.32"`,
+          ),
+        );
       }
-      svgF.forEach((f, i) => {
-        if (!f.geometry) return;
+      (fFlt ? snapshot.features : snapshot.allFeatures).forEach((f, i) => {
         const fid = getFeatureId(f, i);
         const col = escapeHtml(this.fCol(f, snapshot, pal.dark, catMap));
         const sel = snapshot.selectedFeatureId === fid;
         const alert = Boolean((f.properties as Record<string, unknown> | null)?.inRestrictedZone);
-        if (f.geometry.type === "Point") {
-          const [cx, cy] = proj(f.geometry.coordinates[0], f.geometry.coordinates[1]);
-          const r =
-            viz?.kind === "heatmap" ? 22 : viz?.kind === "proportional-symbol" ? this.fRad(f, snapshot) : sel ? 8 : 6;
-          parts.push(
-            `<circle data-feature-id="${escapeHtml(fid)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${viz?.kind === "heatmap" ? "#e69f00" : alert ? "#f2555a" : col}" fill-opacity="${viz?.kind === "heatmap" ? ".28" : ".94"}" stroke="#fff" stroke-width="${sel ? "2.4" : "1.6"}" style="cursor:pointer"/>`,
-          );
-        } else {
-          const d = gPath(f.geometry);
-          if (d)
-            parts.push(
-              `<path data-feature-id="${escapeHtml(fid)}" d="${d}" fill="${col}" fill-opacity="${sel ? ".92" : ".78"}" stroke="${sel ? "var(--honua-ink)" : "#fff"}" stroke-width="${sel ? "2.5" : "1.1"}" style="cursor:pointer"/>`,
-            );
-        }
+        const isH = viz?.kind === "heatmap";
+        const r = isH ? 22 : viz?.kind === "proportional-symbol" ? this.fRad(f, snapshot) : sel ? 8 : 6;
+        const idA = `data-feature-id="${escapeHtml(fid)}" style="cursor:pointer"`;
+        draw(
+          f.geometry,
+          r,
+          `${idA} fill="${isH ? "#e69f00" : alert ? "#f2555a" : col}" fill-opacity="${isH ? ".28" : ".94"}" stroke="#fff" stroke-width="${sel ? "2.4" : "1.6"}"`,
+          `${idA} fill="${col}" fill-opacity="${sel ? ".92" : ".78"}" stroke="${sel ? "var(--honua-ink)" : "#fff"}" stroke-width="${sel ? "2.5" : "1.1"}"`,
+        );
       });
     }
 
     const dg = this.dGeom();
-    if (dg) {
-      const d = gPath(dg);
-      if (d)
-        parts.push(
-          `<path data-draw-geom="true" d="${d}" fill="${dg.type === "Polygon" ? "#0b6e8c" : "none"}" fill-opacity=".2" stroke="#0b6e8c" stroke-width="2.4" stroke-dasharray="5 3"/>`,
-        );
-    }
+    if (dg)
+      draw(
+        dg,
+        0,
+        `data-draw-geom="true" fill="${dg.type === "Polygon" ? "#0b6e8c" : "none"}" fill-opacity=".2" stroke="#0b6e8c" stroke-width="2.4" stroke-dasharray="5 3"`,
+      );
 
     this.cv.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive map">${parts.join("")}</svg>`;
     const svg = this.cv.querySelector("svg");
@@ -1502,9 +1432,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     svg.ondblclick = (ev) => {
       if (this.dTl !== "off" && !this.dCl && this.dPt.length >= 2) {
         ev.preventDefault();
-        this.dCl = true;
-        this.ncU = Date.now() + 280;
-        this.cDraw();
+        this.finDraw();
       }
     };
     svg.onclick = (ev) => {
@@ -1523,7 +1451,8 @@ export class HonuaMapElement extends HonuaBaseElement {
         });
       }
       if (drawing || this.noCk()) return;
-      const lt = (ev.target as Element | null)?.closest<SVGElement>("[data-layer-id]");
+      const t = ev.target as Element | null;
+      const lt = t?.closest<SVGElement>("[data-layer-id]");
       if (lt) {
         const lid = lt.getAttribute("data-layer-id");
         const feat = snapshot.layers.find((l) => l.id === lid)?.features?.[Number(lt.getAttribute("data-layer-index"))];
@@ -1532,21 +1461,18 @@ export class HonuaMapElement extends HonuaBaseElement {
           return;
         }
       }
-      const fid = (ev.target as Element | null)
-        ?.closest<SVGElement>("[data-feature-id]")
-        ?.getAttribute("data-feature-id");
+      const fid = t?.closest<SVGElement>("[data-feature-id]")?.getAttribute("data-feature-id");
       const feat = fid ? this.byId(fid) : undefined;
-      const cx = this.cx;
-      if (feat && cx && this.canPublish("selection")) {
-        cx.selectFeature(feat, { actorId: this.actorId, openDrawer: true });
-        this.render(cx.getSnapshot());
+      if (feat && this.cx && this.canPublish("selection")) {
+        this.cx.selectFeature(feat, { ...this.ao, openDrawer: true });
+        this.render(this.cx.getSnapshot());
       }
     };
   }
 
   private cMap(snapshot: ExplorationSnapshot): Readonly<Record<string, string>> | null {
     const viz = this.gViz(snapshot);
-    const ec = this.eCat(viz, snapshot.allFeatures);
+    const ec = isExtrusionCategorical(viz, snapshot.allFeatures);
     const isCat = viz?.kind === "categorical";
     const field =
       (isCat ? viz.field : ec && viz?.kind === "extrusion" ? viz.colorField : null) ??
@@ -1571,13 +1497,14 @@ export class HonuaMapElement extends HonuaBaseElement {
   ): string {
     const viz = this.gViz(snapshot);
     const props = (feature.properties as Record<string, unknown> | null) ?? {};
-    const ec = this.eCat(viz, snapshot.allFeatures);
+    const ec = isExtrusionCategorical(viz, snapshot.allFeatures);
+    const cmVal = (k: string) => (catMap && Object.hasOwn(catMap, k) ? catMap[k] : undefined);
     if (viz?.kind === "categorical" || (ec && viz?.kind === "extrusion")) {
       const raw = props[viz.kind === "categorical" ? viz.field : (viz.colorField ?? viz.heightField)];
-      if (raw === undefined || raw === null || raw === "") return resolveNullColor(viz.nullColor, isDark);
+      if (raw == null || raw === "") return resolveNullColor(viz.nullColor, isDark);
       const k = String(raw);
       return (
-        (catMap && Object.hasOwn(catMap, k) ? catMap[k] : undefined) ??
+        cmVal(k) ??
         (viz.categories && Object.hasOwn(viz.categories, k) ? viz.categories[k] : undefined) ??
         this.cx?.getCategoryColor(k) ??
         (viz.kind === "categorical" ? viz.fallbackColor : undefined) ??
@@ -1588,29 +1515,25 @@ export class HonuaMapElement extends HonuaBaseElement {
       const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
       const norm = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
       const pal = resolveUiPalette(viz.palette, "blues");
-      const breaks = viz.breaks?.length
-        ? viz.breaks
-        : computeAutoBreaks(snapshot.allFeatures, f, viz.classes ?? pal.length, viz.classification ?? "quantile", norm);
       return resolveChoroplethColor(
         extractNumericValue(feature, f, norm),
-        breaks,
+        resolveChoroplethBreaks(viz, snapshot.allFeatures, pal.length),
         pal,
         resolveNullColor(viz.nullColor, isDark),
       );
     }
     if (viz?.kind === "extrusion") return viz.color ?? "#3587be";
-    if (viz?.kind === "proportional-symbol") {
+    if (viz?.kind === "proportional-symbol")
       return extractNumericValue(feature, viz.field, viz.normalizeBy) === null
         ? resolveNullColor(viz.nullColor, isDark)
         : (viz.color ?? "#0072b2");
-    }
     if (viz?.kind === "cluster") return viz.color ?? "#0072b2";
     const cf = this.ga("color-field") ?? snapshot.colorField;
     if (cf) {
       const v = props[cf];
-      if (v === undefined || v === null || v === "") return resolveNullColor(undefined, isDark);
-      const k = String(v);
-      return (catMap && Object.hasOwn(catMap, k) ? catMap[k] : undefined) ?? this.cx?.getCategoryColor(k) ?? "#0072b2";
+      return v == null || v === ""
+        ? resolveNullColor(undefined, isDark)
+        : (cmVal(String(v)) ?? this.cx?.getCategoryColor(String(v)) ?? "#0072b2");
     }
     return "#0072b2";
   }
@@ -1638,12 +1561,14 @@ export class HonuaMapElement extends HonuaBaseElement {
     const shown = snapshot.features.length;
     const inView = snapshot.extent ? snapshot.extentFeatures.length : shown;
     const af = Object.keys(snapshot.filterClauses).filter((k) => k !== "base").length + (snapshot.searchText ? 1 : 0);
-    const items = [`${shown} / ${snapshot.allFeatures.length} features`];
-    if (snapshot.extent && inView !== shown) items.push(`${inView} in view`);
-    if (af > 0) items.push(`${af} active filter${af > 1 ? "s" : ""}`);
     const viz = this.gViz(snapshot);
-    if (viz) items.push(viz.kind);
-    items.push(this.svgMode ? "Vector" : "MapLibre GL");
+    const items = [
+      `${shown} / ${snapshot.allFeatures.length} features`,
+      ...(snapshot.extent && inView !== shown ? [`${inView} in view`] : []),
+      ...(af ? [`${af} active filter${af > 1 ? "s" : ""}`] : []),
+      ...(viz ? [viz.kind] : []),
+      this.svgMode ? "Vector" : "MapLibre GL",
+    ];
     this.stEl.innerHTML = items.map((t) => `<span class="honua-map-status-item">${escapeHtml(t)}</span>`).join("");
   }
 
@@ -1662,12 +1587,11 @@ export class HonuaMapElement extends HonuaBaseElement {
       .map((f) => `<dt>${escapeHtml(formatLabel(f))}</dt><dd>${escapeHtml(formatCellValue(props[f], f))}</dd>`)
       .join("");
     this.ppEl.hidden = false;
-    this.ppEl.innerHTML = `<div class="honua-map-popup-head"><span>${titleHtml}</span><button type="button" class="honua-btn honua-btn-ghost" data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0">${ICONS.close}</button></div><dl class="honua-map-popup-body">${rows}</dl>`;
-    this.ppEl.querySelector("[data-popup-close]")?.addEventListener("click", () => {
-      const cx = this.cx;
-      if (!cx) return;
-      cx.selectFeature(null, { actorId: this.actorId, openDrawer: false });
-      this.render(cx.getSnapshot());
+    this.ppEl.innerHTML = `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`;
+    this.on("[data-popup-close]", () => {
+      if (!this.cx) return;
+      this.cx.selectFeature(null, { ...this.ao, openDrawer: false });
+      this.render(this.cx.getSnapshot());
     });
   }
 
@@ -1699,10 +1623,10 @@ export class HonuaMapElement extends HonuaBaseElement {
       cx?.setCamera(
         {
           center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
-          zoom: (Number(this.ga("zoom")) || 10) + Math.log2(this.svgZ),
+          zoom: (this.gn("zoom") ?? 10) + Math.log2(this.svgZ),
           duration: 0,
         },
-        { actorId: this.actorId },
+        this.ao,
       );
     }
   }
@@ -1722,8 +1646,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     } else {
       this.svgBox = null;
       this.svgZ = 1;
-      this.svgX = 0;
-      this.svgY = 0;
+      this.svgX = this.svgY = 0;
       this.rSvg(snap);
       if (this.canPublish("extent")) this.cx?.setExtent(this.sBox(snap), this.actorId);
     }

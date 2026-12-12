@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import { isTruthyAttr } from "../carto.js";
-import { formatLabel } from "../format.js";
+import { isTruthyAttr, parseCsvNumbers } from "../carto.js";
+import { btnHtml, formatLabel, panelHtml } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -34,9 +34,9 @@ function buildDomain(
 }
 
 /**
- * `<honua-time-slider>` — Declarative temporal scrubber with Play/Pause playback and range readout.
- * Writes a `pinned: true` range filter clause (`time-slider`) into `ExplorationContext` so filter
- * resets preserve the active time window, and cleanly pauses/disposes on disconnect.
+ * `<honua-time-slider>` — Declarative temporal scrubber with Play/Pause playback, optional `speeds="1,4,10"`
+ * multiplier toggle, and range readout. Writes a `pinned: true` range filter clause (`time-slider`)
+ * into `ExplorationContext` and cleanly pauses/disposes on disconnect.
  */
 export class HonuaTimeSliderElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -46,6 +46,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     "max",
     "mode",
     "interval",
+    "speeds",
     "autoplay",
     "label",
     ...HONUA_COUPLING_ATTRIBUTES,
@@ -57,9 +58,43 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   private timer: ReturnType<typeof setInterval> | null = null;
   private autoRan = false;
   private domKey = "";
+  private spd = 1;
 
   constructor() {
     super("time-slider");
+  }
+
+  get playbackSpeed(): number {
+    return this.spd;
+  }
+
+  setSpeed(multiplier: number): void {
+    if (!Number.isFinite(multiplier) || multiplier <= 0) return;
+    this.spd = multiplier;
+    if (this.playing) this.startTimer();
+    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+  }
+
+  private getSpeeds(): number[] {
+    return parseCsvNumbers(this.ga("speeds")).filter((n) => n > 0);
+  }
+
+  private stepMs(): number {
+    const iv = this.gn("interval");
+    return Math.max(40, Math.round((iv && iv >= 120 ? iv : 850) / (this.spd > 0 ? this.spd : 1)));
+  }
+
+  private startTimer(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (!this.isConnected || !this.cx || this.domain.length === 0) {
+        this.pause();
+        return;
+      }
+      this.cursor = (this.cursor + 1) % this.domain.length;
+      this.setTimeFlt();
+      this.render(this.cx.getSnapshot());
+    }, this.stepMs());
   }
 
   play(): void {
@@ -69,17 +104,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.setTimeFlt();
     }
     this.playing = true;
-    const iv = Number(this.ga("interval"));
-    const ms = Number.isFinite(iv) && iv >= 120 ? iv : 850;
-    this.timer = setInterval(() => {
-      if (!this.isConnected || !this.cx || this.domain.length === 0) {
-        this.pause();
-        return;
-      }
-      this.cursor = (this.cursor + 1) % this.domain.length;
-      this.setTimeFlt();
-      this.render(this.cx.getSnapshot());
-    }, ms);
+    this.startTimer();
     if (this.cx) this.render(this.cx.getSnapshot());
   }
 
@@ -96,8 +121,20 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   reset(): void {
     this.pause();
     this.cursor = this.domain.length - 1;
-    this.cx?.setFilter("time-slider", null, { actorId: this.actorId });
+    this.cx?.setFilter("time-slider", null, this.ao);
     if (this.cx) this.render(this.cx.getSnapshot());
+  }
+
+  override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue) return;
+    if (name === "speeds") {
+      const list = this.getSpeeds();
+      if (list.length > 0 && !list.includes(this.spd)) this.spd = list[0];
+      if (this.playing) this.startTimer();
+    } else if (name === "interval" && this.playing) {
+      this.startTimer();
+    }
+    super.attributeChangedCallback(name, oldValue, newValue);
   }
 
   protected override onDisconnected(): void {
@@ -115,6 +152,8 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.domain = nextDomain;
       if (this.cursor < 0 || this.cursor >= this.domain.length) this.cursor = Math.max(0, this.domain.length - 1);
     }
+    const speeds = this.getSpeeds();
+    if (speeds.length > 0 && !speeds.includes(this.spd)) this.spd = speeds[0];
     if (!this.autoRan && isTruthyAttr(this, "autoplay") && this.domain.length > 1) {
       this.autoRan = true;
       this.cursor = 0;
@@ -134,18 +173,35 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
         : mode === "window" || startVal === endVal
           ? String(endVal)
           : `${String(startVal)} → ${String(endVal)}`;
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><span class="honua-panel-meta">${escapeHtml(rangeText)}</span></div><div class="honua-time-body"><div class="honua-time-controls"><button type="button" class="honua-btn ${this.playing ? "honua-btn-primary" : ""}" data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}">${this.playing ? "Pause" : "Play"}</button><input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? `<button type="button" class="honua-btn honua-btn-ghost" data-time-reset style="height:26px;padding:0 8px;font-size:11px">All</button>` : ""}</div>${this.domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>` : ""}</div></section>`;
-    this.querySelector("[data-time-toggle]")?.addEventListener("click", () =>
-      this.playing ? this.pause() : this.play(),
+    const speedBtn =
+      speeds.length > 0
+        ? btnHtml(
+            "honua-btn-ghost honua-btn-sm",
+            'data-time-speed aria-label="Playback speed" style="font-family:var(--honua-mono)"',
+            `${this.spd}x`,
+          )
+        : "";
+    this.innerHTML = panelHtml(
+      escapeHtml(label),
+      `<div class="honua-time-controls">${btnHtml(this.playing ? "honua-btn-primary" : "", `data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}"`, this.playing ? "Pause" : "Play")}${speedBtn}<input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? btnHtml("honua-btn-ghost honua-btn-sm", "data-time-reset", "All") : ""}</div>${this.domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>` : ""}`,
+      `<span class="honua-panel-meta">${escapeHtml(rangeText)}</span>`,
+      "honua-time-body",
     );
-    this.querySelector("[data-time-reset]")?.addEventListener("click", () => this.reset());
-    const rangeEl = this.querySelector<HTMLInputElement>("[data-time-range]");
-    rangeEl?.addEventListener("input", () => {
-      const nextIdx = Number(rangeEl.value);
-      if (!Number.isFinite(nextIdx)) return;
-      this.cursor = Math.max(0, Math.min(this.domain.length - 1, Math.floor(nextIdx)));
-      this.setTimeFlt();
+    this.on("[data-time-toggle]", () => (this.playing ? this.pause() : this.play()));
+    this.on("[data-time-speed]", () => {
+      if (speeds.length > 1) this.setSpeed(speeds[(speeds.indexOf(this.spd) + 1) % speeds.length]);
     });
+    this.on("[data-time-reset]", () => this.reset());
+    this.on<HTMLInputElement>(
+      "[data-time-range]",
+      (el) => {
+        const nextIdx = Number(el.value);
+        if (!Number.isFinite(nextIdx)) return;
+        this.cursor = Math.max(0, Math.min(this.domain.length - 1, Math.floor(nextIdx)));
+        this.setTimeFlt();
+      },
+      "input",
+    );
   }
 
   private setTimeFlt(): void {
@@ -159,7 +215,7 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       "time-slider",
       mode === "window" ? filter.eq(field, endVal) : filter.between(field, startVal, endVal),
       {
-        actorId: this.actorId,
+        ...this.ao,
         label:
           mode === "window" ? `${formatLabel(field)}: ${String(endVal)}` : `${formatLabel(field)}: ≤ ${String(endVal)}`,
         pinned: true,

@@ -33,45 +33,39 @@ export function formatMetricValue(
 ): string {
   const fmt = options?.format ?? "number";
   const dec =
-    options?.decimals !== undefined && options?.decimals !== null && Number.isFinite(options.decimals)
+    options?.decimals != null && Number.isFinite(options.decimals)
       ? Math.max(0, Math.min(6, Math.floor(options.decimals)))
       : null;
-  let core: string;
-  if (!Number.isFinite(value)) {
-    core = "—";
-  } else if (fmt === "currency") {
-    core = nf(value, {
-      style: "currency",
-      currency: "USD",
-      notation: Math.abs(value) >= 1_000_000 ? "compact" : "standard",
-      maximumFractionDigits: dec ?? (Math.abs(value) >= 1_000_000 ? 1 : 0),
-    });
-  } else if (fmt === "compact") {
-    core = nf(value, { notation: "compact", maximumFractionDigits: dec ?? 1 });
-  } else if (fmt === "percent") {
-    core = `${value.toFixed(dec ?? 1)}%`;
-  } else if (fmt === "decimal") {
-    core = nf(value, { minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 2 });
-  } else {
-    core = nf(value, {
-      minimumFractionDigits: dec ?? 0,
-      maximumFractionDigits: dec ?? (Number.isInteger(value) ? 0 : 1),
-    });
-  }
+  const core = !Number.isFinite(value)
+    ? "—"
+    : fmt === "currency"
+      ? nf(value, {
+          style: "currency",
+          currency: "USD",
+          notation: Math.abs(value) >= 1e6 ? "compact" : "standard",
+          maximumFractionDigits: dec ?? (Math.abs(value) >= 1e6 ? 1 : 0),
+        })
+      : fmt === "compact"
+        ? nf(value, { notation: "compact", maximumFractionDigits: dec ?? 1 })
+        : fmt === "percent"
+          ? `${value.toFixed(dec ?? 1)}%`
+          : nf(value, {
+              minimumFractionDigits: dec ?? 0,
+              maximumFractionDigits: dec ?? (fmt === "decimal" ? 2 : Number.isInteger(value) ? 0 : 1),
+            });
   return `${options?.prefix ?? ""}${core}${options?.suffix ?? ""}`;
 }
 
 export function formatCellValue(value: unknown, fieldName?: string): string {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") {
-    const lower = (fieldName ?? "").toLowerCase();
-    if (lower.includes("year")) return String(Math.round(value));
-    if (lower.includes("heading")) return `${Math.round(value)}°`;
-    if (lower.includes("pct") || lower.includes("percent")) return `${Math.round(value)}%`;
-    if (lower.includes("value") || lower.includes("price") || lower.includes("tax") || lower.includes("cost")) {
+    const l = (fieldName ?? "").toLowerCase();
+    if (l.includes("year")) return String(Math.round(value));
+    if (l.includes("heading")) return `${Math.round(value)}°`;
+    if (/pct|percent/.test(l)) return `${Math.round(value)}%`;
+    if (/value|price|tax|cost/.test(l))
       return nf(value, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-    }
     return nf(value, { maximumFractionDigits: 2 });
   }
   return String(value);
@@ -98,6 +92,15 @@ export function renderScopePill(extentActive: boolean, shown: number, total: num
   return `<span class="honua-scope-pill" data-scope-badge="in-view">${shown !== total ? `${shown} of ${total} in view` : "In view"}</span>`;
 }
 
+export function panelHtml(titleHtml: string, bodyHtml: string, rightHtml = "", bodyCls = "", headCls = ""): string {
+  const b = bodyCls ? `<div class="${bodyCls}">${bodyHtml}</div>` : bodyHtml;
+  return `<section class="honua-panel"><div class="honua-panel-header${headCls ? ` ${headCls}` : ""}"><h3 class="honua-panel-title">${titleHtml}</h3>${rightHtml}</div>${b}</section>`;
+}
+
+export function btnHtml(cls: string, attrs: string, body: string): string {
+  return `<button type="button" class="honua-btn${cls ? ` ${cls}` : ""}" ${attrs}>${body}</button>`;
+}
+
 const svg = (body: string, sw = 1.6, sz = 14) =>
   `<svg width="${sz}" height="${sz}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
@@ -105,19 +108,10 @@ export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14"/>`),
   close: svg(`<path d="M4 4l8 8M12 4l-8 8"/>`),
   download: svg(`<path d="M8 2.5v7.5M5 7.5l3 3 3-3M2.5 12.5h11"/>`),
-  filter: svg(`<path d="M2 3.5h12L9.5 8.5v4l-3 1.2V8.5L2 3.5z"/>`, 1.5),
-  layers: svg(`<path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5"/><path d="M2 11.5L8 15l6-3.5"/>`, 1.5),
-  alert: svg(
-    `<path d="M8 2.2L14.2 13H1.8L8 2.2z"/><path d="M8 6.2v3.2"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor"/>`,
-    1.6,
-    15,
-  ),
-  check: svg(`<path d="M3.2 8.4l3.1 3.1 6.5-6.8"/>`, 1.8),
+  filter: svg(`<path d="M2 3.5h12L9.5 8.5v4l-3 1.2V8.5z"/>`, 1.5),
+  layers: svg(`<path d="M8 2l6 3.5L8 9 2 5.5zM2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/>`, 1.5),
+  alert: svg(`<path d="M8 2.2L14.2 13H1.8zM8 6.2v3.2"/><circle cx="8" cy="11.2" r=".6" fill="currentColor"/>`, 1.6, 15),
   plus: svg(`<path d="M8 3.5v9M3.5 8h9"/>`, 1.7),
   minus: svg(`<path d="M3.5 8h9"/>`, 1.7),
-  fit: svg(`<path d="M2.5 5.5V2.5h3M13.5 5.5V2.5h-3M2.5 10.5v3h3M13.5 10.5v3h-3"/>`, 1.5),
-  pin: svg(
-    `<path d="M8 14s4.5-3.8 4.5-7.5a4.5 4.5 0 1 0-9 0C3.5 10.2 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.5"/>`,
-    1.5,
-  ),
+  fit: svg(`<path d="M2.5 5.5v-3h3m8 3v-3h-3m-8 8v3h3m8-3v3h-3"/>`, 1.5),
 } as const;

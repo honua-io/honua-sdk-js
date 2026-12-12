@@ -246,7 +246,8 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
   };
 
   function buildQueryUrl(query: HonuaQuery): { readonly url: string; readonly pushdown: string[] } {
-    if (protocol === "geojson") {
+    const isStaticStacJson = protocol === "stac" && /\.json(?:[?#].*)?$/i.test(resolvedUrl);
+    if (protocol === "geojson" || isStaticStacJson) {
       return { url: resolvedUrl, pushdown: [] };
     }
 
@@ -413,8 +414,29 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
         headers: options.headers,
         signal: opts?.signal ?? options.signal,
       });
-      const rawFeatures = extractFeaturesFromPayload<P>(payload);
-      const shouldFilterLocally = protocol === "geojson";
+      let rawFeatures = extractFeaturesFromPayload<P>(payload);
+      if (protocol === "stac" && rawFeatures.length === 0 && Array.isArray(payload.links)) {
+        const itemHrefs = (payload.links as Array<{ rel?: unknown; href?: unknown }>)
+          .filter((l) => l && l.rel === "item" && typeof l.href === "string")
+          .map((l) => new URL(l.href as string, targetUrl).toString());
+        if (itemHrefs.length > 0) {
+          const items = await Promise.all(
+            itemHrefs.map((href) =>
+              transport.json<Record<string, unknown>>(href, {
+                headers: options.headers,
+                signal: opts?.signal ?? options.signal,
+              }),
+            ),
+          );
+          rawFeatures = items.flatMap((item) =>
+            item && item.type === "Feature"
+              ? [item as unknown as Feature<Geometry, P>]
+              : extractFeaturesFromPayload<P>(item),
+          );
+        }
+      }
+      const shouldFilterLocally =
+        protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(resolvedUrl));
       const applied = shouldFilterLocally
         ? applyQueryInMemory(rawFeatures, query)
         : {

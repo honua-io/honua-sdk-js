@@ -34,8 +34,7 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
     const field = this.ga("field") ?? undefined;
     const label = this.ga("label") ?? (field ? formatLabel(field) : "Total Features");
     const fmt = this.ga("format");
-    const decAttr = this.ga("decimals");
-    const decimals = decAttr !== null && Number.isFinite(Number(decAttr)) ? Number(decAttr) : null;
+    const decimals = this.gn("decimals");
     const prefix = this.ga("prefix");
     const unit = this.ga("unit");
     const suffix = this.ga("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null);

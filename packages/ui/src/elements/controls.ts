@@ -2,19 +2,20 @@ import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
 import {
   DEFAULT_HEATMAP_PALETTE,
-  computeAutoBreaks,
   computeNumericMinMax,
   extractNumericValue,
   groupCategoriesWithOverflow,
-  isCategoricalField,
+  isExtrusionCategorical,
   isTruthyAttr,
   resolveBasemapPalette,
+  resolveChoroplethBreaks,
   resolveNullColor,
   resolveProportionalRadius,
+  resolveThreeStops,
   resolveUiPalette,
   sampleUiPalette,
 } from "../carto.js";
-import { ICONS, formatLabel, formatMetricValue, parseCsvList, renderScopePill } from "../format.js";
+import { ICONS, btnHtml, formatLabel, formatMetricValue, panelHtml, parseCsvList, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
@@ -52,10 +53,11 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
             )
             .join(
               "",
-            )}${hasRemovable ? `<button type="button" class="honua-btn honua-btn-ghost" data-clear-all style="height:22px;padding:0 7px;font-size:11px">Reset all</button>` : ""}</div>`
+            )}${hasRemovable ? btnHtml("honua-btn-ghost honua-btn-sm", "data-clear-all", "Reset all") : ""}</div>`
         : "";
 
-    this.innerHTML = `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${canFilter ? "" : "disabled"}>${fieldOptions || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${canFilter ? "" : "disabled"}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${canFilter ? "Value…" : "Filtering unsupported"}" style="width:120px" ${canFilter ? "" : "disabled"}/><button type="button" class="honua-btn" data-fb-apply ${canFilter ? "" : "disabled"}>${ICONS.filter}<span>Apply</span></button></div>${chipsHtml}</div>`;
+    const dis = canFilter ? "" : "disabled";
+    this.innerHTML = `<div class="honua-filter-wrap"><div class="honua-filter-bar"><select class="honua-select" data-fb-field aria-label="Filter field" ${dis}>${fieldOptions || `<option value="">No fields</option>`}</select><select class="honua-select" data-fb-op aria-label="Filter operator" ${dis}><option value="eq">=</option><option value="neq">≠</option><option value="gte">≥</option><option value="lte">≤</option><option value="like">contains</option></select><input class="honua-input" type="text" data-fb-value placeholder="${canFilter ? "Value…" : "Filtering unsupported"}" style="width:120px" ${dis}/>${btnHtml("", `data-fb-apply ${dis}`, `${ICONS.filter}<span>Apply</span>`)}</div>${chipsHtml}</div>`;
 
     const apply = () => {
       if (!canFilter || !this.cx) return;
@@ -66,37 +68,26 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
       const isNum = snapshot.fields.find((f) => f.name === field)?.type === "number";
       const v: string | number = isNum && Number.isFinite(Number(raw)) ? Number(raw) : raw;
       const expr: FilterExpr =
-        op === "neq"
-          ? filter.neq(field, v)
-          : op === "gte"
-            ? filter.gte(field, v)
-            : op === "lte"
-              ? filter.lte(field, v)
-              : op === "like"
-                ? filter.like(field, `%${raw}%`)
-                : filter.eq(field, v);
+        op === "like" ? filter.like(field, `%${raw}%`) : filter[op as "eq" | "neq" | "gte" | "lte"](field, v as never);
       this.clauseCounter += 1;
       this.cx.setFilter(`${this.actorId}:${field}:${this.clauseCounter}`, expr, {
-        actorId: this.actorId,
+        ...this.ao,
         label: `${formatLabel(field)} ${op === "eq" ? "=" : op} ${raw}`,
       });
     };
 
-    this.querySelector("[data-fb-apply]")?.addEventListener("click", apply);
-    this.querySelector<HTMLInputElement>("[data-fb-value]")?.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") apply();
+    this.on("[data-fb-apply]", apply);
+    this.on<HTMLInputElement>(
+      "[data-fb-value]",
+      (_el, ev) => {
+        if ((ev as KeyboardEvent).key === "Enter") apply();
+      },
+      "keydown",
+    );
+    this.on<HTMLButtonElement>("[data-remove-owner]", (btn) => {
+      if (btn.dataset.removeOwner) this.cx?.setFilter(btn.dataset.removeOwner, null, this.ao);
     });
-
-    this.querySelectorAll<HTMLButtonElement>("[data-remove-owner]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const owner = btn.dataset.removeOwner;
-        if (owner) this.cx?.setFilter(owner, null, { actorId: this.actorId });
-      });
-    });
-
-    this.querySelector("[data-clear-all]")?.addEventListener("click", () => {
-      this.cx?.clearFilters({ keepBase: true, keepPinned: true, actorId: this.actorId });
-    });
+    this.on("[data-clear-all]", () => this.cx?.clearFilters({ keepBase: true, keepPinned: true, ...this.ao }));
   }
 }
 
@@ -122,14 +113,20 @@ export class HonuaLayerListElement extends HonuaBaseElement {
             )
             .join("");
 
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${ICONS.layers}<span>${escapeHtml(label)}</span></h3><span class="honua-panel-meta">${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}</span></div><div class="honua-layer-items">${rows}</div></section>`;
+    this.innerHTML = panelHtml(
+      `${ICONS.layers}<span>${escapeHtml(label)}</span>`,
+      rows,
+      `<span class="honua-panel-meta">${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}</span>`,
+      "honua-layer-items",
+    );
 
-    this.querySelectorAll<HTMLInputElement>("input[data-layer-id]").forEach((input) => {
-      input.addEventListener("change", () => {
-        const lid = input.dataset.layerId;
-        if (lid) this.cx?.toggleLayer(lid, input.checked, { actorId: this.actorId });
-      });
-    });
+    this.on<HTMLInputElement>(
+      "input[data-layer-id]",
+      (input) => {
+        if (input.dataset.layerId) this.cx?.toggleLayer(input.dataset.layerId, input.checked, this.ao);
+      },
+      "change",
+    );
   }
 }
 
@@ -197,19 +194,22 @@ export class HonuaLegendElement extends HonuaBaseElement {
       `<div class="honua-legend-heat"><div class="honua-heat-ramp" style="background:linear-gradient(90deg,${stops.map((c) => escapeHtml(c)).join(",")})"></div><div class="honua-heat-labels"><span>${escapeHtml(lo)}</span><span>${escapeHtml(mid)}</span><span>${escapeHtml(hi)}</span></div></div>`;
     const propStopsHtml = (dots: readonly { d: number; c: string; lbl: string }[], tail: string) =>
       `<div class="honua-legend-prop">${dots.map((x) => `<span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${x.d}px;height:${x.d}px;background:${escapeHtml(x.c)}"></span><span>${escapeHtml(x.lbl)}</span></span>`).join("")}${tail}</div>`;
+    const addItem = (
+      key: string,
+      label: string,
+      color: string,
+      count: number,
+      active: boolean,
+      expr: FilterExpr,
+      filterLabel: string,
+      kind?: "normal" | "other" | "nodata",
+      title?: string,
+    ) => interactiveItems.push({ key, label, color, count, active, expr, filterLabel, kind, title });
     const addNull = (fl: string, color: string, count: number, field: string) => {
-      if (count <= 0) return;
-      const filterLabel = `${fl}: No data`;
-      interactiveItems.push({
-        key: "nodata",
-        label: "No data",
-        color,
-        count,
-        active: activeClause?.label === filterLabel,
-        expr: filter.isNull(field),
-        filterLabel,
-        kind: "nodata",
-      });
+      if (count > 0) {
+        const l = `${fl}: No data`;
+        addItem("nodata", "No data", color, count, activeClause?.label === l, filter.isNull(field), l, "nodata");
+      }
     };
 
     if (viz?.kind === "choropleth") {
@@ -217,15 +217,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
       subtitle = `${fmtFieldSubtitle(field)}${viz.classification && viz.classification !== "manual" ? ` · ${formatLabel(viz.classification)}` : ""}`;
       const palette = resolveUiPalette(viz.palette, "blues");
       const nullColor = resolveNullColor(viz.nullColor, basemapDark);
-      const breaks = viz.breaks?.length
-        ? viz.breaks
-        : computeAutoBreaks(
-            snapshot.allFeatures,
-            field,
-            viz.classes ?? palette.length,
-            viz.classification ?? "quantile",
-            viz.normalizeBy,
-          );
+      const breaks = resolveChoroplethBreaks(viz, snapshot.allFeatures, palette.length);
       const binCount = breaks.length + 1;
       const sampledPalette = sampleUiPalette(palette, binCount);
       let nullCount = 0;
@@ -241,31 +233,27 @@ export class HonuaLegendElement extends HonuaBaseElement {
         binCounts[Math.min(bin, binCount - 1)] += 1;
       }
       const fl = formatLabel(field);
+      const fmtRng = (minB: number | null, maxB: number | null) =>
+        minB === null && maxB !== null
+          ? ([`< ${fmtBreak(maxB)}`, filter.lt(field, maxB)] as const)
+          : minB !== null && maxB !== null
+            ? ([
+                `${formatMetricValue(minB, { format: "compact" })} – ${fmtBreak(maxB)}`,
+                filter.and(filter.gte(field, minB), filter.lt(field, maxB)),
+              ] as const)
+            : ([`≥ ${fmtBreak(minB ?? 0)}`, filter.gte(field, minB ?? 0)] as const);
       for (let i = 0; i < binCount; i += 1) {
-        const minB = i === 0 ? null : breaks[i - 1];
-        const maxB = i < breaks.length ? breaks[i] : null;
-        const labelText =
-          minB === null && maxB !== null
-            ? `< ${fmtBreak(maxB)}`
-            : minB !== null && maxB !== null
-              ? `${formatMetricValue(minB, { format: "compact" })} – ${fmtBreak(maxB)}`
-              : `≥ ${fmtBreak(minB ?? 0)}`;
-        const expr =
-          minB === null && maxB !== null
-            ? filter.lt(field, maxB)
-            : minB !== null && maxB !== null
-              ? filter.and(filter.gte(field, minB), filter.lt(field, maxB))
-              : filter.gte(field, minB ?? 0);
+        const [labelText, expr] = fmtRng(i === 0 ? null : breaks[i - 1], i < breaks.length ? breaks[i] : null);
         const filterLabel = `${fl}: ${labelText}`;
-        interactiveItems.push({
-          key: `bin:${i}`,
-          label: labelText,
-          color: sampledPalette[Math.min(i, sampledPalette.length - 1)],
-          count: binCounts[i],
-          active: activeClause?.label === filterLabel,
+        addItem(
+          `bin:${i}`,
+          labelText,
+          sampledPalette[Math.min(i, sampledPalette.length - 1)],
+          binCounts[i],
+          activeClause?.label === filterLabel,
           expr,
           filterLabel,
-        });
+        );
       }
       addNull(fl, nullColor, nullCount, field);
     } else if (viz?.kind === "proportional-symbol") {
@@ -291,33 +279,25 @@ export class HonuaLegendElement extends HonuaBaseElement {
     } else if (viz?.kind === "heatmap") {
       const wf = viz.weightField ?? viz.field;
       subtitle = wf ? `${fmtFieldSubtitle(wf)} · Heatmap` : "Density · Heatmap";
-      const rh = viz.palette ? resolveUiPalette(viz.palette, "viridis") : DEFAULT_HEATMAP_PALETTE;
       staticSummaryHtml = rampHtml(
-        [
-          rh[0] ?? DEFAULT_HEATMAP_PALETTE[0],
-          rh[Math.floor(rh.length / 2)] ?? DEFAULT_HEATMAP_PALETTE[1],
-          rh[rh.length - 1] ?? DEFAULT_HEATMAP_PALETTE[2],
-        ],
+        resolveThreeStops(viz.palette, DEFAULT_HEATMAP_PALETTE, "viridis"),
         "Low",
         `${scopeFeatures.length} pts`,
         "High",
       );
-    } else if (
-      viz?.kind === "extrusion" &&
-      !(viz.colorField && (viz.categories || isCategoricalField(snapshot.allFeatures, viz.colorField)))
-    ) {
+    } else if (viz?.kind === "extrusion" && !isExtrusionCategorical(viz, snapshot.allFeatures)) {
       subtitle = `${fmtFieldSubtitle(viz.heightField)} · 3D Extrusion`;
       const palette = resolveUiPalette(viz.palette, "blues");
       const [minH, maxH] = computeNumericMinMax(snapshot.allFeatures, viz.colorField ?? viz.heightField);
       staticSummaryHtml = rampHtml(palette, fmtBreak(minH), `${scopeFeatures.length} shapes`, fmtBreak(maxH));
     } else if (viz?.kind === "cluster") {
       subtitle = "Spatial Clusters";
-      const r = viz.palette ? resolveUiPalette(viz.palette, "blues") : [viz.color ?? "#0072b2", "#125c96", "#083661"];
+      const [c0, c1, c2] = resolveThreeStops(viz.palette, [viz.color ?? "#0072b2", "#125c96", "#083661"]);
       staticSummaryHtml = propStopsHtml(
         [
-          { d: 12, c: r[0] ?? "#0072b2", lbl: "< 25" },
-          { d: 16, c: r[Math.floor(r.length / 2)] ?? "#125c96", lbl: "25 – 99" },
-          { d: 20, c: r[r.length - 1] ?? "#083661", lbl: "100+" },
+          { d: 12, c: c0, lbl: "< 25" },
+          { d: 16, c: c1, lbl: "25 – 99" },
+          { d: 20, c: c2, lbl: "100+" },
         ],
         `<span class="honua-panel-meta">${scopeFeatures.length} pts</span>`,
       );
@@ -341,30 +321,29 @@ export class HonuaLegendElement extends HonuaBaseElement {
             ? String(activeClause.expr.value)
             : null;
         const fl = formatLabel(field);
-        for (const e of grouped.primaryEntries) {
-          interactiveItems.push({
-            key: `cat:${e.category}`,
-            label: e.category,
-            color: e.color,
-            count: e.count,
-            active: activeVal === e.category,
-            expr: filter.eq(field, e.category),
-            filterLabel: `${fl}: ${e.category}`,
-          });
-        }
+        for (const e of grouped.primaryEntries)
+          addItem(
+            `cat:${e.category}`,
+            e.category,
+            e.color,
+            e.count,
+            activeVal === e.category,
+            filter.eq(field, e.category),
+            `${fl}: ${e.category}`,
+          );
         if (grouped.otherCategories.length > 0) {
           const flOther = `${fl}: ${grouped.otherLabel}`;
-          interactiveItems.push({
-            key: "cat:__other__",
-            label: `${grouped.otherLabel} (+${grouped.otherCategories.length})`,
-            color: grouped.otherColor,
-            count: grouped.otherCount,
-            active: activeClause?.label === flOther,
-            expr: filter.in(field, grouped.otherCategories),
-            filterLabel: flOther,
-            kind: "other",
-            title: grouped.otherCategories.join(", "),
-          });
+          addItem(
+            "cat:__other__",
+            `${grouped.otherLabel} (+${grouped.otherCategories.length})`,
+            grouped.otherColor,
+            grouped.otherCount,
+            activeClause?.label === flOther,
+            filter.in(field, grouped.otherCategories),
+            flOther,
+            "other",
+            grouped.otherCategories.join(", "),
+          );
         }
         addNull(fl, nullColor, grouped.nullCount, field);
       }
@@ -376,26 +355,23 @@ export class HonuaLegendElement extends HonuaBaseElement {
 
     const hasActive = interactiveItems.some((item) => item.active);
 
-    const interactiveHtml =
-      interactiveItems.length > 0
-        ? `<div class="honua-legend-grid">${interactiveItems
-            .map((item) => {
-              const dimmed = hasActive && !item.active ? " is-dimmed" : "";
-              const kindAttr =
-                item.kind === "nodata"
-                  ? ' data-legend-nodata="true"'
-                  : item.kind === "other"
-                    ? ' data-legend-other="true"'
-                    : "";
-              const swatchCls = item.kind === "nodata" ? "honua-swatch honua-swatch-nodata" : "honua-swatch";
-              const titleAttr = item.title ? ` title="${escapeHtml(item.title)}"` : "";
-              if (interactive) {
-                return `<button type="button" class="honua-legend-btn${dimmed}" data-legend-key="${escapeHtml(item.key)}"${kindAttr}${titleAttr} aria-pressed="${item.active ? "true" : "false"}" ><span class="${swatchCls}" style="background:${escapeHtml(item.color)}"></span><span class="honua-legend-label">${escapeHtml(item.label)}</span><span class="honua-legend-count">${item.count}</span></button>`;
-              }
-              return `<span class="honua-legend-entry"${kindAttr}${titleAttr}><span class="${swatchCls}" style="background:${escapeHtml(item.color)}"></span><span>${escapeHtml(item.label)}</span><span class="honua-legend-count">${item.count}</span></span>`;
-            })
-            .join("")}</div>`
-        : "";
+    const interactiveHtml = interactiveItems.length
+      ? `<div class="honua-legend-grid">${interactiveItems
+          .map((item) => {
+            const kindAttr =
+              item.kind === "nodata"
+                ? ' data-legend-nodata="true"'
+                : item.kind === "other"
+                  ? ' data-legend-other="true"'
+                  : "";
+            const titleAttr = item.title ? ` title="${escapeHtml(item.title)}"` : "";
+            const inner = `<span class="honua-swatch${item.kind === "nodata" ? " honua-swatch-nodata" : ""}" style="background:${escapeHtml(item.color)}"></span><span${interactive ? ' class="honua-legend-label"' : ""}>${escapeHtml(item.label)}</span><span class="honua-legend-count">${item.count}</span>`;
+            return interactive
+              ? `<button type="button" class="honua-legend-btn${hasActive && !item.active ? " is-dimmed" : ""}" data-legend-key="${escapeHtml(item.key)}"${kindAttr}${titleAttr} aria-pressed="${item.active}">${inner}</button>`
+              : `<span class="honua-legend-entry"${kindAttr}${titleAttr}>${inner}</span>`;
+          })
+          .join("")}</div>`
+      : "";
 
     const overlayHtml =
       overlayEntries.length > 0
@@ -418,24 +394,25 @@ export class HonuaLegendElement extends HonuaBaseElement {
       snapshot.allFeatures.length,
     );
 
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header honua-legend-header"><h3 class="honua-panel-title">${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}</h3><div class="honua-panel-actions">${scopePillHtml}${hasActive && interactive ? `<button type="button" class="honua-btn honua-btn-ghost" data-legend-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>` : ""}</div></div><div class="honua-legend-items">${body}</div></section>`;
+    this.innerHTML = panelHtml(
+      `${escapeHtml(title)}${subtitle ? `<span class="honua-panel-meta" style="font-weight:400">· ${escapeHtml(subtitle)}</span>` : ""}`,
+      body,
+      `<div class="honua-panel-actions">${scopePillHtml}${hasActive && interactive ? btnHtml("honua-btn-ghost honua-btn-sm", "data-legend-reset", "Clear") : ""}</div>`,
+      "honua-legend-items",
+      "honua-legend-header",
+    );
 
     if (interactive) {
-      this.querySelector("[data-legend-reset]")?.addEventListener("click", () => {
-        this.cx?.setFilter(legendOwnerId, null, { actorId: this.actorId });
-      });
-
+      this.on("[data-legend-reset]", () => this.cx?.setFilter(legendOwnerId, null, this.ao));
       const byKey = new Map(interactiveItems.map((i) => [i.key, i]));
-      this.querySelectorAll<HTMLButtonElement>("button[data-legend-key]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const item = byKey.get(btn.dataset.legendKey ?? "");
-          if (!item || !this.cx) return;
-          this.cx.setFilter(
-            legendOwnerId,
-            item.active ? null : item.expr,
-            item.active ? { actorId: this.actorId } : { actorId: this.actorId, label: item.filterLabel },
-          );
-        });
+      this.on<HTMLButtonElement>("button[data-legend-key]", (btn) => {
+        const item = byKey.get(btn.dataset.legendKey ?? "");
+        if (!item || !this.cx) return;
+        this.cx.setFilter(
+          legendOwnerId,
+          item.active ? null : item.expr,
+          item.active ? this.ao : { ...this.ao, label: item.filterLabel },
+        );
       });
     }
   }
@@ -465,20 +442,13 @@ export class HonuaSearchElement extends HonuaBaseElement {
       this.innerHTML = `<div class="honua-search-box"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(placeholder)}"/><span class="honua-search-meta"></span></div>`;
       this.inputEl = this.querySelector("input");
       this.metaEl = this.querySelector(".honua-search-meta");
-      this.inputEl?.addEventListener("input", () => {
-        this.cx?.setSearch(this.inputEl?.value ?? "", { actorId: this.actorId });
-      });
+      this.on<HTMLInputElement>("input", (el) => this.cx?.setSearch(el.value, this.ao), "input");
     }
-
     if (this.inputEl) {
       this.inputEl.disabled = !enabled;
-      if (this.inputEl.value !== snapshot.searchText) {
-        this.inputEl.value = snapshot.searchText;
-      }
+      if (this.inputEl.value !== snapshot.searchText) this.inputEl.value = snapshot.searchText;
     }
-    if (this.metaEl) {
-      this.metaEl.textContent = `${snapshot.features.length}/${snapshot.allFeatures.length}`;
-    }
+    if (this.metaEl) this.metaEl.textContent = `${snapshot.features.length}/${snapshot.allFeatures.length}`;
   }
 }
 
@@ -509,9 +479,13 @@ export class HonuaExportElement extends HonuaBaseElement {
     const count = active.length;
     const disabled = !snapshot.capabilities.query || count === 0;
 
-    this.innerHTML = `<button type="button" class="honua-btn" data-export-btn ${disabled ? "disabled" : ""}>${ICONS.download}<span>${escapeHtml(label)}</span><span class="honua-panel-meta">(${count})</span></button>`;
+    this.innerHTML = btnHtml(
+      "",
+      `data-export-btn ${disabled ? "disabled" : ""}`,
+      `${ICONS.download}<span>${escapeHtml(label)}</span><span class="honua-panel-meta">(${count})</span>`,
+    );
 
-    this.querySelector("[data-export-btn]")?.addEventListener("click", () => {
+    this.on("[data-export-btn]", () => {
       if (!this.cx || disabled) return;
       const fields = parseCsvList(this.ga("fields"));
       const isGeo = fmt === "geojson";
@@ -526,10 +500,7 @@ export class HonuaExportElement extends HonuaBaseElement {
           const url = URL.createObjectURL(
             new Blob([payload], { type: isGeo ? "application/geo+json" : "text/csv;charset=utf-8" }),
           );
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = filename;
-          a.click();
+          Object.assign(document.createElement("a"), { href: url, download: filename }).click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch {}
       }
@@ -554,8 +525,8 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const maxItemsAttr = Number(this.ga("max-items"));
-    const maxItems = Number.isFinite(maxItemsAttr) && maxItemsAttr > 0 ? Math.floor(maxItemsAttr) : 3;
+    const maxItemsAttr = this.gn("max-items");
+    const maxItems = maxItemsAttr && maxItemsAttr > 0 ? Math.floor(maxItemsAttr) : 3;
     const allowAck = this.hasAttribute("allow-acknowledge");
     const alerts = snapshot.alerts.slice(0, maxItems);
 
@@ -573,7 +544,7 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
       .map((alert) => {
         const timeText = alert.timestamp.slice(11, 19);
         const ackClass = alert.acknowledged ? " honua-alert-acknowledged" : "";
-        return `<div class="honua-alert honua-alert-${escapeHtml(alert.severity)}${ackClass}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(alert.title)}</span>${alert.detail ? `<span class="honua-alert-detail">${escapeHtml(alert.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(timeText)} UTC${alert.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !alert.acknowledged ? `<button type="button" class="honua-btn honua-btn-ghost" data-ack-alert="${escapeHtml(alert.id)}" aria-label="Acknowledge alert" style="height:24px;padding:0 8px;font-size:11px;color:inherit">Ack</button>` : ""}${alert.dismissible ? `<button type="button" class="honua-btn honua-btn-ghost" data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="width:26px;height:26px;padding:0;color:inherit">${ICONS.close}</button>` : ""}</div></div>`;
+        return `<div class="honua-alert honua-alert-${escapeHtml(alert.severity)}${ackClass}" role="alert"><div class="honua-alert-main">${ICONS.alert}<div class="honua-alert-copy"><span class="honua-alert-title">${escapeHtml(alert.title)}</span>${alert.detail ? `<span class="honua-alert-detail">${escapeHtml(alert.detail)}</span>` : ""}<span class="honua-alert-time">${escapeHtml(timeText)} UTC${alert.acknowledged ? " · Ack" : ""}</span></div></div><div class="honua-alert-actions">${allowAck && !alert.acknowledged ? btnHtml("honua-btn-ghost honua-btn-sm", `data-ack-alert="${escapeHtml(alert.id)}" aria-label="Acknowledge alert" style="color:inherit"`, "Ack") : ""}${alert.dismissible ? btnHtml("honua-btn-ghost honua-btn-sm", `data-dismiss-alert="${escapeHtml(alert.id)}" aria-label="Dismiss alert" style="color:inherit"`, ICONS.close) : ""}</div></div>`;
       })
       .join("");
 
@@ -582,8 +553,8 @@ export class HonuaAlertBannerElement extends HonuaBaseElement {
     this.firstElementChild?.addEventListener("click", (ev) => {
       const el = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-ack-alert],[data-dismiss-alert]");
       if (!el) return;
-      if (el.dataset.ackAlert) this.cx?.acknowledgeAlert(el.dataset.ackAlert, { actorId: this.actorId });
-      else if (el.dataset.dismissAlert) this.cx?.dismissAlert(el.dataset.dismissAlert, { actorId: this.actorId });
+      if (el.dataset.ackAlert) this.cx?.acknowledgeAlert(el.dataset.ackAlert, this.ao);
+      else if (el.dataset.dismissAlert) this.cx?.dismissAlert(el.dataset.dismissAlert, this.ao);
     });
   }
 }

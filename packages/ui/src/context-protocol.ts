@@ -5,11 +5,6 @@ export const HONUA_EXPLORATION_CONTEXT_KEY = Symbol.for("honua.exploration.conte
 
 export type ContextCallback<T> = (value: T, unsubscribe?: () => void) => void;
 
-/**
- * Standard W3C Community Group `context-request` event.
- * Enables zero-MutationObserver hierarchical discovery between `<honua-*>` descendants
- * and their enclosing `<honua-exploration>` provider.
- */
 export class ContextRequestEvent<T = ExplorationContext> extends Event {
   readonly context: unknown;
   readonly callback: ContextCallback<T>;
@@ -27,87 +22,78 @@ export interface ContextProviderElement extends HTMLElement {
   readonly context: ExplorationContext;
 }
 
-const sourceRegistry = new Map<string, RegisteredSourceInput>();
-const sourceWaiters = new Map<string, Set<(input: RegisteredSourceInput) => void>>();
+const reg = new Map<string, RegisteredSourceInput>();
+const waiters = new Map<string, Set<(input: RegisteredSourceInput) => void>>();
 
-/**
- * Register a local or mock source by name so declarative `<honua-exploration source="maui-parcels">`
- * hydrates with zero imperative glue, regardless of script execution order.
- */
 export function registerHonuaSource(name: string, input: RegisteredSourceInput): void {
-  sourceRegistry.set(name, input);
-  const listeners = sourceWaiters.get(name);
-  if (listeners) {
-    for (const fn of [...listeners]) {
-      fn(input);
-    }
-  }
+  reg.set(name, input);
+  waiters.get(name)?.forEach((fn) => fn(input));
 }
 
-export function onRegisteredHonuaSource(name: string, callback: (input: RegisteredSourceInput) => void): () => void {
-  let set = sourceWaiters.get(name);
-  if (!set) {
-    set = new Set();
-    sourceWaiters.set(name, set);
-  }
-  set.add(callback);
+export function onRegisteredHonuaSource(name: string, cb: (input: RegisteredSourceInput) => void): () => void {
+  const set = waiters.get(name) ?? new Set<(input: RegisteredSourceInput) => void>();
+  waiters.set(name, set);
+  set.add(cb);
   return () => {
-    set?.delete(callback);
-    if (set && set.size === 0) sourceWaiters.delete(name);
+    set.delete(cb);
+    if (!set.size) waiters.delete(name);
   };
 }
 
 export function getRegisteredHonuaSource(name: string): RegisteredSourceInput | undefined {
-  return sourceRegistry.get(name);
+  return reg.get(name);
 }
 
 export function unregisterHonuaSource(name: string): boolean {
-  return sourceRegistry.delete(name);
+  return reg.delete(name);
+}
+
+export async function hydrateSourceInput(
+  ctx: ExplorationContext,
+  input: RegisteredSourceInput,
+  fallbackId: string,
+  colorField?: string,
+): Promise<void> {
+  if (typeof input === "object" && input !== null && "query" in input && typeof input.query === "function") {
+    await ctx.attachSource(input, { colorField });
+    return;
+  }
+  if (!input || !("features" in input) || !Array.isArray(input.features)) return;
+  if (input.layers) for (const l of input.layers) ctx.registerLayer(l);
+  ctx.setFeatures(input.features, {
+    sourceId: input.id ?? fallbackId,
+    fields: input.fields,
+    capabilities: input.capabilities,
+    colorField: input.colorField ?? colorField,
+  });
 }
 
 export function requestExplorationContext(
-  element: HTMLElement,
+  el: HTMLElement,
   onContext: (context: ExplorationContext) => void,
 ): () => void {
-  let providerUnsubscribe: (() => void) | undefined;
+  let unsub: (() => void) | undefined;
   let bound = false;
-
-  const deliver = (ctx: ExplorationContext, unsub?: () => void) => {
+  const deliver = (ctx: ExplorationContext, u?: () => void) => {
     bound = true;
-    providerUnsubscribe = unsub;
+    unsub = u;
     onContext(ctx);
   };
-
-  // 1. Explicit target reference (`for`, `exploration`, or `map` attribute)
-  const targetId =
-    element.getAttribute("exploration") ?? element.getAttribute("for") ?? element.getAttribute("map") ?? null;
-  if (targetId && typeof document !== "undefined") {
-    const targetEl = document.getElementById(targetId) as ContextProviderElement | null;
-    if (targetEl && "context" in targetEl && targetEl.context) {
-      deliver(targetEl.context);
-      return () => {
-        providerUnsubscribe?.();
-      };
+  const tid = el.getAttribute("exploration") ?? el.getAttribute("for") ?? el.getAttribute("map");
+  const tryId = () => {
+    const t =
+      tid && typeof document !== "undefined" ? (document.getElementById(tid) as ContextProviderElement | null) : null;
+    if (t?.context) {
+      deliver(t.context);
+      return true;
     }
-  }
-
-  // 2. W3C `context-request` event bubbling up to nearest `<honua-exploration>`
-  const req = new ContextRequestEvent<ExplorationContext>(HONUA_EXPLORATION_CONTEXT_KEY, deliver, true);
-  element.dispatchEvent(req);
-
-  // 3. Fallback when sibling `<honua-exploration>` mounts after a referenced child
-  if (!bound && targetId && typeof queueMicrotask === "function") {
-    queueMicrotask(() => {
-      if (bound || !element.isConnected) return;
-      const targetEl = document.getElementById(targetId) as ContextProviderElement | null;
-      if (targetEl && "context" in targetEl && targetEl.context) {
-        deliver(targetEl.context);
-      }
-    });
-  }
-
+    return false;
+  };
+  if (tryId()) return () => unsub?.();
+  el.dispatchEvent(new ContextRequestEvent<ExplorationContext>(HONUA_EXPLORATION_CONTEXT_KEY, deliver, true));
+  if (!bound && tid && typeof queueMicrotask === "function") queueMicrotask(() => !bound && el.isConnected && tryId());
   return () => {
-    providerUnsubscribe?.();
-    providerUnsubscribe = undefined;
+    unsub?.();
+    unsub = undefined;
   };
 }

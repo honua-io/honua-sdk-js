@@ -2,12 +2,9 @@ import { escapeHtml } from "@honua/sdk";
 import type { BBox } from "geojson";
 import { buildPresetFromAttributes, parseCsvNumbers, parseDeclarativeFilter, prefersReducedMotion } from "../carto.js";
 import { getFeatureId } from "../context.js";
-import { parseCsvList } from "../format.js";
-import type { CameraState, ExplorationSnapshot } from "../types.js";
-import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
-
-const BaseHTMLElement: typeof HTMLElement =
-  typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
+import { btnHtml, parseCsvList } from "../format.js";
+import type { ExplorationSnapshot } from "../types.js";
+import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 /**
  * `<honua-story-step>` — Declarative narrative chapter inside `<honua-story>`.
@@ -129,10 +126,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
 
   protected override onConnected(): void {
     this.classList.add("honua-story");
-    const initialAttr = Number(this.ga("active"));
-    if (Number.isFinite(initialAttr) && this.ga("active") !== null) {
-      this.activeIdx = Math.max(0, Math.floor(initialAttr));
-    }
+    const initialAttr = this.gn("active");
+    if (initialAttr !== null) this.activeIdx = Math.max(0, Math.floor(initialAttr));
 
     this.addEventListener("honua:story-step-select", this.onStep as EventListener);
     this.ensureNav();
@@ -208,48 +203,35 @@ export class HonuaStoryElement extends HonuaBaseElement {
       })
       .join("");
 
-    this.navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls"><button type="button" class="honua-btn" data-story-prev ${idx <= 0 ? "disabled" : ""} style="height:26px;padding:0 9px">Prev</button><div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div><button type="button" class="honua-btn honua-btn-primary" data-story-next ${idx >= total - 1 ? "disabled" : ""} style="height:26px;padding:0 9px">Next</button></div>`;
+    this.navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`;
 
-    this.navEl.querySelector("[data-story-prev]")?.addEventListener("click", () => this.prev());
-    this.navEl.querySelector("[data-story-next]")?.addEventListener("click", () => this.next());
-    this.navEl.querySelectorAll<HTMLButtonElement>("[data-story-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = Number(btn.dataset.storyIdx);
-        if (Number.isFinite(target)) this.goTo(target);
-      });
+    this.on("[data-story-prev]", () => this.prev());
+    this.on("[data-story-next]", () => this.next());
+    this.on<HTMLButtonElement>("[data-story-idx]", (btn) => {
+      const target = Number(btn.dataset.storyIdx);
+      if (Number.isFinite(target)) this.goTo(target);
     });
   }
 
   private watchScroll(): void {
     this.observer?.disconnect();
     this.observer = null;
-    if (this.ga("mode") === "manual" || typeof IntersectionObserver === "undefined") return;
     const list = this.steps;
-    if (list.length === 0) return;
-
+    if (this.ga("mode") === "manual" || typeof IntersectionObserver === "undefined" || !list.length) return;
     this.observer = new IntersectionObserver(
       (entries) => {
-        let bestIdx = -1;
-        let bestRatio = 0;
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
-            const idx = this.steps.indexOf(entry.target as HonuaStoryStepElement);
-            if (idx >= 0) {
-              bestRatio = entry.intersectionRatio;
-              bestIdx = idx;
-            }
+        let [bestIdx, bestRatio] = [-1, 0];
+        for (const e of entries) {
+          if (e.isIntersecting && e.intersectionRatio > bestRatio) {
+            const idx = this.steps.indexOf(e.target as HonuaStoryStepElement);
+            if (idx >= 0) [bestIdx, bestRatio] = [idx, e.intersectionRatio];
           }
         }
-        if (bestIdx >= 0 && bestIdx !== this.activeIdx) {
-          this.goTo(bestIdx);
-        }
+        if (bestIdx >= 0 && bestIdx !== this.activeIdx) this.goTo(bestIdx);
       },
       { threshold: [0.55, 0.75] },
     );
-
-    for (const step of list) {
-      this.observer.observe(step);
-    }
+    list.forEach((s) => this.observer?.observe(s));
   }
 
   private applyStep(index: number): void {
@@ -263,15 +245,10 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const snap = ctx.getSnapshot();
     const a = (k: string) => step.getAttribute(k);
     const title = a("title") ?? `Chapter ${index + 1}`;
-    const opts = { actorId: this.actorId };
-
-    const filterAttr = a("filter");
-    const parsedFilter = parseDeclarativeFilter(filterAttr);
-    ctx.setFilter("story", parsedFilter, {
-      ...opts,
-      label: parsedFilter ? `Chapter: ${filterAttr?.trim()}` : undefined,
-    });
-
+    const o = this.ao;
+    const fA = a("filter");
+    const pf = parseDeclarativeFilter(fA);
+    ctx.setFilter("story", pf, { ...o, label: pf ? `Chapter: ${fA?.trim()}` : undefined });
     const preset = buildPresetFromAttributes(
       a("preset"),
       a("field") ?? snap.colorField,
@@ -280,60 +257,50 @@ export class HonuaStoryElement extends HonuaBaseElement {
       a("palette"),
       snap.categoryColors,
     );
-    if (preset) ctx.setVisualization(preset, opts);
-
-    const layersAttr = a("layers");
-    if (layersAttr) {
-      const wanted = new Set(parseCsvList(layersAttr));
-      const showAll = wanted.has("all") || wanted.has("*");
-      for (const l of snap.layers) if (l.kind !== "primary") ctx.toggleLayer(l.id, showAll || wanted.has(l.id), opts);
+    if (preset) ctx.setVisualization(preset, o);
+    const lA = a("layers");
+    if (lA) {
+      const w = new Set(parseCsvList(lA));
+      const all = w.has("all") || w.has("*");
+      for (const l of snap.layers) if (l.kind !== "primary") ctx.toggleLayer(l.id, all || w.has(l.id), o);
     }
-
     const bm = a("basemap");
-    if (bm) ctx.setBasemap(bm, opts);
-
+    if (bm) ctx.setBasemap(bm, o);
     const [sb, sa] = [a("swipe-before"), a("swipe-after")];
-    if (sb && sa) ctx.setSwipe({ active: true, beforeLayerId: sb, afterLayerId: sa, position: 50 }, opts);
-    else if (snap.swipe?.active) ctx.setSwipe(null, opts);
-
+    if (sb && sa) ctx.setSwipe({ active: true, beforeLayerId: sb, afterLayerId: sa, position: 50 }, o);
+    else if (snap.swipe?.active) ctx.setSwipe(null, o);
     const hid = a("highlight");
     if (hid) {
-      const target = snap.allFeatures.find((f, i) => getFeatureId(f, i) === hid) ?? null;
-      if (target) ctx.selectFeature(target, { ...opts, openDrawer: false });
-    } else if (snap.selectedFeatureId) {
-      ctx.selectFeature(null, { ...opts, openDrawer: false });
-    }
-
+      const t = snap.allFeatures.find((f, i) => getFeatureId(f, i) === hid);
+      if (t) ctx.selectFeature(t, { ...o, openDrawer: false });
+    } else if (snap.selectedFeatureId) ctx.selectFeature(null, { ...o, openDrawer: false });
     const num = (k: string) => {
-      const raw = a(k);
-      return raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+      const r = a(k);
+      return r !== null && Number.isFinite(Number(r)) ? Number(r) : undefined;
     };
-    const center = parseCsvNumbers(a("center"));
-    const bounds = parseCsvNumbers(a("bounds"));
-    const [zoom, pitch, bearing] = [num("zoom"), num("pitch"), num("bearing")];
-    if (
-      bounds.length === 4 ||
-      center.length === 2 ||
-      zoom !== undefined ||
-      pitch !== undefined ||
-      bearing !== undefined
-    ) {
+    const [ctr, bnd, zoom, pitch, bearing] = [
+      parseCsvNumbers(a("center")),
+      parseCsvNumbers(a("bounds")),
+      num("zoom"),
+      num("pitch"),
+      num("bearing"),
+    ];
+    if (bnd.length === 4 || ctr.length === 2 || zoom !== undefined || pitch !== undefined || bearing !== undefined) {
       const instant = !this.camDone || prefersReducedMotion();
       this.camDone = true;
-      const cam: CameraState = {
-        ...(center.length === 2 ? { center: [center[0], center[1]] as const } : {}),
-        ...(bounds.length === 4 ? { bounds: [bounds[0], bounds[1], bounds[2], bounds[3]] as BBox } : {}),
-        ...(zoom !== undefined ? { zoom } : {}),
-        ...(pitch !== undefined ? { pitch } : {}),
-        ...(bearing !== undefined ? { bearing } : {}),
-        duration: instant ? 0 : 650,
-      };
-      ctx.setCamera(cam, opts);
+      ctx.setCamera(
+        {
+          ...(ctr.length === 2 ? { center: [ctr[0], ctr[1]] as const } : {}),
+          ...(bnd.length === 4 ? { bounds: [bnd[0], bnd[1], bnd[2], bnd[3]] as BBox } : {}),
+          ...(zoom !== undefined ? { zoom } : {}),
+          ...(pitch !== undefined ? { pitch } : {}),
+          ...(bearing !== undefined ? { bearing } : {}),
+          duration: instant ? 0 : 650,
+        },
+        o,
+      );
     }
-
-    ctx.setStoryStep({ activeIndex: index, totalSteps: list.length, title }, opts);
-    this.dispatchEvent(
-      new CustomEvent("honua:story-step", { bubbles: true, composed: true, detail: { index, title, step } }),
-    );
+    ctx.setStoryStep({ activeIndex: index, totalSteps: list.length, title }, o);
+    this.emit("honua:story-step", { index, title, step });
   }
 }
