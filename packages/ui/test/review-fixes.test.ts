@@ -29,9 +29,10 @@ describe("UI review and security fixes", () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      const parsed = new URL(url);
       requestedUrls.push(url);
-      if (url.includes("/query")) {
-        const label = url.startsWith("https://server-b.test") ? "from-b" : "from-a";
+      if (parsed.pathname.endsWith("/query")) {
+        const label = parsed.origin === "https://server-b.test" ? "from-b" : "from-a";
         return new Response(
           JSON.stringify({
             type: "FeatureCollection",
@@ -57,15 +58,15 @@ describe("UI review and security fixes", () => {
       document.body.appendChild(el);
       await new Promise((r) => setTimeout(r, 40));
 
-      expect(requestedUrls.some((u) => u.startsWith("https://server-a.test/"))).toBe(true);
+      expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(true);
       expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-a"]);
 
       requestedUrls.length = 0;
       el.setAttribute("endpoint", "https://server-b.test");
       await new Promise((r) => setTimeout(r, 40));
 
-      expect(requestedUrls.some((u) => u.startsWith("https://server-b.test/"))).toBe(true);
-      expect(requestedUrls.some((u) => u.startsWith("https://server-a.test/"))).toBe(false);
+      expect(requestedUrls.some((u) => new URL(u).origin === "https://server-b.test")).toBe(true);
+      expect(requestedUrls.some((u) => new URL(u).origin === "https://server-a.test")).toBe(false);
       expect(el.context.getSnapshot().features.map((f) => f.id)).toEqual(["from-b"]);
     } finally {
       el.remove();
