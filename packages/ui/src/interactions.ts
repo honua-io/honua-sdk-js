@@ -5,20 +5,17 @@ import type { AlertSeverity, InteractionEventPayload, InteractionRule } from "./
 type ScalarFilterValue = string | number | boolean | null;
 
 function lookupPath(root: Record<string, unknown>, path: string): unknown {
-  const parts = path.split(".");
-  let current: unknown = root;
-  for (const part of parts) {
-    if (current === null || current === undefined || typeof current !== "object") {
-      return undefined;
-    }
-    current = (current as Record<string, unknown>)[part];
+  let cur: unknown = root;
+  for (const part of path.split(".")) {
+    if (cur === null || cur === undefined || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
   }
-  return current;
+  return cur;
 }
 
 export function resolveEventExpression(template: unknown, payload: InteractionEventPayload): unknown {
   if (typeof template !== "string") return template;
-  const trimmed = template.trim();
+  const t = template.trim();
   const root: Record<string, unknown> = {
     type: payload.type,
     sourceId: payload.sourceId,
@@ -29,18 +26,10 @@ export function resolveEventExpression(template: unknown, payload: InteractionEv
     properties: payload.properties ?? payload.feature?.properties ?? {},
     feature: payload.feature ?? null,
   };
-
-  if (trimmed.startsWith("$event.")) {
-    return lookupPath(root, trimmed.slice("$event.".length));
+  if (t.startsWith("$event.")) return lookupPath(root, t.slice(7));
+  if (t.includes("$event.")) {
+    return t.replace(/\$event\.([A-Za-z0-9_.-]+)/g, (_m, path: string) => String(lookupPath(root, path) ?? ""));
   }
-
-  if (trimmed.includes("$event.")) {
-    return trimmed.replace(/\$event\.([A-Za-z0-9_.-]+)/g, (_m, path: string) => {
-      const resolved = lookupPath(root, path);
-      return resolved === undefined || resolved === null ? "" : String(resolved);
-    });
-  }
-
   return template;
 }
 
@@ -48,33 +37,24 @@ export function buildFilterFromRule(field: string, op: InteractionRule["op"], ra
   if (rawValue === undefined || rawValue === null || rawValue === "") return null;
   const v = rawValue as ScalarFilterValue;
   const k = op ?? "eq";
-  if (k === "like") return filter.like(field, String(v));
-  return filter[k](field, v as never);
+  return k === "like" ? filter.like(field, String(v)) : filter[k](field, v as never);
 }
 
-/**
- * Parse compact inline declarative action strings used on custom elements, e.g.:
- * `on-select="filter:zone=$event.properties.zone; open:drawer"`
- * `on-select="notify:high:Zone Breach:$event.properties.unitId"`
- */
 export function parseDeclarativeActionString(
   eventType: string,
   actionString: string,
   from?: string,
 ): readonly InteractionRule[] {
   const rules: InteractionRule[] = [];
-  const clauses = actionString
+  for (const clause of actionString
     .split(";")
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-  for (const clause of clauses) {
+    .filter(Boolean)) {
     if (clause.startsWith("filter:")) {
-      const body = clause.slice("filter:".length).trim();
-      const eqIndex = body.indexOf("=");
-      if (eqIndex > 0) {
-        const field = body.slice(0, eqIndex).trim();
-        const value = body.slice(eqIndex + 1).trim();
+      const body = clause.slice(7).trim();
+      const eq = body.indexOf("=");
+      if (eq > 0) {
+        const field = body.slice(0, eq).trim();
         rules.push({
           on: eventType,
           from,
@@ -82,22 +62,30 @@ export function parseDeclarativeActionString(
           ownerId: from ? `${from}:${field}` : `rule:${field}`,
           field,
           op: "eq",
-          value,
+          value: body.slice(eq + 1).trim(),
         });
       }
     } else if (clause === "clear-filter" || clause.startsWith("clear-filter:")) {
-      const ownerId = clause.includes(":") ? clause.slice(clause.indexOf(":") + 1).trim() : undefined;
-      rules.push({ on: eventType, from, action: "clearFilter", ownerId });
+      rules.push({
+        on: eventType,
+        from,
+        action: "clearFilter",
+        ownerId: clause.includes(":") ? clause.slice(clause.indexOf(":") + 1).trim() : undefined,
+      });
     } else if (clause === "open:drawer" || clause === "openDrawer") {
       rules.push({ on: eventType, from, action: "openDrawer" });
     } else if (clause === "close:drawer" || clause === "closeDrawer") {
       rules.push({ on: eventType, from, action: "closeDrawer" });
     } else if (clause.startsWith("notify:")) {
-      const parts = clause.slice("notify:".length).split(":");
-      const severity = (parts[0]?.trim() || "info") as AlertSeverity;
-      const title = parts[1]?.trim() || "Notification";
-      const detail = parts.slice(2).join(":").trim() || undefined;
-      rules.push({ on: eventType, from, action: "notify", severity, title, detail });
+      const [sev, title, ...rest] = clause.slice(7).split(":");
+      rules.push({
+        on: eventType,
+        from,
+        action: "notify",
+        severity: (sev?.trim() || "info") as AlertSeverity,
+        title: title?.trim() || "Notification",
+        detail: rest.join(":").trim() || undefined,
+      });
     }
   }
   return rules;
@@ -109,20 +97,9 @@ export interface CompiledInteractions {
 }
 
 export function compileInteractions(rules: readonly InteractionRule[]): CompiledInteractions {
-  const normalized = rules.map((r, idx) => ({
-    ...r,
-    id: r.id ?? `rule-${idx}`,
-  }));
-
+  const normalized = rules.map((r, i) => ({ ...r, id: r.id ?? `rule-${i}` }));
   return {
     rules: normalized,
-    match(payload: InteractionEventPayload): readonly InteractionRule[] {
-      return normalized.filter((rule) => {
-        if (rule.on !== payload.type && rule.on !== "*") return false;
-        if (rule.from && payload.from && rule.from !== payload.from) return false;
-        if (rule.from && !payload.from) return false;
-        return true;
-      });
-    },
+    match: (p) => normalized.filter((r) => (r.on === p.type || r.on === "*") && (!r.from || r.from === p.from)),
   };
 }

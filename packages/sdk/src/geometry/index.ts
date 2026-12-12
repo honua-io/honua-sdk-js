@@ -1,4 +1,4 @@
-import type { Geometry, Polygon, Position } from "geojson";
+import type { BBox, Feature, Geometry, Polygon, Position } from "geojson";
 import {
   computeFeaturesBBox,
   computeGeometryBBox,
@@ -151,4 +151,72 @@ export async function reprojectPoint(
   }
   const [x, y] = proj4(fromCrs, toCrs, [point[0], point[1]]);
   return [x, y];
+}
+
+export function computeGeometryCentroid(geometry: Geometry | null | undefined): [number, number] | null {
+  if (!geometry) return null;
+  if (geometry.type === "Point") return [geometry.coordinates[0], geometry.coordinates[1]];
+  let sx = 0;
+  let sy = 0;
+  let count = 0;
+  visitPositions(geometry, (pt) => {
+    sx += pt[0];
+    sy += pt[1];
+    count += 1;
+  });
+  return count > 0 ? [sx / count, sy / count] : null;
+}
+
+export function bboxFromCenterZoom(center: readonly [number, number], zoom: number, aspect = 800 / 520): BBox {
+  const latDeg = 180 / 2 ** Math.max(0, zoom);
+  const lngDeg = (latDeg * aspect) / Math.max(0.2, Math.cos((center[1] * Math.PI) / 180));
+  return [center[0] - lngDeg / 2, center[1] - latDeg / 2, center[0] + lngDeg / 2, center[1] + latDeg / 2];
+}
+
+function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: "left" | "right"): Position[] {
+  if (ring.length < 3) return [];
+  const inside = (p: Position) => (side === "left" ? p[0] <= splitLng : p[0] >= splitLng);
+  const hit = (a: Position, b: Position): Position => {
+    const dx = b[0] - a[0];
+    return Math.abs(dx) < 1e-12 ? [splitLng, a[1]] : [splitLng, a[1] + ((splitLng - a[0]) / dx) * (b[1] - a[1])];
+  };
+  const out: Position[] = [];
+  for (let i = 0; i < ring.length; i += 1) {
+    const curr = ring[i];
+    const prev = ring[(i + ring.length - 1) % ring.length];
+    const ci = inside(curr);
+    const pi = inside(prev);
+    if (ci) {
+      if (!pi) out.push(hit(prev, curr));
+      out.push(curr);
+    } else if (pi) out.push(hit(prev, curr));
+  }
+  if (out.length < 3) return [];
+  if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) out.push([out[0][0], out[0][1]]);
+  return out;
+}
+
+export function clipFeaturesByLng(features: readonly Feature[], splitLng: number, side: "left" | "right"): Feature[] {
+  const okLng = (x: number) => (side === "left" ? x <= splitLng : x >= splitLng);
+  const clipPoly = (rings: readonly Position[][]) =>
+    rings.map((r) => clipRingByHalfPlane(r, splitLng, side)).filter((r) => r.length >= 4);
+  const out: Feature[] = [];
+  for (const f of features) {
+    const g = f.geometry;
+    if (!g) continue;
+    let clipped: Geometry | null = g;
+    if (g.type === "Point") clipped = okLng(g.coordinates[0]) ? g : null;
+    else if (g.type === "Polygon") {
+      const r = clipPoly(g.coordinates);
+      clipped = r.length ? { type: "Polygon", coordinates: r } : null;
+    } else if (g.type === "MultiPolygon") {
+      const p = g.coordinates.map(clipPoly).filter((x) => x.length > 0);
+      clipped = p.length ? { type: "MultiPolygon", coordinates: p } : null;
+    } else if (g.type === "LineString") {
+      const pts = g.coordinates.filter((p) => okLng(p[0]));
+      clipped = pts.length >= 2 ? { type: "LineString", coordinates: pts } : null;
+    }
+    if (clipped) out.push({ ...f, geometry: clipped });
+  }
+  return out;
 }

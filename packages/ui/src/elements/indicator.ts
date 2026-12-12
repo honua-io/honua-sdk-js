@@ -30,15 +30,15 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const stat = (this.getAttribute("stat") ?? "count") as MetricStat;
-    const field = this.getAttribute("field") ?? undefined;
-    const label = this.getAttribute("label") ?? (field ? formatLabel(field) : "Total Features");
-    const fmt = this.getAttribute("format");
-    const decAttr = this.getAttribute("decimals");
+    const stat = (this.ga("stat") ?? "count") as MetricStat;
+    const field = this.ga("field") ?? undefined;
+    const label = this.ga("label") ?? (field ? formatLabel(field) : "Total Features");
+    const fmt = this.ga("format");
+    const decAttr = this.ga("decimals");
     const decimals = decAttr !== null && Number.isFinite(Number(decAttr)) ? Number(decAttr) : null;
-    const prefix = this.getAttribute("prefix");
-    const unit = this.getAttribute("unit");
-    const suffix = this.getAttribute("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null);
+    const prefix = this.ga("prefix");
+    const unit = this.ga("unit");
+    const suffix = this.ga("suffix") ?? (unit ? (unit === "%" ? "%" : ` ${unit}`) : null);
     const followExtent = this.followsSlice("extent");
     const ignoreFilters = !this.followsSlice("filters");
 
@@ -46,14 +46,13 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       this.innerHTML = `<div class="honua-kpi" aria-busy="true"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-skeleton" style="height:26px;width:65%"></div><div class="honua-skeleton" style="height:14px;width:45%"></div></div>`;
       return;
     }
-
     if (snapshot.error) {
       this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-label">${escapeHtml(label)}</div><div class="honua-error">${escapeHtml(snapshot.error)}</div></div>`;
       return;
     }
 
-    const where = parseDeclarativeFilter(this.getAttribute("where"));
-    const metric = this.explorationContext?.computeMetric(stat, field, { followExtent, ignoreFilters, where }) ?? {
+    const where = parseDeclarativeFilter(this.ga("where"));
+    const metric = this.cx?.computeMetric(stat, field, { followExtent, ignoreFilters, where }) ?? {
       value: 0,
       baseline: 0,
       delta: 0,
@@ -61,26 +60,20 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       count: 0,
       totalCount: 0,
     };
-
     const formatted = formatMetricValue(metric.value, { format: fmt, prefix, suffix, decimals });
     const isFiltered = metric.count !== metric.totalCount;
-    const deltaLabel = this.getAttribute("delta-label");
+    const deltaLabel = this.ga("delta-label");
     const extentActive = followExtent && snapshot.extent !== null;
     const scopeText = extentActive ? "in view" : "active";
-
     const scopePillHtml = renderScopePill(extentActive, metric.count, metric.totalCount);
-
-    let subHtml: string;
-    if (isFiltered && metric.deltaPct !== null) {
-      const sign = metric.deltaPct > 0 ? "+" : "";
-      subHtml = `<span class="honua-kpi-badge">${sign}${metric.deltaPct.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`;
-    } else if (isFiltered) {
-      subHtml = `<span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`;
-    } else if (deltaLabel) {
-      subHtml = `<span>${escapeHtml(deltaLabel)}</span>`;
-    } else {
-      subHtml = `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
-    }
+    const subHtml =
+      isFiltered && metric.deltaPct !== null
+        ? `<span class="honua-kpi-badge">${metric.deltaPct > 0 ? "+" : ""}${metric.deltaPct.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
+        : isFiltered
+          ? `<span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
+          : deltaLabel
+            ? `<span>${escapeHtml(deltaLabel)}</span>`
+            : `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
 
     this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
   }

@@ -88,24 +88,20 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
   protected override render(snapshot: ExplorationSnapshot): void {
     if (!this.userSorted) {
-      const sortByAttr = this.getAttribute("sort-by")?.trim() || null;
-      if (sortByAttr && this.sortField === null) {
-        this.sortField = sortByAttr;
-      }
-      const sortDirAttr = this.getAttribute("sort-dir")?.trim().toLowerCase();
-      if (sortDirAttr === "desc" || sortDirAttr === "asc") {
-        this.sortDir = sortDirAttr;
-      }
+      const sb = this.ga("sort-by")?.trim() || null;
+      if (sb && this.sortField === null) this.sortField = sb;
+      const sd = this.ga("sort-dir")?.trim().toLowerCase();
+      if (sd === "desc" || sd === "asc") this.sortDir = sd;
     }
-    const label = this.getAttribute("label") ?? "Features";
-    const sortable = this.getAttribute("sortable") !== "false";
+    const label = this.ga("label") ?? "Features";
+    const sortable = this.ga("sortable") !== "false";
     const filterable = isTruthyAttr(this, "filterable") && this.canPublish("filters");
     const followExtent = this.followsSlice("extent");
     const ignoreFilters = !this.followsSlice("filters");
     const followSelection = this.followsSlice("selection");
     const zoomOnSelect = isTruthyAttr(this, "zoom-on-select") && this.canPublish("camera");
-    const pageSizeAttr = Number(this.getAttribute("page-size"));
-    const pageSize = Number.isFinite(pageSizeAttr) && pageSizeAttr > 0 ? Math.floor(pageSizeAttr) : 25;
+    const ps = Number(this.ga("page-size"));
+    const pageSize = Number.isFinite(ps) && ps > 0 ? Math.floor(ps) : 25;
 
     if (snapshot.loading) {
       this.shellOk = false;
@@ -113,8 +109,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       return;
     }
 
-    const activeFeatures =
-      this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
+    const activeFeatures = this.cx?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
 
     const cols = this.getCols(snapshot);
     const numericFields = new Set(snapshot.fields.filter((f) => f.type === "number").map((f) => f.name));
@@ -197,49 +192,43 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
       this.metaEl.querySelector("[data-page='prev']")?.addEventListener("click", () => {
         if (this.page > 0) {
           this.page -= 1;
-          if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
+          if (this.cx) this.render(this.cx.getSnapshot());
         }
       });
       this.metaEl.querySelector("[data-page='next']")?.addEventListener("click", () => {
         if (this.page < pageCount - 1) {
           this.page += 1;
-          if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
+          if (this.cx) this.render(this.cx.getSnapshot());
         }
       });
     }
 
     if (this.hostEl) {
       this.hostEl.innerHTML = `<table class="honua-table"><thead><tr>${headerCells}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
-
       if (sortable) {
         this.hostEl.querySelectorAll<HTMLButtonElement>("th button[data-sort]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const field = btn.dataset.sort ?? null;
             if (!field) return;
-            if (this.sortField === field) {
-              this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
-            } else {
+            if (this.sortField === field) this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
+            else {
               this.sortField = field;
               this.sortDir = "asc";
             }
             this.userSorted = true;
-            if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
+            if (this.cx) this.render(this.cx.getSnapshot());
           });
         });
       }
-
       this.hostEl.querySelectorAll<HTMLTableRowElement>("tbody tr[data-row-id]").forEach((tr) => {
         const selectRow = () => {
           const fid = tr.dataset.rowId;
-          if (!fid || !this.explorationContext) return;
+          if (!fid || !this.cx) return;
           const feature = visibleRows.find((f, idx) => getFeatureId(f, start + idx) === fid);
           if (feature) {
-            if (this.canPublish("selection")) {
-              this.explorationContext.selectFeature(feature, { actorId: this.actorId, openDrawer: true });
-            }
-            if (zoomOnSelect) {
-              this.explorationContext.flyToFeature(feature, { actorId: this.actorId });
-            }
+            if (this.canPublish("selection"))
+              this.cx.selectFeature(feature, { actorId: this.actorId, openDrawer: true });
+            if (zoomOnSelect) this.cx.flyToFeature(feature, { actorId: this.actorId });
           }
         };
         tr.addEventListener("click", selectRow);
@@ -254,7 +243,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
   }
 
   private getCols(snapshot: ExplorationSnapshot): string[] {
-    const attrFields = parseCsvList(this.getAttribute("fields"));
+    const attrFields = parseCsvList(this.ga("fields"));
     if (attrFields.length > 0) return attrFields;
     if (snapshot.fields.length > 0) return snapshot.fields.slice(0, 6).map((f) => f.name);
     return snapshot.allFeatures[0]?.properties ? Object.keys(snapshot.allFeatures[0].properties).slice(0, 6) : [];
@@ -275,8 +264,8 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
 
       if (filterable && this.colEl && this.inEl) {
         const applyFilter = () => {
-          if (!this.explorationContext) return;
-          const snap = this.explorationContext.getSnapshot();
+          if (!this.cx) return;
+          const snap = this.cx.getSnapshot();
           const activeCols = this.getCols(snap);
           const nums = new Set(snap.fields.filter((f) => f.type === "number").map((f) => f.name));
           this.fCol = this.colEl?.value ?? "__all__";
@@ -284,7 +273,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
           this.page = 0;
           const expr = buildTableFilterExpr(this.fVal, this.fCol, activeCols, nums);
           const colLabel = this.fCol === "__all__" ? "Table" : formatLabel(this.fCol);
-          this.explorationContext.setFilter(this.fOwner, expr, {
+          this.cx.setFilter(this.fOwner, expr, {
             actorId: this.actorId,
             label: expr ? `${colLabel}: ${this.fVal.trim()}` : undefined,
           });
@@ -294,7 +283,7 @@ export class HonuaFeatureTableElement extends HonuaBaseElement {
         this.clrEl?.addEventListener("click", () => {
           if (this.inEl) this.inEl.value = "";
           this.fVal = "";
-          this.explorationContext?.setFilter(this.fOwner, null, { actorId: this.actorId });
+          this.cx?.setFilter(this.fOwner, null, { actorId: this.actorId });
         });
       }
     }

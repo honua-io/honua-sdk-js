@@ -47,12 +47,24 @@ function parseSliceAttr(raw: string | null): Set<string> | null {
  * - Automatically disposes subscriptions and local listeners in `disconnectedCallback()`.
  */
 export abstract class HonuaBaseElement extends BaseHTMLElement {
-  protected explorationContext: ExplorationContext | null = null;
+  protected cx: ExplorationContext | null = null;
   protected readonly actorId: string;
   private ctxClean: (() => void) | null = null;
   private unsub: HonuaSubscription | null = null;
   private cleanups: Array<() => void> = [];
   private manualCtx = false;
+
+  protected get explorationContext(): ExplorationContext | null {
+    return this.cx;
+  }
+
+  protected set explorationContext(ctx: ExplorationContext | null) {
+    this.cx = ctx;
+  }
+
+  protected ga(name: string): string | null {
+    return this.getAttribute(name);
+  }
 
   constructor(actorPrefix: string) {
     super();
@@ -61,7 +73,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   get context(): ExplorationContext | null {
-    return this.explorationContext;
+    return this.cx;
   }
 
   set context(ctx: ExplorationContext | null) {
@@ -76,12 +88,12 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
       this.ctxClean = requestExplorationContext(this, (ctx) => {
         this.bindContext(ctx);
       });
-    } else if (this.explorationContext) {
-      this.bindContext(this.explorationContext);
+    } else if (this.cx) {
+      this.bindContext(this.cx);
     }
     this.onConnected();
-    if (this.explorationContext) {
-      this.render(this.explorationContext.getSnapshot());
+    if (this.cx) {
+      this.render(this.cx.getSnapshot());
     } else {
       this.renderDisconnected();
     }
@@ -93,16 +105,12 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     this.unsub = null;
     this.ctxClean?.();
     this.ctxClean = null;
-    for (const cleanup of this.cleanups.splice(0)) {
-      cleanup();
-    }
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
   }
 
   attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
-    if (this.explorationContext) {
-      this.render(this.explorationContext.getSnapshot());
-    }
+    if (this.cx) this.render(this.cx.getSnapshot());
   }
 
   protected isIsolated(): boolean {
@@ -111,31 +119,33 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   protected followsSlice(slice: CouplingSlice): boolean {
     if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.getAttribute("follow"));
+    const explicit = parseSliceAttr(this.ga("follow"));
     if (explicit !== null) {
       if (explicit.size === 0 || explicit.has("none")) return false;
       if (explicit.has("all") || explicit.has("*")) return true;
       if (slice === "extent" && isTruthyAttr(this, "follow-extent")) return true;
       return explicit.has(slice);
     }
-    if (slice === "extent") return isTruthyAttr(this, "follow-extent");
-    return true;
+    return slice === "extent" ? isTruthyAttr(this, "follow-extent") : true;
   }
 
   protected canPublish(slice: CouplingSlice): boolean {
     if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.getAttribute("publish"));
+    const explicit = parseSliceAttr(this.ga("publish"));
     if (explicit === null) return true;
     if (explicit.size === 0 || explicit.has("none")) return false;
-    if (explicit.has("all") || explicit.has("*")) return true;
-    return explicit.has(slice);
+    return explicit.has("all") || explicit.has("*") || explicit.has(slice);
   }
 
   protected hasExplicitPublish(slice: CouplingSlice): boolean {
     if (this.isIsolated()) return false;
-    const explicit = parseSliceAttr(this.getAttribute("publish"));
-    if (explicit === null || explicit.size === 0 || explicit.has("none")) return false;
-    return explicit.has("all") || explicit.has("*") || explicit.has(slice);
+    const explicit = parseSliceAttr(this.ga("publish"));
+    return (
+      explicit !== null &&
+      explicit.size > 0 &&
+      !explicit.has("none") &&
+      (explicit.has("all") || explicit.has("*") || explicit.has(slice))
+    );
   }
 
   protected emit(name: string, detail: unknown): void {
@@ -151,29 +161,20 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   protected onConnected(): void {}
-
   protected onDisconnected(): void {}
-
   protected renderDisconnected(): void {}
-
   protected abstract render(snapshot: ExplorationSnapshot): void;
 
   private bindContext(ctx: ExplorationContext | null): void {
-    if (this.explorationContext === ctx && this.unsub) return;
+    if (this.cx === ctx && this.unsub) return;
     this.unsub?.();
     this.unsub = null;
-    this.explorationContext = ctx;
+    this.cx = ctx;
     if (!ctx) return;
-
     const opts = this.subscribeSelfEcho() ? { actorId: this.actorId } : undefined;
     this.unsub = ctx.subscribe((snapshot) => {
-      if (this.isConnected) {
-        this.render(snapshot);
-      }
+      if (this.isConnected) this.render(snapshot);
     }, opts);
-
-    if (this.isConnected) {
-      this.render(ctx.getSnapshot());
-    }
+    if (this.isConnected) this.render(ctx.getSnapshot());
   }
 }

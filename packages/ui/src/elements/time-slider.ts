@@ -69,18 +69,18 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.setTimeFlt();
     }
     this.playing = true;
-    const intervalAttr = Number(this.getAttribute("interval"));
-    const ms = Number.isFinite(intervalAttr) && intervalAttr >= 120 ? intervalAttr : 850;
+    const iv = Number(this.ga("interval"));
+    const ms = Number.isFinite(iv) && iv >= 120 ? iv : 850;
     this.timer = setInterval(() => {
-      if (!this.isConnected || !this.explorationContext || this.domain.length === 0) {
+      if (!this.isConnected || !this.cx || this.domain.length === 0) {
         this.pause();
         return;
       }
       this.cursor = (this.cursor + 1) % this.domain.length;
       this.setTimeFlt();
-      this.render(this.explorationContext.getSnapshot());
+      this.render(this.cx.getSnapshot());
     }, ms);
-    if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
+    if (this.cx) this.render(this.cx.getSnapshot());
   }
 
   pause(): void {
@@ -90,16 +90,14 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
     }
     if (!this.playing) return;
     this.playing = false;
-    if (this.isConnected && this.explorationContext) {
-      this.render(this.explorationContext.getSnapshot());
-    }
+    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
   }
 
   reset(): void {
     this.pause();
     this.cursor = this.domain.length - 1;
-    this.explorationContext?.setFilter("time-slider", null, { actorId: this.actorId });
-    if (this.explorationContext) this.render(this.explorationContext.getSnapshot());
+    this.cx?.setFilter("time-slider", null, { actorId: this.actorId });
+    if (this.cx) this.render(this.cx.getSnapshot());
   }
 
   protected override onDisconnected(): void {
@@ -108,24 +106,15 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const field = this.getAttribute("field") ?? "date";
-    const label = this.getAttribute("label") ?? formatLabel(field);
-    const nextDomain = buildDomain(
-      snapshot,
-      field,
-      this.getAttribute("min"),
-      this.getAttribute("max"),
-      this.getAttribute("step"),
-    );
+    const field = this.ga("field") ?? "date";
+    const label = this.ga("label") ?? formatLabel(field);
+    const nextDomain = buildDomain(snapshot, field, this.ga("min"), this.ga("max"), this.ga("step"));
     const domainKey = nextDomain.join("|");
     if (domainKey !== this.domKey) {
       this.domKey = domainKey;
       this.domain = nextDomain;
-      if (this.cursor < 0 || this.cursor >= this.domain.length) {
-        this.cursor = Math.max(0, this.domain.length - 1);
-      }
+      if (this.cursor < 0 || this.cursor >= this.domain.length) this.cursor = Math.max(0, this.domain.length - 1);
     }
-
     if (!this.autoRan && isTruthyAttr(this, "autoplay") && this.domain.length > 1) {
       this.autoRan = true;
       this.cursor = 0;
@@ -133,10 +122,9 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
       this.play();
       return;
     }
-
     const canFilter = snapshot.capabilities.filter && this.canPublish("filters") && this.domain.length > 0;
     const idx = Math.max(0, Math.min(this.cursor, Math.max(0, this.domain.length - 1)));
-    const mode = (this.getAttribute("mode") ?? "cumulative").toLowerCase();
+    const mode = (this.ga("mode") ?? "cumulative").toLowerCase();
     const startVal = mode === "window" ? this.domain[idx] : this.domain[0];
     const endVal = this.domain[idx];
     const hasActiveClause = Boolean(snapshot.filterClauses["time-slider"]);
@@ -146,26 +134,11 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
         : mode === "window" || startVal === endVal
           ? String(endVal)
           : `${String(startVal)} → ${String(endVal)}`;
-
-    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><span class="honua-panel-meta">${escapeHtml(rangeText)}</span></div><div class="honua-time-body"><div class="honua-time-controls"><button type="button" class="honua-btn ${this.playing ? "honua-btn-primary" : ""}" data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}">${this.playing ? "Pause" : "Play"}</button><input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${
-      hasActiveClause
-        ? `<button type="button" class="honua-btn honua-btn-ghost" data-time-reset style="height:26px;padding:0 8px;font-size:11px">All</button>`
-        : ""
-    }</div>${
-      this.domain.length > 1
-        ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>`
-        : ""
-    }</div></section>`;
-
-    this.querySelector("[data-time-toggle]")?.addEventListener("click", () => {
-      if (this.playing) this.pause();
-      else this.play();
-    });
-
-    this.querySelector("[data-time-reset]")?.addEventListener("click", () => {
-      this.reset();
-    });
-
+    this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><span class="honua-panel-meta">${escapeHtml(rangeText)}</span></div><div class="honua-time-body"><div class="honua-time-controls"><button type="button" class="honua-btn ${this.playing ? "honua-btn-primary" : ""}" data-time-toggle ${canFilter ? "" : "disabled"} aria-label="${this.playing ? "Pause playback" : "Play timeline"}">${this.playing ? "Pause" : "Play"}</button><input type="range" class="honua-range" data-time-range min="0" max="${Math.max(0, this.domain.length - 1)}" step="1" value="${idx}" aria-label="${escapeHtml(label)} range" ${canFilter ? "" : "disabled"} />${hasActiveClause ? `<button type="button" class="honua-btn honua-btn-ghost" data-time-reset style="height:26px;padding:0 8px;font-size:11px">All</button>` : ""}</div>${this.domain.length > 1 ? `<div class="honua-time-bounds"><span>${escapeHtml(String(this.domain[0]))}</span><span>${snapshot.features.length} active</span><span>${escapeHtml(String(this.domain[this.domain.length - 1]))}</span></div>` : ""}</div></section>`;
+    this.querySelector("[data-time-toggle]")?.addEventListener("click", () =>
+      this.playing ? this.pause() : this.play(),
+    );
+    this.querySelector("[data-time-reset]")?.addEventListener("click", () => this.reset());
     const rangeEl = this.querySelector<HTMLInputElement>("[data-time-range]");
     rangeEl?.addEventListener("input", () => {
       const nextIdx = Number(rangeEl.value);
@@ -176,19 +149,21 @@ export class HonuaTimeSliderElement extends HonuaBaseElement {
   }
 
   private setTimeFlt(): void {
-    if (!this.explorationContext || this.domain.length === 0) return;
-    const field = this.getAttribute("field") ?? "date";
-    const mode = (this.getAttribute("mode") ?? "cumulative").toLowerCase();
+    if (!this.cx || this.domain.length === 0) return;
+    const field = this.ga("field") ?? "date";
+    const mode = (this.ga("mode") ?? "cumulative").toLowerCase();
     const idx = Math.max(0, Math.min(this.cursor, this.domain.length - 1));
     const startVal = mode === "window" ? this.domain[idx] : this.domain[0];
     const endVal = this.domain[idx];
-    const expr = mode === "window" ? filter.eq(field, endVal) : filter.between(field, startVal, endVal);
-
-    this.explorationContext.setFilter("time-slider", expr, {
-      actorId: this.actorId,
-      label:
-        mode === "window" ? `${formatLabel(field)}: ${String(endVal)}` : `${formatLabel(field)}: ≤ ${String(endVal)}`,
-      pinned: true,
-    });
+    this.cx.setFilter(
+      "time-slider",
+      mode === "window" ? filter.eq(field, endVal) : filter.between(field, startVal, endVal),
+      {
+        actorId: this.actorId,
+        label:
+          mode === "window" ? `${formatLabel(field)}: ${String(endVal)}` : `${formatLabel(field)}: ≤ ${String(endVal)}`,
+        pinned: true,
+      },
+    );
   }
 }

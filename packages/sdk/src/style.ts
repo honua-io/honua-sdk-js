@@ -2,7 +2,7 @@ import type { ClassificationMethod, VisualizationPreset } from "./types.js";
 
 /**
  * Perceptually uniform, colorblind-safe default cartographic palettes:
- * - Sequential: `blues` (Brewer-inspired with lifted floor), `teal-gold`, `viridis`
+ * - Sequential: `blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`
  * - Diverging: `blue-neutral-rust` (colorblind-safe blue -> neutral -> rust)
  * - Qualitative: `okabe-ito` (<= 7 distinct hues; categories > 7 overflow to neutral `"Other"`)
  */
@@ -11,6 +11,8 @@ export const HONUA_PALETTES = {
   "yl-or-rd": ["#fee5c2", "#fdbb74", "#f17942", "#d73827", "#8f0f19"],
   "teal-gold": ["#c8e6df", "#6ec0b5", "#278e8d", "#c78b2a", "#784412"],
   viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
+  plasma: ["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"],
+  "cyan-glow": ["#0e3a53", "#0d6e8a", "#14a3b8", "#38d9c0", "#b8fff0"],
   "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
   "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f"],
 } as const satisfies Record<string, readonly string[]>;

@@ -29,26 +29,25 @@ export class HonuaChartElement extends HonuaBaseElement {
     super("chart");
   }
 
-  private get filterOwnerId(): string {
-    const isHist = (this.getAttribute("type") ?? "").toLowerCase() === "histogram";
+  private get fOwner(): string {
+    const isHist = (this.ga("type") ?? "").toLowerCase() === "histogram";
     const keyField = isHist
-      ? (this.getAttribute("field") ?? this.getAttribute("value-field") ?? this.getAttribute("group-by") ?? "value")
-      : (this.getAttribute("group-by") ?? "category");
+      ? (this.ga("field") ?? this.ga("value-field") ?? this.ga("group-by") ?? "value")
+      : (this.ga("group-by") ?? "category");
     return this.id ? `chart:${this.id}` : `chart:${isHist ? "hist:" : ""}${keyField}`;
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const isHistogram = (this.getAttribute("type") ?? "bar").toLowerCase() === "histogram";
-    const groupBy = this.getAttribute("group-by") ?? "category";
-    const stat = (this.getAttribute("stat") ?? "count") as MetricStat;
-    const valueField = this.getAttribute("value-field") ?? this.getAttribute("field") ?? undefined;
+    const isHistogram = (this.ga("type") ?? "bar").toLowerCase() === "histogram";
+    const groupBy = this.ga("group-by") ?? "category";
+    const stat = (this.ga("stat") ?? "count") as MetricStat;
+    const valueField = this.ga("value-field") ?? this.ga("field") ?? undefined;
     const histField = valueField ?? groupBy;
     const label =
-      this.getAttribute("label") ??
-      (isHistogram ? `${formatLabel(histField)} Distribution` : `By ${formatLabel(groupBy)}`);
-    const fmt = this.getAttribute("format") ?? (stat === "count" || isHistogram ? "number" : "compact");
+      this.ga("label") ?? (isHistogram ? `${formatLabel(histField)} Distribution` : `By ${formatLabel(groupBy)}`);
+    const fmt = this.ga("format") ?? (stat === "count" || isHistogram ? "number" : "compact");
     const crossFilter =
-      this.getAttribute("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter;
+      this.ga("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter;
     const followExtent = this.followsSlice("extent");
     const ignoreFilters = !this.followsSlice("filters");
 
@@ -57,8 +56,8 @@ export class HonuaChartElement extends HonuaBaseElement {
       return;
     }
 
-    const ownerId = this.filterOwnerId;
-    const scoped = this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
+    const ownerId = this.fOwner;
+    const scoped = this.cx?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
     const scopePill = renderScopePill(
       followExtent && snapshot.extent !== null,
       scoped.length,
@@ -71,11 +70,10 @@ export class HonuaChartElement extends HonuaBaseElement {
     let histBins: Array<{ expr: FilterExpr; filterLabel: string; active: boolean }> = [];
 
     if (isHistogram) {
-      const binsAttr = Number(this.getAttribute("bins"));
+      const binsAttr = Number(this.ga("bins"));
       const binCount = Number.isFinite(binsAttr) && binsAttr >= 2 ? Math.min(20, Math.floor(binsAttr)) : 6;
       const base =
-        this.explorationContext?.getVisibleFeatures({ followExtent, ignoreFilters, excludeOwnerId: ownerId }) ??
-        snapshot.features;
+        this.cx?.getVisibleFeatures({ followExtent, ignoreFilters, excludeOwnerId: ownerId }) ?? snapshot.features;
       const vals = base.map((f) => extractNumericValue(f, histField)).filter((n): n is number => n !== null);
       const activeClause = ignoreFilters ? undefined : snapshot.filterClauses[ownerId];
       if (vals.length === 0) {
@@ -103,15 +101,13 @@ export class HonuaChartElement extends HonuaBaseElement {
         bodyHtml = `<div class="honua-hist-grid" role="group" aria-label="${escapeHtml(label)}">${items
           .map((b, i) => {
             const hPct = maxC > 0 ? Math.max(b.count > 0 ? 10 : 0, Math.round((b.count / maxC) * 100)) : 0;
-            return `<button type="button" class="honua-hist-col${hasActive && !b.active ? " is-dimmed" : ""}${b.active ? " is-active" : ""}" data-hist-bin="${i}" aria-pressed="${b.active ? "true" : "false"}" title="${escapeHtml(b.lbl)} (${b.count})"${crossFilter ? "" : " disabled"}><span class="honua-hist-count">${b.count}</span><span class="honua-hist-track"><span class="honua-hist-bar" style="height:${hPct}%"></span></span><span class="honua-hist-label">${escapeHtml(b.lbl)}</span></button>`;
+            return `<button type="button" class="honua-hist-col${hasActive && !b.active ? " is-dimmed" : ""}${b.active ? " is-active" : ""}" data-hist-bin="${i}" aria-pressed="${b.active}" title="${escapeHtml(b.lbl)} (${b.count})"${crossFilter ? "" : " disabled"}><span class="honua-hist-count">${b.count}</span><span class="honua-hist-track"><span class="honua-hist-bar" style="height:${hPct}%"></span></span><span class="honua-hist-label">${escapeHtml(b.lbl)}</span></button>`;
           })
           .join("")}</div>`;
       }
       metaText = `${histBins.length} bins`;
     } else {
-      const groups =
-        this.explorationContext?.computeGroups(groupBy, stat, valueField, ownerId, { followExtent, ignoreFilters }) ??
-        [];
+      const groups = this.cx?.computeGroups(groupBy, stat, valueField, ownerId, { followExtent, ignoreFilters }) ?? [];
       const maxVal = groups.reduce((m, g) => Math.max(m, g.value), 0);
       hasActive = groups.some((g) => g.active);
       metaText = `${groups.length} groups`;
@@ -121,45 +117,39 @@ export class HonuaChartElement extends HonuaBaseElement {
           : groups
               .map((g) => {
                 const pct = maxVal > 0 ? Math.max(4, Math.round((g.value / maxVal) * 100)) : 0;
-                return `<button type="button" class="honua-chart-row${hasActive && !g.active ? " is-dimmed" : ""}" data-category="${escapeHtml(g.category)}" aria-pressed="${g.active ? "true" : "false"}"${crossFilter ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat"><span class="honua-swatch" style="background:${escapeHtml(g.color)}"></span><span>${escapeHtml(g.category)}</span></span><span class="honua-chart-val">${escapeHtml(formatMetricValue(g.value, { format: fmt }))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${pct}%;background:${escapeHtml(g.color)}"></span></span></button>`;
+                return `<button type="button" class="honua-chart-row${hasActive && !g.active ? " is-dimmed" : ""}" data-category="${escapeHtml(g.category)}" aria-pressed="${g.active}"${crossFilter ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat"><span class="honua-swatch" style="background:${escapeHtml(g.color)}"></span><span>${escapeHtml(g.category)}</span></span><span class="honua-chart-val">${escapeHtml(formatMetricValue(g.value, { format: fmt }))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${pct}%;background:${escapeHtml(g.color)}"></span></span></button>`;
               })
               .join("");
     }
 
     this.innerHTML = `<section class="honua-panel"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3><div class="honua-panel-actions">${scopePill}${hasActive ? `<button type="button" class="honua-btn honua-btn-ghost" data-chart-reset style="height:22px;padding:0 6px;font-size:11px">Clear</button>` : `<span class="honua-panel-meta">${metaText}</span>`}</div></div><div class="honua-chart-body">${bodyHtml}</div></section>`;
 
-    this.querySelector("[data-chart-reset]")?.addEventListener("click", () => {
-      this.explorationContext?.setFilter(ownerId, null, { actorId: this.actorId });
-    });
-
+    this.querySelector("[data-chart-reset]")?.addEventListener("click", () =>
+      this.cx?.setFilter(ownerId, null, { actorId: this.actorId }),
+    );
     if (!crossFilter) return;
     if (isHistogram) {
       this.querySelectorAll<HTMLButtonElement>("button[data-hist-bin]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const bin = histBins[Number(btn.dataset.histBin)];
-          if (!bin || !this.explorationContext) return;
-          this.explorationContext.setFilter(ownerId, bin.active ? null : bin.expr, {
-            actorId: this.actorId,
-            label: bin.filterLabel,
-          });
+          if (bin)
+            this.cx?.setFilter(ownerId, bin.active ? null : bin.expr, {
+              actorId: this.actorId,
+              label: bin.filterLabel,
+            });
         });
       });
     } else {
       this.querySelectorAll<HTMLButtonElement>("button[data-category]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const category = btn.dataset.category;
-          if (!category || !this.explorationContext) return;
+          if (!category || !this.cx) return;
           const active = btn.getAttribute("aria-pressed") === "true";
-          this.explorationContext.setFilter(ownerId, active ? null : filter.eq(groupBy, category), {
+          this.cx.setFilter(ownerId, active ? null : filter.eq(groupBy, category), {
             actorId: this.actorId,
             label: `${formatLabel(groupBy)}: ${category}`,
           });
-          this.explorationContext.dispatchInteraction({
-            type: "chart.selected",
-            from: this.actorId,
-            category,
-            value: category,
-          });
+          this.cx.dispatchInteraction({ type: "chart.selected", from: this.actorId, category, value: category });
         });
       });
     }

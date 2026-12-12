@@ -332,7 +332,7 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
   applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
 }
 
-export type NamedSequentialPalette = "blues" | "yl-or-rd" | "teal-gold" | "viridis";
+export type NamedSequentialPalette = "blues" | "yl-or-rd" | "teal-gold" | "viridis" | "plasma" | "cyan-glow";
 export type NamedDivergingPalette = "blue-neutral-rust";
 export type NamedQualitativePalette = "okabe-ito";
 export type ClassificationMethod = "quantile" | "equal-interval" | "jenks" | "manual";

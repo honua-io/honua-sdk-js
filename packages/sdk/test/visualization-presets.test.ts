@@ -323,4 +323,31 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(ext.paint["fill-extrusion-opacity"]).toBe(0.85);
     expect(ext.paint["fill-extrusion-color"][0]).toBe("case");
   });
+
+  it("supports luminous dark-mode plasma and cyan-glow palettes", () => {
+    expect(resolvePalette("plasma")).toEqual(["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"]);
+    expect(resolvePalette("cyan-glow")).toEqual(["#0e3a53", "#0d6e8a", "#14a3b8", "#38d9c0", "#b8fff0"]);
+    expect(HONUA_PALETTES.plasma).toHaveLength(5);
+    expect(HONUA_PALETTES["cyan-glow"]).toHaveLength(5);
+
+    const plasmaChoro = buildVisualizationPreset("hex", {
+      kind: "choropleth",
+      field: "density",
+      breaks: [10, 25, 50, 80],
+      palette: "plasma",
+    });
+    const fill = plasmaChoro.find((l) => l.id === "hex-choropleth-fill") as any;
+    expect(fill.paint["fill-color"][2][2]).toBe("#3b0f70");
+    expect(fill.paint["fill-color"][2][10]).toBe("#fcfdbf");
+
+    const cyanHeat = buildVisualizationPreset("signals", {
+      kind: "heatmap",
+      field: "score",
+      palette: "cyan-glow",
+    });
+    const heat = cyanHeat[0] as any;
+    expect(heat.paint["heatmap-color"]).toContain("#0e3a53");
+    expect(heat.paint["heatmap-color"]).toContain("#14a3b8");
+    expect(heat.paint["heatmap-color"]).toContain("#b8fff0");
+  });
 });

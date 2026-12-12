@@ -209,7 +209,9 @@ export interface HonuaIntrinsicElements {
     {
       endpoint?: string;
       source?: string | RegisteredSourceInput | null;
-      layout?: "grid" | "split" | "stack" | string;
+      layout?: "grid" | "split" | "stack" | "canvas" | "workbench" | string;
+      surface?: "solid" | "glass" | "editorial" | string;
+      presentation?: BoolAttr;
       theme?: "light" | "dark" | string;
       "color-field"?: string;
       "sync-url"?: BoolAttr;

@@ -1,5 +1,8 @@
 import { escapeHtml } from "@honua/sdk";
-import type { Feature, Geometry } from "geojson";
+import { computeGeometryCentroid } from "@honua/sdk/geometry";
+import type { Feature } from "geojson";
+
+export { computeGeometryCentroid };
 
 const ACRONYMS = new Set(["tmk", "id", "crs", "utc", "gps", "ais", "pct"]);
 
@@ -80,33 +83,6 @@ export function interpolateFeatureTemplate(template: string, feature: Feature): 
     const raw = key === "id" && !Object.hasOwn(props, "id") ? feature.id : props[key];
     return escapeHtml(raw ?? "");
   });
-}
-
-export function computeGeometryCentroid(geometry: Geometry | null | undefined): [number, number] | null {
-  if (!geometry) return null;
-  if (geometry.type === "Point") {
-    return [geometry.coordinates[0], geometry.coordinates[1]];
-  }
-  const coords: number[][] = [];
-  const collect = (node: unknown): void => {
-    if (!Array.isArray(node) || node.length === 0) return;
-    if (typeof node[0] === "number" && typeof node[1] === "number") {
-      coords.push(node as number[]);
-      return;
-    }
-    for (const child of node) collect(child);
-  };
-  if ("coordinates" in geometry) {
-    collect(geometry.coordinates);
-  }
-  if (coords.length === 0) return null;
-  let sx = 0;
-  let sy = 0;
-  for (const pt of coords) {
-    sx += pt[0];
-    sy += pt[1];
-  }
-  return [sx / coords.length, sy / coords.length];
 }
 
 export function parseCsvList(attr: string | null): string[] {

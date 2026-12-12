@@ -129,8 +129,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
 
   protected override onConnected(): void {
     this.classList.add("honua-story");
-    const initialAttr = Number(this.getAttribute("active"));
-    if (Number.isFinite(initialAttr) && this.getAttribute("active") !== null) {
+    const initialAttr = Number(this.ga("active"));
+    if (Number.isFinite(initialAttr) && this.ga("active") !== null) {
       this.activeIdx = Math.max(0, Math.floor(initialAttr));
     }
 
@@ -197,7 +197,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
   private renderNav(): void {
     if (!this.navEl) return;
     const list = this.steps;
-    const label = this.getAttribute("label") ?? "Story Chapters";
+    const label = this.ga("label") ?? "Story Chapters";
     const total = list.length;
     const idx = Math.max(0, Math.min(this.activeIdx, Math.max(0, total - 1)));
 
@@ -223,7 +223,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
   private watchScroll(): void {
     this.observer?.disconnect();
     this.observer = null;
-    if (this.getAttribute("mode") === "manual" || typeof IntersectionObserver === "undefined") return;
+    if (this.ga("mode") === "manual" || typeof IntersectionObserver === "undefined") return;
     const list = this.steps;
     if (list.length === 0) return;
 
@@ -258,7 +258,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
     if (!step) return;
     list.forEach((s, i) => (i === index ? s.setAttribute("active", "") : s.removeAttribute("active")));
 
-    const ctx = this.explorationContext;
+    const ctx = this.cx;
     if (!ctx) return;
     const snap = ctx.getSnapshot();
     const a = (k: string) => step.getAttribute(k);

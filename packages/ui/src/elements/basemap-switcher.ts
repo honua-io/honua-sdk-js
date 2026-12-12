@@ -87,28 +87,23 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
   }
 
   private isCompact(): boolean {
-    const variant = this.getAttribute("variant")?.toLowerCase();
-    if (variant === "bar") return false;
-    if (variant === "compact" || (this.hasAttribute("compact") && this.getAttribute("compact") !== "false")) {
-      return true;
-    }
+    const v = this.ga("variant")?.toLowerCase();
+    if (v === "bar") return false;
+    if (v === "compact" || (this.hasAttribute("compact") && this.ga("compact") !== "false")) return true;
     return Boolean(this.closest(".honua-map-overlay, honua-map"));
   }
 
   private syncPop(): void {
-    const trigger = this.querySelector<HTMLButtonElement>(".honua-basemap-trigger");
-    const popover = this.querySelector<HTMLElement>(".honua-basemap-popover");
-    if (trigger) trigger.setAttribute("aria-expanded", this.open ? "true" : "false");
-    if (popover) popover.hidden = !this.open;
+    this.querySelector<HTMLButtonElement>(".honua-basemap-trigger")?.setAttribute("aria-expanded", String(this.open));
+    const pop = this.querySelector<HTMLElement>(".honua-basemap-popover");
+    if (pop) pop.hidden = !this.open;
   }
 
   protected override onConnected(): void {
     document.addEventListener("click", this.onDocClick);
     document.addEventListener("keydown", this.onDocKey);
-    const initial = this.getAttribute("value");
-    if (initial && this.explorationContext) {
-      this.explorationContext.setBasemap(initial, { actorId: this.actorId });
-    }
+    const initial = this.ga("value");
+    if (initial) this.cx?.setBasemap(initial, { actorId: this.actorId });
   }
 
   protected override onDisconnected(): void {
@@ -118,64 +113,48 @@ export class HonuaBasemapSwitcherElement extends HonuaBaseElement {
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
-    if (name === "value" && newValue && this.explorationContext) {
-      this.explorationContext.setBasemap(newValue, { actorId: this.actorId });
-    }
+    if (name === "value" && newValue) this.cx?.setBasemap(newValue, { actorId: this.actorId });
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const presets = parseBasemapPresets(this.getAttribute("presets"));
-    const label = this.getAttribute("label");
+    const presets = parseBasemapPresets(this.ga("presets"));
+    const label = this.ga("label");
     const active = snapshot.basemap === "light" ? "daylight" : snapshot.basemap;
-    const activePreset =
-      presets.find((p) => p.id === active || (p.id === "light" && active === "daylight")) ?? presets[0];
+    const isCur = (id: string) => id === active || (id === "light" && active === "daylight");
+    const activePreset = presets.find((p) => isCur(p.id)) ?? presets[0];
 
     if (this.isCompact()) {
       const swatchHtml = presets
-        .map((p) => {
-          const isCurrent = p.id === active || (p.id === "light" && active === "daylight");
-          return `<button type="button" class="honua-basemap-tile${isCurrent ? " is-active" : ""}" role="radio" aria-checked="${isCurrent ? "true" : "false"}" data-basemap="${escapeHtml(p.id)}" ><span class="honua-basemap-swatch">${renderSwatchArt(p.id)}</span><span class="honua-basemap-tile-label">${escapeHtml(p.label)}</span></button>`;
-        })
+        .map(
+          (p) =>
+            `<button type="button" class="honua-basemap-tile${isCur(p.id) ? " is-active" : ""}" role="radio" aria-checked="${isCur(p.id)}" data-basemap="${escapeHtml(p.id)}"><span class="honua-basemap-swatch">${renderSwatchArt(p.id)}</span><span class="honua-basemap-tile-label">${escapeHtml(p.label)}</span></button>`,
+        )
         .join("");
-
-      this.innerHTML = `<div class="honua-basemap-compact"><button type="button" class="honua-basemap-trigger" aria-haspopup="true" aria-expanded="${this.open ? "true" : "false"}" aria-label="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}" title="Basemap: ${escapeHtml(activePreset?.label ?? "Daylight")}" ><span class="honua-basemap-trigger-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span></button><div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.open ? "" : " hidden"}>${swatchHtml}</div></div>`;
-
-      const trigger = this.querySelector<HTMLButtonElement>(".honua-basemap-trigger");
-      trigger?.addEventListener("click", (ev) => {
+      const lbl = escapeHtml(activePreset?.label ?? "Daylight");
+      this.innerHTML = `<div class="honua-basemap-compact"><button type="button" class="honua-basemap-trigger" aria-haspopup="true" aria-expanded="${this.open}" aria-label="Basemap: ${lbl}" title="Basemap: ${lbl}"><span class="honua-basemap-trigger-swatch">${renderSwatchArt(activePreset?.id ?? "daylight")}</span></button><div class="honua-basemap-popover" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}"${this.open ? "" : " hidden"}>${swatchHtml}</div></div>`;
+      this.querySelector(".honua-basemap-trigger")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
         this.open = !this.open;
         this.syncPop();
       });
-
-      this.querySelectorAll<HTMLButtonElement>("button[data-basemap]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const next = btn.dataset.basemap;
-          this.open = false;
-          this.syncPop();
-          if (next && this.explorationContext && this.canPublish("basemap")) {
-            this.explorationContext.setBasemap(next, { actorId: this.actorId });
-          }
-        });
-      });
-      return;
+    } else {
+      const btns = presets
+        .map(
+          (p) =>
+            `<button type="button" class="honua-seg-btn${isCur(p.id) ? " is-active" : ""}" role="radio" aria-checked="${isCur(p.id)}" data-basemap="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`,
+        )
+        .join("");
+      this.innerHTML = `<div class="honua-basemap-bar">${label ? `<span class="honua-panel-meta">${escapeHtml(label)}</span>` : ""}<div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">${btns}</div></div>`;
     }
-
-    const buttonsHtml = presets
-      .map((p) => {
-        const isCurrent = p.id === active || (p.id === "light" && active === "daylight");
-        return `<button type="button" class="honua-seg-btn${isCurrent ? " is-active" : ""}" role="radio" aria-checked="${isCurrent ? "true" : "false"}" data-basemap="${escapeHtml(p.id)}" >${escapeHtml(p.label)}</button>`;
-      })
-      .join("");
-
-    this.innerHTML = `<div class="honua-basemap-bar">${label ? `<span class="honua-panel-meta">${escapeHtml(label)}</span>` : ""}<div class="honua-segmented" role="radiogroup" aria-label="${escapeHtml(label ?? "Basemap style")}">${buttonsHtml}</div></div>`;
-
     this.querySelectorAll<HTMLButtonElement>("button[data-basemap]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const next = btn.dataset.basemap;
-        if (next && this.explorationContext && this.canPublish("basemap")) {
-          this.explorationContext.setBasemap(next, { actorId: this.actorId });
+        if (this.open) {
+          this.open = false;
+          this.syncPop();
         }
+        const next = btn.dataset.basemap;
+        if (next && this.canPublish("basemap")) this.cx?.setBasemap(next, { actorId: this.actorId });
       });
     });
   }

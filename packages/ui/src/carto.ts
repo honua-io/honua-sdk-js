@@ -1,12 +1,17 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
-import type { BBox, Feature, Geometry, Position } from "geojson";
+import { bboxFromCenterZoom, clipFeaturesByLng } from "@honua/sdk/geometry";
+import type { Feature } from "geojson";
+
+export { bboxFromCenterZoom, clipFeaturesByLng };
 
 export const UI_PALETTES = {
   blues: ["#b8d8eb", "#74b3d8", "#3587be", "#125c96", "#083661"],
   "yl-or-rd": ["#fee5c2", "#fdbb74", "#f17942", "#d73827", "#8f0f19"],
   "teal-gold": ["#c8e6df", "#6ec0b5", "#278e8d", "#c78b2a", "#784412"],
   viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
+  plasma: ["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"],
+  "cyan-glow": ["#0e3a53", "#0d6e8a", "#14a3b8", "#38d9c0", "#b8fff0"],
   "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
   "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f"],
 } as const satisfies Record<string, readonly string[]>;
@@ -140,15 +145,20 @@ export function isCategoricalField(features: readonly Feature[], field: string):
 
 export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
   const props = feature.properties as Record<string, unknown> | null;
-  const raw = props?.[field];
-  if (raw === null || raw === undefined || raw === "") return null;
-  const num = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(num)) return null;
-  if (!normalizeBy) return num;
-  const dRaw = props?.[normalizeBy];
-  if (dRaw === null || dRaw === undefined || dRaw === "") return null;
-  const d = typeof dRaw === "number" ? dRaw : Number(dRaw);
-  return Number.isFinite(d) && d > 0 ? num / d : null;
+  const toN = (v: unknown) =>
+    v === null || v === undefined || v === ""
+      ? null
+      : typeof v === "number"
+        ? Number.isFinite(v)
+          ? v
+          : null
+        : Number.isFinite(Number(v))
+          ? Number(v)
+          : null;
+  const num = toN(props?.[field]);
+  if (num === null || !normalizeBy) return num;
+  const d = toN(props?.[normalizeBy]);
+  return d !== null && d > 0 ? num / d : null;
 }
 
 export function computeNumericMinMax(
@@ -165,8 +175,7 @@ export function computeNumericMinMax(
       if (n > max) max = n;
     }
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 100];
-  return min === max ? [min, min + 1] : [min, max];
+  return !Number.isFinite(min) || !Number.isFinite(max) ? [0, 100] : min === max ? [min, min + 1] : [min, max];
 }
 
 const niceRound = (v: number): number => {
@@ -184,7 +193,7 @@ const dedupeBreaks = (raw: readonly number[]): number[] => {
   for (const v of raw) {
     if (!Number.isFinite(v)) continue;
     const r = niceRound(v);
-    if (out.length === 0 || r > out[out.length - 1]) out.push(r);
+    if (!out.length || r > out[out.length - 1]) out.push(r);
   }
   return out;
 };
@@ -203,9 +212,7 @@ function computeJenks(sorted: readonly number[], classes: number): number[] {
     va[1][i] = 0;
   }
   for (let l = 2; l <= n; l += 1) {
-    let sum = 0;
-    let sumSq = 0;
-    let w = 0;
+    let [sum, sumSq, w] = [0, 0, 0];
     for (let m = 1; m <= l; m += 1) {
       const idx = l - m + 1;
       const val = s[idx - 1];
@@ -214,7 +221,7 @@ function computeJenks(sorted: readonly number[], classes: number): number[] {
       sumSq += val * val;
       const v = Math.max(0, sumSq - (sum * sum) / w);
       const prev = idx - 1;
-      if (prev !== 0) {
+      if (prev) {
         for (let j = 2; j <= k; j += 1) {
           const c = v + va[prev][j - 1];
           if (va[l][j] >= c) {
@@ -248,7 +255,7 @@ export function computeAutoBreaks(
     .map((f) => extractNumericValue(f, field, normalizeBy))
     .filter((n): n is number => n !== null)
     .sort((a, b) => a - b);
-  if (vals.length === 0) return [25, 50, 75, 100];
+  if (!vals.length) return [25, 50, 75, 100];
   const [min, max] = [vals[0], vals[vals.length - 1]];
   if (min === max) return [niceRound(min)];
   const count = Math.max(2, Math.min(buckets, vals.length));
@@ -262,11 +269,11 @@ export function computeAutoBreaks(
             (_, i) => vals[Math.min(vals.length - 1, Math.floor((vals.length * (i + 1)) / count))],
           );
   const breaks = method === "jenks" ? raw : dedupeBreaks(raw);
-  return breaks.length > 0 ? breaks : [niceRound((min + max) / 2)];
+  return breaks.length ? breaks : [niceRound((min + max) / 2)];
 }
 
 export function sampleUiPalette(palette: readonly string[], count: number): readonly string[] {
-  if (count <= 0 || palette.length === 0 || count === palette.length) return palette;
+  if (count <= 0 || !palette.length || count === palette.length) return palette;
   if (count === 1) return [palette[Math.floor(palette.length / 2)]];
   return Array.from(
     { length: count },
@@ -330,7 +337,6 @@ export function groupCategoriesWithOverflow(
   const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
   const otherLabel = options?.otherLabel ?? "Other";
   const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
-
   const tally = (list: readonly Feature[]) => {
     const counts = new Map<string, number>();
     let nulls = 0;
@@ -343,22 +349,21 @@ export function groupCategoriesWithOverflow(
   };
   const globalCounts = tally(allFeatures).counts;
   const { counts: scopeCounts, nulls: nullCount } = tally(scopeFeatures);
-
-  const ordered = new Set<string>([
-    ...Object.keys(options?.explicitCategories ?? {}),
-    ...[...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
-    ...scopeCounts.keys(),
-  ]);
-  const keys = [...ordered];
-  const primaryKeys = keys.slice(0, maxCats);
-  const otherCategories = keys.slice(maxCats);
+  const keys = [
+    ...new Set<string>([
+      ...Object.keys(options?.explicitCategories ?? {}),
+      ...[...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
+      ...scopeCounts.keys(),
+    ]),
+  ];
   const colorMap: Record<string, string> = {};
-  const primaryEntries = primaryKeys.map((cat, i) => {
+  const primaryEntries = keys.slice(0, maxCats).map((cat, i) => {
     const fb = options?.fallbackColors?.[cat];
     const color = options?.explicitCategories?.[cat] ?? (fb && fb !== otherColor ? fb : palette[i % palette.length]);
     colorMap[cat] = color;
     return { category: cat, color, count: scopeCounts.get(cat) ?? 0 };
   });
+  const otherCategories = keys.slice(maxCats);
   let otherCount = 0;
   for (const cat of otherCategories) {
     colorMap[cat] = otherColor;
@@ -372,8 +377,7 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
   if (!trimmed || /^(?:none|clear)$/i.test(trimmed)) return null;
   const coerce = (t: string): string | number | boolean => {
     const s = t.trim().replace(/^["']|["']$/g, "");
-    if (s === "true") return true;
-    if (s === "false") return false;
+    if (s === "true" || s === "false") return s === "true";
     const n = Number(s);
     return s !== "" && Number.isFinite(n) ? n : s;
   };
@@ -389,7 +393,7 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
         .map((s) => s.trim())
         .filter(Boolean)
         .map(coerce);
-      if (vals.length > 0) {
+      if (vals.length) {
         const e = filter.in(field, vals);
         exprs.push(op === "=" ? e : filter.not(e));
         continue;
@@ -413,61 +417,7 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
                   : filter.eq(field, v),
     );
   }
-  return exprs.length === 0 ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
-}
-
-export function bboxFromCenterZoom(center: readonly [number, number], zoom: number, aspect = 800 / 520): BBox {
-  const latDeg = 180 / 2 ** Math.max(0, zoom);
-  const lngDeg = (latDeg * aspect) / Math.max(0.2, Math.cos((center[1] * Math.PI) / 180));
-  return [center[0] - lngDeg / 2, center[1] - latDeg / 2, center[0] + lngDeg / 2, center[1] + latDeg / 2];
-}
-
-function clipRingByHalfPlane(ring: readonly Position[], splitLng: number, side: "left" | "right"): Position[] {
-  if (ring.length < 3) return [];
-  const inside = (p: Position) => (side === "left" ? p[0] <= splitLng : p[0] >= splitLng);
-  const hit = (a: Position, b: Position): Position => {
-    const dx = b[0] - a[0];
-    return Math.abs(dx) < 1e-12 ? [splitLng, a[1]] : [splitLng, a[1] + ((splitLng - a[0]) / dx) * (b[1] - a[1])];
-  };
-  const out: Position[] = [];
-  for (let i = 0; i < ring.length; i += 1) {
-    const curr = ring[i];
-    const prev = ring[(i + ring.length - 1) % ring.length];
-    const ci = inside(curr);
-    const pi = inside(prev);
-    if (ci) {
-      if (!pi) out.push(hit(prev, curr));
-      out.push(curr);
-    } else if (pi) out.push(hit(prev, curr));
-  }
-  if (out.length < 3) return [];
-  if (out[0][0] !== out[out.length - 1][0] || out[0][1] !== out[out.length - 1][1]) out.push([out[0][0], out[0][1]]);
-  return out;
-}
-
-export function clipFeaturesByLng(features: readonly Feature[], splitLng: number, side: "left" | "right"): Feature[] {
-  const okLng = (x: number) => (side === "left" ? x <= splitLng : x >= splitLng);
-  const clipPoly = (rings: readonly Position[][]) =>
-    rings.map((r) => clipRingByHalfPlane(r, splitLng, side)).filter((r) => r.length >= 4);
-  const out: Feature[] = [];
-  for (const f of features) {
-    const g = f.geometry;
-    if (!g) continue;
-    let clipped: Geometry | null = g;
-    if (g.type === "Point") clipped = okLng(g.coordinates[0]) ? g : null;
-    else if (g.type === "Polygon") {
-      const r = clipPoly(g.coordinates);
-      clipped = r.length ? { type: "Polygon", coordinates: r } : null;
-    } else if (g.type === "MultiPolygon") {
-      const p = g.coordinates.map(clipPoly).filter((x) => x.length > 0);
-      clipped = p.length ? { type: "MultiPolygon", coordinates: p } : null;
-    } else if (g.type === "LineString") {
-      const pts = g.coordinates.filter((p) => okLng(p[0]));
-      clipped = pts.length >= 2 ? { type: "LineString", coordinates: pts } : null;
-    }
-    if (clipped) out.push({ ...f, geometry: clipped });
-  }
-  return out;
+  return !exprs.length ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
 }
 
 export function buildPresetFromAttributes(
@@ -495,6 +445,7 @@ export function buildPresetFromAttributes(
     : undefined;
   const unit = unitAttr?.trim() || undefined;
   const normalizeBy = normalizeByAttr?.trim() || undefined;
+  const common = { ...(palette ? { palette } : {}), ...(unit ? { unit } : {}) };
 
   if (kind === "choropleth") {
     const f = field ?? "value";
@@ -506,30 +457,25 @@ export function buildPresetFromAttributes(
       classificationAttr === "quantile"
         ? classificationAttr
         : "quantile";
-    const breaks =
-      explicitBreaks.length > 0
-        ? explicitBreaks
-        : computeAutoBreaks(features, f, palette?.length ?? 5, method, normalizeBy);
+    const breaks = explicitBreaks.length
+      ? explicitBreaks
+      : computeAutoBreaks(features, f, palette?.length ?? 5, method, normalizeBy);
     return {
       kind: "choropleth",
       field: f,
       breaks,
-      classification: explicitBreaks.length > 0 ? "manual" : method,
+      classification: explicitBreaks.length ? "manual" : method,
       ...(normalizeBy ? { normalizeBy } : {}),
-      ...(palette ? { palette } : {}),
-      ...(unit ? { unit } : {}),
+      ...common,
     };
   }
-  if (kind === "categorical") {
-    const f = field ?? "category";
+  if (kind === "categorical")
     return {
       kind: "categorical",
-      field: f,
+      field: field ?? "category",
       ...(categoryColors ? { categories: categoryColors } : {}),
-      ...(palette ? { palette } : {}),
-      ...(unit ? { unit } : {}),
+      ...common,
     };
-  }
   if (kind === "proportional-symbol") {
     const f = field ?? "value";
     const [minValue, maxValue] = computeNumericMinMax(features, f, normalizeBy);
@@ -544,33 +490,17 @@ export function buildPresetFromAttributes(
     };
   }
   if (kind === "extrusion") {
-    const f = field ?? "height";
     const cf = colorFieldAttr?.trim() || undefined;
     const explicitBreaks = parseCsvNumbers(breaksAttr ?? null);
     return {
       kind: "extrusion",
-      heightField: f,
+      heightField: field ?? "height",
       ...(cf ? { colorField: cf } : {}),
-      ...(explicitBreaks.length > 0 ? { breaks: explicitBreaks } : {}),
-      ...(palette ? { palette } : {}),
-      ...(unit ? { unit } : {}),
+      ...(explicitBreaks.length ? { breaks: explicitBreaks } : {}),
+      ...common,
     };
   }
-  if (kind === "heatmap") {
-    return {
-      kind: "heatmap",
-      ...(field ? { weightField: field } : {}),
-      ...(palette ? { palette } : {}),
-      ...(unit ? { unit } : {}),
-    };
-  }
-  if (kind === "cluster") {
-    return {
-      kind: "cluster",
-      ...(palette?.[0] ? { color: palette[0] } : {}),
-      ...(palette ? { palette } : {}),
-      ...(unit ? { unit } : {}),
-    };
-  }
+  if (kind === "heatmap") return { kind: "heatmap", ...(field ? { weightField: field } : {}), ...common };
+  if (kind === "cluster") return { kind: "cluster", ...(palette?.[0] ? { color: palette[0] } : {}), ...common };
   return null;
 }

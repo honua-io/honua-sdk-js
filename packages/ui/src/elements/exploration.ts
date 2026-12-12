@@ -1,6 +1,6 @@
 import { createHonua } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, HonuaSource } from "@honua/sdk";
-import type { Feature, Polygon } from "geojson";
+import type { Feature } from "geojson";
 import { isTruthyAttr, openRing } from "../carto.js";
 import {
   type ContextRequestEvent,
@@ -42,7 +42,16 @@ function parseSourceLocator(endpoint: string | null, sourceAttr: string): string
  * - Automatically disposes its context and SDK client on `disconnectedCallback()`.
  */
 export class HonuaExplorationElement extends BaseHTMLElement {
-  static readonly observedAttributes = ["endpoint", "source", "layout", "theme", "color-field", "sync-url"] as const;
+  static readonly observedAttributes = [
+    "endpoint",
+    "source",
+    "layout",
+    "surface",
+    "presentation",
+    "theme",
+    "color-field",
+    "sync-url",
+  ] as const;
 
   private ctx: ExplorationContext;
   private client: HonuaClient | null = null;
@@ -91,6 +100,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       this.ctx = createExplorationContext();
     }
     this.addEventListener("context-request", this.onCtxReq as EventListener);
+    this.addEventListener("click", this.onToggleClick);
+    if (typeof document !== "undefined") document.addEventListener("keydown", this.onKey);
     const colorField = this.getAttribute("color-field");
     if (colorField) {
       this.ctx.setColorField(colorField);
@@ -102,6 +113,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   disconnectedCallback(): void {
     this.removeEventListener("context-request", this.onCtxReq as EventListener);
+    this.removeEventListener("click", this.onToggleClick);
+    if (typeof document !== "undefined") document.removeEventListener("keydown", this.onKey);
     this.srcWait?.();
     this.srcWait = null;
     this.stopUrl();
@@ -171,15 +184,15 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   private readUrl(): void {
     if (typeof window === "undefined") return;
-    const raw = window.location.hash.slice(1) || window.location.search.slice(1);
-    const p = new URLSearchParams(raw);
+    const p = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
     if (!["basemap", "search", "cam", "filters", "draw"].some((k) => p.has(k))) return;
     this.inUrl = true;
+    const o = { actorId: "url-sync" };
     try {
       const bm = p.get("basemap");
-      if (bm) this.ctx.setBasemap(bm, { actorId: "url-sync" });
+      if (bm) this.ctx.setBasemap(bm, o);
       const q = p.get("search");
-      if (q !== null) this.ctx.setSearch(q, { actorId: "url-sync" });
+      if (q !== null) this.ctx.setSearch(q, o);
       const c = p.get("cam")?.split(",").map(Number);
       if (c && c.length >= 3 && c.slice(0, 3).every(Number.isFinite)) {
         this.ctx.setCamera(
@@ -190,7 +203,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
             ...(Number.isFinite(c[4]) ? { bearing: c[4] } : {}),
             duration: 0,
           },
-          { actorId: "url-sync" },
+          o,
         );
       }
       const f = p.get("filters");
@@ -198,10 +211,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         try {
           const arr = JSON.parse(f) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
           if (Array.isArray(arr)) {
-            this.ctx.clearFilters({ keepBase: true, keepPinned: true, actorId: "url-sync" });
-            for (const x of arr) {
-              if (x?.ownerId && x.expr) this.ctx.setFilter(x.ownerId, x.expr, { actorId: "url-sync", label: x.label });
-            }
+            this.ctx.clearFilters({ keepBase: true, keepPinned: true, ...o });
+            for (const x of arr)
+              if (x?.ownerId && x.expr) this.ctx.setFilter(x.ownerId, x.expr, { ...o, label: x.label });
           }
         } catch {}
       }
@@ -209,13 +221,15 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       if (d) {
         const pts = d
           .split(";")
-          .map((pair) => pair.split(",").map(Number))
+          .map((s) => s.split(",").map(Number))
           .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1]))
           .map((xy) => [xy[0], xy[1]] as [number, number]);
-        if (pts.length >= 3) {
-          const poly: Polygon = { type: "Polygon", coordinates: [[...pts, pts[0]]] };
-          this.ctx.setSpatialFilter("draw", poly, { actorId: "url-sync", label: "Drawn area" });
-        }
+        if (pts.length >= 3)
+          this.ctx.setSpatialFilter(
+            "draw",
+            { type: "Polygon", coordinates: [[...pts, pts[0]]] },
+            { ...o, label: "Drawn area" },
+          );
       }
     } finally {
       this.inUrl = false;
@@ -240,20 +254,38 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     const flt = Object.values(snap.filterClauses)
       .filter((c) => c.ownerId !== "base" && !c.geometry)
       .map((c) => ({ ownerId: c.ownerId, expr: c.expr, ...(c.label ? { label: c.label } : {}) }));
-    if (flt.length > 0) p.set("filters", JSON.stringify(flt));
+    if (flt.length) p.set("filters", JSON.stringify(flt));
     const dg = snap.filterClauses.draw?.geometry;
     if (dg?.type === "Polygon" && dg.coordinates[0]?.length >= 4) {
       const open = openRing(dg.coordinates[0]);
       if (open.length >= 3) p.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
     }
-    const qs = p.toString();
-    const next = qs ? `#${qs}` : "";
+    const next = p.toString() ? `#${p.toString()}` : "";
     if (window.location.hash !== next) {
       try {
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
       } catch {}
     }
   }
+
+  private togglePres(): void {
+    if (isTruthyAttr(this, "presentation")) this.removeAttribute("presentation");
+    else this.setAttribute("presentation", "");
+  }
+
+  private readonly onToggleClick = (ev: Event): void => {
+    const t = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
+    if (t === "presentation") this.togglePres();
+    else if (t === "left" || t === "right" || t === "top" || t === "bottom")
+      this.toggleAttribute(`data-collapsed-${t}`);
+  };
+
+  private readonly onKey = (ev: KeyboardEvent): void => {
+    if (this.getAttribute("layout") === "canvas" && (ev.ctrlKey || ev.metaKey) && ev.key === ".") {
+      ev.preventDefault();
+      this.togglePres();
+    }
+  };
 
   private readonly onCtxReq = (event: Event): void => {
     const req = event as ContextRequestEvent<ExplorationContext>;

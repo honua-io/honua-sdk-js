@@ -1,50 +1,49 @@
 ---
 name: build-a-dashboard
-description: Build extent-linked GIS dashboards with @honua/ui <honua-exploration sync-url>, conditional <honua-indicator where>, histogram & grouped <honua-chart>, pre-sorted <honua-feature-table>, and React hooks.
+description: Build full-bleed or workbench GIS dashboards with @honua/ui <honua-exploration layout="canvas|workbench|grid" surface="glass|editorial" sync-url>, conditional <honua-indicator where>, histogram & grouped <honua-chart>, <honua-feature-table>, and React hooks.
 status: verified-offline
 sdk: "@honua/ui@1.0.0-alpha.0"
 ---
 
 # Build a Dashboard with @honua/ui
 
-Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` sync JS**. `<honua-legend>`, `<honua-chart>`, `<honua-feature-table>`, and `<honua-layer-list>` include built-in card chrome (do not double-wrap in cards), and `<honua-exploration layout="grid">` enforces 12-col grid tracks on direct children. Import `maplibre-gl/dist/maplibre-gl.css`; use extensionless relative TS imports (`./data/parcels`); register local sources **before** `defineHonuaElements()`.
+Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls discover the store via W3C `context-request`, compose keyed filters with `AND`, and move together with **zero imperative `moveend` sync JS**. Built-in panels already include card chrome (do not double-wrap). Import `maplibre-gl/dist/maplibre-gl.css`; use extensionless relative TS imports (`./data/parcels`); register local sources **before** `defineHonuaElements()`.
 
-## 1. Opt-in reactive coupling & declarative attributes
+## 1. Visual Diversity & Layout Selection Guide
+
+Match layout, surface, and palette to the app's personality — **never default every app to a boxed gray `layout="grid"` page**:
+- **`layout="canvas" surface="glass"`:** Full-bleed `100vh` spatial BI & collaborative maps with frosted floating `slot="top|left|right|bottom"` docks, `[data-honua-toggle="left|right|presentation"]` buttons, and `Ctrl+.` / `Cmd+.` presentation mode.
+- **`theme="dark"` + `plasma` / `cyan-glow`:** Glowing dark telemetry, hexbin, and site-selection analytics.
+- **`layout="canvas" surface="editorial"`:** Cinematic story atlases with serif headings and warm paper/frosted cards.
+- **`layout="workbench"`:** Flush 70/30 borderless map + full-height scrollable right rail for dense exploration workbenches.
+
+## 2. Opt-in reactive coupling & declarative attributes
 
 | Attribute | Applies to | Effect |
 | --- | --- | --- |
-| `sync-url` | `exploration` | Persists/restores `filters`, `draw` polygons, `basemap`, `search`, and `cam` in URL hash |
-| `follow-extent` | `indicator`, `chart`, `feature-table`, `legend`, `export` | Viewport coupling + automatic `"In view"` scope pill |
-| `where` / `unit` / `decimals` | `indicator` | Predicate filter (`where="risk=Critical\|High"`, `where="backup=Yes"`), unit & precision |
-| `stat` / `value-field` (`field`) / `type="histogram" bins` | `chart` | Grouped `count`/`avg`/`sum` (`value-field` or `field` alias) or interactive binned histogram |
-| `sort-by` / `sort-dir` / `filterable` / `zoom-on-select` | `feature-table` | Declarative initial sort (`asc`/`desc`), inline `table-filter`, row-click zoom |
-| `interactive` / `follow` / `publish` / `isolated` | `legend` / Any | Swatch cross-filtering; selective slice opt-in/out or pin to global baseline |
+| `layout` / `surface` / `sync-url` | `exploration` | `canvas`\|`workbench`\|`split`\|`grid`, `solid`\|`glass`\|`editorial`, URL-hash persistence |
+| `follow-extent` / `isolated` | `indicator`, `chart`, `table`, `legend`, `export` | Viewport coupling + `"In view"` pill, or pin to global baseline |
+| `where` / `unit` / `decimals` | `indicator` | Predicate filter (`where="risk=Critical\|High"`, `where="score>=80"`), unit & precision |
+| `nominal-label` / `show-nominal` | `alert-banner` | Custom nominal status copy when zero alerts are active |
+| `stat` / `value-field` / `type="histogram"` | `chart` | Grouped `count`/`avg`/`sum` (`field` alias) or interactive binned `bins="6"` histogram |
+| `sort-by` / `sort-dir` / `filterable` | `feature-table` | Initial sort (`asc`/`desc`), inline `table-filter`, `zoom-on-select` |
 
-## 2. Zero-glue URL-synced BI workbench
+## 3. Full-bleed URL-synced spatial BI workbench (`layout="canvas" surface="glass"`)
 
 ```html
-<honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone" sync-url>
-  <honua-alert-banner allow-acknowledge show-nominal max-items="3"></honua-alert-banner>
-  <honua-indicator stat="count" follow-extent label="Parcels in View"></honua-indicator>
-  <honua-indicator stat="count" where="zone=R-1|AG" follow-extent label="Priority Zones"></honua-indicator>
-  <honua-indicator stat="avg" field="assessed_value" format="currency" follow-extent label="Avg Value"></honua-indicator>
-  <honua-indicator stat="sum" field="acres" unit="ac" decimals="1" isolated label="Dataset Acres"></honua-indicator>
-  <honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider>
-  <honua-search placeholder="Search TMK or zone"></honua-search>
-  <honua-filter-builder fields="zone,assessed_value"></honua-filter-builder>
-  <honua-export format="csv" fields="tmk,zone,assessed_value" follow-extent label="Export View"></honua-export>
-  <honua-map center="-156.34,20.80" zoom="10" color-field="zone" popup-fields="tmk,zone,assessed_value">
-    <honua-basemap-switcher position="top-left" presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
+<honua-exploration source="maui-parcels" layout="canvas" surface="glass" theme="dark" color-field="zone" sync-url>
+  <honua-map center="-156.34,20.80" zoom="10" basemap="dark" preset="choropleth" field="assessed_value" palette="plasma" popup-fields="tmk,zone,assessed_value">
+    <honua-basemap-switcher position="top-left" presets="dark,daylight,terrain,satellite"></honua-basemap-switcher>
   </honua-map>
-  <honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart>
-  <honua-chart type="histogram" field="assessed_value" bins="6" follow-extent label="Value Distribution"></honua-chart>
-  <honua-legend title="Zoning" interactive follow-extent></honua-legend>
-  <honua-feature-table fields="tmk,zone,assessed_value,acres" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="10"></honua-feature-table>
+  <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or zone"></honua-search><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
+  <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Assessed Value" interactive follow-extent></honua-legend></div>
+  <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="count" where="assessed_value>=500000" follow-extent label="High Value"></honua-indicator><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="histogram" field="assessed_value" bins="6" follow-extent label="Distribution"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table><honua-export format="csv" fields="tmk,zone,assessed_value" follow-extent label="Export CSV"></honua-export></div>
+  <div slot="bottom"><honua-time-slider field="year" interval="850" label="Build Year"></honua-time-slider></div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>
 ```
 
-## 3. Programmatic `ExplorationContext` (`snap` selection, `setCamera`, pinned filters)
+## 4. Programmatic `ExplorationContext` & React hooks
 
 ```ts
 import { filter } from "@honua/sdk";
@@ -56,18 +55,12 @@ export function wireDashboard(exp: HonuaExplorationElement, features: readonly F
   ensureHonuaTheme();
   registerHonuaSource("maui-parcels", { features, colorField: "zone" });
   defineHonuaElements();
-
   const ctx = exp.context;
   ctx.setFilter("time-window", filter.between("year", 2018, 2024), { label: "2018–2024", pinned: true });
   ctx.setCamera({ center: [-156.34, 20.8], zoom: 11, pitch: 0, bearing: 0, duration: 400 });
-  ctx.subscribe((snap) => {
-    const inView = ctx.getVisibleFeatures({ followExtent: true });
-    console.log("Filtered:", snap.features.length, "in view:", inView.length, "selected:", snap.selectedFeatureId, snap.selectedFeature?.properties);
-  }, { signal });
+  ctx.subscribe((snap) => console.log("Filtered:", snap.features.length, "in view:", ctx.getVisibleFeatures({ followExtent: true }).length, snap.selectedFeatureId), { signal });
 }
 ```
-
-## 4. React hooks over the same `ExplorationContext`
 
 ```tsx
 import { filter } from "@honua/sdk";
@@ -78,7 +71,6 @@ export function SummaryBar({ context }: { context: ExplorationContext }) {
   const { setFilter } = useFilters(context);
   const { featureId, openDrawer } = useSelection(context);
   const inView = useMetric("sum", "assessed_value", context, { followExtent: true });
-
   return (
     <ExplorationProvider context={context}>
       <button type="button" onClick={() => setFilter("bar", filter.eq("zone", "R-1"))}>
