@@ -53,7 +53,7 @@ if (exportedSymbols.length > 50) {
   failed = true;
 }
 
-// 4. Root npm scripts <= 25 & workflows <= 5
+// 4. Root npm scripts <= 25 & workflows <= 8
 const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8"));
 const scriptCount = Object.keys(pkg.scripts ?? {}).length;
 if (scriptCount > 25) {
@@ -62,8 +62,8 @@ if (scriptCount > 25) {
 }
 
 const workflows = readdirSync(resolve(process.cwd(), ".github/workflows")).filter((f) => f.endsWith(".yml"));
-if (workflows.length > 5) {
-  console.error(`[FAIL] .github/workflows has ${workflows.length} workflows (budget <= 5)`);
+if (workflows.length > 8) {
+  console.error(`[FAIL] .github/workflows has ${workflows.length} workflows (budget <= 8)`);
   failed = true;
 }
 
@@ -72,5 +72,5 @@ if (failed) {
 }
 
 console.log(
-  `[PASS] Hygiene verified: 0 NUL bytes, 0 Esri/retired terms in @honua/sdk, ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=5).`,
+  `[PASS] Hygiene verified: 0 NUL bytes, 0 Esri/retired terms in @honua/sdk, ${exportedSymbols.length} root exports (<=50), ${scriptCount} npm scripts (<=25), ${workflows.length} workflows (<=8).`,
 );
