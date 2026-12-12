@@ -1,4 +1,5 @@
-import { createHonua } from "@honua/sdk";
+import { createHonua, parseGeoParquetMetadata } from "@honua/sdk";
+import type { VisualizationPreset } from "@honua/sdk";
 import { haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
 import { createOfflineQueue } from "@honua/sdk/offline";
 import type { OfflineStorageLike } from "@honua/sdk/offline";
@@ -233,5 +234,55 @@ describe("Round 6A SDK subpaths, STAC discovery & diverging breaks", () => {
     const stepBreaks = [stepExpr[3], stepExpr[5], stepExpr[7], stepExpr[9]] as number[];
     expect(stepBreaks[0]).toBe(-stepBreaks[3]);
     expect(stepBreaks[1]).toBe(-stepBreaks[2]);
+  });
+
+  it("supports optional palette on proportional-symbol and plain TS interfaces in parseGeoParquetMetadata", () => {
+    const preset: VisualizationPreset = {
+      kind: "proportional-symbol",
+      field: "mag",
+      minValue: 2,
+      maxValue: 8,
+      minRadius: 5,
+      maxRadius: 22,
+      palette: "plasma",
+    };
+    const layers = buildVisualizationPreset("quakes", preset);
+    const circleLayer = layers.find((l) => l.id === "quakes-prop-circle");
+    const circleColor = circleLayer?.paint?.["circle-color"] as unknown[];
+    expect(circleColor[0]).toBe("case");
+    // When palette is supplied, active color expression is an interpolate ramp across the palette
+    const rampExpr = circleColor[2] as unknown[];
+    expect(rampExpr[0]).toBe("interpolate");
+    expect(rampExpr).toContain("#3b0f70");
+    expect(rampExpr).toContain("#fcfdbf");
+
+    // Plain custom palette array & okabe-ito also compile and interpolate
+    const customLayers = buildVisualizationPreset("sites", {
+      kind: "proportional-symbol",
+      field: "mag",
+      palette: ["#112233", "#aabbcc"],
+    });
+    const customColor = (
+      customLayers.find((l) => l.id === "sites-prop-circle")?.paint?.["circle-color"] as unknown[]
+    )[2] as unknown[];
+    expect(customColor[0]).toBe("interpolate");
+    expect(customColor).toContain("#112233");
+    expect(customColor).toContain("#aabbcc");
+
+    // Plain TS interface without `[key: string]: unknown` index signature
+    interface PlainGeoParquet {
+      version: string;
+      primary_column: string;
+      columns: Record<string, { crs?: string; geometry_types?: string[] }>;
+    }
+    const raw: PlainGeoParquet = {
+      version: "2.0.0",
+      primary_column: "geom",
+      columns: { geom: { crs: "OGC:CRS84", geometry_types: ["Polygon"] } },
+    };
+    const parsed = parseGeoParquetMetadata(raw);
+    expect(parsed.majorVersion).toBe(2);
+    expect(parsed.primaryColumn).toBe("geom");
+    expect(parsed.crs).toBe("OGC:CRS84");
   });
 });

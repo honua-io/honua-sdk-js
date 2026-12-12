@@ -12,8 +12,8 @@ Use `createHonua()` + `honua.mount()` (or `<honua-map>`) instead of `new maplibr
 ## 1. Visual Diversity, 3D Globe & Mobile-First Layout Guide
 
 Pick a layout, surface, theme, and palette matching the app's personality — **never default every app to a boxed gray `layout="grid"` page**:
-- **Full-bleed spatial apps:** `layout="canvas" surface="glass"` (`100vh` map with frosted floating `slot="top|left|right|bottom"` docks capped at `calc(100vh - 112px)` above scale/attribution; wire `[data-honua-toggle="left|right|presentation"]` and `Ctrl+.` / `Cmd+.`).
-- **Mobile-first bottom sheets (`<= 900px`):** `layout="canvas"` automatically keeps `<honua-map>` visible (`52vh`, `min-height: 360px`) above stacked panels/bottom-sheet controls — never hide the map behind `100vh` sheets.
+- **Full-bleed spatial apps:** `layout="canvas" surface="glass"` (`100vh` map with horizontal floating `slot="top|bottom"` command pills and `slot="left|right"` docks capped at `calc(100vh - 112px)`; wire `[data-honua-toggle="left|right|presentation"]` and `Ctrl+.` / `Cmd+.`).
+- **Mobile-first bottom sheets (`<= 900px`):** `layout="canvas"` keeps `<honua-map>` visible (`52vh`, `min-height: 360px`) with zoom HUD anchored top-right (zero overlap with `position="top-left"` basemap switcher).
 - **3D Planetary Globe:** Set `projection="globe"` on `<honua-map>` or toggle at runtime via `mapEl.setProjection("globe" | "mercator")`.
 - **Dark telemetry, editorial & workbench:** Combine `theme="dark"` + `basemap="dark"` + `plasma`/`cyan-glow`; use `surface="editorial"` for story atlases, or `layout="workbench"` for flush 70/30 rails.
 
@@ -30,14 +30,14 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
     center: [-156.34, 20.8],
     zoom: 10,
     basemap: "dark", // daylight | dark | terrain | satellite | none | style URL
-    visualization: { kind: "choropleth", field: "assessed_value", classification: "jenks", palette: "plasma", unit: "USD", nullColor: "#475569" },
+    visualization: { kind: "choropleth", field: "delta_pct", palette: "blue-neutral-rust", unit: "%", nullColor: "#475569" },
     popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
     tooltip: "{tmk} ({zone})",
     viewportQuery: { limit: 2_000, debounceMs: 180 },
   });
   const presets: VisualizationPreset[] = [
     { kind: "categorical", field: "zone", palette: "okabe-ito", categories: { "R-1": "#0072b2", AG: "#009e73" } },
-    { kind: "proportional-symbol", field: "assessed_value", minValue: 100_000, maxValue: 3_000_000, minRadius: 5, maxRadius: 22, unit: "USD" },
+    { kind: "proportional-symbol", field: "assessed_value", minValue: 100_000, maxValue: 3_000_000, minRadius: 5, maxRadius: 22, palette: "plasma", unit: "USD" },
     { kind: "extrusion", heightField: "height_m", heightScale: 1.5, baseField: "base_m", colorField: "zone", palette: "cyan-glow", opacity: 0.85 },
     { kind: "heatmap", field: "assessed_value", radius: 28, intensity: 1.2, palette: "plasma" },
     { kind: "cluster", radius: 48, palette: "cyan-glow" },
@@ -48,9 +48,9 @@ export async function mountCartographyMap(el: HTMLElement): Promise<void> {
 }
 ```
 
-## 3. Full-bleed `layout="canvas"`, globe projection, draw & swipe
+## 3. Full-bleed `layout="canvas"`, globe projection, draw, swipe & time slider
 
-Direct children with `slot="top|left|right|bottom"` float over `<honua-map>` without blocking pointer events between docks. Use `projection="globe|mercator"`, `draw-mode="both"`, and `publish`/`follow` for dual-map sync.
+Direct children with `slot="top|left|right|bottom"` float over `<honua-map>`. Use `projection="globe|mercator"`, `draw-mode="both"`, `<honua-time-slider speeds="1,4,10">`, and `publish`/`follow` for dual-map sync.
 
 ```html
 <honua-exploration source="maui-local" layout="canvas" surface="glass" theme="dark" color-field="zone">
@@ -60,6 +60,7 @@ Direct children with `slot="top|left|right|bottom"` float over `<honua-map>` wit
   <div slot="top" class="honua-panel"><button type="button" data-honua-toggle="left">Layers</button><button type="button" data-honua-toggle="right">Legend</button><button type="button" data-honua-toggle="presentation">Present (Ctrl+.)</button></div>
   <div slot="left"><honua-layer-list label="Layers"></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
   <div slot="right"><honua-legend title="Legend" interactive follow-extent></honua-legend></div>
+  <div slot="bottom"><honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider></div>
   <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>
 </honua-exploration>
 ```
@@ -82,7 +83,7 @@ export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEle
   });
   defineHonuaElements();
   mapEl.setProjection("globe");
-  const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22, unit: "pts" };
+  const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22, palette: "cyan-glow", unit: "pts" };
   exp.context.setVisualization(preset);
   const onClick = (ev: Event) => console.log((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat);
   mapEl.addEventListener("honua:map-click", onClick);
@@ -92,7 +93,7 @@ export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEle
 
 ## 4. Cartographic defaults & safety checklist
 
-- **Palettes & auto-breaks:** Named `blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `blue-neutral-rust` (auto-centered around `0` for signed values), `okabe-ito`, or custom hex ramps; omit `breaks` to auto-classify via `quantile` | `equal-interval` | `jenks`.
+- **Palettes & auto-breaks:** Named `blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `blue-neutral-rust` (auto-centered around `0` for signed values), `okabe-ito`, or custom hex ramps; `proportional-symbol` accepts optional `palette` or single `color`.
 - **Honest encoding:** `proportional-symbol` uses `Math.sqrt` area scaling; null values render in `nullColor` with an explicit `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`).
 - **Basemaps, motion & disposal:** Place labels stay above thematic fills; `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo`; dispose via `mounted.dispose()` / `honua.dispose()`.
 - **XSS & typed receipts:** Use declarative `popup`/`tooltip` (auto-escaped via `escapeHtml`) and catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.retryable`, `err.receipt`).

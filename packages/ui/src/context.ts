@@ -348,6 +348,10 @@ export class ExplorationContext implements Disposable {
     this.cm(options);
   }
 
+  clearFilter(ownerId: string, options?: MutationOptions): void {
+    this.setFilter(ownerId, null, options);
+  }
+
   clearFilters(options?: {
     readonly keepBase?: boolean;
     readonly keepPinned?: boolean;

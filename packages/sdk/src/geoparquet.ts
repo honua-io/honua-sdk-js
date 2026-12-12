@@ -124,7 +124,7 @@ function toBBox(raw: unknown): BBox | undefined {
  * - Parameterized physical column types (`GEOMETRY('OGC:CRS84')`, `GEOGRAPHY('OGC:CRS84', 'spherical')`)
  */
 export function parseGeoParquetMetadata(
-  raw: string | Readonly<Record<string, unknown>>,
+  raw: string | object,
   schemaColumns?: readonly ParquetColumnSchema[],
 ): GeoParquetMetadata {
   let doc: unknown = raw;

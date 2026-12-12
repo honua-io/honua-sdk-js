@@ -1523,10 +1523,18 @@ export class HonuaMapElement extends HonuaBaseElement {
       );
     }
     if (viz?.kind === "extrusion") return viz.color ?? "#3587be";
-    if (viz?.kind === "proportional-symbol")
-      return extractNumericValue(feature, viz.field, viz.normalizeBy) === null
-        ? resolveNullColor(viz.nullColor, isDark)
-        : (viz.color ?? "#0072b2");
+    if (viz?.kind === "proportional-symbol") {
+      const val = extractNumericValue(feature, viz.field, viz.normalizeBy);
+      if (val === null) return resolveNullColor(viz.nullColor, isDark);
+      if (viz.palette) {
+        const pal = resolveUiPalette(viz.palette, "blues");
+        const [aMin, aMax] = computeNumericMinMax(snapshot.allFeatures, viz.field, viz.normalizeBy);
+        const [minV, maxV] = [viz.minValue ?? aMin, viz.maxValue ?? aMax];
+        const t = maxV > minV ? Math.max(0, Math.min(1, (val - minV) / (maxV - minV))) : 0.5;
+        return pal[Math.min(pal.length - 1, Math.round(t * (pal.length - 1)))] ?? viz.color ?? "#0072b2";
+      }
+      return viz.color ?? "#0072b2";
+    }
     if (viz?.kind === "cluster") return viz.color ?? "#0072b2";
     const cf = this.ga("color-field") ?? snapshot.colorField;
     if (cf) {

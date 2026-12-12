@@ -17,8 +17,9 @@ import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, haversineDistanc
 import type { Feature, Polygon } from "geojson";
 
 interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_value: number; }
+interface RawGeoParquet { version: string; primary_column: string; columns: Record<string, { crs?: string }>; }
 
-export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[]): Promise<void> {
+export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[], rawMeta: RawGeoParquet): Promise<void> {
   const honua = createHonua({ baseUrl: "https://demo.honua.io" }); // pass `{ fetch }` for custom transport
   try {
     const local = await honua.open({ id: "parcels", features: parcels });
@@ -31,12 +32,10 @@ export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[
     const overlaps = hits.features.filter((f) => geometryIntersects(f.geometry, ring));
     const stac = await honua.open("https://cdn.honua.io/stac/catalog.json"); // STAC v1.1 auto-discovery
     const parks = await honua.geoparquet("https://cdn.honua.io/places-v2.parquet");
-    const gpMeta = parseGeoParquetMetadata({ version: "2.0.0", primary_column: "geometry", columns: { geometry: {} } });
+    const gpMeta = parseGeoParquetMetadata(rawMeta); // accepts plain TS interfaces or JSON strings
     const [s, p] = await Promise.all([stac.query({ limit: 25 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] })]);
     console.log(distM, areaM2, inside, overlaps.length, gpMeta.primaryColumn, s.features.length, p.features.length);
-  } finally {
-    await honua.dispose();
-  }
+  } finally { await honua.dispose(); }
 }
 ```
 
@@ -52,14 +51,16 @@ import type { Feature, Point } from "geojson";
 export async function planFieldWork(draft: Feature<Point, { siteId: string; notes: string }>): Promise<void> {
   const origin = [-156.45, 20.88] as const;
   const catchments = isochrone({ origin, minutes: [5, 10, 15], mode: "drive" });
-  const trip = await route([origin, [-156.42, 20.91]], { mode: "drive" }); // offline fallback or remote `{ baseUrl }`
+  const mins = catchments.features.map((f) => f.properties.minutes); // props: { minutes, mode, speedKmh, radiusMeters, areaSqKm }
+  const { geometry, distanceMeters, durationSeconds } = await route([origin, [-156.42, 20.91]], { mode: "drive" });
   const places = await createGeocoder({ baseUrl: "https://demo.honua.io" }).forward("Wailuku", { limit: 3 });
   const honua = createHonua({ baseUrl: "https://demo.honua.io" });
   const queue = createOfflineQueue({ storageKey: "honua:field-queue" }); // localStorage + in-memory fallback
   queue.enqueue("inspections", { adds: [draft] });
+  const pending = queue.pending(); // readonly QueuedEditBatch[]: { id, sourceId, edits, createdAt }
   try {
-    if (queue.pending().length > 0) await queue.flush(() => honua.layer("field", 0));
-    console.log(catchments.features.length, trip.durationSeconds, places.length);
+    if (pending.length > 0) await queue.flush(() => honua.layer("field", 0));
+    console.log(mins, geometry.type, distanceMeters, durationSeconds, pending[0]?.id, places.length);
   } finally { await honua.dispose(); }
 }
 ```

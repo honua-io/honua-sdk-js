@@ -129,6 +129,7 @@ export interface UseFiltersResult {
   readonly combinedFilter: FilterExpr | null;
   readonly searchText: string;
   readonly setFilter: (ownerId: string, expr: FilterExpr | null, options?: MutationOptions) => void;
+  readonly clearFilter: (ownerId: string, options?: MutationOptions) => void;
   readonly clearFilters: (options?: { readonly keepBase?: boolean }) => void;
   readonly setSearch: (text: string) => void;
 }
@@ -139,6 +140,13 @@ export function useFilters(explicit?: ExplorationContext): UseFiltersResult {
   const setFilter = useCallback(
     (ownerId: string, expr: FilterExpr | null, options?: MutationOptions) => {
       ctx.setFilter(ownerId, expr, options);
+    },
+    [ctx],
+  );
+
+  const clearFilter = useCallback(
+    (ownerId: string, options?: MutationOptions) => {
+      ctx.clearFilter(ownerId, options);
     },
     [ctx],
   );
@@ -163,10 +171,19 @@ export function useFilters(explicit?: ExplorationContext): UseFiltersResult {
       combinedFilter: snapshot.combinedFilter,
       searchText: snapshot.searchText,
       setFilter,
+      clearFilter,
       clearFilters,
       setSearch,
     }),
-    [snapshot.filterClauses, snapshot.combinedFilter, snapshot.searchText, setFilter, clearFilters, setSearch],
+    [
+      snapshot.filterClauses,
+      snapshot.combinedFilter,
+      snapshot.searchText,
+      setFilter,
+      clearFilter,
+      clearFilters,
+      setSearch,
+    ],
   );
 }
 

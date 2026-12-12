@@ -512,7 +512,7 @@ export function buildPresetFromAttributes(
       minValue,
       maxValue,
       ...normObj,
-      ...(palette?.[0] ? { color: palette[0] } : {}),
+      ...(palette?.length === 1 ? { color: palette[0] } : palette ? { palette } : {}),
       ...(unit ? { unit } : {}),
     };
   }

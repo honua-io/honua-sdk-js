@@ -16,13 +16,14 @@ Each `<honua-story-step>` transitions camera (`center`/`zoom`/`pitch`/`bearing`/
 <honua-exploration source="maui-watershed" layout="split" theme="light" color-field="zone">
   <honua-story label="Maui Watershed Story">
     <honua-story-step title="1. Overview" center="-156.45,20.82" zoom="10" preset="categorical" field="zone"><p>All sites.</p></honua-story-step>
-    <honua-story-step title="2. Flood Risk" center="-156.63,20.90" zoom="12" preset="choropleth" field="risk_score" breaks="40,70" filter="risk_score>=60" highlight="site-1"><p>West Maui basins.</p></honua-story-step>
+    <honua-story-step title="2. Flood Risk" center="-156.63,20.90" zoom="12" preset="choropleth" field="risk_score" palette="blue-neutral-rust" filter="risk_score>=60" highlight="site-1"><p>West Maui basins.</p></honua-story-step>
     <honua-story-step title="3. Reef Change" center="-156.55,20.84" zoom="11" layers="reef-2015,reef-2025" swipe-before="reef-2015" swipe-after="reef-2025"><p>2015 vs 2025 reef cover.</p></honua-story-step>
   </honua-story>
   <honua-map draw-mode="both" popup-title="{name}" popup-fields="zone,risk_score">
     <honua-basemap-switcher position="top-left" presets="daylight,dark,terrain,satellite"></honua-basemap-switcher>
   </honua-map>
   <honua-swipe before="reef-2015" after="reef-2025" position="50"></honua-swipe>
+  <honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider>
   <honua-indicator stat="count" follow-extent label="Sites in View"></honua-indicator>
   <honua-legend interactive follow-extent></honua-legend>
   <honua-feature-inspection title="{name}" fields="zone,risk_score,rainfall_mm"></honua-feature-inspection>
@@ -78,13 +79,14 @@ import { ExplorationProvider, useExploration, useFilters, useSelection } from "@
 export function DispatchConsole({ context }: { context: ExplorationContext }) {
   const [snap, ctx]: readonly [ExplorationSnapshot, ExplorationContext] = useExploration(context);
   const { featureId, select } = useSelection(context);
-  const { clauses, setFilter, clearFilters } = useFilters(context);
+  const { clauses, setFilter, clearFilter, clearFilters } = useFilters(context);
   return (
     <ExplorationProvider context={context}>
       <honua-exploration source="fleet" theme="dark" sync-url>
         <honua-map draw-mode="polygon" filter-mode="dim" center="-157.86,21.30" zoom={11} />
       </honua-exploration>
       <button type="button" onClick={() => setFilter("status", filter.eq("status", "Alert"))}>Alerts ({Object.keys(clauses).length} · {snap.basemap} · z{snap.camera?.zoom ?? 0})</button>
+      <button type="button" onClick={() => clearFilter("status")}>Clear Status</button>
       <button type="button" onClick={() => { if (snap.features[0]) { select(snap.features[0], { openDrawer: true }); ctx.selectFeature(snap.features[0]); } }}>Focus ({featureId ?? "none"})</button>
       <button type="button" onClick={() => clearFilters()}>Reset</button>
     </ExplorationProvider>

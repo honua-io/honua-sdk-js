@@ -262,6 +262,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
       const [autoMin, autoMax] = computeNumericMinMax(snapshot.allFeatures, field, viz.normalizeBy);
       const [minV, maxV] = [viz.minValue ?? autoMin, viz.maxValue ?? autoMax];
       const color = viz.color ?? "#0072b2";
+      const pal = viz.palette ? resolveThreeStops(viz.palette, [color]) : null;
       const nullColor = resolveNullColor(viz.nullColor, basemapDark);
       const nullCount = scopeFeatures.filter((f) => extractNumericValue(f, field, viz.normalizeBy) === null).length;
       const noDataBadge =
@@ -269,9 +270,9 @@ export class HonuaLegendElement extends HonuaBaseElement {
           ? `<span class="honua-legend-entry" data-legend-nodata="true"><span class="honua-swatch honua-swatch-nodata" style="background:${escapeHtml(nullColor)}"></span><span>No data</span><span class="honua-legend-count">${nullCount}</span></span>`
           : "";
       staticSummaryHtml = propStopsHtml(
-        [minV, (minV + maxV) / 2, maxV].map((v) => ({
+        [minV, (minV + maxV) / 2, maxV].map((v, i) => ({
           d: Number((resolveProportionalRadius(v, minV, maxV, 4, 11) * 2).toFixed(1)),
-          c: color,
+          c: pal ? pal[i] : color,
           lbl: fmtBreak(v),
         })),
         `${noDataBadge}<span class="honua-panel-meta">${scopeFeatures.length} features</span>`,

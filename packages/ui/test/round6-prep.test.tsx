@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { filter } from "@honua/sdk";
 import {
   HONUA_ELEMENT_ATTRIBUTES,
   HONUA_THEME_CSS,
@@ -11,7 +12,7 @@ import {
   registerHonuaSource,
   unregisterHonuaSource,
 } from "@honua/ui";
-import { ExplorationProvider } from "@honua/ui/react";
+import { ExplorationProvider, useFilters } from "@honua/ui/react";
 import type { Feature, Point } from "geojson";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -220,6 +221,114 @@ describe("Round 6A UI capabilities: mobile canvas CSS, 3D globe, playback speeds
     expect(mapEl?.getAttribute("projection")).toBe("globe");
     expect(sliderEl?.getAttribute("speeds")).toBe("1,4,10");
 
+    act(() => root.unmount());
+    ctx.dispose();
+  });
+
+  it("ships Round 6B theme polish: horizontal top/bottom pills, mobile top-right HUD, <=480px status & dark editorial tokens", () => {
+    // No 720px/760px cap and horizontal row layout on top/bottom .honua-panel command pills
+    expect(HONUA_THEME_CSS).not.toContain("min(720px");
+    expect(HONUA_THEME_CSS).not.toContain("min(760px");
+    expect(HONUA_THEME_CSS).toContain(
+      'honua-exploration[layout="canvas"]>:is([slot="top"],[data-dock="top"],[slot="bottom"],[data-dock="bottom"]).honua-panel{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}',
+    );
+    // Desktop right-dock HUD shift uses :where() so mobile <=900px right:10px wins cleanly
+    expect(HONUA_THEME_CSS).toContain(
+      'honua-exploration[layout="canvas"]:where(:not([data-collapsed-right]):not([presentation]):has(>:is([slot="right"],[data-dock="right"]))) .honua-map-hud{right:344px}',
+    );
+    expect(HONUA_THEME_CSS).toContain('honua-exploration[layout="canvas"] .honua-map-hud{right:10px;left:auto}');
+    // Ultra-narrow <=480px status badge compaction
+    expect(HONUA_THEME_CSS).toContain("@media (max-width:480px){.honua-map-status{font-size:10px;");
+    expect(HONUA_THEME_CSS).toContain("max-width:52%");
+    // Dark editorial surface-subtle & secondary ink tokens darken scope pills & histogram tracks
+    expect(HONUA_THEME_CSS).toContain("--honua-surface-subtle:#26211c");
+    expect(HONUA_THEME_CSS).toContain("--honua-ink-secondary:#c9bfb0");
+    // Workbench rail excludes [slot] overlays and uses low-specificity :where()
+    expect(HONUA_THEME_CSS).toContain(
+      ':where(honua-exploration[layout="workbench"]>:not(honua-map):not(honua-feature-inspection):not([slot]))',
+    );
+  });
+
+  it("colors proportional-symbol features & legend stops by palette when provided", async () => {
+    document.body.innerHTML = `
+      <honua-exploration source="r6-anomalies" layout="canvas">
+        <honua-map preset="proportional-symbol" field="delta" palette="plasma"></honua-map>
+        <honua-legend title="Magnitude"></honua-legend>
+      </honua-exploration>
+    `;
+    await flush();
+
+    const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+    const viz = exp.context.getSnapshot().visualization;
+    expect(viz?.kind).toBe("proportional-symbol");
+    if (viz?.kind === "proportional-symbol") {
+      expect(viz.palette).toEqual(["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"]);
+    }
+
+    const circles = [...document.querySelectorAll<SVGCircleElement>("honua-map svg circle[data-feature-id]")];
+    expect(circles.length).toBe(4);
+    const fills = new Set(circles.map((c) => c.getAttribute("fill")));
+    expect(fills.size).toBeGreaterThanOrEqual(3);
+
+    const legendDots = [...document.querySelectorAll<HTMLElement>("honua-legend .honua-prop-dot")];
+    expect(legendDots).toHaveLength(3);
+    expect(legendDots[0].style.background).not.toBe(legendDots[2].style.background);
+  });
+
+  it("suppresses redundant 0% delta pill on <honua-indicator where='...'> while keeping non-zero deltas", async () => {
+    document.body.innerHTML = `
+      <honua-exploration source="r6-anomalies">
+        <honua-indicator id="kpi-pos" stat="count" where="delta>0" label="Positive"></honua-indicator>
+      </honua-exploration>
+    `;
+    await flush();
+
+    const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+    const kpi = document.querySelector("#kpi-pos")!;
+    // 2 of 4 active match where="delta>0", baseline is also 2 (delta === 0) -> no noisy 0% badge
+    expect(kpi.querySelector(".honua-kpi-value")?.textContent?.trim()).toBe("2");
+    expect(kpi.querySelector(".honua-kpi-badge")).toBeNull();
+    expect(kpi.querySelector(".honua-kpi-sub")?.textContent).toContain("2 of 4 active");
+
+    // External context filter reduces positive subset from 2 to 1 (-50%) -> delta pill appears
+    exp.context.setFilter("recent", filter.gte("year", 2025));
+    await flush();
+    expect(kpi.querySelector(".honua-kpi-value")?.textContent?.trim()).toBe("1");
+    expect(kpi.querySelector(".honua-kpi-badge")?.textContent?.trim()).toBe("-50%");
+
+    // clearFilter(ownerId) removes the keyed clause and restores baseline (no 0% pill)
+    exp.context.clearFilter("recent");
+    await flush();
+    expect(kpi.querySelector(".honua-kpi-value")?.textContent?.trim()).toBe("2");
+    expect(kpi.querySelector(".honua-kpi-badge")).toBeNull();
+  });
+
+  it("exposes clearFilter(ownerId) via useFilters() React hook", () => {
+    const ctx = createExplorationContext({ sourceId: "r6-anomalies", features: SAMPLE_ANOMALIES });
+    let clearOne: ((ownerId: string) => void) | null = null;
+    function Probe() {
+      const { clauses, clearFilter } = useFilters();
+      clearOne = clearFilter;
+      return <span data-count>{Object.keys(clauses).length}</span>;
+    }
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <ExplorationProvider context={ctx}>
+          <Probe />
+        </ExplorationProvider>,
+      );
+    });
+    act(() => {
+      ctx.setFilter("year-f", filter.gte("year", 2024));
+    });
+    expect(ctx.getSnapshot().features).toHaveLength(2);
+    act(() => {
+      clearOne?.("year-f");
+    });
+    expect(ctx.getSnapshot().features).toHaveLength(4);
     act(() => root.unmount());
     ctx.dispose();
   });

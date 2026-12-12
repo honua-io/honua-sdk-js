@@ -60,19 +60,19 @@ export class HonuaIndicatorElement extends HonuaBaseElement {
       totalCount: 0,
     };
     const formatted = formatMetricValue(metric.value, { format: fmt, prefix, suffix, decimals });
-    const isFiltered = metric.count !== metric.totalCount;
+    const isSubset = metric.count !== metric.totalCount;
     const deltaLabel = this.ga("delta-label");
     const extentActive = followExtent && snapshot.extent !== null;
     const scopeText = extentActive ? "in view" : "active";
     const scopePillHtml = renderScopePill(extentActive, metric.count, metric.totalCount);
-    const subHtml =
-      isFiltered && metric.deltaPct !== null
-        ? `<span class="honua-kpi-badge">${metric.deltaPct > 0 ? "+" : ""}${metric.deltaPct.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
-        : isFiltered
-          ? `<span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
-          : deltaLabel
-            ? `<span>${escapeHtml(deltaLabel)}</span>`
-            : `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
+    const showDelta = metric.deltaPct !== null && (where ? Math.abs(metric.deltaPct) >= 0.5 : isSubset);
+    const subHtml = showDelta
+      ? `<span class="honua-kpi-badge">${metric.deltaPct! > 0 ? "+" : ""}${metric.deltaPct!.toFixed(0)}%</span><span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
+      : isSubset
+        ? `<span>${metric.count} of ${metric.totalCount} ${scopeText}</span>`
+        : deltaLabel
+          ? `<span>${escapeHtml(deltaLabel)}</span>`
+          : `<span>${metric.totalCount} ${extentActive ? "in view" : "total records"}</span>`;
 
     this.innerHTML = `<div class="honua-kpi"><div class="honua-kpi-head"><div class="honua-kpi-label">${escapeHtml(label)}</div>${scopePillHtml}</div><div class="honua-kpi-value">${escapeHtml(formatted)}</div><div class="honua-kpi-sub">${subHtml}</div></div>`;
   }

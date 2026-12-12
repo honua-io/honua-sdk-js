@@ -374,6 +374,7 @@ export type VisualizationPreset =
       readonly normalizeBy?: string;
       readonly unit?: string;
       readonly color?: string;
+      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
       readonly nullColor?: string;
       readonly opacity?: number;
     }

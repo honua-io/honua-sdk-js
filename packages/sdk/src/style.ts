@@ -511,7 +511,20 @@ export function buildVisualizationPreset(
       maxRadius,
       maxRadius,
     ];
-    const circleColorExpr: unknown[] = ["case", validCond, color, nullColor];
+    let activeColor: unknown = color;
+    if (preset.palette) {
+      const pal = resolvePalette(preset.palette, "blues");
+      if (pal.length === 1) {
+        activeColor = pal[0];
+      } else if (pal.length > 1) {
+        const stops: unknown[] = [];
+        for (let i = 0; i < pal.length; i += 1) {
+          stops.push(i / (pal.length - 1), pal[i]);
+        }
+        activeColor = ["interpolate", ["linear"], clampedNorm, ...stops];
+      }
+    }
+    const circleColorExpr: unknown[] = ["case", validCond, activeColor, nullColor];
 
     return [
       {
