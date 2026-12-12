@@ -60,6 +60,21 @@ function slaBadge(r) {
   return r.score?.passSla ? "PASS" : "FAIL";
 }
 
+function fmtMapRatioPair(r) {
+  const c = r.evidence?.cartographic;
+  if (!c) return "—";
+  const d = typeof c.desktopMapRatio === "number" && Number.isFinite(c.desktopMapRatio)
+    ? `${Math.round(c.desktopMapRatio * 100)}%`
+    : null;
+  const m = typeof c.mobileMapRatio === "number" && Number.isFinite(c.mobileMapRatio)
+    ? `${Math.round(c.mobileMapRatio * 100)}%`
+    : null;
+  if (d && m) return `${d} / ${m}`;
+  if (d) return `${d} / —`;
+  if (m) return `— / ${m}`;
+  return "—";
+}
+
 function dimsSummary(r) {
   const d = r.score?.dimensions;
   if (!d) return "—";
@@ -216,9 +231,9 @@ export function generateReport(results) {
     lines.push("_No graded result JSON files found._");
   } else {
     lines.push(
-      "| Scenario | Tier | Arm | Score `/100` | Anti-Mockup | D1 (`/30`) | D2 (`/25`) | D3 (`/20`) | D4 (`/15`) | D5 (`/10`) | Glue LOC | Build ms | TTFB | SLA |",
+      "| Scenario | Tier | Arm | Score `/100` | Anti-Mockup | Map Ratio (D/M) | D1 (`/30`) | D2 (`/25`) | D3 (`/20`) | D4 (`/15`) | D5 (`/10`) | Glue LOC | Build ms | TTFB | SLA |",
     );
-    lines.push("|---|:---:|---|---:|:---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|");
+    lines.push("|---|:---:|---|---:|:---:|:---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|");
     for (const r of sorted) {
       const d = r.score.dimensions;
       const hyg = r.evidence?.hygiene ?? {};
@@ -226,7 +241,7 @@ export function generateReport(results) {
       const tel = r.evidence?.telemetry ?? {};
       const gate = r.score.antiMockup?.passed ? "PASS" : "FAIL";
       lines.push(
-        `| \`${r.scenario.id}\` | T${r.scenario.tier} | \`${r.arm}\` | **${r.score.total}** | ${gate} | ${d.d1Functional.score} | ${d.d2Cartographic.score} | ${d.d3Reactivity.score} | ${d.d4Runtime.score} | ${d.d5Hygiene.score} | ${hyg.appGlueLoc ?? "—"} | ${rt.viteBuildMs ?? "—"} | ${fmtSec(tel.ttfb_sec)} | **${slaBadge(r)}** |`,
+        `| \`${r.scenario.id}\` | T${r.scenario.tier} | \`${r.arm}\` | **${r.score.total}** | ${gate} | ${fmtMapRatioPair(r)} | ${d.d1Functional.score} | ${d.d2Cartographic.score} | ${d.d3Reactivity.score} | ${d.d4Runtime.score} | ${d.d5Hygiene.score} | ${hyg.appGlueLoc ?? "—"} | ${rt.viteBuildMs ?? "—"} | ${fmtSec(tel.ttfb_sec)} | **${slaBadge(r)}** |`,
       );
     }
   }

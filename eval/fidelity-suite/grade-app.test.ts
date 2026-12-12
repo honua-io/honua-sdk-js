@@ -26,6 +26,20 @@ const EXPECTED_SCENARIO_IDS = [
   "g10-url-state-bi",
   "g11-cloud-native-atlas",
   "g12-react-workbench",
+  "p1-dark-site-selection",
+  "p2-collaborative-canvas",
+  "p3-editorial-story-atlas",
+  "p4-split-asset-explorer",
+  "d1-stac-catalog-portal",
+  "d2-isochrone-routing",
+  "d3-animated-trajectories",
+  "d4-weighted-suitability",
+  "d5-data-drop-style-studio",
+  "d6-indoor-floorplan",
+  "d7-3d-globe-relief",
+  "d8-hotspot-bivariate-atlas",
+  "d9-mobile-field-reporter",
+  "d10-gallery-portfolio-portal",
 ];
 
 // Encoded third-party vendor/product trademark denylist so zero trademark literals appear in repo files.
@@ -87,6 +101,11 @@ function makePerfectEvidence(overrides: Record<string, unknown> = {}) {
       hasRenderedFeatures: true,
       desktopOverflowPx: 0,
       mobileOverflowPx: 0,
+      desktopMapRatio: 1.0,
+      mobileMapRatio: 0.55,
+      mobileCanvasWidth: 390,
+      mobileCanvasHeight: 464,
+      projectionType: "mercator",
       ...(overrides.cartographic as Record<string, unknown> | undefined),
     },
     reactivity: {
@@ -132,9 +151,9 @@ function makePerfectEvidence(overrides: Record<string, unknown> = {}) {
 }
 
 describe("scenarios.v1.json schema & vendor neutrality", () => {
-  it("contains all 12 required archetypes with valid SLA and declarative checks", () => {
+  it("contains all 26 required archetypes with valid SLA and declarative checks", () => {
     const manifest = loadScenarios();
-    expect(manifest.scenarios).toHaveLength(12);
+    expect(manifest.scenarios).toHaveLength(26);
     expect(manifest.scenarios.map((s: { id: string }) => s.id)).toEqual(EXPECTED_SCENARIO_IDS);
 
     const requiredCheckKeys = [
@@ -149,11 +168,13 @@ describe("scenarios.v1.json schema & vendor neutrality", () => {
     for (const s of manifest.scenarios) {
       expect(typeof s.title).toBe("string");
       expect(s.title.length).toBeGreaterThan(5);
-      expect([1, 2]).toContain(s.tier);
+      expect([1, 2, 3]).toContain(s.tier);
       expect(typeof s.prompt).toBe("string");
       expect(s.prompt.length).toBeGreaterThan(120);
       expect(s.sla.minFidelityScore).toBe(90);
-      expect(s.sla.maxTtfbSec).toBe(120);
+      expect(typeof s.sla.maxTtfbSec).toBe("number");
+      expect(s.sla.maxTtfbSec).toBeGreaterThanOrEqual(120);
+      expect(s.sla.maxTtfbSec).toBeLessThanOrEqual(240);
       expect(typeof s.sla.maxGlueLoc).toBe("number");
       expect(s.sla.maxGlueLoc).toBeGreaterThan(50);
 
@@ -161,23 +182,65 @@ describe("scenarios.v1.json schema & vendor neutrality", () => {
         expect(typeof s.checks[key]).toBe("boolean");
       }
 
+      if (s.checks.minDesktopMapRatio !== undefined) {
+        expect(typeof s.checks.minDesktopMapRatio).toBe("number");
+        expect(s.checks.minDesktopMapRatio).toBeGreaterThan(0);
+        expect(s.checks.minDesktopMapRatio).toBeLessThanOrEqual(1);
+      }
+      if (s.checks.minMobileMapRatio !== undefined) {
+        expect(typeof s.checks.minMobileMapRatio).toBe("number");
+        expect(s.checks.minMobileMapRatio).toBeGreaterThan(0);
+        expect(s.checks.minMobileMapRatio).toBeLessThanOrEqual(1);
+      }
+
       // Pure product-requirement prompt: zero Honua internal API hints
       expect(s.prompt).not.toMatch(/honua-|@honua\/|defineHonuaElements|registerHonuaSource|HonuaClient/i);
     }
 
-    // Tier 1 archetypes are G1-G3; Tier 2 are G4-G12
+    // Tier 1 archetypes are G1-G3; Tier 2 are G4-G12; Tier 3 are P1-P4 & D1-D10
     expect(manifest.scenarios.filter((s: { tier: number }) => s.tier === 1).map((s: { id: string }) => s.id)).toEqual([
       "g1-proximity-locator",
       "g2-zone-lookup",
       "g3-rate-choropleth",
     ]);
+    expect(manifest.scenarios.filter((s: { tier: number }) => s.tier === 2)).toHaveLength(9);
+    expect(manifest.scenarios.filter((s: { tier: number }) => s.tier === 3)).toHaveLength(14);
+
+    expect(getScenarioById("g6-field-qa-editor").checks.expectPolygons).toBe(false);
     expect(getScenarioById("g11-cloud-native-atlas").checks.expectCodecChunksAllowed).toBe(true);
     expect(getScenarioById("g3-rate-choropleth").checks.expectPolygons).toBe(true);
+
+    // P1-P4 visual diversity ratio thresholds
+    for (const id of ["p1-dark-site-selection", "p2-collaborative-canvas", "p3-editorial-story-atlas"]) {
+      const s = getScenarioById(id);
+      expect(s.checks.minDesktopMapRatio).toBe(0.85);
+      expect(s.checks.minMobileMapRatio).toBe(0.4);
+    }
+    const p4 = getScenarioById("p4-split-asset-explorer");
+    expect(p4.checks.minDesktopMapRatio).toBe(0.65);
+    expect(p4.checks.minMobileMapRatio).toBe(0.4);
+
+    // D7 globe projection check
+    const d7 = getScenarioById("d7-3d-globe-relief");
+    expect(d7.checks.expectProjection).toBe("globe");
+    expect(d7.checks.minDesktopMapRatio).toBe(0.85);
+    expect(d7.checks.minMobileMapRatio).toBe(0.4);
+
+    // D1 cloud-native catalog allows codec chunks and expects footprint polygons
+    const d1 = getScenarioById("d1-stac-catalog-portal");
+    expect(d1.checks.expectCodecChunksAllowed).toBe(true);
+    expect(d1.checks.expectPolygons).toBe(true);
   });
 
   it("has zero third-party vendor or product trademark names across the entire fidelity-suite", () => {
     const blocked = decodeBlockedTrademarks();
-    const filesToScan = ["scenarios.v1.json", "grade-app.mjs", "report.mjs", "grade-app.test.ts"];
+    const filesToScan = [
+      "scenarios.v1.json",
+      "grade-app.mjs",
+      "report.mjs",
+      "grade-app.test.ts",
+      "vitest.config.ts",
+    ];
     for (const rel of filesToScan) {
       const content = readFileSync(resolve(SUITE_DIR, rel), "utf8");
       for (const term of blocked) {
@@ -245,6 +308,124 @@ describe("D2 Anti-Mockup Gate (hard fail 0/25)", () => {
       "skills",
     );
     expect(missingScale.passed).toBe(false);
+  });
+
+  it("hard-fails D2 to 0/25 when mobile map collapses to 0% or drops below minMobileMapRatio / minDesktopMapRatio", () => {
+    const p3 = getScenarioById("p3-editorial-story-atlas");
+    const collapsedMobile = scoreFidelity(
+      makePerfectEvidence({
+        cartographic: {
+          desktopMapRatio: 1.0,
+          mobileMapRatio: 0,
+          mobileCanvasWidth: 390,
+          mobileCanvasHeight: 0,
+        },
+      }),
+      p3,
+      "skills",
+    );
+    expect(collapsedMobile.antiMockup.passed).toBe(false);
+    expect(collapsedMobile.antiMockup.failures.some((f: string) => f.includes("mobile map collapsed (0%"))).toBe(true);
+    expect(collapsedMobile.dimensions.d2Cartographic.score).toBe(0);
+    expect(collapsedMobile.passSla).toBe(false);
+
+    // Even scenarios without explicit minMobileMapRatio fail if mobile map collapses to 0%
+    const g3Collapsed = evaluateAntiMockupGate(
+      makePerfectEvidence({ cartographic: { mobileMapRatio: 0 } }).cartographic,
+      g3,
+      "skills",
+    );
+    expect(g3Collapsed.passed).toBe(false);
+    expect(g3Collapsed.failures.some((f: string) => f.includes("mobile map collapsed"))).toBe(true);
+
+    // Below threshold mobileMapRatio
+    const crampedMobile = evaluateAntiMockupGate(
+      makePerfectEvidence({ cartographic: { mobileMapRatio: 0.25 } }).cartographic,
+      p3,
+      "skills",
+    );
+    expect(crampedMobile.passed).toBe(false);
+    expect(crampedMobile.failures.some((f: string) => f.includes("mobile map ratio 25.0% < required 40%"))).toBe(true);
+
+    // Below threshold desktopMapRatio
+    const boxedDesktop = evaluateAntiMockupGate(
+      makePerfectEvidence({ cartographic: { desktopMapRatio: 0.55 } }).cartographic,
+      p3,
+      "skills",
+    );
+    expect(boxedDesktop.passed).toBe(false);
+    expect(boxedDesktop.failures.some((f: string) => f.includes("desktop map ratio 55.0% < required 85%"))).toBe(true);
+
+    // Compliant P3 passes 100/100
+    const p3Pass = scoreFidelity(
+      makePerfectEvidence({ cartographic: { desktopMapRatio: 1.0, mobileMapRatio: 0.52 } }),
+      p3,
+      "skills",
+    );
+    expect(p3Pass.antiMockup.passed).toBe(true);
+    expect(p3Pass.total).toBe(100);
+  });
+
+  it("enforces live globe projection on d7-3d-globe-relief and preserves legacy v1-v3 compatibility", () => {
+    const d7 = getScenarioById("d7-3d-globe-relief");
+
+    const flatMercator = scoreFidelity(
+      makePerfectEvidence({
+        cartographic: {
+          desktopMapRatio: 1.0,
+          mobileMapRatio: 0.52,
+          projectionType: "mercator",
+        },
+      }),
+      d7,
+      "skills",
+    );
+    expect(flatMercator.antiMockup.passed).toBe(false);
+    expect(
+      flatMercator.antiMockup.failures.some((f: string) =>
+        f.includes('expected map projection "globe", observed "mercator"'),
+      ),
+    ).toBe(true);
+    expect(flatMercator.dimensions.d2Cartographic.score).toBe(0);
+    expect(flatMercator.passSla).toBe(false);
+
+    const missingProjection = evaluateAntiMockupGate(
+      makePerfectEvidence({ cartographic: { projectionType: null } }).cartographic,
+      d7,
+      "skills",
+    );
+    expect(missingProjection.passed).toBe(false);
+
+    const liveGlobe = scoreFidelity(
+      makePerfectEvidence({
+        cartographic: {
+          desktopMapRatio: 1.0,
+          mobileMapRatio: 0.52,
+          projectionType: "globe",
+        },
+      }),
+      d7,
+      "skills",
+    );
+    expect(liveGlobe.antiMockup.passed).toBe(true);
+    expect(liveGlobe.dimensions.d2Cartographic.score).toBe(25);
+    expect(liveGlobe.total).toBe(100);
+    expect(liveGlobe.passSla).toBe(true);
+
+    // Legacy v1/v2/v3 evidence without desktopMapRatio / mobileMapRatio / projectionType still passes G3
+    const legacyCarto = { ...makePerfectEvidence().cartographic } as Record<string, unknown>;
+    delete legacyCarto.desktopMapRatio;
+    delete legacyCarto.mobileMapRatio;
+    delete legacyCarto.mobileCanvasWidth;
+    delete legacyCarto.mobileCanvasHeight;
+    delete legacyCarto.projectionType;
+    const legacyRes = scoreFidelity(
+      { ...makePerfectEvidence(), cartographic: legacyCarto },
+      g3,
+      "skills",
+    );
+    expect(legacyRes.antiMockup.passed).toBe(true);
+    expect(legacyRes.total).toBe(100);
   });
 });
 

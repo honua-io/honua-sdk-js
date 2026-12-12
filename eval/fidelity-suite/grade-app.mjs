@@ -241,6 +241,56 @@ export function evaluateAntiMockupGate(cartographic, scenario, arm = "skills") {
     failures.push(`mobile horizontal overflow ${cartographic.mobileOverflowPx}px @ 390x844`);
   }
 
+  // Visual diversity & mobile map-ratio gates (prevents mobile 0% map collapse)
+  const hasMobileRatio =
+    typeof cartographic.mobileMapRatio === "number" && Number.isFinite(cartographic.mobileMapRatio);
+  if (hasMobileRatio && cartographic.mobileMapRatio === 0) {
+    const reqNote =
+      typeof checks.minMobileMapRatio === "number"
+        ? `; required >= ${Math.round(checks.minMobileMapRatio * 100)}%`
+        : "";
+    failures.push(`mobile map collapsed (0% viewport @ 390x844${reqNote})`);
+  } else if (typeof checks.minMobileMapRatio === "number") {
+    if (!hasMobileRatio) {
+      failures.push(
+        `missing mobile map ratio measurement @ 390x844 (required >= ${Math.round(checks.minMobileMapRatio * 100)}%)`,
+      );
+    } else if (cartographic.mobileMapRatio < checks.minMobileMapRatio) {
+      failures.push(
+        `mobile map ratio ${(cartographic.mobileMapRatio * 100).toFixed(1)}% < required ${Math.round(checks.minMobileMapRatio * 100)}% @ 390x844`,
+      );
+    }
+  }
+
+  if (typeof checks.minDesktopMapRatio === "number") {
+    const desktopRatio =
+      typeof cartographic.desktopMapRatio === "number" && Number.isFinite(cartographic.desktopMapRatio)
+        ? cartographic.desktopMapRatio
+        : typeof cartographic.canvasWidth === "number" && typeof cartographic.canvasHeight === "number"
+          ? Number(Math.min(1, (cartographic.canvasWidth * cartographic.canvasHeight) / (1440 * 960)).toFixed(4))
+          : null;
+    if (desktopRatio === null) {
+      failures.push(
+        `missing desktop map ratio measurement @ 1440x960 (required >= ${Math.round(checks.minDesktopMapRatio * 100)}%)`,
+      );
+    } else if (desktopRatio < checks.minDesktopMapRatio) {
+      failures.push(
+        `desktop map ratio ${(desktopRatio * 100).toFixed(1)}% < required ${Math.round(checks.minDesktopMapRatio * 100)}% @ 1440x960`,
+      );
+    }
+  }
+
+  if (typeof checks.expectProjection === "string" && checks.expectProjection.length > 0) {
+    const actualProj =
+      typeof cartographic.projectionType === "string" ? cartographic.projectionType.trim().toLowerCase() : "";
+    const expectedProj = checks.expectProjection.trim().toLowerCase();
+    if (actualProj !== expectedProj) {
+      failures.push(
+        `expected map projection "${checks.expectProjection}", observed "${cartographic.projectionType ?? "none"}"`,
+      );
+    }
+  }
+
   return {
     passed: failures.length === 0,
     failures,
@@ -603,6 +653,42 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
       const canvas = document.querySelector(".maplibregl-canvas, canvas");
       const canvasRect = canvas ? canvas.getBoundingClientRect() : null;
 
+      const computeVisibleMapRect = () => {
+        const canvasEl = document.querySelector(".maplibregl-canvas, canvas");
+        const mlMapEl = document.querySelector(".maplibregl-map");
+        const honuaMapEl = document.querySelector("honua-map");
+        const primary = canvasEl || mlMapEl || honuaMapEl;
+        if (!primary) return { width: 0, height: 0 };
+        const primaryStyle = window.getComputedStyle(primary);
+        if (
+          primaryStyle.display === "none" ||
+          primaryStyle.visibility === "hidden" ||
+          Number(primaryStyle.opacity) === 0
+        ) {
+          return { width: 0, height: 0 };
+        }
+        let w = Math.max(0, primary.getBoundingClientRect().width);
+        let h = Math.max(0, primary.getBoundingClientRect().height);
+        for (const ancestor of [mlMapEl, honuaMapEl]) {
+          if (!ancestor || ancestor === primary) continue;
+          const st = window.getComputedStyle(ancestor);
+          if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) {
+            return { width: 0, height: 0 };
+          }
+          if (st.display !== "inline" && st.display !== "contents") {
+            const ar = ancestor.getBoundingClientRect();
+            w = Math.min(w, Math.max(0, ar.width));
+            h = Math.min(h, Math.max(0, ar.height));
+          }
+        }
+        return { width: w, height: h };
+      };
+
+      const desktopMapRect = computeVisibleMapRect();
+      const desktopMapRatio = Number(
+        Math.min(1, (desktopMapRect.width * desktopMapRect.height) / (1440 * 960)).toFixed(4),
+      );
+
       const scaleEl = document.querySelector(".maplibregl-ctrl-scale");
       const scaleRect = scaleEl ? scaleEl.getBoundingClientRect() : null;
       const scaleBarVisible = Boolean(
@@ -677,6 +763,7 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
       let customGeoJsonFeatureCount = 0;
       let centerBefore = null;
       let zoomBefore = null;
+      let projectionType = null;
 
       if (mapObj) {
         mapInstanceExposed = true;
@@ -689,7 +776,24 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
           // ignore
         }
         try {
+          const liveProj = mapObj.getProjection?.();
+          if (typeof liveProj === "string") {
+            projectionType = liveProj;
+          } else if (liveProj && typeof liveProj.type === "string") {
+            projectionType = liveProj.type;
+          }
+        } catch {
+          // ignore
+        }
+        try {
           const style = mapObj.getStyle?.();
+          if (!projectionType && style?.projection) {
+            if (typeof style.projection === "string") {
+              projectionType = style.projection;
+            } else if (typeof style.projection.type === "string") {
+              projectionType = style.projection.type;
+            }
+          }
           const layers = Array.isArray(style?.layers) ? style.layers : [];
           const sources = style?.sources && typeof style.sources === "object" ? style.sources : {};
           styleLayerCount = layers.length;
@@ -752,7 +856,7 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
         'honua-feature-table tbody tr, table tbody tr, [role="row"]:not([aria-rowindex="1"])',
       ).length;
       const listCards = document.querySelectorAll(
-        '[class*="facility-row"], [class*="result-item"], [class*="list-item"], [class*="parcel-item"], [class*="zone-card"]',
+        '[class*="facility-row"], [class*="result-item"], [class*="list-item"], [class*="parcel-item"], [class*="zone-card"], [class*="catalog-card"], [class*="dataset-card"], [class*="report-card"], [class*="report-item"], [class*="amenity-row"], [class*="amenity-item"], [class*="station-row"]',
       ).length;
 
       const hasLegend = Boolean(
@@ -772,7 +876,9 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
           'honua-export, button[class*="export" i], button[id*="export" i], [aria-label*="export" i]',
         ) ||
           [...document.querySelectorAll("button")].some((b) =>
-            /export|csv|download|reset|copy|share|clear|classify|quantile|jenks/i.test(b.textContent ?? ""),
+            /export|csv|download|reset|copy|share|clear|classify|quantile|jenks|open on map|sync|submit|globe|mercator/i.test(
+              b.textContent ?? "",
+            ),
           ),
       );
 
@@ -790,8 +896,10 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
 
       return {
         desktopOverflowPx,
-        canvasWidth: Math.round(canvasRect?.width ?? 0),
-        canvasHeight: Math.round(canvasRect?.height ?? 0),
+        canvasWidth: Math.round(desktopMapRect.width || canvasRect?.width || 0),
+        canvasHeight: Math.round(desktopMapRect.height || canvasRect?.height || 0),
+        desktopMapRatio,
+        projectionType,
         scaleBarVisible,
         basemapSwitcherPresent,
         basemapSwitcherInsideMap,
@@ -985,6 +1093,25 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
       await page.waitForTimeout(300);
     }
 
+    if (!controlInteractionUpdatedDom) {
+      const filterPill = page
+        .locator(
+          '[role="tab"][aria-selected="false"]:visible, button[aria-pressed="false"]:visible, [class*="filter"] button:visible',
+        )
+        .first();
+      if ((await filterPill.count()) > 0) {
+        const beforePill = await captureDomState();
+        await filterPill.click({ timeout: 3000 }).catch(() => {});
+        controlInteractionExecuted = true;
+        await page.waitForTimeout(500);
+        const afterPill = await captureDomState();
+        controlInteractionUpdatedDom =
+          afterPill.bodyTextHash !== beforePill.bodyTextHash ||
+          afterPill.rows !== beforePill.rows ||
+          afterPill.activeCount !== beforePill.activeCount;
+      }
+    }
+
     // 3. Secondary interaction (table row click / map click / switcher toggle / mode button)
     const beforeSec = await captureDomState();
     const rowEl = page
@@ -1031,12 +1158,51 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
 
     const interactionErrorCount = pageErrors.length + consoleErrors.length - errsBeforeInteract;
 
-    // Mobile viewport overflow test (390x844)
+    // Mobile viewport overflow & map-ratio test (390x844)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(450);
-    const mobileOverflowPx = await page.evaluate(() =>
-      Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-    );
+    await page.waitForTimeout(600);
+    const mobileMetrics = await page.evaluate(() => {
+      const mobileOverflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+      const canvasEl = document.querySelector(".maplibregl-canvas, canvas");
+      const mlMapEl = document.querySelector(".maplibregl-map");
+      const honuaMapEl = document.querySelector("honua-map");
+      const primary = canvasEl || mlMapEl || honuaMapEl;
+      let w = 0;
+      let h = 0;
+      if (primary) {
+        const primaryStyle = window.getComputedStyle(primary);
+        if (
+          primaryStyle.display !== "none" &&
+          primaryStyle.visibility !== "hidden" &&
+          Number(primaryStyle.opacity) !== 0
+        ) {
+          w = Math.max(0, primary.getBoundingClientRect().width);
+          h = Math.max(0, primary.getBoundingClientRect().height);
+          for (const ancestor of [mlMapEl, honuaMapEl]) {
+            if (!ancestor || ancestor === primary) continue;
+            const st = window.getComputedStyle(ancestor);
+            if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) {
+              w = 0;
+              h = 0;
+              break;
+            }
+            if (st.display !== "inline" && st.display !== "contents") {
+              const ar = ancestor.getBoundingClientRect();
+              w = Math.min(w, Math.max(0, ar.width));
+              h = Math.min(h, Math.max(0, ar.height));
+            }
+          }
+        }
+      }
+      const mobileMapRatio = Number(Math.min(1, (w * h) / (390 * 844)).toFixed(4));
+      return {
+        mobileOverflowPx,
+        mobileCanvasWidth: Math.round(w),
+        mobileCanvasHeight: Math.round(h),
+        mobileMapRatio,
+      };
+    });
+    const { mobileOverflowPx, mobileCanvasWidth, mobileCanvasHeight, mobileMapRatio } = mobileMetrics;
 
     const hasRealBasemap = desktopMetrics.mapInstanceExposed
       ? !desktopMetrics.isBlankHonuaBgOnly &&
@@ -1090,6 +1256,11 @@ async function runPlaywrightAudit({ url, scenario, arm, staticAnalysis, screensh
         hasRenderedFeatures,
         desktopOverflowPx: desktopMetrics.desktopOverflowPx,
         mobileOverflowPx,
+        desktopMapRatio: desktopMetrics.desktopMapRatio,
+        mobileMapRatio,
+        mobileCanvasWidth,
+        mobileCanvasHeight,
+        projectionType: desktopMetrics.projectionType,
       },
       reactivity: {
         panZoomWorked,
@@ -1187,6 +1358,11 @@ export async function gradeApp({ scenarioId, appDir, arm, telemetryPath, outPath
         hasRenderedFeatures: false,
         desktopOverflowPx: 0,
         mobileOverflowPx: 0,
+        desktopMapRatio: 0,
+        mobileMapRatio: 0,
+        mobileCanvasWidth: 0,
+        mobileCanvasHeight: 0,
+        projectionType: null,
       },
       reactivity: {
         panZoomWorked: false,
@@ -1308,11 +1484,18 @@ if (isMain) {
       screenshotPath: args.screenshot ? String(args.screenshot) : undefined,
     });
     const d = result.score.dimensions;
+    const cartographic = result.evidence.cartographic;
     const status = result.score.passSla ? "PASS" : "FAIL";
+    const mapRatioStr =
+      typeof cartographic.desktopMapRatio === "number" && typeof cartographic.mobileMapRatio === "number"
+        ? ` | map:${Math.round(cartographic.desktopMapRatio * 100)}%/${Math.round(cartographic.mobileMapRatio * 100)}%`
+        : "";
+    const projStr = cartographic.projectionType ? ` | proj:${cartographic.projectionType}` : "";
     console.log(
       `[${status}] ${result.scenario.id} (${result.arm}) — ${result.score.total}/100 ` +
-        `(D1:${d.d1Functional.score}/30 D2:${d.d2Cartographic.score}/25 D3:${d.d3Reactivity.score}/20 D4:${d.d4Runtime.score}/15 D5:${d.d5Hygiene.score}/10) ` +
-        `| glue:${result.evidence.hygiene.appGlueLoc} LOC | build:${result.evidence.runtime.viteBuildMs}ms | errs:${result.evidence.runtime.pageErrorCount}/${result.evidence.runtime.consoleErrorCount}/${result.evidence.runtime.httpErrorCount}`,
+        `(D1:${d.d1Functional.score}/30 D2:${d.d2Cartographic.score}/25 D3:${d.d3Reactivity.score}/20 D4:${d.d4Runtime.score}/15 D5:${d.d5Hygiene.score}/10)` +
+        `${mapRatioStr}${projStr}` +
+        ` | glue:${result.evidence.hygiene.appGlueLoc} LOC | build:${result.evidence.runtime.viteBuildMs}ms | errs:${result.evidence.runtime.pageErrorCount}/${result.evidence.runtime.consoleErrorCount}/${result.evidence.runtime.httpErrorCount}`,
     );
     if (!result.score.antiMockup.passed) {
       console.log(`  Anti-Mockup Gate FAILED: ${result.score.antiMockup.failures.join("; ")}`);

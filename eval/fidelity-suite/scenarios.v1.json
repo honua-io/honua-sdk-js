@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "description": "Vendor-neutral spatial web application evaluation archetypes for fidelity and velocity benchmarking.",
+  "version": "1.1.0",
+  "description": "26 vendor-neutral spatial web application evaluation archetypes (G1-G12 core, P1-P4 visual diversity, D1-D10 domain gap-fill) for fidelity, visual craft, and velocity benchmarking.",
   "scenarios": [
     {
       "id": "g1-proximity-locator",
@@ -101,14 +101,14 @@
       "id": "g6-field-qa-editor",
       "title": "Field Inspection & Geometry QA Workbench",
       "tier": 2,
-      "prompt": "Build a runnable Vite + TypeScript field quality-assurance workbench for reviewing and updating 35+ municipal infrastructure parcel and drainage asset polygons. Render assets color-coded by QA status (Verified, Needs Review, Flagged, Deferred) on a real vector/satellite basemap with a compact corner basemap switcher and scale bar. Clicking any polygon or table row opens an attribute editing form with client-side validation (status transition, inspector notes, priority score, inspection date) plus Save, Undo, and Reset actions that immediately update map styling, KPI progress counts, and the QA queue table. Include a queue filter for unresolved records, change history log, and CSV export of audited records. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "prompt": "Build a runnable Vite + TypeScript field quality-assurance workbench for reviewing and updating 35+ municipal infrastructure and drainage point assets. Render assets color-coded by QA status (Verified, Needs Review, Flagged, Deferred) on a real vector/satellite basemap with a compact corner basemap switcher and scale bar. Clicking any asset marker or table row opens an attribute editing form with client-side validation (status transition, inspector notes, priority score, inspection date) plus Save, Undo, and Reset actions that immediately update map styling, KPI progress counts, and the QA queue table. Include a queue filter for unresolved records, change history log, and CSV export of audited records. Deliver a responsive layout with 0px horizontal overflow at 1440x960 and 390x844, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
       "sla": {
         "minFidelityScore": 90,
         "maxTtfbSec": 120,
         "maxGlueLoc": 260
       },
       "checks": {
-        "expectPolygons": true,
+        "expectPolygons": false,
         "expectBasemapSwitcher": true,
         "expectScaleBar": true,
         "expectFollowExtent": true,
@@ -228,6 +228,301 @@
         "expectFollowExtent": true,
         "expectLegendCrossFilter": true,
         "expectCodecChunksAllowed": false
+      }
+    },
+    {
+      "id": "p1-dark-site-selection",
+      "title": "Dark-Glass Hexbin Site Selection Intelligence",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript full-bleed dark-theme spatial site selection intelligence console over Honolulu using 60+ hexagonal grid polygons with EV charging demand, daily foot traffic, grid headroom, zoning, and suitability index attributes. Render a 100vh dark vector basemap with luminous polygon styling (2D glow choropleth and 3D extruded honeycomb towers) where place labels stay legible above data fills, paired with a compact corner basemap switcher and scale bar. Float translucent dark-glass panels for a top command bar (metric presets: EV Demand / Foot Traffic / 3D Towers, plus a Hide UI keyboard toggle), a collapsible analytics dock with extent-linked KPIs, interactive histogram cross-filtering, interactive legend cross-filtering, a sortable top-sites list with inspection drawer, and CSV export. Deliver a responsive layout with >=85% desktop map area at 1440x960, >=40% visible mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 280
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "p2-collaborative-canvas",
+      "title": "Airy Full-Bleed Collaborative Planning Canvas",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript full-bleed light-theme collaborative spatial planning canvas over West Maui showcasing 30+ community land-use zones and proposed public space annotations. Render a 100vh daylight vector basemap with a compact corner basemap switcher and scale bar, framed by lightweight frosted-white floating panels: a collapsible Plan Explorer rail with category legend cross-filtering, a threaded Comments & Notes review drawer with author avatars, and a centered bottom tool dock supporting select, pin-drop annotation, and Hide UI focus mode. Dropping a new review pin immediately adds it to the map, increments KPI counts, and opens a comment composer. Include extent-linked KPIs, search, inspection drawer, and CSV/GeoJSON export. Deliver a responsive layout with >=85% desktop map area at 1440x960, >=40% visible mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 320
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "p3-editorial-story-atlas",
+      "title": "Cinematic Full-Bleed Editorial Story Atlas",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript full-bleed editorial geographic narrative atlas telling a 5-chapter visual story across 35+ Maui watershed and coastal restoration polygons. Render a 100vh map transitioning smoothly across terrain, satellite, daylight, and dark basemaps with pitched camera bookmarks, compact corner basemap switcher, and scale bar. Float restrained warm-parchment editorial typography cards (serif display headings, progress stepper, Previous/Next controls, and a 2-KPI callout) over the full-bleed canvas, culminating in a before/after satellite swipe comparison and an Explore Freely mode revealing an interactive legend and breakdown chart. Deliver a responsive layout with >=85% desktop map area at 1440x960, >=40% visible mobile map area at 390x844 (map never collapses on mobile), 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 240
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "p4-split-asset-explorer",
+      "title": "Flush Split-Rail Spatial Asset Explorer",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript architectural split-screen spatial asset explorer tracking 40+ renewable energy and water infrastructure facilities across the Hawaiian Islands (solar, wind, geothermal, storage, desalination) with capacity_mw, utilization_pct, island, status, and commission_year attributes. Pair a borderless full-height map canvas (>=68% desktop width) featuring floating island jump-bookmark chips, compact corner basemap switcher, and scale bar alongside a crisp flush right hairline tabbed inspector rail (Overview / Assets / Analytics) with zero card-in-card clutter. Synchronize extent-linked KPIs, interactive legend cross-filtering, histogram distribution, searchable asset table with inspection drawer, and CSV export. Deliver a responsive layout with >=65% desktop map area at 1440x960, >=40% visible mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d1-stac-catalog-portal",
+      "title": "Serverless Spatial Data Catalog & Asset Discovery Portal",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript serverless cloud-native geospatial data catalog portal for discovering 12 authoritative Hawaiian spatial datasets spanning GeoParquet, PMTiles, Cloud-Optimized GeoTIFF, and COPC formats. Render a borderless full-height map (>=65% desktop width) with a real daylight vector basemap, compact corner basemap switcher, and scale bar displaying all 12 dataset bounding-box polygon footprints. Pair the map with a crisp flush right catalog rail providing keyword search, format filter pills (All / GeoParquet / PMTiles / COG / COPC), dataset cards with cloud-optimized validation badges (CORS OK, Spatial Sort OK, BBox Stats OK, Format Valid), and an Open on Map action that loads the selected dataset's actual sample spatial features onto the live map with interactive legend and feature inspection. Include a Dataset Inspector tab showing STAC v1.1 metadata, schema fields, capability badges, graceful error messaging for tiles-only/raster-only query limitations, catalog KPIs, and JSON/CSV export. Deliver >=65% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 280
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": false,
+        "expectCodecChunksAllowed": true,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d2-isochrone-routing",
+      "title": "Multi-Modal Travel-Time Isochrone & Routing Catchment Studio",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript full-bleed dark-glass 15-minute accessibility and travel-time catchment studio across 42 Honolulu civic amenities (clinics, libraries, transit hubs, parks, grocery hubs, schools) with coordinates, name, category, service_hours, capacity, population_served, and wheelchair_accessible attributes. Render a 100vh dark vector basemap with compact corner basemap switcher and scale bar where clicking anywhere on the map or selecting a neighborhood preset (Downtown, Kakaako, Waikiki, Manoa, Kalihi) computes and renders nested 5 / 10 / 15-minute travel-time isochrone polygons for the active mode (Walk / Bike / Drive) plus a highlighted route polyline to the nearest or selected reachable amenity showing distance and travel time. Float dark-glass panels for mode controls, neighborhood presets, Hide UI toggle, per-band coverage KPIs, category chart, interactive legend cross-filtering, travel-time sorted reachable amenities list with detail inspection, and CSV export. Deliver >=85% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d3-animated-trajectories",
+      "title": "Spatio-Temporal Animated Trajectory & Replay Studio",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript full-bleed spatio-temporal trajectory replay studio tracking 24 inter-island maritime vessels and migratory marine wildlife telemetry tracks over a 72-hour window with timestamped positions, heading, speed_knots, category, and corridor_id attributes. Render a 100vh dark or marine basemap with compact corner basemap switcher and scale bar displaying smooth animated trajectory trails, fading temporal tails, and live moving entity markers. Provide a bottom floating playback timeline with Play/Pause, scrub slider, variable speed toggles (1x / 4x / 10x), and trail-window selector alongside extent-linked telemetry KPIs, interactive category legend cross-filtering, speed distribution chart, clickable entity roster with inspection drawer, and CSV export. Deliver >=85% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d4-weighted-suitability",
+      "title": "Interactive Weighted Multi-Criteria Suitability Studio",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript interactive multi-criteria land suitability modeling studio evaluating 48+ candidate renewable-energy and conservation parcel polygons across an island basin with normalized sub-scores (solar_irradiance, grid_proximity, slope_stability, ecological_sensitivity, land_cost). Render candidate polygons shaded dynamically by the live composite weighted suitability index on a real vector/satellite basemap with compact corner basemap switcher and scale bar. Provide interactive criterion weight sliders with automatic weight normalization, preset scenario profiles (Balanced / Maximum Yield / Low Ecological Impact), instant re-ranking of top candidate sites, extent-linked suitability KPIs, interactive score-band legend cross-filtering, criterion contribution chart, sortable ranking table with inspection drawer, and CSV export. Deliver >=65% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d5-data-drop-style-studio",
+      "title": "Client-Side Spatial Data Drop & Cartographic Style Studio",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript client-side spatial data drop and visual styling workbench that loads a built-in coastal monitoring GeoJSON dataset by default and lets users drag-and-drop or upload local GeoJSON or lat/lng CSV files (or pick built-in sample layers) without any server upload. Render loaded features on a real vector/satellite basemap with compact corner basemap switcher and scale bar. Provide live cartographic styling controls in a flush side rail allowing users to select any numeric or categorical data attribute, choose color ramp, switch symbolization mode (Categorical / Graduated / Proportional), adjust fill opacity and stroke width, and immediately update map layers and interactive legend. Include extent-linked summary KPIs, attribute distribution histogram, searchable feature table with inspection drawer, and styled GeoJSON/CSV export. Deliver >=65% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 280
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d6-indoor-floorplan",
+      "title": "Multi-Level Indoor Floorplan & Facility Space Explorer",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript multi-level indoor floorplan explorer for a 4-floor civic research campus (Levels L1-L4) containing 60+ interior room and suite footprint polygons with room_id, name, level, department, space_type, capacity, occupancy_status, and area_sqm attributes. Render georeferenced floorplan polygons cleanly over a real vector basemap with compact corner basemap switcher, scale bar, and crisp vertical floor-selector controls (L1 / L2 / L3 / L4) that filter room footprints, doorway/elevator points of interest, KPIs, and space directory instantaneously. Support room search, space-type legend cross-filtering, click-to-inspect room detail drawer with occupancy and equipment metadata, and CSV space-inventory export. Deliver >=65% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d7-3d-globe-relief",
+      "title": "3D Planetary Globe & Relief Telemetry Explorer",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript cinematic full-bleed 100vh 3D planetary globe explorer for Pacific Basin seismic, volcanic, and submarine telemetry featuring 45 major monitoring observatories spanning Hawaii, Alaska, Japan, Kamchatka, Tonga, New Zealand, Chile, and Cascadia (station_id, name, region, station_type, magnitude_max, depth_km, alert_level, elevation_m, year) plus 6 trans-Pacific submarine cable and tectonic ridge polylines. Initialize the live interactive map in 3D globe projection over a dark basemap with compact corner basemap switcher (Dark / Satellite / Terrain / Daylight), scale bar, and a live Globe to Flat Mercator projection toggle. Float dark-editorial panels providing visual mode presets (Proportional / Categorical / Heatmap), Hide UI toggle, region jump bookmarks, interactive legend cross-filtering, magnitude histogram cross-filtering, compact time-slider with speed toggles, extent-linked KPIs, feature inspection drawer, and CSV export. Deliver >=85% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.4,
+        "expectProjection": "globe"
+      }
+    },
+    {
+      "id": "d8-hotspot-bivariate-atlas",
+      "title": "Statistical Hotspot & Diverging Anomaly Atlas",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript statistical hotspot and diverging climate-anomaly atlas across 45+ regional watershed and coastal grid polygons with rainfall_anomaly_pct (spanning negative drought deficits to positive surplus anomalies), temperature_delta_c, hotspot_zscore, confidence_tier, and vulnerability_index attributes. Render polygons on a real vector/satellite basemap with compact corner basemap switcher and scale bar, supporting zero-centered diverging anomaly styling alongside hotspot significance and bivariate vulnerability modes so 0% anomaly stays clearly anchored at neutral. Include extent-linked statistical KPIs (visible zones, mean anomaly, significant hotspots, deficit count), interactive legend cross-filtering, anomaly distribution histogram, sortable zone table with inspection drawer, and CSV export. Deliver >=65% desktop map area at 1440x960, >=40% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": true,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": true,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.65,
+        "minMobileMapRatio": 0.4
+      }
+    },
+    {
+      "id": "d9-mobile-field-reporter",
+      "title": "Mobile-First Geotagged Field Reporter & Offline Sync Queue",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript mobile-first (390x844 primary, crisp at 1440x960) coastal shoreline field reporter with 28 existing geotagged reports across Maui (report_id, title, category, severity, reporter, captured_at, sync_status, photo_svg, notes). Render a full-bleed map with real vector/satellite basemap, compact corner basemap switcher, and scale bar occupying >=45% of the mobile viewport above a touch-friendly collapsible field capture sheet with >=44px tap targets and 0px horizontal overflow. Let field crews tap the map or use a Map Center GPS button to place a capture pin, fill a compact form (Title, Category, Severity, inline SVG photo thumbnail, Notes), and submit reports. Provide an Online/Offline toggle pill, live Sync Pending counter badge, and Sync Now action: offline submissions immediately appear on the map tagged Pending and persist in an offline browser storage queue, and syncing flushes the queue to Synced with a clear confirmation status banner. Include interactive legend filtering, KPI summary pills, feature inspection drawer, and CSV export. Deliver >=85% desktop map area at 1440x960, >=45% mobile map area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 280
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": true,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.85,
+        "minMobileMapRatio": 0.45
+      }
+    },
+    {
+      "id": "d10-gallery-portfolio-portal",
+      "title": "Spatial Map Gallery & Portfolio Showcase Portal",
+      "tier": 3,
+      "prompt": "Build a runnable Vite + TypeScript spatial portfolio gallery and live map showcase portal curating 12 thematic regional map experiences across Environment, Infrastructure, Hazards, and Urban Planning categories. Combine an interactive live featured-map preview stage (real vector/satellite basemap, compact corner basemap switcher, scale bar, and live preview features for the selected showcase item) with a responsive filterable portfolio gallery (search input, category tabs, metadata badges, and one-click Launch Live Preview switching the map stage, camera view, dataset, and narrative brief cleanly). Include portfolio KPIs (total apps, featured layers, active category count), inspection drawer for dataset lineage, and JSON catalog export. Deliver >=50% desktop map preview area at 1440x960, >=35% mobile map preview area at 390x844, 0px horizontal overflow, an inline SVG favicon, zero TypeScript errors, and a clean production build.",
+      "sla": {
+        "minFidelityScore": 90,
+        "maxTtfbSec": 180,
+        "maxGlueLoc": 260
+      },
+      "checks": {
+        "expectPolygons": false,
+        "expectBasemapSwitcher": true,
+        "expectScaleBar": true,
+        "expectFollowExtent": false,
+        "expectLegendCrossFilter": false,
+        "expectCodecChunksAllowed": false,
+        "minDesktopMapRatio": 0.5,
+        "minMobileMapRatio": 0.35
       }
     }
   ]
