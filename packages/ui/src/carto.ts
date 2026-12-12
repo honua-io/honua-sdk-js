@@ -1,53 +1,44 @@
 import { filter } from "@honua/sdk";
 import type { FilterExpr, VisualizationPreset } from "@honua/sdk";
+import {
+  DEFAULT_CATEGORICAL_PALETTE,
+  DEFAULT_CHOROPLETH_PALETTE,
+  DEFAULT_HEATMAP_PALETTE,
+  DEFAULT_NULL_COLOR,
+  DEFAULT_NULL_COLOR_DARK,
+  DEFAULT_OTHER_COLOR,
+  HONUA_PALETTES,
+  type HonuaPaletteName,
+  MAX_QUALITATIVE_CATEGORIES,
+  MUTED_BASEMAP_PALETTES,
+  classifyBreaks,
+  computeAreaScaledRadius,
+  resolveBasemapStyle,
+  resolveMutedBasemapPalette,
+  resolvePalette,
+  samplePalette,
+} from "@honua/sdk/carto";
 import { bboxFromCenterZoom, clipFeaturesByLng } from "@honua/sdk/geometry";
 import type { Feature } from "geojson";
 
-export { bboxFromCenterZoom, clipFeaturesByLng };
-
-export const UI_PALETTES = {
-  blues: ["#b8d8eb", "#74b3d8", "#3587be", "#125c96", "#083661"],
-  "yl-or-rd": ["#fee5c2", "#fdbb74", "#f17942", "#d73827", "#8f0f19"],
-  "teal-gold": ["#c8e6df", "#6ec0b5", "#278e8d", "#c78b2a", "#784412"],
-  viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
-  plasma: ["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"],
-  "cyan-glow": ["#0e3a53", "#0d6e8a", "#14a3b8", "#38d9c0", "#b8fff0"],
-  "blue-neutral-rust": ["#1f5a8a", "#6ba3c9", "#e2e5e9", "#d98254", "#a63a1e"],
-  "okabe-ito": ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#d55e00", "#56b4e9", "#8c6d1f"],
-} as const satisfies Record<string, readonly string[]>;
-
-export type UiPaletteName = keyof typeof UI_PALETTES;
-export const DEFAULT_CHOROPLETH_PALETTE: readonly string[] = UI_PALETTES.blues;
-export const DEFAULT_QUALITATIVE_PALETTE: readonly string[] = UI_PALETTES["okabe-ito"];
-export const DEFAULT_HEATMAP_PALETTE: readonly string[] = ["#21918c", "#e69f00", "#d55e00"];
-export const DEFAULT_NULL_COLOR = "#cbd5e1";
-export const DEFAULT_NULL_COLOR_DARK = "#475569";
-export const DEFAULT_OTHER_COLOR = "#94a3b8";
-export const MAX_QUALITATIVE_CATEGORIES = 7;
-
-const LIGHT_BM = { bg: "#d7e1e7", land: "#e4e8e5", stroke: "#b3bfc6", dark: false };
-export const BASEMAP_PALETTES: Record<
-  string,
-  { readonly bg: string; readonly land: string; readonly stroke: string; readonly dark: boolean }
-> = {
-  light: LIGHT_BM,
-  daylight: LIGHT_BM,
-  dark: { bg: "#121a22", land: "#1b2530", stroke: "#314254", dark: true },
-  terrain: { bg: "#cfdbe0", land: "#dfe4d8", stroke: "#a8b4a0", dark: false },
-  satellite: { bg: "#101b24", land: "#1b2b25", stroke: "#344e44", dark: true },
+export {
+  DEFAULT_CHOROPLETH_PALETTE,
+  DEFAULT_HEATMAP_PALETTE,
+  DEFAULT_NULL_COLOR,
+  DEFAULT_NULL_COLOR_DARK,
+  DEFAULT_OTHER_COLOR,
+  MAX_QUALITATIVE_CATEGORIES,
+  bboxFromCenterZoom,
+  clipFeaturesByLng,
 };
 
-const CARTO = "https://basemaps.cartocdn.com/gl/";
-export const BASEMAP_STYLE_URLS: Readonly<Record<string, string>> = {
-  light: `${CARTO}positron-gl-style/style.json`,
-  daylight: `${CARTO}positron-gl-style/style.json`,
-  dark: `${CARTO}dark-matter-gl-style/style.json`,
-  terrain: `${CARTO}voyager-gl-style/style.json`,
-};
-
-export function resolveBasemapPalette(basemap?: string | null) {
-  return BASEMAP_PALETTES[(basemap ?? "daylight").toLowerCase()] ?? LIGHT_BM;
-}
+export const UI_PALETTES = HONUA_PALETTES;
+export type UiPaletteName = HonuaPaletteName;
+export const DEFAULT_QUALITATIVE_PALETTE: readonly string[] = DEFAULT_CATEGORICAL_PALETTE;
+export const BASEMAP_PALETTES = MUTED_BASEMAP_PALETTES;
+export const resolveBasemapPalette = resolveMutedBasemapPalette;
+export const resolveUiPalette = resolvePalette;
+export const sampleUiPalette = samplePalette;
 
 export function buildBlankBasemapStyle(basemap?: string | null): Record<string, unknown> {
   const key = (basemap ?? "daylight").toLowerCase();
@@ -64,40 +55,10 @@ export function resolveBasemapStyleSpec(basemap?: string | null): string | Recor
   const key = raw.toLowerCase();
   if (!key || key === "none" || key === "blank") return buildBlankBasemapStyle(key);
   if (/^https?:\/\//i.test(raw)) return raw;
-  if (key === "satellite") {
-    return {
-      version: 8,
-      name: "honua-satellite",
-      glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
-      sources: {
-        "honua-satellite-imagery": {
-          type: "raster",
-          tiles: [
-            "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg",
-          ],
-          tileSize: 256,
-          maxzoom: 14,
-          attribution: "Sentinel-2 cloudless by EOX",
-        },
-      },
-      layers: [
-        { id: "honua-bg", type: "background", paint: { "background-color": "#0b1926" } },
-        { id: "honua-satellite-imagery", type: "raster", source: "honua-satellite-imagery" },
-      ],
-    };
+  if (key === "satellite" || key === "paper" || Object.hasOwn(MUTED_BASEMAP_PALETTES, key)) {
+    return resolveBasemapStyle(key);
   }
-  return BASEMAP_STYLE_URLS[key] ?? BASEMAP_STYLE_URLS.daylight;
-}
-
-export function resolveUiPalette(
-  palette: readonly string[] | string | undefined,
-  fallback: UiPaletteName = "blues",
-): readonly string[] {
-  if (typeof palette === "string") {
-    const key = palette.trim().toLowerCase();
-    return Object.hasOwn(UI_PALETTES, key) ? UI_PALETTES[key as UiPaletteName] : UI_PALETTES[fallback];
-  }
-  return Array.isArray(palette) && palette.length > 0 ? palette : UI_PALETTES[fallback];
+  return resolveBasemapStyle("daylight");
 }
 
 export function resolveNullColor(explicit?: string, dark = false): string {
@@ -172,64 +133,6 @@ export function computeNumericMinMax(
   return !Number.isFinite(min) ? [0, 100] : min === max ? [min, min + 1] : [min, max];
 }
 
-const niceRound = (v: number): number => {
-  if (!Number.isFinite(v) || v === 0) return 0;
-  const a = Math.abs(v);
-  if (a < 100) return Number(v.toPrecision(3));
-  const e = 10 ** Math.max(0, Math.floor(Math.log10(a)) - 2);
-  return Math.round(v / e) * e;
-};
-
-const dedupeBreaks = (raw: readonly number[]): number[] => {
-  const out: number[] = [];
-  for (const v of raw) {
-    if (!Number.isFinite(v)) continue;
-    const r = niceRound(v);
-    if (!out.length || r > out[out.length - 1]) out.push(r);
-  }
-  return out;
-};
-
-function computeJenks(sorted: readonly number[], classes: number): number[] {
-  const s =
-    sorted.length <= 250
-      ? sorted
-      : Array.from({ length: 250 }, (_, i) => sorted[Math.floor((i * (sorted.length - 1)) / 249)]);
-  const [n, k] = [s.length, Math.max(2, Math.min(classes, s.length))];
-  const lo = Array.from({ length: n + 1 }, () => new Array<number>(k + 1).fill(1));
-  const va = Array.from({ length: n + 1 }, (_, r) =>
-    new Array<number>(k + 1).fill(r === 1 ? 0 : Number.POSITIVE_INFINITY),
-  );
-  for (let l = 2; l <= n; l += 1) {
-    let [sum, sumSq, w] = [0, 0, 0];
-    for (let m = 1; m <= l; m += 1) {
-      const idx = l - m + 1;
-      const val = s[idx - 1];
-      w += 1;
-      sum += val;
-      sumSq += val * val;
-      const v = Math.max(0, sumSq - (sum * sum) / w);
-      if (idx > 1) {
-        for (let j = 2; j <= k; j += 1) {
-          const c = v + va[idx - 1][j - 1];
-          if (va[l][j] >= c) {
-            lo[l][j] = idx;
-            va[l][j] = c;
-          }
-        }
-      }
-    }
-    va[l][1] = Math.max(0, sumSq - (sum * sum) / w);
-  }
-  const raw: number[] = [];
-  for (let c = k, cur = n; c >= 2; c -= 1) {
-    const si = lo[cur][c] - 1;
-    if (si > 0 && si < n) raw.unshift(s[si]);
-    cur = Math.max(1, si);
-  }
-  return dedupeBreaks(raw);
-}
-
 export function isDivergingPalette(palette?: readonly string[] | string | boolean): boolean {
   if (palette === true) return true;
   if (typeof palette === "string") return palette.trim().toLowerCase() === "blue-neutral-rust";
@@ -270,36 +173,8 @@ export function computeAutoBreaks(
   normalizeBy?: string,
   palette?: readonly string[] | string | boolean,
 ): readonly number[] {
-  const vals = features
-    .map((f) => extractNumericValue(f, field, normalizeBy))
-    .filter((n): n is number => n !== null)
-    .sort((a, b) => a - b);
-  if (!vals.length) return [25, 50, 75, 100];
-  const [min, max] = [vals[0], vals[vals.length - 1]];
-  if (min === max) return [niceRound(min)];
-  const count = Math.max(2, Math.min(buckets, vals.length));
-  if (isDivergingPalette(palette) && min < 0 && max > 0) {
-    const m = Math.max(Math.abs(min), Math.abs(max));
-    const half = Math.floor((count - 1) / 2);
-    const pos: number[] = [];
-    for (let i = 1; i <= half; i += 1) {
-      const idx = count % 2 === 0 ? i : i - 0.5;
-      pos.push(niceRound((2 * m * idx) / count));
-    }
-    const sym = dedupeBreaks([...pos.map((v) => -v).reverse(), ...(count % 2 === 0 ? [0] : []), ...pos]);
-    return sym.length ? sym : [0];
-  }
-  const raw =
-    method === "equal-interval"
-      ? Array.from({ length: count - 1 }, (_, i) => min + ((max - min) / count) * (i + 1))
-      : method === "jenks"
-        ? computeJenks(vals, count)
-        : Array.from(
-            { length: count - 1 },
-            (_, i) => vals[Math.min(vals.length - 1, Math.floor((vals.length * (i + 1)) / count))],
-          );
-  const breaks = method === "jenks" ? raw : dedupeBreaks(raw);
-  return breaks.length ? breaks : [niceRound((min + max) / 2)];
+  const vals = features.map((f) => extractNumericValue(f, field, normalizeBy)).filter((n): n is number => n !== null);
+  return classifyBreaks(vals, method === "manual" ? "quantile" : method, buckets, palette);
 }
 
 export function resolveChoroplethBreaks(
@@ -311,15 +186,6 @@ export function resolveChoroplethBreaks(
   const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
   const norm = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
   return computeAutoBreaks(allFeatures, f, viz.classes ?? palLen, viz.classification ?? "quantile", norm, viz.palette);
-}
-
-export function sampleUiPalette(palette: readonly string[], count: number): readonly string[] {
-  if (count <= 0 || !palette.length || count === palette.length) return palette;
-  if (count === 1) return [palette[Math.floor(palette.length / 2)]];
-  return Array.from(
-    { length: count },
-    (_, i) => palette[Math.min(Math.round((i * (palette.length - 1)) / (count - 1)), palette.length - 1)],
-  );
 }
 
 export function resolveChoroplethColor(
@@ -346,9 +212,7 @@ export function resolveProportionalRadius(
 ): number {
   if (value === null || value === undefined || value === "") return minRadius;
   const num = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(num) || maxVal <= minVal) return minRadius;
-  const t = Math.max(0, Math.min(1, (num - minVal) / (maxVal - minVal)));
-  return Math.sqrt(minRadius * minRadius + t * (maxRadius * maxRadius - minRadius * minRadius));
+  return computeAreaScaledRadius(num, minVal, maxVal, minRadius, maxRadius);
 }
 
 export interface GroupedCategoryResult {
@@ -400,7 +264,7 @@ export function groupCategoriesWithOverflow(
   const colorMap: Record<string, string> = {};
   const primaryEntries = keys.slice(0, maxCats).map((cat, i) => {
     const fb = options?.fallbackColors?.[cat];
-    const color = options?.explicitCategories?.[cat] ?? (fb && fb !== otherColor ? fb : palette[i % palette.length]);
+    const color = options?.explicitCategories?.[cat] || (fb && fb !== otherColor ? fb : palette[i % palette.length]);
     colorMap[cat] = color;
     return { category: cat, color, count: scopeCounts.get(cat) ?? 0 };
   });

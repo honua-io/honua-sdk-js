@@ -12,7 +12,7 @@ Use one client (`createHonua()`) across Honua REST layers (`/layers/{service}/{l
 ## 1. Local datasets, STAC v1.1 discovery, GeoParquet & geometry
 
 ```ts
-import { createHonua, filter, parseGeoParquetMetadata } from "@honua/sdk";
+import { createHonua, escapeHtml, filter, parseGeoParquetMetadata } from "@honua/sdk";
 import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
 import type { Feature, Polygon } from "geojson";
 
@@ -25,7 +25,7 @@ export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[
     const local = await honua.open({ id: "parcels", features: parcels });
     const origin = [-156.45, 20.88] as const;
     const ring = bufferPoint(origin, 500);
-    const hits = await local.query({ intersects: ring, filter: filter.gte("assessed_value", 500_000) });
+    const hits = await local.query({ intersects: ring, filter: filter.and(filter.gte("assessed_value", 500_000), filter.in("zone", ["R-1", "AG"])) });
     const distM = haversineDistanceMeters(origin, [-156.44, 20.89] as const);
     const areaM2 = geodesicAreaSqMeters(ring);
     const inside = pointInPolygon(origin, ring.coordinates); // (point, rings: Position[][])
@@ -34,7 +34,7 @@ export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[
     const parks = await honua.geoparquet("https://cdn.honua.io/places-v2.parquet");
     const gpMeta = parseGeoParquetMetadata(rawMeta); // accepts plain TS interfaces or JSON strings
     const [s, p] = await Promise.all([stac.query({ limit: 25 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] })]);
-    console.log(distM, areaM2, inside, overlaps.length, gpMeta.primaryColumn, s.features.length, p.features.length);
+    console.log(escapeHtml(gpMeta.primaryColumn), distM, areaM2, inside, overlaps.length, s.features.length, p.features.length);
   } finally { await honua.dispose(); }
 }
 ```
@@ -95,4 +95,4 @@ export async function saveParcelEdit(
 
 - **Subpaths:** `@honua/sdk/geometry` (`bufferPoint`, `buffer`, `geometryIntersects`, `pointInPolygon`, `haversineDistanceMeters`, `geodesicAreaSqMeters`, `computeGeometryBBox`, `reprojectPoint`), `@honua/sdk/routing` (`route`, `isochrone`, `createRouter`), `@honua/sdk/geocoding` (`createGeocoder`), `@honua/sdk/offline` (`createOfflineQueue`, `createOfflineEditQueue`).
 - **Dispose & errors:** Always `await honua.dispose()` (or `await using`); inspect `HonuaCapabilityNotSupportedError` and `err.receipt` (credentials auto-redacted).
-- **Spatial fidelity & XSS:** Keep every match (`matches.features.map(...)`), build filters with `filter.*`, and escape rendered properties with `escapeHtml()`.
+- **Spatial fidelity & XSS:** Keep every match (`matches.features.map(...)`), build filters with `filter.*` (`eq`, `in`, `between`, `and`, `or`), and import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`).

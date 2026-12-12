@@ -8,6 +8,7 @@ import {
   isExtrusionCategorical,
   isTruthyAttr,
   resolveBasemapPalette,
+  resolveBasemapStyleSpec,
   resolveChoroplethBreaks,
   resolveNullColor,
   resolveProportionalRadius,
@@ -17,7 +18,7 @@ import {
 } from "../carto.js";
 import { ICONS, btnHtml, formatLabel, formatMetricValue, panelHtml, parseCsvList, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
-import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+import { BaseHTMLElement, HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
 
 /**
  * `<honua-filter-builder>` — Composable multi-clause filter bar using keyed `ownerId`s (AND-composed).
@@ -454,14 +455,71 @@ export class HonuaSearchElement extends HonuaBaseElement {
 }
 
 /**
+ * Captures a PNG map snapshot from `<honua-map>` onto an offscreen 2D canvas with a clean
+ * cartouche bar (title, scale readout, and attribution).
+ */
+export function captureMapSnapshot(
+  mapEl: Element | null,
+  options?: { readonly title?: string; readonly scaleText?: string; readonly attribution?: string },
+): { readonly dataUrl: string; readonly width: number; readonly height: number } | null {
+  if (typeof document === "undefined") return null;
+  const mapObj = (mapEl as { map?: { getCanvas?: () => HTMLCanvasElement; triggerRepaint?: () => void } } | null)?.map;
+  mapObj?.triggerRepaint?.();
+  const src = mapObj?.getCanvas?.() ?? mapEl?.querySelector<HTMLCanvasElement>("canvas") ?? null;
+  const w = src?.width || 800;
+  const h = src?.height || 520;
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const ctx2d = out.getContext?.("2d");
+  if (!ctx2d) {
+    const raw = src?.toDataURL?.("image/png");
+    return raw ? { dataUrl: raw, width: w, height: h } : null;
+  }
+  ctx2d.fillStyle = "#f3efe6";
+  ctx2d.fillRect(0, 0, w, h);
+  if (src && src.width > 0 && src.height > 0) {
+    try {
+      ctx2d.drawImage(src, 0, 0, w, h);
+    } catch {}
+  }
+  const title = options?.title?.trim() ?? "";
+  const scale = options?.scaleText?.trim() || mapEl?.querySelector(".maplibregl-ctrl-scale")?.textContent?.trim() || "";
+  const attr =
+    options?.attribution?.trim() || mapEl?.querySelector(".maplibregl-ctrl-attrib")?.textContent?.trim() || "Honua";
+  const right = [scale, attr].filter(Boolean).join("  ·  ");
+  if (title || right) {
+    const barH = 30;
+    ctx2d.fillStyle = "rgba(15,27,38,0.78)";
+    ctx2d.fillRect(0, h - barH, w, barH);
+    ctx2d.fillStyle = "#f8fafc";
+    ctx2d.font = "600 12px system-ui,sans-serif";
+    ctx2d.textBaseline = "middle";
+    if (title) ctx2d.fillText(title, 12, h - barH / 2);
+    if (right) {
+      ctx2d.font = "11px system-ui,sans-serif";
+      ctx2d.textAlign = "right";
+      ctx2d.fillText(right, w - 12, h - barH / 2);
+    }
+  }
+  try {
+    return { dataUrl: out.toDataURL("image/png"), width: w, height: h };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * `<honua-export>` — Exports filtered (and optionally viewport-scoped via `follow-extent`)
- * features as CSV or GeoJSON, adapting cleanly to source capabilities.
+ * features as CSV/GeoJSON, live map snapshots as PNG, or MapLibre style JSON (`formats="csv,geojson,png"`).
  */
 export class HonuaExportElement extends HonuaBaseElement {
   static readonly observedAttributes = [
     "format",
+    "formats",
     "fields",
     "label",
+    "title",
     "filename",
     "follow-extent",
     ...HONUA_COUPLING_ATTRIBUTES,
@@ -472,40 +530,111 @@ export class HonuaExportElement extends HonuaBaseElement {
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    const fmt = (this.ga("format") ?? "csv").toLowerCase();
-    const label = this.ga("label") ?? `Export ${fmt.toUpperCase()}`;
+    const formats = parseCsvList(this.ga("formats")).map((f) => f.toLowerCase());
+    const list = formats.length > 0 ? formats : [(this.ga("format") ?? "csv").toLowerCase()];
     const followExtent = this.followsSlice("extent");
     const ignoreFilters = !this.followsSlice("filters");
-    const active = this.cx?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
-    const count = active.length;
-    const disabled = !snapshot.capabilities.query || count === 0;
+    const count = (this.cx?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features).length;
+    const isMapFmt = (f: string) => f === "png" || f === "style";
+    const isDis = (f: string) => !isMapFmt(f) && (!snapshot.capabilities.query || count === 0);
+    const labelFor = (f: string) => (f === "geojson" ? "GeoJSON" : f === "style" ? "Style" : f.toUpperCase());
 
-    this.innerHTML = btnHtml(
-      "",
-      `data-export-btn ${disabled ? "disabled" : ""}`,
-      `${ICONS.download}<span>${escapeHtml(label)}</span><span class="honua-panel-meta">(${count})</span>`,
-    );
+    if (list.length === 1) {
+      const f = list[0];
+      const lbl = this.ga("label") ?? `Export ${labelFor(f)}`;
+      const dis = isDis(f);
+      this.innerHTML = btnHtml(
+        "",
+        `data-export-btn data-export-format="${escapeHtml(f)}" ${dis ? "disabled" : ""}`,
+        `${ICONS.download}<span>${escapeHtml(lbl)}</span>${isMapFmt(f) ? "" : `<span class="honua-panel-meta">(${count})</span>`}`,
+      );
+    } else {
+      const btns = list
+        .map((f) =>
+          btnHtml(
+            "honua-btn-sm",
+            `data-export-btn data-export-format="${escapeHtml(f)}" ${isDis(f) ? "disabled" : ""}`,
+            `${ICONS.download}<span>${escapeHtml(labelFor(f))}</span>`,
+          ),
+        )
+        .join("");
+      this.innerHTML = `<div class="honua-basemap-bar">${btns}</div>`;
+    }
 
-    this.on("[data-export-btn]", () => {
-      if (!this.cx || disabled) return;
-      const fields = parseCsvList(this.ga("fields"));
-      const isGeo = fmt === "geojson";
-      const payload = isGeo
-        ? this.cx.exportGeoJson({ followExtent, ignoreFilters })
-        : this.cx.exportCsv(fields.length > 0 ? fields : undefined, { followExtent, ignoreFilters });
-      const filename = this.ga("filename") ?? `${snapshot.sourceId ?? "honua-export"}.${isGeo ? "geojson" : "csv"}`;
-      this.emit("honua:export", { format: fmt, filename, count, content: payload });
-      if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
-      if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function") {
+    this.on<HTMLButtonElement>("[data-export-btn]", (btn) => {
+      const f = btn.dataset.exportFormat ?? list[0];
+      if (!this.cx || isDis(f)) return;
+      const base = this.ga("filename") ?? snapshot.sourceId ?? "honua-export";
+      const mapEl =
+        this.closest("honua-exploration")?.querySelector("honua-map") ?? document.querySelector("honua-map");
+      const dl = (href: string, name: string, revoke = false) => {
+        if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
         try {
-          const url = URL.createObjectURL(
-            new Blob([payload], { type: isGeo ? "application/geo+json" : "text/csv;charset=utf-8" }),
-          );
-          Object.assign(document.createElement("a"), { href: url, download: filename }).click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          Object.assign(document.createElement("a"), { href, download: name }).click();
+          if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1000);
         } catch {}
+      };
+      if (f === "png") {
+        const snap = captureMapSnapshot(mapEl, { title: this.ga("title") ?? this.ga("label") ?? undefined });
+        const fn = base.endsWith(".png") ? base : `${base}.png`;
+        this.emit("honua:export", {
+          format: "png",
+          filename: fn,
+          count,
+          content: snap?.dataUrl ?? "",
+          dataUrl: snap?.dataUrl ?? "",
+        });
+        if (snap?.dataUrl) dl(snap.dataUrl, fn);
+        return;
       }
+      let payload = "";
+      let ext = "csv";
+      let mime = "text/csv;charset=utf-8";
+      if (f === "style") {
+        const mlStyle = (mapEl as { map?: { getStyle?: () => unknown } } | null)?.map?.getStyle?.();
+        payload = JSON.stringify(mlStyle ?? resolveBasemapStyleSpec(snapshot.basemap), null, 2);
+        ext = "style.json";
+        mime = "application/json";
+      } else if (f === "geojson") {
+        payload = this.cx.exportGeoJson({ followExtent, ignoreFilters });
+        ext = "geojson";
+        mime = "application/geo+json";
+      } else {
+        const fields = parseCsvList(this.ga("fields"));
+        payload = this.cx.exportCsv(fields.length > 0 ? fields : undefined, { followExtent, ignoreFilters });
+      }
+      const fn = this.ga("filename") ?? `${base}.${ext}`;
+      this.emit("honua:export", { format: f, filename: fn, count, content: payload });
+      if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function")
+        dl(URL.createObjectURL(new Blob([payload], { type: mime })), fn, true);
     });
+  }
+}
+
+/**
+ * `<honua-scale-bar>` — Lightweight declarative companion that syncs `scale-unit` (`metric|imperial|nautical`)
+ * onto the nearest `<honua-map>`.
+ */
+export class HonuaScaleBarElement extends BaseHTMLElement {
+  static readonly observedAttributes = ["unit", "position", "max-width"] as const;
+
+  connectedCallback(): void {
+    this.sync();
+  }
+
+  attributeChangedCallback(): void {
+    if (this.isConnected) this.sync();
+  }
+
+  private sync(): void {
+    const raw = (this.getAttribute("unit") ?? "metric").trim().toLowerCase();
+    const unit = raw === "imperial" || raw === "nautical" ? raw : "metric";
+    const map =
+      this.closest("honua-map") ??
+      this.closest("honua-exploration")?.querySelector("honua-map") ??
+      document.querySelector("honua-map");
+    if (map && map.getAttribute("scale-unit") !== unit) map.setAttribute("scale-unit", unit);
+    this.setAttribute("data-scale-unit", unit);
   }
 }
 

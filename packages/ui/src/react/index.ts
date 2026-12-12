@@ -11,6 +11,7 @@ import type {
   HonuaFilterBuilderElement,
   HonuaLayerListElement,
   HonuaLegendElement,
+  HonuaScaleBarElement,
   HonuaSearchElement,
 } from "../elements/controls.js";
 import type { HonuaExplorationElement } from "../elements/exploration.js";
@@ -251,7 +252,7 @@ export interface HonuaIntrinsicElements {
       classification?: string;
       unit?: string;
       palette?: string;
-      "scale-unit"?: "metric" | "imperial" | string;
+      "scale-unit"?: "metric" | "imperial" | "nautical" | string;
       "draw-mode"?: "off" | "polygon" | "line" | "both" | BoolAttr;
       "filter-mode"?: "dim" | "hide" | string;
       "popup-fields"?: string;
@@ -349,9 +350,11 @@ export interface HonuaIntrinsicElements {
   "honua-export": HonuaElementBaseProps<
     HonuaExportElement,
     HonuaCouplingProps & {
-      format?: "csv" | "geojson" | string;
+      format?: "csv" | "geojson" | "png" | "style" | string;
+      formats?: string;
       fields?: string;
       label?: string;
+      title?: string;
       filename?: string;
       "follow-extent"?: BoolAttr;
     }
@@ -431,6 +434,14 @@ export interface HonuaIntrinsicElements {
       "swipe-before"?: string;
       "swipe-after"?: string;
       active?: BoolAttr;
+    }
+  >;
+  "honua-scale-bar": HonuaElementBaseProps<
+    HonuaScaleBarElement,
+    {
+      unit?: "metric" | "imperial" | "nautical" | string;
+      position?: string;
+      "max-width"?: NumAttr;
     }
   >;
 }

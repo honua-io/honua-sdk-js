@@ -25,6 +25,7 @@ export {
   HonuaFilterBuilderElement,
   HonuaLayerListElement,
   HonuaLegendElement,
+  HonuaScaleBarElement,
   HonuaSearchElement,
 } from "./elements/controls.js";
 export { HonuaExplorationElement } from "./elements/exploration.js";

@@ -220,35 +220,38 @@ describe("@honua/sdk cartographic visualization presets", () => {
     });
     const circle = layers.find((l) => l.id === "sites-prop-circle") as any;
     expect(circle.paint["circle-radius"][0]).toBe("interpolate");
-    expect(circle.paint["circle-radius"][2][0]).toBe("sqrt");
+    expect(circle.paint["circle-radius"][2]).toEqual(["zoom"]);
+    expect(circle.paint["circle-radius"][6][0]).toBe("sqrt");
+    expect(circle.paint["circle-stroke-width"][0]).toBe("interpolate");
     expect(circle.paint["circle-color"][0]).toBe("case");
     expect(circle.paint["circle-color"][3]).toBe("#475569");
   });
 
-  it("caps categorical hues at 7 with neutral Other overflow + explicit nullColor and inserts fills below place labels", async () => {
-    const nineCategories: Record<string, string> = {};
-    for (let i = 1; i <= 9; i += 1) {
-      nineCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
+  it("caps categorical hues at 9 by default (preserving 3x3 bivariate) with neutral Other overflow, explicit nullColor, and building-safe label sandwiching", async () => {
+    const elevenCategories: Record<string, string> = {};
+    for (let i = 1; i <= 11; i += 1) {
+      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
     }
     const catLayers = buildVisualizationPreset("zones", {
       kind: "categorical",
       field: "zone",
-      categories: nineCategories,
+      categories: elevenCategories,
     });
     const fill = catLayers.find((l) => l.id === "zones-categorical-fill") as any;
     expect(fill.paint["fill-color"][0]).toBe("case");
     expect(fill.paint["fill-color"][2]).toBe(DEFAULT_NULL_COLOR);
     const matchExpr = fill.paint["fill-color"][3];
     expect(matchExpr[0]).toBe("match");
-    // 2 header items + 7*2 category pairs + 1 Other fallback = 17 entries (categories 8 & 9 overflow to Other!)
-    expect(matchExpr).toHaveLength(2 + 7 * 2 + 1);
+    // 2 header items + 9*2 category pairs + 1 Other fallback = 21 entries (categories 10 & 11 overflow to Other!)
+    expect(matchExpr).toHaveLength(2 + 9 * 2 + 1);
     expect(matchExpr[matchExpr.length - 1]).toBe(DEFAULT_OTHER_COLOR);
 
-    // Muted basemap palettes provide calm light/dark figure-ground tokens
+    // Muted basemap palettes provide calm light/dark/paper figure-ground tokens
     expect(resolveMutedBasemapPalette("daylight").dark).toBe(false);
     expect(resolveMutedBasemapPalette("dark").dark).toBe(true);
+    expect(resolveMutedBasemapPalette("paper").land).toBe("#f3efe6");
 
-    // Place labels render above thematic fills in honua.mount()
+    // Place labels render above thematic fills AND thematic fills insert above basemap buildings in honua.mount()
     const addedOrder: Array<{ id: string; beforeId?: string }> = [];
     const mock = createMockMapLibre();
     const BaseMock = mock.Map;
@@ -257,6 +260,8 @@ describe("@honua/sdk cartographic visualization presets", () => {
         return {
           layers: [
             { id: "water", type: "fill" },
+            { id: "waterway-label", type: "symbol", layout: { "text-field": ["get", "name"] } },
+            { id: "building-footprint", type: "fill", "source-layer": "building" },
             { id: "place-labels", type: "symbol", layout: { "text-field": ["get", "name"] } },
           ],
         };
@@ -349,5 +354,37 @@ describe("@honua/sdk cartographic visualization presets", () => {
     expect(heat.paint["heatmap-color"]).toContain("#0e3a53");
     expect(heat.paint["heatmap-color"]).toContain("#14a3b8");
     expect(heat.paint["heatmap-color"]).toContain("#b8fff0");
+  });
+
+  it("supports paper basemap preset, editorial palettes, and widened palette typing across all presets", () => {
+    const paper = resolveBasemapStyle("paper") as Record<string, any>;
+    expect(paper.version).toBe(8);
+    expect(paper.name).toBe("honua-paper");
+    expect(paper.layers.some((l: any) => l.id === "paper-bg")).toBe(true);
+    expect(paper.layers.some((l: any) => l.id === "paper-place-labels" && l.type === "symbol")).toBe(true);
+    expect(paper.layers.some((l: any) => l["source-layer"] === "poi")).toBe(false);
+
+    for (const name of ["ink-vermilion", "parchment-ochre", "marine-phosphor", "alpine-slate"] as const) {
+      expect(resolvePalette(name)).toHaveLength(5);
+    }
+
+    // Widened palette typing: any named palette or custom hex array compiles cleanly on every preset
+    const widened: VisualizationPreset[] = [
+      { kind: "choropleth", field: "risk", palette: "ink-vermilion", breaks: [25, 50, 75] },
+      { kind: "categorical", field: "category", palette: "parchment-ochre", categories: { A: "#111", B: "#222" } },
+      { kind: "categorical", field: "category", categories: { A: "#c02a2a", B: "#0b6e8c" } },
+      { kind: "proportional-symbol", field: "rainfall", palette: "marine-phosphor", minValue: 0, maxValue: 200 },
+      { kind: "heatmap", field: "risk", palette: "alpine-slate" },
+      { kind: "cluster", palette: ["#0d2638", "#1b8a8f", "#c2f5d8"] },
+    ];
+    for (const preset of widened) {
+      const layers = buildVisualizationPreset("craft", preset);
+      expect(layers.length).toBeGreaterThanOrEqual(1);
+    }
+    const choroCircle = buildVisualizationPreset("craft", widened[0]).find(
+      (l) => l.id === "craft-choropleth-circle",
+    ) as any;
+    expect(choroCircle.paint["circle-radius"][0]).toBe("interpolate");
+    expect(choroCircle.paint["circle-radius"][2]).toEqual(["zoom"]);
   });
 });

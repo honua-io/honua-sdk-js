@@ -81,17 +81,33 @@ function geometryForPreset(geom: Geometry, viz: VisualizationPreset | null): Geo
   return geom;
 }
 
-function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
-  const l = map
-    .getStyle?.()
-    ?.layers?.find(
-      (x) =>
-        x &&
-        typeof x.id === "string" &&
-        (x.id === "honua-satellite-labels" ||
-          (x.type === "symbol" && x.layout && "text-field" in (x.layout as Record<string, unknown>))),
-    );
-  return typeof l?.id === "string" ? l.id : undefined;
+export function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
+  const layers = map.getStyle?.()?.layers;
+  if (!Array.isArray(layers)) return undefined;
+  let afterIdx = -1;
+  for (let i = 0; i < layers.length; i += 1) {
+    const l = layers[i];
+    if (!l || typeof l.id !== "string" || l.id.startsWith("honua-")) continue;
+    const sl = typeof l["source-layer"] === "string" ? l["source-layer"] : "";
+    if (
+      l.type === "fill-extrusion" ||
+      ((l.type === "fill" || l.type === "line") && /building/i.test(`${l.id} ${sl}`))
+    ) {
+      afterIdx = i;
+    }
+  }
+  for (let i = afterIdx + 1; i < layers.length; i += 1) {
+    const x = layers[i];
+    if (
+      x &&
+      typeof x.id === "string" &&
+      (x.id === "honua-satellite-labels" ||
+        (x.type === "symbol" && x.layout && "text-field" in (x.layout as Record<string, unknown>)))
+    ) {
+      return x.id;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -191,6 +207,8 @@ export class HonuaMapElement extends HonuaBaseElement {
   private iLd = false;
   private lBm: string | null = null;
   private lCs = -1;
+  private pCam: CameraState | null = null;
+  private scCtrl: { setUnit?: (u: string) => void } | null = null;
   private extCam = false;
   private startExtCam = false;
   private ecT: ReturnType<typeof setTimeout> | null = null;
@@ -309,6 +327,8 @@ export class HonuaMapElement extends HonuaBaseElement {
     } else if (name === "projection") {
       this.proj = newValue?.trim().toLowerCase() === "globe" ? "globe" : "mercator";
       this.apProj();
+    } else if (name === "scale-unit") {
+      this.scCtrl?.setUnit?.(this.scUnit());
     } else if (/^(?:preset|field|normalize-by|breaks|palette|classification|unit|color-field)$/.test(name)) {
       this.attrP(true);
     } else if (name === "follow") {
@@ -354,6 +374,8 @@ export class HonuaMapElement extends HonuaBaseElement {
       } catch {}
       this.ml = null;
     }
+    this.scCtrl = null;
+    this.pCam = null;
     this.ready = false;
     this.iSt = false;
     this.rst();
@@ -405,8 +427,14 @@ export class HonuaMapElement extends HonuaBaseElement {
     return (this.dTl !== "off" && !this.dCl) || Date.now() < this.ncU;
   }
 
-  private clearExtCam(): void {
+  private scUnit(): "metric" | "imperial" | "nautical" {
+    const u = this.ga("scale-unit")?.trim().toLowerCase();
+    return u === "metric" || u === "nautical" ? u : "imperial";
+  }
+
+  private clearExtCam(keepPending = false): void {
     this.extCam = false;
+    if (!keepPending) this.pCam = null;
     if (this.ecT) {
       clearTimeout(this.ecT);
       this.ecT = null;
@@ -463,6 +491,13 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.lBm === bm) return;
     this.lBm = bm;
     if (!this.offF && this.ml.setStyle) {
+      if (this.followsSlice("camera")) {
+        const curCam = this.pCam ?? (this.extCam || snapshot.camera?.seq !== this.lCs ? snapshot.camera : null);
+        if (curCam) {
+          this.pCam = curCam;
+          this.lCs = -1;
+        }
+      }
       this.ready = false;
       this.rst();
       this.ml.setStyle(resolveBasemapStyleSpec(bm));
@@ -481,10 +516,15 @@ export class HonuaMapElement extends HonuaBaseElement {
   private apCam(snapshot: ExplorationSnapshot, forceInstant = false): void {
     const cam = snapshot.camera;
     if (!cam || cam.seq === undefined || cam.seq === this.lCs) return;
+    if (this.ml && !this.ready) {
+      this.pCam = cam;
+      return;
+    }
     if (this.ml && this.ready) {
       const instant = forceInstant || cam.duration === 0 || prefersReducedMotion();
       this.lCs = cam.seq;
-      this.clearExtCam();
+      this.clearExtCam(true);
+      this.pCam = instant ? null : cam;
       this.startExtCam = true;
       this.extCam = true;
       try {
@@ -498,6 +538,7 @@ export class HonuaMapElement extends HonuaBaseElement {
           () => {
             this.ecT = null;
             this.extCam = false;
+            if (this.ready) this.pCam = null;
           },
           Math.max(200, (cam.duration ?? 550) + 250),
         );
@@ -818,40 +859,21 @@ export class HonuaMapElement extends HonuaBaseElement {
           ? { bearing: ic?.bearing ?? numA("bearing") }
           : {}),
         attributionControl: false,
+        canvasContextAttributes: { preserveDrawingBuffer: true },
       });
       this.ml = map;
       try {
         const mc = map as HonuaMapLike & { addControl?: (ctrl: unknown, pos?: string) => void };
         if (mc.addControl) {
-          if (maplibre.ScaleControl)
-            mc.addControl(
-              new maplibre.ScaleControl({
-                maxWidth: 110,
-                unit: this.ga("scale-unit") === "metric" ? "metric" : "imperial",
-              }),
-              "bottom-right",
-            );
+          if (maplibre.ScaleControl) {
+            this.scCtrl = new maplibre.ScaleControl({ maxWidth: 110, unit: this.scUnit() });
+            mc.addControl(this.scCtrl, "bottom-right");
+          }
           if (maplibre.AttributionControl)
             mc.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-right");
         }
       } catch {}
-      const onStyle = () => {
-        if (!this.isConnected || this.svgMode) return;
-        this.ready = true;
-        this.rst();
-        this.apProj();
-        const snap = this.ls ?? this.cx?.getSnapshot();
-        if (!snap) return;
-        this.syncL(snap);
-        if (!this.iLd) {
-          this.iLd = true;
-          if (this.followsSlice("camera") && snap.camera && snap.camera.seq !== this.lCs) this.apCam(snap, true);
-          else if (!this.ga("center") && !(this.followsSlice("camera") && snap.camera)) this.fitD(true);
-          this.pExt();
-        }
-        this.ls = this.cx?.getSnapshot() ?? snap;
-        this.uStat(this.ls);
-      };
+      const onStyle = () => this.onStyle();
       const clrIfUser = () => {
         if (this.extCam && !this.startExtCam) this.clearExtCam();
       };
@@ -917,6 +939,36 @@ export class HonuaMapElement extends HonuaBaseElement {
     } catch {
       this.toSvg();
     }
+  }
+
+  private onStyle(): void {
+    if (!this.isConnected || this.svgMode) return;
+    this.ready = true;
+    this.rst();
+    this.apProj();
+    const snap = this.ls ?? this.cx?.getSnapshot();
+    if (!snap) return;
+    if (this.bmK(snap) !== this.lBm) {
+      this.pBm(snap);
+      return;
+    }
+    this.syncL(snap);
+    const pending = this.pCam;
+    this.pCam = null;
+    const fCam = this.followsSlice("camera");
+    const target = fCam ? (pending ?? (snap.camera && snap.camera.seq !== this.lCs ? snap.camera : null)) : null;
+    if (target) {
+      this.lCs = -1;
+      this.apCam({ ...snap, camera: { ...target, seq: target.seq ?? snap.camera?.seq ?? 0 } }, true);
+    } else if (!this.iLd && !this.ga("center") && !(fCam && snap.camera)) {
+      this.fitD(true);
+    }
+    if (!this.iLd) {
+      this.iLd = true;
+      this.pExt();
+    }
+    this.ls = this.cx?.getSnapshot() ?? snap;
+    this.uStat(this.ls);
   }
 
   private sLng(position: number): number | null {
@@ -1217,10 +1269,12 @@ export class HonuaMapElement extends HonuaBaseElement {
 
     const isProp = viz?.kind === "proportional-symbol";
     const ghostCol = isDark ? "#475569" : "#94a3b8";
+    const zL = (a: unknown, b: unknown, c: unknown) => ["interpolate", ["linear"], ["zoom"], 3, a, 10, b, 16, c];
+    const baseOp = viz && "opacity" in viz && viz.opacity !== undefined ? viz.opacity : isProp ? 0.36 : 0.76;
     return [
       L("fill", "fill", POLY_FILTER, {
         "fill-color": GET_COL,
-        "fill-opacity": cGS(0.16, 0.92, isProp ? 0.36 : 0.78),
+        "fill-opacity": cGS(0.16, 0.92, baseOp),
       }),
       L("selected-halo", "line", ["all", LINE_FILTER, IS_SEL], {
         "line-color": isDark ? "rgba(255,255,255,0.45)" : "rgba(15,27,38,0.28)",
@@ -1230,30 +1284,36 @@ export class HonuaMapElement extends HonuaBaseElement {
       L("outline", "line", LINE_FILTER, {
         "line-color": cGS(ghostCol, isDark ? "#fff" : "#0b1117", isDark ? "#1e293b" : "#fff"),
         "line-opacity": cG(0.32, 0.92),
-        "line-width": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          6,
-          cGS(0.6, 2.6, 0.8),
-          11,
-          cGS(0.8, 3.2, 1.25),
-          15,
-          cGS(1.0, 3.8, 2.0),
-        ],
+        "line-width": zL(cGS(0.4, 2.0, 0.55), cGS(0.8, 3.2, 1.2), cGS(1.2, 4.2, 2.2)),
       }),
       L("point-halo", "circle", ["all", PT_FILTER, ["!=", ["get", "__honuaGhost"], 1]], {
-        "circle-radius": isProp ? ["+", GET_RAD, cS(5.5, 3.5)] : ["case", IS_ALERT, 16, IS_SEL, 15, 10.5],
+        "circle-radius": isProp
+          ? zL(
+              ["+", ["*", GET_RAD, 0.65], cS(4, 2.5)],
+              ["+", GET_RAD, cS(5.5, 3.5)],
+              ["+", ["*", GET_RAD, 1.25], cS(7, 4.5)],
+            )
+          : zL(
+              ["case", IS_ALERT, 10, IS_SEL, 9.5, 6.5],
+              ["case", IS_ALERT, 16, IS_SEL, 15, 10.5],
+              ["case", IS_ALERT, 22, IS_SEL, 20, 14.5],
+            ),
         "circle-color": ["case", IS_ALERT, "#f2555a", GET_COL],
         "circle-opacity": ["case", IS_ALERT, 0.34, IS_SEL, 0.34, 0.2],
       }),
       L("point", "circle", PT_FILTER, {
-        "circle-radius": isProp ? cGS(4.5, ["+", GET_RAD, 2.5], GET_RAD) : cGS(4.5, 8.5, 6.5),
+        "circle-radius": isProp
+          ? zL(["*", cGS(3.5, ["+", GET_RAD, 2], GET_RAD), 0.65], cGS(4.5, ["+", GET_RAD, 2.5], GET_RAD), [
+              "*",
+              cGS(5.5, ["+", GET_RAD, 3], GET_RAD),
+              1.25,
+            ])
+          : zL(cGS(2.8, 6, 3.8), cGS(4.5, 8.5, 6.5), cGS(6, 12, 9.5)),
         "circle-color": ["case", IS_ALERT, "#f2555a", GET_COL],
         "circle-opacity": cG(0.16, 0.94),
         "circle-stroke-color": cG(ghostCol, isDark ? "#0f172a" : "#fff"),
         "circle-stroke-opacity": cG(0.28, 1),
-        "circle-stroke-width": cGS(1, 2.5, 1.8),
+        "circle-stroke-width": zL(cGS(0.6, 1.6, 1.0), cGS(1, 2.5, 1.8), cGS(1.4, 3.2, 2.4)),
       }),
     ];
   }

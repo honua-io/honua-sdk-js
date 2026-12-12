@@ -19,6 +19,10 @@
       "types": "./dist/geometry/index.d.ts",
       "default": "./dist/geometry/index.js"
     },
+    "./carto": {
+      "types": "./dist/carto/index.d.ts",
+      "default": "./dist/carto/index.js"
+    },
     "./offline": {
       "types": "./dist/offline/index.d.ts",
       "default": "./dist/offline/index.js"

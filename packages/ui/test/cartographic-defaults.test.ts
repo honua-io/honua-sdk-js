@@ -39,14 +39,14 @@ const MIXED_FEATURES: Feature[] = [
   },
 ];
 
-const MANY_CATEGORY_FEATURES: Feature[] = Array.from({ length: 10 }, (_, idx) => ({
+const MANY_CATEGORY_FEATURES: Feature[] = Array.from({ length: 12 }, (_, idx) => ({
   type: "Feature",
   id: `c-${idx + 1}`,
   geometry: { type: "Point", coordinates: [-156.5 + idx * 0.03, 20.8] },
   properties: {
     name: `Site ${idx + 1}`,
-    zone: idx === 9 ? null : `Zone-${idx + 1}`,
-    risk: idx === 9 ? null : (idx + 1) * 10,
+    zone: idx === 11 ? null : `Zone-${idx + 1}`,
+    risk: idx === 11 ? null : (idx + 1) * 10,
   },
 }));
 
@@ -134,7 +134,7 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
     expect(document.querySelector('#table-view [data-scope-badge="in-view"]')?.textContent).toContain("2 of 4 in view");
   });
 
-  it("renders explicit 'No data' swatch and collapses > 7 categories into neutral 'Other' in <honua-legend>", async () => {
+  it("renders explicit 'No data' swatch and collapses > 9 categories into neutral 'Other' in <honua-legend>", async () => {
     registerHonuaSource("carto-defaults-many", { features: MANY_CATEGORY_FEATURES, colorField: "zone" });
 
     document.body.innerHTML = `
@@ -147,9 +147,9 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
     await Promise.resolve();
     await Promise.resolve();
 
-    // 9 non-null categories + 1 null -> 7 primary Okabe-Ito hues + 1 "Other (+2)" + 1 "No data"
+    // 11 non-null categories + 1 null -> 9 primary categories + 1 "Other (+2)" + 1 "No data" = 11 buttons
     const allButtons = document.querySelectorAll("#leg button[data-legend-key]");
-    expect(allButtons).toHaveLength(9);
+    expect(allButtons).toHaveLength(11);
     const otherBtn = document.querySelector<HTMLButtonElement>('#leg [data-legend-other="true"]');
     expect(otherBtn).not.toBeNull();
     expect(otherBtn?.textContent).toContain("Other (+2)");

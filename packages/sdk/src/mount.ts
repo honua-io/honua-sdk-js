@@ -129,7 +129,20 @@ function waitForMapLoad(map: any, signal?: AbortSignal): Promise<void> {
 function findFirstLabelLayerId(map: HonuaMapLike): string | undefined {
   const layers = map.getStyle?.()?.layers;
   if (!Array.isArray(layers)) return undefined;
-  for (const layer of layers) {
+  let afterIdx = -1;
+  for (let i = 0; i < layers.length; i += 1) {
+    const l = layers[i];
+    if (!l || typeof l.id !== "string" || l.id.startsWith("honua-")) continue;
+    const sl = typeof l["source-layer"] === "string" ? l["source-layer"] : "";
+    if (
+      l.type === "fill-extrusion" ||
+      ((l.type === "fill" || l.type === "line") && /building/i.test(`${l.id} ${sl}`))
+    ) {
+      afterIdx = i;
+    }
+  }
+  for (let i = afterIdx + 1; i < layers.length; i += 1) {
+    const layer = layers[i];
     if (layer && layer.type === "symbol") {
       const layout = layer.layout as Record<string, unknown> | undefined;
       if (layout && "text-field" in layout && typeof layer.id === "string") {
@@ -153,6 +166,23 @@ function hydratePresetFromFeatures(
   features: readonly Feature[] | undefined,
 ): VisualizationPreset | undefined {
   if (!preset || !features || features.length === 0) return preset;
+  if (preset.kind === "categorical" && (!preset.categories || Object.keys(preset.categories).length === 0)) {
+    const counts = new Map<string, number>();
+    for (const f of features) {
+      const raw = (f.properties as Record<string, unknown> | null)?.[preset.field];
+      if (raw !== null && raw !== undefined && raw !== "") counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
+    }
+    if (counts.size > 0) {
+      const pal = resolvePalette(preset.palette, "okabe-ito");
+      const maxCats = Math.max(1, preset.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const categories: Record<string, string> = {};
+      for (let i = 0; i < Math.min(sorted.length, maxCats); i += 1) {
+        categories[sorted[i][0]] = pal[i % pal.length];
+      }
+      return { ...preset, categories };
+    }
+  }
   if (
     preset.kind === "extrusion" &&
     preset.colorField &&

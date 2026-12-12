@@ -6,6 +6,7 @@ import {
   HonuaFilterBuilderElement,
   HonuaLayerListElement,
   HonuaLegendElement,
+  HonuaScaleBarElement,
   HonuaSearchElement,
 } from "./controls.js";
 import { HonuaExplorationElement } from "./exploration.js";
@@ -41,6 +42,7 @@ const ELEMENT_PAIRS: readonly (readonly [string, { readonly observedAttributes: 
   ["basemap-switcher", HonuaBasemapSwitcherElement],
   ["story", HonuaStoryElement],
   ["story-step", HonuaStoryStepElement],
+  ["scale-bar", HonuaScaleBarElement],
 ];
 
 export const HONUA_ELEMENTS: readonly HonuaElementDescriptor[] = ELEMENT_PAIRS.map(([t, ctor]) => ({

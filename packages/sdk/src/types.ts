@@ -332,9 +332,20 @@ export interface HonuaSource<P extends Record<string, unknown> = Record<string, 
   applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
 }
 
-export type NamedSequentialPalette = "blues" | "yl-or-rd" | "teal-gold" | "viridis" | "plasma" | "cyan-glow";
+export type NamedSequentialPalette =
+  | "blues"
+  | "yl-or-rd"
+  | "teal-gold"
+  | "viridis"
+  | "plasma"
+  | "cyan-glow"
+  | "ink-vermilion"
+  | "parchment-ochre"
+  | "marine-phosphor"
+  | "alpine-slate";
 export type NamedDivergingPalette = "blue-neutral-rust";
 export type NamedQualitativePalette = "okabe-ito";
+type AnyPaletteRef = readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
 export type ClassificationMethod = "quantile" | "equal-interval" | "jenks" | "manual";
 
 export type VisualizationPreset =
@@ -345,7 +356,7 @@ export type VisualizationPreset =
       readonly classification?: ClassificationMethod;
       readonly values?: readonly number[];
       readonly classes?: number;
-      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette;
+      readonly palette?: AnyPaletteRef;
       readonly normalizeBy?: string;
       readonly unit?: string;
       readonly nullColor?: string;
@@ -355,7 +366,7 @@ export type VisualizationPreset =
       readonly kind: "categorical";
       readonly field: string;
       readonly categories?: Readonly<Record<string, string>>;
-      readonly palette?: readonly string[] | NamedQualitativePalette;
+      readonly palette?: AnyPaletteRef;
       readonly maxCategories?: number;
       readonly otherLabel?: string;
       readonly otherColor?: string;
@@ -374,7 +385,7 @@ export type VisualizationPreset =
       readonly normalizeBy?: string;
       readonly unit?: string;
       readonly color?: string;
-      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
+      readonly palette?: AnyPaletteRef;
       readonly nullColor?: string;
       readonly opacity?: number;
     }
@@ -383,7 +394,7 @@ export type VisualizationPreset =
       readonly radius?: number;
       readonly maxZoom?: number;
       readonly color?: string;
-      readonly palette?: readonly string[] | NamedSequentialPalette;
+      readonly palette?: AnyPaletteRef;
       readonly unit?: string;
     }
   | {
@@ -392,7 +403,7 @@ export type VisualizationPreset =
       readonly field?: string;
       readonly radius?: number;
       readonly intensity?: number;
-      readonly palette?: readonly string[] | NamedSequentialPalette;
+      readonly palette?: AnyPaletteRef;
       readonly unit?: string;
     }
   | {
@@ -406,7 +417,7 @@ export type VisualizationPreset =
       readonly classification?: ClassificationMethod;
       readonly values?: readonly number[];
       readonly classes?: number;
-      readonly palette?: readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
+      readonly palette?: AnyPaletteRef;
       readonly color?: string;
       readonly nullColor?: string;
       readonly opacity?: number;
@@ -422,7 +433,7 @@ export interface MountOptions {
   readonly source: string | SourceLocator | HonuaSource<any>;
   readonly center?: readonly [number, number];
   readonly zoom?: number;
-  readonly basemap?: "light" | "daylight" | "dark" | "terrain" | "satellite" | "none" | string;
+  readonly basemap?: "light" | "daylight" | "dark" | "terrain" | "satellite" | "paper" | "none" | string;
   readonly style?: VisualizationPreset | Readonly<Record<string, unknown>>;
   readonly visualization?: VisualizationPreset;
   readonly limit?: number;
