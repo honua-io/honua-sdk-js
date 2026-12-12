@@ -90,6 +90,8 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   let closed = false;
   let lastCursor = options.cursor;
   let ws: WebSocket | undefined;
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   if (options.signal) {
     if (options.signal.aborted) {
@@ -232,6 +234,11 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
         });
         attempt = 0;
 
+        if (closed || controller.signal.aborted) {
+          await response.body?.cancel().catch(() => {});
+          break;
+        }
+
         if (!response.body) {
           const text = await response.text();
           processSseChunk(text);
@@ -239,19 +246,25 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
         }
 
         const reader = response.body.getReader();
+        activeReader = reader;
         const decoder = new TextDecoder();
         let buffer = "";
-        while (!closed) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split(/\r?\n\r?\n/);
-          buffer = frames.pop() ?? "";
-          for (const frame of frames) {
-            processSseChunk(frame);
+        try {
+          while (!closed) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop() ?? "";
+            for (const frame of frames) {
+              processSseChunk(frame);
+            }
           }
+        } finally {
+          if (activeReader === reader) activeReader = undefined;
+          reader.releaseLock();
         }
-        if (buffer.trim()) processSseChunk(buffer);
+        if (buffer.trim() && !closed) processSseChunk(buffer);
         if (!options.reconnect) break;
       } catch (err) {
         if (closed || controller.signal.aborted) break;
@@ -261,7 +274,25 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
         attempt += 1;
         const delayMs = Math.min(10_000, baseMs * 2 ** (attempt - 1));
         bus.emit("realtime.reconnecting", { attempt, delayMs }, { sourceId });
-        await new Promise((r) => setTimeout(r, delayMs));
+        await new Promise<void>((resolve) => {
+          if (closed || controller.signal.aborted) {
+            resolve();
+            return;
+          }
+          const onAbort = () => {
+            if (reconnectTimer !== undefined) {
+              clearTimeout(reconnectTimer);
+              reconnectTimer = undefined;
+            }
+            resolve();
+          };
+          controller.signal.addEventListener("abort", onAbort, { once: true });
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = undefined;
+            controller.signal.removeEventListener("abort", onAbort);
+            resolve();
+          }, delayMs);
+        });
       }
     }
   }
@@ -308,7 +339,20 @@ export function createFeatureStream<P extends Record<string, unknown> = Record<s
   async function close(): Promise<void> {
     if (closed) return;
     closed = true;
+    if (reconnectTimer !== undefined) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+    }
     controller.abort();
+    if (activeReader) {
+      const readerToCancel = activeReader;
+      activeReader = undefined;
+      try {
+        await readerToCancel.cancel();
+      } catch {
+        // ignore cancel error
+      }
+    }
     if (ws) {
       try {
         ws.close();

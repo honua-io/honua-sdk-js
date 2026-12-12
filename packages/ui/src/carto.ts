@@ -298,10 +298,17 @@ export function parseDeclarativeFilter(raw: string | null | undefined): FilterEx
   };
   const exprs: FilterExpr[] = [];
   for (const part of trimmed.split(";")) {
-    const m = part.trim().match(/^([A-Za-z_][A-Za-z0-9_.-]*)\s*(>=|<=|!=|<>|=|>|<|~)\s*(.+)$/);
-    if (!m) continue;
-    const [, field, op, rawVal0] = m;
-    const rawVal = rawVal0.trim().replace(/^["']|["']$/g, "");
+    const clause = part.trim();
+    if (!clause || !/[A-Za-z_]/.test(clause[0])) continue;
+    let cursor = 1;
+    while (cursor < clause.length && /[A-Za-z0-9_.-]/.test(clause[cursor])) cursor += 1;
+    const field = clause.slice(0, cursor);
+    while (cursor < clause.length && clause[cursor] <= " ") cursor += 1;
+    const op = [">=", "<=", "!=", "<>", "=", ">", "<", "~"].find((candidate) => clause.startsWith(candidate, cursor));
+    if (!op) continue;
+    const rawVal0 = clause.slice(cursor + op.length).trim();
+    if (!rawVal0) continue;
+    const rawVal = rawVal0.replace(/^["']|["']$/g, "");
     if ((op === "=" || op === "!=" || op === "<>") && rawVal.includes("|")) {
       const vals = rawVal
         .split("|")

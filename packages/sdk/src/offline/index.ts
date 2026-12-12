@@ -104,6 +104,9 @@ function buildQueue(storage: OfflineStorageLike | null, storageKey: string | nul
         signal: options.signal,
       });
       results.push({ batchId: batch.id, result });
+      if (!result.committed) {
+        break;
+      }
       queue.shift();
       persist();
     }

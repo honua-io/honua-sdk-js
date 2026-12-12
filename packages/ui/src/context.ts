@@ -37,9 +37,9 @@ import {
 export function getFeatureId(feature: Feature | null | undefined, fallbackIndex?: number): string {
   if (!feature) return "";
   if (feature.id !== undefined && feature.id !== null) return String(feature.id);
-  const p = feature.properties as Record<string, unknown> | null | undefined;
-  const c = p?.id ?? p?.tmk ?? p?.unitId ?? p?.assetId ?? p?.code ?? p?.name;
-  if (c !== undefined && c !== null && String(c).length > 0) return String(c);
+  const props = feature.properties as Record<string, unknown> | null | undefined;
+  const candidate = props?.id ?? props?.tmk ?? props?.unitId ?? props?.assetId ?? props?.code ?? props?.name;
+  if (candidate !== undefined && candidate !== null && String(candidate).length > 0) return String(candidate);
   return fallbackIndex !== undefined ? `feature-${fallbackIndex}` : "";
 }
 
@@ -61,32 +61,35 @@ function bboxesEqual(a: BBox | null, b: BBox | null, eps = 1e-6): boolean {
 function filterByExtent(features: readonly Feature[], extent: BBox | null): Feature[] {
   if (!extent) return [...features];
   const out: Feature[] = [];
-  for (const f of features) {
-    const fb = computeGeometryBBox(f.geometry);
-    if (fb && bboxesIntersect(fb, extent)) out.push(f);
+  for (const feature of features) {
+    const bbox = computeGeometryBBox(feature.geometry);
+    if (bbox && bboxesIntersect(bbox, extent)) out.push(feature);
   }
   return out;
 }
 
 function inferFields(features: readonly Feature[]): SourceField[] {
-  const m = new Map<string, SourceField["type"]>();
-  for (const f of features.slice(0, 64)) {
-    for (const [k, v] of Object.entries(f.properties ?? {})) {
-      if (m.has(k) || v === null || v === undefined) continue;
-      const t = typeof v;
-      m.set(k, t === "number" || t === "boolean" || t === "string" ? t : "json");
+  const fieldsByName = new Map<string, SourceField["type"]>();
+  for (const feature of features.slice(0, 64)) {
+    for (const [key, value] of Object.entries(feature.properties ?? {})) {
+      if (fieldsByName.has(key) || value === null || value === undefined) continue;
+      const valueType = typeof value;
+      fieldsByName.set(
+        key,
+        valueType === "number" || valueType === "boolean" || valueType === "string" ? valueType : "json",
+      );
     }
   }
-  return [...m.entries()].map(([name, type]) => ({ name, type }));
+  return [...fieldsByName.entries()].map(([name, type]) => ({ name, type }));
 }
 
-function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-interface Sub {
-  readonly fn: (snapshot: ExplorationSnapshot) => void;
+interface SubscriberEntry {
+  readonly listener: (snapshot: ExplorationSnapshot) => void;
   readonly actorId?: string;
 }
 
@@ -108,87 +111,87 @@ export interface ExplorationContextOptions {
 }
 
 export class ExplorationContext implements Disposable {
-  private readonly subs = new Set<Sub>();
-  private readonly pc: BoundedPropertyCache;
-  private readonly pal: readonly string[];
+  readonly #subscribers = new Set<SubscriberEntry>();
+  readonly #propertyCache: BoundedPropertyCache;
+  readonly #palette: readonly string[];
 
-  private sid: string | null;
-  private flds: SourceField[];
-  private allF: Feature[];
-  private fc = new Map<string, FilterClause>();
-  private sq = "";
-  private sf: Feature | null = null;
-  private sfId: string | null = null;
-  private hf: Feature | null = null;
-  private dr = false;
-  private vp: ViewportState | null = null;
-  private ext: BBox | null = null;
-  private vf: boolean;
-  private cam: CameraState | null;
-  private cSeq = 0;
-  private viz: VisualizationPreset | null;
-  private bm: string;
-  private sw: SwipeState | null = null;
-  private st: StoryState | null = null;
-  private ly: LayerEntry[];
-  private cap: SourceCapabilities;
-  private al: AlertMessage[] = [];
-  private ld = false;
-  private err: string | null = null;
-  private cf: string | null;
-  private cc: Record<string, string> = {};
-  private cr = compileInteractions([]);
-  private ver = 0;
-  private dis = false;
-  private aSeq = 0;
-  private sn: ExplorationSnapshot;
-  private ns = false;
-  private pa = new Set<string | null>();
+  #sourceId: string | null;
+  #fields: SourceField[];
+  #allFeatures: Feature[];
+  #filterClauses = new Map<string, FilterClause>();
+  #searchText = "";
+  #selectedFeature: Feature | null = null;
+  #selectedFeatureId: string | null = null;
+  #hoveredFeature: Feature | null = null;
+  #drawerOpen = false;
+  #viewport: ViewportState | null = null;
+  #extent: BBox | null = null;
+  #viewportFilter: boolean;
+  #camera: CameraState | null;
+  #cameraSeq = 0;
+  #visualization: VisualizationPreset | null;
+  #basemap: string;
+  #swipe: SwipeState | null = null;
+  #story: StoryState | null = null;
+  #layers: LayerEntry[];
+  #capabilities: SourceCapabilities;
+  #alerts: AlertMessage[] = [];
+  #loading = false;
+  #error: string | null = null;
+  #colorField: string | null;
+  #categoryColors: Record<string, string> = {};
+  #compiledRules = compileInteractions([]);
+  #version = 0;
+  #disposed = false;
+  #alertSeq = 0;
+  #snapshot: ExplorationSnapshot;
+  #notifyScheduled = false;
+  #pendingActors = new Set<string | null>();
 
   constructor(options: ExplorationContextOptions = {}) {
-    this.pc = new BoundedPropertyCache(options.captureCacheCapacity ?? DEFAULT_CAPTURE_CACHE_CAPACITY);
-    this.pal = options.palette?.length ? options.palette : DEFAULT_CATEGORY_PALETTE;
-    this.sid = options.sourceId ?? null;
-    this.allF = options.features ? [...options.features] : [];
-    this.flds = options.fields ? [...options.fields] : inferFields(this.allF);
-    this.cap = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
-    this.ly = options.layers ? [...options.layers] : [];
-    this.cf = options.colorField ?? null;
-    this.viz = options.visualization ?? null;
-    this.bm = options.basemap ?? "daylight";
-    this.vf = options.viewportFilter ?? false;
-    this.cam = options.camera ? { ...options.camera, seq: ++this.cSeq } : null;
+    this.#propertyCache = new BoundedPropertyCache(options.captureCacheCapacity ?? DEFAULT_CAPTURE_CACHE_CAPACITY);
+    this.#palette = options.palette?.length ? options.palette : DEFAULT_CATEGORY_PALETTE;
+    this.#sourceId = options.sourceId ?? null;
+    this.#allFeatures = options.features ? [...options.features] : [];
+    this.#fields = options.fields ? [...options.fields] : inferFields(this.#allFeatures);
+    this.#capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
+    this.#layers = options.layers ? [...options.layers] : [];
+    this.#colorField = options.colorField ?? null;
+    this.#visualization = options.visualization ?? null;
+    this.#basemap = options.basemap ?? "daylight";
+    this.#viewportFilter = options.viewportFilter ?? false;
+    this.#camera = options.camera ? { ...options.camera, seq: ++this.#cameraSeq } : null;
     if (options.baseFilter) {
-      this.fc.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
+      this.#filterClauses.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
     }
-    if (options.rules?.length) this.cr = compileInteractions(options.rules);
-    this.buildCat();
-    this.sn = this.mkSnap();
+    if (options.rules?.length) this.#compiledRules = compileInteractions(options.rules);
+    this.#buildCategoryColors();
+    this.#snapshot = this.#buildSnapshot();
   }
 
   get isDisposed(): boolean {
-    return this.dis;
+    return this.#disposed;
   }
 
   get subscriberCount(): number {
-    return this.subs.size;
+    return this.#subscribers.size;
   }
 
   get capturedPropertyCacheSize(): number {
-    return this.pc.size;
+    return this.#propertyCache.size;
   }
 
-  getSnapshot = (): ExplorationSnapshot => this.sn;
+  getSnapshot = (): ExplorationSnapshot => this.#snapshot;
 
   subscribe = (
     listener: (snapshot: ExplorationSnapshot) => void,
     options?: ExplorationListenerOptions,
   ): HonuaSubscription => {
-    if (this.dis) return createSubscription(() => {});
-    const e: Sub = { fn: listener, actorId: options?.actorId };
-    this.subs.add(e);
+    if (this.#disposed) return createSubscription(() => {});
+    const entry: SubscriberEntry = { listener, actorId: options?.actorId };
+    this.#subscribers.add(entry);
     return createSubscription(() => {
-      this.subs.delete(e);
+      this.#subscribers.delete(entry);
     }, options?.signal);
   };
 
@@ -196,68 +199,70 @@ export class ExplorationContext implements Disposable {
     if (!feature) return null;
     const id = getFeatureId(feature);
     if (!id) return feature.properties ? { ...feature.properties } : {};
-    return this.pc.capture(id, feature.properties as Record<string, unknown> | undefined);
+    return this.#propertyCache.capture(id, feature.properties as Record<string, unknown> | undefined);
   }
 
   getCapturedProperties(featureId: string): Readonly<Record<string, unknown>> | undefined {
-    return this.pc.get(featureId);
+    return this.#propertyCache.get(featureId);
   }
 
   setRules(rules: readonly InteractionRule[]): void {
-    this.cr = compileInteractions(rules);
+    this.#compiledRules = compileInteractions(rules);
   }
 
   addRules(rules: readonly InteractionRule[]): void {
-    this.cr = compileInteractions([...this.cr.rules, ...rules]);
+    this.#compiledRules = compileInteractions([...this.#compiledRules.rules, ...rules]);
   }
 
   setColorField(field: string | null, options?: MutationOptions): void {
-    if (this.cf === field) return;
-    this.cf = field;
-    this.cc = {};
-    this.buildCat();
-    this.cm(options);
+    if (this.#colorField === field) return;
+    this.#colorField = field;
+    this.#categoryColors = {};
+    this.#buildCategoryColors();
+    this.#commit(options);
   }
 
   getCategoryColor(category: string): string {
-    if (Object.hasOwn(this.cc, category)) return this.cc[category];
-    const k = Object.keys(this.cc).length;
-    const c = k < this.pal.length ? this.pal[k] : "#94a3b8";
-    this.cc = { ...this.cc, [category]: c };
-    return c;
+    if (Object.hasOwn(this.#categoryColors, category)) return this.#categoryColors[category];
+    const index = Object.keys(this.#categoryColors).length;
+    const color = index < this.#palette.length ? this.#palette[index] : "#94a3b8";
+    this.#categoryColors = { ...this.#categoryColors, [category]: color };
+    return color;
   }
 
   async attachSource(source: HonuaSource<any>, options: AttachSourceOptions = {}): Promise<void> {
-    if (this.dis) return;
-    this.sid = source.id;
-    this.ld = true;
-    this.err = null;
-    if (options.colorField) this.cf = options.colorField;
-    if (options.baseFilter) this.fc.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
-    this.commit();
+    if (this.#disposed) return;
+    this.#sourceId = source.id;
+    this.#loading = true;
+    this.#error = null;
+    if (options.colorField) this.#colorField = options.colorField;
+    if (options.baseFilter) {
+      this.#filterClauses.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
+    }
+    this.#commit();
     try {
       const [meta, result] = await Promise.all([
         source.inspect({ signal: options.signal }).catch(() => null),
         source.query({}, { signal: options.signal }),
       ]);
-      if (this.dis) return;
+      if (this.#disposed) return;
       if (meta) {
-        this.cap = { ...DEFAULT_CAPABILITIES, ...meta.capabilities };
-        this.flds = meta.fields.length ? [...meta.fields] : inferFields(result.features);
+        this.#capabilities = { ...DEFAULT_CAPABILITIES, ...meta.capabilities };
+        this.#fields = meta.fields.length ? [...meta.fields] : inferFields(result.features);
       } else {
-        this.flds = inferFields(result.features);
+        this.#fields = inferFields(result.features);
       }
-      this.allF = [...result.features];
-      this.ld = false;
-      this.err = null;
-      this.buildCat();
-      this.syncPrim(options.label ?? meta?.name ?? source.id);
-      this.commit();
-    } catch (e) {
-      if (this.dis) return;
-      this.ld = false;
-      this.err = e instanceof Error ? e.message : String(e);
-      this.commit();
+      this.#allFeatures = [...result.features];
+      this.#loading = false;
+      this.#error = null;
+      this.#buildCategoryColors();
+      this.#syncPrimaryLayer(options.label ?? meta?.name ?? source.id);
+      this.#commit();
+    } catch (err) {
+      if (this.#disposed) return;
+      this.#loading = false;
+      this.#error = err instanceof Error ? err.message : String(err);
+      this.#commit();
     }
   }
 
@@ -272,72 +277,78 @@ export class ExplorationContext implements Disposable {
       readonly actorId?: string;
     },
   ): void {
-    if (this.dis) return;
-    if (options?.sourceId !== undefined) this.sid = options.sourceId;
-    if (options?.capabilities) this.cap = { ...this.cap, ...options.capabilities };
-    if (options?.colorField !== undefined && options.colorField !== this.cf) {
-      this.cf = options.colorField;
-      this.cc = {};
+    if (this.#disposed) return;
+    if (options?.sourceId !== undefined) this.#sourceId = options.sourceId;
+    if (options?.capabilities) this.#capabilities = { ...this.#capabilities, ...options.capabilities };
+    if (options?.colorField !== undefined && options.colorField !== this.#colorField) {
+      this.#colorField = options.colorField;
+      this.#categoryColors = {};
     }
-    this.allF = [...features];
-    this.flds = options?.fields ? [...options.fields] : inferFields(this.allF);
-    this.ld = false;
-    this.err = null;
-    this.buildCat();
-    if (this.sid) this.syncPrim(options?.label ?? this.sid);
-    this.cm(options);
+    this.#allFeatures = [...features];
+    this.#fields = options?.fields ? [...options.fields] : inferFields(this.#allFeatures);
+    this.#loading = false;
+    this.#error = null;
+    this.#buildCategoryColors();
+    if (this.#sourceId) this.#syncPrimaryLayer(options?.label ?? this.#sourceId);
+    this.#commit(options);
   }
 
   upsertFeature(feature: Feature, options?: MutationOptions): void {
-    if (this.dis) return;
+    if (this.#disposed) return;
     const id = getFeatureId(feature);
-    const next = [...this.allF];
-    const i = next.findIndex((f) => getFeatureId(f) === id);
-    if (i >= 0) next[i] = feature;
+    const next = [...this.#allFeatures];
+    const index = next.findIndex((item) => getFeatureId(item) === id);
+    if (index >= 0) next[index] = feature;
     else next.push(feature);
-    this.allF = next;
-    if (this.sfId && this.sfId === id) this.sf = feature;
+    this.#allFeatures = next;
+    if (this.#selectedFeatureId && this.#selectedFeatureId === id) this.#selectedFeature = feature;
     this.captureLayerProperties(feature);
-    if (!this.flds.length) this.flds = inferFields(this.allF);
-    this.buildCat();
-    this.cm(options);
+    if (!this.#fields.length) this.#fields = inferFields(this.#allFeatures);
+    this.#buildCategoryColors();
+    this.#commit(options);
   }
 
   deleteFeature(id: string | number, options?: MutationOptions): void {
-    if (this.dis) return;
-    const t = String(id);
-    this.allF = this.allF.filter((f) => getFeatureId(f) !== t);
-    if (this.sfId === t) {
-      this.sf = null;
-      this.sfId = null;
+    if (this.#disposed) return;
+    const targetId = String(id);
+    this.#allFeatures = this.#allFeatures.filter((feature) => getFeatureId(feature) !== targetId);
+    if (this.#selectedFeatureId === targetId) {
+      this.#selectedFeature = null;
+      this.#selectedFeatureId = null;
     }
-    this.cm(options);
+    this.#commit(options);
   }
 
   setCapabilities(capabilities: Partial<SourceCapabilities>, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.cap = { ...this.cap, ...capabilities };
-    this.cm(options);
+    if (this.#disposed) return;
+    this.#capabilities = { ...this.#capabilities, ...capabilities };
+    this.#commit(options);
   }
 
   setFilter(ownerId: string, expr: FilterExpr | null, options?: MutationOptions): void {
-    if (this.dis || (!this.cap.filter && ownerId !== "base")) return;
+    if (this.#disposed || (!this.#capabilities.filter && ownerId !== "base")) return;
     if (expr === null) {
-      if (!this.fc.has(ownerId)) return;
-      this.fc.delete(ownerId);
+      if (!this.#filterClauses.has(ownerId)) return;
+      this.#filterClauses.delete(ownerId);
     } else {
-      this.fc.set(ownerId, { ownerId, expr, label: options?.label, ...(options?.pinned ? { pinned: true } : {}) });
+      this.#filterClauses.set(ownerId, {
+        ownerId,
+        expr,
+        label: options?.label,
+        ...(options?.pinned ? { pinned: true } : {}),
+      });
     }
-    this.cm(options);
+    this.#commit(options);
   }
 
   setSpatialFilter(ownerId: string, geometry: Geometry | null, options?: MutationOptions): void {
-    if (this.dis || (!this.cap.spatialFilter && !this.cap.filter && ownerId !== "base")) return;
+    if (this.#disposed || (!this.#capabilities.spatialFilter && !this.#capabilities.filter && ownerId !== "base"))
+      return;
     if (geometry === null) {
-      if (!this.fc.has(ownerId)) return;
-      this.fc.delete(ownerId);
+      if (!this.#filterClauses.has(ownerId)) return;
+      this.#filterClauses.delete(ownerId);
     } else {
-      this.fc.set(ownerId, {
+      this.#filterClauses.set(ownerId, {
         ownerId,
         expr: filter.and(),
         geometry,
@@ -345,7 +356,7 @@ export class ExplorationContext implements Disposable {
         ...(options?.pinned ? { pinned: true } : {}),
       });
     }
-    this.cm(options);
+    this.#commit(options);
   }
 
   clearFilter(ownerId: string, options?: MutationOptions): void {
@@ -357,146 +368,160 @@ export class ExplorationContext implements Disposable {
     readonly keepPinned?: boolean;
     readonly actorId?: string;
   }): void {
-    if (this.dis) return;
-    const kb = options?.keepBase ?? true;
-    const kp = options?.keepPinned ?? true;
-    const keep = [...this.fc.entries()].filter(([k, c]) => (kb && k === "base") || (kp && c.pinned));
-    this.fc.clear();
-    for (const [k, c] of keep) this.fc.set(k, c);
-    this.sq = "";
-    this.cm(options);
+    if (this.#disposed) return;
+    const keepBase = options?.keepBase ?? true;
+    const keepPinned = options?.keepPinned ?? true;
+    const retained = [...this.#filterClauses.entries()].filter(
+      ([ownerId, clause]) => (keepBase && ownerId === "base") || (keepPinned && clause.pinned),
+    );
+    this.#filterClauses.clear();
+    for (const [ownerId, clause] of retained) this.#filterClauses.set(ownerId, clause);
+    this.#searchText = "";
+    this.#commit(options);
   }
 
   setSearch(text: string, options?: MutationOptions): void {
-    if (this.dis || this.sq === text) return;
-    this.sq = text;
-    this.cm(options);
+    if (this.#disposed || this.#searchText === text) return;
+    this.#searchText = text;
+    this.#commit(options);
   }
 
-  private normSel(feature: Feature) {
-    const fid = getFeatureId(feature);
+  #normalizeSelection(feature: Feature) {
+    const featureId = getFeatureId(feature);
     const mergedProps: Record<string, unknown> = {
-      ...(fid ? (this.pc.get(fid) ?? {}) : {}),
+      ...(featureId ? (this.#propertyCache.get(featureId) ?? {}) : {}),
       ...((feature.properties as Record<string, unknown> | null) ?? {}),
     };
     const normalized: Feature<Geometry, Record<string, unknown>> = {
       ...feature,
-      id: feature.id ?? fid,
+      id: feature.id ?? featureId,
       properties: mergedProps,
     };
     this.captureLayerProperties(normalized);
-    this.sf = normalized;
-    this.sfId = fid;
-    return { fid, normalized, mergedProps };
+    this.#selectedFeature = normalized;
+    this.#selectedFeatureId = featureId;
+    return { featureId, normalized, mergedProps };
   }
 
   selectFeature(feature: Feature | null, options?: MutationOptions & { readonly openDrawer?: boolean }): void {
-    if (this.dis) return;
+    if (this.#disposed) return;
     if (!feature) {
-      this.sf = null;
-      this.sfId = null;
-      if (options?.openDrawer === false) this.dr = false;
-      this.cm(options);
+      this.#selectedFeature = null;
+      this.#selectedFeatureId = null;
+      if (options?.openDrawer === false) this.#drawerOpen = false;
+      this.#commit(options);
       return;
     }
-    const { fid, normalized, mergedProps } = this.normSel(feature);
-    if (options?.openDrawer) this.dr = true;
-    this.cm(options);
+    const { featureId, normalized, mergedProps } = this.#normalizeSelection(feature);
+    if (options?.openDrawer) this.#drawerOpen = true;
+    this.#commit(options);
     this.dispatchInteraction({
       type: "feature.selected",
-      sourceId: this.sid ?? undefined,
+      sourceId: this.#sourceId ?? undefined,
       from: options?.actorId,
       feature: normalized,
-      featureId: fid,
+      featureId,
       properties: mergedProps,
     });
   }
 
   hoverFeature(feature: Feature | null, options?: MutationOptions): void {
-    if (this.dis) return;
+    if (this.#disposed) return;
     if (feature) this.captureLayerProperties(feature);
-    if ((this.hf ? getFeatureId(this.hf) : null) === (feature ? getFeatureId(feature) : null)) return;
-    this.hf = feature;
-    this.cm(options);
+    const prevId = this.#hoveredFeature ? getFeatureId(this.#hoveredFeature) : null;
+    const nextId = feature ? getFeatureId(feature) : null;
+    if (prevId === nextId) return;
+    this.#hoveredFeature = feature;
+    this.#commit(options);
   }
 
   openDrawer(feature?: Feature | null, options?: MutationOptions): void {
-    if (this.dis) return;
-    if (feature) this.normSel(feature);
-    this.dr = true;
-    this.cm(options);
+    if (this.#disposed) return;
+    if (feature) this.#normalizeSelection(feature);
+    this.#drawerOpen = true;
+    this.#commit(options);
   }
 
   closeDrawer(options?: MutationOptions): void {
-    if (this.dis || !this.dr) return;
-    this.dr = false;
-    this.cm(options);
+    if (this.#disposed || !this.#drawerOpen) return;
+    this.#drawerOpen = false;
+    this.#commit(options);
   }
 
   setViewport(viewport: ViewportState, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.vp = viewport;
-    this.ext = viewport.bbox;
-    this.cm(options);
+    if (this.#disposed) return;
+    this.#viewport = viewport;
+    this.#extent = viewport.bbox;
+    this.#commit(options);
   }
 
   setExtent(bbox: BBox | null, actorIdOrOptions?: string | MutationOptions): void {
-    if (this.dis || bboxesEqual(this.ext, bbox)) return;
-    this.ext = bbox ? ([bbox[0], bbox[1], bbox[2], bbox[3]] as BBox) : null;
-    this.cm(actorIdOrOptions);
+    if (this.#disposed || bboxesEqual(this.#extent, bbox)) return;
+    this.#extent = bbox ? ([bbox[0], bbox[1], bbox[2], bbox[3]] as BBox) : null;
+    this.#commit(actorIdOrOptions);
   }
 
   setViewportFilter(enabled: boolean, options?: MutationOptions): void {
-    if (this.dis || this.vf === enabled) return;
-    this.vf = enabled;
-    this.cm(options);
+    if (this.#disposed || this.#viewportFilter === enabled) return;
+    this.#viewportFilter = enabled;
+    this.#commit(options);
   }
 
-  private evalFlt(excludeOwnerId?: string) {
+  #evaluateFilters(excludeOwnerId?: string) {
     const clauseRecord: Record<string, FilterClause> = {};
     const exprs: FilterExpr[] = [];
-    const geoms: Geometry[] = [];
-    for (const [k, c] of this.fc.entries()) {
-      clauseRecord[k] = c;
-      if (k === excludeOwnerId) continue;
-      if (c.geometry) geoms.push(c.geometry);
-      if (!(c.expr.op === "and" && c.expr.exprs.length === 0)) exprs.push(c.expr);
+    const geometries: Geometry[] = [];
+    for (const [ownerId, clause] of this.#filterClauses.entries()) {
+      clauseRecord[ownerId] = clause;
+      if (ownerId === excludeOwnerId) continue;
+      if (clause.geometry) geometries.push(clause.geometry);
+      if (!(clause.expr.op === "and" && clause.expr.exprs.length === 0)) exprs.push(clause.expr);
     }
     const combinedFilter = combineFilterExprs(exprs);
-    let out = combinedFilter ? this.allF.filter((f) => evaluateFilter(f, combinedFilter)) : this.allF;
-    if (geoms.length) out = out.filter((f) => f.geometry && geoms.every((g) => geometryIntersects(f.geometry, g)));
-    return { filtered: this.doSearch(out), combinedFilter, clauseRecord };
+    let filtered = combinedFilter
+      ? this.#allFeatures.filter((feature) => evaluateFilter(feature, combinedFilter))
+      : this.#allFeatures;
+    if (geometries.length) {
+      filtered = filtered.filter(
+        (feature) => feature.geometry && geometries.every((geom) => geometryIntersects(feature.geometry, geom)),
+      );
+    }
+    return { filtered: this.#filterBySearch(filtered), combinedFilter, clauseRecord };
   }
 
   getVisibleFeatures(options?: VisibleFeaturesOptions): readonly Feature[] {
-    const follow = options?.followExtent ?? this.vf;
-    if (options?.ignoreFilters) return follow && this.ext ? filterByExtent(this.allF, this.ext) : this.allF;
-    if (!options?.excludeOwnerId) return follow && this.ext ? this.sn.extentFeatures : this.sn.features;
-    const base = this.evalFlt(options.excludeOwnerId).filtered;
-    return follow && this.ext ? filterByExtent(base, this.ext) : base;
+    const followExtent = options?.followExtent ?? this.#viewportFilter;
+    if (options?.ignoreFilters) {
+      return followExtent && this.#extent ? filterByExtent(this.#allFeatures, this.#extent) : this.#allFeatures;
+    }
+    if (!options?.excludeOwnerId) {
+      return followExtent && this.#extent ? this.#snapshot.extentFeatures : this.#snapshot.features;
+    }
+    const base = this.#evaluateFilters(options.excludeOwnerId).filtered;
+    return followExtent && this.#extent ? filterByExtent(base, this.#extent) : base;
   }
 
   setCamera(camera: CameraState | null, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.cSeq += 1;
-    this.cam = camera ? { ...camera, seq: this.cSeq } : null;
-    this.cm(options);
+    if (this.#disposed) return;
+    this.#cameraSeq += 1;
+    this.#camera = camera ? { ...camera, seq: this.#cameraSeq } : null;
+    this.#commit(options);
   }
 
   flyToFeature(
     feature: Feature | null | undefined,
     options?: MutationOptions & { readonly zoom?: number; readonly duration?: number },
   ): void {
-    if (this.dis || !feature?.geometry) return;
-    const b = computeGeometryBBox(feature.geometry);
-    if (!b) return;
-    const pt = Math.abs(b[2] - b[0]) < 1e-6 && Math.abs(b[3] - b[1]) < 1e-6;
+    if (this.#disposed || !feature?.geometry) return;
+    const bbox = computeGeometryBBox(feature.geometry);
+    if (!bbox) return;
+    const isPoint = Math.abs(bbox[2] - bbox[0]) < 1e-6 && Math.abs(bbox[3] - bbox[1]) < 1e-6;
     this.setCamera(
-      pt
-        ? { center: [b[0], b[1]], zoom: options?.zoom ?? 14, duration: options?.duration ?? 450 }
+      isPoint
+        ? { center: [bbox[0], bbox[1]], zoom: options?.zoom ?? 14, duration: options?.duration ?? 450 }
         : {
-            bounds: b,
-            center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+            bounds: bbox,
+            center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2],
             zoom: options?.zoom,
             duration: options?.duration ?? 450,
           },
@@ -505,53 +530,54 @@ export class ExplorationContext implements Disposable {
   }
 
   setVisualization(preset: VisualizationPreset | null, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.viz = preset;
-    if (preset?.kind === "categorical" && preset.field && this.cf !== preset.field) {
-      this.cf = preset.field;
-      this.cc = preset.categories ? { ...preset.categories } : {};
-      this.buildCat();
+    if (this.#disposed) return;
+    this.#visualization = preset;
+    if (preset?.kind === "categorical" && preset.field && this.#colorField !== preset.field) {
+      this.#colorField = preset.field;
+      this.#categoryColors = preset.categories ? { ...preset.categories } : {};
+      this.#buildCategoryColors();
     }
-    this.cm(options);
+    this.#commit(options);
   }
 
   setBasemap(basemap: string, options?: MutationOptions): void {
-    if (this.dis) return;
-    const n = basemap.trim() || "daylight";
-    if (this.bm === n) return;
-    this.bm = n;
-    this.cm(options);
+    if (this.#disposed) return;
+    const next = basemap.trim() || "daylight";
+    if (this.#basemap === next) return;
+    this.#basemap = next;
+    this.#commit(options);
   }
 
   setSwipe(swipe: SwipeState | null, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.sw = swipe ? { ...swipe, position: Math.max(0, Math.min(100, swipe.position)) } : null;
-    this.cm(options);
+    if (this.#disposed) return;
+    this.#swipe = swipe ? { ...swipe, position: Math.max(0, Math.min(100, swipe.position)) } : null;
+    this.#commit(options);
   }
 
   setStoryStep(story: StoryState | null, options?: MutationOptions): void {
-    if (this.dis) return;
-    this.st = story;
-    this.cm(options);
+    if (this.#disposed) return;
+    this.#story = story;
+    this.#commit(options);
   }
 
   registerLayer(entry: LayerEntry, options?: MutationOptions): void {
-    if (this.dis) return;
-    const i = this.ly.findIndex((l) => l.id === entry.id);
-    this.ly = i >= 0 ? this.ly.map((l, j) => (j === i ? entry : l)) : [...this.ly, entry];
-    this.cm(options);
+    if (this.#disposed) return;
+    const index = this.#layers.findIndex((layer) => layer.id === entry.id);
+    this.#layers =
+      index >= 0 ? this.#layers.map((layer, idx) => (idx === index ? entry : layer)) : [...this.#layers, entry];
+    this.#commit(options);
   }
 
   toggleLayer(layerId: string, visible?: boolean, options?: MutationOptions): void {
-    if (this.dis) return;
+    if (this.#disposed) return;
     let changed = false;
-    this.ly = this.ly.map((l) => {
-      if (l.id !== layerId) return l;
-      const nv = visible ?? !l.visible;
-      if (nv !== l.visible) changed = true;
-      return { ...l, visible: nv };
+    this.#layers = this.#layers.map((layer) => {
+      if (layer.id !== layerId) return layer;
+      const nextVisible = visible ?? !layer.visible;
+      if (nextVisible !== layer.visible) changed = true;
+      return { ...layer, visible: nextVisible };
     });
-    if (changed) this.cm(options);
+    if (changed) this.#commit(options);
   }
 
   notify(
@@ -562,9 +588,9 @@ export class ExplorationContext implements Disposable {
     },
     options?: MutationOptions,
   ): string {
-    if (this.dis) return "";
-    this.aSeq += 1;
-    const id = alert.id ?? `alert-${this.aSeq}`;
+    if (this.#disposed) return "";
+    this.#alertSeq += 1;
+    const id = alert.id ?? `alert-${this.#alertSeq}`;
     const entry: AlertMessage = {
       id,
       severity: alert.severity,
@@ -573,73 +599,73 @@ export class ExplorationContext implements Disposable {
       timestamp: alert.timestamp ?? new Date().toISOString(),
       dismissible: alert.dismissible ?? true,
     };
-    this.al = [entry, ...this.al.filter((a) => a.id !== id)].slice(0, 20);
-    this.cm(options);
+    this.#alerts = [entry, ...this.#alerts.filter((item) => item.id !== id)].slice(0, 20);
+    this.#commit(options);
     return id;
   }
 
   acknowledgeAlert(id: string, options?: MutationOptions): void {
-    if (this.dis) return;
+    if (this.#disposed) return;
     let changed = false;
     const now = new Date().toISOString();
-    this.al = this.al.map((a) => {
-      if (a.id !== id || a.acknowledged) return a;
+    this.#alerts = this.#alerts.map((alert) => {
+      if (alert.id !== id || alert.acknowledged) return alert;
       changed = true;
-      return { ...a, acknowledged: true, acknowledgedAt: now };
+      return { ...alert, acknowledged: true, acknowledgedAt: now };
     });
-    if (changed) this.cm(options);
+    if (changed) this.#commit(options);
   }
 
   dismissAlert(id: string, options?: MutationOptions): void {
-    if (this.dis) return;
-    const next = this.al.filter((a) => a.id !== id);
-    if (next.length === this.al.length) return;
-    this.al = next;
-    this.cm(options);
+    if (this.#disposed) return;
+    const next = this.#alerts.filter((alert) => alert.id !== id);
+    if (next.length === this.#alerts.length) return;
+    this.#alerts = next;
+    this.#commit(options);
   }
 
   clearAlerts(options?: MutationOptions): void {
-    if (this.dis || !this.al.length) return;
-    this.al = [];
-    this.cm(options);
+    if (this.#disposed || !this.#alerts.length) return;
+    this.#alerts = [];
+    this.#commit(options);
   }
 
   dispatchInteraction(payload: InteractionEventPayload): void {
-    if (this.dis) return;
-    for (const r of this.cr.match(payload)) this.executeRule(r, payload);
+    if (this.#disposed) return;
+    for (const rule of this.#compiledRules.match(payload)) this.executeRule(rule, payload);
   }
 
   executeRule(rule: InteractionRule, payload: InteractionEventPayload): void {
-    const o = { actorId: payload.from };
-    const a = rule.action;
-    if (a === "setFilter") {
+    const mutationOpts = { actorId: payload.from };
+    const action = rule.action;
+    if (action === "setFilter") {
       if (!rule.field) return;
-      const v = resolveEventExpression(rule.value, payload);
+      const value = resolveEventExpression(rule.value, payload);
       this.setFilter(
         rule.ownerId ?? `${payload.from ?? "rule"}:${rule.field}`,
-        buildFilterFromRule(rule.field, rule.op, v),
-        { ...o, label: rule.label ?? `${rule.field} = ${String(v ?? "")}` },
+        buildFilterFromRule(rule.field, rule.op, value),
+        { ...mutationOpts, label: rule.label ?? `${rule.field} = ${String(value ?? "")}` },
       );
-    } else if (a === "clearFilter") {
-      if (rule.ownerId) this.setFilter(rule.ownerId, null, o);
-      else this.clearFilters({ keepBase: true, ...o });
-    } else if (a === "selectFeature") {
-      if (payload.feature) this.selectFeature(payload.feature, o);
-    } else if (a === "openDrawer") {
-      this.openDrawer(payload.feature ?? undefined, o);
-    } else if (a === "closeDrawer") {
-      this.closeDrawer(o);
-    } else if (a === "notify") {
+    } else if (action === "clearFilter") {
+      if (rule.ownerId) this.setFilter(rule.ownerId, null, mutationOpts);
+      else this.clearFilters({ keepBase: true, ...mutationOpts });
+    } else if (action === "selectFeature") {
+      if (payload.feature) this.selectFeature(payload.feature, mutationOpts);
+    } else if (action === "openDrawer") {
+      this.openDrawer(payload.feature ?? undefined, mutationOpts);
+    } else if (action === "closeDrawer") {
+      this.closeDrawer(mutationOpts);
+    } else if (action === "notify") {
       this.notify(
         {
           severity: rule.severity ?? "info",
           title: String(resolveEventExpression(rule.title ?? "Alert", payload)),
           detail: rule.detail ? String(resolveEventExpression(rule.detail, payload)) : undefined,
         },
-        o,
+        mutationOpts,
       );
-    } else if (a === "setViewport" && payload.viewport) {
-      this.setViewport(payload.viewport, o);
+    } else if (action === "setViewport" && payload.viewport) {
+      this.setViewport(payload.viewport, mutationOpts);
     }
   }
 
@@ -649,9 +675,11 @@ export class ExplorationContext implements Disposable {
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean; readonly where?: FilterExpr | null },
   ): MetricResult {
     const visible = this.getVisibleFeatures(options);
-    const w = options?.where ?? null;
-    const active = w ? visible.filter((f) => evaluateFilter(f, w)) : visible;
-    const baseSet = w ? this.sn.allFeatures.filter((f) => evaluateFilter(f, w)) : this.sn.allFeatures;
+    const whereExpr = options?.where ?? null;
+    const active = whereExpr ? visible.filter((feature) => evaluateFilter(feature, whereExpr)) : visible;
+    const baseSet = whereExpr
+      ? this.#snapshot.allFeatures.filter((feature) => evaluateFilter(feature, whereExpr))
+      : this.#snapshot.allFeatures;
     const value = aggregateMetric(active, stat, field);
     const baseline = aggregateMetric(baseSet, stat, field);
     const delta = value - baseline;
@@ -661,7 +689,7 @@ export class ExplorationContext implements Disposable {
       delta,
       deltaPct: baseline !== 0 ? (delta / Math.abs(baseline)) * 100 : null,
       count: active.length,
-      totalCount: w ? visible.length : this.sn.allFeatures.length,
+      totalCount: whereExpr ? visible.length : this.#snapshot.allFeatures.length,
     };
   }
 
@@ -672,11 +700,11 @@ export class ExplorationContext implements Disposable {
     ownerId?: string,
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
   ): readonly ChartGroupDatum[] {
-    let actCat: string | null = null;
+    let activeCategory: string | null = null;
     if (ownerId && !options?.ignoreFilters) {
-      const own = this.fc.get(ownerId);
-      if (own?.expr.op === "eq" && own.expr.field === groupBy && own.expr.value !== null) {
-        actCat = String(own.expr.value);
+      const ownClause = this.#filterClauses.get(ownerId);
+      if (ownClause?.expr.op === "eq" && ownClause.expr.field === groupBy && ownClause.expr.value !== null) {
+        activeCategory = String(ownClause.expr.value);
       }
     }
     const baseSet = this.getVisibleFeatures({
@@ -684,31 +712,31 @@ export class ExplorationContext implements Disposable {
       excludeOwnerId: ownerId,
       ignoreFilters: options?.ignoreFilters,
     });
-    const grp = new Map<string, Feature[]>();
-    for (const f of baseSet) {
-      const raw = (f.properties as Record<string, unknown> | null)?.[groupBy];
-      const k = raw === undefined || raw === null || raw === "" ? "Unknown" : String(raw);
-      const b = grp.get(k);
-      if (b) b.push(f);
-      else grp.set(k, [f]);
+    const groups = new Map<string, Feature[]>();
+    for (const feature of baseSet) {
+      const raw = (feature.properties as Record<string, unknown> | null)?.[groupBy];
+      const key = raw === undefined || raw === null || raw === "" ? "Unknown" : String(raw);
+      const bucket = groups.get(key);
+      if (bucket) bucket.push(feature);
+      else groups.set(key, [feature]);
     }
-    const entries = [...grp.entries()]
+    const entries = [...groups.entries()]
       .map(([category, items]) => ({ category, count: items.length, value: aggregateMetric(items, stat, valueField) }))
       .sort((a, b) => b.value - a.value || a.category.localeCompare(b.category));
-    const tot = entries.reduce((s, x) => s + Math.max(0, x.value), 0);
-    const matchCf = !this.cf || groupBy === this.cf;
-    return entries.map((x, i) => ({
-      ...x,
-      share: tot > 0 ? x.value / tot : 0,
+    const total = entries.reduce((sum, entry) => sum + Math.max(0, entry.value), 0);
+    const matchesColorField = !this.#colorField || groupBy === this.#colorField;
+    return entries.map((entry, index) => ({
+      ...entry,
+      share: total > 0 ? entry.value / total : 0,
       color:
-        x.category === "Unknown"
+        entry.category === "Unknown"
           ? "#cbd5e1"
-          : matchCf
-            ? this.getCategoryColor(x.category)
-            : i < this.pal.length
-              ? this.pal[i]
+          : matchesColorField
+            ? this.getCategoryColor(entry.category)
+            : index < this.#palette.length
+              ? this.#palette[index]
               : "#94a3b8",
-      active: actCat === x.category,
+      active: activeCategory === entry.category,
     }));
   }
 
@@ -717,16 +745,18 @@ export class ExplorationContext implements Disposable {
     options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean },
   ): string {
     const rows = this.getVisibleFeatures(options);
-    const cols = fields?.length
+    const columns = fields?.length
       ? [...fields]
-      : this.flds.length
-        ? this.flds.map((f) => f.name)
+      : this.#fields.length
+        ? this.#fields.map((field) => field.name)
         : rows[0]?.properties
           ? Object.keys(rows[0].properties)
           : [];
     return [
-      cols.map(csvCell).join(","),
-      ...rows.map((f) => cols.map((c) => csvCell((f.properties as Record<string, unknown> | null)?.[c])).join(",")),
+      columns.map(csvCell).join(","),
+      ...rows.map((feature) =>
+        columns.map((column) => csvCell((feature.properties as Record<string, unknown> | null)?.[column])).join(","),
+      ),
     ].join("\n");
   }
 
@@ -735,127 +765,126 @@ export class ExplorationContext implements Disposable {
   }
 
   dispose(): void {
-    if (this.dis) return;
-    this.dis = true;
-    this.subs.clear();
-    this.pc.clear();
-    this.fc.clear();
-    this.pa.clear();
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#subscribers.clear();
+    this.#propertyCache.clear();
+    this.#filterClauses.clear();
+    this.#pendingActors.clear();
   }
 
   [Symbol.dispose](): void {
     this.dispose();
   }
 
-  private syncPrim(label: string): void {
-    if (!this.sid) return;
+  #syncPrimaryLayer(label: string): void {
+    if (!this.#sourceId) return;
     const legendItems =
-      this.cf && Object.keys(this.cc).length
-        ? Object.entries(this.cc).map(([l, color]) => ({ label: l, color }))
+      this.#colorField && Object.keys(this.#categoryColors).length
+        ? Object.entries(this.#categoryColors).map(([itemLabel, color]) => ({ label: itemLabel, color }))
         : undefined;
-    if (!this.ly.some((l) => l.id === this.sid)) {
-      this.ly = [
+    if (!this.#layers.some((layer) => layer.id === this.#sourceId)) {
+      this.#layers = [
         {
-          id: this.sid,
-          label: label === this.sid && /[-_]/.test(label) && !/\s/.test(label) ? formatLabel(label) : label,
+          id: this.#sourceId,
+          label: label === this.#sourceId && /[-_]/.test(label) && !/\s/.test(label) ? formatLabel(label) : label,
           visible: true,
           kind: "primary",
-          color: this.pal[0],
+          color: this.#palette[0],
           legendItems,
           interactive: true,
         },
-        ...this.ly,
+        ...this.#layers,
       ];
     } else if (legendItems) {
-      this.ly = this.ly.map((l) => (l.id === this.sid ? { ...l, legendItems } : l));
+      this.#layers = this.#layers.map((layer) => (layer.id === this.#sourceId ? { ...layer, legendItems } : layer));
     }
   }
 
-  private buildCat(): void {
-    if (!this.cf) return;
-    const next: Record<string, string> = { ...this.cc };
+  #buildCategoryColors(): void {
+    if (!this.#colorField) return;
+    const next: Record<string, string> = { ...this.#categoryColors };
     const counts = new Map<string, number>();
-    for (const f of this.allF) {
-      const raw = (f.properties as Record<string, unknown> | null)?.[this.cf];
+    for (const feature of this.#allFeatures) {
+      const raw = (feature.properties as Record<string, unknown> | null)?.[this.#colorField];
       if (raw === undefined || raw === null || raw === "") continue;
-      const k = String(raw);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const key = String(raw);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    let i = Object.keys(next).length;
-    for (const [k] of [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
-      if (!Object.hasOwn(next, k)) {
-        next[k] = i < this.pal.length ? this.pal[i] : "#94a3b8";
-        i += 1;
+    let colorIndex = Object.keys(next).length;
+    for (const [key] of [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+      if (!Object.hasOwn(next, key)) {
+        next[key] = colorIndex < this.#palette.length ? this.#palette[colorIndex] : "#94a3b8";
+        colorIndex += 1;
       }
     }
-    this.cc = next;
+    this.#categoryColors = next;
   }
 
-  private doSearch(features: readonly Feature[]): Feature[] {
-    const q = this.sq.trim().toLowerCase();
-    if (!q) return [...features];
+  #filterBySearch(features: readonly Feature[]): Feature[] {
+    const query = this.#searchText.trim().toLowerCase();
+    if (!query) return [...features];
     return features.filter(
-      (f) =>
-        getFeatureId(f).toLowerCase().includes(q) ||
-        Object.values(f.properties ?? {}).some((v) => v != null && String(v).toLowerCase().includes(q)),
+      (feature) =>
+        getFeatureId(feature).toLowerCase().includes(query) ||
+        Object.values(feature.properties ?? {}).some(
+          (value) => value != null && String(value).toLowerCase().includes(query),
+        ),
     );
   }
 
-  private mkSnap(): ExplorationSnapshot {
-    const { filtered: af, combinedFilter, clauseRecord } = this.evalFlt();
-    const extentFeatures = this.ext ? filterByExtent(af, this.ext) : af;
+  #buildSnapshot(): ExplorationSnapshot {
+    const { filtered, combinedFilter, clauseRecord } = this.#evaluateFilters();
+    const extentFeatures = this.#extent ? filterByExtent(filtered, this.#extent) : filtered;
     return {
-      sourceId: this.sid,
-      fields: this.flds,
-      allFeatures: this.allF,
-      features: this.vf && this.ext ? extentFeatures : af,
+      sourceId: this.#sourceId,
+      fields: this.#fields,
+      allFeatures: this.#allFeatures,
+      features: this.#viewportFilter && this.#extent ? extentFeatures : filtered,
       extentFeatures,
       filterClauses: clauseRecord,
       combinedFilter,
-      searchText: this.sq,
-      selectedFeature: this.sf,
-      selectedFeatureId: this.sfId,
-      hoveredFeature: this.hf,
-      drawerOpen: this.dr,
-      viewport: this.vp,
-      extent: this.ext,
-      viewportFilter: this.vf,
-      camera: this.cam,
-      visualization: this.viz,
-      basemap: this.bm,
-      swipe: this.sw,
-      story: this.st,
-      layers: this.ly,
-      capabilities: this.cap,
-      alerts: this.al,
-      loading: this.ld,
-      error: this.err,
-      colorField: this.cf,
-      categoryColors: this.cc,
-      version: this.ver,
+      searchText: this.#searchText,
+      selectedFeature: this.#selectedFeature,
+      selectedFeatureId: this.#selectedFeatureId,
+      hoveredFeature: this.#hoveredFeature,
+      drawerOpen: this.#drawerOpen,
+      viewport: this.#viewport,
+      extent: this.#extent,
+      viewportFilter: this.#viewportFilter,
+      camera: this.#camera,
+      visualization: this.#visualization,
+      basemap: this.#basemap,
+      swipe: this.#swipe,
+      story: this.#story,
+      layers: this.#layers,
+      capabilities: this.#capabilities,
+      alerts: this.#alerts,
+      loading: this.#loading,
+      error: this.#error,
+      colorField: this.#colorField,
+      categoryColors: this.#categoryColors,
+      version: this.#version,
     };
   }
 
-  private cm(o?: MutationOptions | string): void {
-    this.commit(typeof o === "string" ? o : o?.actorId);
-  }
-
-  private commit(actorId?: string): void {
-    this.ver += 1;
-    this.sn = this.mkSnap();
-    this.pa.add(actorId ?? null);
-    if (!this.ns) {
-      this.ns = true;
+  #commit(optionsOrActor?: MutationOptions | string): void {
+    const actorId = typeof optionsOrActor === "string" ? optionsOrActor : optionsOrActor?.actorId;
+    this.#version += 1;
+    this.#snapshot = this.#buildSnapshot();
+    this.#pendingActors.add(actorId ?? null);
+    if (!this.#notifyScheduled) {
+      this.#notifyScheduled = true;
       queueMicrotask(() => {
-        this.ns = false;
-        if (this.dis) return;
-        const actors = new Set(this.pa);
-        this.pa.clear();
-        const cur = this.sn;
-        const single = actors.size === 1 ? [...actors][0] : null;
-        for (const s of [...this.subs]) {
-          if (single && s.actorId && s.actorId === single) continue;
-          s.fn(cur);
+        this.#notifyScheduled = false;
+        if (this.#disposed) return;
+        const actors = new Set(this.#pendingActors);
+        this.#pendingActors.clear();
+        const current = this.#snapshot;
+        const singleActor = actors.size === 1 ? [...actors][0] : null;
+        for (const entry of [...this.#subscribers]) {
+          if (singleActor && entry.actorId && entry.actorId === singleActor) continue;
+          entry.listener(current);
         }
       });
     }
@@ -873,15 +902,15 @@ function aggregateMetric(features: readonly Feature[], stat: MetricStat, field?:
   let count = 0;
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
-  for (const f of features) {
-    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+  for (const feature of features) {
+    const raw = (feature.properties as Record<string, unknown> | null)?.[field];
     if (raw === null || raw === undefined || raw === "") continue;
-    const n = typeof raw === "number" ? raw : Number(raw);
-    if (!Number.isFinite(n)) continue;
-    sum += n;
+    const numeric = typeof raw === "number" ? raw : Number(raw);
+    if (!Number.isFinite(numeric)) continue;
+    sum += numeric;
     count += 1;
-    if (n < min) min = n;
-    if (n > max) max = n;
+    if (numeric < min) min = numeric;
+    if (numeric > max) max = numeric;
   }
   if (!count) return 0;
   return stat === "sum" ? sum : stat === "avg" ? sum / count : stat === "min" ? min : max;

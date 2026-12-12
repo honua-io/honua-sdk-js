@@ -12,6 +12,35 @@ describe("@honua/migrate quarantine", () => {
     const pt = esriGeometryToGeoJson({ x: -156.33, y: 20.8, spatialReference: { wkid: 4326 } });
     expect(pt).toEqual({ type: "Point", coordinates: [-156.33, 20.8] });
     expect(geoJsonToEsriGeometry(pt)).toEqual({ x: -156.33, y: 20.8, spatialReference: { wkid: 4326 } });
+
+    const mp = esriGeometryToGeoJson({
+      points: [
+        [-156.33, 20.8],
+        [-157.85, 21.3],
+      ],
+      spatialReference: { wkid: 4326 },
+    });
+    expect(mp).toEqual({
+      type: "MultiPoint",
+      coordinates: [
+        [-156.33, 20.8],
+        [-157.85, 21.3],
+      ],
+    });
+    expect(geoJsonToEsriGeometry(mp)).toEqual({
+      points: [
+        [-156.33, 20.8],
+        [-157.85, 21.3],
+      ],
+      spatialReference: { wkid: 4326 },
+    });
+
+    expect(() =>
+      geoJsonToEsriGeometry({
+        type: "GeometryCollection",
+        geometries: [{ type: "Point", coordinates: [1, 2] }],
+      }),
+    ).toThrow(/Unsupported GeoJSON geometry type.*GeometryCollection/);
   });
 
   it("converts legacy WebMap JSON into Honua v1 sources", () => {

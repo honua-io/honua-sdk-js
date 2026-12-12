@@ -131,9 +131,25 @@ async function readErrorBody(response: Response): Promise<unknown> {
   }
 }
 
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
+function trimLeadingSlashes(value: string): string {
+  let start = 0;
+  while (start < value.length && value.charCodeAt(start) === 47) {
+    start += 1;
+  }
+  return start === 0 ? value : value.slice(start);
+}
+
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
-  const baseUrl = rawBase ? rawBase.replace(/\/+$/, "") : undefined;
+  const baseUrl = rawBase ? trimTrailingSlashes(rawBase) : undefined;
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const retries = options.retries ?? DEFAULT_RETRIES;
@@ -145,7 +161,7 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     if (!baseUrl) {
       return pathOrUrl;
     }
-    return `${baseUrl}/${pathOrUrl.replace(/^\/+/, "")}`;
+    return `${baseUrl}/${trimLeadingSlashes(pathOrUrl)}`;
   }
 
   async function buildHeaders(extra?: Readonly<Record<string, string>>): Promise<Record<string, string>> {
@@ -168,7 +184,11 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
     return merged;
   }
 
-  async function request(urlOrPath: string, req: HttpRequestOptions = {}): Promise<Response> {
+  async function executeRequest<T>(
+    urlOrPath: string,
+    req: HttpRequestOptions = {},
+    consume?: (response: Response) => Promise<T>,
+  ): Promise<T> {
     const url = resolveUrl(urlOrPath);
     const method = req.method ?? "GET";
     const maxRetries = req.retries ?? retries;
@@ -179,30 +199,46 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         throw new HonuaAbortError();
       }
       const headers = await buildHeaders(req.headers);
-      const controller = new AbortController();
       let timedOut = false;
+      let keepSignalConnected = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
+      let fetchSignal: AbortSignal | undefined = req.signal;
 
-      const onCallerAbort = () => controller.abort(req.signal?.reason);
-      req.signal?.addEventListener("abort", onCallerAbort, { once: true });
+      if (effectiveTimeout > 0) {
+        const timeoutController = new AbortController();
+        timer = setTimeout(() => {
+          timedOut = true;
+          timeoutController.abort();
+        }, effectiveTimeout);
 
-      const timer =
-        effectiveTimeout > 0
-          ? setTimeout(() => {
-              timedOut = true;
-              controller.abort();
-            }, effectiveTimeout)
-          : undefined;
+        if (req.signal) {
+          if (typeof AbortSignal.any === "function") {
+            fetchSignal = AbortSignal.any([req.signal, timeoutController.signal]);
+          } else {
+            onCallerAbort = () => timeoutController.abort(req.signal?.reason);
+            req.signal.addEventListener("abort", onCallerAbort, { once: true });
+            fetchSignal = timeoutController.signal;
+          }
+        } else {
+          fetchSignal = timeoutController.signal;
+        }
+      }
 
       try {
         const response = await fetchImpl(url, {
           method,
           headers,
           body: req.body,
-          signal: controller.signal,
+          signal: fetchSignal,
         });
 
         if (response.ok) {
-          return response;
+          if (consume) {
+            return await consume(response);
+          }
+          keepSignalConnected = true;
+          return response as unknown as T;
         }
 
         const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
@@ -299,19 +335,28 @@ export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
         });
       } finally {
         if (timer !== undefined) clearTimeout(timer);
-        req.signal?.removeEventListener("abort", onCallerAbort);
+        if (onCallerAbort && !keepSignalConnected) {
+          req.signal?.removeEventListener("abort", onCallerAbort);
+        }
       }
     }
 
     throw new HonuaNetworkError("Exhausted retry budget");
   }
 
-  async function json<T = unknown>(urlOrPath: string, req: HttpRequestOptions = {}): Promise<T> {
-    const response = await request(urlOrPath, {
-      ...req,
-      headers: { Accept: "application/json", ...req.headers },
-    });
-    return (await response.json()) as T;
+  function request(urlOrPath: string, req: HttpRequestOptions = {}): Promise<Response> {
+    return executeRequest<Response>(urlOrPath, req);
+  }
+
+  function json<T = unknown>(urlOrPath: string, req: HttpRequestOptions = {}): Promise<T> {
+    return executeRequest<T>(
+      urlOrPath,
+      {
+        ...req,
+        headers: { Accept: "application/json", ...req.headers },
+      },
+      (response) => response.json() as Promise<T>,
+    );
   }
 
   return {

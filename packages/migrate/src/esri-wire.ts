@@ -28,6 +28,11 @@ export interface EsriPoint {
   readonly spatialReference?: { readonly wkid?: number; readonly latestWkid?: number };
 }
 
+export interface EsriMultipoint {
+  readonly points: readonly Position[];
+  readonly spatialReference?: { readonly wkid?: number; readonly latestWkid?: number };
+}
+
 export interface EsriPolyline {
   readonly paths: readonly (readonly Position[])[];
   readonly spatialReference?: { readonly wkid?: number; readonly latestWkid?: number };
@@ -46,7 +51,7 @@ export interface EsriEnvelope {
   readonly spatialReference?: { readonly wkid?: number; readonly latestWkid?: number };
 }
 
-export type EsriGeometry = EsriPoint | EsriPolyline | EsriPolygon | EsriEnvelope;
+export type EsriGeometry = EsriPoint | EsriMultipoint | EsriPolyline | EsriPolygon | EsriEnvelope;
 
 export interface EsriQueryParams {
   readonly where?: string;
@@ -65,6 +70,12 @@ export function esriGeometryToGeoJson(geom: EsriGeometry): Geometry {
     return {
       type: "Point",
       coordinates: geom.z !== undefined ? [geom.x, geom.y, geom.z] : [geom.x, geom.y],
+    };
+  }
+  if ("points" in geom) {
+    return {
+      type: "MultiPoint",
+      coordinates: geom.points.map((p) => [...p]),
     };
   }
   if ("paths" in geom) {
@@ -99,6 +110,8 @@ export function geoJsonToEsriGeometry(geom: Geometry, wkid = 4326): EsriGeometry
         ...(geom.coordinates[2] !== undefined ? { z: geom.coordinates[2] } : {}),
         spatialReference,
       };
+    case "MultiPoint":
+      return { points: geom.coordinates.map((p) => [...p]), spatialReference };
     case "LineString":
       return { paths: [geom.coordinates], spatialReference };
     case "MultiLineString":
@@ -108,7 +121,9 @@ export function geoJsonToEsriGeometry(geom: Geometry, wkid = 4326): EsriGeometry
     case "MultiPolygon":
       return { rings: geom.coordinates.flat(), spatialReference };
     default: {
-      return { x: 0, y: 0, spatialReference };
+      throw new Error(
+        `Unsupported GeoJSON geometry type for Esri wire conversion: ${(geom as { type?: string }).type ?? "unknown"}`,
+      );
     }
   }
 }

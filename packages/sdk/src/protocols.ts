@@ -1,7 +1,7 @@
 import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import { applyQueryInMemory, compileFilter, computeFeaturesBBox } from "./filter.js";
-import type { HttpTransport } from "./http.js";
+import { type HttpTransport, trimTrailingSlashes } from "./http.js";
 import { createFeatureStream } from "./realtime.js";
 import type {
   EditOptions,
@@ -65,6 +65,23 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
   const store: Feature<Geometry, P>[] = Array.isArray(input.features)
     ? (input.features as Feature<Geometry, P>[]).map((f) => ({ ...f }))
     : ((input.features as FeatureCollection).features as Feature<Geometry, P>[]).map((f) => ({ ...f }));
+
+  let nextAutoId = 1;
+  for (const f of store) {
+    const numericId = typeof f.id === "number" ? f.id : typeof f.id === "string" ? Number(f.id) : Number.NaN;
+    if (Number.isInteger(numericId) && numericId >= nextAutoId) {
+      nextAutoId = numericId + 1;
+    }
+  }
+
+  function allocateUniqueId(): number {
+    while (store.some((f) => f.id === nextAutoId || String(f.id) === String(nextAutoId))) {
+      nextAutoId += 1;
+    }
+    const allocated = nextAutoId;
+    nextAutoId += 1;
+    return allocated;
+  }
 
   const capabilities: SourceCapabilities = {
     ...DEFAULT_REMOTE_CAPS,
@@ -140,7 +157,13 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
       let failed = false;
 
       for (const item of edits.adds ?? []) {
-        const nextId = item.id ?? store.length + 1;
+        const nextId = item.id ?? allocateUniqueId();
+        if (item.id !== undefined) {
+          const numericId = typeof item.id === "number" ? item.id : Number(item.id);
+          if (Number.isInteger(numericId) && numericId >= nextAutoId) {
+            nextAutoId = numericId + 1;
+          }
+        }
         store.push({ ...(item as Feature<Geometry, P>), id: nextId });
         adds.push({ id: nextId, success: true });
       }
@@ -214,11 +237,36 @@ function extractFeaturesFromPayload<P extends Record<string, unknown>>(payload: 
 }
 
 function defaultStreamUrl(url: string, protocol: SourceProtocol): string {
-  const clean = url.replace(/\/+$/, "");
+  const clean = trimTrailingSlashes(url);
   if (protocol === "honua" || protocol === "grpc") {
     return `${clean}/stream`;
   }
   return clean;
+}
+
+function extractServerTotalCount(payload: Record<string, unknown>): number | undefined {
+  for (const key of ["numberMatched", "totalFeatures", "@odata.count", "count"] as const) {
+    const val = payload[key];
+    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+function extractNextPageUrl(payload: Record<string, unknown>, baseUrl: string): string | undefined {
+  if (typeof payload["@odata.nextLink"] === "string" && payload["@odata.nextLink"].length > 0) {
+    return new URL(payload["@odata.nextLink"], baseUrl).toString();
+  }
+  if (Array.isArray(payload.links)) {
+    const nextLink = (payload.links as Array<{ rel?: unknown; href?: unknown }>).find(
+      (link) => link && link.rel === "next" && typeof link.href === "string" && link.href.length > 0,
+    );
+    if (nextLink && typeof nextLink.href === "string") {
+      return new URL(nextLink.href, baseUrl).toString();
+    }
+  }
+  return undefined;
 }
 
 export function createRemoteFeatureSource<P extends Record<string, unknown> = Record<string, unknown>>(
@@ -252,7 +300,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     }
 
     const pushdown: string[] = [];
-    const base = resolvedUrl.replace(/\/+$/, "");
+    const base = trimTrailingSlashes(resolvedUrl);
     let endpoint = base;
     if (protocol === "ogc" && !/\/items$/i.test(base)) {
       endpoint = `${base}/items`;
@@ -468,8 +516,54 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     },
 
     async count(query, opts) {
-      const res = await this.query({ ...query, includeGeometry: false }, opts);
-      return res.features.length;
+      const baseQuery: HonuaQuery = { ...query, includeGeometry: false };
+      const shouldFilterLocally =
+        protocol === "geojson" || (protocol === "stac" && /\.json(?:[?#].*)?$/i.test(resolvedUrl));
+      if (shouldFilterLocally) {
+        const res = await this.query(baseQuery, opts);
+        return res.features.length;
+      }
+
+      const signal = opts?.signal ?? options.signal;
+      let total = 0;
+      let offset = 0;
+      let nextUrl: string | undefined;
+
+      while (true) {
+        const targetUrl = nextUrl ?? buildQueryUrl(offset > 0 ? { ...baseQuery, offset } : baseQuery).url;
+        const payload = await transport.json<Record<string, unknown>>(targetUrl, {
+          headers: options.headers,
+          signal,
+        });
+        if (total === 0) {
+          const serverTotal = extractServerTotalCount(payload);
+          if (serverTotal !== undefined) {
+            return serverTotal;
+          }
+        }
+        const features = extractFeaturesFromPayload<P>(payload);
+        total += features.length;
+        const truncated = Boolean(payload.truncated ?? payload.exceededTransferLimit ?? false);
+        const explicitNextOffset = typeof payload.nextOffset === "number" ? payload.nextOffset : undefined;
+        const linkNext = extractNextPageUrl(payload, targetUrl);
+
+        if (linkNext && linkNext !== targetUrl) {
+          nextUrl = linkNext;
+          offset += features.length;
+          continue;
+        }
+        if (!truncated) {
+          break;
+        }
+        const nextOffset = explicitNextOffset ?? offset + features.length;
+        if (features.length === 0 || nextOffset <= offset) {
+          break;
+        }
+        nextUrl = undefined;
+        offset = nextOffset;
+      }
+
+      return total;
     },
 
     async extent(query, opts) {
@@ -493,7 +587,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       }
       // Atomic edits by default across OData, WFS, GeoServices, Honua REST, and gRPC!
       const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
-      const base = resolvedUrl.replace(/\/+$/, "");
+      const base = trimTrailingSlashes(resolvedUrl);
 
       const headers: Record<string, string> = {
         "Content-Type": "application/json",

@@ -19,7 +19,12 @@ function parseSourceLocator(endpoint: string | null, src: string): string | { se
   const cleaned = src.includes(":") ? src.slice(src.indexOf(":") + 1) : src;
   const i = cleaned.lastIndexOf("/");
   if (i > 0 && endpoint) return { service: cleaned.slice(0, i), layer: cleaned.slice(i + 1) };
-  return endpoint ? `${endpoint.replace(/\/+$/, "")}/${src.replace(/^\/+/, "")}` : src;
+  if (!endpoint) return src;
+  let end = endpoint.length;
+  while (end > 0 && endpoint.charCodeAt(end - 1) === 47) end -= 1;
+  let start = 0;
+  while (start < src.length && src.charCodeAt(start) === 47) start += 1;
+  return `${endpoint.slice(0, end)}/${src.slice(start)}`;
 }
 
 /**
@@ -40,42 +45,43 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     "sync-url",
   ] as const;
 
-  private ctx: ExplorationContext;
-  private client: HonuaClient | null = null;
-  private loadAbort: AbortController | null = null;
-  private hydKey: string | null = null;
-  private srcWait: (() => void) | null = null;
-  private urlClean: (() => void) | null = null;
-  private urlTimer: ReturnType<typeof setTimeout> | null = null;
-  private inUrl = false;
-  private srcVal: RegisteredSourceInput | string | null = null;
+  #context: ExplorationContext;
+  #client: HonuaClient | null = null;
+  #clientEndpoint: string | null = null;
+  #loadAbort: AbortController | null = null;
+  #hydrationKey: string | null = null;
+  #sourceWait: (() => void) | null = null;
+  #urlCleanup: (() => void) | null = null;
+  #urlTimer: ReturnType<typeof setTimeout> | null = null;
+  #syncingUrl = false;
+  #sourceValue: RegisteredSourceInput | string | null = null;
 
   constructor() {
     super();
-    this.ctx = createExplorationContext();
+    this.#context = createExplorationContext();
   }
 
   get context(): ExplorationContext {
-    return this.ctx;
+    return this.#context;
   }
 
   get source(): RegisteredSourceInput | string | null {
-    return this.srcVal ?? this.getAttribute("source");
+    return this.#sourceValue ?? this.getAttribute("source");
   }
 
   set source(input: RegisteredSourceInput | string | null) {
-    this.srcVal = input;
+    this.#sourceValue = input;
     if (!input) return;
     if (typeof input === "string") {
       if (this.getAttribute("source") !== input) this.setAttribute("source", input);
-      void this.hydAttrs();
+      void this.#hydrateAttributes();
       return;
     }
-    void this.hydInput(input);
+    void this.#hydrateInput(input);
   }
 
   setFeatures(features: readonly Feature[], sourceId?: string): void {
-    this.ctx.setFeatures(features, {
+    this.#context.setFeatures(features, {
       sourceId: sourceId ?? this.getAttribute("source") ?? "features",
       colorField: this.getAttribute("color-field") ?? undefined,
     });
@@ -83,150 +89,151 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   connectedCallback(): void {
     ensureHonuaTheme();
-    if (this.ctx.isDisposed) {
-      this.ctx = createExplorationContext();
+    if (this.#context.isDisposed) {
+      this.#context = createExplorationContext();
     }
-    this.addEventListener("context-request", this.onCtxReq as EventListener);
-    this.addEventListener("click", this.onToggleClick);
-    if (typeof document !== "undefined") document.addEventListener("keydown", this.onKey);
+    this.addEventListener("context-request", this.#onContextRequest as EventListener);
+    this.addEventListener("click", this.#onToggleClick);
+    if (typeof document !== "undefined") document.addEventListener("keydown", this.#onKeyDown);
     const colorField = this.getAttribute("color-field");
     if (colorField) {
-      this.ctx.setColorField(colorField);
+      this.#context.setColorField(colorField);
     }
-    this.readInline();
-    void this.hydAttrs();
-    this.startUrl();
+    this.#readInline();
+    void this.#hydrateAttributes();
+    this.#startUrlSync();
   }
 
   disconnectedCallback(): void {
-    this.removeEventListener("context-request", this.onCtxReq as EventListener);
-    this.removeEventListener("click", this.onToggleClick);
-    if (typeof document !== "undefined") document.removeEventListener("keydown", this.onKey);
-    this.srcWait?.();
-    this.srcWait = null;
-    this.stopUrl();
-    this.loadAbort?.abort();
-    this.loadAbort = null;
-    this.ctx.dispose();
-    if (this.client) {
-      void this.client.dispose();
-      this.client = null;
+    this.removeEventListener("context-request", this.#onContextRequest as EventListener);
+    this.removeEventListener("click", this.#onToggleClick);
+    if (typeof document !== "undefined") document.removeEventListener("keydown", this.#onKeyDown);
+    this.#sourceWait?.();
+    this.#sourceWait = null;
+    this.#stopUrlSync();
+    this.#loadAbort?.abort();
+    this.#loadAbort = null;
+    this.#context.dispose();
+    if (this.#client) {
+      void this.#client.dispose();
+      this.#client = null;
+      this.#clientEndpoint = null;
     }
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
     if (name === "color-field") {
-      this.ctx.setColorField(newValue);
+      this.#context.setColorField(newValue);
     } else if (name === "theme") {
       this.querySelectorAll("honua-map").forEach((el) => {
         (el as { syncTheme?: () => void }).syncTheme?.();
       });
     } else if (name === "endpoint" || name === "source") {
-      void this.hydAttrs();
+      void this.#hydrateAttributes();
     } else if (name === "sync-url") {
-      this.startUrl();
+      this.#startUrlSync();
     }
   }
 
-  private stopUrl(): void {
-    if (this.urlTimer) {
-      clearTimeout(this.urlTimer);
-      this.urlTimer = null;
+  #stopUrlSync(): void {
+    if (this.#urlTimer) {
+      clearTimeout(this.#urlTimer);
+      this.#urlTimer = null;
     }
-    this.urlClean?.();
-    this.urlClean = null;
+    this.#urlCleanup?.();
+    this.#urlCleanup = null;
   }
 
-  private startUrl(): void {
-    this.stopUrl();
+  #startUrlSync(): void {
+    this.#stopUrlSync();
     if (!isTruthyAttr(this, "sync-url") || typeof window === "undefined") return;
 
-    this.readUrl();
+    this.#readUrl();
 
     const onUrlChange = () => {
-      if (this.isConnected) this.readUrl();
+      if (this.isConnected) this.#readUrl();
     };
     window.addEventListener("hashchange", onUrlChange);
     window.addEventListener("popstate", onUrlChange);
 
-    const unsub = this.ctx.subscribe(
+    const unsub = this.#context.subscribe(
       (snap) => {
-        if (this.inUrl || !this.isConnected) return;
-        if (this.urlTimer) clearTimeout(this.urlTimer);
-        this.urlTimer = setTimeout(() => {
-          this.urlTimer = null;
-          this.saveUrl(snap);
+        if (this.#syncingUrl || !this.isConnected) return;
+        if (this.#urlTimer) clearTimeout(this.#urlTimer);
+        this.#urlTimer = setTimeout(() => {
+          this.#urlTimer = null;
+          this.#saveUrl(snap);
         }, 120);
       },
       { actorId: "url-sync" },
     );
 
-    this.urlClean = () => {
+    this.#urlCleanup = () => {
       window.removeEventListener("hashchange", onUrlChange);
       window.removeEventListener("popstate", onUrlChange);
       unsub();
     };
   }
 
-  private readUrl(): void {
+  #readUrl(): void {
     if (typeof window === "undefined") return;
-    const p = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
-    if (!["basemap", "search", "cam", "filters", "draw"].some((k) => p.has(k))) return;
-    this.inUrl = true;
-    const o = { actorId: "url-sync" };
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
+    if (!["basemap", "search", "cam", "filters", "draw"].some((k) => params.has(k))) return;
+    this.#syncingUrl = true;
+    const opts = { actorId: "url-sync" };
     try {
-      const bm = p.get("basemap");
-      if (bm) this.ctx.setBasemap(bm, o);
-      const q = p.get("search");
-      if (q !== null) this.ctx.setSearch(q, o);
-      const c = p.get("cam")?.split(",").map(Number);
-      if (c && c.length >= 3 && c.slice(0, 3).every(Number.isFinite)) {
-        this.ctx.setCamera(
+      const bm = params.get("basemap");
+      if (bm) this.#context.setBasemap(bm, opts);
+      const q = params.get("search");
+      if (q !== null) this.#context.setSearch(q, opts);
+      const cam = params.get("cam")?.split(",").map(Number);
+      if (cam && cam.length >= 3 && cam.slice(0, 3).every(Number.isFinite)) {
+        this.#context.setCamera(
           {
-            center: [c[0], c[1]],
-            zoom: c[2],
-            ...(Number.isFinite(c[3]) ? { pitch: c[3] } : {}),
-            ...(Number.isFinite(c[4]) ? { bearing: c[4] } : {}),
+            center: [cam[0], cam[1]],
+            zoom: cam[2],
+            ...(Number.isFinite(cam[3]) ? { pitch: cam[3] } : {}),
+            ...(Number.isFinite(cam[4]) ? { bearing: cam[4] } : {}),
             duration: 0,
           },
-          o,
+          opts,
         );
       }
-      const f = p.get("filters");
-      if (f) {
+      const flt = params.get("filters");
+      if (flt) {
         try {
-          const arr = JSON.parse(f) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
+          const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
           if (Array.isArray(arr)) {
-            this.ctx.clearFilters({ keepBase: true, keepPinned: true, ...o });
+            this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
             for (const x of arr)
-              if (x?.ownerId && x.expr) this.ctx.setFilter(x.ownerId, x.expr, { ...o, label: x.label });
+              if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
           }
         } catch {}
       }
-      const d = p.get("draw");
-      if (d) {
-        const pts = d
+      const draw = params.get("draw");
+      if (draw) {
+        const pts = draw
           .split(";")
           .map((s) => s.split(",").map(Number))
           .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
         if (pts.length >= 3)
-          this.ctx.setSpatialFilter(
+          this.#context.setSpatialFilter(
             "draw",
             { type: "Polygon", coordinates: [[...pts, pts[0]]] },
-            { ...o, label: "Drawn area" },
+            { ...opts, label: "Drawn area" },
           );
       }
     } finally {
-      this.inUrl = false;
+      this.#syncingUrl = false;
     }
   }
 
-  private saveUrl(snap: ExplorationSnapshot): void {
+  #saveUrl(snap: ExplorationSnapshot): void {
     if (typeof window === "undefined" || typeof history === "undefined") return;
-    const p = new URLSearchParams();
-    if (snap.basemap && snap.basemap !== "daylight") p.set("basemap", snap.basemap);
-    if (snap.searchText) p.set("search", snap.searchText);
+    const params = new URLSearchParams();
+    if (snap.basemap && snap.basemap !== "daylight") params.set("basemap", snap.basemap);
+    if (snap.searchText) params.set("search", snap.searchText);
     const ctr = snap.camera?.center ?? snap.viewport?.center;
     const z = snap.camera?.zoom ?? snap.viewport?.zoom;
     if (ctr && z !== undefined) {
@@ -235,51 +242,51 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         parts.push((snap.camera.pitch ?? 0).toFixed(0));
         if (snap.camera.bearing) parts.push(snap.camera.bearing.toFixed(0));
       }
-      p.set("cam", parts.join(","));
+      params.set("cam", parts.join(","));
     }
     const flt = Object.values(snap.filterClauses)
       .filter((c) => c.ownerId !== "base" && !c.geometry)
       .map((c) => ({ ownerId: c.ownerId, expr: c.expr, ...(c.label ? { label: c.label } : {}) }));
-    if (flt.length) p.set("filters", JSON.stringify(flt));
+    if (flt.length) params.set("filters", JSON.stringify(flt));
     const dg = snap.filterClauses.draw?.geometry;
     if (dg?.type === "Polygon" && dg.coordinates[0]?.length >= 4) {
       const open = openRing(dg.coordinates[0]);
-      if (open.length >= 3) p.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
+      if (open.length >= 3) params.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
     }
-    const next = p.toString() ? `#${p.toString()}` : "";
+    const next = params.toString() ? `#${params.toString()}` : "";
     if (window.location.hash !== next)
       try {
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
       } catch {}
   }
 
-  private togglePres(): void {
+  #togglePresentation(): void {
     if (isTruthyAttr(this, "presentation")) this.removeAttribute("presentation");
     else this.setAttribute("presentation", "");
   }
 
-  private readonly onToggleClick = (ev: Event): void => {
-    const t = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
-    if (t === "presentation") this.togglePres();
-    else if (t === "left" || t === "right" || t === "top" || t === "bottom")
-      this.toggleAttribute(`data-collapsed-${t}`);
+  readonly #onToggleClick = (ev: Event): void => {
+    const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
+    if (target === "presentation") this.#togglePresentation();
+    else if (target === "left" || target === "right" || target === "top" || target === "bottom")
+      this.toggleAttribute(`data-collapsed-${target}`);
   };
 
-  private readonly onKey = (ev: KeyboardEvent): void => {
+  readonly #onKeyDown = (ev: KeyboardEvent): void => {
     if (this.getAttribute("layout") === "canvas" && (ev.ctrlKey || ev.metaKey) && ev.key === ".") {
       ev.preventDefault();
-      this.togglePres();
+      this.#togglePresentation();
     }
   };
 
-  private readonly onCtxReq = (event: Event): void => {
+  readonly #onContextRequest = (event: Event): void => {
     const req = event as ContextRequestEvent<ExplorationContext>;
     if (req.context !== HONUA_EXPLORATION_CONTEXT_KEY) return;
     req.stopPropagation();
-    req.callback(this.ctx);
+    req.callback(this.#context);
   };
 
-  private readInline(): void {
+  #readInline(): void {
     for (const s of this.querySelectorAll('script[type="application/json"]')) {
       const raw = s.textContent?.trim();
       if (!raw) continue;
@@ -291,54 +298,60 @@ export class HonuaExplorationElement extends BaseHTMLElement {
         ) {
           const fc = parsed as { features?: Feature[]; id?: string; colorField?: string };
           if (Array.isArray(fc.features))
-            this.ctx.setFeatures(fc.features, {
+            this.#context.setFeatures(fc.features, {
               sourceId: fc.id ?? this.getAttribute("source") ?? "inline",
               colorField: fc.colorField ?? this.getAttribute("color-field") ?? undefined,
             });
-        } else if (Array.isArray(parsed)) this.ctx.addRules(parsed as InteractionRule[]);
+        } else if (Array.isArray(parsed)) this.#context.addRules(parsed as InteractionRule[]);
       } catch {}
     }
   }
 
-  private async hydAttrs(): Promise<void> {
+  async #hydrateAttributes(): Promise<void> {
     const src = this.getAttribute("source");
     const ep = this.getAttribute("endpoint");
     if (!src) return;
     const key = `${ep ?? ""}::${src}`;
-    if (this.hydKey === key) return;
-    this.hydKey = key;
+    if (this.#hydrationKey === key) return;
+    this.#hydrationKey = key;
     const reg = getRegisteredHonuaSource(src);
-    if (reg) return this.hydInput(reg);
+    if (reg) return this.#hydrateInput(reg);
     await Promise.resolve();
-    if (!this.isConnected) {
-      if (this.hydKey === key) this.hydKey = null;
+    if (!this.isConnected || this.#hydrationKey !== key) {
+      if (this.#hydrationKey === key) this.#hydrationKey = null;
       return;
     }
     const late = getRegisteredHonuaSource(src);
-    if (late) return this.hydInput(late);
+    if (late) return this.#hydrateInput(late);
     if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
-      this.srcWait?.();
-      this.srcWait = onRegisteredHonuaSource(src, (input) => {
-        if (this.isConnected) void this.hydInput(input);
+      this.#sourceWait?.();
+      this.#sourceWait = onRegisteredHonuaSource(src, (input) => {
+        if (this.isConnected) void this.#hydrateInput(input);
       });
       return;
     }
-    this.loadAbort?.abort();
-    this.loadAbort = new AbortController();
-    this.client ??= createHonua({ baseUrl: ep ?? undefined });
+    this.#loadAbort?.abort();
+    const abort = new AbortController();
+    this.#loadAbort = abort;
+    const normalizedEndpoint = ep ?? null;
+    if (!this.#client || this.#clientEndpoint !== normalizedEndpoint) {
+      if (this.#client) void this.#client.dispose();
+      this.#client = createHonua({ baseUrl: ep ?? undefined });
+      this.#clientEndpoint = normalizedEndpoint;
+    }
     const loc = parseSourceLocator(ep, src);
     try {
-      const s =
+      const source =
         typeof loc === "string"
-          ? await this.client.open(loc, { signal: this.loadAbort.signal })
-          : this.client.layer(loc.service, loc.layer);
-      await this.ctx.attachSource(s, {
+          ? await this.#client.open(loc, { signal: abort.signal })
+          : this.#client.layer(loc.service, loc.layer);
+      await this.#context.attachSource(source, {
         colorField: this.getAttribute("color-field") ?? undefined,
-        signal: this.loadAbort.signal,
+        signal: abort.signal,
       });
     } catch (err) {
-      if (!this.loadAbort.signal.aborted)
-        this.ctx.notify({
+      if (!abort.signal.aborted)
+        this.#context.notify({
           severity: "error",
           title: "Failed to load source",
           detail: err instanceof Error ? err.message : String(err),
@@ -346,9 +359,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
   }
 
-  private async hydInput(input: RegisteredSourceInput): Promise<void> {
+  async #hydrateInput(input: RegisteredSourceInput): Promise<void> {
     await hydrateSourceInput(
-      this.ctx,
+      this.#context,
       input,
       this.getAttribute("source") ?? "dataset",
       this.getAttribute("color-field") ?? undefined,

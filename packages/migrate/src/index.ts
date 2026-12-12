@@ -11,6 +11,7 @@ export type {
   EsriFieldType,
   EsriGeometry,
   EsriGeometryType,
+  EsriMultipoint,
   EsriPoint,
   EsriPolygon,
   EsriPolyline,
