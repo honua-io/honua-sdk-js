@@ -2,19 +2,18 @@
   "name": "honua-sdk-js-workspace",
   "private": true,
   "version": "1.0.0-alpha.0",
-  "description": "Honua JS SDK v1.0 monorepo — lean @honua/sdk core, @honua/ui web components + React kit, @honua/migrate ArcGIS compatibility quarantine, and offline-first @honua/mcp",
+  "description": "Honua JS SDK v1.0 monorepo — lean @honua/sdk core, @honua/ui web components + React kit, and @honua/migrate compatibility quarantine",
   "license": "Apache-2.0",
   "type": "module",
   "workspaces": [
     "packages/sdk",
     "packages/ui",
     "packages/migrate",
-    "packages/mcp",
     "packages/create-honua-app"
   ],
   "scripts": {
-    "clean": "node -e \"import('node:fs').then(fs => ['packages/sdk/dist','packages/ui/dist','packages/migrate/dist','packages/mcp/dist'].forEach(p => fs.rmSync(p, { recursive: true, force: true })))\"",
-    "build": "npm run build -w @honua/sdk && npm run build -w @honua/ui && npm run build -w @honua/migrate && npm run build -w @honua/mcp",
+    "clean": "node -e \"import('node:fs').then(fs => ['packages/sdk/dist','packages/ui/dist','packages/migrate/dist'].forEach(p => fs.rmSync(p, { recursive: true, force: true })))\"",
+    "build": "npm run build -w @honua/sdk && npm run build -w @honua/ui && npm run build -w @honua/migrate",
     "typecheck": "tsc -b --noEmit",
     "check": "biome check packages scripts",
     "check:fix": "biome check --write packages scripts",

@@ -16,9 +16,6 @@ export default defineConfig({
       "@honua/ui/react": resolve(ROOT, "packages/ui/src/react/index.ts"),
       "@honua/ui": resolve(ROOT, "packages/ui/src/index.ts"),
       "@honua/migrate": resolve(ROOT, "packages/migrate/src/index.ts"),
-      "@honua/mcp/safety": resolve(ROOT, "packages/mcp/src/safety.ts"),
-      "@honua/mcp/tools": resolve(ROOT, "packages/mcp/src/tools.ts"),
-      "@honua/mcp": resolve(ROOT, "packages/mcp/src/index.ts"),
     },
   },
   test: {

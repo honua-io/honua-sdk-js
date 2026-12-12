@@ -11,6 +11,17 @@ Slim, compile-gated agent skills verified against built `@honua/sdk` and `@honua
 
 Every skill is enforced in CI by `packages/ui/test/skills-compile-gate.test.ts`:
 - `<= 100` lines per skill
-- `0` `doc-test=skip` escapes, `0` `as any`, `0` legacy Esri wire terms
+- `0` `doc-test=skip` escapes, `0` `as any`, `0` legacy wire terms
 - 100% of fenced `ts`/`tsx` snippets compile strictly via `ts.createProgram`
 - 100% of `<honua-*>` tags and attributes validate against `HONUA_ELEMENT_ATTRIBUTES`
+
+## CLI (`honua-skills`)
+
+`@honua/sdk` ships a zero-MCP `honua-skills` CLI:
+
+```bash
+npx honua-skills list                     # list bundled skills and descriptions
+npx honua-skills print build-a-map-app    # print a skill to stdout
+npx honua-skills install                  # copy skills into .agents/skills/honua-sdk-js/
+npx honua-skills install ./my-skills      # copy skills into a custom directory
+```

@@ -128,10 +128,10 @@ and the [demo gallery](https://honua-io.github.io/honua-sdk-js/gallery.html).
 | | 🗺️ **Building on MapLibre** | 🚦 **Leaving ArcGIS** | 🤖 **Connecting an AI assistant** |
 | --- | --- | --- | --- |
 | **You are…** | adding typed data access, styling, and interactions to a MapLibre (or brand-new) app | facing the classic-widget removal at ArcGIS JS 6.0 (as early as Q1 2027) | wiring a coding agent or assistant to live geospatial data |
-| **Start** | [First Map](./docs/quickstart.md) — paste a public GeoServices or OGC Features endpoint, no account required | `npm run scan:arcgis:widgets -- ./src` — per-file 6.0 readiness report from the migration scanner | point [`honua-mcp`](./mcp/README.md) at any public FeatureServer/OGC endpoint — no Honua server |
-| **Then** | [Data-to-map bridge cookbook](./docs/data-to-map-bridge.md) — `connect()` → `mountSource()` strategies, styling, filters | [Widget survival guide](./docs/widget-survival-guide.md) — all 38 deprecated widgets mapped to automated / assisted / manual dispositions | the [protocol-neutral tool contract](./mcp/README.md) for Claude Code and compatible agents |
+| **Start** | [First Map](./docs/quickstart.md) — paste a public GeoServices or OGC Features endpoint, no account required | `npm run scan:arcgis:widgets -- ./src` — per-file 6.0 readiness report from the migration scanner | run `npx honua-skills install` to copy compile-gated [`skills/`](./skills/README.md) into `.agents/skills/honua-sdk-js/` |
+| **Then** | [Data-to-map bridge cookbook](./docs/data-to-map-bridge.md) — `connect()` → `mountSource()` strategies, styling, filters | [Widget survival guide](./docs/widget-survival-guide.md) — all 38 deprecated widgets mapped to automated / assisted / manual dispositions | inspect any skill with `npx honua-skills list` and `npx honua-skills print <name>` |
 | **Go deeper** | [MapLibre runtime](./docs/maplibre-runtime.md) · [React bindings](./docs/react.md) · [geometry ops](./docs/geometry.md) · [geocoding & routing providers](./docs/geocoding-routing-providers.md) | [`client-compat`](./docs/migration-honua-maplibre.md) drop-ins + the `honua-migrate` codemod · [migration punch list](./docs/migration-punch-list.md) | [NL map control](./docs/nl-map-control.md) · [agent-safety threat model](./docs/agent-safety-threat-model.md) · [coding-agent evals](./docs/coding-agent-evals.md) |
-| **Runnable proof** | [`examples/maplibre-quickstart/`](./examples/maplibre-quickstart/README.md) — deterministic fixture plus separately gated anonymous-live evidence | [`migration-workbench`](./docs/migration-honua-maplibre.md) (`npm run demo:migration-workbench`) — scan → codemod → run, end to end | [cross-model MCP eval scorecard](./docs/generated/mcp-eval-scorecard.md) — dated runs, failures and the zero-LLM control included |
+| **Runnable proof** | [`examples/maplibre-quickstart/`](./examples/maplibre-quickstart/README.md) — deterministic fixture plus separately gated anonymous-live evidence | [`migration-workbench`](./docs/migration-honua-maplibre.md) (`npm run demo:migration-workbench`) — scan → codemod → run, end to end | [`skills/README.md`](./skills/README.md) — CI compile-gated TS/TSX & `<honua-*>` skill suite |
 
 ## Where it fits
 
@@ -276,8 +276,7 @@ published from this repository for consumers who only want a subset:
 
 | Package | What it is |
 |---------|------------|
-| [`@honua/sdk-js`](https://www.npmjs.com/package/@honua/sdk-js) | **The canonical install** — full SDK with all subpath entrypoints (`/runtime`, `/react`, `/geometry`, `/client-compat`, `/grpc-web`, ...) + the `honua` CLI |
-| [`@honua/mcp-server`](https://www.npmjs.com/package/@honua/mcp-server) | Platform-free geospatial MCP server (`honua-mcp`, `honua-mcp-proxy`) — see [`mcp/`](./mcp/README.md) |
+| [`@honua/sdk-js`](https://www.npmjs.com/package/@honua/sdk-js) | **The canonical install** — full SDK with all subpath entrypoints (`/runtime`, `/react`, `/geometry`, `/client-compat`, `/grpc-web`, ...) + the `honua-skills` CLI |
 | [`@honua/honua-migrate`](https://www.npmjs.com/package/@honua/honua-migrate) | Migration codemod + scanner, owned by the [`honua-migrate`](https://github.com/honua-io/honua-migrate) repository |
 | [`@honua/app-platform`](https://www.npmjs.com/package/@honua/app-platform) | Application-platform surfaces extracted from the SDK (split build; own pre-1.0 cadence) |
 
@@ -459,7 +458,7 @@ for the committed source.
 
 A [Honua Server](https://github.com/honua-io/honua-server) unlocks
 server-authored map documents (`loadMapDocument()`), realtime subscriptions,
-collaboration / saved maps, and the MCP + AI surfaces. Point the same code at a
+collaboration / saved maps, and server-side data, publishing, and operations MCP surfaces. Point the same code at a
 local server (`docker compose up` in a honua-server checkout), and gate
 production reads on the compatibility check:
 
@@ -685,53 +684,24 @@ all supported JavaScript and TypeScript documentation fences.
 
 ## AI assistants
 
-Coding agents (Claude Code, Cursor, and compatible assistants) can discover and
-correctly use this SDK:
+Coding agents can discover and use this SDK directly through compile-gated skills
+(ADR-0081; app-building MCP packages have been retired):
 
+- **Compile-gated agent skills (`honua-skills`)** — [`@honua/sdk`](./packages/sdk/package.json)
+  bundles concise, CI type-checked [`skills/`](./skills/README.md) with a zero-MCP CLI:
+  `npx honua-skills list`, `npx honua-skills print <name>`, and
+  `npx honua-skills install [targetDir]` (defaults to `.agents/skills/honua-sdk-js/`).
 - **[`llms.txt`](./llms.txt)** — a curated [llms.txt](https://llmstxt.org/) index
   of the docs, plus **[`llms-full.txt`](./llms-full.txt)** with the full corpus
   concatenated for single-fetch ingestion. Both are generated from `docs/` +
   `README.md` + entrypoint JSDoc by `npm run docs:llms` (freshness-checked in CI
   via `npm run verify:llms`).
-- **Agent skills** — this release ships none. See the
-  [skill status](./skills/README.md) for the evidence requirement.
-- **MCP server** — [`@honua/mcp-server`](./mcp/README.md) is the **platform-free**
-  geospatial MCP server: point `honua-mcp` at **any** public ArcGIS FeatureServer
-  or OGC API endpoint (no Honua server required) and it exposes discovery, query,
-  and analysis tools to assistants over the Model Context Protocol. Its tool
-  contract is the SDK's own protocol-neutral one — sources are addressed as
-  `<protocol>:<address>` (`ogc-features:hotels`, `stac:sentinel-2-l2a`,
-  `wfs:topp:states`, `odata:People`, `geoservices-feature-service:Parks/0`),
-  filters are the typed semantic filter, and geometry is GeoJSON, so **no tool
-  schema requires an Esri-only field**. Tools that need a Honua-only surface
-  degrade gracefully with a structured "not available on this target" result, and
-  a request the backing protocol cannot express returns a structured capability
-  error rather than an empty result. A Honua deployment's richer `/mcp` catalog is
-  the upgrade path via `honua-mcp-proxy`.
-- **Cross-model MCP eval scorecard** — how well *different client models* actually
-  drive that MCP surface, published rather than asserted:
-  [`docs/generated/mcp-eval-scorecard.md`](./docs/generated/mcp-eval-scorecard.md).
-  Every figure is generated from the committed, dated run artifacts under
-  [`mcp/evals/runs/`](./mcp/evals) — with the zero-LLM deterministic control row,
-  every non-passing run, and the protocol-certification failures included, because
-  a wins-only scoreboard is marketing.
-- **NL map control** — [`@honua/sdk-js/agent-tools`](./docs/nl-map-control.md)
-  compiles natural-language instructions into serializable, inspectable plans
-  (query-planner IR plus agent-tool invocations) through a **caller-provided LLM
-  callback** — no model-vendor SDK. Execution accepts plans only: read-only
-  plans may auto-execute under policy, anything mutating or viewport-changing
-  requires a signed agent-safety approval envelope, and every execution emits a
-  receipt. The same tool surface is published in MCP and OpenAI function
-  formats.
-- **Context7** — [`context7.json`](./context7.json) registers the library so
-  [Context7](https://context7.com) serves current docs to coding agents; the
-  submission steps are in [`skills/README.md`](./skills/README.md).
-- **Coding-agent evals** — a scheduled harness measures whether coding agents
-  can use the SDK correctly on the first try: a 16-task golden-workflow corpus
-  scored objectively (typecheck + runtime against deterministic fixtures +
-  expected-output assertions). Methodology in
-  [`docs/coding-agent-evals.md`](./docs/coding-agent-evals.md); latest results
-  in [`docs/generated/coding-agent-scorecard.md`](./docs/generated/coding-agent-scorecard.md).
+- **Server-side data & publishing MCP** — live server discovery, feature queries,
+  canonical style/map publishing, geoprocessing jobs, and platform operations live
+  on [Honua Server](https://github.com/honua-io/honua-server)'s `/mcp` surface.
+- **Coding-agent evals** — automated fidelity evaluations measure first-try
+  compile rate, runtime stability, and visual/functional fidelity across spatial
+  application archetypes.
 
 ## Stability and versioning
 
@@ -847,7 +817,7 @@ deprecated at 5.0 mapped to its Honua/MapLibre disposition ahead of the 6.0 remo
 This SDK ships from a single repository: the canonical package is
 `@honua/sdk-js` (all subpath entrypoints in [`INSTALL.md`](./INSTALL.md) live
 under that name), with the standalone packages in the table above built from
-the same source tree. The MCP server lives in [`mcp/`](./mcp/README.md).
+the same source tree. Bundled agent skills live in [`skills/`](./skills/README.md).
 This repository does not accept outside code contributions. Bug reports, feature
 requests, and interoperability reports are welcome through GitHub Issues. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the policy and security-reporting guidance.

@@ -3,7 +3,6 @@
   "references": [
     { "path": "./packages/sdk" },
     { "path": "./packages/ui" },
-    { "path": "./packages/migrate" },
-    { "path": "./packages/mcp" }
+    { "path": "./packages/migrate" }
   ]
 }

@@ -1,0 +1,124 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const CLI_PATH = resolve(ROOT, "packages/sdk/bin/honua-skills.mjs");
+const EXPECTED_SKILLS = ["build-a-dashboard", "build-a-map-app", "connect-data", "interactive-gis-apps"] as const;
+
+const tempDirs: string[] = [];
+
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "honua-skills-cli-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function runCli(args: readonly string[], cwd = ROOT): { status: number; stdout: string; stderr: string } {
+  try {
+    const stdout = execFileSync(process.execPath, [CLI_PATH, ...args], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { status: 0, stdout, stderr: "" };
+  } catch (err) {
+    const execErr = err as { status?: number; stdout?: string; stderr?: string };
+    return {
+      status: execErr.status ?? 1,
+      stdout: execErr.stdout ?? "",
+      stderr: execErr.stderr ?? "",
+    };
+  }
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("honua-skills CLI", () => {
+  it("lists all bundled skills with descriptions", () => {
+    const res = runCli(["list"]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+
+    const lines = res.stdout.trim().split(/\r?\n/);
+    expect(lines).toHaveLength(EXPECTED_SKILLS.length);
+    for (const skill of EXPECTED_SKILLS) {
+      const line = lines.find((l) => l.startsWith(skill));
+      expect(line, `missing skill "${skill}" in list output`).toBeDefined();
+      expect(line?.slice(skill.length).trim().length).toBeGreaterThan(20);
+    }
+  });
+
+  it("prints exact markdown content for a known skill", () => {
+    const res = runCli(["print", "build-a-map-app"]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+
+    const expected = readFileSync(resolve(ROOT, "skills/build-a-map-app/SKILL.md"), "utf8");
+    expect(res.stdout).toBe(expected);
+  });
+
+  it("installs all skills into an explicit target directory", () => {
+    const dir = createTempDir();
+    const target = join(dir, "custom-skills");
+
+    const res = runCli(["install", target]);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+    expect(res.stdout).toContain(`Installed ${EXPECTED_SKILLS.length} Honua SDK skills into ${target}`);
+
+    for (const skill of EXPECTED_SKILLS) {
+      const installedPath = join(target, skill, "SKILL.md");
+      expect(existsSync(installedPath), `expected ${installedPath} to exist`).toBe(true);
+      const actual = readFileSync(installedPath, "utf8");
+      const source = readFileSync(resolve(ROOT, "skills", skill, "SKILL.md"), "utf8");
+      expect(actual).toBe(source);
+    }
+  });
+
+  it("installs skills into default .agents/skills/honua-sdk-js/ when targetDir is omitted", () => {
+    const dir = createTempDir();
+
+    const res = runCli(["install"], dir);
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe("");
+
+    const defaultTarget = join(dir, ".agents/skills/honua-sdk-js");
+    for (const skill of EXPECTED_SKILLS) {
+      expect(existsSync(join(defaultTarget, skill, "SKILL.md"))).toBe(true);
+    }
+  });
+
+  it("returns a helpful error for unknown or missing skill names and unknown commands", () => {
+    const unknownSkill = runCli(["print", "nonexistent-skill"]);
+    expect(unknownSkill.status).toBe(1);
+    expect(unknownSkill.stderr).toContain('Unknown skill "nonexistent-skill"');
+    expect(unknownSkill.stderr).toContain("build-a-map-app");
+
+    const missingName = runCli(["print"]);
+    expect(missingName.status).toBe(1);
+    expect(missingName.stderr).toContain("Missing skill name");
+
+    const unknownCmd = runCli(["frobnicate"]);
+    expect(unknownCmd.status).toBe(1);
+    expect(unknownCmd.stderr).toContain('Unknown command "frobnicate"');
+  });
+
+  it("prints usage when invoked with help or no arguments", () => {
+    const noArgs = runCli([]);
+    expect(noArgs.status).toBe(0);
+    expect(noArgs.stdout).toContain("Usage: honua-skills <command> [args]");
+
+    const help = runCli(["--help"]);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("install [targetDir]");
+  });
+});
