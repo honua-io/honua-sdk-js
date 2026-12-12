@@ -44,8 +44,8 @@
       "packages/**/*.tsx",
       "packages/**/*.mjs",
       "scripts/**/*.mjs",
-      "demos/**/*.ts",
-      "demos/**/*.tsx"
+      "examples/**/*.ts",
+      "examples/**/*.tsx"
     ],
     "ignore": [
       "**/dist/**",

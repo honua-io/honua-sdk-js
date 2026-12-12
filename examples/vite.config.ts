@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 const ROOT = resolve(import.meta.dirname, "..");
 
 export default defineConfig({
-  root: resolve(ROOT, "demos"),
+  root: resolve(ROOT, "examples"),
   optimizeDeps: {
     exclude: ["maplibre-gl"],
   },
