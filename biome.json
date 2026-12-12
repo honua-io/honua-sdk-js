@@ -27,7 +27,7 @@
       },
       "suspicious": {
         "noConfusingVoidType": "off",
-        "noExplicitAny": "warn"
+        "noExplicitAny": "off"
       }
     }
   },
@@ -37,63 +37,20 @@
     "indentWidth": 2,
     "lineWidth": 120
   },
-  "overrides": [
-    {
-      "include": [
-        "test/**/*.ts",
-        "test/**/*.tsx"
-      ],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noExplicitAny": "off"
-          }
-        }
-      }
-    },
-    {
-      "include": [
-        "packages/create-honua-app/package.json"
-      ],
-      "formatter": {
-        "lineWidth": 80
-      }
-    }
-  ],
   "files": {
     "maxSize": 4194304,
     "include": [
-      "src/**/*.ts",
-      "src/**/*.tsx",
-      "test/**/*.ts",
-      "test/**/*.tsx",
-      "bench/**/*.ts",
-      "conformance/semantic-query/**/*.mjs",
-      "conformance/semantic-query/**/*.mts",
-      "conformance/semantic-query/**/*.json",
-      "examples/**/*.ts",
-      "examples/**/*.tsx",
-      "examples/**/*.mjs",
-      "examples/**/*.json",
-      "samples/**/*.mjs",
-      "samples/**/*.mts",
-      "samples/**/*.json",
       "packages/**/*.ts",
       "packages/**/*.tsx",
       "packages/**/*.mjs",
-      "packages/**/*.json",
-      "examples/nl-map-control/**/*.mjs"
+      "scripts/**/*.mjs",
+      "examples/**/*.ts",
+      "examples/**/*.tsx"
     ],
     "ignore": [
-      "dist",
-      "node_modules",
-      "src/gen",
-      "src/contract/generated",
-      "src/control-plane/generated",
-      "src/studio/generated",
-      "src/runtime/generated",
-      "test/fixtures",
-      "examples/geoservices-source-app"
+      "**/dist/**",
+      "**/node_modules/**",
+      "packages/create-honua-app/**"
     ]
   }
 }

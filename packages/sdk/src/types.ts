@@ -1,0 +1,548 @@
+import type { BBox, Feature, FeatureCollection, Geometry } from "geojson";
+
+export type FailureKind =
+  | "auth"
+  | "capability"
+  | "network"
+  | "timeout"
+  | "rate_limit"
+  | "http"
+  | "validation"
+  | "conflict"
+  | "aborted";
+
+export interface HonuaFieldFailure {
+  readonly code?: string;
+  readonly path?: string;
+  readonly field?: string;
+  readonly itemIndex?: number;
+  readonly message?: string;
+}
+
+export interface HonuaFailureReceipt {
+  readonly kind: FailureKind;
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+  readonly correlationId?: string;
+  readonly requestId?: string;
+  readonly url?: string;
+  readonly method?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly fieldErrors: readonly HonuaFieldFailure[];
+  readonly details?: Readonly<Record<string, unknown>>;
+  readonly timestamp: string;
+}
+
+export type SourceProtocol =
+  | "auto"
+  | "grpc"
+  | "honua"
+  | "ogc"
+  | "wfs"
+  | "odata"
+  | "geoservices"
+  | "geoparquet"
+  | "pmtiles"
+  | "cog"
+  | "stac"
+  | "geojson"
+  | "memory";
+
+export interface HonuaOptions {
+  /** Honua server base URL (alias for `url`). */
+  readonly baseUrl?: string;
+  /** Honua server base URL (alias for `baseUrl`). */
+  readonly url?: string;
+  readonly apiKey?: string;
+  readonly token?: string | (() => string | Promise<string>);
+  readonly transport?: "auto" | "grpc-web" | "http";
+  /** Default request timeout in milliseconds (default: 30_000). */
+  readonly timeoutMs?: number;
+  /** Default retry count for transient failures {408, 429, 502, 503, 504} (default: 2). */
+  readonly retries?: number;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly fetch?: typeof globalThis.fetch;
+}
+
+export interface OpenOptions {
+  readonly signal?: AbortSignal;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly protocol?: SourceProtocol;
+  readonly id?: string;
+  readonly crs?: string;
+  /** Optional explicit driver module (e.g. `geotiff`, `hyparquet`, `pmtiles`) for bundled browser runtimes. */
+  readonly driver?: unknown;
+}
+
+export type SourceLocator =
+  | { readonly url: string; readonly protocol?: SourceProtocol; readonly id?: string }
+  | {
+      readonly service: string;
+      readonly layer: string | number;
+      readonly protocol?: SourceProtocol;
+      readonly id?: string;
+    }
+  | {
+      readonly id?: string;
+      readonly features: FeatureCollection | readonly Feature[];
+      readonly capabilities?: Partial<SourceCapabilities>;
+      readonly fields?: readonly SourceField[];
+    };
+
+export interface SourceField {
+  readonly name: string;
+  readonly type: "string" | "number" | "boolean" | "date" | "geometry" | "json" | "unknown";
+  readonly nullable?: boolean;
+  readonly alias?: string;
+}
+
+export interface SourceCapabilities {
+  readonly query: boolean;
+  readonly filter: boolean;
+  readonly spatialFilter: boolean;
+  readonly pagination: boolean;
+  readonly count: boolean;
+  readonly extent: boolean;
+  readonly edit: boolean;
+  readonly stream: boolean;
+  readonly vectorTiles: boolean;
+  readonly rasterTiles: boolean;
+}
+
+export interface GeoParquetColumnMetadata {
+  readonly encoding?: string;
+  readonly geometry_types?: readonly string[];
+  readonly crs?: string | Readonly<Record<string, unknown>> | null;
+  readonly edges?: "planar" | "spherical";
+  readonly orientation?: "counterclockwise";
+  readonly bbox?: readonly number[];
+  readonly epoch?: number;
+  readonly covering?: Readonly<Record<string, unknown>>;
+  readonly [key: string]: unknown;
+}
+
+export interface GeoParquetMetadata {
+  readonly version: string;
+  readonly majorVersion: 1 | 2;
+  readonly primaryColumn: string;
+  readonly columns: Readonly<Record<string, GeoParquetColumnMetadata>>;
+  readonly crs: string | null;
+  readonly encoding?: string;
+  readonly geometryTypes: readonly string[];
+  readonly bbox?: BBox;
+  readonly coveringColumn?: string;
+}
+
+export interface SourceMetadata {
+  readonly id: string;
+  readonly name?: string;
+  readonly protocol: SourceProtocol;
+  readonly url?: string;
+  readonly crs?: string;
+  readonly bbox?: BBox;
+  readonly featureCount?: number;
+  readonly fields: readonly SourceField[];
+  readonly capabilities: SourceCapabilities;
+  readonly geoparquet?: GeoParquetMetadata;
+  readonly pmtiles?: Readonly<Record<string, unknown>>;
+  readonly cog?: Readonly<Record<string, unknown>>;
+}
+
+export type FilterValue = string | number | boolean | null;
+
+export type FilterExpr =
+  | {
+      readonly op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like";
+      readonly field: string;
+      readonly value: FilterValue;
+    }
+  | { readonly op: "in"; readonly field: string; readonly values: readonly FilterValue[] }
+  | { readonly op: "between"; readonly field: string; readonly min: number | string; readonly max: number | string }
+  | { readonly op: "isNull" | "isNotNull"; readonly field: string }
+  | { readonly op: "and" | "or"; readonly exprs: readonly FilterExpr[] }
+  | { readonly op: "not"; readonly expr: FilterExpr };
+
+export interface HonuaQuery {
+  readonly fields?: readonly string[];
+  readonly where?: string;
+  readonly filter?: FilterExpr;
+  readonly bbox?: BBox;
+  readonly intersects?: Geometry;
+  readonly within?: Geometry;
+  readonly contains?: Geometry;
+  readonly time?: readonly [string | Date, string | Date];
+  readonly orderBy?: readonly { readonly field: string; readonly dir?: "asc" | "desc" }[];
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly includeGeometry?: boolean;
+  readonly crs?: number | string;
+}
+
+export interface ExecutionReceipt {
+  readonly sourceId: string;
+  readonly protocol: SourceProtocol;
+  readonly durationMs: number;
+  readonly featureCount: number;
+  readonly truncated: boolean;
+  readonly pushdown: readonly string[];
+  readonly timestamp: string;
+}
+
+export interface QueryResult<P extends Record<string, unknown> = Record<string, unknown>>
+  extends FeatureCollection<Geometry, P> {
+  readonly truncated: boolean;
+  readonly nextOffset?: number;
+  readonly receipt: ExecutionReceipt;
+}
+
+export interface FeatureEdits<P extends Record<string, unknown> = Record<string, unknown>> {
+  readonly adds?: readonly Feature<Geometry | null, P>[];
+  readonly updates?: readonly Feature<Geometry | null, P>[];
+  readonly deletes?: readonly (string | number)[];
+}
+
+export interface EditOptions {
+  /** Atomicity default: `true`. When `true`, all edits roll back if any item fails. */
+  readonly rollbackOnFailure?: boolean;
+  readonly idempotencyKey?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface EditItemResult {
+  readonly id?: string | number;
+  readonly success: boolean;
+  readonly error?: string;
+}
+
+export interface EditResult {
+  readonly rollbackOnFailure: boolean;
+  readonly committed: boolean;
+  readonly adds: readonly EditItemResult[];
+  readonly updates: readonly EditItemResult[];
+  readonly deletes: readonly EditItemResult[];
+}
+
+export interface HonuaEvent<T = unknown> {
+  readonly topic: string;
+  readonly time: string;
+  readonly sourceId?: string;
+  readonly cursor?: string;
+  readonly data: T;
+}
+
+export interface FeatureDelta<P extends Record<string, unknown> = Record<string, unknown>> {
+  readonly kind: "upsert" | "delete" | "snapshot";
+  readonly id?: string | number;
+  readonly feature?: Feature<Geometry, P>;
+  readonly features?: readonly Feature<Geometry, P>[];
+}
+
+export interface GeofenceEvent<P extends Record<string, unknown> = Record<string, unknown>> {
+  readonly feature: Feature<Geometry, P>;
+  readonly featureId: string;
+  readonly zone: Feature<Geometry, Record<string, unknown>>;
+  readonly zoneId: string;
+  readonly transition: "enter" | "exit";
+}
+
+export interface HonuaEventMap {
+  readonly "feature.selected": { readonly feature: Feature | null; readonly sourceId?: string };
+  readonly "feature.hovered": { readonly feature: Feature | null; readonly sourceId?: string };
+  readonly "map.ready": { readonly sourceId?: string };
+  readonly "map.viewport": { readonly bbox: BBox; readonly zoom: number; readonly center: [number, number] };
+  readonly "realtime.delta": FeatureDelta<Record<string, unknown>>;
+  readonly "realtime.snapshot": { readonly features: readonly Feature[] };
+  readonly "realtime.error": { readonly error: Error };
+  readonly "realtime.reconnecting": { readonly attempt: number; readonly delayMs: number };
+  readonly "geofence.entered": GeofenceEvent<Record<string, unknown>>;
+  readonly "geofence.exited": GeofenceEvent<Record<string, unknown>>;
+  readonly [topic: string]: unknown;
+}
+
+export interface SubscribeOptions {
+  readonly signal?: AbortSignal;
+}
+
+export interface HonuaSubscription {
+  (): void;
+  [Symbol.dispose](): void;
+}
+
+export interface StreamOptions {
+  readonly url?: string;
+  readonly transport?: "auto" | "sse" | "websocket" | "poll";
+  readonly cursor?: string;
+  readonly reconnect?: boolean;
+  readonly reconnectBaseMs?: number;
+  readonly maxReconnectAttempts?: number;
+  readonly pollIntervalMs?: number;
+  readonly signal?: AbortSignal;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+export type GeofenceZoneInput =
+  | Geometry
+  | BBox
+  | Feature<Geometry, Record<string, unknown>>
+  | FeatureCollection<Geometry, Record<string, unknown>>
+  | readonly Feature<Geometry, Record<string, unknown>>[]
+  | HonuaSource<any>;
+
+export interface HonuaStream<P extends Record<string, unknown> = Record<string, unknown>>
+  extends AsyncIterable<HonuaEvent<FeatureDelta<P>>>,
+    AsyncDisposable {
+  readonly sourceId: string;
+  on(
+    topic: "delta" | "snapshot" | "error" | "reconnecting",
+    fn: (event: HonuaEvent<any>) => void,
+    options?: SubscribeOptions,
+  ): HonuaSubscription;
+  onZoneEnter(
+    zones: GeofenceZoneInput,
+    fn: (event: HonuaEvent<GeofenceEvent<P>>) => void,
+    options?: SubscribeOptions,
+  ): HonuaSubscription;
+  onZoneExit(
+    zones: GeofenceZoneInput,
+    fn: (event: HonuaEvent<GeofenceEvent<P>>) => void,
+    options?: SubscribeOptions,
+  ): HonuaSubscription;
+  /** Push a local/synthetic delta into the stream (useful for testing and offline replay). */
+  push(delta: FeatureDelta<P>, cursor?: string): void;
+  close(): Promise<void>;
+}
+
+export interface HonuaSource<P extends Record<string, unknown> = Record<string, unknown>> {
+  readonly id: string;
+  readonly protocol: SourceProtocol;
+  readonly url?: string;
+  inspect(options?: { readonly refresh?: boolean; readonly signal?: AbortSignal }): Promise<SourceMetadata>;
+  query(query?: HonuaQuery, options?: { readonly signal?: AbortSignal }): Promise<QueryResult<P>>;
+  count(
+    query?: Pick<HonuaQuery, "where" | "filter" | "bbox" | "intersects" | "within" | "contains" | "time">,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<number>;
+  extent(
+    query?: Pick<HonuaQuery, "where" | "filter">,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<BBox | null>;
+  stream(options?: StreamOptions): HonuaStream<P>;
+  applyEdits(edits: FeatureEdits<P>, options?: EditOptions): Promise<EditResult>;
+}
+
+export type NamedSequentialPalette =
+  | "blues"
+  | "yl-or-rd"
+  | "teal-gold"
+  | "viridis"
+  | "plasma"
+  | "cyan-glow"
+  | "ink-vermilion"
+  | "parchment-ochre"
+  | "marine-phosphor"
+  | "alpine-slate";
+export type NamedDivergingPalette = "blue-neutral-rust";
+export type NamedQualitativePalette = "okabe-ito";
+type AnyPaletteRef = readonly string[] | NamedSequentialPalette | NamedDivergingPalette | NamedQualitativePalette;
+export type ClassificationMethod = "quantile" | "equal-interval" | "jenks" | "manual";
+
+export type VisualizationPreset =
+  | {
+      readonly kind: "choropleth";
+      readonly field: string;
+      readonly breaks?: readonly number[];
+      readonly classification?: ClassificationMethod;
+      readonly values?: readonly number[];
+      readonly classes?: number;
+      readonly palette?: AnyPaletteRef;
+      readonly normalizeBy?: string;
+      readonly unit?: string;
+      readonly nullColor?: string;
+      readonly opacity?: number;
+    }
+  | {
+      readonly kind: "categorical";
+      readonly field: string;
+      readonly categories?: Readonly<Record<string, string>>;
+      readonly palette?: AnyPaletteRef;
+      readonly maxCategories?: number;
+      readonly otherLabel?: string;
+      readonly otherColor?: string;
+      readonly nullColor?: string;
+      readonly fallbackColor?: string;
+      readonly unit?: string;
+      readonly opacity?: number;
+    }
+  | {
+      readonly kind: "proportional-symbol";
+      readonly field: string;
+      readonly minRadius?: number;
+      readonly maxRadius?: number;
+      readonly minValue?: number;
+      readonly maxValue?: number;
+      readonly normalizeBy?: string;
+      readonly unit?: string;
+      readonly color?: string;
+      readonly palette?: AnyPaletteRef;
+      readonly nullColor?: string;
+      readonly opacity?: number;
+    }
+  | {
+      readonly kind: "cluster";
+      readonly radius?: number;
+      readonly maxZoom?: number;
+      readonly color?: string;
+      readonly palette?: AnyPaletteRef;
+      readonly unit?: string;
+    }
+  | {
+      readonly kind: "heatmap";
+      readonly weightField?: string;
+      readonly field?: string;
+      readonly radius?: number;
+      readonly intensity?: number;
+      readonly palette?: AnyPaletteRef;
+      readonly unit?: string;
+    }
+  | {
+      readonly kind: "extrusion";
+      readonly heightField: string;
+      readonly heightScale?: number;
+      readonly baseField?: string;
+      readonly colorField?: string;
+      readonly categories?: Readonly<Record<string, string>>;
+      readonly breaks?: readonly number[];
+      readonly classification?: ClassificationMethod;
+      readonly values?: readonly number[];
+      readonly classes?: number;
+      readonly palette?: AnyPaletteRef;
+      readonly color?: string;
+      readonly nullColor?: string;
+      readonly opacity?: number;
+      readonly unit?: string;
+    };
+
+export interface PopupConfig {
+  readonly title: string;
+  readonly fields?: readonly string[];
+}
+
+export interface MountOptions {
+  readonly source: string | SourceLocator | HonuaSource<any>;
+  readonly center?: readonly [number, number];
+  readonly zoom?: number;
+  readonly basemap?: "light" | "daylight" | "dark" | "terrain" | "satellite" | "paper" | "none" | string;
+  readonly style?: VisualizationPreset | Readonly<Record<string, unknown>>;
+  readonly visualization?: VisualizationPreset;
+  readonly limit?: number;
+  readonly query?: HonuaQuery;
+  readonly popup?: string | PopupConfig | ((feature: Feature) => string);
+  readonly tooltip?: string | ((feature: Feature) => string);
+  readonly viewportQuery?: boolean | { readonly limit?: number; readonly debounceMs?: number };
+  readonly maplibre?: unknown;
+  readonly signal?: AbortSignal;
+}
+
+export interface HonuaMapSourceLike {
+  setData?(data: FeatureCollection | Feature | string): unknown;
+}
+
+export interface HonuaMapLike {
+  addSource?(id: string, source: Record<string, unknown>): unknown;
+  removeSource?(id: string): unknown;
+  getSource?(id: string): HonuaMapSourceLike | undefined;
+  addLayer?(layer: Record<string, unknown>, beforeId?: string): unknown;
+  removeLayer?(id: string): unknown;
+  getLayer?(id: string): unknown;
+  setPaintProperty?(layerId: string, name: string, value: unknown): unknown;
+  setLayoutProperty?(layerId: string, name: string, value: unknown): unknown;
+  setStyle?(style: string | Record<string, unknown>): unknown;
+  setProjection?(projection: { readonly type: "mercator" | "globe" | string }): unknown;
+  getStyle?(): { readonly layers?: readonly Record<string, unknown>[] } | undefined;
+  getCenter?(): { lng: number; lat: number };
+  getZoom?(): number;
+  getPitch?(): number;
+  getBearing?(): number;
+  zoomIn?(options?: Record<string, unknown>): unknown;
+  zoomOut?(options?: Record<string, unknown>): unknown;
+  easeTo?(options: Record<string, unknown>): unknown;
+  flyTo?(options: Record<string, unknown>): unknown;
+  jumpTo?(options: Record<string, unknown>): unknown;
+  unproject?(point: [number, number]): { lng: number; lat: number };
+  getBounds?(): {
+    getSouthWest?(): { lng: number; lat: number };
+    getNorthEast?(): { lng: number; lat: number };
+  };
+  fitBounds?(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): unknown;
+  getCanvas?(): HTMLCanvasElement;
+  loaded?(): boolean;
+  isStyleLoaded?(): boolean;
+  on?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
+  off?(event: string, layerOrListener: string | ((ev: any) => void), listener?: (ev: any) => void): unknown;
+  once?(event: string, listener: (ev: any) => void): unknown;
+  remove?(): unknown;
+}
+
+export interface MountedMap extends AsyncDisposable {
+  readonly map: HonuaMapLike;
+  readonly ready: Promise<void>;
+  readonly sourceId: string;
+  addLayer(
+    source: string | SourceLocator | HonuaSource<any>,
+    options?: Omit<MountOptions, "source" | "center" | "zoom" | "basemap" | "maplibre">,
+  ): Promise<string>;
+  setFeatures(features: FeatureCollection | readonly Feature[], sourceId?: string): void;
+  setFilter(expr: FilterExpr | null, sourceId?: string): Promise<void>;
+  setVisualization(preset: VisualizationPreset | null, sourceId?: string): void;
+  fitBounds(bbox: BBox, options?: { readonly padding?: number; readonly maxZoom?: number }): void;
+  on<K extends keyof HonuaEventMap>(
+    topic: K,
+    handler: (event: HonuaEvent<HonuaEventMap[K]>) => void,
+    options?: SubscribeOptions,
+  ): HonuaSubscription;
+  dispose(): Promise<void>;
+}
+
+export interface HonuaClient extends AsyncDisposable {
+  readonly baseUrl?: string;
+  open<P extends Record<string, unknown>>(
+    locator: {
+      readonly id?: string;
+      readonly features: FeatureCollection<Geometry, P> | readonly Feature<Geometry, P>[];
+      readonly capabilities?: Partial<SourceCapabilities>;
+      readonly fields?: readonly SourceField[];
+    },
+    options?: OpenOptions,
+  ): Promise<HonuaSource<P>>;
+  open<P extends Record<string, unknown> = Record<string, unknown>>(
+    locator: string | SourceLocator,
+    options?: OpenOptions,
+  ): Promise<HonuaSource<P>>;
+  layer<P extends Record<string, unknown> = Record<string, unknown>>(
+    service: string,
+    layer: string | number,
+    options?: OpenOptions,
+  ): HonuaSource<P>;
+  pmtiles<P extends Record<string, unknown> = Record<string, unknown>>(
+    url: string,
+    options?: OpenOptions,
+  ): Promise<HonuaSource<P>>;
+  geoparquet<P extends Record<string, unknown> = Record<string, unknown>>(
+    url: string,
+    options?: OpenOptions,
+  ): Promise<HonuaSource<P>>;
+  cog(url: string, options?: OpenOptions): Promise<HonuaSource<Record<string, unknown>>>;
+  mount(target: string | HTMLElement, options: MountOptions): Promise<MountedMap>;
+  stream<P extends Record<string, unknown> = Record<string, unknown>>(
+    source: string | SourceLocator | HonuaSource<P>,
+    options?: StreamOptions,
+  ): Promise<HonuaStream<P>>;
+  on<K extends keyof HonuaEventMap>(
+    topic: K,
+    handler: (event: HonuaEvent<HonuaEventMap[K]>) => void,
+    options?: SubscribeOptions,
+  ): HonuaSubscription;
+  dispose(): Promise<void>;
+}

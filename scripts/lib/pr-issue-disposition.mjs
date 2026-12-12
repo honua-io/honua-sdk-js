@@ -2,8 +2,7 @@ const CLOSE_FOOTER_PATTERN = /^Closes #([1-9][0-9]*)$/u;
 const REFERENCE_FOOTER_PATTERN = /^Refs #([1-9][0-9]*) \(([^()\r\n]+)\)$/u;
 const CLOSING_KEYWORD_PATTERN =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9][0-9]*\b/iu;
-const REFERENCE_DISPOSITION_PATTERN =
-  /\brefs\s*:?\s*(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9][0-9]*\b/iu;
+const REFERENCE_DISPOSITION_PATTERN = /\brefs\s*:?\s*(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#[1-9][0-9]*\b/iu;
 const PARTIAL_EXPLANATION_PATTERN =
   /(?:\bS[1-9][0-9]*\b|\bslice\b|\bpartial\b|\bremain(?:s|ing)?\b|\bfollow[- ]?up\b|\bblocked\b|\bhandoff\b)/iu;
 const MAX_DISPOSITIONS = 20;
@@ -116,7 +115,7 @@ export function automationExemption(input) {
     RELEASE_AUTOMATION_LOGINS.has(login) &&
     sameRepositoryAutomation &&
     String(input.baseRefName ?? "") === "trunk" &&
-    (head === "release-please--branches--trunk" && pullRequestTitle === "chore: release trunk" ||
+    ((head === "release-please--branches--trunk" && pullRequestTitle === "chore: release trunk") ||
       componentReleasePlease(head, pullRequestTitle)) &&
     SHA_PATTERN.test(String(input.baseSha ?? "")) &&
     SHA_PATTERN.test(String(input.headSha ?? ""))
@@ -197,8 +196,7 @@ function parseFooterLine(line) {
   ) {
     fail(
       "invalid-reference-explanation",
-      `Refs #${reference[1]} must include a bounded slice or remaining-work explanation, for example ` +
-        '`Refs #550 (S2; S3 remains)`.',
+      `Refs #${reference[1]} must include a bounded slice or remaining-work explanation, for example \`Refs #550 (S2; S3 remains)\`.`,
     );
   }
   return {
@@ -260,8 +258,7 @@ export function parsePullRequestDisposition(body) {
   if (ambiguousClosingKeyword) {
     fail(
       "ambiguous-closing-keyword",
-      `Closing keyword ${JSON.stringify(ambiguousClosingKeyword)} appears outside the exact footer. ` +
-        "Use neutral prose and keep closure intent only in a final `Closes #N` line.",
+      `Closing keyword ${JSON.stringify(ambiguousClosingKeyword)} appears outside the exact footer. Use neutral prose and keep closure intent only in a final \`Closes #N\` line.`,
     );
   }
 

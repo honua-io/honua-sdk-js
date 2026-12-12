@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-honua-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Honolulu Live Fleet &amp; Geofence Ops — Honua SDK v1</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%2327b4d4'/></svg>" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main class="ops-shell">
+      <header class="ops-bar">
+        <div class="ops-brand">
+          <div class="ops-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15"/></svg>
+          </div>
+          <div>
+            <h1>Honolulu Live Fleet Operations</h1>
+            <div class="ops-sub">Real-Time Vessel Stream &amp; Restricted Geofence Monitoring · Synthetic Telemetry</div>
+          </div>
+        </div>
+        <div class="ops-controls">
+          <span class="live-pill"><span class="honua-pulse-dot"></span>SSE Stream Live</span>
+          <button type="button" class="honua-btn" data-feed-toggle>Pause feed</button>
+        </div>
+      </header>
+
+      <honua-exploration source="honolulu-fleet" layout="grid" theme="dark" color-field="vesselType">
+        <honua-alert-banner class="span-12" max-items="3" show-nominal nominal-label="All restricted maritime zones clear · Monitoring 2 geofences"></honua-alert-banner>
+
+        <honua-indicator class="span-3" stat="count" label="Active Fleet Units" delta-label="South Oahu sector"></honua-indicator>
+        <honua-indicator class="span-3" stat="avg" field="speedKnots" format="decimal" unit="kn" label="Mean Fleet Speed" delta-label="Live telemetry"></honua-indicator>
+        <honua-indicator class="span-3" stat="avg" field="fuelPct" format="percent" label="Average Fuel Reserve" delta-label="Across active vessels"></honua-indicator>
+        <honua-indicator class="span-3" stat="max" field="speedKnots" format="decimal" unit="kn" label="Peak Vessel Speed" delta-label="Current reporting interval"></honua-indicator>
+
+        <honua-map class="map-slot" center="-157.90,21.298" zoom="11.2" basemap="dark" basemap-switcher color-field="vesselType" popup-title="{unitId} · {callsign}" popup-fields="vesselType,status,speedKnots,heading,zoneName" tooltip="{unitId} ({callsign}) · {speedKnots} kn"></honua-map>
+
+        <div class="side-stack">
+          <honua-chart group-by="vesselType" stat="count" label="Units by Vessel Class" cross-filter="true"></honua-chart>
+          <honua-legend title="Fleet &amp; Geofence Legend"></honua-legend>
+          <honua-layer-list label="Operational Layers"></honua-layer-list>
+        </div>
+
+        <honua-feature-table class="span-12" fields="unitId,callsign,vesselType,status,speedKnots,heading,fuelPct,zoneName" label="Live Vessel Telemetry" page-size="10"></honua-feature-table>
+        <honua-feature-inspection title="{unitId} · {callsign}" fields="vesselType,status,speedKnots,heading,fuelPct,zoneName"></honua-feature-inspection>
+      </honua-exploration>
+    </main>
+  </body>
+</html>

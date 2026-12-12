@@ -1,0 +1,152 @@
+import { escapeHtml, filter } from "@honua/sdk";
+import type { FilterExpr } from "@honua/sdk";
+import { extractNumericValue } from "../carto.js";
+import { btnHtml, formatLabel, formatMetricValue, panelHtml, renderScopePill } from "../format.js";
+import type { ExplorationSnapshot, MetricStat } from "../types.js";
+import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
+
+/**
+ * `<honua-chart>` — Interactive summary bar chart & numeric histogram (`type="histogram"`)
+ * with non-destructive keyed cross-filtering and optional `follow-extent` viewport coupling.
+ */
+export class HonuaChartElement extends HonuaBaseElement {
+  static readonly observedAttributes = [
+    "type",
+    "bins",
+    "group-by",
+    "stat",
+    "value-field",
+    "field",
+    "label",
+    "cross-filter",
+    "follow-extent",
+    ...HONUA_COUPLING_ATTRIBUTES,
+    "format",
+    "on-select",
+  ] as const;
+
+  constructor() {
+    super("chart");
+  }
+
+  private get fOwner(): string {
+    const isHist = (this.ga("type") ?? "").toLowerCase() === "histogram";
+    const keyField = isHist
+      ? (this.ga("field") ?? this.ga("value-field") ?? this.ga("group-by") ?? "value")
+      : (this.ga("group-by") ?? "category");
+    return this.id ? `chart:${this.id}` : `chart:${isHist ? "hist:" : ""}${keyField}`;
+  }
+
+  protected override render(snapshot: ExplorationSnapshot): void {
+    const isHistogram = (this.ga("type") ?? "bar").toLowerCase() === "histogram";
+    const groupBy = this.ga("group-by") ?? "category";
+    const stat = (this.ga("stat") ?? "count") as MetricStat;
+    const valueField = this.ga("value-field") ?? this.ga("field") ?? undefined;
+    const histField = valueField ?? groupBy;
+    const label =
+      this.ga("label") ?? (isHistogram ? `${formatLabel(histField)} Distribution` : `By ${formatLabel(groupBy)}`);
+    const fmt = this.ga("format") ?? (stat === "count" || isHistogram ? "number" : "compact");
+    const crossFilter =
+      this.ga("cross-filter") !== "false" && this.canPublish("filters") && snapshot.capabilities.filter;
+    const followExtent = this.followsSlice("extent");
+    const ignoreFilters = !this.followsSlice("filters");
+
+    if (snapshot.loading) {
+      this.innerHTML = `<section class="honua-panel" aria-busy="true"><div class="honua-panel-header"><h3 class="honua-panel-title">${escapeHtml(label)}</h3></div><div class="honua-chart-body"><div class="honua-skeleton" style="height:26px"></div><div class="honua-skeleton" style="height:26px"></div><div class="honua-skeleton" style="height:26px"></div></div></section>`;
+      return;
+    }
+
+    const ownerId = this.fOwner;
+    const scoped = this.cx?.getVisibleFeatures({ followExtent, ignoreFilters }) ?? snapshot.features;
+    const scopePill = renderScopePill(
+      followExtent && snapshot.extent !== null,
+      scoped.length,
+      snapshot.allFeatures.length,
+    );
+
+    let bodyHtml = "";
+    let metaText = "";
+    let hasActive = false;
+    let histBins: Array<{ expr: FilterExpr; filterLabel: string; active: boolean }> = [];
+
+    if (isHistogram) {
+      const binsAttr = this.gn("bins");
+      const binCount = binsAttr && binsAttr >= 2 ? Math.min(20, Math.floor(binsAttr)) : 6;
+      const base =
+        this.cx?.getVisibleFeatures({ followExtent, ignoreFilters, excludeOwnerId: ownerId }) ?? snapshot.features;
+      const vals = base.map((f) => extractNumericValue(f, histField)).filter((n): n is number => n !== null);
+      const activeClause = ignoreFilters ? undefined : snapshot.filterClauses[ownerId];
+      if (vals.length === 0) {
+        bodyHtml = `<div class="honua-empty">No numeric values for ${escapeHtml(formatLabel(histField))}.</div>`;
+      } else {
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        const step = (max > min ? max - min : 1) / binCount;
+        const counts = new Array<number>(binCount).fill(0);
+        for (const v of vals) counts[Math.min(binCount - 1, Math.max(0, Math.floor((v - min) / step)))] += 1;
+        const maxC = Math.max(...counts);
+        const items = counts.map((count, i) => {
+          const lo = min + step * i;
+          const hi = i === binCount - 1 ? max : min + step * (i + 1);
+          const lbl = `${formatMetricValue(lo, { format: "compact" })}–${formatMetricValue(hi, { format: "compact" })}`;
+          const filterLabel = `${formatLabel(histField)}: ${lbl}`;
+          const expr =
+            i === binCount - 1
+              ? filter.and(filter.gte(histField, lo), filter.lte(histField, hi))
+              : filter.and(filter.gte(histField, lo), filter.lt(histField, hi));
+          return { count, lbl, filterLabel, expr, active: activeClause?.label === filterLabel };
+        });
+        histBins = items;
+        hasActive = items.some((b) => b.active);
+        bodyHtml = `<div class="honua-hist-grid" role="group" aria-label="${escapeHtml(label)}">${items
+          .map((b, i) => {
+            const hPct = maxC > 0 ? Math.max(b.count > 0 ? 10 : 0, Math.round((b.count / maxC) * 100)) : 0;
+            return `<button type="button" class="honua-hist-col${hasActive && !b.active ? " is-dimmed" : ""}${b.active ? " is-active" : ""}" data-hist-bin="${i}" aria-pressed="${b.active}" title="${escapeHtml(b.lbl)} (${b.count})"${crossFilter ? "" : " disabled"}><span class="honua-hist-count">${b.count}</span><span class="honua-hist-track"><span class="honua-hist-bar" style="height:${hPct}%"></span></span><span class="honua-hist-label">${escapeHtml(b.lbl)}</span></button>`;
+          })
+          .join("")}</div>`;
+      }
+      metaText = `${histBins.length} bins`;
+    } else {
+      const groups = this.cx?.computeGroups(groupBy, stat, valueField, ownerId, { followExtent, ignoreFilters }) ?? [];
+      const maxVal = groups.reduce((m, g) => Math.max(m, g.value), 0);
+      hasActive = groups.some((g) => g.active);
+      metaText = `${groups.length} groups`;
+      bodyHtml =
+        groups.length === 0
+          ? `<div class="honua-empty">No matching records.</div>`
+          : groups
+              .map((g) => {
+                const pct = maxVal > 0 ? Math.max(4, Math.round((g.value / maxVal) * 100)) : 0;
+                return `<button type="button" class="honua-chart-row${hasActive && !g.active ? " is-dimmed" : ""}" data-category="${escapeHtml(g.category)}" aria-pressed="${g.active}"${crossFilter ? "" : " disabled"}><span class="honua-chart-row-head"><span class="honua-chart-cat"><span class="honua-swatch" style="background:${escapeHtml(g.color)}"></span><span>${escapeHtml(g.category)}</span></span><span class="honua-chart-val">${escapeHtml(formatMetricValue(g.value, { format: fmt }))}</span></span><span class="honua-chart-track"><span class="honua-chart-bar" style="width:${pct}%;background:${escapeHtml(g.color)}"></span></span></button>`;
+              })
+              .join("");
+    }
+
+    this.innerHTML = panelHtml(
+      escapeHtml(label),
+      bodyHtml,
+      `<div class="honua-panel-actions">${scopePill}${hasActive ? btnHtml("honua-btn-ghost honua-btn-sm", "data-chart-reset", "Clear") : `<span class="honua-panel-meta">${metaText}</span>`}</div>`,
+      "honua-chart-body",
+    );
+
+    this.on("[data-chart-reset]", () => this.cx?.setFilter(ownerId, null, this.ao));
+    if (!crossFilter) return;
+    if (isHistogram) {
+      this.on<HTMLButtonElement>("button[data-hist-bin]", (btn) => {
+        const bin = histBins[Number(btn.dataset.histBin)];
+        if (bin) this.cx?.setFilter(ownerId, bin.active ? null : bin.expr, { ...this.ao, label: bin.filterLabel });
+      });
+    } else {
+      this.on<HTMLButtonElement>("button[data-category]", (btn) => {
+        const category = btn.dataset.category;
+        if (!category || !this.cx) return;
+        const active = btn.getAttribute("aria-pressed") === "true";
+        this.cx.setFilter(ownerId, active ? null : filter.eq(groupBy, category), {
+          ...this.ao,
+          label: `${formatLabel(groupBy)}: ${category}`,
+        });
+        this.cx.dispatchInteraction({ type: "chart.selected", from: this.actorId, category, value: category });
+      });
+    }
+  }
+}

@@ -1,0 +1,370 @@
+import { createHonua } from "@honua/sdk";
+import type { FilterExpr, HonuaClient } from "@honua/sdk";
+import type { Feature } from "geojson";
+import { isTruthyAttr, openRing } from "../carto.js";
+import {
+  type ContextRequestEvent,
+  HONUA_EXPLORATION_CONTEXT_KEY,
+  getRegisteredHonuaSource,
+  hydrateSourceInput,
+  onRegisteredHonuaSource,
+} from "../context-protocol.js";
+import { type ExplorationContext, createExplorationContext } from "../context.js";
+import { ensureHonuaTheme } from "../theme.js";
+import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
+import { BaseHTMLElement } from "./base.js";
+
+function parseSourceLocator(endpoint: string | null, src: string): string | { service: string; layer: string } {
+  if (/^(?:https?:\/\/|\.?\/)/i.test(src)) return src;
+  const cleaned = src.includes(":") ? src.slice(src.indexOf(":") + 1) : src;
+  const i = cleaned.lastIndexOf("/");
+  if (i > 0 && endpoint) return { service: cleaned.slice(0, i), layer: cleaned.slice(i + 1) };
+  if (!endpoint) return src;
+  let end = endpoint.length;
+  while (end > 0 && endpoint.charCodeAt(end - 1) === 47) end -= 1;
+  let start = 0;
+  while (start < src.length && src.charCodeAt(start) === 47) start += 1;
+  return `${endpoint.slice(0, end)}/${src.slice(start)}`;
+}
+
+/**
+ * THE ONE declarative exploration & dashboard container (`<honua-exploration>`).
+ * - Owns ONE `ExplorationContext` provided to descendants via W3C `context-request` (zero MutationObserver).
+ * - Auto-hydrates from `endpoint` + `source`, registered local datasets, or inline JSON `<script>` blocks.
+ * - Automatically disposes its context and SDK client on `disconnectedCallback()`.
+ */
+export class HonuaExplorationElement extends BaseHTMLElement {
+  static readonly observedAttributes = [
+    "endpoint",
+    "source",
+    "layout",
+    "surface",
+    "presentation",
+    "theme",
+    "color-field",
+    "sync-url",
+  ] as const;
+
+  #context: ExplorationContext;
+  #client: HonuaClient | null = null;
+  #clientEndpoint: string | null = null;
+  #loadAbort: AbortController | null = null;
+  #hydrationKey: string | null = null;
+  #sourceWait: (() => void) | null = null;
+  #urlCleanup: (() => void) | null = null;
+  #urlTimer: ReturnType<typeof setTimeout> | null = null;
+  #syncingUrl = false;
+  #sourceValue: RegisteredSourceInput | string | null = null;
+
+  constructor() {
+    super();
+    this.#context = createExplorationContext();
+  }
+
+  get context(): ExplorationContext {
+    return this.#context;
+  }
+
+  get source(): RegisteredSourceInput | string | null {
+    return this.#sourceValue ?? this.getAttribute("source");
+  }
+
+  set source(input: RegisteredSourceInput | string | null) {
+    this.#sourceValue = input;
+    if (!input) return;
+    if (typeof input === "string") {
+      if (this.getAttribute("source") !== input) this.setAttribute("source", input);
+      void this.#hydrateAttributes();
+      return;
+    }
+    void this.#hydrateInput(input);
+  }
+
+  setFeatures(features: readonly Feature[], sourceId?: string): void {
+    this.#context.setFeatures(features, {
+      sourceId: sourceId ?? this.getAttribute("source") ?? "features",
+      colorField: this.getAttribute("color-field") ?? undefined,
+    });
+  }
+
+  connectedCallback(): void {
+    ensureHonuaTheme();
+    if (this.#context.isDisposed) {
+      this.#context = createExplorationContext();
+    }
+    this.addEventListener("context-request", this.#onContextRequest as EventListener);
+    this.addEventListener("click", this.#onToggleClick);
+    if (typeof document !== "undefined") document.addEventListener("keydown", this.#onKeyDown);
+    const colorField = this.getAttribute("color-field");
+    if (colorField) {
+      this.#context.setColorField(colorField);
+    }
+    this.#readInline();
+    void this.#hydrateAttributes();
+    this.#startUrlSync();
+  }
+
+  disconnectedCallback(): void {
+    this.removeEventListener("context-request", this.#onContextRequest as EventListener);
+    this.removeEventListener("click", this.#onToggleClick);
+    if (typeof document !== "undefined") document.removeEventListener("keydown", this.#onKeyDown);
+    this.#sourceWait?.();
+    this.#sourceWait = null;
+    this.#stopUrlSync();
+    this.#loadAbort?.abort();
+    this.#loadAbort = null;
+    this.#context.dispose();
+    if (this.#client) {
+      void this.#client.dispose();
+      this.#client = null;
+      this.#clientEndpoint = null;
+    }
+  }
+
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue || !this.isConnected) return;
+    if (name === "color-field") {
+      this.#context.setColorField(newValue);
+    } else if (name === "theme") {
+      this.querySelectorAll("honua-map").forEach((el) => {
+        (el as { syncTheme?: () => void }).syncTheme?.();
+      });
+    } else if (name === "endpoint" || name === "source") {
+      void this.#hydrateAttributes();
+    } else if (name === "sync-url") {
+      this.#startUrlSync();
+    }
+  }
+
+  #stopUrlSync(): void {
+    if (this.#urlTimer) {
+      clearTimeout(this.#urlTimer);
+      this.#urlTimer = null;
+    }
+    this.#urlCleanup?.();
+    this.#urlCleanup = null;
+  }
+
+  #startUrlSync(): void {
+    this.#stopUrlSync();
+    if (!isTruthyAttr(this, "sync-url") || typeof window === "undefined") return;
+
+    this.#readUrl();
+
+    const onUrlChange = () => {
+      if (this.isConnected) this.#readUrl();
+    };
+    window.addEventListener("hashchange", onUrlChange);
+    window.addEventListener("popstate", onUrlChange);
+
+    const unsub = this.#context.subscribe(
+      (snap) => {
+        if (this.#syncingUrl || !this.isConnected) return;
+        if (this.#urlTimer) clearTimeout(this.#urlTimer);
+        this.#urlTimer = setTimeout(() => {
+          this.#urlTimer = null;
+          this.#saveUrl(snap);
+        }, 120);
+      },
+      { actorId: "url-sync" },
+    );
+
+    this.#urlCleanup = () => {
+      window.removeEventListener("hashchange", onUrlChange);
+      window.removeEventListener("popstate", onUrlChange);
+      unsub();
+    };
+  }
+
+  #readUrl(): void {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
+    if (!["basemap", "search", "cam", "filters", "draw"].some((k) => params.has(k))) return;
+    this.#syncingUrl = true;
+    const opts = { actorId: "url-sync" };
+    try {
+      const bm = params.get("basemap");
+      if (bm) this.#context.setBasemap(bm, opts);
+      const q = params.get("search");
+      if (q !== null) this.#context.setSearch(q, opts);
+      const cam = params.get("cam")?.split(",").map(Number);
+      if (cam && cam.length >= 3 && cam.slice(0, 3).every(Number.isFinite)) {
+        this.#context.setCamera(
+          {
+            center: [cam[0], cam[1]],
+            zoom: cam[2],
+            ...(Number.isFinite(cam[3]) ? { pitch: cam[3] } : {}),
+            ...(Number.isFinite(cam[4]) ? { bearing: cam[4] } : {}),
+            duration: 0,
+          },
+          opts,
+        );
+      }
+      const flt = params.get("filters");
+      if (flt) {
+        try {
+          const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
+          if (Array.isArray(arr)) {
+            this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
+            for (const x of arr)
+              if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
+          }
+        } catch {}
+      }
+      const draw = params.get("draw");
+      if (draw) {
+        const pts = draw
+          .split(";")
+          .map((s) => s.split(",").map(Number))
+          .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
+        if (pts.length >= 3)
+          this.#context.setSpatialFilter(
+            "draw",
+            { type: "Polygon", coordinates: [[...pts, pts[0]]] },
+            { ...opts, label: "Drawn area" },
+          );
+      }
+    } finally {
+      this.#syncingUrl = false;
+    }
+  }
+
+  #saveUrl(snap: ExplorationSnapshot): void {
+    if (typeof window === "undefined" || typeof history === "undefined") return;
+    const params = new URLSearchParams();
+    if (snap.basemap && snap.basemap !== "daylight") params.set("basemap", snap.basemap);
+    if (snap.searchText) params.set("search", snap.searchText);
+    const ctr = snap.camera?.center ?? snap.viewport?.center;
+    const z = snap.camera?.zoom ?? snap.viewport?.zoom;
+    if (ctr && z !== undefined) {
+      const parts = [ctr[0].toFixed(4), ctr[1].toFixed(4), z.toFixed(2)];
+      if (snap.camera?.pitch || snap.camera?.bearing) {
+        parts.push((snap.camera.pitch ?? 0).toFixed(0));
+        if (snap.camera.bearing) parts.push(snap.camera.bearing.toFixed(0));
+      }
+      params.set("cam", parts.join(","));
+    }
+    const flt = Object.values(snap.filterClauses)
+      .filter((c) => c.ownerId !== "base" && !c.geometry)
+      .map((c) => ({ ownerId: c.ownerId, expr: c.expr, ...(c.label ? { label: c.label } : {}) }));
+    if (flt.length) params.set("filters", JSON.stringify(flt));
+    const dg = snap.filterClauses.draw?.geometry;
+    if (dg?.type === "Polygon" && dg.coordinates[0]?.length >= 4) {
+      const open = openRing(dg.coordinates[0]);
+      if (open.length >= 3) params.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
+    }
+    const next = params.toString() ? `#${params.toString()}` : "";
+    if (window.location.hash !== next)
+      try {
+        history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
+      } catch {}
+  }
+
+  #togglePresentation(): void {
+    if (isTruthyAttr(this, "presentation")) this.removeAttribute("presentation");
+    else this.setAttribute("presentation", "");
+  }
+
+  readonly #onToggleClick = (ev: Event): void => {
+    const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
+    if (target === "presentation") this.#togglePresentation();
+    else if (target === "left" || target === "right" || target === "top" || target === "bottom")
+      this.toggleAttribute(`data-collapsed-${target}`);
+  };
+
+  readonly #onKeyDown = (ev: KeyboardEvent): void => {
+    if (this.getAttribute("layout") === "canvas" && (ev.ctrlKey || ev.metaKey) && ev.key === ".") {
+      ev.preventDefault();
+      this.#togglePresentation();
+    }
+  };
+
+  readonly #onContextRequest = (event: Event): void => {
+    const req = event as ContextRequestEvent<ExplorationContext>;
+    if (req.context !== HONUA_EXPLORATION_CONTEXT_KEY) return;
+    req.stopPropagation();
+    req.callback(this.#context);
+  };
+
+  #readInline(): void {
+    for (const s of this.querySelectorAll('script[type="application/json"]')) {
+      const raw = s.textContent?.trim();
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (
+          s.hasAttribute("data-honua-features") ||
+          (typeof parsed === "object" && parsed !== null && "features" in parsed)
+        ) {
+          const fc = parsed as { features?: Feature[]; id?: string; colorField?: string };
+          if (Array.isArray(fc.features))
+            this.#context.setFeatures(fc.features, {
+              sourceId: fc.id ?? this.getAttribute("source") ?? "inline",
+              colorField: fc.colorField ?? this.getAttribute("color-field") ?? undefined,
+            });
+        } else if (Array.isArray(parsed)) this.#context.addRules(parsed as InteractionRule[]);
+      } catch {}
+    }
+  }
+
+  async #hydrateAttributes(): Promise<void> {
+    const src = this.getAttribute("source");
+    const ep = this.getAttribute("endpoint");
+    if (!src) return;
+    const key = `${ep ?? ""}::${src}`;
+    if (this.#hydrationKey === key) return;
+    this.#hydrationKey = key;
+    const reg = getRegisteredHonuaSource(src);
+    if (reg) return this.#hydrateInput(reg);
+    await Promise.resolve();
+    if (!this.isConnected || this.#hydrationKey !== key) {
+      if (this.#hydrationKey === key) this.#hydrationKey = null;
+      return;
+    }
+    const late = getRegisteredHonuaSource(src);
+    if (late) return this.#hydrateInput(late);
+    if (!/^(?:https?:\/\/|\.?\/)/i.test(src) && !ep) {
+      this.#sourceWait?.();
+      this.#sourceWait = onRegisteredHonuaSource(src, (input) => {
+        if (this.isConnected) void this.#hydrateInput(input);
+      });
+      return;
+    }
+    this.#loadAbort?.abort();
+    const abort = new AbortController();
+    this.#loadAbort = abort;
+    const normalizedEndpoint = ep ?? null;
+    if (!this.#client || this.#clientEndpoint !== normalizedEndpoint) {
+      if (this.#client) void this.#client.dispose();
+      this.#client = createHonua({ baseUrl: ep ?? undefined });
+      this.#clientEndpoint = normalizedEndpoint;
+    }
+    const loc = parseSourceLocator(ep, src);
+    try {
+      const source =
+        typeof loc === "string"
+          ? await this.#client.open(loc, { signal: abort.signal })
+          : this.#client.layer(loc.service, loc.layer);
+      await this.#context.attachSource(source, {
+        colorField: this.getAttribute("color-field") ?? undefined,
+        signal: abort.signal,
+      });
+    } catch (err) {
+      if (!abort.signal.aborted)
+        this.#context.notify({
+          severity: "error",
+          title: "Failed to load source",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+    }
+  }
+
+  async #hydrateInput(input: RegisteredSourceInput): Promise<void> {
+    await hydrateSourceInput(
+      this.#context,
+      input,
+      this.getAttribute("source") ?? "dataset",
+      this.getAttribute("color-field") ?? undefined,
+    );
+  }
+}

@@ -1,231 +1,96 @@
 ---
 name: build-a-map-app
-description: Use when building a browser map app with @honua/sdk-js, @honua/app-platform/web-components, and MapLibre from zero, including one-call honua.mount(), cartographic visualization presets, declarative <honua-map> and SDK controls, and linked multi-view <honua-exploration> apps.
-release: "2026.1"
-stages: []
+description: Build full-bleed 2D & 3D globe browser map apps with @honua/sdk and @honua/ui using honua.mount(), basemap="paper", editorial palettes, PNG snapshots, projection="globe|mercator", layout="canvas", draw/measure, and <honua-swipe>.
+status: verified-offline
+sdk: "@honua/sdk@1.0.0-alpha.0"
 ---
 
-# Build a map app with @honua/sdk-js
+# Build a Map App with @honua/sdk
 
-Start with the highest-level Honua primitive that fits the app instead of
-hand-wiring `new maplibregl.Map(...)`, `map.addSource(...)`, `map.addLayer(...)`,
-or `map.setLayoutProperty(...)`:
+Use `createHonua()` + `honua.mount()` (or `<honua-map>`) instead of `new maplibregl.Map(...)`. MapLibre GL v6 worker URLs resolve automatically. Import `maplibre-gl/dist/maplibre-gl.css`, use extensionless relative TS imports (`./data/sites`), and call `ensureHonuaTheme()` + `registerHonuaSource()` **before** `defineHonuaElements()`.
 
-1. **Single map + layer(s):** `honua.mount("map", { source, renderer, visualization, popup, tooltip, viewportQuery })`
-2. **Map + UI chrome (layer toggles, legend, table, search, overview, inspection):** `<honua-map>` + `@honua/app-platform/web-components` controls
-3. **Linked map + table + charts + filters + time slider:** `<honua-exploration>` shared state context
+## 1. Cartographic Craft & Layout Heuristic
 
-Never hand-write `fetch` calls against geospatial services; route all discovery,
-queries, styling, and rendering through `@honua/sdk-js` and
-`@honua/app-platform/web-components`.
+- **Figure-ground discipline:** Use `basemap="paper"` (quiet warm parchment, zero commercial POIs) or `basemap="dark"` for dense thematic data so data owns visual contrast; fills sandwich above basemap buildings and below labels.
+- **Palette & chrome restraint:** Match editorial palettes to domain (`ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `plasma`, `cyan-glow`, `blue-neutral-rust`), keep UI chrome neutral + 1 accent so the map carries the color.
+- **Canvas-first framing:** Prefer `layout="canvas"` (`surface="glass"` or `surface="editorial"`, `100vh` map, `slot="top|left|right|bottom"` docks, `[data-honua-toggle]` / `Ctrl+.`) with compact corner HUD (`<honua-basemap-switcher compact>`, `<honua-scale-bar unit="metric">` or `scale-unit="metric|imperial|nautical"`, `projection="globe|mercator"`). On `<= 900px` mobile, `<honua-map>` stays visible (`52vh`, `min-height: 360px`).
 
-## 1. Project setup
+## 2. Mount a map & switch all 6 cartographic presets (`honua.mount`)
 
-```bash
-npm create vite@latest . -- --template vanilla-ts
-npm install --save-exact @honua/sdk-js @honua/app-platform
-npm install maplibre-gl@^6.4.1
-```
+```ts
+import { createHonua } from "@honua/sdk";
+import type { VisualizationPreset } from "@honua/sdk";
 
-Import only public package entry points:
-- `@honua/sdk-js` (`createHonua`, `queryFilter`, `spatialIntersects`)
-- `@honua/sdk-js/map` (`buildVisualizationPreset`)
-- `@honua/sdk-js/runtime` (`maplibreRenderer`)
-- `@honua/app-platform/web-components` (`defineHonuaWebComponents`, `createHonuaWebComponentController`, `<honua-map>`, `<honua-exploration>`, UI controls)
-
-Configure the MapLibre worker URL once in Vite browser apps:
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-import "maplibre-gl/dist/maplibre-gl.css";
-import * as maplibregl from "maplibre-gl";
-import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-
-maplibregl.setWorkerUrl(maplibreWorkerUrl);
-```
-
-## 2. Zero-to-map in one call: `honua.mount()`
-
-`honua.mount()` connects to the data source, creates and owns the MapLibre map,
-projects GeoServices/gRPC coordinates to WGS84 automatically, applies styling or
-presets, and wires declarative popups and tooltips:
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-import { createHonua } from "@honua/sdk-js";
-import { buildVisualizationPreset } from "@honua/sdk-js/map";
-import { maplibreRenderer } from "@honua/sdk-js/runtime";
-
-const honua = createHonua({ baseUrl: "https://demo.honua.io" });
-const renderer = maplibreRenderer(maplibregl);
-
-const mounted = await honua.mount("map", {
-  source: honua.layer("maui-parcels", 0),
-  renderer,
-  center: [-156.33, 20.8],
-  zoom: 10,
-  visualization: buildVisualizationPreset({
-    kind: "choropleth",
-    field: "assessed_value",
-    breaks: [100_000, 350_000, 750_000, 1_500_000],
-  }),
-  popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value", "acres"] },
-  tooltip: "{tmk} ({zone})",
-  viewportQuery: { maxRecordCount: 2_000, debounceMs: 180 },
-});
-await mounted.ready;
-```
-
-- **Large layers:** Never write manual `offset` loops that convert Esri rings
-  into a giant in-memory GeoJSON `FeatureCollection`. Use `honua.pmtiles(url)`
-  when a tile archive exists, or pass `viewportQuery: { maxRecordCount: 2_000 }`
-  on `honua.mount()` so the SDK re-queries the active map extent with
-  cancellation and debouncing as the user pans and zooms.
-- **Additional layers on the same map:** Connect additional sources and mount
-  them onto `mounted.map` with `ownership: "borrowed"`:
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-const zoning = await honua.connect("https://demo.honua.io/rest/services/maui-zoning/FeatureServer/2");
-const zoningHandle = await zoning.mount(mounted.map, {
-  renderer,
-  ownership: "borrowed",
-  rendererOptions: {
-    sourceId: "zoning",
-    layerId: "zoning-fill",
-    geometry: "polygon",
-    paint: { "fill-color": "#f4a261", "fill-opacity": 0.35 },
-  },
-});
-await zoningHandle.ready;
-```
-
-## 3. One-line cartographic presets
-
-Use `buildVisualizationPreset()` from `@honua/sdk-js/map` instead of hand-authoring
-MapLibre step/interpolate expressions:
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-import { buildVisualizationPreset } from "@honua/sdk-js/map";
-
-const clusters = buildVisualizationPreset({
-  kind: "cluster",
-  radius: 48,
-  maxZoom: 14,
-});
-
-const density = buildVisualizationPreset({
-  kind: "heatmap",
-  weightField: "severity",
-  radius: 24,
-  intensity: 1.2,
-});
-
-const choropleth = buildVisualizationPreset({
-  kind: "choropleth",
-  field: "rate",
-  breaks: [10, 25, 50, 100],
-});
-```
-
-Pass any preset directly as `visualization` in `honua.mount(target, { source, renderer, visualization })`.
-
-## 4. Declarative `<honua-map>` and SDK controls
-
-For layer toggles, legends, search, zoom, overview maps, box selection, feature
-tables, and click inspection, register Honua Web Components instead of mutating
-MapLibre style layers by hand:
-
-```html
-<main class="workspace">
-  <honua-map id="main-map"></honua-map>
-  <honua-layer-list map="main-map"></honua-layer-list>
-  <honua-legend map="main-map"></honua-legend>
-  <honua-search map="main-map"></honua-search>
-  <honua-basemap-control map="main-map"></honua-basemap-control>
-  <honua-zoom-slider map="main-map"></honua-zoom-slider>
-  <honua-overview-map map="main-map"></honua-overview-map>
-  <honua-box-select map="main-map"></honua-box-select>
-  <honua-feature-inspection map="main-map"></honua-feature-inspection>
-  <honua-feature-table map="main-map"></honua-feature-table>
-</main>
-```
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-import {
-  createHonuaWebComponentController,
-  defineHonuaWebComponents,
-} from "@honua/app-platform/web-components";
-
-defineHonuaWebComponents();
-
-const controller = createHonuaWebComponentController({
-  mapPackage,
-  featuresBySource: { parcels: parcelFeatures },
-});
-
-document.querySelector("honua-map")!.controller = controller;
-```
-
-## 5. Linked multi-view apps with `<honua-exploration>`
-
-When a map, feature table, chart, filter bar, and time slider share selection,
-hover, extent, or attribute/temporal filters, bind them to one
-`<honua-exploration>` element by `id` instead of writing imperative event glue
-between components:
-
-```html
-<honua-exploration id="ops-view" dataset="incidents" sources="incidents">
-  <script type="application/json">
-    [
-      { "on": "select", "from": "map", "target": "table", "action": "highlight" },
-      { "on": "select", "from": "severity-chart", "target": "map", "action": "filter" }
-    ]
-  </script>
-</honua-exploration>
-
-<honua-map id="map" exploration="ops-view" exploration-layers="incidents-points"></honua-map>
-<honua-chart id="severity-chart" exploration="ops-view" filter-field="severity"></honua-chart>
-<honua-time-slider id="window" exploration="ops-view" time-field="reported_at"></honua-time-slider>
-<honua-feature-table id="table" exploration="ops-view"></honua-feature-table>
-```
-
-Every control with `exploration="ops-view"` automatically publishes and reacts
-to shared filters, selection, and time windows, and releases its subscriptions
-on disconnect.
-
-## 6. Cross-layer spatial enrichment
-
-When clicking or inspecting a feature requires attributes from intersecting
-overlay layers, combine `queryFilter` and `spatialIntersects`:
-
-```ts doc-test=skip reason="agent recipe with <placeholder> values; needs a browser map and a live server"
-import { queryFilter, spatialIntersects } from "@honua/sdk-js";
-
-const parcel = (
-  await parcels.query({
-    filter: queryFilter.eq("tmk", selectedKey),
-    fields: ["tmk", "zone", "assessed_value"],
-    crs: 4326,
-  })
-).features[0];
-
-if (parcel?.geometry) {
-  const overlays = await zoning.query({
-    spatialFilter: spatialIntersects({ ...parcel.geometry }),
-    fields: ["zone_code"],
-    includeGeometry: false,
+export async function mountCartographyMap(el: HTMLElement): Promise<void> {
+  const honua = createHonua({ baseUrl: "https://demo.honua.io" });
+  const mounted = await honua.mount(el, {
+    source: honua.layer("maui-parcels", 0),
+    center: [-156.34, 20.8],
+    zoom: 10,
+    basemap: "paper", // daylight | paper | dark | terrain | satellite | none | style URL
+    visualization: { kind: "choropleth", field: "delta_pct", palette: "ink-vermilion", unit: "%", nullColor: "#475569" },
+    popup: { title: "Parcel {tmk}", fields: ["zone", "assessed_value"] },
+    tooltip: "{tmk} ({zone})",
+    viewportQuery: { limit: 2_000, debounceMs: 180 },
   });
-  const zones = overlays.features.map((feature) => feature.attributes["zone_code"]);
+  const presets: VisualizationPreset[] = [
+    { kind: "categorical", field: "zone", maxCategories: 9, categories: { "R-1": "#0072b2", AG: "#009e73" } },
+    { kind: "proportional-symbol", field: "assessed_value", minValue: 100_000, maxValue: 3_000_000, minRadius: 5, maxRadius: 22, palette: "parchment-ochre", unit: "USD" },
+    { kind: "extrusion", heightField: "height_m", heightScale: 1.5, baseField: "base_m", colorField: "zone", palette: "marine-phosphor", opacity: 0.85 },
+    { kind: "heatmap", field: "assessed_value", radius: 28, intensity: 1.2, palette: "plasma" },
+    { kind: "cluster", radius: 48, palette: "alpine-slate" },
+  ];
+  for (const preset of presets) mounted.setVisualization(preset);
+  mounted.on("feature.selected", ({ data }) => console.log(data.feature?.properties?.tmk))();
+  await mounted.dispose(); await honua.dispose();
 }
 ```
 
-A polygon can intersect multiple overlay features; always surface every matching
-overlay value rather than only `features[0]`.
+## 3. Full-bleed `layout="canvas"`, globe, scale bar, PNG snapshot & time slider
 
-## 7. Verify before finishing
+Direct children with `slot="top|left|right|bottom"` float over `<honua-map>`. `<honua-time-slider>` defaults to `mode="cumulative"` (`<= cursor`); set `mode="window"` for exact single-step slices.
 
-1. Run `npm run typecheck` and `npm run build`, then preview with `npx vite preview`.
-2. Confirm layers render cleanly at both regional zoom and street zoom with zero
-   console or worker errors.
-3. Exercise `<honua-layer-list>`, popups/tooltips, and any `<honua-exploration>`
-   filter/selection bindings to verify synchronized updates.
-4. Keep client requests bounded (`viewportQuery` debounce + single mount) so
-   public/demo endpoints stay well inside rate limits.
+```html
+<honua-exploration source="maui-local" layout="canvas" surface="glass" theme="dark" color-field="zone">
+  <honua-map center="-156.34,20.80" zoom="10" basemap="dark" projection="globe" preset="choropleth" field="solar" normalize-by="households" palette="marine-phosphor" scale-unit="metric" draw-mode="both" filter-mode="dim" publish="camera,extent,selection,filters" follow="camera,filters,visualization,basemap" popup-title="Site {name}" popup-fields="zone,risk" tooltip="{name}">
+    <honua-basemap-switcher position="top-left" compact presets="paper,dark,daylight,terrain,satellite"></honua-basemap-switcher>
+    <honua-scale-bar unit="metric"></honua-scale-bar>
+  </honua-map>
+  <div slot="top" class="honua-panel"><button type="button" data-honua-toggle="left">Layers</button><button type="button" data-honua-toggle="right">Legend</button><honua-export formats="csv,geojson,png" title="Maui Solar"></honua-export><button type="button" data-honua-toggle="presentation">Present (Ctrl+.)</button></div>
+  <div slot="left"><honua-layer-list label="Layers"></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
+  <div slot="right"><honua-legend title="Legend" interactive follow-extent></honua-legend></div>
+  <div slot="bottom"><honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider></div>
+  <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>
+</honua-exploration>
+```
+
+```ts
+import { escapeHtml } from "@honua/sdk"; // NOTE: escapeHtml is in @honua/sdk (NOT @honua/ui)
+import type { VisualizationPreset } from "@honua/sdk";
+import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource, unregisterHonuaSource } from "@honua/ui";
+import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
+import type { Feature, Point } from "geojson";
+
+export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapElement, sites: readonly Feature<Point>[]): () => void {
+  ensureHonuaTheme();
+  registerHonuaSource("maui-local", {
+    features: sites, colorField: "zone",
+    layers: [
+      { id: "reef-2015", label: "Reef 2015", visible: true, kind: "overlay", color: "#009e73", features: sites.slice(0, 1) },
+      { id: "reef-2025", label: "Reef 2025", visible: true, kind: "overlay", color: "#d55e00", features: sites.slice(1, 2) },
+    ],
+  });
+  defineHonuaElements(); mapEl.setProjection("globe"); exp.context.setBasemap("paper");
+  const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22, palette: "ink-vermilion", unit: "pts" };
+  exp.context.setVisualization(preset); exp.context.selectFeature(null);
+  const onClick = (ev: Event) => console.log(escapeHtml(String((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat)));
+  mapEl.addEventListener("honua:map-click", onClick);
+  return () => { mapEl.removeEventListener("honua:map-click", onClick); unregisterHonuaSource("maui-local"); };
+}
+```
+
+## 4. Cartographic defaults & safety checklist
+
+- **Palettes & classes:** Any named palette (`blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`, `okabe-ito`) or hex `readonly string[]` works on every preset; `categorical` defaults to `maxCategories: 9` (fits 3×3 bivariate matrices) and honors explicit `categories` maps directly.
+- **Honest encoding:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`).
+- **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo`; dispose via `mounted.dispose()` / `honua.dispose()`; import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`); catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).

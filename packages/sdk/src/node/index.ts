@@ -1,0 +1,14 @@
+import { readFile } from "node:fs/promises";
+import type { FeatureCollection } from "geojson";
+import { createHttpTransport } from "../http.js";
+import { createMemorySource } from "../protocols.js";
+import type { HonuaSource } from "../types.js";
+
+export async function openLocalGeoJson<P extends Record<string, unknown> = Record<string, unknown>>(
+  filePath: string,
+  id?: string,
+): Promise<HonuaSource<P>> {
+  const text = await readFile(filePath, "utf8");
+  const fc = JSON.parse(text) as FeatureCollection;
+  return createMemorySource<P>({ id: id ?? filePath, features: fc }, createHttpTransport());
+}

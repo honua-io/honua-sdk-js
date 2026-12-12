@@ -1,6 +1,10 @@
 import process from "node:process";
 
-import { PullRequestDispositionError, automationExemption, parsePullRequestDisposition } from "./pr-issue-disposition.mjs";
+import {
+  PullRequestDispositionError,
+  automationExemption,
+  parsePullRequestDisposition,
+} from "./pr-issue-disposition.mjs";
 
 const GITHUB_GRAPHQL_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {

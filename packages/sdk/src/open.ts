@@ -1,0 +1,77 @@
+import { HonuaValidationError } from "./errors.js";
+import type { HttpTransport } from "./http.js";
+import { createMemorySource, createRemoteFeatureSource } from "./protocols.js";
+import type { HonuaSource, OpenOptions, SourceLocator, SourceProtocol } from "./types.js";
+
+export function detectProtocol(url: string, override?: SourceProtocol): Exclude<SourceProtocol, "auto"> {
+  if (override && override !== "auto") return override;
+  const clean = url.split(/[?#]/)[0].toLowerCase();
+  if (clean.endsWith(".parquet") || clean.endsWith(".geoparquet")) return "geoparquet";
+  if (clean.endsWith(".pmtiles")) return "pmtiles";
+  if (clean.endsWith(".tif") || clean.endsWith(".tiff") || clean.endsWith(".cog")) return "cog";
+  if (/\/stac\b|catalog\.json$/i.test(clean)) return "stac";
+  if (clean.endsWith(".geojson") || clean.endsWith(".json")) return "geojson";
+  if (/\/odata\b/i.test(clean)) return "odata";
+  if (/\/wfs\b/i.test(clean) || /[?&]service=wfs\b/i.test(url)) return "wfs";
+  if (/\/collections\//i.test(clean)) return "ogc";
+  if (/\/featureserver\/\d+/i.test(clean) || /\/mapserver\/\d+/i.test(clean)) return "geoservices";
+  return "honua";
+}
+
+export async function openSource<P extends Record<string, unknown> = Record<string, unknown>>(
+  locator: string | SourceLocator,
+  transport: HttpTransport,
+  options: OpenOptions = {},
+): Promise<HonuaSource<P>> {
+  if (typeof locator === "object" && "features" in locator) {
+    return createMemorySource<P>(locator, transport);
+  }
+
+  let url: string;
+  let explicitProtocol: SourceProtocol | undefined = options.protocol;
+  let explicitId = options.id;
+
+  if (typeof locator === "string") {
+    url = locator.trim();
+    if (!url) {
+      throw new HonuaValidationError("Source URL must not be empty");
+    }
+  } else if ("service" in locator) {
+    if (!transport.baseUrl) {
+      throw new HonuaValidationError(
+        `Cannot open layer "${locator.service}/${locator.layer}" without configuring baseUrl/url on createHonua()`,
+      );
+    }
+    const service = encodeURIComponent(locator.service);
+    const layer = encodeURIComponent(String(locator.layer));
+    url = `${transport.baseUrl}/layers/${service}/${layer}`;
+    explicitProtocol = locator.protocol ?? explicitProtocol ?? "honua";
+    explicitId = locator.id ?? explicitId ?? `${locator.service}:${locator.layer}`;
+  } else {
+    url = locator.url.trim();
+    explicitProtocol = locator.protocol ?? explicitProtocol;
+    explicitId = locator.id ?? explicitId;
+  }
+
+  const protocol = detectProtocol(url, explicitProtocol);
+  const mergedOptions: OpenOptions = { ...options, id: explicitId, protocol };
+
+  switch (protocol) {
+    case "geoparquet": {
+      const { createGeoParquetSource } = await import("./geoparquet.js");
+      return createGeoParquetSource<P>(url, transport, mergedOptions);
+    }
+    case "pmtiles": {
+      const { createPMTilesSource } = await import("./pmtiles.js");
+      return createPMTilesSource<P>(url, transport, mergedOptions);
+    }
+    case "cog": {
+      const { createCogSource } = await import("./cog.js");
+      return createCogSource(url, transport, mergedOptions) as HonuaSource<P>;
+    }
+    case "memory":
+      throw new HonuaValidationError("Memory sources require a features array or FeatureCollection");
+    default:
+      return createRemoteFeatureSource<P>(url, protocol, transport, mergedOptions);
+  }
+}

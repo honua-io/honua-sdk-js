@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-honua-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maui County Parcel Explorer — Honua SDK v1</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%230b6e8c'/></svg>" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 4.5L8 2l5.5 2.5v7L8 14l-5.5-2.5v-7z"/><path d="M8 2v12M2.5 4.5L8 7l5.5-2.5"/></svg>
+          </div>
+          <div>
+            <h1>Maui County Parcel Explorer</h1>
+            <div class="brand-sub">Tax Assessment &amp; Zoning Intelligence · Synthetic Demo Dataset</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="honua-btn" data-theme-toggle>Dark mode</button>
+        </div>
+      </header>
+
+      <!-- Entire executive GIS dashboard in ~22 lines of clean declarative <honua-exploration> HTML -->
+      <honua-exploration source="maui-parcels" layout="grid" theme="light" color-field="zone">
+        <honua-indicator class="span-3" stat="count" label="Active Parcels" delta-label="Countywide baseline"></honua-indicator>
+        <honua-indicator class="span-3" stat="sum" field="assessed_value" format="currency" label="Total Assessed Value" delta-label="FY 2026 roll"></honua-indicator>
+        <honua-indicator class="span-3" stat="avg" field="assessed_value" format="currency" label="Mean Parcel Valuation" delta-label="Per active parcel"></honua-indicator>
+        <honua-indicator class="span-3" stat="sum" field="acres" format="decimal" unit="ac" label="Total Land Area" delta-label="Surveyed acreage"></honua-indicator>
+
+        <div class="toolbar-strip">
+          <honua-search placeholder="Search TMK, community, zone…"></honua-search>
+          <honua-filter-builder fields="zone,community,flood_zone,assessed_value"></honua-filter-builder>
+          <honua-export format="csv" fields="tmk,community,zone,assessed_value,acres,flood_zone" label="Export CSV"></honua-export>
+        </div>
+
+        <honua-map class="map-slot" center="-156.34,20.80" zoom="9.3" basemap="light" basemap-switcher color-field="zone" popup-title="Parcel {tmk}" popup-fields="community,zone,assessed_value,acres" tooltip="{tmk} · {community} ({zone})"></honua-map>
+
+        <div class="side-stack">
+          <honua-chart group-by="zone" stat="count" label="Parcels by Zoning" cross-filter="true"></honua-chart>
+          <honua-legend title="Zoning Legend"></honua-legend>
+          <honua-layer-list label="Map Layers"></honua-layer-list>
+        </div>
+
+        <honua-feature-table class="span-12" fields="tmk,community,zone,assessed_value,acres,flood_zone,owner_type" label="Parcel Registry" page-size="10"></honua-feature-table>
+        <honua-feature-inspection title="Parcel {tmk}" fields="community,zone,assessed_value,acres,flood_zone,year_built,owner_type"></honua-feature-inspection>
+      </honua-exploration>
+    </main>
+  </body>
+</html>

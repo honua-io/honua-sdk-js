@@ -1,0 +1,390 @@
+import { createHonua } from "@honua/sdk";
+import type { VisualizationPreset } from "@honua/sdk";
+import type { Feature, Point } from "geojson";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_NULL_COLOR,
+  DEFAULT_OTHER_COLOR,
+  HONUA_PALETTES,
+  buildVisualizationPreset,
+  classifyBreaks,
+  computeAreaScaledRadius,
+  isVisualizationPreset,
+  resolveBasemapStyle,
+  resolveMutedBasemapPalette,
+  resolvePalette,
+} from "../src/style.js";
+
+const SAMPLE_POINTS: Feature<Point>[] = [
+  {
+    type: "Feature",
+    id: "s-1",
+    geometry: { type: "Point", coordinates: [-156.45, 20.88] },
+    properties: { name: "Wailuku", category: "Watershed", risk: 82, rainfall: 140 },
+  },
+  {
+    type: "Feature",
+    id: "s-2",
+    geometry: { type: "Point", coordinates: [-156.47, 20.75] },
+    properties: { name: "Kihei", category: "Coastal", risk: 45, rainfall: 35 },
+  },
+];
+
+function createMockMapLibre() {
+  const sources = new Map<string, any>();
+  const layers = new Map<string, any>();
+  const handlers = new Map<string, Set<(...args: any[]) => void>>();
+
+  class MockMap {
+    constructor(public readonly options: Record<string, unknown>) {}
+    loaded() {
+      return true;
+    }
+    isStyleLoaded() {
+      return true;
+    }
+    addSource(id: string, spec: any) {
+      sources.set(id, {
+        ...spec,
+        setData: vi.fn((d: any) => {
+          spec.data = d;
+        }),
+      });
+    }
+    removeSource(id: string) {
+      sources.delete(id);
+    }
+    getSource(id: string) {
+      return sources.get(id);
+    }
+    addLayer(spec: any) {
+      layers.set(spec.id, spec);
+    }
+    removeLayer(id: string) {
+      layers.delete(id);
+    }
+    getLayer(id: string) {
+      return layers.get(id);
+    }
+    fitBounds = vi.fn();
+    on(event: string, layerOrFn: any, fn?: any) {
+      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
+      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      if (!handlers.has(key)) handlers.set(key, new Set());
+      handlers.get(key)!.add(cb);
+    }
+    off(event: string, layerOrFn: any, fn?: any) {
+      const key = typeof layerOrFn === "string" ? `${event}:${layerOrFn}` : event;
+      const cb = typeof layerOrFn === "string" ? fn : layerOrFn;
+      handlers.get(key)?.delete(cb);
+    }
+    once(event: string, fn: any) {
+      if (event === "load") fn();
+    }
+    remove = vi.fn();
+  }
+
+  return { Map: MockMap, sources, layers };
+}
+
+describe("@honua/sdk cartographic visualization presets", () => {
+  it("builds valid MapLibre layer specs for all 5 presets and recognizes all preset kinds", () => {
+    const presets: VisualizationPreset[] = [
+      { kind: "choropleth", field: "risk", breaks: [30, 60, 80] },
+      { kind: "categorical", field: "category", categories: { Watershed: "#0b7285", Coastal: "#d97706" } },
+      { kind: "proportional-symbol", field: "rainfall", minValue: 10, maxValue: 200, minRadius: 6, maxRadius: 24 },
+      { kind: "heatmap", field: "risk", radius: 30, intensity: 1.4 },
+      { kind: "cluster", radius: 48, maxZoom: 13, color: "#0284c7" },
+    ];
+
+    for (const preset of presets) {
+      expect(isVisualizationPreset(preset)).toBe(true);
+      const specs = buildVisualizationPreset("maui", preset);
+      expect(specs.length).toBeGreaterThanOrEqual(1);
+    }
+
+    const catLayers = buildVisualizationPreset("maui", presets[1]);
+    expect(catLayers.some((l) => l.id === "maui-categorical-fill")).toBe(true);
+    const propLayers = buildVisualizationPreset("maui", presets[2]);
+    const propCircle = propLayers.find((l) => l.id === "maui-prop-circle") as any;
+    expect(propCircle.paint["circle-radius"][0]).toBe("interpolate");
+    const heatLayers = buildVisualizationPreset("maui", presets[3]);
+    expect((heatLayers[0] as any).paint["heatmap-weight"]).toBeDefined();
+
+    expect(typeof resolveBasemapStyle("daylight")).toBe("string");
+    expect(typeof resolveBasemapStyle("terrain")).toBe("string");
+    expect(typeof resolveBasemapStyle("dark")).toBe("string");
+    const satStyle = resolveBasemapStyle("satellite") as Record<string, unknown>;
+    expect(satStyle.version).toBe(8);
+    expect(satStyle.sources).toHaveProperty("honua-satellite-imagery");
+  });
+
+  it("switches mounted maps cleanly across all 5 presets via setVisualization()", async () => {
+    const mock = createMockMapLibre();
+    const honua = createHonua();
+    const container = {} as HTMLElement;
+
+    const mounted = await honua.mount(container, {
+      source: { id: "gauges", features: SAMPLE_POINTS },
+      maplibre: mock,
+      center: [-156.45, 20.82],
+      zoom: 10,
+      visualization: { kind: "categorical", field: "category", categories: { Watershed: "#0b7285" } },
+    });
+
+    expect(mock.layers.has("gauges-categorical-circle")).toBe(true);
+
+    mounted.setVisualization({ kind: "proportional-symbol", field: "rainfall", minValue: 0, maxValue: 200 });
+    expect(mock.layers.has("gauges-categorical-circle")).toBe(false);
+    expect(mock.layers.has("gauges-prop-circle")).toBe(true);
+
+    mounted.setVisualization({ kind: "choropleth", field: "risk", breaks: [40, 70] });
+    expect(mock.layers.has("gauges-choropleth-circle")).toBe(true);
+
+    mounted.setVisualization({ kind: "heatmap", weightField: "risk" });
+    expect(mock.layers.has("gauges-heatmap")).toBe(true);
+
+    mounted.setVisualization({ kind: "cluster", radius: 44 });
+    expect(mock.layers.has("gauges-clusters")).toBe(true);
+    expect(mock.sources.get("gauges")?.cluster).toBe(true);
+
+    await mounted.dispose();
+    await honua.dispose();
+  });
+
+  it("supports auto-classification (quantile, equal-interval, jenks) and colorblind-safe named palettes", () => {
+    // Bimodal / clustered data where Jenks separates natural clusters cleanly
+    const values = [5, 7, 8, 9, 10, 48, 50, 52, 54, 92, 95, 98, 100];
+
+    const quantileBreaks = classifyBreaks(values, "quantile", 4);
+    const equalBreaks = classifyBreaks(values, "equal-interval", 4);
+    const jenksBreaks = classifyBreaks(values, "jenks", 3);
+
+    expect(quantileBreaks.length).toBeGreaterThanOrEqual(2);
+    expect(equalBreaks).toEqual([28.8, 52.5, 76.3]);
+    expect(jenksBreaks.length).toBe(2);
+    // Natural breaks should sit between the 10..48 gap and 54..92 gap
+    expect(jenksBreaks[0]).toBeGreaterThan(10);
+    expect(jenksBreaks[0]).toBeLessThanOrEqual(50);
+    expect(jenksBreaks[1]).toBeGreaterThan(54);
+    expect(jenksBreaks[1]).toBeLessThanOrEqual(95);
+
+    // Diverging and sequential named palettes resolve accurately
+    expect(resolvePalette("blue-neutral-rust")).toEqual(HONUA_PALETTES["blue-neutral-rust"]);
+    expect(resolvePalette("teal-gold")).toEqual(HONUA_PALETTES["teal-gold"]);
+    expect(resolvePalette("viridis")).toEqual(HONUA_PALETTES.viridis);
+    expect(resolvePalette("okabe-ito")).toHaveLength(7);
+
+    // Choropleth auto-computes breaks when omitted and handles missing/null values with neutral nullColor
+    const choroplethLayers = buildVisualizationPreset("parcels", {
+      kind: "choropleth",
+      field: "risk",
+      classification: "jenks",
+      values,
+      classes: 3,
+      palette: "blue-neutral-rust",
+      normalizeBy: "area_km2",
+      unit: "idx/km²",
+    });
+    const fill = choroplethLayers.find((l) => l.id === "parcels-choropleth-fill") as any;
+    expect(fill.paint["fill-color"][0]).toBe("case");
+    // Missing/null fallback is the last branch of the case expression (never hidden as lowest class!)
+    expect(fill.paint["fill-color"][fill.paint["fill-color"].length - 1]).toBe(DEFAULT_NULL_COLOR);
+    // Step expression uses normalized division when normalizeBy is set
+    const stepExpr = fill.paint["fill-color"][2];
+    expect(stepExpr[0]).toBe("step");
+    expect(stepExpr[1][0]).toBe("/");
+    expect(stepExpr[2]).toBe(HONUA_PALETTES["blue-neutral-rust"][0]);
+  });
+
+  it("scales proportional symbols by area (Math.sqrt) instead of linear radius and honors nullColor", () => {
+    // Midpoint (50% of range) under area scaling r = sqrt(rMin^2 + 0.5*(rMax^2 - rMin^2))
+    const rMin = 4;
+    const rMax = 20;
+    const midLinear = (rMin + rMax) / 2; // 12
+    const midArea = computeAreaScaledRadius(50, 0, 100, rMin, rMax);
+    // sqrt(16 + 0.5 * 384) = sqrt(208) ≈ 14.422 (strictly greater than linear 12 so area is truly 50%!)
+    expect(midArea).toBeCloseTo(Math.sqrt(208), 3);
+    expect(midArea).toBeGreaterThan(midLinear);
+    expect(computeAreaScaledRadius(0, 0, 100, rMin, rMax)).toBeCloseTo(rMin, 5);
+    expect(computeAreaScaledRadius(100, 0, 100, rMin, rMax)).toBeCloseTo(rMax, 5);
+
+    const layers = buildVisualizationPreset("sites", {
+      kind: "proportional-symbol",
+      field: "rainfall",
+      minValue: 0,
+      maxValue: 200,
+      minRadius: 5,
+      maxRadius: 25,
+      nullColor: "#475569",
+    });
+    const circle = layers.find((l) => l.id === "sites-prop-circle") as any;
+    expect(circle.paint["circle-radius"][0]).toBe("interpolate");
+    expect(circle.paint["circle-radius"][2]).toEqual(["zoom"]);
+    expect(circle.paint["circle-radius"][6][0]).toBe("sqrt");
+    expect(circle.paint["circle-stroke-width"][0]).toBe("interpolate");
+    expect(circle.paint["circle-color"][0]).toBe("case");
+    expect(circle.paint["circle-color"][3]).toBe("#475569");
+  });
+
+  it("caps categorical hues at 9 by default (preserving 3x3 bivariate) with neutral Other overflow, explicit nullColor, and building-safe label sandwiching", async () => {
+    const elevenCategories: Record<string, string> = {};
+    for (let i = 1; i <= 11; i += 1) {
+      elevenCategories[`Cat-${i}`] = HONUA_PALETTES["okabe-ito"][(i - 1) % 7];
+    }
+    const catLayers = buildVisualizationPreset("zones", {
+      kind: "categorical",
+      field: "zone",
+      categories: elevenCategories,
+    });
+    const fill = catLayers.find((l) => l.id === "zones-categorical-fill") as any;
+    expect(fill.paint["fill-color"][0]).toBe("case");
+    expect(fill.paint["fill-color"][2]).toBe(DEFAULT_NULL_COLOR);
+    const matchExpr = fill.paint["fill-color"][3];
+    expect(matchExpr[0]).toBe("match");
+    // 2 header items + 9*2 category pairs + 1 Other fallback = 21 entries (categories 10 & 11 overflow to Other!)
+    expect(matchExpr).toHaveLength(2 + 9 * 2 + 1);
+    expect(matchExpr[matchExpr.length - 1]).toBe(DEFAULT_OTHER_COLOR);
+
+    // Muted basemap palettes provide calm light/dark/paper figure-ground tokens
+    expect(resolveMutedBasemapPalette("daylight").dark).toBe(false);
+    expect(resolveMutedBasemapPalette("dark").dark).toBe(true);
+    expect(resolveMutedBasemapPalette("paper").land).toBe("#f3efe6");
+
+    // Place labels render above thematic fills AND thematic fills insert above basemap buildings in honua.mount()
+    const addedOrder: Array<{ id: string; beforeId?: string }> = [];
+    const mock = createMockMapLibre();
+    const BaseMock = mock.Map;
+    class LabelAwareMap extends BaseMock {
+      getStyle() {
+        return {
+          layers: [
+            { id: "water", type: "fill" },
+            { id: "waterway-label", type: "symbol", layout: { "text-field": ["get", "name"] } },
+            { id: "building-footprint", type: "fill", "source-layer": "building" },
+            { id: "place-labels", type: "symbol", layout: { "text-field": ["get", "name"] } },
+          ],
+        };
+      }
+      override addLayer(spec: any, beforeId?: string) {
+        addedOrder.push({ id: spec.id, beforeId });
+        super.addLayer(spec);
+      }
+    }
+
+    const honua = createHonua();
+    const mounted = await honua.mount({} as HTMLElement, {
+      source: { id: "parcels", features: SAMPLE_POINTS },
+      maplibre: { Map: LabelAwareMap },
+      visualization: { kind: "choropleth", field: "risk", classification: "quantile" },
+    });
+    const fillEntry = addedOrder.find((a) => a.id === "parcels-choropleth-fill");
+    const circleEntry = addedOrder.find((a) => a.id === "parcels-choropleth-circle");
+    expect(fillEntry?.beforeId).toBe("place-labels");
+    expect(circleEntry?.beforeId).toBeUndefined();
+    await mounted.dispose();
+    await honua.dispose();
+  });
+
+  it("supports yl-or-rd sequential palette and 3D fill-extrusion visualization preset", () => {
+    const choro = buildVisualizationPreset("solar", {
+      kind: "choropleth",
+      field: "adoption_rate_pct",
+      breaks: [20, 40, 60, 80],
+      palette: "yl-or-rd",
+    });
+    const choroFill = choro.find((l) => l.id === "solar-choropleth-fill") as any;
+    expect(choroFill.paint["fill-color"][2]).toEqual([
+      "step",
+      ["to-number", ["get", "adoption_rate_pct"]],
+      HONUA_PALETTES["yl-or-rd"][0],
+      20,
+      HONUA_PALETTES["yl-or-rd"][1],
+      40,
+      HONUA_PALETTES["yl-or-rd"][2],
+      60,
+      HONUA_PALETTES["yl-or-rd"][3],
+      80,
+      HONUA_PALETTES["yl-or-rd"][4],
+    ]);
+
+    const extPreset: VisualizationPreset = {
+      kind: "extrusion",
+      heightField: "height_m",
+      heightScale: 2,
+      baseField: "base_m",
+      colorField: "stories",
+      breaks: [3, 6, 10],
+      palette: "yl-or-rd",
+      opacity: 0.85,
+    };
+    const extLayers = buildVisualizationPreset("buildings", extPreset);
+    expect(extLayers).toHaveLength(1);
+    const ext = extLayers[0] as any;
+    expect(ext.id).toBe("buildings-extrusion");
+    expect(ext.type).toBe("fill-extrusion");
+    expect(ext.paint["fill-extrusion-height"]).toEqual(["*", ["coalesce", ["to-number", ["get", "height_m"]], 0], 2]);
+    expect(ext.paint["fill-extrusion-base"]).toEqual(["coalesce", ["to-number", ["get", "base_m"]], 0]);
+    expect(ext.paint["fill-extrusion-opacity"]).toBe(0.85);
+    expect(ext.paint["fill-extrusion-color"][0]).toBe("case");
+  });
+
+  it("supports luminous dark-mode plasma and cyan-glow palettes", () => {
+    expect(resolvePalette("plasma")).toEqual(["#3b0f70", "#8c2981", "#de4968", "#fe9f6d", "#fcfdbf"]);
+    expect(resolvePalette("cyan-glow")).toEqual(["#0e3a53", "#0d6e8a", "#14a3b8", "#38d9c0", "#b8fff0"]);
+    expect(HONUA_PALETTES.plasma).toHaveLength(5);
+    expect(HONUA_PALETTES["cyan-glow"]).toHaveLength(5);
+
+    const plasmaChoro = buildVisualizationPreset("hex", {
+      kind: "choropleth",
+      field: "density",
+      breaks: [10, 25, 50, 80],
+      palette: "plasma",
+    });
+    const fill = plasmaChoro.find((l) => l.id === "hex-choropleth-fill") as any;
+    expect(fill.paint["fill-color"][2][2]).toBe("#3b0f70");
+    expect(fill.paint["fill-color"][2][10]).toBe("#fcfdbf");
+
+    const cyanHeat = buildVisualizationPreset("signals", {
+      kind: "heatmap",
+      field: "score",
+      palette: "cyan-glow",
+    });
+    const heat = cyanHeat[0] as any;
+    expect(heat.paint["heatmap-color"]).toContain("#0e3a53");
+    expect(heat.paint["heatmap-color"]).toContain("#14a3b8");
+    expect(heat.paint["heatmap-color"]).toContain("#b8fff0");
+  });
+
+  it("supports paper basemap preset, editorial palettes, and widened palette typing across all presets", () => {
+    const paper = resolveBasemapStyle("paper") as Record<string, any>;
+    expect(paper.version).toBe(8);
+    expect(paper.name).toBe("honua-paper");
+    expect(paper.layers.some((l: any) => l.id === "paper-bg")).toBe(true);
+    expect(paper.layers.some((l: any) => l.id === "paper-place-labels" && l.type === "symbol")).toBe(true);
+    expect(paper.layers.some((l: any) => l["source-layer"] === "poi")).toBe(false);
+
+    for (const name of ["ink-vermilion", "parchment-ochre", "marine-phosphor", "alpine-slate"] as const) {
+      expect(resolvePalette(name)).toHaveLength(5);
+    }
+
+    // Widened palette typing: any named palette or custom hex array compiles cleanly on every preset
+    const widened: VisualizationPreset[] = [
+      { kind: "choropleth", field: "risk", palette: "ink-vermilion", breaks: [25, 50, 75] },
+      { kind: "categorical", field: "category", palette: "parchment-ochre", categories: { A: "#111", B: "#222" } },
+      { kind: "categorical", field: "category", categories: { A: "#c02a2a", B: "#0b6e8c" } },
+      { kind: "proportional-symbol", field: "rainfall", palette: "marine-phosphor", minValue: 0, maxValue: 200 },
+      { kind: "heatmap", field: "risk", palette: "alpine-slate" },
+      { kind: "cluster", palette: ["#0d2638", "#1b8a8f", "#c2f5d8"] },
+    ];
+    for (const preset of widened) {
+      const layers = buildVisualizationPreset("craft", preset);
+      expect(layers.length).toBeGreaterThanOrEqual(1);
+    }
+    const choroCircle = buildVisualizationPreset("craft", widened[0]).find(
+      (l) => l.id === "craft-choropleth-circle",
+    ) as any;
+    expect(choroCircle.paint["circle-radius"][0]).toBe("interpolate");
+    expect(choroCircle.paint["circle-radius"][2]).toEqual(["zoom"]);
+  });
+});

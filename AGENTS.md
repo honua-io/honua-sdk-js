@@ -4,7 +4,7 @@
 `Query` -> `Result` contract (`src/contract/`) over GeoServices, OGC API, STAC, WMS/WMTS/WFS and
 OData, plus a MapLibre runtime, a client compatibility layer and the `honua-migrate` codemod.
 Capability gaps throw `HonuaCapabilityNotSupportedError`; never return empty data instead.
-`mcp/` is a separate package (`@honua/mcp-server`) that peer-depends on the SDK.
+Agent enablement is provided via compile-gated `skills/` and the `honua-skills` CLI in `@honua/sdk` (no app-building MCP package; ADR-0081).
 
 ## Commands
 ```bash
@@ -18,19 +18,18 @@ npm run test:playwright             # builds first; browser smoke
 npm run verify:split-packages       # after changing exports or package layout
 npm run verify:bundle-budgets       # after growing a shipped entrypoint
 npm run docs:commands:check         # after editing a fenced npx command in docs
-npm ci --prefix mcp && npm run build --prefix mcp && npm test --prefix mcp   # MCP; build the SDK first
+npx honua-skills list               # list bundled compile-gated skills
 npm run demo:<name>                 # demo dev server; also :build, :preview, :typecheck, often :mock
 ```
 CI (`.github/workflows/ci.yml`) runs many more gates; run the one named in a failure, not the
-whole workflow. Release-lineage, drift and network gates (`verify:mcp-pin`, `sync:mcp-pin`,
-`verify:client-pair`, `test:conformance`, playgrounds, `sdk-coverage:check`,
-`samples:contract:lookahead`): read CONTRIBUTING.md "Release-lineage, drift and network gates"
-before touching the pin, playgrounds, capability keys or sample fixtures.
+whole workflow. Release-lineage, drift and network gates (`test:conformance`, playgrounds,
+`sdk-coverage:check`, `samples:contract:lookahead`): read CONTRIBUTING.md
+"Release-lineage, drift and network gates" before touching playgrounds, capability keys or sample fixtures.
 
 ## Code rules
 - ESM + `NodeNext` + `verbatimModuleSyntax`: explicit file extensions; `import type` for
   type-only imports.
-- Dead code fails the build (Biome `noUnused*`, tsc `noUnusedLocals`), in `mcp/` too. Fix it;
+- Dead code fails the build (Biome `noUnused*`, tsc `noUnusedLocals`). Fix it;
   prefix a deliberately unused binding with `_`; use `// biome-ignore lint/correctness/...: <reason>`
   only when the declaration is load-bearing (a published generic arity). Do not enable tsc
   `noUnusedParameters`.
@@ -68,7 +67,7 @@ before touching the pin, playgrounds, capability keys or sample fixtures.
   coverage merger cannot disprove a shard timing flake. Keep latency ceilings in `bench:lab`.
 - A `Missing script` failure means your branch predates a new gate: merge `origin/trunk` first.
 - On a `docs/bundle-sizes.md` conflict, take trunk's copy and regenerate; never hand-merge it.
-- File SDK, examples, MCP and migration-tool work here; backlog items use the Specifica
+- File SDK, skills, examples and migration-tool work here; backlog items use the Specifica
   templates in `honua-io/agent-delivery-spec`. Labels and format: CONTRIBUTING.md "Filing issues".
 
 ## Review guidelines
