@@ -1,126 +1,116 @@
-import type { BBox } from "geojson";
-import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
-import type { HttpTransport } from "./http.js";
-import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
+export { createCogSource, validateTiffHeader } from "./cog-source.js";
+export type { CogHeaderInfo } from "./cog-source.js";
 
-export interface CogHeaderInfo {
-  readonly byteOrder: "LE" | "BE";
-  readonly bigTiff: boolean;
-  readonly width?: number;
-  readonly height?: number;
-  readonly bbox?: BBox;
+export type RasterValueArray =
+  | ArrayLike<number>
+  | Float32Array
+  | Float64Array
+  | Uint8Array
+  | Uint8ClampedArray
+  | Int8Array
+  | Uint16Array
+  | Int16Array
+  | Uint32Array
+  | Int32Array;
+
+export interface RasterStatsOptions {
+  readonly nodata?: number | null;
+  readonly bins?: number;
 }
 
-export function validateTiffHeader(buffer: ArrayBuffer): CogHeaderInfo {
-  if (buffer.byteLength < 8) {
-    throw new HonuaValidationError("COG header truncated (expected at least 8 bytes)");
-  }
-  const bytes = new Uint8Array(buffer, 0, 8);
-  const le = bytes[0] === 0x49 && bytes[1] === 0x49;
-  const be = bytes[0] === 0x4d && bytes[1] === 0x4d;
-  if (!le && !be) {
-    throw new HonuaValidationError("Invalid TIFF/COG byte order marker");
-  }
-  const view = new DataView(buffer, 0, 8);
-  const magic = view.getUint16(2, le);
-  if (magic !== 42 && magic !== 43) {
-    throw new HonuaValidationError(`Invalid TIFF/COG magic number: ${magic}`);
-  }
-  return { byteOrder: le ? "LE" : "BE", bigTiff: magic === 43 };
+export interface RasterHistogramBin {
+  readonly min: number;
+  readonly max: number;
+  readonly count: number;
 }
 
-export function createCogSource(
-  url: string,
-  transport: HttpTransport,
-  options: OpenOptions = {},
-): HonuaSource<Record<string, unknown>> {
-  const id =
-    options.id ??
-    (url
-      .split("/")
-      .pop()
-      ?.replace(/\.(?:tif|tiff|cog)$/i, "") ||
-      "cog");
-  let cached: SourceMetadata | undefined;
+export interface RasterStats {
+  readonly count: number;
+  readonly validCount: number;
+  readonly nodataCount: number;
+  readonly min: number;
+  readonly max: number;
+  readonly mean: number;
+  readonly p50: number;
+  readonly p95: number;
+  readonly histogram: readonly RasterHistogramBin[];
+}
 
-  return {
-    id,
-    protocol: "cog",
-    url,
+function quantileSorted(sorted: Float64Array, q: number): number {
+  const n = sorted.length;
+  if (n === 0) return Number.NaN;
+  if (n === 1) return sorted[0];
+  const idx = Math.max(0, Math.min(n - 1, q * (n - 1)));
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
 
-    async inspect(opts) {
-      if (!opts?.refresh && cached) return cached;
-      const response = await transport.request(url, {
-        headers: { Range: "bytes=0-16383", ...options.headers },
-        signal: opts?.signal ?? options.signal,
+/**
+ * Compute pixel-level summary statistics (`min`, `max`, `mean`, `p50`, `p95`, and histogram)
+ * directly over numeric COG raster band buffers (`Float32Array`, `Uint8Array`, `Int16Array`, etc.).
+ */
+export function computeRasterStats(values: RasterValueArray, options: RasterStatsOptions = {}): RasterStats {
+  const count = values.length;
+  const nodata = options.nodata;
+  const nodataIsNaN = typeof nodata === "number" && Number.isNaN(nodata);
+  const binCount = Math.max(1, Math.min(256, Math.floor(options.bins ?? 16)));
+
+  const validList: number[] = [];
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let sum = 0;
+
+  for (let i = 0; i < count; i += 1) {
+    const v = values[i];
+    if (!Number.isFinite(v)) continue;
+    if (nodata != null && !nodataIsNaN && v === nodata) continue;
+    validList.push(v);
+    if (v < min) min = v;
+    if (v > max) max = v;
+    sum += v;
+  }
+
+  const validCount = validList.length;
+  const nodataCount = count - validCount;
+  if (validCount === 0) {
+    return {
+      count,
+      validCount: 0,
+      nodataCount: count,
+      min: Number.NaN,
+      max: Number.NaN,
+      mean: Number.NaN,
+      p50: Number.NaN,
+      p95: Number.NaN,
+      histogram: [],
+    };
+  }
+
+  const sorted = Float64Array.from(validList).sort();
+  const mean = sum / validCount;
+  const p50 = quantileSorted(sorted, 0.5);
+  const p95 = quantileSorted(sorted, 0.95);
+
+  const histogram: RasterHistogramBin[] = [];
+  if (max === min) {
+    histogram.push({ min, max, count: validCount });
+  } else {
+    const counts = new Uint32Array(binCount);
+    const span = max - min;
+    for (let i = 0; i < validCount; i += 1) {
+      const idx = Math.min(binCount - 1, Math.max(0, Math.floor(((sorted[i] - min) / span) * binCount)));
+      counts[idx] += 1;
+    }
+    const step = span / binCount;
+    for (let i = 0; i < binCount; i += 1) {
+      histogram.push({
+        min: min + i * step,
+        max: i === binCount - 1 ? max : min + (i + 1) * step,
+        count: counts[i],
       });
-      const buf = await response.arrayBuffer();
-      let header = validateTiffHeader(buf);
+    }
+  }
 
-      const geotiffPkg = "geotiff";
-      const geotiff: any = options.driver ?? (await import(/* @vite-ignore */ geotiffPkg).catch(() => null));
-      if (geotiff?.fromUrl) {
-        try {
-          const tiff = await geotiff.fromUrl(url);
-          const image = await tiff.getImage();
-          const rawBbox = image.getBoundingBox();
-          header = {
-            ...header,
-            width: image.getWidth(),
-            height: image.getHeight(),
-            bbox:
-              Array.isArray(rawBbox) && rawBbox.length === 4
-                ? [rawBbox[0], rawBbox[1], rawBbox[2], rawBbox[3]]
-                : undefined,
-          };
-        } catch {
-          // Keep range-validated header info when full GeoTIFF remote overview fetch is unavailable.
-        }
-      }
-
-      cached = {
-        id,
-        protocol: "cog",
-        url,
-        crs: "OGC:CRS84",
-        bbox: header.bbox,
-        fields: [],
-        cog: header as unknown as Record<string, unknown>,
-        capabilities: {
-          query: false,
-          filter: false,
-          spatialFilter: false,
-          pagination: false,
-          count: false,
-          extent: Boolean(header.bbox),
-          edit: false,
-          stream: false,
-          vectorTiles: false,
-          rasterTiles: true,
-        },
-      };
-      return cached;
-    },
-
-    async query() {
-      throw new HonuaCapabilityNotSupportedError("query", "cog", id);
-    },
-
-    async count() {
-      throw new HonuaCapabilityNotSupportedError("count", "cog", id);
-    },
-
-    async extent(_query, opts) {
-      const meta = await this.inspect({ signal: opts?.signal });
-      return meta.bbox ?? null;
-    },
-
-    stream() {
-      throw new HonuaCapabilityNotSupportedError("stream", "cog", id);
-    },
-
-    async applyEdits() {
-      throw new HonuaCapabilityNotSupportedError("edit", "cog", id);
-    },
-  };
+  return { count, validCount, nodataCount, min, max, mean, p50, p95, histogram };
 }

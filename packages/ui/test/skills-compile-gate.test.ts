@@ -12,6 +12,7 @@ const REQUIRED_SKILLS = [
   "skills/build-a-dashboard/SKILL.md",
   "skills/connect-data/SKILL.md",
   "skills/interactive-gis-apps/SKILL.md",
+  "skills/migrate-a-map-app/SKILL.md",
 ] as const;
 
 const FORBIDDEN_PATTERNS: readonly { readonly name: string; readonly re: RegExp }[] = [

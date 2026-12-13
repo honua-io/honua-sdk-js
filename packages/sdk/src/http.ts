@@ -147,6 +147,8 @@ function trimLeadingSlashes(value: string): string {
   return start === 0 ? value : value.slice(start);
 }
 
+export const CLIENT_TRANSPORTS = new WeakMap<object, HttpTransport>();
+
 export function createHttpTransport(options: HonuaOptions = {}): HttpTransport {
   const rawBase = options.baseUrl ?? options.url;
   const baseUrl = rawBase ? trimTrailingSlashes(rawBase) : undefined;

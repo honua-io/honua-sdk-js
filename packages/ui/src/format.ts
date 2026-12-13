@@ -11,11 +11,9 @@ export function formatLabel(key: string): string {
     .replace(/[_-]+/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .split(" ")
-    .map((word) => {
-      const lower = word.toLowerCase();
-      if (lower === "pct") return "%";
-      if (ACRONYMS.has(lower)) return lower.toUpperCase();
-      return word.charAt(0).toUpperCase() + word.slice(1);
+    .map((w) => {
+      const l = w.toLowerCase();
+      return l === "pct" ? "%" : ACRONYMS.has(l) ? l.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1);
     })
     .join(" ");
 }
@@ -73,23 +71,24 @@ export function formatCellValue(value: unknown, fieldName?: string): string {
 
 export function interpolateFeatureTemplate(template: string, feature: Feature): string {
   const props = (feature.properties ?? {}) as Record<string, unknown>;
-  return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_m, key: string) => {
-    const raw = key === "id" && !Object.hasOwn(props, "id") ? feature.id : props[key];
-    return escapeHtml(raw ?? "");
-  });
+  return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_m, k: string) =>
+    escapeHtml(k === "id" && !Object.hasOwn(props, "id") ? feature.id : (props[k] ?? "")),
+  );
 }
 
 export function parseCsvList(attr: string | null): string[] {
-  if (!attr) return [];
   return attr
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    ? attr
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
 }
 
 export function renderScopePill(extentActive: boolean, shown: number, total: number): string {
-  if (!extentActive) return "";
-  return `<span class="honua-scope-pill" data-scope-badge="in-view">${shown !== total ? `${shown} of ${total} in view` : "In view"}</span>`;
+  return extentActive
+    ? `<span class="honua-scope-pill" data-scope-badge="in-view">${shown !== total ? `${shown} of ${total} in view` : "In view"}</span>`
+    : "";
 }
 
 export function panelHtml(titleHtml: string, bodyHtml: string, rightHtml = "", bodyCls = "", headCls = ""): string {
@@ -101,8 +100,28 @@ export function btnHtml(cls: string, attrs: string, body: string): string {
   return `<button type="button" class="honua-btn${cls ? ` ${cls}` : ""}" ${attrs}>${body}</button>`;
 }
 
+export const metaHtml = (text: string): string => `<span class="honua-panel-meta">${text}</span>`;
+export const emptyHtml = (text: string): string => `<div class="honua-empty">${text}</div>`;
+export const swatchHtml = (color: string, nodata = false): string =>
+  `<span class="honua-swatch${nodata ? " honua-swatch-nodata" : ""}" style="background:${escapeHtml(color)}"></span>`;
+
+export function downloadHref(href: string, name: string, revoke = false): void {
+  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
+  try {
+    Object.assign(document.createElement("a"), { href, download: name }).click();
+    if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1e3);
+  } catch {}
+}
+
+export function downloadBlob(payload: string, mime: string, name: string): void {
+  if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function")
+    downloadHref(URL.createObjectURL(new Blob([payload], { type: mime })), name, true);
+}
+
 const svg = (body: string, sw = 1.6, sz = 14) =>
   `<svg width="${sz}" height="${sz}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+const EYE_P = `<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`;
 
 export const ICONS = {
   search: svg(`<circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14"/>`),
@@ -114,4 +133,10 @@ export const ICONS = {
   plus: svg(`<path d="M8 3.5v9M3.5 8h9"/>`, 1.7),
   minus: svg(`<path d="M3.5 8h9"/>`, 1.7),
   fit: svg(`<path d="M2.5 5.5v-3h3m8 3v-3h-3m-8 8v3h3m8-3v3h-3"/>`, 1.5),
+  menu: svg(`<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>`),
+  eye: svg(EYE_P),
+  eyeOff: svg(`${EYE_P}<path d="M2.5 13.5l11-11"/>`),
+  share: svg(
+    `<circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/>`,
+  ),
 } as const;

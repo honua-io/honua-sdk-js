@@ -1,6 +1,27 @@
 // @honua/ui — ONE Unified Composable Web Component Kit + ONE ExplorationContext (<45 KB gz)
 
+export { HONUA_THEME_CSS, ensureHonuaTheme } from "./theme.js";
+export { HonuaBasemapSwitcherElement } from "./elements/basemap-switcher.js";
+export { HonuaSwipeElement } from "./elements/swipe.js";
+export { HonuaTimeSliderElement } from "./elements/time-slider.js";
+export { HonuaStoryElement, HonuaStoryStepElement } from "./elements/story.js";
+export { HonuaFeatureTableElement } from "./elements/table.js";
+export { HonuaChartElement } from "./elements/chart.js";
+export { HonuaIndicatorElement } from "./elements/indicator.js";
+export { HonuaFeatureInspectionElement } from "./elements/inspection.js";
+export {
+  HonuaAlertBannerElement,
+  HonuaExportElement,
+  HonuaFilterBuilderElement,
+  HonuaLayerListElement,
+  HonuaLegendElement,
+  HonuaScaleBarElement,
+  HonuaSearchElement,
+} from "./elements/controls.js";
 export { buildPresetFromAttributes, computeAutoBreaks, parseDeclarativeFilter } from "./carto.js";
+export { HonuaMapElement, computeSafePadding, findSafeOverlayRect } from "./elements/map.js";
+export type { OverlayRect, SafeOverlayPlacement } from "./elements/map.js";
+export { HonuaBaseElement } from "./elements/base.js";
 export {
   ExplorationContext,
   bboxesIntersect,
@@ -16,27 +37,6 @@ export {
   requestExplorationContext,
   unregisterHonuaSource,
 } from "./context-protocol.js";
-export { HonuaBaseElement } from "./elements/base.js";
-export { HonuaBasemapSwitcherElement } from "./elements/basemap-switcher.js";
-export { HonuaChartElement } from "./elements/chart.js";
-export {
-  HonuaAlertBannerElement,
-  HonuaExportElement,
-  HonuaFilterBuilderElement,
-  HonuaLayerListElement,
-  HonuaLegendElement,
-  HonuaScaleBarElement,
-  HonuaSearchElement,
-} from "./elements/controls.js";
-export { HonuaExplorationElement } from "./elements/exploration.js";
-export { HonuaIndicatorElement } from "./elements/indicator.js";
-export { HonuaFeatureInspectionElement } from "./elements/inspection.js";
-export { HonuaMapElement } from "./elements/map.js";
-export { HONUA_ELEMENTS, HONUA_ELEMENT_ATTRIBUTES, defineHonuaElements } from "./elements/register.js";
-export { HonuaStoryElement, HonuaStoryStepElement } from "./elements/story.js";
-export { HonuaSwipeElement } from "./elements/swipe.js";
-export { HonuaFeatureTableElement } from "./elements/table.js";
-export { HonuaTimeSliderElement } from "./elements/time-slider.js";
 export {
   buildFilterFromRule,
   compileInteractions,
@@ -44,8 +44,9 @@ export {
   resolveEventExpression,
 } from "./interactions.js";
 export { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
-export { HONUA_THEME_CSS, ensureHonuaTheme } from "./theme.js";
 export { DEFAULT_CAPABILITIES, DEFAULT_CATEGORY_PALETTE } from "./types.js";
+export { HonuaExplorationElement } from "./elements/exploration.js";
+export { HONUA_ELEMENTS, HONUA_ELEMENT_ATTRIBUTES, defineHonuaElements } from "./elements/register.js";
 
 export type {
   AlertMessage,

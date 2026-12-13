@@ -220,3 +220,95 @@ export function clipFeaturesByLng(features: readonly Feature[], splitLng: number
   }
   return out;
 }
+
+export interface OverlayRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SafeOverlayPlacement extends OverlayRect {
+  readonly overlapArea: number;
+}
+
+export function computeSafePadding(
+  vp: { readonly width: number; readonly height: number },
+  obstacles: readonly OverlayRect[],
+  base = 40,
+  gap = 16,
+): { top: number; right: number; bottom: number; left: number } {
+  const { width: vw, height: vh } = vp;
+  let [top, right, bottom, left] = [base, base, base, base];
+  for (const o of obstacles) {
+    if (o.width <= 0 || o.height <= 0) continue;
+    const [r, b] = [o.left + o.width, o.top + o.height];
+    if (o.height < vh * 0.3 && (o.width > vw * 0.4 || (o.left > vw * 0.15 && r < vw * 0.85))) {
+      if (o.top <= vh * 0.2) top = Math.max(top, b + gap);
+      else if (b >= vh * 0.8) bottom = Math.max(bottom, vh - o.top + gap);
+    } else if (o.width < vw * 0.45) {
+      if (o.left <= vw * 0.2) left = Math.max(left, r + gap);
+      else if (r >= vw * 0.8) right = Math.max(right, vw - o.left + gap);
+    }
+  }
+  const [mx, my] = [vw * 0.45, vh * 0.45];
+  return {
+    top: Math.round(Math.min(top, my)),
+    right: Math.round(Math.min(right, mx)),
+    bottom: Math.round(Math.min(bottom, my)),
+    left: Math.round(Math.min(left, mx)),
+  };
+}
+
+export function findSafeOverlayRect(
+  vp: { readonly width: number; readonly height: number },
+  box: { readonly width: number; readonly height: number },
+  obstacles: readonly OverlayRect[],
+  anchor?: readonly [number, number] | { readonly x: number; readonly y: number } | null,
+  m = 12,
+): SafeOverlayPlacement {
+  const [{ width: vw, height: vh }, { width: bw, height: bh }] = [vp, box];
+  const [maxX, maxY] = [Math.max(m, vw - bw - m), Math.max(m, vh - bh - m)];
+  const p = computeSafePadding(vp, obstacles, m, m);
+  const [sL, sR, sT, sB] = [p.left, Math.max(m, vw - p.right - bw), p.top, Math.max(m, vh - p.bottom - bh)];
+  const [ax, ay] = anchor
+    ? Array.isArray(anchor)
+      ? anchor
+      : [(anchor as { x: number }).x, (anchor as { y: number }).y]
+    : [null, null];
+  let best: SafeOverlayPlacement = { left: m, top: m, width: bw, height: bh, overlapArea: 1e12 };
+  let bestScore = 1e18;
+  const test = (rx: number, ry: number) => {
+    const [left, top] = [Math.max(m, Math.min(maxX, rx)), Math.max(m, Math.min(maxY, ry))];
+    let ov = 0;
+    for (const o of obstacles) {
+      if (o.width <= 0 || o.height <= 0) continue;
+      const [ox, oy] = [
+        Math.min(left + bw, o.left + o.width) - Math.max(left, o.left),
+        Math.min(top + bh, o.top + o.height) - Math.max(top, o.top),
+      ];
+      if (ox > 0 && oy > 0) ov += ox * oy;
+    }
+    const cov =
+      ax !== null && ay !== null && ax >= left - 4 && ax <= left + bw + 4 && ay >= top - 4 && ay <= top + bh + 4;
+    const d = ax !== null && ay !== null ? Math.hypot(left + bw / 2 - ax, top + bh / 2 - ay) + (cov ? 1e3 : 0) : 0;
+    const sc = ov * 1e6 + d;
+    if (sc < bestScore - 0.5) {
+      bestScore = sc;
+      best = { left, top, width: bw, height: bh, overlapArea: ov };
+    }
+  };
+  if (ax !== null && ay !== null) {
+    for (const dx of [16, -bw - 16]) for (const dy of [-bh - 16, 16, -bh / 2]) test(ax + dx, ay + dy);
+    for (const o of obstacles)
+      if (o.width > 0 && o.height > 0) {
+        test(o.left + o.width + m, ay - bh / 2);
+        test(o.left - bw - m, ay - bh / 2);
+        test(ax - bw / 2, o.top - bh - m);
+        test(ax - bw / 2, o.top + o.height + m);
+      }
+  }
+  for (const x of [sL, sR, m, maxX]) for (const y of [sT, sB]) test(x, y);
+  test((sL + sR) / 2, (sT + sB) / 2);
+  return best;
+}

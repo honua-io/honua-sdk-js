@@ -33,22 +33,22 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
     "active",
   ] as const;
 
-  private headEl: HTMLDivElement | null = null;
+  #headEl: HTMLDivElement | null = null;
 
   connectedCallback(): void {
     this.classList.add("honua-story-step");
-    this.ensureHeader();
-    this.addEventListener("click", this.onPick);
+    this.#ensureHeader();
+    this.addEventListener("click", this.#onPick);
   }
 
   disconnectedCallback(): void {
-    this.removeEventListener("click", this.onPick);
+    this.removeEventListener("click", this.#onPick);
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue) return;
     if (name === "title" || name === "subtitle") {
-      this.ensureHeader();
+      this.#ensureHeader();
     } else if (name === "active") {
       const isAct = this.hasAttribute("active");
       this.classList.toggle("is-active", isAct);
@@ -56,7 +56,7 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
     }
   }
 
-  private readonly onPick = (): void => {
+  readonly #onPick = (): void => {
     this.dispatchEvent(
       new CustomEvent("honua:story-step-select", {
         bubbles: true,
@@ -66,16 +66,16 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
     );
   };
 
-  private ensureHeader(): void {
+  #ensureHeader(): void {
     const title = this.getAttribute("title");
     const subtitle = this.getAttribute("subtitle");
     if (!title && !subtitle) return;
-    if (!this.headEl) {
-      this.headEl = document.createElement("div");
-      this.headEl.className = "honua-story-step-head";
-      this.prepend(this.headEl);
+    if (!this.#headEl) {
+      this.#headEl = document.createElement("div");
+      this.#headEl.className = "honua-story-step-head";
+      this.prepend(this.#headEl);
     }
-    this.headEl.innerHTML = `${title ? `<h4 class="honua-story-step-title">${escapeHtml(title)}</h4>` : ""}${subtitle ? `<p class="honua-story-step-sub">${escapeHtml(subtitle)}</p>` : ""}`;
+    this.#headEl.innerHTML = `${title ? `<h4 class="honua-story-step-title">${escapeHtml(title)}</h4>` : ""}${subtitle ? `<p class="honua-story-step-sub">${escapeHtml(subtitle)}</p>` : ""}`;
   }
 }
 
@@ -88,19 +88,19 @@ export class HonuaStoryStepElement extends BaseHTMLElement {
 export class HonuaStoryElement extends HonuaBaseElement {
   static readonly observedAttributes = ["active", "mode", "label", ...HONUA_COUPLING_ATTRIBUTES] as const;
 
-  private navEl: HTMLDivElement | null = null;
-  private activeIdx = 0;
-  private observer: IntersectionObserver | null = null;
-  private initDone = false;
-  private camDone = false;
-  private lastN = -1;
+  #navEl: HTMLDivElement | null = null;
+  #activeIdx = 0;
+  #observer: IntersectionObserver | null = null;
+  #initDone = false;
+  #camDone = false;
+  #lastN = -1;
 
   constructor() {
     super("story");
   }
 
   get activeIndex(): number {
-    return this.activeIdx;
+    return this.#activeIdx;
   }
 
   get steps(): HonuaStoryStepElement[] {
@@ -111,90 +111,83 @@ export class HonuaStoryElement extends HonuaBaseElement {
     const list = this.steps;
     if (list.length === 0) return;
     const clamped = Math.max(0, Math.min(list.length - 1, Math.floor(index)));
-    this.activeIdx = clamped;
-    this.applyStep(clamped);
-    this.renderNav();
+    this.#activeIdx = clamped;
+    this.#applyStep(clamped);
+    this.#renderNav();
   }
 
   next(): void {
-    this.goTo(this.activeIdx + 1);
+    this.goTo(this.#activeIdx + 1);
   }
 
   prev(): void {
-    this.goTo(this.activeIdx - 1);
+    this.goTo(this.#activeIdx - 1);
   }
 
   protected override onConnected(): void {
     this.classList.add("honua-story");
     const initialAttr = this.gn("active");
-    if (initialAttr !== null) this.activeIdx = Math.max(0, Math.floor(initialAttr));
+    if (initialAttr !== null) this.#activeIdx = Math.max(0, Math.floor(initialAttr));
 
-    this.addEventListener("honua:story-step-select", this.onStep as EventListener);
-    this.ensureNav();
-    this.watchScroll();
+    this.addEventListener("honua:story-step-select", this.#onStep as EventListener);
+    this.#ensureNav();
+    this.#watchScroll();
   }
 
   protected override onDisconnected(): void {
-    this.removeEventListener("honua:story-step-select", this.onStep as EventListener);
-    this.observer?.disconnect();
-    this.observer = null;
-    this.initDone = false;
-    this.camDone = false;
-    this.lastN = -1;
+    this.removeEventListener("honua:story-step-select", this.#onStep as EventListener);
+    this.#observer?.disconnect();
+    this.#observer = null;
+    this.#initDone = false;
+    this.#camDone = false;
+    this.#lastN = -1;
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this.isConnected) return;
     if (name === "active" && newValue !== null) {
       const idx = Number(newValue);
-      if (Number.isFinite(idx) && Math.floor(idx) !== this.activeIdx) {
-        this.goTo(idx);
-      }
-    } else if (name === "mode") {
-      this.watchScroll();
-    } else if (name === "label") {
-      this.renderNav();
-    }
+      if (Number.isFinite(idx) && Math.floor(idx) !== this.#activeIdx) this.goTo(idx);
+    } else if (name === "mode") this.#watchScroll();
+    else if (name === "label") this.#renderNav();
     super.attributeChangedCallback(name, oldValue, newValue);
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
-    this.ensureNav();
+    this.#ensureNav();
     const list = this.steps;
     if (list.length === 0) return;
 
-    const featureCountChanged = snapshot.allFeatures.length !== this.lastN && snapshot.allFeatures.length > 0;
-    if (!this.initDone || featureCountChanged) {
-      this.lastN = snapshot.allFeatures.length;
-      this.initDone = true;
-      this.applyStep(Math.min(this.activeIdx, list.length - 1));
+    const featureCountChanged = snapshot.allFeatures.length !== this.#lastN && snapshot.allFeatures.length > 0;
+    if (!this.#initDone || featureCountChanged) {
+      this.#lastN = snapshot.allFeatures.length;
+      this.#initDone = true;
+      this.#applyStep(Math.min(this.#activeIdx, list.length - 1));
     }
-    this.renderNav();
+    this.#renderNav();
   }
 
-  private readonly onStep = (ev: Event): void => {
+  readonly #onStep = (ev: Event): void => {
     const step = (ev as CustomEvent<{ step: HonuaStoryStepElement }>).detail?.step;
     if (!step) return;
     const idx = this.steps.indexOf(step);
-    if (idx >= 0 && idx !== this.activeIdx) {
-      this.goTo(idx);
-    }
+    if (idx >= 0 && idx !== this.#activeIdx) this.goTo(idx);
   };
 
-  private ensureNav(): void {
-    if (this.navEl && this.navEl.parentElement === this) return;
+  #ensureNav(): void {
+    if (this.#navEl && this.#navEl.parentElement === this) return;
     const nav = document.createElement("div");
     nav.className = "honua-story-nav";
     this.prepend(nav);
-    this.navEl = nav;
+    this.#navEl = nav;
   }
 
-  private renderNav(): void {
-    if (!this.navEl) return;
+  #renderNav(): void {
+    if (!this.#navEl) return;
     const list = this.steps;
     const label = this.ga("label") ?? "Story Chapters";
     const total = list.length;
-    const idx = Math.max(0, Math.min(this.activeIdx, Math.max(0, total - 1)));
+    const idx = Math.max(0, Math.min(this.#activeIdx, Math.max(0, total - 1)));
 
     const pills = list
       .map((step, i) => {
@@ -203,7 +196,7 @@ export class HonuaStoryElement extends HonuaBaseElement {
       })
       .join("");
 
-    this.navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`;
+    this.#navEl.innerHTML = `<div class="honua-story-nav-head"><span class="honua-panel-title">${escapeHtml(label)}</span><span class="honua-panel-meta">${total > 0 ? `${idx + 1} / ${total}` : "0 / 0"}</span></div><div class="honua-story-nav-controls">${btnHtml("honua-btn-sm", `data-story-prev ${idx <= 0 ? "disabled" : ""}`, "Prev")}<div class="honua-story-pills" role="tablist" aria-label="Story chapters">${pills}</div>${btnHtml("honua-btn-sm honua-btn-primary", `data-story-next ${idx >= total - 1 ? "disabled" : ""}`, "Next")}</div>`;
 
     this.on("[data-story-prev]", () => this.prev());
     this.on("[data-story-next]", () => this.next());
@@ -211,14 +204,15 @@ export class HonuaStoryElement extends HonuaBaseElement {
       const target = Number(btn.dataset.storyIdx);
       if (Number.isFinite(target)) this.goTo(target);
     });
+    this.refreshChrome();
   }
 
-  private watchScroll(): void {
-    this.observer?.disconnect();
-    this.observer = null;
+  #watchScroll(): void {
+    this.#observer?.disconnect();
+    this.#observer = null;
     const list = this.steps;
     if (this.ga("mode") === "manual" || typeof IntersectionObserver === "undefined" || !list.length) return;
-    this.observer = new IntersectionObserver(
+    this.#observer = new IntersectionObserver(
       (entries) => {
         let [bestIdx, bestRatio] = [-1, 0];
         for (const e of entries) {
@@ -227,14 +221,14 @@ export class HonuaStoryElement extends HonuaBaseElement {
             if (idx >= 0) [bestIdx, bestRatio] = [idx, e.intersectionRatio];
           }
         }
-        if (bestIdx >= 0 && bestIdx !== this.activeIdx) this.goTo(bestIdx);
+        if (bestIdx >= 0 && bestIdx !== this.#activeIdx) this.goTo(bestIdx);
       },
       { threshold: [0.55, 0.75] },
     );
-    list.forEach((s) => this.observer?.observe(s));
+    list.forEach((s) => this.#observer?.observe(s));
   }
 
-  private applyStep(index: number): void {
+  #applyStep(index: number): void {
     const list = this.steps;
     const step = list[index];
     if (!step) return;
@@ -286,8 +280,8 @@ export class HonuaStoryElement extends HonuaBaseElement {
       num("bearing"),
     ];
     if (bnd.length === 4 || ctr.length === 2 || zoom !== undefined || pitch !== undefined || bearing !== undefined) {
-      const instant = !this.camDone || prefersReducedMotion();
-      this.camDone = true;
+      const instant = !this.#camDone || prefersReducedMotion();
+      this.#camDone = true;
       ctx.setCamera(
         {
           ...(ctr.length === 2 ? { center: [ctr[0], ctr[1]] as const } : {}),

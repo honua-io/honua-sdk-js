@@ -230,15 +230,29 @@ export class ExplorationContext implements Disposable {
     return color;
   }
 
+  #applyFeatures(
+    features: readonly Feature[],
+    fields: readonly SourceField[] | undefined,
+    label?: string,
+    opts?: MutationOptions,
+  ): void {
+    this.#allFeatures = [...features];
+    this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
+    this.#loading = false;
+    this.#error = null;
+    this.#buildCategoryColors();
+    if (this.#sourceId) this.#syncPrimaryLayer(label ?? this.#sourceId);
+    this.#commit(opts);
+  }
+
   async attachSource(source: HonuaSource<any>, options: AttachSourceOptions = {}): Promise<void> {
     if (this.#disposed) return;
     this.#sourceId = source.id;
     this.#loading = true;
     this.#error = null;
     if (options.colorField) this.#colorField = options.colorField;
-    if (options.baseFilter) {
+    if (options.baseFilter)
       this.#filterClauses.set("base", { ownerId: "base", expr: options.baseFilter, label: "Base filter" });
-    }
     this.#commit();
     try {
       const [meta, result] = await Promise.all([
@@ -246,18 +260,8 @@ export class ExplorationContext implements Disposable {
         source.query({}, { signal: options.signal }),
       ]);
       if (this.#disposed) return;
-      if (meta) {
-        this.#capabilities = { ...DEFAULT_CAPABILITIES, ...meta.capabilities };
-        this.#fields = meta.fields.length ? [...meta.fields] : inferFields(result.features);
-      } else {
-        this.#fields = inferFields(result.features);
-      }
-      this.#allFeatures = [...result.features];
-      this.#loading = false;
-      this.#error = null;
-      this.#buildCategoryColors();
-      this.#syncPrimaryLayer(options.label ?? meta?.name ?? source.id);
-      this.#commit();
+      if (meta) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...meta.capabilities };
+      this.#applyFeatures(result.features, meta?.fields, options.label ?? meta?.name ?? source.id);
     } catch (err) {
       if (this.#disposed) return;
       this.#loading = false;
@@ -284,13 +288,7 @@ export class ExplorationContext implements Disposable {
       this.#colorField = options.colorField;
       this.#categoryColors = {};
     }
-    this.#allFeatures = [...features];
-    this.#fields = options?.fields ? [...options.fields] : inferFields(this.#allFeatures);
-    this.#loading = false;
-    this.#error = null;
-    this.#buildCategoryColors();
-    if (this.#sourceId) this.#syncPrimaryLayer(options?.label ?? this.#sourceId);
-    this.#commit(options);
+    this.#applyFeatures(features, options?.fields, options?.label, options);
   }
 
   upsertFeature(feature: Feature, options?: MutationOptions): void {
@@ -325,38 +323,28 @@ export class ExplorationContext implements Disposable {
     this.#commit(options);
   }
 
+  #setClause(ownerId: string, clause: FilterClause | null, options?: MutationOptions): void {
+    if (clause === null) {
+      if (!this.#filterClauses.delete(ownerId)) return;
+    } else this.#filterClauses.set(ownerId, { ...clause, ...(options?.pinned ? { pinned: true } : {}) });
+    this.#commit(options);
+  }
+
   setFilter(ownerId: string, expr: FilterExpr | null, options?: MutationOptions): void {
     if (this.#disposed || (!this.#capabilities.filter && ownerId !== "base")) return;
-    if (expr === null) {
-      if (!this.#filterClauses.has(ownerId)) return;
-      this.#filterClauses.delete(ownerId);
-    } else {
-      this.#filterClauses.set(ownerId, {
-        ownerId,
-        expr,
-        label: options?.label,
-        ...(options?.pinned ? { pinned: true } : {}),
-      });
-    }
-    this.#commit(options);
+    this.#setClause(ownerId, expr ? { ownerId, expr, label: options?.label } : null, options);
   }
 
   setSpatialFilter(ownerId: string, geometry: Geometry | null, options?: MutationOptions): void {
     if (this.#disposed || (!this.#capabilities.spatialFilter && !this.#capabilities.filter && ownerId !== "base"))
       return;
-    if (geometry === null) {
-      if (!this.#filterClauses.has(ownerId)) return;
-      this.#filterClauses.delete(ownerId);
-    } else {
-      this.#filterClauses.set(ownerId, {
-        ownerId,
-        expr: filter.and(),
-        geometry,
-        label: options?.label ?? `Spatial filter (${ownerId})`,
-        ...(options?.pinned ? { pinned: true } : {}),
-      });
-    }
-    this.#commit(options);
+    this.#setClause(
+      ownerId,
+      geometry
+        ? { ownerId, expr: filter.and(), geometry, label: options?.label ?? `Spatial filter (${ownerId})` }
+        : null,
+      options,
+    );
   }
 
   clearFilter(ownerId: string, options?: MutationOptions): void {
