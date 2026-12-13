@@ -66,7 +66,7 @@ export async function openSource<P extends Record<string, unknown> = Record<stri
       return createPMTilesSource<P>(url, transport, mergedOptions);
     }
     case "cog": {
-      const { createCogSource } = await import("./cog.js");
+      const { createCogSource } = await import("./cog-source.js");
       return createCogSource(url, transport, mergedOptions) as HonuaSource<P>;
     }
     case "memory":

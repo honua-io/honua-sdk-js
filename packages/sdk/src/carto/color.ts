@@ -1,0 +1,382 @@
+import type { Feature } from "geojson";
+import {
+  DEFAULT_CHOROPLETH_PALETTE,
+  DEFAULT_NULL_COLOR,
+  DEFAULT_NULL_COLOR_DARK,
+  DEFAULT_OTHER_COLOR,
+  HONUA_PALETTES,
+  type HonuaPaletteName,
+  MAX_QUALITATIVE_CATEGORIES,
+  MUTED_BASEMAP_PALETTES,
+  classifyBreaks,
+  computeAreaScaledRadius,
+  resolveBasemapStyle,
+  resolveMutedBasemapPalette,
+  resolvePalette,
+  samplePalette,
+} from "../style.js";
+import type { VisualizationPreset } from "../types.js";
+
+export type CartoTheme = "light" | "dark";
+
+export interface AutoBreaksOptions {
+  readonly buckets?: number;
+  readonly method?: "quantile" | "equal-interval" | "jenks" | "manual";
+  readonly normalizeBy?: string;
+  readonly palette?: readonly string[] | string | boolean;
+}
+
+export interface GroupCategoriesOptions {
+  readonly scopeFeatures?: readonly Feature[];
+  readonly explicitCategories?: Readonly<Record<string, string>>;
+  readonly fallbackColors?: Readonly<Record<string, string>>;
+  readonly palette?: readonly string[] | string;
+  readonly maxCategories?: number;
+  readonly otherLabel?: string;
+  readonly otherColor?: string;
+}
+
+export interface GroupedCategoryResult {
+  readonly primaryEntries: readonly { readonly category: string; readonly color: string; readonly count: number }[];
+  readonly colorMap: Readonly<Record<string, string>>;
+  readonly otherCategories: readonly string[];
+  readonly otherCount: number;
+  readonly otherLabel: string;
+  readonly otherColor: string;
+  readonly nullCount: number;
+}
+
+export function buildBlankBasemapStyle(basemap?: string | null): Record<string, unknown> {
+  const key = (basemap ?? "daylight").toLowerCase();
+  return {
+    version: 8,
+    name: `honua-${key}`,
+    sources: {},
+    layers: [{ id: "honua-bg", type: "background", paint: { "background-color": resolveMutedBasemapPalette(key).bg } }],
+  };
+}
+
+export function resolveBasemapStyleSpec(basemap?: string | null): string | Record<string, unknown> {
+  const raw = (basemap ?? "daylight").trim();
+  const key = raw.toLowerCase();
+  if (!key || key === "none" || key === "blank") return buildBlankBasemapStyle(key);
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (key === "satellite" || key === "paper" || Object.hasOwn(MUTED_BASEMAP_PALETTES, key)) {
+    return resolveBasemapStyle(key);
+  }
+  return resolveBasemapStyle("daylight");
+}
+
+export function resolveNullColor(explicit?: string, theme: CartoTheme = "light"): string {
+  return explicit ?? (theme === "dark" ? DEFAULT_NULL_COLOR_DARK : DEFAULT_NULL_COLOR);
+}
+
+export function parseCsvNumbers(attr: string | null): number[] {
+  return attr
+    ? attr
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter(Number.isFinite)
+    : [];
+}
+
+export function openRing(ring: readonly number[][]): Array<[number, number]> {
+  const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+  return (closed ? ring.slice(0, -1) : ring).map((p) => [p[0], p[1]]);
+}
+
+export function isCategoricalField(features: readonly Feature[], field: string): boolean {
+  let hasStr = false;
+  for (const f of features) {
+    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === null || raw === undefined || raw === "") continue;
+    if (typeof raw === "number" || (typeof raw === "string" && Number.isFinite(Number(raw)))) return false;
+    if (typeof raw === "string") hasStr = true;
+  }
+  return hasStr;
+}
+
+export function extractNumericValue(feature: Feature, field: string, normalizeBy?: string): number | null {
+  const p = feature.properties as Record<string, unknown> | null;
+  const toN = (v: unknown) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const num = toN(p?.[field]);
+  if (num === null || !normalizeBy) return num;
+  const d = toN(p?.[normalizeBy]);
+  return d !== null && d > 0 ? num / d : null;
+}
+
+export function computeNumericMinMax(
+  features: readonly Feature[],
+  field: string,
+  normalizeBy?: string,
+): readonly [number, number] {
+  let [min, max] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (const f of features) {
+    const n = extractNumericValue(f, field, normalizeBy);
+    if (n !== null) {
+      if (n < min) min = n;
+      if (n > max) max = n;
+    }
+  }
+  return !Number.isFinite(min) ? [0, 100] : min === max ? [min, min + 1] : [min, max];
+}
+
+export function isDivergingPalette(palette?: readonly string[] | string | boolean): boolean {
+  if (palette === true) return true;
+  if (typeof palette === "string") return palette.trim().toLowerCase() === "blue-neutral-rust";
+  if (Array.isArray(palette)) {
+    const div: readonly string[] = HONUA_PALETTES["blue-neutral-rust"];
+    return palette.length === div.length && palette.every((c, i) => c === div[i]);
+  }
+  return false;
+}
+
+export function resolveThreeStops(
+  palette: readonly string[] | string | undefined,
+  fallback: readonly string[],
+  defaultName: HonuaPaletteName = "blues",
+): readonly [string, string, string] {
+  const r = palette ? resolvePalette(palette, defaultName) : fallback;
+  return [
+    r[0] ?? fallback[0],
+    r[Math.floor(r.length / 2)] ?? fallback[1] ?? fallback[0],
+    r[r.length - 1] ?? fallback[2] ?? fallback[0],
+  ];
+}
+
+export function isExtrusionCategorical(
+  viz: VisualizationPreset | null | undefined,
+  allFeatures: readonly Feature[],
+): boolean {
+  return Boolean(
+    viz?.kind === "extrusion" && viz.colorField && (viz.categories || isCategoricalField(allFeatures, viz.colorField)),
+  );
+}
+
+export function computeAutoBreaks(
+  features: readonly Feature[],
+  field: string,
+  options?: number | AutoBreaksOptions,
+): readonly number[] {
+  const opts: AutoBreaksOptions = typeof options === "number" ? { buckets: options } : (options ?? {});
+  const buckets = opts.buckets ?? 5;
+  const method = opts.method ?? "quantile";
+  const vals = features
+    .map((f) => extractNumericValue(f, field, opts.normalizeBy))
+    .filter((n): n is number => n !== null);
+  return classifyBreaks(vals, method === "manual" ? "quantile" : method, buckets, opts.palette);
+}
+
+export function resolveChoroplethBreaks(
+  viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>,
+  allFeatures: readonly Feature[],
+  palLen: number,
+): readonly number[] {
+  if (viz.breaks?.length) return viz.breaks;
+  const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
+  const normalizeBy = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
+  return computeAutoBreaks(allFeatures, f, {
+    buckets: viz.classes ?? palLen,
+    method: viz.classification ?? "quantile",
+    normalizeBy,
+    palette: viz.palette,
+  });
+}
+
+export function resolveChoroplethColor(
+  value: unknown,
+  breaks: readonly number[],
+  options?: { readonly palette?: readonly string[]; readonly nullColor?: string },
+): string {
+  const nullColor = options?.nullColor ?? DEFAULT_NULL_COLOR;
+  if (value === null || value === undefined || value === "") return nullColor;
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return nullColor;
+  const sampled = samplePalette(options?.palette ?? DEFAULT_CHOROPLETH_PALETTE, breaks.length + 1);
+  let bin = 0;
+  for (let i = 0; i < breaks.length; i += 1) if (num >= breaks[i]) bin = i + 1;
+  return sampled[Math.min(bin, sampled.length - 1)];
+}
+
+export function resolveProportionalRadius(
+  value: unknown,
+  valueRange: readonly [number, number],
+  radiusRange: readonly [number, number] = [5, 22],
+): number {
+  if (value === null || value === undefined || value === "") return radiusRange[0];
+  const num = typeof value === "number" ? value : Number(value);
+  return computeAreaScaledRadius(num, valueRange[0], valueRange[1], radiusRange[0], radiusRange[1]);
+}
+
+function tallyCategoryField(list: readonly Feature[], field: string): { counts: Map<string, number>; nulls: number } {
+  const counts = new Map<string, number>();
+  let nulls = 0;
+  for (const f of list) {
+    const raw = (f.properties as Record<string, unknown> | null)?.[field];
+    if (raw === undefined || raw === null || raw === "") nulls += 1;
+    else counts.set(String(raw), (counts.get(String(raw)) ?? 0) + 1);
+  }
+  return { counts, nulls };
+}
+
+export function groupCategoriesWithOverflow(
+  allFeatures: readonly Feature[],
+  field: string,
+  options?: GroupCategoriesOptions,
+): GroupedCategoryResult {
+  const palette = resolvePalette(options?.palette, "okabe-ito");
+  const maxCats = Math.max(1, options?.maxCategories ?? MAX_QUALITATIVE_CATEGORIES);
+  const otherLabel = options?.otherLabel ?? "Other";
+  const otherColor = options?.otherColor ?? DEFAULT_OTHER_COLOR;
+  const globalCounts = tallyCategoryField(allFeatures, field).counts;
+  const { counts: scopeCounts, nulls: nullCount } = tallyCategoryField(options?.scopeFeatures ?? allFeatures, field);
+  const keys = [
+    ...new Set<string>([
+      ...Object.keys(options?.explicitCategories ?? {}),
+      ...[...globalCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
+      ...scopeCounts.keys(),
+    ]),
+  ];
+  const colorMap: Record<string, string> = {};
+  const primaryEntries = keys.slice(0, maxCats).map((cat, i) => {
+    const fb = options?.fallbackColors?.[cat];
+    const color = options?.explicitCategories?.[cat] || (fb && fb !== otherColor ? fb : palette[i % palette.length]);
+    colorMap[cat] = color;
+    return { category: cat, color, count: scopeCounts.get(cat) ?? 0 };
+  });
+  const otherCategories = keys.slice(maxCats);
+  let otherCount = 0;
+  for (const cat of otherCategories) {
+    colorMap[cat] = otherColor;
+    otherCount += scopeCounts.get(cat) ?? 0;
+  }
+  return { primaryEntries, colorMap, otherCategories, otherCount, otherLabel, otherColor, nullCount };
+}
+
+export function resolveFeatureCategoryMap(
+  allFeatures: readonly Feature[],
+  features: readonly Feature[],
+  options: {
+    readonly viz: VisualizationPreset | null;
+    readonly fallbackField: string | null;
+    readonly categoryColors: Readonly<Record<string, string>>;
+  },
+): Readonly<Record<string, string>> | null {
+  const { viz, fallbackField, categoryColors } = options;
+  const ec = isExtrusionCategorical(viz, allFeatures);
+  const isCat = viz?.kind === "categorical";
+  const field = (isCat ? viz.field : ec && viz?.kind === "extrusion" ? viz.colorField : null) ?? fallbackField;
+  if (!field || (viz && !isCat && !ec)) return null;
+  return groupCategoriesWithOverflow(allFeatures, field, {
+    scopeFeatures: features,
+    explicitCategories: isCat || (ec && viz?.kind === "extrusion") ? viz.categories : undefined,
+    fallbackColors: categoryColors,
+    palette: isCat || (ec && viz?.kind === "extrusion") ? viz.palette : undefined,
+    maxCategories: isCat ? viz.maxCategories : undefined,
+    otherLabel: isCat ? viz.otherLabel : undefined,
+    otherColor: isCat ? viz.otherColor : undefined,
+  }).colorMap;
+}
+
+export interface FeatureFillColorOptions {
+  readonly viz: VisualizationPreset | null;
+  readonly theme?: CartoTheme;
+  readonly colorField?: string | null;
+  readonly catMap?: Readonly<Record<string, string>> | null;
+  readonly getCategoryColor?: (category: string) => string;
+}
+
+function resolveProportionalFill(
+  feature: Feature,
+  allFeatures: readonly Feature[],
+  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: CartoTheme },
+): string {
+  const { viz, theme } = ctx;
+  const val = extractNumericValue(feature, viz.field, viz.normalizeBy);
+  if (val === null) return resolveNullColor(viz.nullColor, theme);
+  if (!viz.palette) return viz.color ?? "#0072b2";
+  const pal = resolvePalette(viz.palette, "blues");
+  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
+  const [minV, maxV] = [viz.minValue ?? aMin, viz.maxValue ?? aMax];
+  const t = maxV > minV ? Math.max(0, Math.min(1, (val - minV) / (maxV - minV))) : 0.5;
+  return pal[Math.min(pal.length - 1, Math.round(t * (pal.length - 1)))] ?? viz.color ?? "#0072b2";
+}
+
+function lookupCategoryColor(
+  key: string,
+  options: FeatureFillColorOptions,
+  explicit?: Readonly<Record<string, string>>,
+): string | undefined {
+  if (options.catMap && Object.hasOwn(options.catMap, key)) return options.catMap[key];
+  if (explicit && Object.hasOwn(explicit, key)) return explicit[key];
+  return options.getCategoryColor?.(key);
+}
+
+function resolveChoroplethOrExtrusionFill(
+  feature: Feature,
+  allFeatures: readonly Feature[],
+  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>; readonly theme: CartoTheme },
+): string {
+  const { viz, theme } = ctx;
+  const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);
+  const norm = viz.kind === "choropleth" ? viz.normalizeBy : undefined;
+  const palette = resolvePalette(viz.palette, "blues");
+  return resolveChoroplethColor(
+    extractNumericValue(feature, f, norm),
+    resolveChoroplethBreaks(viz, allFeatures, palette.length),
+    {
+      palette,
+      nullColor: resolveNullColor(viz.nullColor, theme),
+    },
+  );
+}
+
+export function resolveFeatureFillColor(
+  feature: Feature,
+  allFeatures: readonly Feature[],
+  options: FeatureFillColorOptions,
+): string {
+  const { viz } = options;
+  const theme = options.theme ?? "light";
+  const props = (feature.properties as Record<string, unknown> | null) ?? {};
+  const ec = isExtrusionCategorical(viz, allFeatures);
+  if (viz?.kind === "categorical" || (ec && viz?.kind === "extrusion")) {
+    const raw = props[viz.kind === "categorical" ? viz.field : (viz.colorField ?? viz.heightField)];
+    if (raw == null || raw === "") return resolveNullColor(viz.nullColor, theme);
+    return (
+      lookupCategoryColor(String(raw), options, viz.categories) ??
+      (viz.kind === "categorical" ? viz.fallbackColor : undefined) ??
+      "#94a3b8"
+    );
+  }
+  if (viz?.kind === "choropleth" || (viz?.kind === "extrusion" && (viz.colorField || viz.palette))) {
+    return resolveChoroplethOrExtrusionFill(feature, allFeatures, { viz, theme });
+  }
+  if (viz?.kind === "extrusion") return viz.color ?? "#3587be";
+  if (viz?.kind === "proportional-symbol") return resolveProportionalFill(feature, allFeatures, { viz, theme });
+  if (viz?.kind === "cluster") return viz.color ?? "#0072b2";
+  const cf = options.colorField;
+  if (!cf) return "#0072b2";
+  const v = props[cf];
+  return v == null || v === ""
+    ? resolveNullColor(undefined, theme)
+    : (lookupCategoryColor(String(v), options) ?? "#0072b2");
+}
+
+export function resolveFeatureSymbolRadius(
+  feature: Feature,
+  allFeatures: readonly Feature[],
+  viz: VisualizationPreset | null,
+): number {
+  if (viz?.kind !== "proportional-symbol") return 6.5;
+  const [aMin, aMax] = computeNumericMinMax(allFeatures, viz.field, viz.normalizeBy);
+  return resolveProportionalRadius(
+    extractNumericValue(feature, viz.field, viz.normalizeBy),
+    [viz.minValue ?? aMin, viz.maxValue ?? aMax],
+    [viz.minRadius ?? 5, viz.maxRadius ?? 22],
+  );
+}

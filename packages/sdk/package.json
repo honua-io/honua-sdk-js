@@ -39,6 +39,42 @@
       "types": "./dist/routing/index.d.ts",
       "default": "./dist/routing/index.js"
     },
+    "./deck": {
+      "types": "./dist/deck/index.d.ts",
+      "default": "./dist/deck/index.js"
+    },
+    "./analytics": {
+      "types": "./dist/analytics/index.d.ts",
+      "default": "./dist/analytics/index.js"
+    },
+    "./cog": {
+      "types": "./dist/cog/index.d.ts",
+      "default": "./dist/cog/index.js"
+    },
+    "./nl": {
+      "types": "./dist/nl/index.d.ts",
+      "default": "./dist/nl/index.js"
+    },
+    "./zarr": {
+      "types": "./dist/zarr/index.d.ts",
+      "default": "./dist/zarr/index.js"
+    },
+    "./coverages": {
+      "types": "./dist/coverages/index.d.ts",
+      "default": "./dist/coverages/index.js"
+    },
+    "./odata": {
+      "types": "./dist/odata/index.d.ts",
+      "default": "./dist/odata/index.js"
+    },
+    "./grpc-web": {
+      "types": "./dist/grpc-web/index.d.ts",
+      "default": "./dist/grpc-web/index.js"
+    },
+    "./cloud-native": {
+      "types": "./dist/cloud-native/index.d.ts",
+      "default": "./dist/cloud-native/index.js"
+    },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "node": "./dist/node/index.js"
@@ -59,6 +95,10 @@
   "peerDependencies": {
     "@connectrpc/connect": "^2.0.0",
     "@connectrpc/connect-web": "^2.0.0",
+    "@deck.gl/aggregation-layers": "^9.0.0",
+    "@deck.gl/geo-layers": "^9.0.0",
+    "@deck.gl/layers": "^9.0.0",
+    "@deck.gl/mapbox": "^9.0.0",
     "geotiff": "^2.1.0 || ^3.0.0",
     "hyparquet": "~1.33.0",
     "maplibre-gl": "^5.0.0 || ^6.0.0",
@@ -68,6 +108,10 @@
   "peerDependenciesMeta": {
     "@connectrpc/connect": { "optional": true },
     "@connectrpc/connect-web": { "optional": true },
+    "@deck.gl/aggregation-layers": { "optional": true },
+    "@deck.gl/geo-layers": { "optional": true },
+    "@deck.gl/layers": { "optional": true },
+    "@deck.gl/mapbox": { "optional": true },
     "geotiff": { "optional": true },
     "hyparquet": { "optional": true },
     "maplibre-gl": { "optional": true },

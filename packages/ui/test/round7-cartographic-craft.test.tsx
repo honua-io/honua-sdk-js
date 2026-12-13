@@ -94,7 +94,8 @@ describe("Round 7 Cartographic Craft, Wave 7 fixes & PNG snapshot export", () =>
     }
 
     const explicitCategories = Object.fromEntries(BIVARIATE_CELLS);
-    const grouped = groupCategoriesWithOverflow(BIVARIATE_FEATURES, BIVARIATE_FEATURES, "biv", {
+    const grouped = groupCategoriesWithOverflow(BIVARIATE_FEATURES, "biv", {
+      scopeFeatures: BIVARIATE_FEATURES,
       explicitCategories,
     });
     expect(grouped.primaryEntries).toHaveLength(9);

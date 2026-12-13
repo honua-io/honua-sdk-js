@@ -1,8 +1,6 @@
 # honua-sdk-js: agent instructions
 
-`@honua/sdk-js`: the TypeScript client for Honua. One protocol-neutral `Dataset` -> `Source` ->
-`Query` -> `Result` contract (`src/contract/`) over GeoServices, OGC API, STAC, WMS/WMTS/WFS and
-OData, plus a MapLibre runtime, a client compatibility layer and the `honua-migrate` codemod.
+`@honua/sdk` + `@honua/ui`: lean TypeScript GIS SDK and composable web-component kit over Honua REST, OGC API, STAC, GeoParquet, PMTiles, COG, Zarr, OData, and gRPC-Web, backed by MapLibre GL and optional deck.gl overlays.
 Capability gaps throw `HonuaCapabilityNotSupportedError`; never return empty data instead.
 Agent enablement is provided via compile-gated `skills/` and the `honua-skills` CLI in `@honua/sdk` (no app-building MCP package; ADR-0081).
 
@@ -43,8 +41,7 @@ whole workflow. Release-lineage, drift and network gates (`test:conformance`, pl
   exceptions file (`test/fixtures/vocabulary/`) only shrinks. Rename outright, as a breaking change
   (`!` commit): no deprecated aliases, re-exports or shims for the old name. Add the old -> new pair to
   the fixture's `renamed` list and to `docs/vocabulary-renames.md`. Leave server wire fields, error codes and format ids unchanged.
-- Migration CLI scripts (`scan:arcgis`, `migrate:arcgis`, ...) build first and run
-  `dist/src/migration/cli.js`.
+- Modernizing legacy imperative map apps: follow `skills/migrate-a-map-app/SKILL.md` (requirements-first native Honua v1 architecture).
 
 ## Before you change...
 - **Contract or schema versions** (for example `connect-parity`, `schemaVersion` in

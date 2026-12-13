@@ -1,5 +1,5 @@
-import { createHonua } from "@honua/sdk";
-import type { FilterExpr, HonuaClient } from "@honua/sdk";
+import { createHonua, escapeHtml } from "@honua/sdk";
+import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
 import type { Feature } from "geojson";
 import { isTruthyAttr, openRing } from "../carto.js";
 import {
@@ -9,7 +9,8 @@ import {
   hydrateSourceInput,
   onRegisteredHonuaSource,
 } from "../context-protocol.js";
-import { type ExplorationContext, createExplorationContext } from "../context.js";
+import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
+import { ICONS, btnHtml } from "../format.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot, InteractionRule, RegisteredSourceInput } from "../types.js";
 import { BaseHTMLElement } from "./base.js";
@@ -43,6 +44,10 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     "theme",
     "color-field",
     "sync-url",
+    "drawer-toggle",
+    "visibility-toggle",
+    "share-toggle",
+    "widget-controls",
   ] as const;
 
   #context: ExplorationContext;
@@ -55,6 +60,9 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   #urlTimer: ReturnType<typeof setTimeout> | null = null;
   #syncingUrl = false;
   #sourceValue: RegisteredSourceInput | string | null = null;
+  #widgetBar: HTMLDivElement | null = null;
+  #shareOpen = false;
+  #selOff: (() => void) | null = null;
 
   constructor() {
     super();
@@ -94,12 +102,16 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     this.addEventListener("context-request", this.#onContextRequest as EventListener);
     this.addEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") document.addEventListener("keydown", this.#onKeyDown);
+    if (typeof document !== "undefined") {
+      document.addEventListener("keydown", this.#onKeyDown);
+      document.addEventListener("click", this.#onDocClick);
+    }
     const colorField = this.getAttribute("color-field");
     if (colorField) {
       this.#context.setColorField(colorField);
     }
     this.#readInline();
+    this.#syncWidgets();
     void this.#hydrateAttributes();
     this.#startUrlSync();
   }
@@ -107,9 +119,14 @@ export class HonuaExplorationElement extends BaseHTMLElement {
   disconnectedCallback(): void {
     this.removeEventListener("context-request", this.#onContextRequest as EventListener);
     this.removeEventListener("click", this.#onToggleClick);
-    if (typeof document !== "undefined") document.removeEventListener("keydown", this.#onKeyDown);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("keydown", this.#onKeyDown);
+      document.removeEventListener("click", this.#onDocClick);
+    }
     this.#sourceWait?.();
     this.#sourceWait = null;
+    this.#selOff?.();
+    this.#selOff = null;
     this.#stopUrlSync();
     this.#loadAbort?.abort();
     this.#loadAbort = null;
@@ -131,8 +148,15 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       });
     } else if (name === "endpoint" || name === "source") {
       void this.#hydrateAttributes();
-    } else if (name === "sync-url") {
+    } else if (name === "sync-url" || name === "share-toggle") {
       this.#startUrlSync();
+      this.#syncWidgets();
+    } else if (name === "drawer-toggle" || name === "visibility-toggle" || name === "layout") {
+      this.#syncWidgets();
+    } else if (name === "widget-controls") {
+      this.querySelectorAll("*").forEach((el) => {
+        (el as { refreshChrome?: () => void }).refreshChrome?.();
+      });
     }
   }
 
@@ -147,9 +171,12 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   #startUrlSync(): void {
     this.#stopUrlSync();
-    if (!isTruthyAttr(this, "sync-url") || typeof window === "undefined") return;
+    const sync = isTruthyAttr(this, "sync-url");
+    const share = isTruthyAttr(this, "share-toggle");
+    if ((!sync && !share) || typeof window === "undefined") return;
 
     this.#readUrl();
+    if (!sync) return;
 
     const onUrlChange = () => {
       if (this.isConnected) this.#readUrl();
@@ -176,61 +203,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     };
   }
 
-  #readUrl(): void {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
-    if (!["basemap", "search", "cam", "filters", "draw"].some((k) => params.has(k))) return;
-    this.#syncingUrl = true;
-    const opts = { actorId: "url-sync" };
-    try {
-      const bm = params.get("basemap");
-      if (bm) this.#context.setBasemap(bm, opts);
-      const q = params.get("search");
-      if (q !== null) this.#context.setSearch(q, opts);
-      const cam = params.get("cam")?.split(",").map(Number);
-      if (cam && cam.length >= 3 && cam.slice(0, 3).every(Number.isFinite)) {
-        this.#context.setCamera(
-          {
-            center: [cam[0], cam[1]],
-            zoom: cam[2],
-            ...(Number.isFinite(cam[3]) ? { pitch: cam[3] } : {}),
-            ...(Number.isFinite(cam[4]) ? { bearing: cam[4] } : {}),
-            duration: 0,
-          },
-          opts,
-        );
-      }
-      const flt = params.get("filters");
-      if (flt) {
-        try {
-          const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
-          if (Array.isArray(arr)) {
-            this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
-            for (const x of arr)
-              if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
-          }
-        } catch {}
-      }
-      const draw = params.get("draw");
-      if (draw) {
-        const pts = draw
-          .split(";")
-          .map((s) => s.split(",").map(Number))
-          .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
-        if (pts.length >= 3)
-          this.#context.setSpatialFilter(
-            "draw",
-            { type: "Polygon", coordinates: [[...pts, pts[0]]] },
-            { ...opts, label: "Drawn area" },
-          );
-      }
-    } finally {
-      this.#syncingUrl = false;
-    }
-  }
-
-  #saveUrl(snap: ExplorationSnapshot): void {
-    if (typeof window === "undefined" || typeof history === "undefined") return;
+  #toParams(snap: ExplorationSnapshot): URLSearchParams {
     const params = new URLSearchParams();
     if (snap.basemap && snap.basemap !== "daylight") params.set("basemap", snap.basemap);
     if (snap.searchText) params.set("search", snap.searchText);
@@ -253,11 +226,149 @@ export class HonuaExplorationElement extends BaseHTMLElement {
       const open = openRing(dg.coordinates[0]);
       if (open.length >= 3) params.set("draw", open.map((pt) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(";"));
     }
-    const next = params.toString() ? `#${params.toString()}` : "";
+    const v = snap.visualization as Record<string, unknown> | null;
+    if (v?.kind) {
+      const { values: _omit, ...serializable } = v;
+      params.set("viz", JSON.stringify(serializable));
+    }
+    if (snap.selectedFeatureId) params.set("sel", snap.selectedFeatureId);
+    return params;
+  }
+
+  getShareUrl(): string {
+    const q = this.#toParams(this.#context.getSnapshot()).toString();
+    const hash = q ? `#${q}` : "";
+    if (typeof window === "undefined") return hash;
+    return `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
+  }
+
+  getEmbedHtml(url = this.getShareUrl()): string {
+    return `<iframe src="${escapeHtml(url)}" width="100%" height="600" style="border:0" loading="lazy" allowfullscreen></iframe>`;
+  }
+
+  #uFlt(params: URLSearchParams, opts: { readonly actorId: string }): void {
+    const flt = params.get("filters");
+    if (flt) {
+      try {
+        const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
+        if (Array.isArray(arr)) {
+          this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
+          for (const x of arr)
+            if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
+        }
+      } catch {}
+    }
+    const draw = params.get("draw");
+    if (draw) {
+      const pts = draw
+        .split(";")
+        .map((s) => s.split(",").map(Number))
+        .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
+      if (pts.length >= 3)
+        this.#context.setSpatialFilter(
+          "draw",
+          { type: "Polygon", coordinates: [[...pts, pts[0]]] },
+          { ...opts, label: "Drawn area" },
+        );
+    }
+  }
+
+  #uSel(sel: string | null): void {
+    if (!sel) return;
+    this.#selOff?.();
+    const pick = () => {
+      const hit = this.#context.getSnapshot().allFeatures.find((f, i) => getFeatureId(f, i) === sel);
+      if (!hit) return false;
+      this.#context.selectFeature(hit, { actorId: "url-sync", openDrawer: false });
+      return true;
+    };
+    if (!pick()) {
+      const off = this.#context.subscribe(() => {
+        if (pick()) {
+          off();
+          this.#selOff = null;
+        }
+      });
+      this.#selOff = off;
+    }
+  }
+
+  #readUrl(): void {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
+    if (!["basemap", "search", "cam", "filters", "draw", "viz", "sel"].some((k) => params.has(k))) return;
+    this.#syncingUrl = true;
+    const opts = { actorId: "url-sync" };
+    try {
+      const bm = params.get("basemap");
+      if (bm) this.#context.setBasemap(bm, opts);
+      const q = params.get("search");
+      if (q !== null) this.#context.setSearch(q, opts);
+      const cam = params.get("cam")?.split(",").map(Number);
+      if (cam && cam.length >= 3 && cam.slice(0, 3).every(Number.isFinite)) {
+        this.#context.setCamera(
+          {
+            center: [cam[0], cam[1]],
+            zoom: cam[2],
+            ...(Number.isFinite(cam[3]) ? { pitch: cam[3] } : {}),
+            ...(Number.isFinite(cam[4]) ? { bearing: cam[4] } : {}),
+            duration: 0,
+          },
+          opts,
+        );
+      }
+      this.#uFlt(params, opts);
+      const viz = params.get("viz");
+      if (viz) {
+        try {
+          const parsed = JSON.parse(viz) as VisualizationPreset;
+          if (parsed && typeof parsed.kind === "string") this.#context.setVisualization(parsed, opts);
+        } catch {}
+      }
+      this.#uSel(params.get("sel"));
+    } finally {
+      this.#syncingUrl = false;
+    }
+  }
+
+  #saveUrl(snap: ExplorationSnapshot): void {
+    if (typeof window === "undefined" || typeof history === "undefined") return;
+    const qs = this.#toParams(snap).toString();
+    const next = qs ? `#${qs}` : "";
     if (window.location.hash !== next)
       try {
         history.replaceState(null, "", `${window.location.pathname}${window.location.search}${next}`);
       } catch {}
+  }
+
+  #syncWidgets(): void {
+    const hasD = isTruthyAttr(this, "drawer-toggle");
+    const hasV = isTruthyAttr(this, "visibility-toggle");
+    const hasS = isTruthyAttr(this, "share-toggle");
+    if (!hasD && !hasV && !hasS) {
+      this.#widgetBar?.remove();
+      this.#widgetBar = null;
+      this.#shareOpen = false;
+      return;
+    }
+    if (!this.#widgetBar || this.#widgetBar.parentElement !== this) {
+      this.#widgetBar = document.createElement("div");
+      this.#widgetBar.className = "honua-widget-bar";
+      this.#widgetBar.setAttribute("role", "toolbar");
+      this.#widgetBar.setAttribute("aria-label", "Map controls");
+      this.appendChild(this.#widgetBar);
+    }
+    const hasL = Boolean(this.querySelector(':scope>[slot="left"],:scope>[data-dock="left"]'));
+    const hasR = Boolean(this.querySelector(':scope>[slot="right"],:scope>[data-dock="right"]'));
+    const side = hasL || !hasR ? "left" : "right";
+    const exp = !this.hasAttribute(`data-collapsed-${side}`);
+    const hid = this.hasAttribute("data-widgets-hidden");
+    const visLbl = hid ? "Show widgets" : "Hide widgets";
+    const pop =
+      hasS && this.#shareOpen
+        ? `<div class="honua-share-pop" role="menu">${btnHtml("honua-btn-sm", 'data-honua-share="link"', "Copy Link")}${btnHtml("honua-btn-sm", 'data-honua-share="embed"', "Copy Embed")}</div>`
+        : "";
+    this.#widgetBar.innerHTML = `${hasD ? btnHtml("", `data-honua-toggle="${side}" aria-expanded="${exp}" aria-label="Toggle panel" title="Toggle panel"`, ICONS.menu) : ""}${hasV ? btnHtml(hid ? "is-active" : "", `data-honua-toggle="widgets" aria-pressed="${hid}" aria-label="${visLbl}" title="${visLbl}"`, hid ? ICONS.eyeOff : ICONS.eye) : ""}${hasS ? btnHtml(this.#shareOpen ? "is-active" : "", `data-honua-toggle="share" aria-expanded="${this.#shareOpen}" aria-label="Share map" title="Share map"`, ICONS.share) : ""}${pop}`;
   }
 
   #togglePresentation(): void {
@@ -265,15 +376,53 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     else this.setAttribute("presentation", "");
   }
 
+  readonly #onDocClick = (ev: MouseEvent): void => {
+    if (this.#shareOpen && this.#widgetBar && !ev.composedPath().includes(this.#widgetBar)) {
+      this.#shareOpen = false;
+      this.#syncWidgets();
+    }
+  };
+
   readonly #onToggleClick = (ev: Event): void => {
+    const shareBtn = (ev.target as Element | null)?.closest<HTMLButtonElement>("[data-honua-share]");
+    if (shareBtn) {
+      ev.stopPropagation();
+      const kind = shareBtn.dataset.honuaShare === "embed" ? "embed" : "link";
+      const url = this.getShareUrl();
+      const embedHtml = this.getEmbedHtml(url);
+      try {
+        void navigator.clipboard?.writeText?.(kind === "embed" ? embedHtml : url)?.catch?.(() => {});
+      } catch {}
+      this.dispatchEvent(
+        new CustomEvent("honua:share", { bubbles: true, composed: true, detail: { kind, url, embedHtml } }),
+      );
+      const orig = shareBtn.textContent;
+      shareBtn.textContent = "Copied!";
+      setTimeout(() => {
+        if (shareBtn.isConnected) shareBtn.textContent = orig;
+      }, 1400);
+      return;
+    }
     const target = (ev.target as Element | null)?.closest<HTMLElement>("[data-honua-toggle]")?.dataset.honuaToggle;
     if (target === "presentation") this.#togglePresentation();
-    else if (target === "left" || target === "right" || target === "top" || target === "bottom")
+    else if (target === "share") {
+      ev.stopPropagation();
+      this.#shareOpen = !this.#shareOpen;
+      this.#syncWidgets();
+    } else if (target === "widgets") {
+      this.toggleAttribute("data-widgets-hidden");
+      this.#syncWidgets();
+    } else if (target === "left" || target === "right" || target === "top" || target === "bottom") {
       this.toggleAttribute(`data-collapsed-${target}`);
+      this.#syncWidgets();
+    }
   };
 
   readonly #onKeyDown = (ev: KeyboardEvent): void => {
-    if (this.getAttribute("layout") === "canvas" && (ev.ctrlKey || ev.metaKey) && ev.key === ".") {
+    if (this.#shareOpen && ev.key === "Escape") {
+      this.#shareOpen = false;
+      this.#syncWidgets();
+    } else if (this.getAttribute("layout") === "canvas" && (ev.ctrlKey || ev.metaKey) && ev.key === ".") {
       ev.preventDefault();
       this.#togglePresentation();
     }

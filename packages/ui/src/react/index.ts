@@ -219,6 +219,8 @@ interface HonuaCouplingProps {
   exploration?: string;
   map?: string;
   context?: ExplorationContext | null;
+  "visibility-toggle"?: BoolAttr;
+  menu?: BoolAttr;
 }
 
 export interface HonuaIntrinsicElements {
@@ -233,6 +235,10 @@ export interface HonuaIntrinsicElements {
       theme?: "light" | "dark" | string;
       "color-field"?: string;
       "sync-url"?: BoolAttr;
+      "drawer-toggle"?: BoolAttr;
+      "visibility-toggle"?: BoolAttr;
+      "share-toggle"?: BoolAttr;
+      "widget-controls"?: BoolAttr | string;
     }
   >;
   "honua-map": HonuaElementBaseProps<
@@ -282,8 +288,10 @@ export interface HonuaIntrinsicElements {
   "honua-chart": HonuaElementBaseProps<
     HonuaChartElement,
     HonuaCouplingProps & {
-      type?: "bar" | "histogram" | string;
+      type?: "bar" | "histogram" | "scatter" | "range" | string;
       bins?: NumAttr;
+      "x-field"?: string;
+      "y-field"?: string;
       "group-by"?: string;
       stat?: MetricStat | string;
       "value-field"?: string;

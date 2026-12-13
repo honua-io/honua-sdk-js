@@ -7,7 +7,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CLI_PATH = resolve(ROOT, "packages/sdk/bin/honua-skills.mjs");
-const EXPECTED_SKILLS = ["build-a-dashboard", "build-a-map-app", "connect-data", "interactive-gis-apps"] as const;
+const EXPECTED_SKILLS = [
+  "build-a-dashboard",
+  "build-a-map-app",
+  "connect-data",
+  "interactive-gis-apps",
+  "migrate-a-map-app",
+] as const;
 
 const tempDirs: string[] = [];
 

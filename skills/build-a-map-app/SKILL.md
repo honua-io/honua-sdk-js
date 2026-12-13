@@ -13,7 +13,8 @@ Use `createHonua()` + `honua.mount()` (or `<honua-map>`) instead of `new maplibr
 
 - **Figure-ground discipline:** Use `basemap="paper"` (quiet warm parchment, zero commercial POIs) or `basemap="dark"` for dense thematic data so data owns visual contrast; fills sandwich above basemap buildings and below labels.
 - **Palette & chrome restraint:** Match editorial palettes to domain (`ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `plasma`, `cyan-glow`, `blue-neutral-rust`), keep UI chrome neutral + 1 accent so the map carries the color.
-- **Canvas-first framing:** Prefer `layout="canvas"` (`surface="glass"` or `surface="editorial"`, `100vh` map, `slot="top|left|right|bottom"` docks, `[data-honua-toggle]` / `Ctrl+.`) with compact corner HUD (`<honua-basemap-switcher compact>`, `<honua-scale-bar unit="metric">` or `scale-unit="metric|imperial|nautical"`, `projection="globe|mercator"`). On `<= 900px` mobile, `<honua-map>` stays visible (`52vh`, `min-height: 360px`).
+- **Canvas-first framing:** Prefer `layout="canvas"` (`surface="glass"` or `surface="editorial"`, `100vh` map, `slot="top|left|right|bottom"` docks, `[data-honua-toggle]` / `Ctrl+.`, plus opt-in `drawer-toggle` hamburger, `visibility-toggle` eye, `share-toggle` link/embed, and `widget-controls` / per-widget `visibility-toggle` + `menu` headers) with compact corner HUD (`<honua-basemap-switcher compact>`, `<honua-scale-bar unit="metric">` or `scale-unit="metric|imperial|nautical"`, `projection="globe|mercator"`). `<honua-map>` automatically places popups clear of floating docks and frames `fitBounds` with safe overlay padding; on `<= 900px` mobile it stays visible (`52vh`, `min-height: 360px`).
+- **Cartographic contrast across tabs:** When offering multiple thematic views over the same polygon layer, pair flat 2D choropleths with distinct geometry or dimensionality (e.g., `extrusion` for elevation/volume, `proportional-symbol` for point totals) rather than two visually near-identical flat fills. `<honua-map>` automatically tilts into 3D perspective (`pitch: 50`) on `extrusion` presets and flattens back (`pitch: 0`) when returning to 2D presets.
 
 ## 2. Mount a map & switch all 6 cartographic presets (`honua.mount`)
 
@@ -89,8 +90,8 @@ export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEle
 }
 ```
 
-## 4. Cartographic defaults & safety checklist
+## 4. Cartographic defaults, deck.gl GPU layers & safety checklist
 
-- **Palettes & classes:** Any named palette (`blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`, `okabe-ito`) or hex `readonly string[]` works on every preset; `categorical` defaults to `maxCategories: 9` (fits 3×3 bivariate matrices) and honors explicit `categories` maps directly.
-- **Honest encoding:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`).
-- **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo`; dispose via `mounted.dispose()` / `honua.dispose()`; import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`); catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).
+- **Palettes & deck.gl overlays:** Any named palette (`blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`, `okabe-ito`) or hex array works on every preset and via `@honua/sdk/deck` (`paletteToRgba`, `arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `createTripsAnimator`, `bindDeckToContext` with `interleaved: true`).
+- **Honest encoding & publication exports:** `proportional-symbol` uses zoom-adaptive `Math.sqrt` area scaling; null values render in `nullColor` with a `"No data"` swatch; `<honua-map>` defaults to `filter-mode="dim"` (ghost opacity `0.16`); `<honua-export formats="png">` automatically composites the active legend card and cartouche bar (title, scale, attribution).
+- **Motion, XSS & receipts:** `prefers-reduced-motion: reduce` switches `flyTo` to `jumpTo` and pauses `createTripsAnimator`; dispose via `mounted.dispose()` / `honua.dispose()`; import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`); catch `HonuaError` (`isHonuaError(err)` -> `err.kind`, `err.receipt`).

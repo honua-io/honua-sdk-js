@@ -18,13 +18,13 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
 
 | Element | Exact Attributes | Behavior |
 | --- | --- | --- |
-| `honua-exploration` | `layout`, `surface`, `theme`, `sync-url`, `color-field` | `canvas`\|`workbench`\|`split`\|`grid`; `solid`\|`glass`\|`editorial` |
-| `honua-map` | `basemap`, `scale-unit`, `preset`, `field`, `palette` | `scale-unit="metric\|imperial\|nautical"` (or `<honua-scale-bar unit="metric">`) |
+| `honua-exploration` | `layout`, `surface`, `theme`, `sync-url`, `drawer-toggle`, `visibility-toggle`, `share-toggle`, `widget-controls` | `canvas`\|`workbench`\|`split`\|`grid`; `solid`\|`glass`\|`editorial`; opt-in bar + per-widget `visibility-toggle`/`menu` headers |
+| `honua-map` | `basemap`, `scale-unit`, `preset`, `field`, `palette` | Auto-pitches 3D on `extrusion`, collision-safe popups, `scale-unit` |
 | `honua-basemap-switcher` | `compact`, `position`, `presets`, `variant` | Corner thumbnail popover when `compact` or inside `<honua-map>` |
 | `honua-indicator` | `stat`, `field`, `where`, `unit`, `decimals`, `follow-extent` | `stat="count\|sum\|avg\|min\|max"`, `where="risk=High\|Critical"` |
-| `honua-chart` | `group-by`, `stat`, `value-field`, `type="histogram"`, `bins` | Cross-filtering bar or binned histogram (`field` alias) |
+| `honua-chart` | `type`, `group-by`, `stat`, `value-field`, `field`, `bins`, `x-field`, `y-field` | `bar`, `histogram`, `scatter` (click-to-select), `range` (dual-thumb brush) |
 | `honua-feature-table` | `fields`, `sort-by`, `sort-dir`, `filterable`, `zoom-on-select` | Tabular numerals on numeric columns; inline `table-filter` |
-| `honua-export` | `formats`, `format`, `fields`, `title`, `follow-extent` | `formats="csv,geojson,png,style"` adds PNG map snapshot & style JSON |
+| `honua-export` | `formats`, `format`, `fields`, `title`, `follow-extent` | `formats="csv,geojson,png,style"` composites legend + cartouche on PNG |
 | `honua-time-slider` | `field`, `mode`, `speeds`, `interval`, `autoplay` | Default `mode="cumulative"` (`<= cursor`); `mode="window"` for exact slice |
 
 ## 3. Full-bleed URL-synced spatial BI workbench (`layout="canvas" surface="glass"`)
@@ -36,7 +36,7 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
   </honua-map>
   <div slot="top" class="honua-panel"><honua-search placeholder="Search TMK or zone"></honua-search><honua-export formats="csv,geojson,png" fields="tmk,zone,assessed_value" follow-extent title="Maui Parcels"></honua-export><button type="button" data-honua-toggle="left">Filters</button><button type="button" data-honua-toggle="right">Metrics</button><button type="button" data-honua-toggle="presentation">Present</button></div>
   <div slot="left"><honua-alert-banner allow-acknowledge show-nominal nominal-label="All parcels nominal" max-items="2"></honua-alert-banner><honua-filter-builder fields="zone,assessed_value"></honua-filter-builder><honua-legend title="Anomaly" interactive follow-extent></honua-legend></div>
-  <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="avg" field="assessed_value" where="assessed_value>=500000" format="currency" follow-extent label="High Value Avg"></honua-indicator><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="histogram" field="assessed_value" bins="6" follow-extent label="Distribution"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table></div>
+  <div slot="right"><honua-indicator stat="count" follow-extent label="In View"></honua-indicator><honua-indicator stat="avg" field="assessed_value" where="assessed_value>=500000" format="currency" follow-extent label="High Value Avg"></honua-indicator><honua-chart group-by="zone" stat="avg" value-field="assessed_value" follow-extent cross-filter="true" label="Avg by Zone"></honua-chart><honua-chart type="range" field="assessed_value" bins="10" follow-extent label="Value Brush"></honua-chart><honua-chart type="scatter" x-field="acres" y-field="assessed_value" follow-extent label="Value vs Acres"></honua-chart><honua-feature-table fields="tmk,zone,assessed_value" sort-by="assessed_value" sort-dir="desc" filterable follow-extent zoom-on-select page-size="8"></honua-feature-table></div>
   <div slot="bottom"><honua-time-slider field="year" interval="850" speeds="1,4,10" label="Build Year"></honua-time-slider></div>
   <honua-feature-inspection title="Parcel {tmk}" fields="zone,assessed_value,acres"></honua-feature-inspection>
 </honua-exploration>

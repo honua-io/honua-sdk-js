@@ -8,6 +8,7 @@ Slim, compile-gated agent skills verified against built `@honua/sdk` and `@honua
 | [`build-a-dashboard`](./build-a-dashboard/SKILL.md) | Linked `<honua-exploration>` dashboards, vanilla TS `ExplorationContext`, pinned filters, alerts, React hooks | <= 100 | `verified-offline` |
 | [`connect-data`](./connect-data/SKILL.md) | Local & remote sources, `@honua/sdk/geometry` & `/routing`, GeoParquet 2.0, atomic `applyEdits` & 409 receipts | <= 100 | `verified-offline` |
 | [`interactive-gis-apps`](./interactive-gis-apps/SKILL.md) | Live/offline `stream.push()` + dual-zone geofencing, spatial screening, draft-preserving editable inspectors | <= 100 | `verified-offline` |
+| [`migrate-a-map-app`](./migrate-a-map-app/SKILL.md) | Requirements-first modernization of imperative web-mapping apps to declarative `@honua/sdk` + `@honua/ui` | <= 100 | `verified-offline` |
 
 Every skill is enforced in CI by `packages/ui/test/skills-compile-gate.test.ts`:
 - `<= 100` lines per skill

@@ -2,6 +2,7 @@ import type { HonuaSubscription } from "@honua/sdk";
 import { isTruthyAttr } from "../carto.js";
 import { requestExplorationContext } from "../context-protocol.js";
 import type { ExplorationContext } from "../context.js";
+import { ICONS, btnHtml, downloadBlob, renderScopePill } from "../format.js";
 import { ensureHonuaTheme } from "../theme.js";
 import type { ExplorationSnapshot } from "../types.js";
 
@@ -24,6 +25,8 @@ export const HONUA_COUPLING_ATTRIBUTES = [
   "for",
   "exploration",
   "map",
+  "visibility-toggle",
+  "menu",
 ] as const;
 
 let nextActorSeq = 0;
@@ -33,26 +36,32 @@ export const BaseHTMLElement: typeof HTMLElement =
 
 function parseSliceAttr(raw: string | null): Set<string> | null {
   if (raw === null) return null;
-  const tokens = raw
-    .split(/[\s,]+/)
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => s.length > 0);
-  return new Set(tokens);
+  return new Set(
+    raw
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
 }
 
 /**
  * Base class for all `@honua/ui` custom elements.
  * - Discovers enclosing `<honua-exploration>` via W3C `context-request` (zero MutationObserver).
  * - Supports opt-in / selective reactive coupling via `follow`, `publish`, `isolated`, and `follow-extent`.
+ * - Supports strictly opt-in per-widget `visibility-toggle` and `menu` header controls.
  * - Automatically disposes subscriptions and local listeners in `disconnectedCallback()`.
  */
 export abstract class HonuaBaseElement extends BaseHTMLElement {
   protected cx: ExplorationContext | null = null;
   protected readonly actorId: string;
-  private ctxClean: (() => void) | null = null;
-  private unsub: HonuaSubscription | null = null;
-  private cleanups: Array<() => void> = [];
-  private manualCtx = false;
+  #ctxClean: (() => void) | null = null;
+  #unsub: HonuaSubscription | null = null;
+  #cleanups: Array<() => void> = [];
+  #manualCtx = false;
+  #wCol = false;
+  #wMenu = false;
+  #wBar: HTMLElement | null = null;
+  #wDocBound = false;
 
   protected get explorationContext(): ExplorationContext | null {
     return this.cx;
@@ -77,14 +86,30 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     return Number.isFinite(n) ? n : null;
   }
 
+  protected vis(
+    snapshot: ExplorationSnapshot,
+    excludeOwnerId?: string,
+  ): readonly ExplorationSnapshot["features"][number][] {
+    return (
+      this.cx?.getVisibleFeatures({
+        followExtent: this.followsSlice("extent"),
+        ignoreFilters: !this.followsSlice("filters"),
+        excludeOwnerId,
+      }) ?? snapshot.features
+    );
+  }
+
+  protected scope(snapshot: ExplorationSnapshot, shown: number): string {
+    return renderScopePill(this.followsSlice("extent") && snapshot.extent !== null, shown, snapshot.allFeatures.length);
+  }
+
   protected on<T extends Element = HTMLElement>(sel: string, fn: (el: T, ev: Event) => void, ev = "click"): void {
     this.querySelectorAll<T>(sel).forEach((el) => el.addEventListener(ev, (e) => fn(el, e)));
   }
 
   constructor(actorPrefix: string) {
     super();
-    nextActorSeq += 1;
-    this.actorId = this.id || `${actorPrefix}-${nextActorSeq}`;
+    this.actorId = this.id || `${actorPrefix}-${++nextActorSeq}`;
   }
 
   get context(): ExplorationContext | null {
@@ -92,43 +117,40 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   set context(ctx: ExplorationContext | null) {
-    this.manualCtx = ctx !== null;
-    this.bindContext(ctx);
+    this.#manualCtx = ctx !== null;
+    this.#bindContext(ctx);
+  }
+
+  refreshChrome(): void {
+    if (this.isConnected && this.cx) this.#mountChrome(this.cx.getSnapshot());
   }
 
   connectedCallback(): void {
     ensureHonuaTheme();
-    if (!this.manualCtx) {
-      this.ctxClean?.();
-      this.ctxClean = requestExplorationContext(this, (ctx) => {
-        this.bindContext(ctx);
-      });
-    } else if (this.cx) {
-      this.bindContext(this.cx);
-    }
+    if (!this.#manualCtx) {
+      this.#ctxClean?.();
+      this.#ctxClean = requestExplorationContext(this, (ctx) => this.#bindContext(ctx));
+    } else if (this.cx) this.#bindContext(this.cx);
     this.onConnected();
-    if (this.cx) {
-      this.render(this.cx.getSnapshot());
-    } else {
-      this.renderDisconnected();
-    }
+    if (this.cx) this.#doRender(this.cx.getSnapshot());
+    else this.renderDisconnected();
   }
 
   disconnectedCallback(): void {
     this.onDisconnected();
-    this.unsub?.();
-    this.unsub = null;
-    this.ctxClean?.();
-    this.ctxClean = null;
-    for (const cleanup of this.cleanups.splice(0)) cleanup();
+    this.#uDoc();
+    this.#unsub?.();
+    this.#unsub = null;
+    this.#ctxClean?.();
+    this.#ctxClean = null;
+    for (const cleanup of this.#cleanups.splice(0)) cleanup();
   }
 
   attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
-    if (oldValue === newValue || !this.isConnected) return;
-    if (this.cx) this.render(this.cx.getSnapshot());
+    if (oldValue !== newValue && this.isConnected && this.cx) this.#doRender(this.cx.getSnapshot());
   }
 
-  private chkSlice(attr: "follow" | "publish", slice: CouplingSlice, fallback: boolean): boolean {
+  #chkSlice(attr: "follow" | "publish", slice: CouplingSlice, fallback: boolean): boolean {
     if (this.isIsolated()) return false;
     const ex = parseSliceAttr(this.ga(attr));
     if (!ex) return fallback;
@@ -142,15 +164,15 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   protected followsSlice(slice: CouplingSlice): boolean {
     if (slice === "extent" && !this.isIsolated() && isTruthyAttr(this, "follow-extent")) return true;
-    return this.chkSlice("follow", slice, slice !== "extent");
+    return this.#chkSlice("follow", slice, slice !== "extent");
   }
 
   protected canPublish(slice: CouplingSlice): boolean {
-    return this.chkSlice("publish", slice, true);
+    return this.#chkSlice("publish", slice, true);
   }
 
   protected hasExplicitPublish(slice: CouplingSlice): boolean {
-    return this.chkSlice("publish", slice, false);
+    return this.#chkSlice("publish", slice, false);
   }
 
   protected emit(name: string, detail: unknown): void {
@@ -158,7 +180,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   }
 
   protected addCleanup(fn: () => void): void {
-    this.cleanups.push(fn);
+    this.#cleanups.push(fn);
   }
 
   protected subscribeSelfEcho(): boolean {
@@ -170,16 +192,164 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
   protected renderDisconnected(): void {}
   protected abstract render(snapshot: ExplorationSnapshot): void;
 
-  private bindContext(ctx: ExplorationContext | null): void {
-    if (this.cx === ctx && this.unsub) return;
-    this.unsub?.();
-    this.unsub = null;
+  #doRender(snapshot: ExplorationSnapshot): void {
+    this.render(snapshot);
+    this.#mountChrome(snapshot);
+  }
+
+  #wcOpt(kind: "visibility" | "menu"): boolean {
+    const attr = kind === "visibility" ? "visibility-toggle" : "menu";
+    if (this.hasAttribute(attr)) return isTruthyAttr(this, attr);
+    const exp = this.closest("honua-exploration");
+    if (!exp || !isTruthyAttr(exp, "widget-controls")) return false;
+    const raw = (exp.getAttribute("widget-controls") ?? "").trim().toLowerCase();
+    return !raw || raw === "true" || raw === "1" || raw.split(/[\s,]+/).includes(kind);
+  }
+
+  readonly #onDocClick = (ev: Event): void => {
+    if (this.#wMenu && this.#wBar && !ev.composedPath().includes(this.#wBar)) {
+      this.#wMenu = false;
+      this.refreshChrome();
+    }
+  };
+
+  readonly #onDocKey = (ev: Event): void => {
+    if (this.#wMenu && (ev as KeyboardEvent).key === "Escape") {
+      this.#wMenu = false;
+      this.refreshChrome();
+    }
+  };
+
+  #dLis(fn: "addEventListener" | "removeEventListener"): void {
+    document[fn]("click", this.#onDocClick);
+    document[fn]("keydown", this.#onDocKey);
+    window[fn]("scroll", this.#onDocScroll, true);
+    window[fn]("resize", this.#onDocScroll);
+  }
+
+  #bDoc(): void {
+    if (typeof document === "undefined" || this.#wDocBound) return;
+    this.#wDocBound = true;
+    this.#dLis("addEventListener");
+  }
+
+  #uDoc(): void {
+    if (typeof document === "undefined" || !this.#wDocBound) return;
+    this.#wDocBound = false;
+    this.#dLis("removeEventListener");
+  }
+
+  readonly #onDocScroll = (): void => {
+    if (this.#wMenu) {
+      this.#wMenu = false;
+      this.refreshChrome();
+    }
+  };
+
+  #rAct(act: string): void {
+    this.#wMenu = false;
+    if (act === "toggle-visibility") {
+      this.#wCol = !this.#wCol;
+      this.toggleAttribute("data-widget-collapsed", this.#wCol);
+      this.refreshChrome();
+    } else if (act === "toggle-extent") {
+      if (this.followsSlice("extent")) this.setAttribute("follow-extent", "false");
+      else this.setAttribute("follow-extent", "");
+    } else if (act === "clear-filter") {
+      if (!this.canPublish("filters")) return;
+      this.cx?.clearFilters({ keepBase: true, keepPinned: true, ...this.ao });
+      this.refreshChrome();
+    } else if (act === "export-csv" && this.cx) {
+      const csv = this.cx.exportCsv(undefined, {
+        followExtent: this.followsSlice("extent"),
+        ignoreFilters: !this.followsSlice("filters"),
+      });
+      downloadBlob(csv, "text/csv;charset=utf-8", `${this.actorId}.csv`);
+      this.refreshChrome();
+    }
+    this.emit("honua:widget-action", { action: act, widget: this.tagName.toLowerCase(), actorId: this.actorId });
+  }
+
+  #cClk(ev: Event): void {
+    ev.stopPropagation();
+    const t = ev.target as Element | null;
+    if (t?.closest("[data-wc-vis]")) this.#rAct("toggle-visibility");
+    else if (t?.closest("[data-wc-menu]")) {
+      this.#wMenu = !this.#wMenu;
+      this.refreshChrome();
+    } else {
+      const act = t?.closest<HTMLElement>("[data-wc-act]")?.dataset.wcAct;
+      if (act) this.#rAct(act);
+    }
+  }
+
+  #pMen(bar: HTMLElement): void {
+    const menuEl = bar.querySelector<HTMLElement>(".honua-wc-menu");
+    const menuBtn = bar.querySelector<HTMLElement>("[data-wc-menu]");
+    if (!menuEl || !menuBtn) return;
+    try {
+      (menuEl as HTMLElement & { showPopover?: () => void }).showPopover?.();
+    } catch {}
+    const br = menuBtn.getBoundingClientRect();
+    if (br.width <= 0 && br.height <= 0) return;
+    const [mw, mh, vw, vh] = [
+      menuEl.offsetWidth || 152,
+      menuEl.offsetHeight || 110,
+      window.innerWidth || 1024,
+      window.innerHeight || 768,
+    ];
+    const left = Math.max(8, Math.min(br.right - mw, vw - mw - 8));
+    const below = br.bottom + 5;
+    const top = below + mh > vh - 8 && br.top - mh - 5 >= 8 ? br.top - mh - 5 : Math.min(below, vh - mh - 8);
+    menuEl.style.left = `${Math.round(left)}px`;
+    menuEl.style.top = `${Math.round(Math.max(8, top))}px`;
+  }
+
+  #mHtm(snapshot: ExplorationSnapshot): string {
+    const fExt = this.followsSlice("extent");
+    const canClear =
+      this.canPublish("filters") &&
+      Object.values(snapshot.filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
+    const canCsv = snapshot.capabilities.query && this.vis(snapshot).length > 0;
+    const item = (act: string, lbl: string, cls = "honua-btn-sm") =>
+      btnHtml(cls, `role="menuitem" data-wc-act="${act}"`, lbl);
+    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", "Export CSV") : ""}</div>`;
+  }
+
+  #mountChrome(snapshot: ExplorationSnapshot): void {
+    const [hasV, hasM] = [this.#wcOpt("visibility"), this.#wcOpt("menu")];
+    const hdr = this.querySelector<HTMLElement>(".honua-panel-header,.honua-kpi-head,.honua-story-nav-head");
+    hdr?.querySelector(".honua-wc-bar")?.remove();
+    if (!hdr || (!hasV && !hasM)) {
+      this.#wBar = null;
+      this.#wMenu = false;
+      this.#uDoc();
+      return;
+    }
+    this.toggleAttribute("data-widget-collapsed", this.#wCol);
+    if (this.#wMenu) this.#bDoc();
+    else this.#uDoc();
+    const bar = document.createElement("span");
+    bar.className = "honua-wc-bar";
+    const visLbl = this.#wCol ? "Show widget" : "Hide widget";
+    const menuHtml = hasM && this.#wMenu ? this.#mHtm(snapshot) : "";
+    bar.innerHTML = `${hasV ? btnHtml(`honua-wc-btn${this.#wCol ? " is-active" : ""}`, `data-wc-vis aria-expanded="${!this.#wCol}" aria-label="${visLbl}" title="${visLbl}"`, this.#wCol ? ICONS.eyeOff : ICONS.eye) : ""}${hasM ? btnHtml(`honua-wc-btn${this.#wMenu ? " is-active" : ""}`, `data-wc-menu aria-haspopup="menu" aria-expanded="${this.#wMenu}" aria-label="Widget options" title="Widget options"`, ICONS.menu) : ""}${menuHtml}`;
+    bar.addEventListener("click", (ev) => this.#cClk(ev));
+    (hdr.querySelector(".honua-panel-actions") ?? hdr).appendChild(bar);
+    this.#wBar = bar;
+    this.#pMen(bar);
+  }
+
+  #bindContext(ctx: ExplorationContext | null): void {
+    if (this.cx === ctx && this.#unsub) return;
+    this.#unsub?.();
+    this.#unsub = null;
     this.cx = ctx;
     if (!ctx) return;
-    const opts = this.subscribeSelfEcho() ? { actorId: this.actorId } : undefined;
-    this.unsub = ctx.subscribe((snapshot) => {
-      if (this.isConnected) this.render(snapshot);
-    }, opts);
-    if (this.isConnected) this.render(ctx.getSnapshot());
+    this.#unsub = ctx.subscribe(
+      (snapshot) => this.isConnected && this.#doRender(snapshot),
+      this.subscribeSelfEcho() ? this.ao : undefined,
+    );
+    if (this.isConnected) this.#doRender(ctx.getSnapshot());
   }
 }

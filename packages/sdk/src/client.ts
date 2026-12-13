@@ -1,6 +1,6 @@
 import { HonuaValidationError } from "./errors.js";
 import { createEventBus } from "./events.js";
-import { createHttpTransport } from "./http.js";
+import { CLIENT_TRANSPORTS, createHttpTransport } from "./http.js";
 import { mountMap } from "./mount.js";
 import { openSource } from "./open.js";
 import { createRemoteFeatureSource } from "./protocols.js";
@@ -97,7 +97,7 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
 
     async cog(url: string, openOpts?: OpenOptions): Promise<HonuaSource<Record<string, unknown>>> {
       ensureActive();
-      const { createCogSource } = await import("./cog.js");
+      const { createCogSource } = await import("./cog-source.js");
       return createCogSource(url, transport, openOpts);
     },
 
@@ -163,5 +163,6 @@ export function createHonua(options: HonuaOptions = {}): HonuaClient {
     },
   };
 
+  CLIENT_TRANSPORTS.set(client, transport);
   return client;
 }

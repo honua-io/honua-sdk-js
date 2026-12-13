@@ -178,3 +178,20 @@ export function createOfflineEditQueue(options?: OfflineQueueOptions): OfflineEd
   const storage = resolveBrowserStorage(options.storage);
   return buildQueue(storage, storage ? (options.storageKey ?? "honua:offline-queue") : null);
 }
+
+export { createReplica, createReplicaStore, syncReplica, unregisterReplica } from "./replica.js";
+export type {
+  CreateReplicaOptions,
+  ReplicaCheckpoint,
+  ReplicaClientInput,
+  ReplicaClientLike,
+  ReplicaLayerEdits,
+  ReplicaStorageLike,
+  ReplicaStore,
+  ReplicaStoreOptions,
+  ReplicaSyncDirection,
+  ReplicaSyncModel,
+  SyncReplicaOptions,
+  SyncReplicaResult,
+  UnregisterReplicaOptions,
+} from "./replica.js";
