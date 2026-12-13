@@ -24,6 +24,7 @@ Use ONE `<honua-exploration>` backed by ONE `ExplorationContext`. Controls disco
 | `honua-indicator` | `stat`, `field`, `where`, `unit`, `decimals`, `follow-extent` | `stat="count\|sum\|avg\|min\|max"`, `where="risk=High\|Critical"` |
 | `honua-chart` | `type`, `group-by`, `stat`, `value-field`, `field`, `bins`, `x-field`, `y-field` | `bar`, `histogram`, `scatter` (click-to-select), `range` (dual-thumb brush) |
 | `honua-feature-table` | `fields`, `sort-by`, `sort-dir`, `filterable`, `zoom-on-select` | Tabular numerals on numeric columns; inline `table-filter` |
+| `honua-layer-list` | `label`, `allow-reorder`, `show-opacity`, `searchable` | GIS TOC: collapsible `group`s, opacity sliders, drag/arrow reorder, zoom-to-layer |
 | `honua-export` | `formats`, `format`, `fields`, `title`, `follow-extent` | `formats="csv,geojson,png,style"` composites legend + cartouche on PNG |
 | `honua-time-slider` | `field`, `mode`, `speeds`, `interval`, `autoplay` | Default `mode="cumulative"` (`<= cursor`); `mode="window"` for exact slice |
 

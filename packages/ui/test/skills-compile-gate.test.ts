@@ -109,9 +109,9 @@ function typecheckVirtualSnippets(snippets: readonly { readonly filename: string
   };
 
   const program = ts.createProgram(rootNames, compilerOptions, host);
-  const diagnostics = ts.getPreEmitDiagnostics(program).filter((d) => {
-    const fn = d.file ? resolve(d.file.fileName) : "";
-    return virtualFiles.has(fn);
+  const diagnostics = rootNames.flatMap((name) => {
+    const sf = program.getSourceFile(name);
+    return sf ? [...ts.getPreEmitDiagnostics(program, sf)] : [];
   });
 
   return diagnostics.map((d) => {

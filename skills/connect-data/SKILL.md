@@ -14,6 +14,7 @@ Use one client (`createHonua()`) across Honua REST layers (`/layers/{service}/{l
 ```ts
 import { createHonua, escapeHtml, filter, parseGeoParquetMetadata } from "@honua/sdk";
 import { bufferPoint, geodesicAreaSqMeters, geometryIntersects, haversineDistanceMeters, pointInPolygon } from "@honua/sdk/geometry";
+import { convexHull, createSpatialEngine, spatialJoinLocal } from "@honua/sdk/spatial";
 import type { Feature, Polygon } from "geojson";
 
 interface Parcel { [key: string]: unknown; tmk: string; zone: string; assessed_value: number; }
@@ -26,15 +27,12 @@ export async function screenDatasets(parcels: readonly Feature<Polygon, Parcel>[
     const origin = [-156.45, 20.88] as const;
     const ring = bufferPoint(origin, 500);
     const hits = await local.query({ intersects: ring, filter: filter.and(filter.gte("assessed_value", 500_000), filter.in("zone", ["R-1", "AG"])) });
-    const distM = haversineDistanceMeters(origin, [-156.44, 20.89] as const);
-    const areaM2 = geodesicAreaSqMeters(ring);
-    const inside = pointInPolygon(origin, ring.coordinates); // (point, rings: Position[][])
+    const [distM, areaM2, inside] = [haversineDistanceMeters(origin, [-156.44, 20.89] as const), geodesicAreaSqMeters(ring), pointInPolygon(origin, ring.coordinates)];
     const overlaps = hits.features.filter((f) => geometryIntersects(f.geometry, ring));
-    const stac = await honua.open("https://cdn.honua.io/stac/catalog.json"); // STAC v1.1 auto-discovery
-    const parks = await honua.geoparquet("https://cdn.honua.io/places-v2.parquet");
-    const gpMeta = parseGeoParquetMetadata(rawMeta); // accepts plain TS interfaces or JSON strings
+    const [stac, parks, gpMeta] = [await honua.open("https://cdn.honua.io/stac/catalog.json"), await honua.geoparquet("https://cdn.honua.io/places-v2.parquet"), parseGeoParquetMetadata(rawMeta)];
+    const [hull, joined, spatial] = [convexHull(parcels), spatialJoinLocal(hits.features, parcels, { aggregations: [{ field: "assessed_value", stat: "avg" }] }), createSpatialEngine()]; // pass `{ turf }` or `await loadTurfSpatialEngine()` for union/difference/voronoi
     const [s, p] = await Promise.all([stac.query({ limit: 25 }), parks.query({ bbox: [-156.7, 20.6, -156.0, 21.05] })]);
-    console.log(escapeHtml(gpMeta.primaryColumn), distM, areaM2, inside, overlaps.length, s.features.length, p.features.length);
+    console.log(escapeHtml(gpMeta.primaryColumn), distM, areaM2, inside, overlaps.length, hull?.type, joined.length, spatial.lineLengthMeters(ring), s.features.length, p.features.length);
   } finally { await honua.dispose(); }
 }
 ```
@@ -93,6 +91,6 @@ export async function saveParcelEdit(
 
 ## 4. Subpath exports & safety checklist
 
-- **Core & analytics subpaths:** `@honua/sdk/geometry`, `@honua/sdk/routing` (`route`, `isochrone`), `@honua/sdk/geocoding`, `@honua/sdk/offline` (`createOfflineQueue`, `createReplica`, `syncReplica`, `unregisterReplica`, `createReplicaStore`), `@honua/sdk/analytics` (`clusterCollection`, `spatialJoin`, `bufferCollection`, `aggregateCollection`), `@honua/sdk/cog` (`computeRasterStats`), `@honua/sdk/nl` (`translateNaturalLanguageQuery`, `applyNaturalLanguageResult`).
+- **Core & analytics subpaths:** `@honua/sdk/geometry`, `@honua/sdk/spatial` (zero-dep `lineLengthMeters`, `convexHull`, `simplifyGeometry`, `nearestPoint`, `pointsWithinPolygon`, `spatialJoinLocal` + pluggable `createSpatialEngine({ turf })` / `loadTurfSpatialEngine()` with optional `@turf/turf` or modular `@turf/*` kits), `@honua/sdk/routing` (`route`, `isochrone`), `@honua/sdk/geocoding`, `@honua/sdk/offline` (`createOfflineQueue`, `createReplica`, `syncReplica`, `unregisterReplica`, `createReplicaStore`), `@honua/sdk/analytics` (`clusterCollection`, `spatialJoin`, `bufferCollection`, `aggregateCollection`), `@honua/sdk/cog` (`computeRasterStats`), `@honua/sdk/nl` (`translateNaturalLanguageQuery`, `applyNaturalLanguageResult`).
 - **Cloud-native & GPU layers:** `@honua/sdk/cloud-native` (`openStaticCatalog(url, { includeDocs: true })`, `openHonuaExport(client, exportId)`, `resolveLayerBundle(assets)`, `openLayerBundle(itemOrBundle, client?)`, `openFlatGeobufSource(url)`, `inspectCopcHeader(url)`), `@honua/sdk/cog` (`computeRasterStats(values, { nodata, bins })`), `@honua/sdk/zarr` (`openZarrStore(url)`, `readZarrChunk`), `@honua/sdk/deck` (pass `{ Overlay: MapboxOverlay, layers: { ArcLayer, TripsLayer, H3HexagonLayer, PolygonLayer } }` into `createDeckOverlay` / `bindDeckToContext` so Vite resolves app-local peers cleanly), `@honua/sdk/coverages`, `@honua/sdk/odata`, `@honua/sdk/grpc-web`.
 - **Dispose, XSS & errors:** Always `await honua.dispose()` (or `await using`); inspect `HonuaCapabilityNotSupportedError` and `err.receipt`; build filters with `filter.*` and import `escapeHtml` from **`@honua/sdk`** (NOT `@honua/ui`).

@@ -1,89 +1,21 @@
 import { escapeHtml } from "@honua/sdk";
+import {
+  formatCellValue,
+  formatLabel,
+  formatMetricValue,
+  interpolateFeatureTemplate,
+  parseCsvList,
+} from "@honua/sdk/carto";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
-import type { Feature } from "geojson";
 
-export { computeGeometryCentroid };
-
-const ACRONYMS = new Set(["tmk", "id", "crs", "utc", "gps", "ais", "pct"]);
-
-export function formatLabel(key: string): string {
-  return key
-    .replace(/[_-]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .split(" ")
-    .map((w) => {
-      const l = w.toLowerCase();
-      return l === "pct" ? "%" : ACRONYMS.has(l) ? l.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1);
-    })
-    .join(" ");
-}
-
-const nf = (n: number, o: Intl.NumberFormatOptions) => new Intl.NumberFormat("en-US", o).format(n);
-
-export function formatMetricValue(
-  value: number,
-  options?: {
-    readonly format?: string | null;
-    readonly prefix?: string | null;
-    readonly suffix?: string | null;
-    readonly decimals?: number | null;
-  },
-): string {
-  const fmt = options?.format ?? "number";
-  const dec =
-    options?.decimals != null && Number.isFinite(options.decimals)
-      ? Math.max(0, Math.min(6, Math.floor(options.decimals)))
-      : null;
-  const core = !Number.isFinite(value)
-    ? "—"
-    : fmt === "currency"
-      ? nf(value, {
-          style: "currency",
-          currency: "USD",
-          notation: Math.abs(value) >= 1e6 ? "compact" : "standard",
-          maximumFractionDigits: dec ?? (Math.abs(value) >= 1e6 ? 1 : 0),
-        })
-      : fmt === "compact"
-        ? nf(value, { notation: "compact", maximumFractionDigits: dec ?? 1 })
-        : fmt === "percent"
-          ? `${value.toFixed(dec ?? 1)}%`
-          : nf(value, {
-              minimumFractionDigits: dec ?? 0,
-              maximumFractionDigits: dec ?? (fmt === "decimal" ? 2 : Number.isInteger(value) ? 0 : 1),
-            });
-  return `${options?.prefix ?? ""}${core}${options?.suffix ?? ""}`;
-}
-
-export function formatCellValue(value: unknown, fieldName?: string): string {
-  if (value == null || value === "") return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") {
-    const l = (fieldName ?? "").toLowerCase();
-    if (l.includes("year")) return String(Math.round(value));
-    if (l.includes("heading")) return `${Math.round(value)}°`;
-    if (/pct|percent/.test(l)) return `${Math.round(value)}%`;
-    if (/value|price|tax|cost/.test(l))
-      return nf(value, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-    return nf(value, { maximumFractionDigits: 2 });
-  }
-  return String(value);
-}
-
-export function interpolateFeatureTemplate(template: string, feature: Feature): string {
-  const props = (feature.properties ?? {}) as Record<string, unknown>;
-  return template.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_m, k: string) =>
-    escapeHtml(k === "id" && !Object.hasOwn(props, "id") ? feature.id : (props[k] ?? "")),
-  );
-}
-
-export function parseCsvList(attr: string | null): string[] {
-  return attr
-    ? attr
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
-}
+export {
+  computeGeometryCentroid,
+  formatCellValue,
+  formatLabel,
+  formatMetricValue,
+  interpolateFeatureTemplate,
+  parseCsvList,
+};
 
 export function renderScopePill(extentActive: boolean, shown: number, total: number): string {
   return extentActive
@@ -138,6 +70,7 @@ export const ICONS = {
   menu: svg(`<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>`),
   eye: svg(EYE_P),
   eyeOff: svg(`${EYE_P}<path d="M2.5 13.5l11-11"/>`),
+  chev: svg(`<path d="M6 4l4 4-4 4"/>`, 1.7, 12),
   share: svg(
     `<circle cx="12" cy="3.5" r="2"/><circle cx="4" cy="8" r="2"/><circle cx="12" cy="12.5" r="2"/><path d="M5.8 7l4.4-2.5M5.8 9l4.4 2.5"/>`,
   ),

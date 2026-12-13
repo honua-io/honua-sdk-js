@@ -59,5 +59,68 @@ export type {
   ScatterModelOptions,
   ScatterPointItem,
 } from "./chart-models.js";
-export { SnapshotPainter, legendModelToSnapshot } from "./snapshot.js";
-export type { CartoucheTextStyle, SnapshotLegend, SnapshotLegendItem, SnapshotLegendLayout } from "./snapshot.js";
+export { SnapshotPainter, captureMapSnapshot, legendModelToSnapshot } from "./snapshot.js";
+export type {
+  CartoucheTextStyle,
+  MapSnapshotOptions,
+  SnapshotLegend,
+  SnapshotLegendItem,
+  SnapshotLegendLayout,
+} from "./snapshot.js";
+export {
+  aggregateMetric,
+  exportFeaturesCsv,
+  filterFeaturesBySearch,
+  formatCellValue,
+  formatLabel,
+  formatMetricValue,
+  inferFields,
+  interpolateFeatureTemplate,
+  parseCsvList,
+} from "./format.js";
+export type { MetricFormatOptions } from "./format.js";
+export {
+  buildTocSections,
+  buildTocStructKey,
+  clampLayerOpacity,
+  computeLayerFeaturesBBox,
+  renderTocBodyHtml,
+  reorderLayerList,
+} from "./toc.js";
+export type {
+  TocGroupSection,
+  TocIcons,
+  TocLayerInput,
+  TocLayerItem,
+  TocLegendItem,
+  TocRenderOptions,
+} from "./toc.js";
+export {
+  applyMapCameraState,
+  applyPrimaryLayerOpacity,
+  buildOverlayLayerSpecs,
+  geometryForPreset,
+  resolveOverlayPaintOpacity,
+  syncOverlayAndPrimaryOrder,
+} from "./layer-sync.js";
+export type {
+  MapCameraInput,
+  MapCameraPadding,
+  MapCameraTarget,
+  MapLayerOrderTarget,
+  MapLayerPaintTarget,
+} from "./layer-sync.js";
+export {
+  buildFilterFromRule,
+  compileInteractions,
+  parseDeclarativeActionString,
+  resolveEventExpression,
+} from "./interactions.js";
+export type {
+  AlertSeverity,
+  CompiledInteractions,
+  InteractionActionType,
+  InteractionEventPayload,
+  InteractionRule,
+} from "./interactions.js";
+export { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";
