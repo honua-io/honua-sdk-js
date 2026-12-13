@@ -283,3 +283,66 @@ it("renders inline legendItems and description, filters when searchable, and kee
   await flush();
   expect(exp.context.getSnapshot().layers.find((l) => l.id === "shelters")?.visible).toBe(true);
 });
+
+it("normalizes padded layer group names when toggling visibility", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
+  await flush();
+  const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const toc = document.querySelector<HTMLElement>("#toc")!;
+  exp.context.registerLayer({
+    id: "storm-surge",
+    label: "Storm Surge",
+    visible: true,
+    kind: "overlay",
+    group: " Hazards ",
+    features: [FLOOD_POLY],
+  });
+  await flush();
+  expect(exp.context.getSnapshot().layers.find((l) => l.id === "storm-surge")?.group).toBe("Hazards");
+  toc.querySelector<HTMLButtonElement>('[data-group-toggle="Hazards"]')!.click();
+  await flush();
+  expect(exp.context.getSnapshot().layers.find((l) => l.id === "storm-surge")?.visible).toBe(false);
+  exp.context.showLayerGroup(" Hazards ");
+  await flush();
+  expect(exp.context.getSnapshot().layers.find((l) => l.id === "storm-surge")?.visible).toBe(true);
+});
+
+it("disables and blocks zoom-to-layer when camera publishing is disallowed", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-layer-list id="toc" publish="layers"></honua-layer-list></honua-exploration>`;
+  await flush();
+  const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const zoomBtn = document.querySelector<HTMLButtonElement>('#toc [data-layer-zoom="flood-zones"]')!;
+  expect(zoomBtn.disabled).toBe(true);
+  zoomBtn.disabled = false;
+  zoomBtn.click();
+  await flush();
+  expect(exp.context.getSnapshot().camera).toBeNull();
+});
+
+it("orders primary and overlay groups consistently in SVG fallback mode", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-map id="m" basemap="paper"></honua-map></honua-exploration>`;
+  await flush();
+  const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const mapEl = document.querySelector<HonuaMapElement>("#m")!;
+  const readSvgOrder = () =>
+    [...mapEl.querySelectorAll<SVGGElement>("svg g[data-honua-layer]")].map((g) => g.dataset.honuaLayer);
+
+  expect(readSvgOrder()).toEqual(["shelters", "tsunami-zones", "flood-zones", "toc-sites"]);
+  exp.context.reorderLayer("flood-zones", 0);
+  await flush();
+  expect(readSvgOrder()).toEqual(["shelters", "tsunami-zones", "toc-sites", "flood-zones"]);
+});
+
+it("invalidates MapLibre layer-order cache when rebuilding primary layers for a preset switch", async () => {
+  document.body.innerHTML = `<honua-exploration source="toc-sites"><honua-map id="m" basemap="paper"></honua-map></honua-exploration>`;
+  await flush();
+  const exp = document.querySelector<HonuaExplorationElement>("honua-exploration")!;
+  const { moveLayer } = attachMockMapLibre(document.querySelector<HonuaMapElement>("#m")!);
+  exp.context.reorderLayer("flood-zones", 0);
+  await flush();
+  moveLayer.mockClear();
+
+  exp.context.setVisualization({ kind: "proportional-symbol", field: "height" });
+  await flush();
+  expect(moveLayer).toHaveBeenCalledWith("honua-ctx-flood-zones-fill", "place-labels");
+});

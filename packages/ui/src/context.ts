@@ -67,6 +67,16 @@ function bboxesEqual(a: BBox | null, b: BBox | null, eps = 1e-6): boolean {
   );
 }
 
+function normalizeGroupName(group: string | undefined): string | undefined {
+  const trimmed = group?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function normalizeLayerEntry(entry: LayerEntry): LayerEntry {
+  const group = normalizeGroupName(entry.group);
+  return group === entry.group ? entry : { ...entry, group };
+}
+
 function filterByExtent(features: readonly Feature[], extent: BBox | null): Feature[] {
   if (!extent) return [...features];
   const out: Feature[] = [];
@@ -144,7 +154,7 @@ export class ExplorationContext implements Disposable {
     this.#allFeatures = options.features ? [...options.features] : [];
     this.#fields = options.fields ? [...options.fields] : inferFields(this.#allFeatures);
     this.#capabilities = { ...DEFAULT_CAPABILITIES, ...options.capabilities };
-    this.#layers = options.layers ? [...options.layers] : [];
+    this.#layers = options.layers ? options.layers.map(normalizeLayerEntry) : [];
     this.#colorField = options.colorField ?? null;
     this.#visualization = options.visualization ?? null;
     this.#basemap = options.basemap ?? "daylight";
@@ -538,9 +548,12 @@ export class ExplorationContext implements Disposable {
 
   registerLayer(entry: LayerEntry, options?: MutationOptions): void {
     if (this.#disposed) return;
-    const index = this.#layers.findIndex((layer) => layer.id === entry.id);
+    const normalized = normalizeLayerEntry(entry);
+    const index = this.#layers.findIndex((layer) => layer.id === normalized.id);
     this.#layers =
-      index >= 0 ? this.#layers.map((layer, idx) => (idx === index ? entry : layer)) : [...this.#layers, entry];
+      index >= 0
+        ? this.#layers.map((layer, idx) => (idx === index ? normalized : layer))
+        : [...this.#layers, normalized];
     this.#commit(options);
   }
 
@@ -568,15 +581,26 @@ export class ExplorationContext implements Disposable {
     if (changed) this.#commit(options);
   }
 
-  toggleLayerGroup(group: string, visible: boolean, options?: MutationOptions): void {
+  #setLayerGroupVisibility(group: string, visibility: "visible" | "hidden", options?: MutationOptions): void {
     if (this.#disposed) return;
+    const target = group.trim();
+    if (!target) return;
+    const nextVisible = visibility === "visible";
     let changed = false;
     this.#layers = this.#layers.map((layer) => {
-      if (layer.group !== group) return layer;
-      if (layer.visible !== visible) changed = true;
-      return { ...layer, visible };
+      if (layer.group?.trim() !== target) return layer;
+      if (layer.visible !== nextVisible) changed = true;
+      return { ...layer, visible: nextVisible };
     });
     if (changed) this.#commit(options);
+  }
+
+  showLayerGroup(group: string, options?: MutationOptions): void {
+    this.#setLayerGroupVisibility(group, "visible", options);
+  }
+
+  hideLayerGroup(group: string, options?: MutationOptions): void {
+    this.#setLayerGroupVisibility(group, "hidden", options);
   }
 
   reorderLayer(layerId: string, toIndex: number, options?: MutationOptions): void {

@@ -68,10 +68,7 @@ export type {
   SnapshotLegendLayout,
 } from "./snapshot.js";
 export {
-  ICONS,
   aggregateMetric,
-  btnHtml,
-  emptyHtml,
   exportFeaturesCsv,
   filterFeaturesBySearch,
   formatCellValue,
@@ -79,11 +76,7 @@ export {
   formatMetricValue,
   inferFields,
   interpolateFeatureTemplate,
-  metaHtml,
   parseCsvList,
-  renderPanelHtml,
-  renderScopePill,
-  swatchHtml,
 } from "./format.js";
 export type { MetricFormatOptions } from "./format.js";
 export {
@@ -109,3 +102,17 @@ export {
   syncOverlayAndPrimaryOrder,
 } from "./layer-sync.js";
 export type { MapLayerOrderTarget, MapLayerPaintTarget } from "./layer-sync.js";
+export {
+  buildFilterFromRule,
+  compileInteractions,
+  parseDeclarativeActionString,
+  resolveEventExpression,
+} from "./interactions.js";
+export type {
+  AlertSeverity,
+  CompiledInteractions,
+  InteractionActionType,
+  InteractionEventPayload,
+  InteractionRule,
+} from "./interactions.js";
+export { BoundedPropertyCache, DEFAULT_CAPTURE_CACHE_CAPACITY } from "./lru.js";

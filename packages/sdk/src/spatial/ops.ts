@@ -10,6 +10,7 @@ import type {
 } from "geojson";
 import { visitPositions } from "../filter.js";
 import {
+  computeConvexHullRing,
   computeGeometryBBox,
   computeGeometryCentroid,
   haversineDistanceMeters,
@@ -93,41 +94,12 @@ function collectInputPoints(input: SpatialFeatureInput): [number, number][] {
   return raw;
 }
 
-function dedupeSortedPoints(points: [number, number][]): [number, number][] {
-  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const unique: [number, number][] = [];
-  for (const p of points) {
-    const prev = unique[unique.length - 1];
-    if (!prev || prev[0] !== p[0] || prev[1] !== p[1]) unique.push(p);
-  }
-  return unique;
-}
-
-function cross2d(o: readonly number[], a: readonly number[], b: readonly number[]): number {
-  return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-}
-
 /**
  * Compute a 2D convex hull using Andrew's monotone-chain algorithm.
  * Returns a closed GeoJSON `Polygon`, or `null` if fewer than 3 non-collinear points exist.
  */
 export function convexHull(input: SpatialFeatureInput): Polygon | null {
-  const unique = dedupeSortedPoints(collectInputPoints(input));
-  if (unique.length < 3) return null;
-  const lower: [number, number][] = [];
-  for (const p of unique) {
-    while (lower.length >= 2 && cross2d(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  const upper: [number, number][] = [];
-  for (let i = unique.length - 1; i >= 0; i -= 1) {
-    const p = unique[i];
-    while (upper.length >= 2 && cross2d(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  lower.pop();
-  upper.pop();
-  const hull = [...lower, ...upper];
+  const hull = computeConvexHullRing(collectInputPoints(input));
   if (hull.length < 3) return null;
   hull.push([hull[0][0], hull[0][1]]);
   return { type: "Polygon", coordinates: [hull] };

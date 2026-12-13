@@ -1,4 +1,5 @@
 import type { VisualizationPreset } from "../types.js";
+import type { CartoTheme } from "./color.js";
 import { findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
 
@@ -24,10 +25,10 @@ const UNDER_LABEL_RE = /-(?:fill|selected-halo|outline|heatmap)$/;
 export function resolveOverlayPaintOpacity(
   kind: string | undefined,
   opacity: number,
-  isDark: boolean,
+  theme: CartoTheme,
 ): { readonly fill: number; readonly line: number; readonly circle: number } {
   const op = clampLayerOpacity(opacity);
-  const baseFill = kind === "zone" ? (isDark ? 0.24 : 0.18) : kind === "overlay" ? 0.3 : 0.14;
+  const baseFill = kind === "zone" ? (theme === "dark" ? 0.24 : 0.18) : kind === "overlay" ? 0.3 : 0.14;
   return { fill: baseFill * op, line: op, circle: op };
 }
 
@@ -63,7 +64,7 @@ export function buildOverlayLayerSpecs(
 ): Array<{ readonly spec: Record<string, unknown>; readonly underLabel: boolean }> {
   const [isZ, isO] = [layer.kind === "zone", layer.kind === "overlay"];
   const lc = layer.color;
-  const op = resolveOverlayPaintOpacity(layer.kind, layer.opacity ?? 1, palette.dark);
+  const op = resolveOverlayPaintOpacity(layer.kind, layer.opacity ?? 1, palette.dark ? "dark" : "light");
   const fillPaint = { "fill-color": lc ?? (isZ ? "#f2555a" : palette.land), "fill-opacity": op.fill };
   const linePaint = {
     "line-color": isZ ? (lc ?? "#f2555a") : isO ? (lc ?? palette.stroke) : palette.stroke,

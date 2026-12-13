@@ -80,7 +80,12 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
   }
 }
 
-const flipSet = (set: Set<string>, key: string) => (set.has(key) ? set.delete(key) : set.add(key));
+function toggleSetKey(set: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
 
 export class HonuaLayerListElement extends HonuaBaseElement {
   static readonly observedAttributes = [
@@ -119,11 +124,12 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     }
   }
 
-  #ensureShell(title: string, searchable: boolean): void {
+  #syncShell(title: string, mode: "searchable" | "plain"): void {
+    const wantSearch = mode === "searchable";
     const hasList = Boolean(this.querySelector(".honua-toc-list"));
     const hasSearch = Boolean(this.querySelector(".honua-toc-search"));
-    if (!hasList || hasSearch !== searchable) {
-      const searchHtml = searchable
+    if (!hasList || hasSearch !== wantSearch) {
+      const searchHtml = wantSearch
         ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>`
         : "";
       this.innerHTML = panelHtml(
@@ -145,11 +151,13 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     if (!snap || !t) return;
     const gTog = t.closest<HTMLElement>("[data-group-toggle]")?.dataset.groupToggle;
     if (gTog) {
-      return void this.cx?.toggleLayerGroup(gTog, !snap.layers.some((l) => l.group === gTog && l.visible), this.ao);
+      const target = gTog.trim();
+      const anyVisible = snap.layers.some((l) => l.group?.trim() === target && l.visible);
+      return void (anyVisible ? this.cx?.hideLayerGroup(target, this.ao) : this.cx?.showLayerGroup(target, this.ao));
     }
     const gCol = t.closest<HTMLElement>("[data-group-collapse]")?.dataset.groupCollapse;
     if (gCol) {
-      flipSet(this.#col, gCol);
+      this.#col = toggleSetKey(this.#col, gCol);
       return void this.render(snap);
     }
     const tog = t.closest<HTMLElement>("[data-layer-toggle]")?.dataset.layerToggle;
@@ -160,11 +168,14 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     }
     const exp = t.closest<HTMLElement>("[data-layer-expand]")?.dataset.layerExpand;
     if (exp) {
-      flipSet(this.#exp, exp);
+      this.#exp = toggleSetKey(this.#exp, exp);
       return void this.render(snap);
     }
     const zm = t.closest<HTMLElement>("[data-layer-zoom]")?.dataset.layerZoom;
-    if (zm) return void this.cx?.zoomToLayer(zm, this.ao);
+    if (zm) {
+      if (this.canPublish("camera")) this.cx?.zoomToLayer(zm, this.ao);
+      return;
+    }
     const mv = t.closest<HTMLElement>("[data-layer-move]");
     if (mv?.dataset.layerTarget) {
       const idx = snap.layers.findIndex((x) => x.id === mv.dataset.layerTarget);
@@ -211,28 +222,29 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       if (from && to >= 0) this.cx?.reorderLayer(from, to, this.ao);
     } else if (ev.type === "dragend") {
       this.#drag = null;
-      this.querySelectorAll(".is-dragging,.is-drag-over").forEach((el) =>
-        el.classList.remove("is-dragging", "is-drag-over"),
-      );
+      for (const el of this.querySelectorAll(".is-dragging,.is-drag-over")) {
+        el.classList.remove("is-dragging", "is-drag-over");
+      }
     }
   }
 
   #patchOpacity(snapshot: ExplorationSnapshot): void {
     const byId = new Map(snapshot.layers.map((l) => [l.id, Math.round(clampLayerOpacity(l.opacity ?? 1) * 100)]));
-    this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]").forEach((el) => {
+    for (const el of this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]")) {
       const pct = byId.get(el.dataset.layerOpacity ?? "");
-      if (pct === undefined) return;
+      if (pct === undefined) continue;
       if (document.activeElement !== el) el.value = String(pct);
       if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) el.nextElementSibling.textContent = `${pct}%`;
-    });
+    }
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
     this.#snap = snapshot;
     const allowReorder = this.ga("allow-reorder") !== "false" && this.ga("allow-reorder") !== "0";
+    const allowZoom = this.canPublish("camera");
     const showOpacity = this.ga("show-opacity") !== "false" && this.ga("show-opacity") !== "0";
     this.#bind();
-    this.#ensureShell(this.ga("label") ?? "Layers", isTruthyAttr(this, "searchable"));
+    this.#syncShell(this.ga("label") ?? "Layers", isTruthyAttr(this, "searchable") ? "searchable" : "plain");
     const countEl = this.querySelector("[data-toc-count]");
     if (countEl) countEl.textContent = `${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}`;
     const key = buildTocStructKey(snapshot.layers, {
@@ -241,6 +253,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       collapsedGroups: this.#col,
       expandedLayers: this.#exp,
       allowReorder,
+      allowZoom,
       showOpacity,
     });
     if (key === this.#key) {
@@ -254,6 +267,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
         primaryCount: snapshot.features.length,
         query: this.#q,
         allowReorder,
+        allowZoom,
         showOpacity,
         collapsedGroups: this.#col,
         expandedLayers: this.#exp,

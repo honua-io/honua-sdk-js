@@ -36,22 +36,34 @@ function destinationPoint(center: readonly number[], radiusMeters: number, beari
   return [lon2 * RAD_TO_DEG, lat2 * RAD_TO_DEG];
 }
 
-function convexHull(points: readonly [number, number][]): [number, number][] {
-  if (points.length <= 3) return [...points];
+function cross2d(o: readonly number[], a: readonly number[], b: readonly number[]): number {
+  return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+}
+
+function dedupeSortedPoints(points: readonly [number, number][]): [number, number][] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
-    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: [number, number][] = [];
+  const unique: [number, number][] = [];
   for (const p of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+    const prev = unique[unique.length - 1];
+    if (!prev || prev[0] !== p[0] || prev[1] !== p[1]) unique.push(p);
+  }
+  return unique;
+}
+
+export function computeConvexHullRing(points: readonly [number, number][]): [number, number][] {
+  const unique = dedupeSortedPoints(points);
+  if (unique.length < 3) return unique;
+  const lower: [number, number][] = [];
+  for (const p of unique) {
+    while (lower.length >= 2 && cross2d(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
       lower.pop();
     }
     lower.push(p);
   }
   const upper: [number, number][] = [];
-  for (let i = sorted.length - 1; i >= 0; i -= 1) {
-    const p = sorted[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+  for (let i = unique.length - 1; i >= 0; i -= 1) {
+    const p = unique[i];
+    while (upper.length >= 2 && cross2d(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
       upper.pop();
     }
     upper.push(p);
@@ -94,7 +106,10 @@ export function buffer(geometry: Geometry, radiusMeters: number, steps = 48): Po
   if (cloud.length === 0) {
     return { type: "Polygon", coordinates: [[]] };
   }
-  const hull = convexHull(cloud);
+  const hull = computeConvexHullRing(cloud);
+  if (hull.length === 0) {
+    return { type: "Polygon", coordinates: [[]] };
+  }
   hull.push([...hull[0]]);
   return { type: "Polygon", coordinates: [hull] };
 }

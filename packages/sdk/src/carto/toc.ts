@@ -46,6 +46,7 @@ export interface TocRenderOptions {
   readonly primaryCount: number;
   readonly query?: string;
   readonly allowReorder?: boolean;
+  readonly allowZoom?: boolean;
   readonly showOpacity?: boolean;
   readonly collapsedGroups?: ReadonlySet<string>;
   readonly expandedLayers?: ReadonlySet<string>;
@@ -133,6 +134,7 @@ export function buildTocStructKey(
     readonly collapsedGroups: ReadonlySet<string>;
     readonly expandedLayers: ReadonlySet<string>;
     readonly allowReorder: boolean;
+    readonly allowZoom?: boolean;
     readonly showOpacity: boolean;
   },
 ): string {
@@ -145,17 +147,20 @@ export function buildTocStructKey(
     .join("\u001e");
   const col = [...options.collapsedGroups].sort().join(",");
   const exp = [...options.expandedLayers].sort().join(",");
-  return `${options.query}\u001d${options.allowReorder ? 1 : 0}\u001d${options.showOpacity ? 1 : 0}\u001d${col}\u001d${exp}\u001d${layerSig}`;
+  const zoomFlag = options.allowZoom === false ? 0 : 1;
+  return `${options.query}\u001d${options.allowReorder ? 1 : 0}\u001d${zoomFlag}\u001d${options.showOpacity ? 1 : 0}\u001d${col}\u001d${exp}\u001d${layerSig}`;
 }
 
-function renderTocDetailsHtml(item: TocLayerItem, showOpacity: boolean): string {
-  const { layer, opacity } = item;
+function renderTocOpacityHtml(item: TocLayerItem): string {
+  const id = escapeHtml(item.layer.id);
+  const pct = Math.round(item.opacity * 100);
+  return `<div class="honua-toc-opacity"><span class="honua-panel-meta">Opacity</span><input type="range" class="honua-range" min="0" max="100" step="1" value="${pct}" data-layer-opacity="${id}" aria-label="${escapeHtml(item.layer.label)} opacity"/><span class="honua-toc-pct" data-opacity-readout="${id}">${pct}%</span></div>`;
+}
+
+function renderTocDetailsHtml(item: TocLayerItem, opacityHtml: string): string {
+  const { layer } = item;
   const id = escapeHtml(layer.id);
-  const pct = Math.round(opacity * 100);
   const desc = layer.description ? `<p class="honua-toc-desc">${escapeHtml(layer.description)}</p>` : "";
-  const slider = showOpacity
-    ? `<div class="honua-toc-opacity"><span class="honua-panel-meta">Opacity</span><input type="range" class="honua-range" min="0" max="100" step="1" value="${pct}" data-layer-opacity="${id}" aria-label="${escapeHtml(layer.label)} opacity"/><span class="honua-toc-pct" data-opacity-readout="${id}">${pct}%</span></div>`
-    : "";
   const swatches = layer.legendItems?.length
     ? layer.legendItems
         .map(
@@ -164,7 +169,7 @@ function renderTocDetailsHtml(item: TocLayerItem, showOpacity: boolean): string 
         )
         .join("")
     : `<span class="honua-legend-entry"><span class="honua-swatch" style="background:${escapeHtml(layer.color ?? "#0b7285")}"></span><span>${escapeHtml(layer.label)}</span></span>`;
-  return `<div class="honua-toc-details" data-layer-details="${id}">${desc}${slider}<div class="honua-toc-legend">${swatches}</div></div>`;
+  return `<div class="honua-toc-details" data-layer-details="${id}">${desc}${opacityHtml}<div class="honua-toc-legend">${swatches}</div></div>`;
 }
 
 function renderTocRowHtml(
@@ -172,6 +177,7 @@ function renderTocRowHtml(
   total: number,
   options: {
     readonly allowReorder: boolean;
+    readonly allowZoom: boolean;
     readonly showOpacity: boolean;
     readonly expanded: boolean;
     readonly icons: TocIcons;
@@ -185,8 +191,11 @@ function renderTocRowHtml(
     ? `<button type="button" class="honua-toc-btn" data-layer-move="up" data-layer-target="${id}" aria-label="Move ${label} up" title="Move up"${index === 0 ? " disabled" : ""}>${options.icons.chev}</button><button type="button" class="honua-toc-btn" data-layer-move="down" data-layer-target="${id}" aria-label="Move ${label} down" title="Move down"${index >= total - 1 ? " disabled" : ""}>${options.icons.chev}</button>`
     : "";
   const countHtml = count > 0 ? `<span class="honua-panel-meta">${count}</span>` : "";
-  const details = options.expanded ? renderTocDetailsHtml(item, options.showOpacity) : "";
-  return `<div class="honua-toc-item${layer.visible ? "" : " is-hidden"}" data-toc-layer="${id}" data-layer-index="${index}"${options.allowReorder ? ' draggable="true"' : ""}><div class="honua-layer-row"><button type="button" class="honua-toc-btn honua-toc-exp" data-layer-expand="${id}" aria-expanded="${options.expanded}" aria-label="Toggle ${label} details">${options.icons.chev}</button><input type="checkbox" class="honua-sr-only" data-layer-id="${id}"${layer.visible ? " checked" : ""} tabindex="-1" aria-hidden="true"/><button type="button" class="honua-toc-btn honua-toc-eye" data-layer-toggle="${id}" aria-pressed="${layer.visible}" aria-label="${visLabel}" title="${visLabel}">${layer.visible ? options.icons.eye : options.icons.eyeOff}</button><button type="button" class="honua-toc-main" data-layer-expand="${id}"><span class="honua-swatch" style="background:${escapeHtml(layer.color ?? "#0b7285")}"></span><span class="honua-toc-name">${label}</span>${countHtml}</button><span class="honua-toc-actions"><button type="button" class="honua-toc-btn" data-layer-zoom="${id}" aria-label="Zoom to ${label}" title="Zoom to layer"${count === 0 ? " disabled" : ""}>${options.icons.fit}</button>${moveBtns}</span></div>${details}</div>`;
+  const details = options.expanded
+    ? renderTocDetailsHtml(item, options.showOpacity ? renderTocOpacityHtml(item) : "")
+    : "";
+  const zoomDisabled = !options.allowZoom || count === 0 ? " disabled" : "";
+  return `<div class="honua-toc-item${layer.visible ? "" : " is-hidden"}" data-toc-layer="${id}" data-layer-index="${index}"${options.allowReorder ? ' draggable="true"' : ""}><div class="honua-layer-row"><button type="button" class="honua-toc-btn honua-toc-exp" data-layer-expand="${id}" aria-expanded="${options.expanded}" aria-label="Toggle ${label} details">${options.icons.chev}</button><input type="checkbox" class="honua-sr-only" data-layer-id="${id}"${layer.visible ? " checked" : ""} tabindex="-1" aria-hidden="true"/><button type="button" class="honua-toc-btn honua-toc-eye" data-layer-toggle="${id}" aria-pressed="${layer.visible}" aria-label="${visLabel}" title="${visLabel}">${layer.visible ? options.icons.eye : options.icons.eyeOff}</button><button type="button" class="honua-toc-main" data-layer-expand="${id}"><span class="honua-swatch" style="background:${escapeHtml(layer.color ?? "#0b7285")}"></span><span class="honua-toc-name">${label}</span>${countHtml}</button><span class="honua-toc-actions"><button type="button" class="honua-toc-btn" data-layer-zoom="${id}" aria-label="Zoom to ${label}" title="Zoom to layer"${zoomDisabled}>${options.icons.fit}</button>${moveBtns}</span></div>${details}</div>`;
 }
 
 export function renderTocBodyHtml(layers: readonly TocLayerInput[], options: TocRenderOptions): string {
@@ -194,6 +203,7 @@ export function renderTocBodyHtml(layers: readonly TocLayerInput[], options: Toc
   const { sections } = buildTocSections(layers, { primaryCount: options.primaryCount, query: options.query });
   if (!sections.length) return `<div class="honua-empty">No matching layers.</div>`;
   const allowReorder = Boolean(options.allowReorder) && layers.length > 1;
+  const allowZoom = options.allowZoom ?? true;
   const showOpacity = options.showOpacity ?? true;
   const collapsed = options.collapsedGroups;
   const expanded = options.expandedLayers;
@@ -203,6 +213,7 @@ export function renderTocBodyHtml(layers: readonly TocLayerInput[], options: Toc
         .map((item) =>
           renderTocRowHtml(item, layers.length, {
             allowReorder,
+            allowZoom,
             showOpacity,
             expanded: Boolean(expanded?.has(item.layer.id)),
             icons: options.icons,

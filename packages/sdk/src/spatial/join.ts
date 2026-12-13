@@ -26,6 +26,21 @@ function featurePoint(feature: Feature): Position | null {
   return geom.type === "Point" ? geom.coordinates : computeGeometryCentroid(geom);
 }
 
+function aggregateNumericValues(values: readonly number[], stat: SpatialJoinAggregation["stat"]): number | null {
+  if (values.length === 0) return null;
+  if (stat === "sum" || stat === "avg") {
+    let sum = 0;
+    for (const value of values) sum += value;
+    return stat === "sum" ? sum : sum / values.length;
+  }
+  let best = values[0];
+  for (let i = 1; i < values.length; i += 1) {
+    const value = values[i];
+    if (stat === "min" ? value < best : value > best) best = value;
+  }
+  return best;
+}
+
 function computeAggregations(
   matched: readonly Feature[],
   aggregations: readonly SpatialJoinAggregation[] | undefined,
@@ -39,11 +54,7 @@ function computeAggregations(
       const v = (f.properties as Record<string, unknown> | null)?.[agg.field];
       if (typeof v === "number" && Number.isFinite(v)) values.push(v);
     }
-    if (values.length === 0) out[key] = null;
-    else if (agg.stat === "sum") out[key] = values.reduce((a, b) => a + b, 0);
-    else if (agg.stat === "avg") out[key] = values.reduce((a, b) => a + b, 0) / values.length;
-    else if (agg.stat === "min") out[key] = Math.min(...values);
-    else out[key] = Math.max(...values);
+    out[key] = aggregateNumericValues(values, agg.stat);
   }
   return out;
 }
