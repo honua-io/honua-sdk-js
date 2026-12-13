@@ -5,7 +5,7 @@ import {
   formatMetricValue,
   interpolateFeatureTemplate,
   parseCsvList,
-} from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
 import { computeGeometryCentroid } from "@honua/sdk/geometry";
 
 export {

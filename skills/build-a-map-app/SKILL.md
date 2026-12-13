@@ -72,7 +72,7 @@ import { defineHonuaElements, ensureHonuaTheme, registerHonuaSource, unregisterH
 import type { HonuaExplorationElement, HonuaMapElement } from "@honua/ui";
 import type { Feature, Point } from "geojson";
 
-export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapElement, sites: readonly Feature<Point>[]): () => void {
+export function bindMapStudio(exp: HonuaExplorationElement, mapEl: HonuaMapElement, sites: readonly Feature<Point>[]): () => void {
   ensureHonuaTheme();
   registerHonuaSource("maui-local", {
     features: sites, colorField: "zone",

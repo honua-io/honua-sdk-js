@@ -15,7 +15,7 @@ import {
   filterFeaturesBySearch,
   inferFields,
   reorderLayerList,
-} from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
 import { computeGeometryBBox, geometryIntersects } from "@honua/sdk/geometry";
 import type { BBox, Feature, Geometry } from "geojson";
 import { formatLabel } from "./format.js";

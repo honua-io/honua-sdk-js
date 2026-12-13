@@ -21,7 +21,7 @@ import {
   groupCategoriesWithOverflow,
   resolveBasemapStyleSpec,
   resolveUiPalette,
-} from "../src/carto.js";
+} from "../src/cartography.js";
 import { captureMapSnapshot } from "../src/elements/controls.js";
 import { findFirstLabelLayerId } from "../src/elements/map.js";
 

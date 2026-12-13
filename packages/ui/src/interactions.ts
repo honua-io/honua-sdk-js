@@ -3,5 +3,5 @@ export {
   compileInteractions,
   parseDeclarativeActionString,
   resolveEventExpression,
-} from "@honua/sdk/carto";
-export type { CompiledInteractions } from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
+export type { CompiledInteractions } from "@honua/sdk/cartography";

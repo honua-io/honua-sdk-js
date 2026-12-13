@@ -23,9 +23,9 @@
       "types": "./dist/spatial/index.d.ts",
       "default": "./dist/spatial/index.js"
     },
-    "./carto": {
-      "types": "./dist/carto/index.d.ts",
-      "default": "./dist/carto/index.js"
+    "./cartography": {
+      "types": "./dist/cartography/index.d.ts",
+      "default": "./dist/cartography/index.js"
     },
     "./offline": {
       "types": "./dist/offline/index.d.ts",

@@ -5,7 +5,7 @@ import {
   type ScatterPointItem,
   buildNumericBinsModel,
   buildScatterModel,
-} from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
 import type { Feature, Geometry } from "geojson";
 import { getFeatureId } from "../context.js";
 import { btnHtml, emptyHtml, formatLabel, formatMetricValue, metaHtml, panelHtml, swatchHtml } from "../format.js";

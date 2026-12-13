@@ -1,6 +1,6 @@
 import { escapeHtml, filter } from "@honua/sdk";
 import type { FilterExpr } from "@honua/sdk";
-import { isTruthyAttr, parseDeclarativeFilter } from "../carto.js";
+import { isTruthyAttr, parseDeclarativeFilter } from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import { btnHtml, formatCellValue, formatLabel, metaHtml, panelHtml, parseCsvList } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";

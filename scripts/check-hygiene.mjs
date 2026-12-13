@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 
 const FORBIDDEN_CORE_PATTERN =
   /\b(?:esri[A-Z]\w*|outFields|outSr|outSR|objectIds|maxRecordCount|mapPackage|appPackage|WebMap)\b/g;
+const FORBIDDEN_TRADEMARK_PATTERN = /\bcarto\b|cartocdn/gi;
 
 function walk(dir, filterFn) {
   const out = [];
@@ -36,6 +37,22 @@ for (const file of sdkFiles) {
   const matches = text.match(FORBIDDEN_CORE_PATTERN);
   if (matches && matches.length > 0) {
     console.error(`[FAIL] Forbidden term(s) in ${relative(process.cwd(), file)}: ${[...new Set(matches)].join(", ")}`);
+    failed = true;
+  }
+}
+
+// 2b. Zero standalone trademark terms or vendor tile hosts across packages/ and skills/
+const trademarkFiles = [
+  ...walk(resolve(process.cwd(), "packages"), (f) => /\.(ts|tsx|js|mjs|json|css|html|md)$/.test(f)),
+  ...walk(resolve(process.cwd(), "skills"), (f) => /\.(ts|tsx|js|mjs|json|css|html|md)$/.test(f)),
+];
+for (const file of trademarkFiles) {
+  const text = readFileSync(file, "utf8");
+  const matches = text.match(FORBIDDEN_TRADEMARK_PATTERN);
+  if (matches && matches.length > 0) {
+    console.error(
+      `[FAIL] Forbidden trademark/host reference in ${relative(process.cwd(), file)}: ${[...new Set(matches)].join(", ")}`,
+    );
     failed = true;
   }
 }

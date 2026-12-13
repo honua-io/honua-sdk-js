@@ -1,7 +1,7 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
 import type { FilterExpr, HonuaClient, VisualizationPreset } from "@honua/sdk";
 import type { Feature } from "geojson";
-import { isTruthyAttr, openRing } from "../carto.js";
+import { isTruthyAttr, openRing } from "../cartography.js";
 import {
   type ContextRequestEvent,
   HONUA_EXPLORATION_CONTEXT_KEY,

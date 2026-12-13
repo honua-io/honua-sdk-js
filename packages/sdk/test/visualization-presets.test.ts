@@ -111,11 +111,13 @@ describe("@honua/sdk cartographic visualization presets", () => {
     const heatLayers = buildVisualizationPreset("maui", presets[3]);
     expect((heatLayers[0] as any).paint["heatmap-weight"]).toBeDefined();
 
-    expect(typeof resolveBasemapStyle("daylight")).toBe("string");
-    expect(typeof resolveBasemapStyle("terrain")).toBe("string");
-    expect(typeof resolveBasemapStyle("dark")).toBe("string");
+    expect(resolveBasemapStyle("daylight")).toBe("https://tiles.openfreemap.org/styles/positron");
+    expect(resolveBasemapStyle("light")).toBe("https://tiles.openfreemap.org/styles/positron");
+    expect(resolveBasemapStyle("terrain")).toBe("https://tiles.openfreemap.org/styles/liberty");
+    expect(resolveBasemapStyle("dark")).toBe("https://tiles.openfreemap.org/styles/dark");
     const satStyle = resolveBasemapStyle("satellite") as Record<string, unknown>;
     expect(satStyle.version).toBe(8);
+    expect(satStyle.glyphs).toBe("https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf");
     expect(satStyle.sources).toHaveProperty("honua-satellite-imagery");
   });
 

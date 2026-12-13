@@ -31,7 +31,7 @@ import {
   resolveProportionalRadius,
   resolveThreeStops,
   samplePalette,
-} from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
 import { bboxFromCenterZoom, clipFeaturesByLng } from "@honua/sdk/geometry";
 
 export {

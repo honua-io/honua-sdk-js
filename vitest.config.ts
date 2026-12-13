@@ -8,7 +8,7 @@ export default defineConfig({
     alias: {
       "@honua/sdk/geometry": resolve(ROOT, "packages/sdk/src/geometry/index.ts"),
       "@honua/sdk/spatial": resolve(ROOT, "packages/sdk/src/spatial/index.ts"),
-      "@honua/sdk/carto": resolve(ROOT, "packages/sdk/src/carto/index.ts"),
+      "@honua/sdk/cartography": resolve(ROOT, "packages/sdk/src/cartography/index.ts"),
       "@honua/sdk/offline": resolve(ROOT, "packages/sdk/src/offline/index.ts"),
       "@honua/sdk/admin": resolve(ROOT, "packages/sdk/src/admin/index.ts"),
       "@honua/sdk/geocoding": resolve(ROOT, "packages/sdk/src/geocoding/index.ts"),

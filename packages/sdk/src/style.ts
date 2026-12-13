@@ -58,17 +58,17 @@ export const MUTED_BASEMAP_PALETTES: Readonly<Record<string, MutedBasemapPalette
 };
 
 const BASEMAP_URLS: Record<string, string> = {
-  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-  daylight: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  terrain: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+  light: "https://tiles.openfreemap.org/styles/positron",
+  daylight: "https://tiles.openfreemap.org/styles/positron",
+  dark: "https://tiles.openfreemap.org/styles/dark",
+  terrain: "https://tiles.openfreemap.org/styles/liberty",
 };
 
 function buildSatelliteBasemapStyle(): Record<string, unknown> {
   return {
     version: 8,
     name: "honua-satellite",
-    glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       "honua-satellite-imagery": {
         type: "raster",
