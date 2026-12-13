@@ -95,8 +95,8 @@ it("classifies all supported cloud-native STAC asset formats", () => {
   expect(classifyCloudNativeAsset("https://cdn.example/style.json")).toBe("unknown");
 });
 
-it("traverses static STAC catalogs with 2D & 3D bbox pruning and companion docs", async () => {
-  const docs: Record<string, unknown> = {
+function buildStacCatalogDocs(): Record<string, unknown> {
+  return {
     "https://cdn.honua.io/stac/catalog.json": {
       type: "Catalog",
       id: "maui-sdi",
@@ -129,9 +129,11 @@ it("traverses static STAC catalogs with 2D & 3D bbox pruning and companion docs"
       },
     },
   };
+}
 
+it("traverses static STAC catalogs with 2D & 3D bbox pruning and companion docs", async () => {
   const catalog = await openStaticCatalog("https://cdn.honua.io/stac/catalog.json", {
-    fetch: buildMockStacFetch(docs),
+    fetch: buildMockStacFetch(buildStacCatalogDocs()),
     bbox: [-156.8, 20.4, -155.8, 21.2],
   });
   expect(catalog.id).toBe("maui-sdi");
@@ -146,7 +148,7 @@ it("traverses static STAC catalogs with 2D & 3D bbox pruning and companion docs"
   expect("protocol" in cogSource && cogSource.protocol).toBe("cog");
 });
 
-it("pairs PMTiles + GeoParquet and COG + GeoParquet items as hybrid bundles", async () => {
+it("pairs PMTiles + GeoParquet items as hybrid bundles", async () => {
   const pmAndPq = resolveLayerBundle(
     {
       tiles: { href: "./parcels.pmtiles", type: "application/vnd.pmtiles" },
@@ -176,7 +178,9 @@ it("pairs PMTiles + GeoParquet and COG + GeoParquet items as hybrid bundles", as
   expect(bundle.tileUrl).toBe("https://cdn.honua.io/v1/parcels.pmtiles");
   const queried = await bundle.query({ limit: 5 });
   expect(queried.features[0].properties.zone).toBe("R-1");
+});
 
+it("pairs COG + GeoParquet items as hybrid bundles", () => {
   const cogAndPq = resolveLayerBundle(
     {
       imagery: { href: "./ndvi.tif", type: "image/tiff; application=geotiff" },
