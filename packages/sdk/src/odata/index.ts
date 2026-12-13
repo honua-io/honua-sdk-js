@@ -1,15 +1,10 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "../http.js";
+import { type RequestClientLike, sendClientJson } from "../client-request.js";
+import { HonuaValidationError } from "../errors.js";
+import { trimTrailingSlashes } from "../http.js";
 import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
 
-export interface ODataClientLike {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type ODataClientLike = RequestClientLike;
 
 export type ODataClientInput = string | HonuaClient | HonuaOptions | ODataClientLike;
 
@@ -40,6 +35,27 @@ function odataLiteral(value: string | number | boolean | null): string {
   return String(value);
 }
 
+function compileODataLike(field: string, rawPattern: unknown): string {
+  const pattern = String(rawPattern ?? "");
+  if (pattern.includes("_")) {
+    throw new HonuaValidationError("OData $filter does not support '_' single-character LIKE wildcards");
+  }
+  const hasLead = pattern.startsWith("%");
+  const hasTrail = pattern.endsWith("%");
+  let start = 0;
+  while (start < pattern.length && pattern.charCodeAt(start) === 37) start += 1;
+  let end = pattern.length;
+  while (end > start && pattern.charCodeAt(end - 1) === 37) end -= 1;
+  const inner = pattern.slice(start, end);
+  if (inner.includes("%")) {
+    throw new HonuaValidationError("OData $filter does not support internal '%' LIKE wildcards");
+  }
+  if (hasLead && hasTrail) return `contains(${field},${odataLiteral(inner)})`;
+  if (hasLead) return `endswith(${field},${odataLiteral(inner)})`;
+  if (hasTrail) return `startswith(${field},${odataLiteral(inner)})`;
+  return `${field} eq ${odataLiteral(inner)}`;
+}
+
 /** Compile a Honua `FilterExpr` to an OData v4 `$filter` expression string. */
 export function compileODataFilter(expr: FilterExpr): string {
   switch (expr.op) {
@@ -53,7 +69,7 @@ export function compileODataFilter(expr: FilterExpr): string {
       return `${expr.field} ${map[expr.op]} ${odataLiteral(expr.value)}`;
     }
     case "like":
-      return `contains(${expr.field},${odataLiteral(String(expr.value ?? "").replace(/^%|%$/g, ""))})`;
+      return compileODataLike(expr.field, expr.value);
     case "in":
       return `${expr.field} in (${expr.values.map(odataLiteral).join(",")})`;
     case "between":
@@ -114,15 +130,9 @@ function rowToFeature<P extends Record<string, unknown>>(
   };
 }
 
-/** Query an OData v4 spatial collection (`$filter`, `$select`, `$top`, `$skip`, `$count`) and return GeoJSON. */
-export async function queryODataCollection<P extends Record<string, unknown> = Record<string, unknown>>(
-  clientOrUrl: ODataClientInput,
-  collectionName: string,
-  options: ODataQueryOptions = {},
-): Promise<ODataQueryResult<P>> {
+function buildODataPath(collectionName: string, options: ODataQueryOptions): string {
   const cleanName = collectionName.trim();
   if (!cleanName) throw new HonuaValidationError("collectionName must be a non-empty string");
-
   const params = new URLSearchParams();
   if (options.filter) {
     params.set("$filter", typeof options.filter === "string" ? options.filter : compileODataFilter(options.filter));
@@ -132,34 +142,23 @@ export async function queryODataCollection<P extends Record<string, unknown> = R
   if (options.top !== undefined) params.set("$top", String(options.top));
   if (options.skip !== undefined) params.set("$skip", String(options.skip));
   if (options.count) params.set("$count", "true");
-
-  const basePath = (options.basePath ?? "/odata").replace(/\/+$/, "");
+  const basePath = trimTrailingSlashes(options.basePath ?? "/odata");
   const qs = params.toString();
-  const path = `${basePath}/${encodeURIComponent(cleanName)}${qs ? `?${qs}` : ""}`;
-  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
+  return `${basePath}/${encodeURIComponent(cleanName)}${qs ? `?${qs}` : ""}`;
+}
 
-  let raw: Record<string, unknown>;
-  if (typeof clientOrUrl === "string") {
-    const base = clientOrUrl.replace(/\/+$/, "");
-    const url = `${base}${path}`;
-    const res = await globalThis.fetch(url, { headers, signal: options.signal });
-    if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "GET" });
-    raw = (await res.json()) as Record<string, unknown>;
-  } else if (typeof (clientOrUrl as ODataClientLike).request === "function") {
-    const custom = clientOrUrl as ODataClientLike;
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const url = base ? `${base}${path}` : path;
-    const res = await custom.request!(url, {
-      method: "GET",
-      headers: { ...custom.headers, ...headers },
-      signal: options.signal,
-    });
-    if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "GET" });
-    raw = (await res.json()) as Record<string, unknown>;
-  } else {
-    const transport = CLIENT_TRANSPORTS.get(clientOrUrl as object) ?? createHttpTransport(clientOrUrl as HonuaOptions);
-    raw = await transport.json<Record<string, unknown>>(path, { method: "GET", headers, signal: options.signal });
-  }
+/** Query an OData v4 spatial collection (`$filter`, `$select`, `$top`, `$skip`, `$count`) and return GeoJSON. */
+export async function queryODataCollection<P extends Record<string, unknown> = Record<string, unknown>>(
+  clientOrUrl: ODataClientInput,
+  collectionName: string,
+  options: ODataQueryOptions = {},
+): Promise<ODataQueryResult<P>> {
+  const path = buildODataPath(collectionName, options);
+  const raw = await sendClientJson<Record<string, unknown>>(clientOrUrl, path, {
+    method: "GET",
+    headers: options.headers,
+    signal: options.signal,
+  });
 
   const rows = Array.isArray(raw.value) ? (raw.value as Record<string, unknown>[]) : [];
   const features = rows.map((row) => rowToFeature<P>(row, options.geometryField, options.idField));

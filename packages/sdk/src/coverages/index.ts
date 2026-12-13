@@ -1,15 +1,10 @@
 import type { BBox } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "../http.js";
+import { type RequestClientLike, sendClientRequest } from "../client-request.js";
+import { HonuaValidationError } from "../errors.js";
+import { trimTrailingSlashes } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
 
-export interface CoveragesClientLike {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type CoveragesClientLike = RequestClientLike;
 
 export type CoveragesClientInput = HonuaClient | HonuaOptions | CoveragesClientLike;
 
@@ -41,7 +36,7 @@ const DEFAULT_BASE_PATH = "/ogc/features/collections";
 function coveragePath(collectionId: string, suffix: string, basePath = DEFAULT_BASE_PATH): string {
   const clean = collectionId.trim();
   if (!clean) throw new HonuaValidationError("collectionId must be a non-empty string");
-  return `${basePath.replace(/\/+$/, "")}/${encodeURIComponent(clean)}/coverage${suffix}`;
+  return `${trimTrailingSlashes(basePath)}/${encodeURIComponent(clean)}/coverage${suffix}`;
 }
 
 async function requestCoverage(
@@ -53,20 +48,7 @@ async function requestCoverage(
     ...(options.accept ? { Accept: options.accept } : {}),
     ...options.headers,
   };
-  const custom = client as CoveragesClientLike;
-  if (typeof custom.request === "function") {
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const url = base ? `${base}${path}` : path;
-    const res = await custom.request(url, {
-      method: "GET",
-      headers: { ...custom.headers, ...headers },
-      signal: options.signal,
-    });
-    if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "GET" });
-    return res;
-  }
-  const transport = CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
-  return transport.request(path, { method: "GET", headers, signal: options.signal });
+  return sendClientRequest(client, path, { method: "GET", headers, signal: options.signal });
 }
 
 /** Fetch OGC API Coverages metadata document for a collection. */

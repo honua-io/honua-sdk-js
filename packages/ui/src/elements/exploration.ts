@@ -228,11 +228,8 @@ export class HonuaExplorationElement extends BaseHTMLElement {
     }
     const v = snap.visualization as Record<string, unknown> | null;
     if (v?.kind) {
-      const compact: Record<string, unknown> = { kind: v.kind };
-      for (const k of ["field", "palette", "classification", "heightField", "heightScale", "colorField", "unit"]) {
-        if (v[k] !== undefined) compact[k] = v[k];
-      }
-      params.set("viz", JSON.stringify(compact));
+      const { values: _omit, ...serializable } = v;
+      params.set("viz", JSON.stringify(serializable));
     }
     if (snap.selectedFeatureId) params.set("sel", snap.selectedFeatureId);
     return params;
@@ -247,6 +244,53 @@ export class HonuaExplorationElement extends BaseHTMLElement {
 
   getEmbedHtml(url = this.getShareUrl()): string {
     return `<iframe src="${escapeHtml(url)}" width="100%" height="600" style="border:0" loading="lazy" allowfullscreen></iframe>`;
+  }
+
+  #uFlt(params: URLSearchParams, opts: { readonly actorId: string }): void {
+    const flt = params.get("filters");
+    if (flt) {
+      try {
+        const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
+        if (Array.isArray(arr)) {
+          this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
+          for (const x of arr)
+            if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
+        }
+      } catch {}
+    }
+    const draw = params.get("draw");
+    if (draw) {
+      const pts = draw
+        .split(";")
+        .map((s) => s.split(",").map(Number))
+        .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
+      if (pts.length >= 3)
+        this.#context.setSpatialFilter(
+          "draw",
+          { type: "Polygon", coordinates: [[...pts, pts[0]]] },
+          { ...opts, label: "Drawn area" },
+        );
+    }
+  }
+
+  #uSel(sel: string | null): void {
+    if (!sel) return;
+    this.#selOff?.();
+    const pick = () => {
+      const hit = this.#context.getSnapshot().allFeatures.find((f, i) => getFeatureId(f, i) === sel);
+      if (!hit) return false;
+      this.#context.selectFeature(hit, { actorId: "url-sync", openDrawer: false });
+      return true;
+    };
+    if (!pick()) {
+      const off = this.#context.subscribe(() => {
+        if (pick()) {
+          off();
+          this.#selOff = null;
+        }
+      });
+      this.#selOff = off;
+    }
   }
 
   #readUrl(): void {
@@ -273,30 +317,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
           opts,
         );
       }
-      const flt = params.get("filters");
-      if (flt) {
-        try {
-          const arr = JSON.parse(flt) as Array<{ ownerId: string; expr: FilterExpr; label?: string }>;
-          if (Array.isArray(arr)) {
-            this.#context.clearFilters({ keepBase: true, keepPinned: true, ...opts });
-            for (const x of arr)
-              if (x?.ownerId && x.expr) this.#context.setFilter(x.ownerId, x.expr, { ...opts, label: x.label });
-          }
-        } catch {}
-      }
-      const draw = params.get("draw");
-      if (draw) {
-        const pts = draw
-          .split(";")
-          .map((s) => s.split(",").map(Number))
-          .filter((xy) => xy.length === 2 && Number.isFinite(xy[0]) && Number.isFinite(xy[1])) as [number, number][];
-        if (pts.length >= 3)
-          this.#context.setSpatialFilter(
-            "draw",
-            { type: "Polygon", coordinates: [[...pts, pts[0]]] },
-            { ...opts, label: "Drawn area" },
-          );
-      }
+      this.#uFlt(params, opts);
       const viz = params.get("viz");
       if (viz) {
         try {
@@ -304,25 +325,7 @@ export class HonuaExplorationElement extends BaseHTMLElement {
           if (parsed && typeof parsed.kind === "string") this.#context.setVisualization(parsed, opts);
         } catch {}
       }
-      const sel = params.get("sel");
-      if (sel) {
-        this.#selOff?.();
-        const pick = () => {
-          const hit = this.#context.getSnapshot().allFeatures.find((f, i) => getFeatureId(f, i) === sel);
-          if (!hit) return false;
-          this.#context.selectFeature(hit, { actorId: "url-sync", openDrawer: false });
-          return true;
-        };
-        if (!pick()) {
-          const off = this.#context.subscribe(() => {
-            if (pick()) {
-              off();
-              this.#selOff = null;
-            }
-          });
-          this.#selOff = off;
-        }
-      }
+      this.#uSel(params.get("sel"));
     } finally {
       this.#syncingUrl = false;
     }

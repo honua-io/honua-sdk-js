@@ -1,7 +1,7 @@
 import type { BBox } from "geojson";
 import { HonuaCapabilityNotSupportedError, HonuaValidationError } from "./errors.js";
 import type { HttpTransport } from "./http.js";
-import type { HonuaSource, OpenOptions, SourceMetadata } from "./types.js";
+import type { HonuaSource, OpenOptions, SourceCapabilities, SourceMetadata } from "./types.js";
 
 export interface CogHeaderInfo {
   readonly byteOrder: "LE" | "BE";
@@ -11,22 +11,66 @@ export interface CogHeaderInfo {
   readonly bbox?: BBox;
 }
 
+type CogLoadOpts = OpenOptions & { readonly id: string };
+
 export function validateTiffHeader(buffer: ArrayBuffer): CogHeaderInfo {
-  if (buffer.byteLength < 8) {
-    throw new HonuaValidationError("COG header truncated (expected at least 8 bytes)");
-  }
-  const bytes = new Uint8Array(buffer, 0, 8);
-  const le = bytes[0] === 0x49 && bytes[1] === 0x49;
-  const be = bytes[0] === 0x4d && bytes[1] === 0x4d;
-  if (!le && !be) {
-    throw new HonuaValidationError("Invalid TIFF/COG byte order marker");
-  }
-  const view = new DataView(buffer, 0, 8);
-  const magic = view.getUint16(2, le);
-  if (magic !== 42 && magic !== 43) {
-    throw new HonuaValidationError(`Invalid TIFF/COG magic number: ${magic}`);
-  }
+  if (buffer.byteLength < 8) throw new HonuaValidationError("COG header truncated");
+  const v = new DataView(buffer, 0, 8);
+  const bo = v.getUint16(0);
+  if (bo !== 0x4949 && bo !== 0x4d4d) throw new HonuaValidationError("Invalid TIFF/COG byte order");
+  const le = bo === 0x4949;
+  const magic = v.getUint16(2, le);
+  if (magic !== 42 && magic !== 43) throw new HonuaValidationError(`Invalid TIFF/COG magic: ${magic}`);
   return { byteOrder: le ? "LE" : "BE", bigTiff: magic === 43 };
+}
+
+function cogCaps(bbox?: BBox): SourceCapabilities {
+  return {
+    query: false,
+    filter: false,
+    spatialFilter: false,
+    pagination: false,
+    count: false,
+    extent: Boolean(bbox),
+    edit: false,
+    stream: false,
+    vectorTiles: false,
+    rasterTiles: true,
+  };
+}
+
+async function loadCogMeta(url: string, transport: HttpTransport, opts: CogLoadOpts): Promise<SourceMetadata> {
+  const res = await transport.request(url, {
+    headers: { Range: "bytes=0-16383", ...opts.headers },
+    signal: opts.signal,
+  });
+  let h = validateTiffHeader(await res.arrayBuffer());
+  const pkg = "geotiff";
+  const mod: any = opts.driver ?? (await import(/* @vite-ignore */ pkg).catch(() => null));
+  if (mod?.fromUrl) {
+    try {
+      const img = await (await mod.fromUrl(url)).getImage();
+      const b = img.getBoundingBox();
+      h = {
+        ...h,
+        width: img.getWidth(),
+        height: img.getHeight(),
+        bbox: Array.isArray(b) && b.length === 4 ? [b[0], b[1], b[2], b[3]] : undefined,
+      };
+    } catch {
+      // Keep range-validated header when remote GeoTIFF inspection is unavailable.
+    }
+  }
+  return {
+    id: opts.id,
+    protocol: "cog",
+    url,
+    crs: "OGC:CRS84",
+    bbox: h.bbox,
+    fields: [],
+    cog: h as unknown as Record<string, unknown>,
+    capabilities: cogCaps(h.bbox),
+  };
 }
 
 export function createCogSource(
@@ -42,85 +86,24 @@ export function createCogSource(
       ?.replace(/\.(?:tif|tiff|cog)$/i, "") ||
       "cog");
   let cached: SourceMetadata | undefined;
-
+  const fail = (c: string) => new HonuaCapabilityNotSupportedError(c, "cog", id);
+  const no = (c: string) => () => Promise.reject(fail(c));
+  const inspect = async (opts?: { readonly refresh?: boolean; readonly signal?: AbortSignal }) => {
+    if (!opts?.refresh && cached) return cached;
+    cached = await loadCogMeta(url, transport, { ...options, id, signal: opts?.signal ?? options.signal });
+    return cached;
+  };
   return {
     id,
     protocol: "cog",
     url,
-
-    async inspect(opts) {
-      if (!opts?.refresh && cached) return cached;
-      const response = await transport.request(url, {
-        headers: { Range: "bytes=0-16383", ...options.headers },
-        signal: opts?.signal ?? options.signal,
-      });
-      const buf = await response.arrayBuffer();
-      let header = validateTiffHeader(buf);
-
-      const geotiffPkg = "geotiff";
-      const geotiff: any = options.driver ?? (await import(/* @vite-ignore */ geotiffPkg).catch(() => null));
-      if (geotiff?.fromUrl) {
-        try {
-          const tiff = await geotiff.fromUrl(url);
-          const image = await tiff.getImage();
-          const rawBbox = image.getBoundingBox();
-          header = {
-            ...header,
-            width: image.getWidth(),
-            height: image.getHeight(),
-            bbox:
-              Array.isArray(rawBbox) && rawBbox.length === 4
-                ? [rawBbox[0], rawBbox[1], rawBbox[2], rawBbox[3]]
-                : undefined,
-          };
-        } catch {
-          // Keep range-validated header info when full GeoTIFF remote overview fetch is unavailable.
-        }
-      }
-
-      cached = {
-        id,
-        protocol: "cog",
-        url,
-        crs: "OGC:CRS84",
-        bbox: header.bbox,
-        fields: [],
-        cog: header as unknown as Record<string, unknown>,
-        capabilities: {
-          query: false,
-          filter: false,
-          spatialFilter: false,
-          pagination: false,
-          count: false,
-          extent: Boolean(header.bbox),
-          edit: false,
-          stream: false,
-          vectorTiles: false,
-          rasterTiles: true,
-        },
-      };
-      return cached;
+    inspect,
+    query: no("query"),
+    count: no("count"),
+    extent: async (_q, opts) => (await inspect({ signal: opts?.signal })).bbox ?? null,
+    stream: () => {
+      throw fail("stream");
     },
-
-    async query() {
-      throw new HonuaCapabilityNotSupportedError("query", "cog", id);
-    },
-
-    async count() {
-      throw new HonuaCapabilityNotSupportedError("count", "cog", id);
-    },
-
-    async extent(_query, opts) {
-      const meta = await this.inspect({ signal: opts?.signal });
-      return meta.bbox ?? null;
-    },
-
-    stream() {
-      throw new HonuaCapabilityNotSupportedError("stream", "cog", id);
-    },
-
-    async applyEdits() {
-      throw new HonuaCapabilityNotSupportedError("edit", "cog", id);
-    },
+    applyEdits: no("edit"),
   };
 }

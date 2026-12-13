@@ -19,25 +19,15 @@ export {
 export type { HonuaPaletteName, MutedBasemapPalette } from "../style.js";
 export {
   buildBlankBasemapStyle,
-  buildLegendModel,
-  buildNumericBinsModel,
-  buildPresetFromAttributes,
-  buildPrimaryLayerSpecs,
-  buildScatterModel,
   computeAutoBreaks,
   computeNumericMinMax,
-  drawCartoucheText,
-  drawSnapshotLegend,
   extractNumericValue,
-  findFirstLabelLayerId,
   groupCategoriesWithOverflow,
   isCategoricalField,
   isDivergingPalette,
   isExtrusionCategorical,
   openRing,
   parseCsvNumbers,
-  parseDeclarativeFilter,
-  parseRangeFilterExpr,
   resolveBasemapStyleSpec,
   resolveChoroplethBreaks,
   resolveChoroplethColor,
@@ -47,16 +37,27 @@ export {
   resolveNullColor,
   resolveProportionalRadius,
   resolveThreeStops,
-} from "./helpers.js";
+} from "./color.js";
 export type {
+  AutoBreaksOptions,
+  CartoTheme,
+  FeatureFillColorOptions,
+  GroupCategoriesOptions,
   GroupedCategoryResult,
-  LegendInteractiveItem,
-  LegendModel,
-  LegendModelInput,
+} from "./color.js";
+export { buildPresetFromAttributes, parseDeclarativeFilter } from "./filter-preset.js";
+export type { PresetAttributeOptions } from "./filter-preset.js";
+export { buildPrimaryLayerSpecs, findFirstLabelLayerId } from "./layers.js";
+export { buildLegendModel } from "./legend-model.js";
+export type { LegendInteractiveItem, LegendModel, LegendModelInput, LegendModelOptions } from "./legend-model.js";
+export { buildNumericBinsModel, buildScatterModel, parseRangeFilterExpr } from "./chart-models.js";
+export type {
   NumericBinModelItem,
   NumericBinsModel,
+  NumericBinsOptions,
   ScatterModel,
+  ScatterModelOptions,
   ScatterPointItem,
-  SnapshotLegend,
-  SnapshotLegendItem,
-} from "./helpers.js";
+} from "./chart-models.js";
+export { SnapshotPainter, legendModelToSnapshot } from "./snapshot.js";
+export type { CartoucheTextStyle, SnapshotLegend, SnapshotLegendItem, SnapshotLegendLayout } from "./snapshot.js";

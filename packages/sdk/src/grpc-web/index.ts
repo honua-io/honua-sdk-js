@@ -1,5 +1,5 @@
+import { type RequestClientLike, sendClientRequest } from "../client-request.js";
 import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
 
 export const GRPC_WEB_DATA_FLAG = 0x00;
@@ -10,17 +10,12 @@ export interface GrpcWebDecodedFrames {
   readonly trailers: Readonly<Record<string, string>>;
 }
 
-export interface GrpcWebClientLike {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type GrpcWebClientLike = RequestClientLike;
 
 export type GrpcWebClientInput = string | HonuaClient | HonuaOptions | GrpcWebClientLike;
 
 export interface GrpcWebUnaryOptions {
+  readonly data?: Uint8Array;
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
 }
@@ -80,46 +75,7 @@ export function decodeGrpcWebFrames(buffer: Uint8Array): GrpcWebDecodedFrames {
   return { messages, trailers };
 }
 
-/** Execute a unary gRPC-Web binary call (`application/grpc-web+proto`) using standard `fetch` + `Uint8Array`. */
-export async function callGrpcWebUnary(
-  clientOrUrl: GrpcWebClientInput,
-  methodPath: string,
-  requestBytes: Uint8Array,
-  options: GrpcWebUnaryOptions = {},
-): Promise<GrpcWebUnaryResult> {
-  const cleanPath = methodPath.startsWith("/") ? methodPath : `/${methodPath}`;
-  const framed = encodeGrpcWebFrame(requestBytes, GRPC_WEB_DATA_FLAG);
-  const body = new Uint8Array(framed);
-  const headers: Record<string, string> = {
-    "Content-Type": "application/grpc-web+proto",
-    Accept: "application/grpc-web+proto",
-    "X-Grpc-Web": "1",
-    ...options.headers,
-  };
-
-  let res: Response;
-  if (typeof clientOrUrl === "string") {
-    const url = `${clientOrUrl.replace(/\/+$/, "")}${cleanPath}`;
-    res = await globalThis.fetch(url, { method: "POST", headers, body, signal: options.signal });
-    if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "POST" });
-  } else if (typeof (clientOrUrl as GrpcWebClientLike).request === "function") {
-    const custom = clientOrUrl as GrpcWebClientLike;
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const url = base ? `${base}${cleanPath}` : cleanPath;
-    res = await custom.request!(url, {
-      method: "POST",
-      headers: { ...custom.headers, ...headers },
-      body,
-      signal: options.signal,
-    });
-    if (!res.ok) throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "POST" });
-  } else {
-    const transport = CLIENT_TRANSPORTS.get(clientOrUrl as object) ?? createHttpTransport(clientOrUrl as HonuaOptions);
-    res = await transport.request(cleanPath, { method: "POST", headers, body, signal: options.signal });
-  }
-
-  const rawBytes = new Uint8Array(await res.arrayBuffer());
-  const decoded = decodeGrpcWebFrames(rawBytes);
+function assertGrpcStatus(decoded: GrpcWebDecodedFrames, res: Response, cleanPath: string): void {
   const statusStr = decoded.trailers["grpc-status"] ?? res.headers.get("grpc-status") ?? "0";
   const grpcStatus = Number.parseInt(statusStr, 10);
   if (Number.isFinite(grpcStatus) && grpcStatus !== 0) {
@@ -130,6 +86,33 @@ export async function callGrpcWebUnary(
       method: "POST",
     });
   }
+}
+
+/** Execute a unary gRPC-Web binary call (`application/grpc-web+proto`) using standard `fetch` + `Uint8Array`. */
+export async function callGrpcWebUnary(
+  clientOrUrl: GrpcWebClientInput,
+  methodPath: string,
+  request: Uint8Array | (GrpcWebUnaryOptions & { readonly data: Uint8Array }),
+): Promise<GrpcWebUnaryResult> {
+  const requestBytes = request instanceof Uint8Array ? request : request.data;
+  const options: GrpcWebUnaryOptions = request instanceof Uint8Array ? {} : request;
+  const cleanPath = methodPath.startsWith("/") ? methodPath : `/${methodPath}`;
+  const body = new Uint8Array(encodeGrpcWebFrame(requestBytes, GRPC_WEB_DATA_FLAG));
+  const headers: Record<string, string> = {
+    "Content-Type": "application/grpc-web+proto",
+    Accept: "application/grpc-web+proto",
+    "X-Grpc-Web": "1",
+    ...options.headers,
+  };
+
+  const res = await sendClientRequest(clientOrUrl, cleanPath, {
+    method: "POST",
+    headers,
+    body,
+    signal: options.signal,
+  });
+  const decoded = decodeGrpcWebFrames(new Uint8Array(await res.arrayBuffer()));
+  assertGrpcStatus(decoded, res, cleanPath);
 
   return {
     data: decoded.messages[0] ?? new Uint8Array(0),

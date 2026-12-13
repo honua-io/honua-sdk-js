@@ -1,6 +1,6 @@
 import type { BBox, Feature } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "../http.js";
+import { type RequestClientLike, sendClientJson } from "../client-request.js";
+import { HonuaValidationError } from "../errors.js";
 import type { FilterExpr, HonuaClient, HonuaOptions, VisualizationPreset } from "../types.js";
 
 export interface NaturalLanguageCamera {
@@ -27,13 +27,7 @@ export interface NaturalLanguageResult {
   readonly raw?: unknown;
 }
 
-export interface NlRequestClient {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type NlRequestClient = RequestClientLike;
 
 export type NlClientInput = HonuaClient | HonuaOptions | NlRequestClient;
 
@@ -77,6 +71,16 @@ export interface ApplyNaturalLanguageSummary {
 
 const DEFAULT_NL_ENDPOINT = "/api/v1/nl/translate";
 
+function buildNlPayload(prompt: string, options: TranslateNaturalLanguageOptions): Record<string, unknown> {
+  return {
+    prompt,
+    ...(options.collectionId ? { collectionId: options.collectionId } : {}),
+    ...(options.fields?.length ? { fields: options.fields } : {}),
+    ...(options.bbox ? { bbox: options.bbox } : {}),
+    ...(options.context ? { context: options.context } : {}),
+  };
+}
+
 /**
  * Translate a natural-language geospatial prompt into structured filters, camera,
  * visualization, and layer visibility cues via Honua Server or a caller-provided translator.
@@ -98,50 +102,35 @@ export async function translateNaturalLanguageQuery(
     return { ...out, prompt: trimmed, raw: out.raw ?? out };
   }
 
-  const endpoint = options.endpoint ?? DEFAULT_NL_ENDPOINT;
-  const payload: Record<string, unknown> = {
-    prompt: trimmed,
-    ...(options.collectionId ? { collectionId: options.collectionId } : {}),
-    ...(options.fields?.length ? { fields: options.fields } : {}),
-    ...(options.bbox ? { bbox: options.bbox } : {}),
-    ...(options.context ? { context: options.context } : {}),
-  };
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...options.headers,
-  };
-  const body = JSON.stringify(payload);
-
-  const custom = client as NlRequestClient;
-  let data: Partial<NaturalLanguageResult>;
-  if (typeof custom.request === "function") {
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const targetUrl = /^https?:\/\//i.test(endpoint) ? endpoint : base ? `${base}${endpoint}` : endpoint;
-    const res = await custom.request(targetUrl, {
-      method: "POST",
-      headers: { ...custom.headers, ...headers },
-      body,
-      signal: options.signal,
-    });
-    if (!res.ok) {
-      throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, {
-        url: targetUrl,
-        method: "POST",
-      });
-    }
-    data = (await res.json()) as Partial<NaturalLanguageResult>;
-  } else {
-    const transport = CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
-    data = await transport.json<Partial<NaturalLanguageResult>>(endpoint, {
-      method: "POST",
-      headers,
-      body,
-      signal: options.signal,
-    });
-  }
-
+  const data = await sendClientJson<Partial<NaturalLanguageResult>>(client, options.endpoint ?? DEFAULT_NL_ENDPOINT, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...options.headers },
+    body: JSON.stringify(buildNlPayload(trimmed, options)),
+    signal: options.signal,
+  });
   return { ...data, prompt: trimmed, raw: data };
+}
+
+function applySelectionCue(
+  context: NlContextLike,
+  selectedId: string | null | undefined,
+  options: ApplyNaturalLanguageOptions,
+): string | null {
+  if (selectedId === undefined || !context.selectFeature) return null;
+  if (selectedId === null) {
+    context.selectFeature(null, { openDrawer: false });
+    return "clearSelection";
+  }
+  const snap = context.getSnapshot?.();
+  const pool = snap?.allFeatures ?? snap?.features ?? [];
+  const match = pool.find((f) => {
+    const props = f.properties as Record<string, unknown> | null | undefined;
+    const fid = f.id ?? props?.id ?? props?.tmk ?? props?.name;
+    return fid !== undefined && String(fid) === selectedId;
+  });
+  if (!match) return null;
+  context.selectFeature(match, { openDrawer: options.openDrawer ?? true });
+  return "selection";
 }
 
 /**
@@ -155,55 +144,29 @@ export function applyNaturalLanguageResult(
 ): ApplyNaturalLanguageSummary {
   const applied: string[] = [];
   const ownerId = options.filterOwnerId ?? "nl";
-
-  if (result.clearFilters && context.clearFilters) {
-    context.clearFilters({ keepBase: true, keepPinned: true });
-    applied.push("clearFilters");
-  }
-  if (result.filter !== undefined && context.setFilter) {
-    context.setFilter(ownerId, result.filter, { label: result.summary ?? result.prompt });
-    applied.push(result.filter ? "filter" : "clearFilter");
-  }
-  if (result.searchText !== undefined && context.setSearch) {
-    context.setSearch(result.searchText ?? "");
-    applied.push("search");
-  }
-  if (result.camera && context.setCamera) {
-    context.setCamera(result.camera);
-    applied.push("camera");
-  }
-  if (result.basemap && context.setBasemap) {
-    context.setBasemap(result.basemap);
-    applied.push("basemap");
-  }
-  if (result.visualization !== undefined && context.setVisualization) {
-    context.setVisualization(result.visualization);
-    applied.push("visualization");
-  }
-  if (result.layerVisibility && context.toggleLayer) {
-    for (const [layerId, visible] of Object.entries(result.layerVisibility)) {
-      context.toggleLayer(layerId, visible);
-    }
-    applied.push("layers");
-  }
-  if (result.selectedFeatureId !== undefined && context.selectFeature) {
-    if (result.selectedFeatureId === null) {
-      context.selectFeature(null, { openDrawer: false });
-      applied.push("clearSelection");
-    } else {
-      const snap = context.getSnapshot?.();
-      const pool = snap?.allFeatures ?? snap?.features ?? [];
-      const match = pool.find((f) => {
-        const props = f.properties as Record<string, unknown> | null | undefined;
-        const fid = f.id ?? props?.id ?? props?.tmk ?? props?.name;
-        return fid !== undefined && String(fid) === result.selectedFeatureId;
-      });
-      if (match) {
-        context.selectFeature(match, { openDrawer: options.openDrawer ?? true });
-        applied.push("selection");
-      }
-    }
-  }
-
+  const run = (cond: unknown, label: string, fn: () => void) => {
+    if (!cond) return;
+    fn();
+    applied.push(label);
+  };
+  run(result.clearFilters && context.clearFilters, "clearFilters", () =>
+    context.clearFilters?.({ keepBase: true, keepPinned: true }),
+  );
+  run(result.filter !== undefined && context.setFilter, result.filter ? "filter" : "clearFilter", () =>
+    context.setFilter?.(ownerId, result.filter ?? null, { label: result.summary ?? result.prompt }),
+  );
+  run(result.searchText !== undefined && context.setSearch, "search", () =>
+    context.setSearch?.(result.searchText ?? ""),
+  );
+  run(result.camera && context.setCamera, "camera", () => context.setCamera?.(result.camera ?? null));
+  run(result.basemap && context.setBasemap, "basemap", () => context.setBasemap?.(result.basemap!));
+  run(result.visualization !== undefined && context.setVisualization, "visualization", () =>
+    context.setVisualization?.(result.visualization ?? null),
+  );
+  run(result.layerVisibility && context.toggleLayer, "layers", () => {
+    for (const [id, vis] of Object.entries(result.layerVisibility ?? {})) context.toggleLayer?.(id, vis);
+  });
+  const selApplied = applySelectionCue(context, result.selectedFeatureId, options);
+  if (selApplied) applied.push(selApplied);
   return { applied };
 }

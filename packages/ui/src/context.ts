@@ -233,16 +233,15 @@ export class ExplorationContext implements Disposable {
   #applyFeatures(
     features: readonly Feature[],
     fields: readonly SourceField[] | undefined,
-    label?: string,
-    opts?: MutationOptions,
+    meta?: { readonly label?: string; readonly opts?: MutationOptions },
   ): void {
     this.#allFeatures = [...features];
     this.#fields = fields?.length ? [...fields] : inferFields(this.#allFeatures);
     this.#loading = false;
     this.#error = null;
     this.#buildCategoryColors();
-    if (this.#sourceId) this.#syncPrimaryLayer(label ?? this.#sourceId);
-    this.#commit(opts);
+    if (this.#sourceId) this.#syncPrimaryLayer(meta?.label ?? this.#sourceId);
+    this.#commit(meta?.opts);
   }
 
   async attachSource(source: HonuaSource<any>, options: AttachSourceOptions = {}): Promise<void> {
@@ -261,7 +260,7 @@ export class ExplorationContext implements Disposable {
       ]);
       if (this.#disposed) return;
       if (meta) this.#capabilities = { ...DEFAULT_CAPABILITIES, ...meta.capabilities };
-      this.#applyFeatures(result.features, meta?.fields, options.label ?? meta?.name ?? source.id);
+      this.#applyFeatures(result.features, meta?.fields, { label: options.label ?? meta?.name ?? source.id });
     } catch (err) {
       if (this.#disposed) return;
       this.#loading = false;
@@ -288,7 +287,7 @@ export class ExplorationContext implements Disposable {
       this.#colorField = options.colorField;
       this.#categoryColors = {};
     }
-    this.#applyFeatures(features, options?.fields, options?.label, options);
+    this.#applyFeatures(features, options?.fields, { label: options?.label, opts: options });
   }
 
   upsertFeature(feature: Feature, options?: MutationOptions): void {

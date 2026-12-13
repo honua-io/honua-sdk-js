@@ -1,7 +1,7 @@
 import type { BBox, FeatureCollection, Geometry } from "geojson";
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
+import { type RequestClientLike, sendClientJson } from "../client-request.js";
+import { HonuaValidationError } from "../errors.js";
 import { compileFilter } from "../filter.js";
-import { CLIENT_TRANSPORTS, type HttpTransport, createHttpTransport } from "../http.js";
 import type { FilterExpr, HonuaClient, HonuaOptions } from "../types.js";
 
 export type AnalyticsStatType = "count" | "sum" | "min" | "max" | "avg" | "stddev" | "var";
@@ -82,13 +82,7 @@ export interface AggregateCollectionOptions extends AnalyticsFilterOptions {
   readonly outStatistics?: readonly AnalyticsStatistic[];
 }
 
-export interface AnalyticsRequestClient {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type AnalyticsRequestClient = RequestClientLike;
 
 export type AnalyticsClientInput = HonuaClient | HonuaOptions | AnalyticsRequestClient;
 
@@ -131,42 +125,17 @@ function buildFilterPayload(options: AnalyticsFilterOptions): Record<string, unk
 async function postAnalytics<P extends Record<string, unknown>>(
   client: AnalyticsClientInput,
   path: string,
-  payload: Record<string, unknown>,
-  options: AnalyticsFilterOptions,
+  request: { readonly payload: Record<string, unknown>; readonly options: AnalyticsFilterOptions },
 ): Promise<SpatialAnalyticsResult<P>> {
-  const headers: Record<string, string> = {
-    Accept: "application/geo+json, application/json",
-    "Content-Type": "application/json",
-    ...options.headers,
-  };
-  const body = JSON.stringify(payload);
-
-  const custom = client as AnalyticsRequestClient;
-  if (typeof custom.request === "function") {
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const targetUrl = base ? `${base}${path}` : path;
-    const response = await custom.request(targetUrl, {
-      method: "POST",
-      headers: { ...custom.headers, ...headers },
-      body,
-      signal: options.signal,
-    });
-    if (!response.ok) {
-      throw new HonuaHttpError(response.status, response.statusText || `HTTP ${response.status}`, {
-        url: targetUrl,
-        method: "POST",
-      });
-    }
-    return (await response.json()) as SpatialAnalyticsResult<P>;
-  }
-
-  const transport: HttpTransport =
-    CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
-  return transport.json<SpatialAnalyticsResult<P>>(path, {
+  return sendClientJson<SpatialAnalyticsResult<P>>(client, path, {
     method: "POST",
-    headers,
-    body,
-    signal: options.signal,
+    headers: {
+      Accept: "application/geo+json, application/json",
+      "Content-Type": "application/json",
+      ...request.options.headers,
+    },
+    body: JSON.stringify(request.payload),
+    signal: request.options.signal,
   });
 }
 
@@ -203,7 +172,7 @@ export async function clusterCollection<P extends Record<string, unknown> = Reco
     ...(options.outStatistics?.length ? { outStatistics: options.outStatistics } : {}),
   };
 
-  return postAnalytics<P>(client, `/ogc/features/collections/${id}/clusters`, payload, options);
+  return postAnalytics<P>(client, `/ogc/features/collections/${id}/clusters`, { payload, options });
 }
 
 /**
@@ -236,7 +205,7 @@ export async function spatialJoin<P extends Record<string, unknown> = Record<str
     ...(options.outStatistics?.length ? { outStatistics: options.outStatistics } : {}),
   };
 
-  return postAnalytics<P>(client, `/ogc/features/collections/${id}/spatial-join`, payload, options);
+  return postAnalytics<P>(client, `/ogc/features/collections/${id}/spatial-join`, { payload, options });
 }
 
 /**
@@ -263,7 +232,7 @@ export async function bufferCollection<P extends Record<string, unknown> = Recor
     ...(options.outStatistics?.length ? { outStatistics: options.outStatistics } : {}),
   };
 
-  return postAnalytics<P>(client, `/ogc/features/collections/${id}/buffer-aggregate`, payload, options);
+  return postAnalytics<P>(client, `/ogc/features/collections/${id}/buffer-aggregate`, { payload, options });
 }
 
 /**
@@ -298,5 +267,5 @@ export async function aggregateCollection<P extends Record<string, unknown> = Re
     ...(options.outStatistics?.length ? { outStatistics: options.outStatistics } : {}),
   };
 
-  return postAnalytics<P>(client, `/ogc/features/collections/${id}/density`, payload, options);
+  return postAnalytics<P>(client, `/ogc/features/collections/${id}/density`, { payload, options });
 }

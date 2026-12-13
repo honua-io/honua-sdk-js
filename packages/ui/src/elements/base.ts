@@ -138,7 +138,7 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
 
   disconnectedCallback(): void {
     this.onDisconnected();
-    this.#setDocListeners(false);
+    this.#uDoc();
     this.#unsub?.();
     this.#unsub = null;
     this.#ctxClean?.();
@@ -220,14 +220,23 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     }
   };
 
-  #setDocListeners(on: boolean): void {
-    if (typeof document === "undefined" || this.#wDocBound === on) return;
-    this.#wDocBound = on;
-    const fn = on ? "addEventListener" : "removeEventListener";
+  #dLis(fn: "addEventListener" | "removeEventListener"): void {
     document[fn]("click", this.#onDocClick);
     document[fn]("keydown", this.#onDocKey);
     window[fn]("scroll", this.#onDocScroll, true);
     window[fn]("resize", this.#onDocScroll);
+  }
+
+  #bDoc(): void {
+    if (typeof document === "undefined" || this.#wDocBound) return;
+    this.#wDocBound = true;
+    this.#dLis("addEventListener");
+  }
+
+  #uDoc(): void {
+    if (typeof document === "undefined" || !this.#wDocBound) return;
+    this.#wDocBound = false;
+    this.#dLis("removeEventListener");
   }
 
   readonly #onDocScroll = (): void => {
@@ -237,6 +246,76 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     }
   };
 
+  #rAct(act: string): void {
+    this.#wMenu = false;
+    if (act === "toggle-visibility") {
+      this.#wCol = !this.#wCol;
+      this.toggleAttribute("data-widget-collapsed", this.#wCol);
+      this.refreshChrome();
+    } else if (act === "toggle-extent") {
+      if (this.followsSlice("extent")) this.setAttribute("follow-extent", "false");
+      else this.setAttribute("follow-extent", "");
+    } else if (act === "clear-filter") {
+      if (!this.canPublish("filters")) return;
+      this.cx?.clearFilters({ keepBase: true, keepPinned: true, ...this.ao });
+      this.refreshChrome();
+    } else if (act === "export-csv" && this.cx) {
+      const csv = this.cx.exportCsv(undefined, {
+        followExtent: this.followsSlice("extent"),
+        ignoreFilters: !this.followsSlice("filters"),
+      });
+      downloadBlob(csv, "text/csv;charset=utf-8", `${this.actorId}.csv`);
+      this.refreshChrome();
+    }
+    this.emit("honua:widget-action", { action: act, widget: this.tagName.toLowerCase(), actorId: this.actorId });
+  }
+
+  #cClk(ev: Event): void {
+    ev.stopPropagation();
+    const t = ev.target as Element | null;
+    if (t?.closest("[data-wc-vis]")) this.#rAct("toggle-visibility");
+    else if (t?.closest("[data-wc-menu]")) {
+      this.#wMenu = !this.#wMenu;
+      this.refreshChrome();
+    } else {
+      const act = t?.closest<HTMLElement>("[data-wc-act]")?.dataset.wcAct;
+      if (act) this.#rAct(act);
+    }
+  }
+
+  #pMen(bar: HTMLElement): void {
+    const menuEl = bar.querySelector<HTMLElement>(".honua-wc-menu");
+    const menuBtn = bar.querySelector<HTMLElement>("[data-wc-menu]");
+    if (!menuEl || !menuBtn) return;
+    try {
+      (menuEl as HTMLElement & { showPopover?: () => void }).showPopover?.();
+    } catch {}
+    const br = menuBtn.getBoundingClientRect();
+    if (br.width <= 0 && br.height <= 0) return;
+    const [mw, mh, vw, vh] = [
+      menuEl.offsetWidth || 152,
+      menuEl.offsetHeight || 110,
+      window.innerWidth || 1024,
+      window.innerHeight || 768,
+    ];
+    const left = Math.max(8, Math.min(br.right - mw, vw - mw - 8));
+    const below = br.bottom + 5;
+    const top = below + mh > vh - 8 && br.top - mh - 5 >= 8 ? br.top - mh - 5 : Math.min(below, vh - mh - 8);
+    menuEl.style.left = `${Math.round(left)}px`;
+    menuEl.style.top = `${Math.round(Math.max(8, top))}px`;
+  }
+
+  #mHtm(snapshot: ExplorationSnapshot): string {
+    const fExt = this.followsSlice("extent");
+    const canClear =
+      this.canPublish("filters") &&
+      Object.values(snapshot.filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
+    const canCsv = snapshot.capabilities.query && this.vis(snapshot).length > 0;
+    const item = (act: string, lbl: string, cls = "honua-btn-sm") =>
+      btnHtml(cls, `role="menuitem" data-wc-act="${act}"`, lbl);
+    return `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt ? "honua-btn-sm is-active" : "honua-btn-sm")}${canClear ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", "Export CSV") : ""}</div>`;
+  }
+
   #mountChrome(snapshot: ExplorationSnapshot): void {
     const [hasV, hasM] = [this.#wcOpt("visibility"), this.#wcOpt("menu")];
     const hdr = this.querySelector<HTMLElement>(".honua-panel-header,.honua-kpi-head,.honua-story-nav-head");
@@ -244,85 +323,21 @@ export abstract class HonuaBaseElement extends BaseHTMLElement {
     if (!hdr || (!hasV && !hasM)) {
       this.#wBar = null;
       this.#wMenu = false;
-      this.#setDocListeners(false);
+      this.#uDoc();
       return;
     }
     this.toggleAttribute("data-widget-collapsed", this.#wCol);
-    this.#setDocListeners(this.#wMenu);
+    if (this.#wMenu) this.#bDoc();
+    else this.#uDoc();
     const bar = document.createElement("span");
     bar.className = "honua-wc-bar";
     const visLbl = this.#wCol ? "Show widget" : "Hide widget";
-    const fExt = this.followsSlice("extent");
-    const hasFlt = Object.values(snapshot.filterClauses).some((c) => c.ownerId !== "base" && !c.pinned);
-    const canCsv = snapshot.capabilities.query && this.vis(snapshot).length > 0;
-    const item = (act: string, lbl: string, active = false) =>
-      btnHtml(`honua-btn-sm${active ? " is-active" : ""}`, `role="menuitem" data-wc-act="${act}"`, lbl);
-    const menuHtml =
-      hasM && this.#wMenu
-        ? `<div class="honua-wc-menu" role="menu" popover="manual">${item("toggle-visibility", this.#wCol ? "Expand widget" : "Collapse widget")}${item("toggle-extent", `${fExt ? "✓ " : ""}Follow viewport`, fExt)}${hasFlt ? item("clear-filter", "Clear filter") : ""}${canCsv ? item("export-csv", "Export CSV") : ""}</div>`
-        : "";
+    const menuHtml = hasM && this.#wMenu ? this.#mHtm(snapshot) : "";
     bar.innerHTML = `${hasV ? btnHtml(`honua-wc-btn${this.#wCol ? " is-active" : ""}`, `data-wc-vis aria-expanded="${!this.#wCol}" aria-label="${visLbl}" title="${visLbl}"`, this.#wCol ? ICONS.eyeOff : ICONS.eye) : ""}${hasM ? btnHtml(`honua-wc-btn${this.#wMenu ? " is-active" : ""}`, `data-wc-menu aria-haspopup="menu" aria-expanded="${this.#wMenu}" aria-label="Widget options" title="Widget options"`, ICONS.menu) : ""}${menuHtml}`;
-    bar.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      const t = ev.target as Element | null;
-      if (t?.closest("[data-wc-vis]")) {
-        this.#wCol = !this.#wCol;
-        this.toggleAttribute("data-widget-collapsed", this.#wCol);
-        this.refreshChrome();
-        this.emit("honua:widget-action", {
-          action: "toggle-visibility",
-          widget: this.tagName.toLowerCase(),
-          actorId: this.actorId,
-        });
-      } else if (t?.closest("[data-wc-menu]")) {
-        this.#wMenu = !this.#wMenu;
-        this.refreshChrome();
-      } else {
-        const act = t?.closest<HTMLElement>("[data-wc-act]")?.dataset.wcAct;
-        if (!act) return;
-        this.#wMenu = false;
-        if (act === "toggle-visibility") {
-          this.#wCol = !this.#wCol;
-          this.toggleAttribute("data-widget-collapsed", this.#wCol);
-          this.refreshChrome();
-        } else if (act === "toggle-extent") {
-          if (this.followsSlice("extent")) this.setAttribute("follow-extent", "false");
-          else this.setAttribute("follow-extent", "");
-        } else if (act === "clear-filter") {
-          this.cx?.clearFilters({ keepBase: true, keepPinned: true, ...this.ao });
-          this.refreshChrome();
-        } else if (act === "export-csv" && this.cx) {
-          const csv = this.cx.exportCsv(undefined, {
-            followExtent: this.followsSlice("extent"),
-            ignoreFilters: !this.followsSlice("filters"),
-          });
-          downloadBlob(csv, "text/csv;charset=utf-8", `${this.actorId}.csv`);
-          this.refreshChrome();
-        }
-        this.emit("honua:widget-action", { action: act, widget: this.tagName.toLowerCase(), actorId: this.actorId });
-      }
-    });
+    bar.addEventListener("click", (ev) => this.#cClk(ev));
     (hdr.querySelector(".honua-panel-actions") ?? hdr).appendChild(bar);
     this.#wBar = bar;
-    const menuEl = bar.querySelector<HTMLElement>(".honua-wc-menu");
-    const menuBtn = bar.querySelector<HTMLElement>("[data-wc-menu]");
-    if (menuEl && menuBtn) {
-      try {
-        (menuEl as HTMLElement & { showPopover?: () => void }).showPopover?.();
-      } catch {}
-      const br = menuBtn.getBoundingClientRect();
-      if (br.width > 0 || br.height > 0) {
-        const mw = menuEl.offsetWidth || 152;
-        const mh = menuEl.offsetHeight || 110;
-        const vw = window.innerWidth || 1024;
-        const vh = window.innerHeight || 768;
-        const left = Math.max(8, Math.min(br.right - mw, vw - mw - 8));
-        const below = br.bottom + 5;
-        const top = below + mh > vh - 8 && br.top - mh - 5 >= 8 ? br.top - mh - 5 : Math.min(below, vh - mh - 8);
-        menuEl.style.left = `${Math.round(left)}px`;
-        menuEl.style.top = `${Math.round(Math.max(8, top))}px`;
-      }
-    }
+    this.#pMen(bar);
   }
 
   #bindContext(ctx: ExplorationContext | null): void {

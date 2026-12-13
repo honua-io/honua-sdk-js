@@ -102,20 +102,22 @@ export function btnHtml(cls: string, attrs: string, body: string): string {
 
 export const metaHtml = (text: string): string => `<span class="honua-panel-meta">${text}</span>`;
 export const emptyHtml = (text: string): string => `<div class="honua-empty">${text}</div>`;
-export const swatchHtml = (color: string, nodata = false): string =>
-  `<span class="honua-swatch${nodata ? " honua-swatch-nodata" : ""}" style="background:${escapeHtml(color)}"></span>`;
+export const swatchHtml = (color: string, cls = ""): string =>
+  `<span class="honua-swatch${cls ? ` ${cls}` : ""}" style="background:${escapeHtml(color)}"></span>`;
 
-export function downloadHref(href: string, name: string, revoke = false): void {
+export function downloadHref(href: string, name: string): void {
   if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return;
   try {
     Object.assign(document.createElement("a"), { href, download: name }).click();
-    if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1e3);
   } catch {}
 }
 
 export function downloadBlob(payload: string, mime: string, name: string): void {
-  if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function")
-    downloadHref(URL.createObjectURL(new Blob([payload], { type: mime })), name, true);
+  if (typeof Blob !== "undefined" && typeof URL?.createObjectURL === "function") {
+    const href = URL.createObjectURL(new Blob([payload], { type: mime }));
+    downloadHref(href, name);
+    setTimeout(() => URL.revokeObjectURL(href), 1e3);
+  }
 }
 
 const svg = (body: string, sw = 1.6, sz = 14) =>

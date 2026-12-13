@@ -3,9 +3,9 @@ import type { FilterExpr } from "@honua/sdk";
 import {
   type SnapshotLegend,
   type SnapshotLegendItem,
+  SnapshotPainter,
   buildLegendModel,
-  drawCartoucheText,
-  drawSnapshotLegend,
+  legendModelToSnapshot,
 } from "@honua/sdk/carto";
 import { isTruthyAttr, resolveBasemapPalette, resolveBasemapStyleSpec } from "../carto.js";
 import {
@@ -140,7 +140,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
     const statHtml = model.ramp
       ? `<div class="honua-legend-heat"><div class="honua-heat-ramp" style="background:linear-gradient(90deg,${model.ramp.stops.map(escapeHtml).join(",")})"></div><div class="honua-heat-labels">${model.ramp.labels.map((s) => `<span>${escapeHtml(s)}</span>`).join("")}</div></div>`
       : model.dots
-        ? `<div class="honua-legend-prop">${model.dots.map((x) => `<span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${x.d}px;height:${x.d}px;background:${escapeHtml(x.c)}"></span><span>${escapeHtml(x.lbl)}</span></span>`).join("")}${model.dotsNoData ? `<span class="honua-legend-entry" data-legend-nodata="true">${swatchHtml(model.dotsNoData.color, true)}<span>No data</span><span class="honua-legend-count">${model.dotsNoData.count}</span></span>` : ""}${metaHtml(escapeHtml(model.dotsMeta ?? ""))}</div>`
+        ? `<div class="honua-legend-prop">${model.dots.map((x) => `<span class="honua-legend-prop-stop"><span class="honua-prop-dot" style="width:${x.d}px;height:${x.d}px;background:${escapeHtml(x.c)}"></span><span>${escapeHtml(x.lbl)}</span></span>`).join("")}${model.dotsNoData ? `<span class="honua-legend-entry" data-legend-nodata="true">${swatchHtml(model.dotsNoData.color, "honua-swatch-nodata")}<span>No data</span><span class="honua-legend-count">${model.dotsNoData.count}</span></span>` : ""}${metaHtml(escapeHtml(model.dotsMeta ?? ""))}</div>`
         : "";
     const hasAct = items.some((i) => i.active);
     const intHtml = items.length
@@ -153,7 +153,7 @@ export class HonuaLegendElement extends HonuaBaseElement {
                   ? ' data-legend-other="true"'
                   : "";
             const ta = i.title ? ` title="${escapeHtml(i.title)}"` : "";
-            const inner = `${swatchHtml(i.color, i.kind === "nodata")}<span${interactive ? ' class="honua-legend-label"' : ""}>${escapeHtml(i.label)}</span><span class="honua-legend-count">${i.count}</span>`;
+            const inner = `${swatchHtml(i.color, i.kind === "nodata" ? "honua-swatch-nodata" : "")}<span${interactive ? ' class="honua-legend-label"' : ""}>${escapeHtml(i.label)}</span><span class="honua-legend-count">${i.count}</span>`;
             return interactive
               ? `<button type="button" class="honua-legend-btn${hasAct && !i.active ? " is-dimmed" : ""}" data-legend-key="${escapeHtml(i.key)}"${ka}${ta} aria-pressed="${i.active}">${inner}</button>`
               : `<span class="honua-legend-entry"${ka}${ta}>${inner}</span>`;
@@ -218,18 +218,83 @@ export class HonuaSearchElement extends HonuaBaseElement {
   }
 }
 
+interface MapSnapshotOptions {
+  readonly title?: string;
+  readonly scaleText?: string;
+  readonly attribution?: string;
+  readonly legend?: SnapshotLegend | false;
+  readonly legendPosition?: "top-right" | "bottom-right" | "bottom-left" | "top-left";
+  readonly snapshot?: ExplorationSnapshot;
+  readonly scopeFeatures?: readonly ExplorationSnapshot["features"][number][];
+  readonly dark?: boolean;
+}
+
+function resolveSnapshotLegend(
+  mapEl: Element | null,
+  snap: ExplorationSnapshot | undefined,
+  options?: MapSnapshotOptions,
+): { readonly legend: SnapshotLegend; readonly position: string } | null {
+  if (options?.legend === false) return null;
+  const lEl = (mapEl?.closest("honua-exploration") ?? document).querySelector("honua-legend");
+  const legend =
+    options?.legend ??
+    (snap
+      ? legendModelToSnapshot(
+          buildLegendModel(snap, options?.scopeFeatures ?? snap.features, {
+            field: lEl?.getAttribute("field"),
+            unit: lEl?.getAttribute("unit"),
+            formatLabel,
+            formatCompact: fmtCompact,
+          }),
+          lEl?.getAttribute("title"),
+        )
+      : null);
+  if (!legend) return null;
+  let pos = options?.legendPosition as string | undefined;
+  if (!pos && lEl && mapEl) {
+    const [lr, mr] = [lEl.getBoundingClientRect(), mapEl.getBoundingClientRect()];
+    if (lr.width > 0 && mr.width > 0) {
+      pos = `${lr.top + lr.height / 2 < mr.top + mr.height / 2 ? "top" : "bottom"}-${lr.left + lr.width / 2 < mr.left + mr.width / 2 ? "left" : "right"}`;
+    }
+  }
+  return { legend, position: pos ?? "bottom-right" };
+}
+
+function paintSnapshotChrome(
+  ctx: CanvasRenderingContext2D,
+  mapEl: Element | null,
+  m: {
+    readonly w: number;
+    readonly h: number;
+    readonly d: boolean;
+    readonly s?: ExplorationSnapshot;
+    readonly o?: MapSnapshotOptions;
+  },
+): void {
+  const p = new SnapshotPainter(ctx);
+  const qt = (sel: string) => mapEl?.querySelector(sel)?.textContent?.trim() || "";
+  const title = m.o?.title?.trim() ?? "";
+  const right = [
+    m.o?.scaleText?.trim() || qt(".maplibregl-ctrl-scale"),
+    m.o?.attribution?.trim() || qt(".maplibregl-ctrl-attrib") || "Honua",
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  const barH = p.drawCartoucheBar([m.w, m.h], title, right);
+  const res = resolveSnapshotLegend(mapEl, m.s, m.o);
+  if (res)
+    p.drawLegend(res.legend, {
+      width: m.w,
+      height: m.h,
+      barHeight: barH,
+      theme: m.d ? "dark" : "light",
+      position: res.position,
+    });
+}
+
 export function captureMapSnapshot(
   mapEl: Element | null,
-  options?: {
-    readonly title?: string;
-    readonly scaleText?: string;
-    readonly attribution?: string;
-    readonly legend?: SnapshotLegend | false;
-    readonly legendPosition?: "top-right" | "bottom-right" | "bottom-left" | "top-left";
-    readonly snapshot?: ExplorationSnapshot;
-    readonly scopeFeatures?: readonly ExplorationSnapshot["features"][number][];
-    readonly dark?: boolean;
-  },
+  options?: MapSnapshotOptions,
 ): { readonly dataUrl: string; readonly width: number; readonly height: number } | null {
   if (typeof document === "undefined") return null;
   const mapObj = (mapEl as { map?: { getCanvas?: () => HTMLCanvasElement; triggerRepaint?: () => void } } | null)?.map;
@@ -259,70 +324,9 @@ export function captureMapSnapshot(
   }
   const cw = (mapEl as HTMLElement | null)?.clientWidth ?? 0;
   const dpr = cw > 0 && w > cw ? Math.min(3, w / cw) : 1;
-  const [lw, lh] = [w / dpr, h / dpr];
   c.save?.();
   if (dpr !== 1) c.scale?.(dpr, dpr);
-
-  const qt = (sel: string) => mapEl?.querySelector(sel)?.textContent?.trim() || "";
-  const title = options?.title?.trim() ?? "";
-  const right = [
-    options?.scaleText?.trim() || qt(".maplibregl-ctrl-scale"),
-    options?.attribution?.trim() || qt(".maplibregl-ctrl-attrib") || "Honua",
-  ]
-    .filter(Boolean)
-    .join("  ·  ");
-  const barH = title || right ? 32 : 0;
-
-  if (options?.legend !== false) {
-    const lEl = (mapEl?.closest("honua-exploration") ?? document).querySelector("honua-legend");
-    let legend = options?.legend ?? null;
-    if (!legend && snap) {
-      const m = buildLegendModel(snap, options?.scopeFeatures ?? snap.features, {
-        field: lEl?.getAttribute("field"),
-        unit: lEl?.getAttribute("unit"),
-        formatLabel,
-        formatCompact: fmtCompact,
-      });
-      const items: SnapshotLegendItem[] = [
-        ...m.items.map((i) => ({
-          label: i.label,
-          color: i.color,
-          count: String(i.count),
-          nodata: i.kind === "nodata",
-        })),
-        ...(m.dots ?? []).map((d) => ({ label: d.lbl, color: d.c, radius: Math.max(3, Math.min(9, d.d / 2)) })),
-        ...(m.dotsNoData
-          ? [{ label: "No data", color: m.dotsNoData.color, count: String(m.dotsNoData.count), nodata: true }]
-          : []),
-        ...m.overlays.map((o) => ({
-          label: o.label,
-          color: o.color,
-          count: o.count > 0 ? String(o.count) : undefined,
-        })),
-      ];
-      if (items.length || m.ramp)
-        legend = {
-          title: [lEl?.getAttribute("title"), m.subtitle].filter(Boolean).join(" · ") || undefined,
-          items,
-          ramp: m.ramp,
-        };
-    }
-    if (legend) {
-      let pos: string | undefined = options?.legendPosition;
-      if (!pos && lEl && mapEl) {
-        const [lr, mr] = [lEl.getBoundingClientRect(), mapEl.getBoundingClientRect()];
-        if (lr.width > 0 && mr.width > 0)
-          pos = `${lr.top + lr.height / 2 < mr.top + mr.height / 2 ? "top" : "bottom"}-${lr.left + lr.width / 2 < mr.left + mr.width / 2 ? "left" : "right"}`;
-      }
-      drawSnapshotLegend(c, legend, lw, lh, barH, dark, pos ?? "bottom-right");
-    }
-  }
-  if (barH) {
-    c.fillStyle = "rgba(15,27,38,0.82)";
-    c.fillRect(0, lh - barH, lw, barH);
-    if (title) drawCartoucheText(c, title, 14, lh - 16, 12, "#f8fafc", "left", "600 ");
-    if (right) drawCartoucheText(c, right, lw - 14, lh - 16, 11, "#f8fafc", "right");
-  }
+  paintSnapshotChrome(c, mapEl, { w: w / dpr, h: h / dpr, d: dark, s: snap, o: options });
   c.restore?.();
   try {
     return { dataUrl: out.toDataURL("image/png"), width: w, height: h };

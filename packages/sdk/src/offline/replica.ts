@@ -1,5 +1,6 @@
-import { HonuaHttpError, HonuaValidationError } from "../errors.js";
-import { CLIENT_TRANSPORTS, createHttpTransport } from "../http.js";
+import { type RequestClientLike, sendClientJson } from "../client-request.js";
+import { HonuaValidationError } from "../errors.js";
+import { trimTrailingSlashes } from "../http.js";
 import type { HonuaClient, HonuaOptions } from "../types.js";
 
 export type ReplicaSyncDirection = "download" | "upload" | "bidirectional";
@@ -35,13 +36,7 @@ export interface ReplicaStoreOptions {
   readonly storage?: ReplicaStorageLike | null;
 }
 
-export interface ReplicaClientLike {
-  readonly baseUrl?: string;
-  readonly url?: string;
-  request?(path: string, init?: RequestInit): Promise<Response>;
-  readonly fetch?: typeof globalThis.fetch;
-  readonly headers?: Readonly<Record<string, string>>;
-}
+export type ReplicaClientLike = RequestClientLike;
 
 export type ReplicaClientInput = HonuaClient | HonuaOptions | ReplicaClientLike;
 
@@ -84,10 +79,45 @@ export interface SyncReplicaResult {
 }
 
 export interface UnregisterReplicaOptions {
+  readonly replicaId?: string;
   readonly restBasePath?: string;
   readonly store?: ReplicaStore;
   readonly signal?: AbortSignal;
   readonly headers?: Readonly<Record<string, string>>;
+}
+
+function hydrateReplicaMap(storage: ReplicaStorageLike | null, storageKey: string): Map<string, ReplicaCheckpoint> {
+  const map = new Map<string, ReplicaCheckpoint>();
+  if (!storage) return map;
+  try {
+    const raw = storage.getItem(storageKey);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item === "object" && typeof (item as ReplicaCheckpoint).replicaId === "string") {
+          const cp = item as ReplicaCheckpoint;
+          map.set(cp.replicaId, cp);
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupt storage entries.
+  }
+  return map;
+}
+
+function persistReplicaMap(
+  storage: ReplicaStorageLike | null,
+  storageKey: string,
+  map: Map<string, ReplicaCheckpoint>,
+): void {
+  if (!storage) return;
+  try {
+    if (map.size === 0) storage.removeItem(storageKey);
+    else storage.setItem(storageKey, JSON.stringify([...map.values()]));
+  } catch {
+    // In-memory store remains authoritative on quota errors.
+  }
 }
 
 function resolveReplicaStorage(explicit?: ReplicaStorageLike | null): ReplicaStorageLike | null {
@@ -107,42 +137,12 @@ function resolveReplicaStorage(explicit?: ReplicaStorageLike | null): ReplicaSto
 export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaStore {
   const storageKey = options.storageKey ?? "honua:replicas";
   const storage = resolveReplicaStorage(options.storage);
-  const map = new Map<string, ReplicaCheckpoint>();
-
-  if (storage) {
-    try {
-      const raw = storage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
-            if (item && typeof item === "object" && typeof (item as ReplicaCheckpoint).replicaId === "string") {
-              const cp = item as ReplicaCheckpoint;
-              map.set(cp.replicaId, cp);
-            }
-          }
-        }
-      }
-    } catch {
-      // Ignore corrupt storage entries.
-    }
-  }
-
-  const persist = (): void => {
-    if (!storage) return;
-    try {
-      if (map.size === 0) storage.removeItem(storageKey);
-      else storage.setItem(storageKey, JSON.stringify([...map.values()]));
-    } catch {
-      // In-memory store remains authoritative on quota errors.
-    }
-  };
+  const map = hydrateReplicaMap(storage, storageKey);
+  const persist = () => persistReplicaMap(storage, storageKey, map);
 
   return {
-    get(replicaId) {
-      return map.get(replicaId) ?? null;
-    },
-    list(serviceId) {
+    get: (replicaId) => map.get(replicaId) ?? null,
+    list: (serviceId) => {
       const all = [...map.values()];
       return serviceId ? all.filter((c) => c.serviceId === serviceId) : all;
     },
@@ -157,13 +157,8 @@ export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaSt
       return removed;
     },
     clear(serviceId) {
-      if (!serviceId) {
-        map.clear();
-      } else {
-        for (const [id, cp] of map.entries()) {
-          if (cp.serviceId === serviceId) map.delete(id);
-        }
-      }
+      if (!serviceId) map.clear();
+      else for (const [id, cp] of map.entries()) if (cp.serviceId === serviceId) map.delete(id);
       persist();
     },
   };
@@ -172,39 +167,25 @@ export function createReplicaStore(options: ReplicaStoreOptions = {}): ReplicaSt
 async function postReplicaJson<T extends Record<string, unknown>>(
   client: ReplicaClientInput,
   path: string,
-  payload: Record<string, unknown>,
-  options: { readonly signal?: AbortSignal; readonly headers?: Readonly<Record<string, string>> },
+  request: {
+    readonly payload: Record<string, unknown>;
+    readonly signal?: AbortSignal;
+    readonly headers?: Readonly<Record<string, string>>;
+  },
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-    ...options.headers,
-  };
-  const body = JSON.stringify({ ...payload, f: "json" });
-  const custom = client as ReplicaClientLike;
-  if (typeof custom.request === "function") {
-    const base = (custom.baseUrl ?? custom.url ?? "").replace(/\/+$/, "");
-    const url = base ? `${base}${path}` : path;
-    const res = await custom.request(url, {
-      method: "POST",
-      headers: { ...custom.headers, ...headers },
-      body,
-      signal: options.signal,
-    });
-    if (!res.ok) {
-      throw new HonuaHttpError(res.status, res.statusText || `HTTP ${res.status}`, { url, method: "POST" });
-    }
-    return (await res.json()) as T;
-  }
-  const transport = CLIENT_TRANSPORTS.get(client as object) ?? createHttpTransport(client as HonuaOptions);
-  return transport.json<T>(path, { method: "POST", headers, body, signal: options.signal });
+  return sendClientJson<T>(client, path, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...request.headers },
+    body: JSON.stringify({ ...request.payload, f: "json" }),
+    signal: request.signal,
+  });
 }
 
 function replicaPath(serviceId: string, op: string, restBasePath = "/rest"): string {
   const cleanService = serviceId.trim();
   if (!cleanService) throw new HonuaValidationError("serviceId must be a non-empty string");
   const encoded = cleanService.split("/").map(encodeURIComponent).join("/");
-  return `${restBasePath.replace(/\/+$/, "")}/services/${encoded}/FeatureServer/${op}`;
+  return `${trimTrailingSlashes(restBasePath)}/services/${encoded}/FeatureServer/${op}`;
 }
 
 /** Register a disconnected replica on Honua Server (`POST .../FeatureServer/createReplica`) and save its checkpoint. */
@@ -221,8 +202,11 @@ export async function createReplica(
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
     replicaPath(serviceId, "createReplica", options.restBasePath),
-    { replicaName, layers: options.layers.join(","), syncModel },
-    options,
+    {
+      payload: { replicaName, layers: options.layers.join(","), syncModel },
+      signal: options.signal,
+      headers: options.headers,
+    },
   );
 
   const replicaId = String(body.replicaID ?? body.replicaId ?? "").trim();
@@ -244,6 +228,42 @@ export async function createReplica(
   return checkpoint;
 }
 
+function saveSyncedCheckpoint(
+  store: ReplicaStore | undefined,
+  existing: ReplicaCheckpoint | null | undefined,
+  next: {
+    readonly replicaId: string;
+    readonly serviceId: string;
+    readonly serverGen: number;
+    readonly syncedAt: string;
+  },
+): void {
+  store?.save({
+    replicaId: next.replicaId,
+    serviceId: next.serviceId,
+    replicaName: existing?.replicaName,
+    layers: existing?.layers ?? [],
+    syncModel: existing?.syncModel ?? "perReplica",
+    serverGen: next.serverGen,
+    createdAt: existing?.createdAt ?? next.syncedAt,
+    lastSyncedAt: next.syncedAt,
+  });
+}
+
+function buildSyncPayload(
+  replicaId: string,
+  direction: ReplicaSyncDirection,
+  opts: { readonly cursor?: number; readonly options: SyncReplicaOptions },
+): Record<string, unknown> {
+  return {
+    replicaID: replicaId,
+    syncDirection: direction,
+    ...(opts.cursor !== undefined ? { replicaServerGen: opts.cursor } : {}),
+    ...(opts.options.edits !== undefined ? { edits: JSON.stringify(opts.options.edits) } : {}),
+    ...(opts.options.rollbackOnFailure !== undefined ? { rollbackOnFailure: opts.options.rollbackOnFailure } : {}),
+  };
+}
+
 /** Exchange delta edits with Honua Server (`POST .../FeatureServer/synchronizeReplica`) and advance the checkpoint cursor. */
 export async function syncReplica(
   client: ReplicaClientInput,
@@ -252,46 +272,25 @@ export async function syncReplica(
 ): Promise<SyncReplicaResult> {
   const replicaId = options.replicaId.trim();
   if (!replicaId) throw new HonuaValidationError("replicaId must be a non-empty string");
-
   const existing = options.store?.get(replicaId);
   const direction = options.direction ?? "bidirectional";
   const cursor = options.replicaServerGen ?? existing?.serverGen;
-  const payload: Record<string, unknown> = {
-    replicaID: replicaId,
-    syncDirection: direction,
-    ...(cursor !== undefined ? { replicaServerGen: cursor } : {}),
-    ...(options.edits !== undefined ? { edits: JSON.stringify(options.edits) } : {}),
-    ...(options.rollbackOnFailure !== undefined ? { rollbackOnFailure: options.rollbackOnFailure } : {}),
-  };
-
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
     replicaPath(serviceId, "synchronizeReplica", options.restBasePath),
-    payload,
-    options,
+    {
+      payload: buildSyncPayload(replicaId, direction, { cursor, options }),
+      signal: options.signal,
+      headers: options.headers,
+    },
   );
-  if (body.success !== true) {
-    throw new HonuaValidationError("synchronizeReplica did not report success=true");
-  }
+  if (body.success !== true) throw new HonuaValidationError("synchronizeReplica did not report success=true");
   const nextGen = Number(body.serverGen ?? cursor ?? 0);
   if (!Number.isSafeInteger(nextGen) || nextGen < 0) {
     throw new HonuaValidationError("synchronizeReplica returned an invalid serverGen cursor");
   }
-
   const syncedAt = new Date().toISOString();
-  if (options.store) {
-    options.store.save({
-      replicaId,
-      serviceId,
-      replicaName: existing?.replicaName,
-      layers: existing?.layers ?? [],
-      syncModel: existing?.syncModel ?? "perReplica",
-      serverGen: nextGen,
-      createdAt: existing?.createdAt ?? syncedAt,
-      lastSyncedAt: syncedAt,
-    });
-  }
-
+  saveSyncedCheckpoint(options.store, existing, { replicaId, serviceId, serverGen: nextGen, syncedAt });
   return {
     replicaId,
     serverGen: nextGen,
@@ -306,21 +305,18 @@ export async function syncReplica(
 export async function unregisterReplica(
   client: ReplicaClientInput,
   serviceId: string,
-  replicaId: string,
-  options: UnregisterReplicaOptions = {},
+  replicaOrOptions: string | (UnregisterReplicaOptions & { readonly replicaId: string }),
 ): Promise<{ readonly replicaId: string; readonly unregistered: boolean }> {
-  const cleanId = replicaId.trim();
+  const options: UnregisterReplicaOptions = typeof replicaOrOptions === "string" ? {} : replicaOrOptions;
+  const cleanId = (typeof replicaOrOptions === "string" ? replicaOrOptions : replicaOrOptions.replicaId).trim();
   if (!cleanId) throw new HonuaValidationError("replicaId must be a non-empty string");
 
   const body = await postReplicaJson<Record<string, unknown>>(
     client,
     replicaPath(serviceId, "unRegisterReplica", options.restBasePath),
-    { replicaID: cleanId },
-    options,
+    { payload: { replicaID: cleanId }, signal: options.signal, headers: options.headers },
   );
-  if (body.success !== true) {
-    throw new HonuaValidationError("unRegisterReplica did not report success=true");
-  }
+  if (body.success !== true) throw new HonuaValidationError("unRegisterReplica did not report success=true");
   options.store?.remove(cleanId);
   return { replicaId: cleanId, unregistered: true };
 }

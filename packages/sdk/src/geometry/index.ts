@@ -232,12 +232,24 @@ export interface SafeOverlayPlacement extends OverlayRect {
   readonly overlapArea: number;
 }
 
+export interface SafePaddingOptions {
+  readonly base?: number;
+  readonly gap?: number;
+}
+
+export interface SafeOverlayOptions {
+  readonly obstacles: readonly OverlayRect[];
+  readonly anchor?: readonly [number, number] | { readonly x: number; readonly y: number } | null;
+  readonly margin?: number;
+}
+
 export function computeSafePadding(
   vp: { readonly width: number; readonly height: number },
   obstacles: readonly OverlayRect[],
-  base = 40,
-  gap = 16,
+  options?: number | SafePaddingOptions,
 ): { top: number; right: number; bottom: number; left: number } {
+  const base = typeof options === "number" ? options : (options?.base ?? 40);
+  const gap = typeof options === "number" ? 16 : (options?.gap ?? 16);
   const { width: vw, height: vh } = vp;
   let [top, right, bottom, left] = [base, base, base, base];
   for (const o of obstacles) {
@@ -260,55 +272,111 @@ export function computeSafePadding(
   };
 }
 
+function calcOverlapArea(rect: OverlayRect, obstacles: readonly OverlayRect[]): number {
+  let ov = 0;
+  for (const o of obstacles) {
+    if (o.width <= 0 || o.height <= 0) continue;
+    const ox = Math.min(rect.left + rect.width, o.left + o.width) - Math.max(rect.left, o.left);
+    const oy = Math.min(rect.top + rect.height, o.top + o.height) - Math.max(rect.top, o.top);
+    if (ox > 0 && oy > 0) ov += ox * oy;
+  }
+  return ov;
+}
+
+function collectOverlayCandidates(
+  bounds: {
+    readonly sL: number;
+    readonly sR: number;
+    readonly sT: number;
+    readonly sB: number;
+    readonly m: number;
+    readonly maxX: number;
+    readonly maxY: number;
+  },
+  box: { readonly width: number; readonly height: number },
+  opts: { readonly obstacles: readonly OverlayRect[]; readonly anchor: readonly [number, number] | null },
+): Array<readonly [number, number]> {
+  const pts: Array<readonly [number, number]> = [];
+  if (opts.anchor) {
+    const [ax, ay] = opts.anchor;
+    for (const dx of [16, -box.width - 16]) {
+      for (const dy of [-box.height - 16, 16, -box.height / 2]) pts.push([ax + dx, ay + dy]);
+    }
+    for (const o of opts.obstacles) {
+      if (o.width <= 0 || o.height <= 0) continue;
+      pts.push(
+        [o.left + o.width + bounds.m, ay - box.height / 2],
+        [o.left - box.width - bounds.m, ay - box.height / 2],
+        [ax - box.width / 2, o.top - box.height - bounds.m],
+        [ax - box.width / 2, o.top + o.height + bounds.m],
+      );
+    }
+  }
+  for (const x of [bounds.sL, bounds.sR, bounds.m, bounds.maxX]) {
+    for (const y of [bounds.sT, bounds.sB]) pts.push([x, y]);
+  }
+  pts.push([(bounds.sL + bounds.sR) / 2, (bounds.sT + bounds.sB) / 2]);
+  return pts;
+}
+
+function scoreCandidateRect(
+  rect: OverlayRect,
+  obstacles: readonly OverlayRect[],
+  anchor: readonly [number, number] | null,
+): { readonly placement: SafeOverlayPlacement; readonly score: number } {
+  const ov = calcOverlapArea(rect, obstacles);
+  const cov =
+    anchor !== null &&
+    anchor[0] >= rect.left - 4 &&
+    anchor[0] <= rect.left + rect.width + 4 &&
+    anchor[1] >= rect.top - 4 &&
+    anchor[1] <= rect.top + rect.height + 4;
+  const d = anchor
+    ? Math.hypot(rect.left + rect.width / 2 - anchor[0], rect.top + rect.height / 2 - anchor[1]) + (cov ? 1e3 : 0)
+    : 0;
+  return { placement: { ...rect, overlapArea: ov }, score: ov * 1e6 + d };
+}
+
+function normalizeOverlayAnchor(raw: SafeOverlayOptions["anchor"]): readonly [number, number] | null {
+  if (!raw) return null;
+  return Array.isArray(raw) ? [raw[0], raw[1]] : [(raw as { x: number }).x, (raw as { y: number }).y];
+}
+
 export function findSafeOverlayRect(
   vp: { readonly width: number; readonly height: number },
   box: { readonly width: number; readonly height: number },
-  obstacles: readonly OverlayRect[],
-  anchor?: readonly [number, number] | { readonly x: number; readonly y: number } | null,
-  m = 12,
+  options: readonly OverlayRect[] | SafeOverlayOptions,
 ): SafeOverlayPlacement {
-  const [{ width: vw, height: vh }, { width: bw, height: bh }] = [vp, box];
-  const [maxX, maxY] = [Math.max(m, vw - bw - m), Math.max(m, vh - bh - m)];
-  const p = computeSafePadding(vp, obstacles, m, m);
-  const [sL, sR, sT, sB] = [p.left, Math.max(m, vw - p.right - bw), p.top, Math.max(m, vh - p.bottom - bh)];
-  const [ax, ay] = anchor
-    ? Array.isArray(anchor)
-      ? anchor
-      : [(anchor as { x: number }).x, (anchor as { y: number }).y]
-    : [null, null];
-  let best: SafeOverlayPlacement = { left: m, top: m, width: bw, height: bh, overlapArea: 1e12 };
-  let bestScore = 1e18;
-  const test = (rx: number, ry: number) => {
-    const [left, top] = [Math.max(m, Math.min(maxX, rx)), Math.max(m, Math.min(maxY, ry))];
-    let ov = 0;
-    for (const o of obstacles) {
-      if (o.width <= 0 || o.height <= 0) continue;
-      const [ox, oy] = [
-        Math.min(left + bw, o.left + o.width) - Math.max(left, o.left),
-        Math.min(top + bh, o.top + o.height) - Math.max(top, o.top),
-      ];
-      if (ox > 0 && oy > 0) ov += ox * oy;
-    }
-    const cov =
-      ax !== null && ay !== null && ax >= left - 4 && ax <= left + bw + 4 && ay >= top - 4 && ay <= top + bh + 4;
-    const d = ax !== null && ay !== null ? Math.hypot(left + bw / 2 - ax, top + bh / 2 - ay) + (cov ? 1e3 : 0) : 0;
-    const sc = ov * 1e6 + d;
-    if (sc < bestScore - 0.5) {
-      bestScore = sc;
-      best = { left, top, width: bw, height: bh, overlapArea: ov };
-    }
+  const isOpts = !Array.isArray(options);
+  const obstacles = isOpts ? (options as SafeOverlayOptions).obstacles : options;
+  const anchor = normalizeOverlayAnchor(isOpts ? (options as SafeOverlayOptions).anchor : null);
+  const m = isOpts ? ((options as SafeOverlayOptions).margin ?? 12) : 12;
+  const [maxX, maxY] = [Math.max(m, vp.width - box.width - m), Math.max(m, vp.height - box.height - m)];
+  const p = computeSafePadding(vp, obstacles, { base: m, gap: m });
+  const bounds = {
+    sL: p.left,
+    sR: Math.max(m, vp.width - p.right - box.width),
+    sT: p.top,
+    sB: Math.max(m, vp.height - p.bottom - box.height),
+    m,
+    maxX,
+    maxY,
   };
-  if (ax !== null && ay !== null) {
-    for (const dx of [16, -bw - 16]) for (const dy of [-bh - 16, 16, -bh / 2]) test(ax + dx, ay + dy);
-    for (const o of obstacles)
-      if (o.width > 0 && o.height > 0) {
-        test(o.left + o.width + m, ay - bh / 2);
-        test(o.left - bw - m, ay - bh / 2);
-        test(ax - bw / 2, o.top - bh - m);
-        test(ax - bw / 2, o.top + o.height + m);
-      }
+
+  let best: SafeOverlayPlacement = { left: m, top: m, width: box.width, height: box.height, overlapArea: 1e12 };
+  let bestScore = 1e18;
+  for (const [rx, ry] of collectOverlayCandidates(bounds, box, { obstacles, anchor })) {
+    const rect = {
+      left: Math.max(m, Math.min(maxX, rx)),
+      top: Math.max(m, Math.min(maxY, ry)),
+      width: box.width,
+      height: box.height,
+    };
+    const { placement, score } = scoreCandidateRect(rect, obstacles, anchor);
+    if (score < bestScore - 0.5) {
+      bestScore = score;
+      best = placement;
+    }
   }
-  for (const x of [sL, sR, m, maxX]) for (const y of [sT, sB]) test(x, y);
-  test((sL + sR) / 2, (sT + sB) / 2);
   return best;
 }

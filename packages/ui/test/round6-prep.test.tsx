@@ -159,7 +159,11 @@ describe("Round 6A UI capabilities: mobile canvas CSS, 3D globe, playback speeds
     );
 
     // 5 buckets -> 4 symmetric thresholds around 0
-    const evenBreaks = computeAutoBreaks(signedFeatures, "delta", 5, "quantile", undefined, "blue-neutral-rust");
+    const evenBreaks = computeAutoBreaks(signedFeatures, "delta", {
+      buckets: 5,
+      method: "quantile",
+      palette: "blue-neutral-rust",
+    });
     expect(evenBreaks).toHaveLength(4);
     expect(evenBreaks[0]).toBe(-evenBreaks[3]);
     expect(evenBreaks[1]).toBe(-evenBreaks[2]);
@@ -167,13 +171,21 @@ describe("Round 6A UI capabilities: mobile canvas CSS, 3D globe, playback speeds
     expect(evenBreaks[2]).toBeGreaterThan(0);
 
     // 4 buckets -> 3 symmetric thresholds with 0 at center
-    const oddBreaks = computeAutoBreaks(signedFeatures, "delta", 4, "equal-interval", undefined, "blue-neutral-rust");
+    const oddBreaks = computeAutoBreaks(signedFeatures, "delta", {
+      buckets: 4,
+      method: "equal-interval",
+      palette: "blue-neutral-rust",
+    });
     expect(oddBreaks).toHaveLength(3);
     expect(oddBreaks[1]).toBe(0);
     expect(oddBreaks[0]).toBe(-oddBreaks[2]);
 
     // Non-diverging palette does NOT force symmetry around 0
-    const seqBreaks = computeAutoBreaks(signedFeatures, "delta", 4, "equal-interval", undefined, "blues");
+    const seqBreaks = computeAutoBreaks(signedFeatures, "delta", {
+      buckets: 4,
+      method: "equal-interval",
+      palette: "blues",
+    });
     expect(seqBreaks[0]).not.toBe(-seqBreaks[2]);
 
     // Renders symmetric legend labels inside <honua-exploration>

@@ -85,16 +85,18 @@ function geometryForPreset(geom: Geometry, viz: VisualizationPreset | null): Geo
   return geom;
 }
 
+export interface ApplyMapCameraOptions {
+  readonly reducedMotion?: boolean;
+  readonly padding?: number | { top: number; right: number; bottom: number; left: number };
+}
+
 /**
  * Applies a `CameraState` to a MapLibre-compatible map instance while respecting
  * `prefers-reduced-motion: reduce` (using instant `jumpTo` / `duration: 0` instead of animated `flyTo`).
  */
-export function applyMapCamera(
-  map: HonuaMapLike,
-  cam: CameraState,
-  reducedMotion = prefersReducedMotion(),
-  padding: number | { top: number; right: number; bottom: number; left: number } = 48,
-): void {
+export function applyMapCamera(map: HonuaMapLike, cam: CameraState, options?: boolean | ApplyMapCameraOptions): void {
+  const reducedMotion = typeof options === "boolean" ? options : (options?.reducedMotion ?? prefersReducedMotion());
+  const padding = typeof options === "boolean" ? 48 : (options?.padding ?? 48);
   const dur = reducedMotion || cam.duration === 0 ? 0 : (cam.duration ?? 550);
   if (cam.bounds) {
     map.fitBounds?.(
@@ -206,6 +208,7 @@ export class HonuaMapElement extends HonuaBaseElement {
   #ncU = 0;
   #proj: "mercator" | "globe" | null = null;
   #aPt = false;
+  #ePt = false;
   #lPp: string | null = null;
   #pRf = 0;
 
@@ -350,6 +353,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
     this.#pRf = 0;
     this.#aPt = false;
+    this.#ePt = false;
     this.#lPp = null;
     if (this.#eT) {
       clearTimeout(this.#eT);
@@ -390,7 +394,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         this.#pDw = true;
       }
     }
-    const explicitPitch = this.followsSlice("camera") ? this.#apCam(snapshot) : false;
+    if (this.followsSlice("camera")) this.#apCam(snapshot);
     this.#uStat(snapshot);
     this.#uPop(snapshot);
     this.#uSw(snapshot);
@@ -402,7 +406,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.ready && this.ml) {
       this.#pBm(snapshot);
       this.#syncL(snapshot);
-      this.#sAP(snapshot, explicitPitch);
+      this.#sAP(snapshot);
       this.#sDraw();
     }
   }
@@ -444,18 +448,16 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.#iPr = true;
       return;
     }
-    const preset = buildPresetFromAttributes(
-      pAttr,
-      a("field") ?? snap.colorField,
-      snap.allFeatures,
-      a("breaks"),
-      a("palette"),
-      snap.categoryColors,
-      a("classification"),
-      a("unit"),
-      a("normalize-by"),
-      a("color-field"),
-    );
+    const preset = buildPresetFromAttributes(pAttr, snap.allFeatures, {
+      field: a("field") ?? snap.colorField,
+      breaksAttr: a("breaks"),
+      paletteAttr: a("palette"),
+      categoryColors: snap.categoryColors,
+      classificationAttr: a("classification"),
+      unitAttr: a("unit"),
+      normalizeByAttr: a("normalize-by"),
+      colorFieldAttr: a("color-field"),
+    });
     if (preset) {
       this.#iPr = snap.allFeatures.length > 0;
       if (!fViz || !this.canPublish("visualization")) this.#lVz = preset;
@@ -524,23 +526,33 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  #apCam(snapshot: ExplorationSnapshot, forceInstant = false): boolean {
+  #apCam(snapshot: ExplorationSnapshot, forceInstant = false): void {
     const cam = snapshot.camera;
-    if (!cam || cam.seq === undefined || cam.seq === this.#lCs) return false;
-    const hasPitch = cam.pitch !== undefined;
-    if (hasPitch) this.#aPt = false;
+    if (!cam) {
+      this.#ePt = false;
+      return;
+    }
+    if (cam.seq === undefined || cam.seq === this.#lCs) return;
+    if (cam.pitch !== undefined) {
+      this.#ePt = true;
+      this.#aPt = false;
+    }
     if (this.ml && !this.ready) {
       this.pCam = cam;
-      return hasPitch;
+      return;
     }
     if (this.ml && this.ready) {
       const instant = forceInstant || cam.duration === 0 || prefersReducedMotion();
-      const pad = cam.bounds ? this.#safePad(48) : 48;
+      const padding = cam.bounds ? this.#safePad(48) : 48;
       this.#lCs = cam.seq;
-      this.#rEc(instant ? 0 : (cam.duration ?? 550), () => this.ml && applyMapCamera(this.ml, cam, instant, pad), cam);
-      return hasPitch;
+      this.#rEc(
+        instant ? 0 : (cam.duration ?? 550),
+        () => this.ml && applyMapCamera(this.ml, cam, { reducedMotion: instant, padding }),
+        cam,
+      );
+      return;
     }
-    if (!this.svgMode) return hasPitch;
+    if (!this.svgMode) return;
     this.#lCs = cam.seq;
     let bbox: BBox | null = null;
     if (cam.bounds) {
@@ -556,7 +568,6 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.#svgX = this.#svgY = 0;
       if (this.canPublish("extent")) this.cx?.setExtent(bbox, this.actorId);
     }
-    return hasPitch;
   }
 
   #eCm(opts: Record<string, unknown>, dur: number): void {
@@ -571,9 +582,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     });
   }
 
-  #sAP(snapshot: ExplorationSnapshot, explicitPitch: boolean): void {
-    if (!this.ml || !this.ready || this.svgMode || explicitPitch) return;
+  #sAP(snapshot: ExplorationSnapshot): void {
+    if (!this.ml || !this.ready || this.svgMode) return;
     if (this.#gViz(snapshot)?.kind === "extrusion") {
+      if (this.#ePt) return;
       if (!this.#aPt && (this.ml.getPitch?.() ?? 0) < 15) {
         this.#aPt = true;
         this.#eCm({ pitch: 50, bearing: -16 }, 600);
@@ -971,16 +983,14 @@ export class HonuaMapElement extends HonuaBaseElement {
     this.pCam = null;
     const fCam = this.followsSlice("camera");
     const target = fCam ? (pending ?? (snap.camera && snap.camera.seq !== this.#lCs ? snap.camera : null)) : null;
-    let explicitPitch = !this.iLd && this.gn("pitch") !== null;
+    if (!this.iLd && this.gn("pitch") !== null) this.#ePt = true;
     if (target) {
       this.#lCs = -1;
-      explicitPitch =
-        this.#apCam({ ...snap, camera: { ...target, seq: target.seq ?? snap.camera?.seq ?? 0 } }, true) ||
-        explicitPitch;
+      this.#apCam({ ...snap, camera: { ...target, seq: target.seq ?? snap.camera?.seq ?? 0 } }, true);
     } else if (!this.iLd && !this.ga("center") && !(fCam && snap.camera)) {
       this.#fitD(true);
     }
-    this.#sAP(snap, explicitPitch);
+    this.#sAP(snap);
     if (!this.iLd) {
       this.iLd = true;
       this.#pExt();
@@ -1164,7 +1174,7 @@ export class HonuaMapElement extends HonuaBaseElement {
         gs(pSrc)?.setData?.(pFc);
       }
       const before = findFirstLabelLayerId(map);
-      for (const spec of buildPrimaryLayerSpecs(pSrc, viz, pal.dark)) {
+      for (const spec of buildPrimaryLayerSpecs(pSrc, viz, pal.dark ? "dark" : "light")) {
         map.addLayer?.(
           spec,
           spec.type === "fill" || spec.type === "line" || spec.type === "heatmap" ? before : undefined,
@@ -1272,8 +1282,8 @@ export class HonuaMapElement extends HonuaBaseElement {
             ? ring(g.coordinates, false)
             : "";
     const parts = [`<rect width="${w}" height="${h}" fill="${escapeHtml(pal.bg)}"/>`];
-    const st = (f: string, o: string, s: string, sw: string, ex = "") =>
-      `${ex} fill="${f}" fill-opacity="${o}" stroke="${s}" stroke-width="${sw}"`;
+    const st = (f: string, s: string, ex = "") =>
+      `${ex} fill="${f.split("|")[0]}" fill-opacity="${f.split("|")[1]}" stroke="${s.split("|")[0]}" stroke-width="${s.split("|")[1]}"`;
     const draw = (g: Geometry | null | undefined, r: number, a: string, pA?: string) => {
       if (!g) return;
       if (g.type === "Point") {
@@ -1306,12 +1316,10 @@ export class HonuaMapElement extends HonuaBaseElement {
         draw(
           f.geometry,
           7,
-          st(escapeHtml(l.color ?? (isZ ? "#f2555a" : "#f59e0b")), "1", "#fff", "2", ia),
+          st(`${escapeHtml(l.color ?? (isZ ? "#f2555a" : "#f59e0b"))}|1`, "#fff|2", ia),
           st(
-            isO && f.geometry?.type.includes("Line") ? "none" : col,
-            isZ ? ".18" : isO ? ".28" : "1",
-            l.kind === "context" ? escapeHtml(pal.stroke) : col,
-            l.kind === "context" ? "1.2" : "2",
+            `${isO && f.geometry?.type.includes("Line") ? "none" : col}|${isZ ? ".18" : isO ? ".28" : "1"}`,
+            `${l.kind === "context" ? escapeHtml(pal.stroke) : col}|${l.kind === "context" ? "1.2" : "2"}`,
             ia,
           ),
         );
@@ -1344,8 +1352,8 @@ export class HonuaMapElement extends HonuaBaseElement {
         draw(
           f.geometry,
           r,
-          st(isH ? "#e69f00" : alert ? "#f2555a" : col, isH ? ".28" : ".94", "#fff", sel ? "2.4" : "1.6", idA),
-          st(col, sel ? ".92" : ".78", sel ? "var(--honua-ink)" : "#fff", sel ? "2.5" : "1.1", idA),
+          st(`${isH ? "#e69f00" : alert ? "#f2555a" : col}|${isH ? ".28" : ".94"}`, `#fff|${sel ? "2.4" : "1.6"}`, idA),
+          st(`${col}|${sel ? ".92" : ".78"}`, `${sel ? "var(--honua-ink)" : "#fff"}|${sel ? "2.5" : "1.1"}`, idA),
         );
       });
     }
@@ -1355,10 +1363,8 @@ export class HonuaMapElement extends HonuaBaseElement {
         dg,
         0,
         st(
-          dg.type === "Polygon" ? "#0b6e8c" : "none",
-          ".2",
-          "#0b6e8c",
-          "2.4",
+          `${dg.type === "Polygon" ? "#0b6e8c" : "none"}|.2`,
+          "#0b6e8c|2.4",
           'data-draw-geom="true" stroke-dasharray="5 3"',
         ),
       );
@@ -1405,13 +1411,11 @@ export class HonuaMapElement extends HonuaBaseElement {
   }
 
   #cMap(snapshot: ExplorationSnapshot): Readonly<Record<string, string>> | null {
-    return resolveFeatureCategoryMap(
-      snapshot.allFeatures,
-      snapshot.features,
-      this.#gViz(snapshot),
-      this.ga("color-field") ?? snapshot.colorField,
-      snapshot.categoryColors,
-    );
+    return resolveFeatureCategoryMap(snapshot.allFeatures, snapshot.features, {
+      viz: this.#gViz(snapshot),
+      fallbackField: this.ga("color-field") ?? snapshot.colorField,
+      categoryColors: snapshot.categoryColors,
+    });
   }
 
   #fCol(
@@ -1420,8 +1424,9 @@ export class HonuaMapElement extends HonuaBaseElement {
     isDark = false,
     catMap?: Readonly<Record<string, string>> | null,
   ): string {
-    return resolveFeatureFillColor(feature, snapshot.allFeatures, this.#gViz(snapshot), {
-      dark: isDark,
+    return resolveFeatureFillColor(feature, snapshot.allFeatures, {
+      viz: this.#gViz(snapshot),
+      theme: isDark ? "dark" : "light",
       colorField: this.ga("color-field") ?? snapshot.colorField,
       catMap,
       getCategoryColor: this.cx ? (k) => this.cx!.getCategoryColor(k) : undefined,
@@ -1496,7 +1501,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     return obs.length ? computeSafePadding(mr, obs, basePad) : basePad;
   }
 
-  #posPop(feat: Feature, allowPan = false): void {
+  #posPop(feat: Feature, panMode: "none" | "pan" = "none"): void {
     const el = this.#ppEl;
     if (!el || el.hidden) return;
     const mr = (this.#sh ?? this).getBoundingClientRect();
@@ -1511,7 +1516,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       } catch {}
     }
     if (
-      allowPan &&
+      panMode === "pan" &&
       c &&
       a &&
       this.ready &&
@@ -1523,8 +1528,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     const pos = findSafeOverlayRect(
       mr,
       { width: el.offsetWidth || pr.width || 240, height: el.offsetHeight || pr.height || 180 },
-      obs,
-      a,
+      { obstacles: obs, anchor: a },
     );
     el.style.left = `${Math.round(pos.left)}px`;
     el.style.top = `${Math.round(pos.top)}px`;
@@ -1555,7 +1559,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.cx.selectFeature(null, { ...this.ao, openDrawer: false });
       this.render(this.cx.getSnapshot());
     });
-    this.#posPop(feat, isNew);
+    this.#posPop(feat, isNew ? "pan" : "none");
     if (typeof requestAnimationFrame === "function") {
       if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
       this.#pRf = requestAnimationFrame(() => {
