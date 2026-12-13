@@ -1,9 +1,10 @@
 import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField, VisualizationPreset } from "@honua/sdk";
+import type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule } from "@honua/sdk/carto";
 import type { BBox, Feature, Geometry } from "geojson";
 
-export type MetricStat = "count" | "sum" | "avg" | "min" | "max";
+export type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule };
 
-export type AlertSeverity = "info" | "warning" | "high" | "critical" | "error" | "success";
+export type MetricStat = "count" | "sum" | "avg" | "min" | "max";
 
 export interface FilterClause {
   readonly ownerId: string;
@@ -127,42 +128,6 @@ export interface VisibleFeaturesOptions {
   readonly followExtent?: boolean;
   readonly excludeOwnerId?: string;
   readonly ignoreFilters?: boolean;
-}
-
-export type InteractionActionType =
-  | "setFilter"
-  | "clearFilter"
-  | "selectFeature"
-  | "openDrawer"
-  | "closeDrawer"
-  | "notify"
-  | "setViewport";
-
-export interface InteractionRule {
-  readonly id?: string;
-  readonly on: string;
-  readonly from?: string;
-  readonly action: InteractionActionType;
-  readonly ownerId?: string;
-  readonly field?: string;
-  readonly op?: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "like";
-  readonly value?: string | number | boolean;
-  readonly label?: string;
-  readonly severity?: AlertSeverity;
-  readonly title?: string;
-  readonly detail?: string;
-}
-
-export interface InteractionEventPayload {
-  readonly type: string;
-  readonly sourceId?: string;
-  readonly from?: string;
-  readonly feature?: Feature<Geometry, Record<string, unknown>> | null;
-  readonly featureId?: string | null;
-  readonly properties?: Readonly<Record<string, unknown>>;
-  readonly category?: string;
-  readonly value?: unknown;
-  readonly viewport?: ViewportState;
 }
 
 export interface ExplorationListenerOptions {

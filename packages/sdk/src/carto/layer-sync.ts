@@ -1,7 +1,32 @@
+import type { BBox, Geometry } from "geojson";
+import { computeGeometryCentroid } from "../geometry/index.js";
 import type { VisualizationPreset } from "../types.js";
 import type { CartoTheme } from "./color.js";
 import { findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
+
+export interface MapCameraTarget {
+  fitBounds?(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
+  jumpTo?(options: Record<string, unknown>): void;
+  flyTo?(options: Record<string, unknown>): void;
+  easeTo?(options: Record<string, unknown>): void;
+}
+
+export interface MapCameraInput {
+  readonly center?: readonly [number, number];
+  readonly zoom?: number;
+  readonly pitch?: number;
+  readonly bearing?: number;
+  readonly bounds?: BBox;
+  readonly duration?: number;
+}
+
+export interface MapCameraPadding {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
 
 export interface MapLayerPaintTarget {
   getLayer?(id: string): unknown;
@@ -167,4 +192,48 @@ export function syncOverlayAndPrimaryOrder(
     for (const id of ids) move(id);
   }
   for (const id of ["honua-draw-src-fill", "honua-draw-src-line", "honua-draw-src-pts"]) move(id);
+}
+
+export function geometryForPreset(geom: Geometry, viz: VisualizationPreset | null): Geometry {
+  if (!viz) return geom;
+  if (
+    (viz.kind === "proportional-symbol" || viz.kind === "heatmap" || viz.kind === "cluster") &&
+    (geom.type === "Polygon" || geom.type === "MultiPolygon")
+  ) {
+    const centroid = computeGeometryCentroid(geom);
+    if (centroid) return { type: "Point", coordinates: centroid };
+  }
+  return geom;
+}
+
+export function applyMapCameraState(
+  map: MapCameraTarget,
+  cam: MapCameraInput,
+  options: { readonly reducedMotion: boolean; readonly padding: number | MapCameraPadding },
+): void {
+  const dur = options.reducedMotion || cam.duration === 0 ? 0 : (cam.duration ?? 550);
+  if (cam.bounds) {
+    map.fitBounds?.(
+      [
+        [cam.bounds[0], cam.bounds[1]],
+        [cam.bounds[2], cam.bounds[3]],
+      ],
+      { padding: options.padding, maxZoom: cam.zoom ?? 15, duration: dur },
+    );
+    return;
+  }
+  const target: Record<string, unknown> = {
+    ...(cam.center ? { center: [cam.center[0], cam.center[1]] } : {}),
+    ...(cam.zoom !== undefined ? { zoom: cam.zoom } : {}),
+    ...(cam.pitch !== undefined ? { pitch: cam.pitch } : {}),
+    ...(cam.bearing !== undefined ? { bearing: cam.bearing } : {}),
+  };
+  if (dur === 0) {
+    if (map.jumpTo) map.jumpTo(target);
+    else map.easeTo?.({ ...target, duration: 0 });
+  } else {
+    const anim = { ...target, duration: dur };
+    if (map.flyTo) map.flyTo(anim);
+    else map.easeTo?.(anim);
+  }
 }

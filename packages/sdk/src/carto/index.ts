@@ -96,12 +96,20 @@ export type {
   TocRenderOptions,
 } from "./toc.js";
 export {
+  applyMapCameraState,
   applyPrimaryLayerOpacity,
   buildOverlayLayerSpecs,
+  geometryForPreset,
   resolveOverlayPaintOpacity,
   syncOverlayAndPrimaryOrder,
 } from "./layer-sync.js";
-export type { MapLayerOrderTarget, MapLayerPaintTarget } from "./layer-sync.js";
+export type {
+  MapCameraInput,
+  MapCameraPadding,
+  MapCameraTarget,
+  MapLayerOrderTarget,
+  MapLayerPaintTarget,
+} from "./layer-sync.js";
 export {
   buildFilterFromRule,
   compileInteractions,
