@@ -336,6 +336,9 @@ export interface HonuaIntrinsicElements {
     HonuaLayerListElement,
     HonuaCouplingProps & {
       label?: string;
+      "allow-reorder"?: BoolAttr;
+      "show-opacity"?: BoolAttr;
+      searchable?: BoolAttr;
     }
   >;
   "honua-legend": HonuaElementBaseProps<

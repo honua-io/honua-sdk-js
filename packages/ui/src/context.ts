@@ -7,6 +7,15 @@ import type {
   SourceField,
   VisualizationPreset,
 } from "@honua/sdk";
+import {
+  aggregateMetric,
+  clampLayerOpacity,
+  computeLayerFeaturesBBox,
+  exportFeaturesCsv,
+  filterFeaturesBySearch,
+  inferFields,
+  reorderLayerList,
+} from "@honua/sdk/carto";
 import { computeGeometryBBox, geometryIntersects } from "@honua/sdk/geometry";
 import type { BBox, Feature, Geometry } from "geojson";
 import { formatLabel } from "./format.js";
@@ -66,26 +75,6 @@ function filterByExtent(features: readonly Feature[], extent: BBox | null): Feat
     if (bbox && bboxesIntersect(bbox, extent)) out.push(feature);
   }
   return out;
-}
-
-function inferFields(features: readonly Feature[]): SourceField[] {
-  const fieldsByName = new Map<string, SourceField["type"]>();
-  for (const feature of features.slice(0, 64)) {
-    for (const [key, value] of Object.entries(feature.properties ?? {})) {
-      if (fieldsByName.has(key) || value === null || value === undefined) continue;
-      const valueType = typeof value;
-      fieldsByName.set(
-        key,
-        valueType === "number" || valueType === "boolean" || valueType === "string" ? valueType : "json",
-      );
-    }
-  }
-  return [...fieldsByName.entries()].map(([name, type]) => ({ name, type }));
-}
-
-function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 interface SubscriberEntry {
@@ -567,6 +556,45 @@ export class ExplorationContext implements Disposable {
     if (changed) this.#commit(options);
   }
 
+  setLayerOpacity(layerId: string, opacity: number, options?: MutationOptions): void {
+    if (this.#disposed) return;
+    const nextOpacity = clampLayerOpacity(opacity);
+    let changed = false;
+    this.#layers = this.#layers.map((layer) => {
+      if (layer.id !== layerId) return layer;
+      if ((layer.opacity ?? 1) !== nextOpacity) changed = true;
+      return { ...layer, opacity: nextOpacity };
+    });
+    if (changed) this.#commit(options);
+  }
+
+  toggleLayerGroup(group: string, visible: boolean, options?: MutationOptions): void {
+    if (this.#disposed) return;
+    let changed = false;
+    this.#layers = this.#layers.map((layer) => {
+      if (layer.group !== group) return layer;
+      if (layer.visible !== visible) changed = true;
+      return { ...layer, visible };
+    });
+    if (changed) this.#commit(options);
+  }
+
+  reorderLayer(layerId: string, toIndex: number, options?: MutationOptions): void {
+    if (this.#disposed) return;
+    const next = reorderLayerList(this.#layers, layerId, toIndex);
+    if (!next) return;
+    this.#layers = next;
+    this.#commit(options);
+  }
+
+  zoomToLayer(layerId: string, options?: MutationOptions): void {
+    if (this.#disposed) return;
+    const layer = this.#layers.find((entry) => entry.id === layerId);
+    if (!layer) return;
+    const bounds = computeLayerFeaturesBBox(layer, this.#allFeatures);
+    if (bounds) this.setCamera({ bounds, duration: 550 }, options);
+  }
+
   notify(
     alert: Omit<AlertMessage, "id" | "timestamp" | "dismissible"> & {
       readonly id?: string;
@@ -739,12 +767,7 @@ export class ExplorationContext implements Disposable {
         : rows[0]?.properties
           ? Object.keys(rows[0].properties)
           : [];
-    return [
-      columns.map(csvCell).join(","),
-      ...rows.map((feature) =>
-        columns.map((column) => csvCell((feature.properties as Record<string, unknown> | null)?.[column])).join(","),
-      ),
-    ].join("\n");
+    return exportFeaturesCsv(rows, columns);
   }
 
   exportGeoJson(options?: { readonly followExtent?: boolean; readonly ignoreFilters?: boolean }): string {
@@ -809,15 +832,7 @@ export class ExplorationContext implements Disposable {
   }
 
   #filterBySearch(features: readonly Feature[]): Feature[] {
-    const query = this.#searchText.trim().toLowerCase();
-    if (!query) return [...features];
-    return features.filter(
-      (feature) =>
-        getFeatureId(feature).toLowerCase().includes(query) ||
-        Object.values(feature.properties ?? {}).some(
-          (value) => value != null && String(value).toLowerCase().includes(query),
-        ),
-    );
+    return filterFeaturesBySearch(features, this.#searchText, getFeatureId);
   }
 
   #buildSnapshot(): ExplorationSnapshot {
@@ -880,27 +895,6 @@ export class ExplorationContext implements Disposable {
 
 export function combineFilterExprs(exprs: readonly FilterExpr[]): FilterExpr | null {
   return exprs.length === 0 ? null : exprs.length === 1 ? exprs[0] : filter.and(...exprs);
-}
-
-function aggregateMetric(features: readonly Feature[], stat: MetricStat, field?: string): number {
-  if (stat === "count") return features.length;
-  if (!field || !features.length) return 0;
-  let sum = 0;
-  let count = 0;
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const feature of features) {
-    const raw = (feature.properties as Record<string, unknown> | null)?.[field];
-    if (raw === null || raw === undefined || raw === "") continue;
-    const numeric = typeof raw === "number" ? raw : Number(raw);
-    if (!Number.isFinite(numeric)) continue;
-    sum += numeric;
-    count += 1;
-    if (numeric < min) min = numeric;
-    if (numeric > max) max = numeric;
-  }
-  if (!count) return 0;
-  return stat === "sum" ? sum : stat === "avg" ? sum / count : stat === "min" ? min : max;
 }
 
 export function createExplorationContext(options?: ExplorationContextOptions): ExplorationContext {

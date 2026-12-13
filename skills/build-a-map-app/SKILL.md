@@ -58,7 +58,7 @@ Direct children with `slot="top|left|right|bottom"` float over `<honua-map>`. `<
     <honua-scale-bar unit="metric"></honua-scale-bar>
   </honua-map>
   <div slot="top" class="honua-panel"><button type="button" data-honua-toggle="left">Layers</button><button type="button" data-honua-toggle="right">Legend</button><honua-export formats="csv,geojson,png" title="Maui Solar"></honua-export><button type="button" data-honua-toggle="presentation">Present (Ctrl+.)</button></div>
-  <div slot="left"><honua-layer-list label="Layers"></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
+  <div slot="left"><honua-layer-list label="Layers" searchable></honua-layer-list><honua-swipe before="reef-2015" after="reef-2025" before-label="2015" after-label="2025" position="50" active="true" label="Reef Change"></honua-swipe></div>
   <div slot="right"><honua-legend title="Legend" interactive follow-extent></honua-legend></div>
   <div slot="bottom"><honua-time-slider field="year" speeds="1,4,10" label="Timeline"></honua-time-slider></div>
   <honua-feature-inspection title="Site {name}" fields="zone,risk"></honua-feature-inspection>
@@ -77,11 +77,11 @@ export function bindCartoStudio(exp: HonuaExplorationElement, mapEl: HonuaMapEle
   registerHonuaSource("maui-local", {
     features: sites, colorField: "zone",
     layers: [
-      { id: "reef-2015", label: "Reef 2015", visible: true, kind: "overlay", color: "#009e73", features: sites.slice(0, 1) },
-      { id: "reef-2025", label: "Reef 2025", visible: true, kind: "overlay", color: "#d55e00", features: sites.slice(1, 2) },
+      { id: "reef-2015", label: "Reef 2015", visible: true, kind: "overlay", group: "Reef Survey", opacity: 0.9, color: "#009e73", features: sites.slice(0, 1) },
+      { id: "reef-2025", label: "Reef 2025", visible: true, kind: "overlay", group: "Reef Survey", opacity: 0.9, color: "#d55e00", features: sites.slice(1, 2) },
     ],
   });
-  defineHonuaElements(); mapEl.setProjection("globe"); exp.context.setBasemap("paper");
+  defineHonuaElements(); mapEl.setProjection("globe"); exp.context.setBasemap("paper"); exp.context.setLayerOpacity("reef-2015", 0.85);
   const preset: VisualizationPreset = { kind: "proportional-symbol", field: "risk", minRadius: 6, maxRadius: 22, palette: "ink-vermilion", unit: "pts" };
   exp.context.setVisualization(preset); exp.context.selectFeature(null);
   const onClick = (ev: Event) => console.log(escapeHtml(String((ev as CustomEvent<{ lngLat: [number, number] }>).detail.lngLat)));

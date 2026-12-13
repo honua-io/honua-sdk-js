@@ -69,6 +69,9 @@ export interface LayerEntry {
   readonly legendItems?: readonly LegendItem[];
   readonly interactive?: boolean;
   readonly showInLegend?: boolean;
+  readonly group?: string;
+  readonly opacity?: number;
+  readonly description?: string;
 }
 
 export interface ExplorationSnapshot {

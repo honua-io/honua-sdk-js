@@ -3,11 +3,13 @@ import type { FilterExpr } from "@honua/sdk";
 import {
   type SnapshotLegend,
   type SnapshotLegendItem,
-  SnapshotPainter,
   buildLegendModel,
-  legendModelToSnapshot,
+  buildTocStructKey,
+  captureMapSnapshot,
+  clampLayerOpacity,
+  renderTocBodyHtml,
 } from "@honua/sdk/carto";
-import { isTruthyAttr, resolveBasemapPalette, resolveBasemapStyleSpec } from "../carto.js";
+import { isTruthyAttr, resolveBasemapStyleSpec } from "../carto.js";
 import {
   ICONS,
   btnHtml,
@@ -78,33 +80,186 @@ export class HonuaFilterBuilderElement extends HonuaBaseElement {
   }
 }
 
+const flipSet = (set: Set<string>, key: string) => (set.has(key) ? set.delete(key) : set.add(key));
+
 export class HonuaLayerListElement extends HonuaBaseElement {
-  static readonly observedAttributes = ["label", ...HONUA_COUPLING_ATTRIBUTES] as const;
+  static readonly observedAttributes = [
+    "label",
+    "allow-reorder",
+    "show-opacity",
+    "searchable",
+    ...HONUA_COUPLING_ATTRIBUTES,
+  ] as const;
+
+  #col = new Set<string>();
+  #exp = new Set<string>();
+  #q = "";
+  #drag: string | null = null;
+  #key = "";
+  #snap: ExplorationSnapshot | null = null;
+  #bound = false;
 
   constructor() {
     super("layer-list");
   }
 
+  #bind(): void {
+    if (this.#bound) return;
+    this.#bound = true;
+    this.addEventListener("click", (ev) => this.#onClick(ev));
+    this.addEventListener("change", (ev) => {
+      const el = ev.target as HTMLInputElement | null;
+      if (el?.matches("input[data-layer-id]") && el.dataset.layerId) {
+        this.cx?.toggleLayer(el.dataset.layerId, el.checked, this.ao);
+      }
+    });
+    this.addEventListener("input", (ev) => this.#onInput(ev));
+    for (const type of ["dragstart", "dragover", "dragleave", "drop", "dragend"] as const) {
+      this.addEventListener(type, (ev) => this.#onDrag(ev as DragEvent));
+    }
+  }
+
+  #ensureShell(title: string, searchable: boolean): void {
+    const hasList = Boolean(this.querySelector(".honua-toc-list"));
+    const hasSearch = Boolean(this.querySelector(".honua-toc-search"));
+    if (!hasList || hasSearch !== searchable) {
+      const searchHtml = searchable
+        ? `<div class="honua-toc-search"><span class="honua-search-icon">${ICONS.search}</span><input type="search" class="honua-input" data-toc-search placeholder="Filter layers…" aria-label="Filter layers" value="${escapeHtml(this.#q)}"/></div>`
+        : "";
+      this.innerHTML = panelHtml(
+        `${ICONS.layers}<span data-toc-title>${escapeHtml(title)}</span>`,
+        `${searchHtml}<div class="honua-toc-list"></div>`,
+        `<span class="honua-panel-meta" data-toc-count></span>`,
+        "honua-layer-items",
+      );
+      this.#key = "";
+      return;
+    }
+    const titleEl = this.querySelector("[data-toc-title]");
+    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+  }
+
+  #onClick(ev: Event): void {
+    const snap = this.#snap;
+    const t = ev.target as Element | null;
+    if (!snap || !t) return;
+    const gTog = t.closest<HTMLElement>("[data-group-toggle]")?.dataset.groupToggle;
+    if (gTog) {
+      return void this.cx?.toggleLayerGroup(gTog, !snap.layers.some((l) => l.group === gTog && l.visible), this.ao);
+    }
+    const gCol = t.closest<HTMLElement>("[data-group-collapse]")?.dataset.groupCollapse;
+    if (gCol) {
+      flipSet(this.#col, gCol);
+      return void this.render(snap);
+    }
+    const tog = t.closest<HTMLElement>("[data-layer-toggle]")?.dataset.layerToggle;
+    if (tog) {
+      const layer = snap.layers.find((x) => x.id === tog);
+      if (layer) this.cx?.toggleLayer(layer.id, !layer.visible, this.ao);
+      return;
+    }
+    const exp = t.closest<HTMLElement>("[data-layer-expand]")?.dataset.layerExpand;
+    if (exp) {
+      flipSet(this.#exp, exp);
+      return void this.render(snap);
+    }
+    const zm = t.closest<HTMLElement>("[data-layer-zoom]")?.dataset.layerZoom;
+    if (zm) return void this.cx?.zoomToLayer(zm, this.ao);
+    const mv = t.closest<HTMLElement>("[data-layer-move]");
+    if (mv?.dataset.layerTarget) {
+      const idx = snap.layers.findIndex((x) => x.id === mv.dataset.layerTarget);
+      if (idx >= 0)
+        this.cx?.reorderLayer(mv.dataset.layerTarget, idx + (mv.dataset.layerMove === "up" ? -1 : 1), this.ao);
+    }
+  }
+
+  #onInput(ev: Event): void {
+    const el = ev.target as HTMLInputElement | null;
+    if (!el) return;
+    if (el.matches("[data-toc-search]")) {
+      this.#q = el.value;
+      if (this.#snap) this.render(this.#snap);
+    } else if (el.dataset.layerOpacity) {
+      const pct = Math.max(0, Math.min(100, Number(el.value)));
+      if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) {
+        el.nextElementSibling.textContent = `${Math.round(pct)}%`;
+      }
+      this.cx?.setLayerOpacity(el.dataset.layerOpacity, pct / 100, this.ao);
+    }
+  }
+
+  #onDrag(ev: DragEvent): void {
+    const item = (ev.target as Element | null)?.closest<HTMLElement>("[data-toc-layer]");
+    const id = item?.dataset.tocLayer;
+    if (ev.type === "dragstart" && id) {
+      this.#drag = id;
+      ev.dataTransfer?.setData("text/plain", id);
+      if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+      item.classList.add("is-dragging");
+    } else if (ev.type === "dragover" && this.#drag && item) {
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      item.classList.add("is-drag-over");
+    } else if (ev.type === "dragleave" && item) {
+      item.classList.remove("is-drag-over");
+    } else if (ev.type === "drop" && item && id) {
+      ev.preventDefault();
+      item.classList.remove("is-drag-over");
+      const from = this.#drag || ev.dataTransfer?.getData("text/plain");
+      const to = this.#snap?.layers.findIndex((l) => l.id === id) ?? -1;
+      this.#drag = null;
+      if (from && to >= 0) this.cx?.reorderLayer(from, to, this.ao);
+    } else if (ev.type === "dragend") {
+      this.#drag = null;
+      this.querySelectorAll(".is-dragging,.is-drag-over").forEach((el) =>
+        el.classList.remove("is-dragging", "is-drag-over"),
+      );
+    }
+  }
+
+  #patchOpacity(snapshot: ExplorationSnapshot): void {
+    const byId = new Map(snapshot.layers.map((l) => [l.id, Math.round(clampLayerOpacity(l.opacity ?? 1) * 100)]));
+    this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]").forEach((el) => {
+      const pct = byId.get(el.dataset.layerOpacity ?? "");
+      if (pct === undefined) return;
+      if (document.activeElement !== el) el.value = String(pct);
+      if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) el.nextElementSibling.textContent = `${pct}%`;
+    });
+  }
+
   protected override render(snapshot: ExplorationSnapshot): void {
-    const rows = snapshot.layers.length
-      ? snapshot.layers
-          .map(
-            (l) =>
-              `<div class="honua-layer-row"><label class="honua-layer-label"><input type="checkbox" data-layer-id="${escapeHtml(l.id)}" ${l.visible ? "checked" : ""}/>${swatchHtml(l.color ?? "#0b7285")}<span>${escapeHtml(l.label)}</span></label>${metaHtml(String(l.kind === "primary" ? snapshot.features.length : (l.features?.length ?? "")))}</div>`,
-          )
-          .join("")
-      : emptyHtml("No layers registered.");
-    this.innerHTML = panelHtml(
-      `${ICONS.layers}<span>${escapeHtml(this.ga("label") ?? "Layers")}</span>`,
-      rows,
-      metaHtml(`${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}`),
-      "honua-layer-items",
-    );
-    this.on<HTMLInputElement>(
-      "input[data-layer-id]",
-      (i) => i.dataset.layerId && this.cx?.toggleLayer(i.dataset.layerId, i.checked, this.ao),
-      "change",
-    );
+    this.#snap = snapshot;
+    const allowReorder = this.ga("allow-reorder") !== "false" && this.ga("allow-reorder") !== "0";
+    const showOpacity = this.ga("show-opacity") !== "false" && this.ga("show-opacity") !== "0";
+    this.#bind();
+    this.#ensureShell(this.ga("label") ?? "Layers", isTruthyAttr(this, "searchable"));
+    const countEl = this.querySelector("[data-toc-count]");
+    if (countEl) countEl.textContent = `${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}`;
+    const key = buildTocStructKey(snapshot.layers, {
+      primaryCount: snapshot.features.length,
+      query: this.#q,
+      collapsedGroups: this.#col,
+      expandedLayers: this.#exp,
+      allowReorder,
+      showOpacity,
+    });
+    if (key === this.#key) {
+      this.#patchOpacity(snapshot);
+      return;
+    }
+    this.#key = key;
+    const list = this.querySelector(".honua-toc-list");
+    if (list) {
+      list.innerHTML = renderTocBodyHtml(snapshot.layers, {
+        primaryCount: snapshot.features.length,
+        query: this.#q,
+        allowReorder,
+        showOpacity,
+        collapsedGroups: this.#col,
+        expandedLayers: this.#exp,
+        icons: ICONS,
+      });
+    }
   }
 }
 
@@ -218,122 +373,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
   }
 }
 
-interface MapSnapshotOptions {
-  readonly title?: string;
-  readonly scaleText?: string;
-  readonly attribution?: string;
-  readonly legend?: SnapshotLegend | false;
-  readonly legendPosition?: "top-right" | "bottom-right" | "bottom-left" | "top-left";
-  readonly snapshot?: ExplorationSnapshot;
-  readonly scopeFeatures?: readonly ExplorationSnapshot["features"][number][];
-  readonly dark?: boolean;
-}
-
-function resolveSnapshotLegend(
-  mapEl: Element | null,
-  snap: ExplorationSnapshot | undefined,
-  options?: MapSnapshotOptions,
-): { readonly legend: SnapshotLegend; readonly position: string } | null {
-  if (options?.legend === false) return null;
-  const lEl = (mapEl?.closest("honua-exploration") ?? document).querySelector("honua-legend");
-  const legend =
-    options?.legend ??
-    (snap
-      ? legendModelToSnapshot(
-          buildLegendModel(snap, options?.scopeFeatures ?? snap.features, {
-            field: lEl?.getAttribute("field"),
-            unit: lEl?.getAttribute("unit"),
-            formatLabel,
-            formatCompact: fmtCompact,
-          }),
-          lEl?.getAttribute("title"),
-        )
-      : null);
-  if (!legend) return null;
-  let pos = options?.legendPosition as string | undefined;
-  if (!pos && lEl && mapEl) {
-    const [lr, mr] = [lEl.getBoundingClientRect(), mapEl.getBoundingClientRect()];
-    if (lr.width > 0 && mr.width > 0) {
-      pos = `${lr.top + lr.height / 2 < mr.top + mr.height / 2 ? "top" : "bottom"}-${lr.left + lr.width / 2 < mr.left + mr.width / 2 ? "left" : "right"}`;
-    }
-  }
-  return { legend, position: pos ?? "bottom-right" };
-}
-
-function paintSnapshotChrome(
-  ctx: CanvasRenderingContext2D,
-  mapEl: Element | null,
-  m: {
-    readonly w: number;
-    readonly h: number;
-    readonly d: boolean;
-    readonly s?: ExplorationSnapshot;
-    readonly o?: MapSnapshotOptions;
-  },
-): void {
-  const p = new SnapshotPainter(ctx);
-  const qt = (sel: string) => mapEl?.querySelector(sel)?.textContent?.trim() || "";
-  const title = m.o?.title?.trim() ?? "";
-  const right = [
-    m.o?.scaleText?.trim() || qt(".maplibregl-ctrl-scale"),
-    m.o?.attribution?.trim() || qt(".maplibregl-ctrl-attrib") || "Honua",
-  ]
-    .filter(Boolean)
-    .join("  ·  ");
-  const barH = p.drawCartoucheBar([m.w, m.h], title, right);
-  const res = resolveSnapshotLegend(mapEl, m.s, m.o);
-  if (res)
-    p.drawLegend(res.legend, {
-      width: m.w,
-      height: m.h,
-      barHeight: barH,
-      theme: m.d ? "dark" : "light",
-      position: res.position,
-    });
-}
-
-export function captureMapSnapshot(
-  mapEl: Element | null,
-  options?: MapSnapshotOptions,
-): { readonly dataUrl: string; readonly width: number; readonly height: number } | null {
-  if (typeof document === "undefined") return null;
-  const mapObj = (mapEl as { map?: { getCanvas?: () => HTMLCanvasElement; triggerRepaint?: () => void } } | null)?.map;
-  mapObj?.triggerRepaint?.();
-  const src = mapObj?.getCanvas?.() ?? mapEl?.querySelector<HTMLCanvasElement>("canvas") ?? null;
-  const [w, h] = [src?.width || 800, src?.height || 520];
-  const out = Object.assign(document.createElement("canvas"), { width: w, height: h });
-  const c = out.getContext?.("2d");
-  if (!c) {
-    const raw = src?.toDataURL?.("image/png");
-    return raw ? { dataUrl: raw, width: w, height: h } : null;
-  }
-  const snap =
-    options?.snapshot ??
-    (mapEl as { cx?: { getSnapshot?: () => ExplorationSnapshot } } | null)?.cx?.getSnapshot?.() ??
-    (
-      mapEl?.closest("honua-exploration") as { context?: { getSnapshot?: () => ExplorationSnapshot } } | null
-    )?.context?.getSnapshot?.();
-  const dark =
-    options?.dark ?? resolveBasemapPalette((snap?.basemap ?? mapEl?.getAttribute("basemap") ?? "").toLowerCase()).dark;
-  c.fillStyle = dark ? "#0f1b26" : "#f3efe6";
-  c.fillRect(0, 0, w, h);
-  if (src?.width && src.height) {
-    try {
-      c.drawImage(src, 0, 0, w, h);
-    } catch {}
-  }
-  const cw = (mapEl as HTMLElement | null)?.clientWidth ?? 0;
-  const dpr = cw > 0 && w > cw ? Math.min(3, w / cw) : 1;
-  c.save?.();
-  if (dpr !== 1) c.scale?.(dpr, dpr);
-  paintSnapshotChrome(c, mapEl, { w: w / dpr, h: h / dpr, d: dark, s: snap, o: options });
-  c.restore?.();
-  try {
-    return { dataUrl: out.toDataURL("image/png"), width: w, height: h };
-  } catch {
-    return null;
-  }
-}
+export { captureMapSnapshot };
 
 export class HonuaExportElement extends HonuaBaseElement {
   static readonly observedAttributes = [

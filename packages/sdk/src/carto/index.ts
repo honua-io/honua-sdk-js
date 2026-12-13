@@ -59,5 +59,53 @@ export type {
   ScatterModelOptions,
   ScatterPointItem,
 } from "./chart-models.js";
-export { SnapshotPainter, legendModelToSnapshot } from "./snapshot.js";
-export type { CartoucheTextStyle, SnapshotLegend, SnapshotLegendItem, SnapshotLegendLayout } from "./snapshot.js";
+export { SnapshotPainter, captureMapSnapshot, legendModelToSnapshot } from "./snapshot.js";
+export type {
+  CartoucheTextStyle,
+  MapSnapshotOptions,
+  SnapshotLegend,
+  SnapshotLegendItem,
+  SnapshotLegendLayout,
+} from "./snapshot.js";
+export {
+  ICONS,
+  aggregateMetric,
+  btnHtml,
+  emptyHtml,
+  exportFeaturesCsv,
+  filterFeaturesBySearch,
+  formatCellValue,
+  formatLabel,
+  formatMetricValue,
+  inferFields,
+  interpolateFeatureTemplate,
+  metaHtml,
+  parseCsvList,
+  renderPanelHtml,
+  renderScopePill,
+  swatchHtml,
+} from "./format.js";
+export type { MetricFormatOptions } from "./format.js";
+export {
+  buildTocSections,
+  buildTocStructKey,
+  clampLayerOpacity,
+  computeLayerFeaturesBBox,
+  renderTocBodyHtml,
+  reorderLayerList,
+} from "./toc.js";
+export type {
+  TocGroupSection,
+  TocIcons,
+  TocLayerInput,
+  TocLayerItem,
+  TocLegendItem,
+  TocRenderOptions,
+} from "./toc.js";
+export {
+  applyPrimaryLayerOpacity,
+  buildOverlayLayerSpecs,
+  resolveOverlayPaintOpacity,
+  syncOverlayAndPrimaryOrder,
+} from "./layer-sync.js";
+export type { MapLayerOrderTarget, MapLayerPaintTarget } from "./layer-sync.js";
