@@ -1,5 +1,5 @@
 import { escapeHtml } from "@honua/sdk";
-import { parseDeclarativeFilter } from "../carto.js";
+import { parseDeclarativeFilter } from "../cartography.js";
 import { formatLabel, formatMetricValue, renderScopePill } from "../format.js";
 import type { ExplorationSnapshot, MetricStat } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";

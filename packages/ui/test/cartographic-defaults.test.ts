@@ -57,17 +57,17 @@ beforeAll(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
-  unregisterHonuaSource("carto-defaults-mixed");
-  unregisterHonuaSource("carto-defaults-many");
+  unregisterHonuaSource("cartography-defaults-mixed");
+  unregisterHonuaSource("cartography-defaults-many");
   vi.restoreAllMocks();
 });
 
 describe("Cartographic information design defaults & Round 2 empirical fixes", () => {
   it("renders ghost-context dimming by default (filter-mode=dim) and removes ghosts when filter-mode=hide", async () => {
-    registerHonuaSource("carto-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
+    registerHonuaSource("cartography-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
 
     document.body.innerHTML = `
-      <honua-exploration source="carto-defaults-mixed" color-field="zone">
+      <honua-exploration source="cartography-defaults-mixed" color-field="zone">
         <honua-map id="map-dim"></honua-map>
         <honua-map id="map-hide" filter-mode="hide"></honua-map>
       </honua-exploration>
@@ -103,10 +103,10 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
   });
 
   it("displays explicit 'in view' scope badges on follow-extent indicator, chart, legend, and table + decimals/unit attrs", async () => {
-    registerHonuaSource("carto-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
+    registerHonuaSource("cartography-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
 
     document.body.innerHTML = `
-      <honua-exploration source="carto-defaults-mixed" color-field="zone">
+      <honua-exploration source="cartography-defaults-mixed" color-field="zone">
         <honua-indicator id="kpi-view" stat="sum" field="acres" unit="ac" decimals="1" follow-extent label="Visible Acres"></honua-indicator>
         <honua-indicator id="kpi-global" stat="count" isolated label="Global"></honua-indicator>
         <honua-chart id="chart-view" group-by="zone" stat="count" follow-extent></honua-chart>
@@ -135,10 +135,10 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
   });
 
   it("renders explicit 'No data' swatch and collapses > 9 categories into neutral 'Other' in <honua-legend>", async () => {
-    registerHonuaSource("carto-defaults-many", { features: MANY_CATEGORY_FEATURES, colorField: "zone" });
+    registerHonuaSource("cartography-defaults-many", { features: MANY_CATEGORY_FEATURES, colorField: "zone" });
 
     document.body.innerHTML = `
-      <honua-exploration source="carto-defaults-many" color-field="zone">
+      <honua-exploration source="cartography-defaults-many" color-field="zone">
         <honua-legend id="leg" interactive></honua-legend>
       </honua-exploration>
     `;
@@ -219,9 +219,9 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
     });
 
     try {
-      registerHonuaSource("carto-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
+      registerHonuaSource("cartography-defaults-mixed", { features: MIXED_FEATURES, colorField: "zone" });
       document.body.innerHTML = `
-        <honua-exploration source="carto-defaults-mixed" color-field="zone">
+        <honua-exploration source="cartography-defaults-mixed" color-field="zone">
           <honua-story mode="manual">
             <honua-story-step title="Step 1" center="-156.45,20.82" zoom="10"></honua-story-step>
             <honua-story-step title="Step 2" center="-156.63,20.89" zoom="12"></honua-story-step>
@@ -246,7 +246,7 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
   });
 
   it("keeps <honua-swipe> toggle synced to Split Off when context swipe is cleared by a story chapter", async () => {
-    registerHonuaSource("carto-defaults-mixed", {
+    registerHonuaSource("cartography-defaults-mixed", {
       features: MIXED_FEATURES,
       colorField: "zone",
       layers: [
@@ -270,7 +270,7 @@ describe("Cartographic information design defaults & Round 2 empirical fixes", (
     });
 
     document.body.innerHTML = `
-      <honua-exploration source="carto-defaults-mixed" color-field="zone">
+      <honua-exploration source="cartography-defaults-mixed" color-field="zone">
         <honua-story mode="manual">
           <honua-story-step title="Overview" center="-156.45,20.82" zoom="10"></honua-story-step>
           <honua-story-step title="Compare" center="-156.55,20.84" zoom="11" swipe-before="before-l" swipe-after="after-l"></honua-story-step>

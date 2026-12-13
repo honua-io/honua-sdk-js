@@ -1,6 +1,6 @@
 import type { Feature } from "geojson";
 import { resolveMutedBasemapPalette } from "../style.js";
-import type { CartoTheme } from "./color.js";
+import type { MapTheme } from "./color.js";
 import { formatLabel, formatMetricValue } from "./format.js";
 import { type LegendModel, type LegendModelInput, buildLegendModel } from "./legend-model.js";
 
@@ -30,7 +30,7 @@ export interface SnapshotLegendLayout {
   readonly width: number;
   readonly height: number;
   readonly barHeight: number;
-  readonly theme?: CartoTheme;
+  readonly theme?: MapTheme;
   readonly position?: string;
 }
 

@@ -1,6 +1,6 @@
 import { DEFAULT_HEATMAP_PALETTE } from "../style.js";
 import type { VisualizationPreset } from "../types.js";
-import { type CartoTheme, resolveThreeStops } from "./color.js";
+import { type MapTheme, resolveThreeStops } from "./color.js";
 
 const POLY_FILTER = ["==", ["geometry-type"], "Polygon"];
 const LINE_FILTER = ["in", ["geometry-type"], ["literal", ["Polygon", "LineString", "MultiLineString"]]];
@@ -143,7 +143,7 @@ function buildHeatmapSpecs(
 function buildExtrusionSpecs(
   sourceId: string,
   viz: Extract<VisualizationPreset, { kind: "extrusion" }>,
-  theme: CartoTheme,
+  theme: MapTheme,
 ): Record<string, unknown>[] {
   return [
     makeLayer(
@@ -169,7 +169,7 @@ function buildExtrusionSpecs(
 function buildPolygonLineSpecs(
   sourceId: string,
   viz: VisualizationPreset | null,
-  theme: CartoTheme,
+  theme: MapTheme,
 ): Record<string, unknown>[] {
   const isDark = theme === "dark";
   const isProp = viz?.kind === "proportional-symbol";
@@ -217,7 +217,7 @@ function buildPointHaloSpec(sourceId: string, viz: VisualizationPreset | null, a
 function buildPointSpecs(
   sourceId: string,
   viz: VisualizationPreset | null,
-  theme: CartoTheme,
+  theme: MapTheme,
 ): Record<string, unknown>[] {
   const isDark = theme === "dark";
   const isProp = viz?.kind === "proportional-symbol";
@@ -250,7 +250,7 @@ function buildPointSpecs(
 function buildDefaultSpecs(
   sourceId: string,
   viz: VisualizationPreset | null,
-  theme: CartoTheme,
+  theme: MapTheme,
 ): Record<string, unknown>[] {
   return [...buildPolygonLineSpecs(sourceId, viz, theme), ...buildPointSpecs(sourceId, viz, theme)];
 }
@@ -258,7 +258,7 @@ function buildDefaultSpecs(
 export function buildPrimaryLayerSpecs(
   sourceId: string,
   viz: VisualizationPreset | null,
-  theme: CartoTheme = "light",
+  theme: MapTheme = "light",
 ): Record<string, unknown>[] {
   if (viz?.kind === "cluster") return buildClusterSpecs(sourceId, viz);
   if (viz?.kind === "heatmap") return buildHeatmapSpecs(sourceId, viz);

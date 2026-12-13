@@ -8,8 +8,8 @@ import {
   captureMapSnapshot,
   clampLayerOpacity,
   renderTocBodyHtml,
-} from "@honua/sdk/carto";
-import { isTruthyAttr, resolveBasemapStyleSpec } from "../carto.js";
+} from "@honua/sdk/cartography";
+import { isTruthyAttr, resolveBasemapStyleSpec } from "../cartography.js";
 import {
   ICONS,
   btnHtml,

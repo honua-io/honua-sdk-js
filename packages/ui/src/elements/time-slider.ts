@@ -1,5 +1,5 @@
 import { escapeHtml, filter } from "@honua/sdk";
-import { isTruthyAttr, parseCsvNumbers } from "../carto.js";
+import { isTruthyAttr, parseCsvNumbers } from "../cartography.js";
 import { btnHtml, formatLabel, panelHtml } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";

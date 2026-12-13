@@ -18,7 +18,7 @@ export {
   HonuaScaleBarElement,
   HonuaSearchElement,
 } from "./elements/controls.js";
-export { buildPresetFromAttributes, computeAutoBreaks, parseDeclarativeFilter } from "./carto.js";
+export { buildPresetFromAttributes, computeAutoBreaks, parseDeclarativeFilter } from "./cartography.js";
 export { HonuaMapElement, computeSafePadding, findSafeOverlayRect } from "./elements/map.js";
 export type { OverlayRect, SafeOverlayPlacement } from "./elements/map.js";
 export { HonuaBaseElement } from "./elements/base.js";

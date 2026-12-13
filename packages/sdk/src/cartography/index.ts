@@ -40,7 +40,7 @@ export {
 } from "./color.js";
 export type {
   AutoBreaksOptions,
-  CartoTheme,
+  MapTheme,
   FeatureFillColorOptions,
   GroupCategoriesOptions,
   GroupedCategoryResult,

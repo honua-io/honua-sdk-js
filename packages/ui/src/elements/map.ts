@@ -12,7 +12,7 @@ import {
   resolveFeatureSymbolRadius,
   resolveOverlayPaintOpacity,
   syncOverlayAndPrimaryOrder,
-} from "@honua/sdk/carto";
+} from "@honua/sdk/cartography";
 import {
   type OverlayRect,
   type SafeOverlayPlacement,
@@ -33,7 +33,7 @@ import {
   prefersReducedMotion,
   resolveBasemapPalette,
   resolveBasemapStyleSpec,
-} from "../carto.js";
+} from "../cartography.js";
 import { getRegisteredHonuaSource, hydrateSourceInput } from "../context-protocol.js";
 import { createExplorationContext, getFeatureId } from "../context.js";
 import {

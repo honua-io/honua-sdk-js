@@ -1,6 +1,11 @@
 import { escapeHtml } from "@honua/sdk";
 import type { BBox } from "geojson";
-import { buildPresetFromAttributes, parseCsvNumbers, parseDeclarativeFilter, prefersReducedMotion } from "../carto.js";
+import {
+  buildPresetFromAttributes,
+  parseCsvNumbers,
+  parseDeclarativeFilter,
+  prefersReducedMotion,
+} from "../cartography.js";
 import { getFeatureId } from "../context.js";
 import { btnHtml, parseCsvList } from "../format.js";
 import type { ExplorationSnapshot } from "../types.js";

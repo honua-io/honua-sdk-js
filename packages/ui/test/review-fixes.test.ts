@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { parseDeclarativeFilter } from "../src/carto.js";
+import { parseDeclarativeFilter } from "../src/cartography.js";
 import { defineHonuaElements } from "../src/elements/register.js";
 
 describe("UI review and security fixes", () => {

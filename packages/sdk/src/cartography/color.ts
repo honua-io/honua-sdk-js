@@ -17,7 +17,7 @@ import {
 } from "../style.js";
 import type { VisualizationPreset } from "../types.js";
 
-export type CartoTheme = "light" | "dark";
+export type MapTheme = "light" | "dark";
 
 export interface AutoBreaksOptions {
   readonly buckets?: number;
@@ -67,7 +67,7 @@ export function resolveBasemapStyleSpec(basemap?: string | null): string | Recor
   return resolveBasemapStyle("daylight");
 }
 
-export function resolveNullColor(explicit?: string, theme: CartoTheme = "light"): string {
+export function resolveNullColor(explicit?: string, theme: MapTheme = "light"): string {
   return explicit ?? (theme === "dark" ? DEFAULT_NULL_COLOR_DARK : DEFAULT_NULL_COLOR);
 }
 
@@ -284,7 +284,7 @@ export function resolveFeatureCategoryMap(
 
 export interface FeatureFillColorOptions {
   readonly viz: VisualizationPreset | null;
-  readonly theme?: CartoTheme;
+  readonly theme?: MapTheme;
   readonly colorField?: string | null;
   readonly catMap?: Readonly<Record<string, string>> | null;
   readonly getCategoryColor?: (category: string) => string;
@@ -293,7 +293,7 @@ export interface FeatureFillColorOptions {
 function resolveProportionalFill(
   feature: Feature,
   allFeatures: readonly Feature[],
-  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: CartoTheme },
+  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "proportional-symbol" }>; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
   const val = extractNumericValue(feature, viz.field, viz.normalizeBy);
@@ -319,7 +319,7 @@ function lookupCategoryColor(
 function resolveChoroplethOrExtrusionFill(
   feature: Feature,
   allFeatures: readonly Feature[],
-  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>; readonly theme: CartoTheme },
+  ctx: { readonly viz: Extract<VisualizationPreset, { kind: "choropleth" | "extrusion" }>; readonly theme: MapTheme },
 ): string {
   const { viz, theme } = ctx;
   const f = viz.kind === "choropleth" ? viz.field : (viz.colorField ?? viz.heightField);

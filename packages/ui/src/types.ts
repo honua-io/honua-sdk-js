@@ -1,5 +1,10 @@
 import type { FilterExpr, HonuaSource, SourceCapabilities, SourceField, VisualizationPreset } from "@honua/sdk";
-import type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule } from "@honua/sdk/carto";
+import type {
+  AlertSeverity,
+  InteractionActionType,
+  InteractionEventPayload,
+  InteractionRule,
+} from "@honua/sdk/cartography";
 import type { BBox, Feature, Geometry } from "geojson";
 
 export type { AlertSeverity, InteractionActionType, InteractionEventPayload, InteractionRule };

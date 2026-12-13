@@ -1,7 +1,7 @@
 import type { BBox, Geometry } from "geojson";
 import { computeGeometryCentroid } from "../geometry/index.js";
 import type { VisualizationPreset } from "../types.js";
-import type { CartoTheme } from "./color.js";
+import type { MapTheme } from "./color.js";
 import { findFirstLabelLayerId } from "./layers.js";
 import { type TocLayerInput, clampLayerOpacity } from "./toc.js";
 
@@ -50,7 +50,7 @@ const UNDER_LABEL_RE = /-(?:fill|selected-halo|outline|heatmap)$/;
 export function resolveOverlayPaintOpacity(
   kind: string | undefined,
   opacity: number,
-  theme: CartoTheme,
+  theme: MapTheme,
 ): { readonly fill: number; readonly line: number; readonly circle: number } {
   const op = clampLayerOpacity(opacity);
   const baseFill = kind === "zone" ? (theme === "dark" ? 0.24 : 0.18) : kind === "overlay" ? 0.3 : 0.14;

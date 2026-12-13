@@ -3,7 +3,7 @@ import { filter } from "../filter.js";
 import { DEFAULT_HEATMAP_PALETTE, resolveMutedBasemapPalette, resolvePalette, samplePalette } from "../style.js";
 import type { FilterExpr, VisualizationPreset } from "../types.js";
 import {
-  type CartoTheme,
+  type MapTheme,
   computeNumericMinMax,
   extractNumericValue,
   groupCategoriesWithOverflow,
@@ -63,7 +63,7 @@ interface LegendBuildCtx {
   readonly snapshot: LegendModelInput;
   readonly scopeFeatures: readonly Feature[];
   readonly opts: LegendModelOptions;
-  readonly theme: CartoTheme;
+  readonly theme: MapTheme;
   readonly fb: (v: number) => string;
   readonly fs: (f: string) => string;
 }
@@ -248,7 +248,7 @@ function createLegendBuildCtx(
   opts: LegendModelOptions,
 ): LegendBuildCtx {
   const viz = snapshot.visualization;
-  const theme: CartoTheme = resolveMutedBasemapPalette(snapshot.basemap).dark ? "dark" : "light";
+  const theme: MapTheme = resolveMutedBasemapPalette(snapshot.basemap).dark ? "dark" : "light";
   const unit = (viz && "unit" in viz ? viz.unit : undefined) ?? opts.unit ?? undefined;
   const uSfx = unit ? (unit === "%" ? "%" : ` ${unit}`) : "";
   return {

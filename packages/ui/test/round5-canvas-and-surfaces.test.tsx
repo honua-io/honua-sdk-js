@@ -11,7 +11,7 @@ import type { Feature, Point } from "geojson";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { UI_PALETTES, resolveUiPalette } from "../src/carto.js";
+import { UI_PALETTES, resolveUiPalette } from "../src/cartography.js";
 
 const SAMPLE_SITES: Feature<Point, Record<string, unknown>>[] = [
   {

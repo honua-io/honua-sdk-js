@@ -1,5 +1,5 @@
 import type { HonuaSubscription } from "@honua/sdk";
-import { isTruthyAttr } from "../carto.js";
+import { isTruthyAttr } from "../cartography.js";
 import { requestExplorationContext } from "../context-protocol.js";
 import type { ExplorationContext } from "../context.js";
 import { ICONS, btnHtml, downloadBlob, renderScopePill } from "../format.js";

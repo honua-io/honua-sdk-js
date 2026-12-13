@@ -1,6 +1,6 @@
 import { escapeHtml } from "@honua/sdk";
 import type { VisualizationPreset } from "@honua/sdk";
-import { clampLayerOpacity } from "@honua/sdk/carto";
+import { clampLayerOpacity } from "@honua/sdk/cartography";
 import type { Feature, Geometry } from "geojson";
 import { getFeatureId } from "../context.js";
 import type { ExplorationSnapshot, LayerEntry } from "../types.js";
