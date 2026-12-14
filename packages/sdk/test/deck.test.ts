@@ -118,19 +118,7 @@ function createMockOverlayClass() {
   return { MockOverlay, state };
 }
 
-it("attaches interleaved MapboxOverlay and binds deck layers to ExplorationContext", async () => {
-  const { MockOverlay, state } = createMockOverlayClass();
-  const [addControl, removeControl, selectFeature] = [vi.fn(), vi.fn(), vi.fn()];
-  const mapEl = { map: { addControl, removeControl } };
-
-  const handle = await createDeckOverlay(mapEl, { Overlay: MockOverlay, initialLayers: [] });
-  expect(addControl).toHaveBeenCalledTimes(1);
-  expect(state.lastProps.interleaved).toBe(true);
-  expect(handle.pickObject({ x: 10, y: 20 })?.index).toBe(1);
-  handle.dispose();
-  expect(removeControl).toHaveBeenCalledTimes(1);
-  expect(state.finalize).toHaveBeenCalledTimes(1);
-
+function createMockExplorationContext(selectFeature: ReturnType<typeof vi.fn>) {
   const listeners = new Set<(s: { filter: string }) => void>();
   let snap = { filter: "all" };
   const features: Feature[] = [
@@ -146,9 +134,35 @@ it("attaches interleaved MapboxOverlay and binds deck layers to ExplorationConte
     getVisibleFeatures: () => features,
     selectFeature,
   };
-  class FakeHexagonLayer {
-    constructor(public readonly props: Record<string, unknown>) {}
-  }
+  return {
+    ctx,
+    features,
+    listeners,
+    emit: (next: { filter: string }) => {
+      snap = next;
+      for (const l of listeners) l(snap);
+    },
+  };
+}
+
+class FakeHexagonLayer {
+  constructor(public readonly props: Record<string, unknown>) {}
+}
+
+it("attaches interleaved MapboxOverlay and binds deck layers to ExplorationContext", async () => {
+  const { MockOverlay, state } = createMockOverlayClass();
+  const [addControl, removeControl, selectFeature] = [vi.fn(), vi.fn(), vi.fn()];
+  const mapEl = { map: { addControl, removeControl } };
+
+  const handle = await createDeckOverlay(mapEl, { Overlay: MockOverlay, initialLayers: [] });
+  expect(addControl).toHaveBeenCalledTimes(1);
+  expect(state.lastProps.interleaved).toBe(true);
+  expect(handle.pickObject({ x: 10, y: 20 })?.index).toBe(1);
+  handle.dispose();
+  expect(removeControl).toHaveBeenCalledTimes(1);
+  expect(state.finalize).toHaveBeenCalledTimes(1);
+
+  const { ctx, features, listeners, emit } = createMockExplorationContext(selectFeature);
   const bound = await bindDeckToContext(mapEl, ctx, {
     buildLayers: (_s, vis) => [hexbinLayer({ data: vis, radius: 300 })],
     Overlay: MockOverlay,
@@ -157,8 +171,7 @@ it("attaches interleaved MapboxOverlay and binds deck layers to ExplorationConte
   const initialLayers = state.lastProps.layers as unknown[];
   expect(initialLayers).toHaveLength(1);
   expect(initialLayers[0]).toBeInstanceOf(FakeHexagonLayer);
-  snap = { filter: "high" };
-  for (const l of listeners) l(snap);
+  emit({ filter: "high" });
   (state.lastProps.onClick as (info: DeckPickingInfo) => void)({ object: { id: "f-2" } });
   expect(selectFeature).toHaveBeenCalledWith(features[1], { openDrawer: true });
   bound.dispose();
@@ -190,65 +203,62 @@ it("throws HonuaCapabilityNotSupportedError instead of silently passing raw Deck
   handle.dispose();
 });
 
+interface StrictPickingInfo {
+  object?: unknown;
+  index: number;
+  layer: { id: string } | null;
+  coordinate?: number[];
+  x: number;
+  y: number;
+}
+interface StrictLayerBase {
+  readonly id: string;
+}
+interface StrictMapboxOverlayProps {
+  interleaved?: boolean;
+  layers?: (StrictLayerBase | null | false | undefined)[];
+  onClick?: (info: StrictPickingInfo, event: { type: string }) => void;
+  onHover?: (info: StrictPickingInfo, event: { type: string }) => void;
+}
+class StrictMapboxOverlay {
+  public lastProps: StrictMapboxOverlayProps;
+  constructor(props: StrictMapboxOverlayProps) {
+    this.lastProps = props;
+  }
+  setProps(props: StrictMapboxOverlayProps): void {
+    this.lastProps = { ...this.lastProps, ...props };
+  }
+  pickObject(_params: { x: number; y: number; radius?: number; layerIds?: string[] }): StrictPickingInfo | null {
+    return { index: 0, layer: null, x: 0, y: 0 };
+  }
+  finalize(): void {}
+}
+interface StrictArcProps<D = unknown> {
+  id?: string;
+  data?: readonly D[];
+  getSourcePosition?: (d: D) => readonly number[];
+  getTargetPosition?: (d: D) => readonly number[];
+}
+class StrictArcLayer<D = unknown> implements StrictLayerBase {
+  public readonly id: string;
+  constructor(...propObjects: StrictArcProps<D>[]) {
+    this.id = propObjects[0]?.id ?? "arc";
+  }
+}
+interface StrictPolygonProps<D = unknown> {
+  id?: string;
+  data?: readonly D[];
+  getPolygon?: (d: D) => readonly (readonly number[])[];
+}
+class StrictPolygonLayer<D = unknown> implements StrictLayerBase {
+  public readonly id: string;
+  constructor(...propObjects: StrictPolygonProps<D>[]) {
+    this.id = propObjects[0]?.id ?? "poly";
+  }
+}
+
 it("accepts strict @deck.gl/mapbox v9 MapboxOverlay and @deck.gl v9 layer classes with zero type casts", async () => {
-  // Mirrors real @deck.gl/mapbox v9 + @deck.gl/{layers,geo-layers,aggregation-layers} v9 class signatures
-  interface StrictPickingInfo {
-    object?: unknown;
-    index: number;
-    layer: { id: string } | null;
-    coordinate?: number[];
-    x: number;
-    y: number;
-  }
-  interface StrictLayerBase {
-    readonly id: string;
-  }
-  interface StrictMapboxOverlayProps {
-    interleaved?: boolean;
-    layers?: (StrictLayerBase | null | false | undefined)[];
-    onClick?: (info: StrictPickingInfo, event: { type: string }) => void;
-    onHover?: (info: StrictPickingInfo, event: { type: string }) => void;
-  }
-  class StrictMapboxOverlay {
-    public lastProps: StrictMapboxOverlayProps;
-    constructor(props: StrictMapboxOverlayProps) {
-      this.lastProps = props;
-    }
-    setProps(props: StrictMapboxOverlayProps): void {
-      this.lastProps = { ...this.lastProps, ...props };
-    }
-    pickObject(_params: { x: number; y: number; radius?: number; layerIds?: string[] }): StrictPickingInfo | null {
-      return { index: 0, layer: null, x: 0, y: 0 };
-    }
-    finalize(): void {}
-  }
-
-  interface StrictArcProps<D = unknown> {
-    id?: string;
-    data?: readonly D[];
-    getSourcePosition?: (d: D) => readonly number[];
-    getTargetPosition?: (d: D) => readonly number[];
-  }
-  class StrictArcLayer<D = unknown> implements StrictLayerBase {
-    public readonly id: string;
-    constructor(...propObjects: StrictArcProps<D>[]) {
-      this.id = propObjects[0]?.id ?? "arc";
-    }
-  }
-  interface StrictPolygonProps<D = unknown> {
-    id?: string;
-    data?: readonly D[];
-    getPolygon?: (d: D) => readonly (readonly number[])[];
-  }
-  class StrictPolygonLayer<D = unknown> implements StrictLayerBase {
-    public readonly id: string;
-    constructor(...propObjects: StrictPolygonProps<D>[]) {
-      this.id = propObjects[0]?.id ?? "poly";
-    }
-  }
-
   const mapEl = { map: { addControl: vi.fn(), removeControl: vi.fn() } };
-  // Zero `as any` or `as never` casts anywhere!
   const handle = await createDeckOverlay(mapEl, {
     Overlay: StrictMapboxOverlay,
     layers: { ArcLayer: StrictArcLayer, PolygonLayer: StrictPolygonLayer },

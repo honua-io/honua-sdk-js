@@ -15,4 +15,5 @@ export type {
   RasterStats,
   RasterStatsOptions,
   RasterValueArray,
+  RenderRasterOptions,
 } from "../cog.js";

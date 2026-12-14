@@ -1,71 +1,91 @@
-# Honua JS SDK v1 (`@honua/sdk` + `@honua/ui`)
+# @honua/sdk-js
 
-> Lean, Apache-2.0 TypeScript geospatial SDK and composable Web Components kit for MapLibre GL JS, cloud-native geospatial formats (PMTiles, GeoParquet v1/v2, COG, FlatGeobuf, STAC v1.1, Zarr, COPC), OGC APIs, WFS 2.0, GeoServices REST, OData v4, and native `fetch` gRPC-Web.
+> One TypeScript/JavaScript geospatial client for Esri GeoServices, OGC API (Features/Tiles/Maps/Processes), STAC, WMS/WMTS, WFS 2.0, and OData v4 — a single protocol-neutral Dataset → Source → Query → Result contract, a MapLibre-first map runtime, and a drop-in ArcGIS migration codemod.
 
-Use current v1 APIs (`@honua/sdk`, `@honua/ui`, `@honua/ui/react`, `@honua/ui/editor`). Never invent legacy compatibility shims.
+Capability gaps throw `HonuaCapabilityNotSupportedError` rather than returning empty data. The same `Source.query(...)` call works across every supported protocol; the raw protocol shape stays reachable through the typed `Source.protocol(...)` escape hatch. Installing the SDK also installs the `honua` CLI, and a standalone `@honua/mcp-server` MCP server lives under `mcp/`. For agents: prefer the current APIs documented below over any recalled from training data.
 
-## Install & Setup
+## Getting started
 
-- `npm install @honua/sdk @honua/ui maplibre-gl`
-- Import `maplibre-gl/dist/maplibre-gl.css` once in the app entry.
-- Call `ensureHonuaTheme()` and `registerHonuaSource(id, input)` **before** `defineHonuaElements()`.
-- Always dispose handles via `mounted.dispose()`, `ctx.dispose()`, `stream.close()`, and `await honua.dispose()` (or `await using`).
-- Import `escapeHtml` from `@honua/sdk` or `@honua/ui`; built-in `<honua-*>` controls auto-escape HTML.
-- Catch `HonuaError` (`isHonuaError(err)`) and inspect `err.kind` and `err.receipt`.
+- [Honua JS SDK](https://github.com/honua-io/honua-sdk-js/blob/trunk/README.md): Project overview, install, 60-second quickstart, and the demo index.
+- [Installing the Honua JavaScript SDK](https://github.com/honua-io/honua-sdk-js/blob/trunk/INSTALL.md): Install instructions and the subpath entrypoint / stability table.
+- [Documentation versions and compatibility](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/documentation-versions.md): Current and archived SDK documentation versions, compatibility ranges, and migration fallbacks.
+- [SDK sample catalog](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/generated/sample-catalog.md): Generated inventory of every executable SDK example, including support, data mode, lifecycle, and demonstration intent.
+- [Start native, then connect an existing map](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/quickstart.md): 5-minute quickstart: query features and render them on a map.
+- [Learn the Honua SDK by task](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/generated/learning-paths.md): Task-oriented progression from first public map through connect, query, styling, analysis, editing, realtime/offline, 3D, migration, and safe automation.
+- [Standalone quickstart moved to First Map](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/standalone-quickstart.md): Server-optional front door: run the SDK against any public GeoServices endpoint with no Honua server, key, or account.
+- [First Map troubleshooting](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/quickstart-troubleshooting.md): Common quickstart failure modes and how to fix them.
+- [How Honua compares](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/comparison.md): Generated comparison page: named category boundaries (headless client vs renderer vs vendor-integrated or hosted-application SDK), bundle sizes, protocol coverage, and operation-level behaviour vs MapLibre, ArcGIS REST JS, OpenLayers, Mapbox GL JS, CARTO API Client, and Felt JS SDK; plus the scripted time-to-first-map benchmark and competitor-evidence contract (primary sources, dated observations, no current claim from historical figures).
+- [npm search discoverability, as measured](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/listings/npm-search-verification.md): Generated npm search discoverability page: where each published package actually ranks in npm registry search for its declared discovery terms, including the queries where it does not rank, with scan depth, page size, and a dated record behind every row.
 
-## Keyless Open Basemaps
+## Core contract and API
 
-- `paper` (editorial warm parchment, no commercial POIs), `daylight` (`light`), `dark`, `terrain` (OpenFreeMap vector tiles)
-- `satellite` (EOX Sentinel-2 cloudless raster imagery)
-- `none` or custom MapLibre style URL/object
+- [Shared Client Contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/shared-client-contract.md): Dataset / Source / Query / Result contract design and semantics.
+- [Deterministic query planner](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/query-planner.md): Deterministic query IR and explain plans, GeoServices and OGC API Features pushdown, and safe bounded-local execution policy.
+- [Columnar batch transfer contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/columnar-data-plane.md): Bounded dependency-free columnar batches, transferable backing buffers, ownership, cancellation, and receipts.
+- [Resumable realtime delivery](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/realtime-resume.md): Durable realtime checkpoints, ordered resume, deduplication, gap handling, cancellation, and credential-free envelopes.
+- [Plugin manifest and certification contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/plugin-manifest-certification.md): Versioned data-only plugin manifests with deterministic compatibility and authority-boundary certification.
+- [deck.gl binary adapter (experimental)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/deckgl-adapter.md): Bounded zero-copy typed-array projection into an optional deck.gl peer with deterministic lifecycle semantics.
+- [Kepler.gl analytics workspace bridge (experimental)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/kepler-workspace-bridge.md): Optional Kepler.gl workspace bridge: explicit ingestion mappings, preserved provenance, declared linked-state channels, bounded delta reconciliation, and credential redaction.
+- [Experimental Cesium entity adapter](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/cesium-entity-adapter.md): Bounded accepted-plan projection into an optional Cesium peer with stable entity identity and disposal.
+- [Downloadable offline regions (experimental)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/offline-regions.md): Bounded downloadable-region manifests, logical-byte quota CAS, byte isolation, integrity, and storage-neutral transactions.
+- [Safe agent plan boundary](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/agent-safety.md): Bounded safe-agent plan normalization, signed approvals, authenticated single-use execution, secret-safe durable audit, MCP adaptation, and verifiable receipts.
+- [Agent-safety threat model](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/agent-safety-threat-model.md): Threat model for the stable agent surface: envelope forgery, replay, effect-budget bypass, receipt tampering, and plan-fingerprint mismatch, each with mitigations and conformance tests.
+- [Natural-language map control (@honua/sdk-js/agent-tools)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/nl-map-control.md): Natural-language map control: plan-first NL-to-plan compilation, BYO-LLM callback, agent-safety approval envelopes, receipts, and MCP/OpenAI tool publication.
+- [Cross-model MCP eval scorecard](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/generated/mcp-eval-scorecard.md): Published cross-model MCP eval scorecard: per-model pass rates, the zero-LLM control, the per-scenario matrix, every non-passing run, and protocol-certification failures — generated from dated, committed run artifacts.
+- [North-star SDK application-kernel contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/decisions/north-star-sdk-application-kernel.md): Accepted-for-review application-kernel boundary and API: connect, inspect, explain, query, mount, provenance, and safe agent plans.
+- [Provider-pluggable geocoding and routing](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/geocoding-routing-providers.md): Provider-pluggable geocoding (Nominatim/Photon/Pelias/Honua) and routing (OSRM/Valhalla/Honua): setup, capability differences, and attribution/usage-policy obligations.
+- [Protocol × Capability Matrix](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/protocol-capability-matrix.md): Which operations each protocol supports and where capabilities fall back.
+- [Backend-Agnostic vs Honua-Server-Enhanced Capability Matrix](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/standalone-capability-matrix.md): Backend-agnostic vs Honua-server-enhanced capabilities: what works with no server and what needs one.
+- [Cross-SDK Surface Alignment](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/sdk-surface-alignment.md): Cross-language naming parity and the semver / stability policy.
+- [Error reference](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/errors.md): Named error hierarchy, catch-narrowing, and retry policy.
+- [Authentication](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/auth.md): Authentication: pluggable auth providers, OAuth2 authorization-code + PKCE, token refresh, credential stores, and security guidance.
+- [React bindings (@honua/react)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/react.md): @honua/react bindings: HonuaProvider, useQuery/useDataset hooks, and map components.
+- [@honua/geometry — client-side geometry operations](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/geometry.md): @honua/geometry client-side ops (buffer/area/measure/simplify/reproject) and the geometryEngine compat shim coverage table.
+- [Bundle sizes](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/bundle-sizes.md): CI-enforced per-entrypoint bundle sizes (min + gzip) with budget policy.
+- [@honua/sdk-js reference guide](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/guide.md): Long-form reference: server compatibility, entrypoints, protocol cookbooks, auth bridge.
 
-## `@honua/sdk` Public Surface
+## Protocols
 
-- **Root (`@honua/sdk`, `<= 25 KB gz`):** `createHonua`, `filter`, `compileFilter`, `evaluateFilter`, `createEventBus`, `createSubscription`, `parseGeoParquetMetadata`, `parseParameterizedGeometryType`, `escapeHtml`, `redactUrl`, `redactHeaders`, `HonuaError`, `HonuaHttpError`, `HonuaAuthError`, `HonuaTimeoutError`, `HonuaNetworkError`, `HonuaRateLimitError`, `HonuaAbortError`, `HonuaValidationError`, `HonuaCapabilityNotSupportedError`, `isHonuaError`.
-- **Client methods:** `honua.open(urlOrLocal)`, `honua.layer(service, layer)`, `honua.geoparquet(url)`, `honua.mount(el, options)`, `honua.stream(source, options)`, `honua.dispose()`.
-- **Source methods:** `inspect()`, `query(q)`, `count(q)`, `extent(q)`, `stream(opts)`, `applyEdits(edits, { rollbackOnFailure: true })`.
-- **Visualization presets (`VisualizationPreset`):** `choropleth`, `categorical`, `proportional-symbol`, `extrusion`, `heatmap`, `cluster`.
-- **Named palettes:** `blues`, `yl-or-rd`, `teal-gold`, `viridis`, `plasma`, `cyan-glow`, `ink-vermilion`, `parchment-ochre`, `marine-phosphor`, `alpine-slate`, `blue-neutral-rust`, `okabe-ito`.
+- [OGC API Client](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/ogc-api.md): OGC API Features / Tiles / Maps / Processes and STAC cookbooks.
+- [WFS 2.0 adapter](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/wfs.md): WFS 2.0 adapter usage, filters, and exception handling.
+- [GeoParquet / DuckDB source](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/geoparquet.md): GeoParquet / DuckDB-WASM Source: contract Query compiled to SQL over read_parquet, spatial pushdown, Overture recipe.
+- [WebMap JSON Compatibility Contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/webmap-json-compatibility.md): Parsing Esri WebMap JSON into Honua sources and MapLibre style.
 
-### `@honua/sdk` Subpaths
+## Map runtime
 
-- `@honua/sdk/geometry`: `bufferPoint`, `geodesicAreaSqMeters`, `haversineDistanceMeters`, `pointInPolygon`, `geometryIntersects`, bbox/centroid utilities.
-- `@honua/sdk/spatial`: `lineLengthMeters`, `convexHull`, `simplifyGeometry`, `nearestPoint`, `pointsWithinPolygon`, `spatialJoinLocal`, `createSpatialEngine`, `loadTurfSpatialEngine`.
-- `@honua/sdk/cartography`: palettes, legend/chart models, TOC helpers, PNG snapshot cartouche renderer.
-- `@honua/sdk/cloud-native`: `openStaticCatalog`, `openHonuaExport`, `resolveLayerBundle`, `openLayerBundle`, `openFlatGeobufSource`, `inspectCopcHeader`.
-- `@honua/sdk/cog`: Cloud Optimized GeoTIFF tile protocol (`registerCogProtocol`, `renderRasterToRgba`, `tileToMercatorBBox`) and raster stats (`computeRasterStats`); `honua.mount()` auto-registers `cog://` for `.tif`/`.tiff` URLs.
-- `@honua/sdk/zarr`: `openZarrStore`, `readZarrChunk`.
-- `@honua/sdk/coverages`: OGC API Coverages access.
-- `@honua/sdk/deck`: `createDeckOverlay`, `bindDeckToContext`, `arcLayer`, `tripsLayer`, `h3Layer`, `quadbinLayer`, `hexbinLayer`, `paletteToRgba`, `createTripsAnimator`.
-- `@honua/sdk/analytics`: `clusterCollection`, `spatialJoin`, `bufferCollection`, `aggregateCollection`.
-- `@honua/sdk/geocoding`: `createGeocoder` (forward & reverse geocoding).
-- `@honua/sdk/routing`: `route`, `isochrone`.
-- `@honua/sdk/offline`: `createOfflineQueue`, `createReplica`, `syncReplica`, `unregisterReplica`, `createReplicaStore`.
-- `@honua/sdk/admin`: Honua Server admin client.
-- `@honua/sdk/nl`: `translateNaturalLanguageQuery`, `applyNaturalLanguageResult`.
-- `@honua/sdk/odata`: OData v4 query helpers.
-- `@honua/sdk/grpc-web`: `encodeGrpcWebFrame`, `decodeGrpcWebFrames`, `callGrpcWebUnary` (native `fetch` + `Uint8Array`, zero extra runtime peers).
-- `@honua/sdk/node`: Node.js utilities.
+- [Renderer objects and temporal playback](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/renderers.md): First-class renderer objects (classBreaks/uniqueValue/heatmap/cluster) with legend contracts, bridge integration, and temporal playback.
+- [MapLibre GL JS Runtime (@honua/sdk-js/runtime)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/maplibre-runtime.md): loadMapDocument() and HonuaMapRuntime — render a map document on MapLibre GL JS.
+- [terra-draw sketch binding (@honua/sdk-js/runtime)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/terra-draw-sketch.md): terra-draw sketch binding: optional-peer draw modes adapted onto the edit-sketch workflow with undo/redo, snapping, and applyEdits.
+- [PMTiles](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/pmtiles.md): Native PMTiles support: auto-registered pmtiles:// protocol, lazy peer, describe() metadata, and a CDN recipe.
+- [Prebuilt browser bundle (CDN / build-less)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/browser-bundle.md): Build-less CDN / IIFE usage via the prebuilt browser bundle.
+- [Studio Package Contracts (@honua/app-platform/studio)](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/studio-package-contracts.md): Studio package-family projections, validation envelope, and capability manifest.
 
-## `@honua/ui` Public Surface
+## ArcGIS migration
 
-- **Root (`@honua/ui`, `<= 45 KB gz`):** `ExplorationContext` (`setAggregationProvider`, `setRasterStats`), `createExplorationContext`, `ensureHonuaTheme`, `defineHonuaElements`, `registerHonuaSource`, `unregisterHonuaSource`, `escapeHtml`, `HONUA_ELEMENTS`, `HONUA_ELEMENT_ATTRIBUTES`.
-- **18 Web Components:** `<honua-exploration>`, `<honua-map>` (`terrain`, `terrain-exaggeration`, `sky`, `registerCustomLayers()`, `honua-style-ready`), `<honua-indicator>` (`source-mode="raster"`), `<honua-chart>` (`type="timeseries"`, `source-mode="raster"`), `<honua-feature-table>`, `<honua-feature-inspection>`, `<honua-filter-builder>`, `<honua-layer-list>` (nested groups, `layerActions`), `<honua-legend>`, `<honua-search>` (`geocode-url`, `geocoder`), `<honua-export>`, `<honua-alert-banner>`, `<honua-time-slider>`, `<honua-swipe>` (`left-layer`, `right-layer`, `attachMaps()`), `<honua-basemap-switcher>`, `<honua-story>`, `<honua-story-step>`, `<honua-scale-bar>`.
-- **React 18/19 (`@honua/ui/react`):** `ExplorationProvider`, `useExploration`, `useSelection`, `useFilters`, `useMetric`, plus built-in JSX intrinsic element types for all `<honua-*>` elements (including `<honua-editor>`).
-- **Opt-in Editor (`@honua/ui/editor`):** `HonuaEditorElement` (`<honua-editor>`), `registerHonuaEditor()`, `VertexEditSession`, and `snapCoordinate()`, tree-shaken out of `@honua/ui` root.
+- [honua-maplibre migration target](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/migration-honua-maplibre.md): Migrating an ArcGIS Maps SDK app to the Honua MapLibre runtime.
+- [third-party JavaScript mapping SDK → Honua JS SDK migration punch list](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/migration-punch-list.md): Codemod coverage, manual-intervention categories, and parity punch list.
+- [Source Sample Migration Corpus](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/esri-sample-corpus.md): The Esri sample corpus used to certify migration coverage.
 
-## Compile-Gated Agent Skills (`npx honua-skills`)
+## MCP server
 
-Run `npx honua-skills list`, `npx honua-skills print <name>`, or `npx honua-skills install [dir]`.
+- [@honua/mcp-server](https://github.com/honua-io/honua-sdk-js/blob/trunk/mcp/README.md): @honua/mcp-server — MCP tools, resources, transports, and the certification harness.
 
-- [build-a-map-app](skills/build-a-map-app/SKILL.md): Full-bleed 2D & 3D globe maps, `honua.mount()`, 6 cartographic presets, `layout="canvas"`, draw/measure, `<honua-swipe>`, `<honua-scale-bar>`, deck.gl overlays.
-- [build-a-dashboard](skills/build-a-dashboard/SKILL.md): Linked `<honua-exploration>` spatial BI dashboards, `ExplorationContext`, `<honua-indicator>`, `<honua-chart>`, `<honua-feature-table>`, `<honua-export>`, React hooks.
-- [connect-data](skills/connect-data/SKILL.md): Local & remote sources, STAC v1.1, GeoParquet v1/v2, cloud-native bundles, `@honua/sdk/geometry` & `/spatial`, routing/isochrones, geocoding, offline queues, atomic `applyEdits` & 409 conflicts.
-- [interactive-gis-apps](skills/interactive-gis-apps/SKILL.md): Declarative `<honua-story>` story maps, live geofenced streams (`onZoneEnter`/`onZoneExit`), React 19 hooks + `<honua-*>` JSX, editable inspectors.
-- [migrate-a-map-app](skills/migrate-a-map-app/SKILL.md): Requirements-first modernization of imperative mapping apps to declarative `@honua/sdk` + `@honua/ui` with zero compatibility shims.
+## AI assistants and skills
 
-## Docs
+- [Honua SDK agent skills](https://github.com/honua-io/honua-sdk-js/blob/trunk/skills/README.md): Agent skill status, release scope, and verification gates.
+- [Zero-to-map release journey](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/zero-to-map-release-journey.md): Bounded 2026.1 install, geometry.buffer, saved 2D map, separate human approval, and exact candidate receipt boundaries.
+- [Coding-agent evaluation harness](https://github.com/honua-io/honua-sdk-js/blob/trunk/docs/coding-agent-evals.md): Coding-agent evaluation harness: objective first-try correctness scoring of generated SDK code.
 
-- [README](README.md): Overview, install, quickstart, subpaths, and components.
-- [Bundle Sizes](docs/bundle-sizes.md): CI-enforced gzip budgets for `@honua/sdk`, `@honua/ui`, combined own code, and opt-in subpaths.
-- [Skills Overview](skills/README.md): Compile-gate rules and `honua-skills` CLI usage.
+## API entrypoints
+
+- [@honua/sdk-js](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/index.ts): @honua/sdk-js — reviewed common workflow.
+- [@honua/sdk-js/honua](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/honua.ts): @honua/sdk-js/honua — the Honua-first SDK entrypoint.
+- [@honua/sdk-js/contract](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/contract/index.ts): Shared client contract — canonical types and source factories that all protocol adapters speak.
+- [@honua/sdk-js/agent-tools](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/agent-tools/index.ts): Agent-facing tool schemas and executors for bounded map/runtime actions.
+- [@honua/sdk-js/client-compat](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/client-compat-entry.ts): Drop-in compatibility wrappers and portal helpers for migrating GeoServices web apps (FeatureLayerCompat, MapViewCompat, ...).
+- [@honua/sdk-js/runtime](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/runtime/index.ts): @honua/sdk-js/runtime — MapLibre GL JS-first runtime for Honua HonuaMapDocument.
+- [@honua/sdk-js/geocoding](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/geocoding/index.ts): @honua/sdk-js/geocoding — HonuaGeocodingClient for forward / reverse geocoding and typeahead suggestions over a Honua-hosted GeocodeServer.
+- [@honua/sdk-js/routing](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/routing/index.ts): @honua/sdk-js/routing — provider-pluggable routing: the typed RoutingProvider contract plus first-party OSRM and Valhalla adapters and the Honua facade bridge.
+- [@honua/sdk-js/style](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/style/index.ts): @honua/sdk-js/style — Honua style spec source parsers and validators.
+- [@honua/sdk-js/cloud-native](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/cloud-native/index.ts): @honua/sdk-js/cloud-native — unified cloud-native geospatial formats and raster/columnar access (PMTiles, GeoParquet, COG, STAC, Coverages, Zarr, Raster, and Columnar Workflows).
+- [@honua/sdk-js/cli](https://github.com/honua-io/honua-sdk-js/blob/trunk/src/cli/main.ts): honua CLI entry point: a first-class command-line wrapper around @honua/sdk-js.

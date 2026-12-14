@@ -55,8 +55,11 @@ function mapFieldType(raw?: string): SourceField["type"] {
   return suffix === "Date" ? "date" : "unknown";
 }
 
-function requireCap(cap: keyof SourceCapabilities, caps: SourceCapabilities, proto: SourceProtocol, id: string): void {
-  if (!caps[cap]) throw new HonuaCapabilityNotSupportedError(cap, proto, id);
+function requireCap(
+  cap: keyof SourceCapabilities,
+  ctx: { readonly caps: SourceCapabilities; readonly protocol: SourceProtocol; readonly id: string },
+): void {
+  if (!ctx.caps[cap]) throw new HonuaCapabilityNotSupportedError(cap, ctx.protocol, ctx.id);
 }
 
 function inferFields(features: readonly Feature[]): SourceField[] {
@@ -72,11 +75,13 @@ function inferFields(features: readonly Feature[]): SourceField[] {
 }
 
 function makeQueryResult<P extends Record<string, unknown>>(
-  sourceId: string,
-  protocol: SourceProtocol,
-  start: number,
+  meta: {
+    readonly sourceId: string;
+    readonly protocol: SourceProtocol;
+    readonly start: number;
+    readonly pushdown: string[];
+  },
   applied: { readonly features: Feature<Geometry, P>[]; readonly truncated: boolean; readonly nextOffset?: number },
-  pushdown: string[],
 ): QueryResult<P> {
   return {
     type: "FeatureCollection",
@@ -84,25 +89,26 @@ function makeQueryResult<P extends Record<string, unknown>>(
     truncated: applied.truncated,
     ...(applied.nextOffset !== undefined ? { nextOffset: applied.nextOffset } : {}),
     receipt: {
-      sourceId,
-      protocol,
-      durationMs: Math.round(performance.now() - start),
+      sourceId: meta.sourceId,
+      protocol: meta.protocol,
+      durationMs: Math.round(performance.now() - meta.start),
       featureCount: applied.features.length,
       truncated: applied.truncated,
-      pushdown,
+      pushdown: meta.pushdown,
       timestamp: new Date().toISOString(),
     },
   };
 }
 
-function finalizeEdits(
-  rollbackOnFailure: boolean,
-  adds: EditItemResult[],
-  updates: EditItemResult[],
-  deletes: EditItemResult[],
-  explicitCommitted?: unknown,
-  hasError?: boolean,
-): EditResult {
+function finalizeEdits(input: {
+  readonly rollbackOnFailure: boolean;
+  readonly adds: EditItemResult[];
+  readonly updates: EditItemResult[];
+  readonly deletes: EditItemResult[];
+  readonly explicitCommitted?: unknown;
+  readonly hasError?: boolean;
+}): EditResult {
+  const { rollbackOnFailure, adds, updates, deletes, explicitCommitted, hasError } = input;
   const failed = hasError || [...adds, ...updates, ...deletes].some((r) => !r.success);
   return {
     rollbackOnFailure,
@@ -151,8 +157,11 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
     },
 
     async query(query: HonuaQuery = {}): Promise<QueryResult<P>> {
-      requireCap("query", caps, "memory", id);
-      return makeQueryResult(id, "memory", performance.now(), applyQueryInMemory(store, query), []);
+      requireCap("query", { caps, protocol: "memory", id });
+      return makeQueryResult(
+        { sourceId: id, protocol: "memory", start: performance.now(), pushdown: [] },
+        applyQueryInMemory(store, query),
+      );
     },
 
     async count(query) {
@@ -164,28 +173,27 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
     },
 
     stream(streamOpts?: StreamOptions) {
-      requireCap("stream", caps, "memory", id);
+      requireCap("stream", { caps, protocol: "memory", id });
       return createFeatureStream<P>(id, transport, streamOpts);
     },
 
     async applyEdits(edits: FeatureEdits<P>, options: EditOptions = {}): Promise<EditResult> {
-      requireCap("edit", caps, "memory", id);
-      const rollback = options.rollbackOnFailure ?? true;
-      const snapshot = rollback ? store.slice() : undefined;
+      requireCap("edit", { caps, protocol: "memory", id });
+      const rollbackOnFailure = options.rollbackOnFailure ?? true;
+      const snapshot = rollbackOnFailure ? store.slice() : undefined;
       const adds: EditItemResult[] = [];
       const updates: EditItemResult[] = [];
       const deletes: EditItemResult[] = [];
       let failed = false;
 
-      const mutate = (targetId: string | number | undefined, out: EditItemResult[], fn: (idx: number) => void) => {
+      const mutate = (targetId: string | number | undefined, fn: (idx: number) => void): EditItemResult => {
         const idx = store.findIndex((f) => f.id === targetId);
         if (idx < 0) {
           failed = true;
-          out.push({ id: targetId, success: false, error: "Feature not found" });
-        } else {
-          fn(idx);
-          out.push({ id: targetId, success: true });
+          return { id: targetId, success: false, error: "Feature not found" };
         }
+        fn(idx);
+        return { id: targetId, success: true };
       };
 
       for (const item of edits.adds ?? []) {
@@ -199,17 +207,21 @@ export function createMemorySource<P extends Record<string, unknown> = Record<st
         adds.push({ id: fid, success: true });
       }
       for (const item of edits.updates ?? []) {
-        mutate(item.id, updates, (i) => {
-          store[i] = { ...(item as Feature<Geometry, P>) };
-        });
+        updates.push(
+          mutate(item.id, (i) => {
+            store[i] = { ...(item as Feature<Geometry, P>) };
+          }),
+        );
       }
       for (const targetId of edits.deletes ?? []) {
-        mutate(targetId, deletes, (i) => {
-          store.splice(i, 1);
-        });
+        deletes.push(
+          mutate(targetId, (i) => {
+            store.splice(i, 1);
+          }),
+        );
       }
-      if (failed && rollback && snapshot) store.splice(0, store.length, ...snapshot);
-      return finalizeEdits(rollback, adds, updates, deletes, undefined, failed);
+      if (failed && rollbackOnFailure && snapshot) store.splice(0, store.length, ...snapshot);
+      return finalizeEdits({ rollbackOnFailure, adds, updates, deletes, hasError: failed });
     },
   };
 }
@@ -288,17 +300,17 @@ function parseEditItems(raw: unknown): EditItemResult[] {
   });
 }
 
-function parseJsonEdits(raw: unknown, rollback: boolean): EditResult {
+function parseJsonEdits(raw: unknown, opts: { readonly rollbackOnFailure: boolean }): EditResult {
   if (!raw || typeof raw !== "object") throw new HonuaValidationError("Invalid edit response");
   const d = raw as Record<string, unknown>;
-  return finalizeEdits(
-    rollback,
-    parseEditItems(d.adds ?? d.addResults),
-    parseEditItems(d.updates ?? d.updateResults),
-    parseEditItems(d.deletes ?? d.deleteResults),
-    d.committed,
-    Boolean(d.error),
-  );
+  return finalizeEdits({
+    rollbackOnFailure: opts.rollbackOnFailure,
+    adds: parseEditItems(d.adds ?? d.addResults),
+    updates: parseEditItems(d.updates ?? d.updateResults),
+    deletes: parseEditItems(d.deletes ?? d.deleteResults),
+    explicitCommitted: d.committed,
+    hasError: Boolean(d.error),
+  });
 }
 
 function extractFeatures<P extends Record<string, unknown>>(payload: unknown): Feature<Geometry, P>[] {
@@ -564,7 +576,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
                   ? (query.offset ?? 0) + raw.length
                   : undefined,
           };
-      return makeQueryResult(id, protocol, start, applied, pushdown);
+      return makeQueryResult({ sourceId: id, protocol, start, pushdown }, applied);
     },
 
     async count(query, opts) {
@@ -609,7 +621,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     },
 
     stream(streamOpts?: StreamOptions) {
-      requireCap("stream", caps, protocol, id);
+      requireCap("stream", { caps, protocol, id });
       const clean = trimTrailingSlashes(resolvedUrl);
       return createFeatureStream<P>(id, transport, {
         ...streamOpts,
@@ -618,8 +630,8 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
     },
 
     async applyEdits(edits: FeatureEdits<P>, editOpts: EditOptions = {}): Promise<EditResult> {
-      requireCap("edit", caps, protocol, id);
-      const rollback = editOpts.rollbackOnFailure ?? true;
+      requireCap("edit", { caps, protocol, id });
+      const rollbackOnFailure = editOpts.rollbackOnFailure ?? true;
       const base = trimTrailingSlashes(resolvedUrl);
       const signal = editOpts.signal ?? options.signal;
       const baseHeaders: Record<string, string> = {
@@ -632,14 +644,14 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
         const res = await transport.request(base, {
           method: "POST",
           headers: { "Content-Type": "application/xml", Accept: "application/xml,application/json", ...baseHeaders },
-          body: serializeWfsTransaction(wfsTypeName, edits, rollback, id),
+          body: serializeWfsTransaction(wfsTypeName, edits, { sourceId: id, rollbackOnFailure }),
           signal,
           retries: 0,
         });
         const text = await res.text();
         return text.trimStart().startsWith("{")
-          ? parseJsonEdits(JSON.parse(text), rollback)
-          : parseWfsTransactionResponse(text, edits, rollback);
+          ? parseJsonEdits(JSON.parse(text), { rollbackOnFailure })
+          : parseWfsTransactionResponse(text, edits, { rollbackOnFailure });
       }
 
       let endpoint = `${base}/edits`;
@@ -649,7 +661,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
       if (protocol === "geoservices") {
         endpoint = `${base}/applyEdits`;
         contentType = "application/x-www-form-urlencoded";
-        const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollback) });
+        const form = new URLSearchParams({ f: "json", rollbackOnFailure: String(rollbackOnFailure) });
         for (const k of ["adds", "updates"] as const) {
           if (edits[k]?.length) form.set(k, JSON.stringify(edits[k].map((f) => toGsFeat(f, id))));
         }
@@ -657,15 +669,15 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
         body = form.toString();
       } else {
         const shared = {
-          rollbackOnFailure: rollback,
+          rollbackOnFailure,
           adds: edits.adds ?? [],
           updates: edits.updates ?? [],
           deletes: edits.deletes ?? [],
         };
         if (protocol === "odata") {
           endpoint = `${base}/$batch`;
-          if (!rollback) baseHeaders.Prefer = "odata.continue-on-error";
-          body = JSON.stringify({ atomic: rollback, ...shared });
+          if (!rollbackOnFailure) baseHeaders.Prefer = "odata.continue-on-error";
+          body = JSON.stringify({ atomic: rollbackOnFailure, ...shared });
         } else {
           if (protocol === "grpc") endpoint = `${base}/honua.v1.FeatureService/ApplyEdits`;
           body = JSON.stringify(shared);
@@ -679,7 +691,7 @@ export function createRemoteFeatureSource<P extends Record<string, unknown> = Re
         signal,
         retries: 0,
       });
-      return parseJsonEdits(raw, rollback);
+      return parseJsonEdits(raw, { rollbackOnFailure });
     },
   };
 }

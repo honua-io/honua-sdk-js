@@ -40,7 +40,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("<honua-swipe> true curtain clipping for raster/vector-tile layers and containers", () => {
+describe("<honua-swipe> map curtain clipping and camera sync", () => {
   it("clips left/right map canvas containers, toggles layer visibility, and syncs camera moves", async () => {
     document.body.innerHTML = `<honua-swipe id="sw" left-layer="cog-2015" right-layer="cog-2025" position="35"></honua-swipe>`;
     await flush();
@@ -57,24 +57,23 @@ describe("<honua-swipe> true curtain clipping for raster/vector-tile layers and 
     expect(right.setLayoutProperty).toHaveBeenCalledWith("cog-2025", "visibility", "visible");
     expect(right.setLayoutProperty).toHaveBeenCalledWith("cog-2015", "visibility", "none");
 
-    // Camera sync
     left.emitMove();
     expect(right.jumpTo).toHaveBeenCalledWith({ center: [-156.5, 20.8], zoom: 11, pitch: 0, bearing: 0 });
 
-    // Moving slider updates clip-path live
     const range = swipe.querySelector<HTMLInputElement>("[data-swipe-range]")!;
     range.value = "70";
     range.dispatchEvent(new Event("input", { bubbles: true }));
     expect(left.container.style.clipPath).toBe("inset(0 30% 0 0)");
     expect(right.container.style.clipPath).toBe("inset(0 0 0 70%)");
 
-    // Toggling Split Off clears curtain clip & restores layer visibility
     swipe.querySelector<HTMLButtonElement>("[data-swipe-toggle]")!.click();
     expect(left.container.style.clipPath).toBe("");
     expect(right.container.style.clipPath).toBe("");
     expect(left.setLayoutProperty).toHaveBeenLastCalledWith("cog-2025", "visibility", "visible");
   });
+});
 
+describe("<honua-swipe> direct CSS split containers", () => {
   it("supports direct CSS split containers via attachMaps(leftDiv, rightDiv)", async () => {
     document.body.innerHTML = `<honua-swipe id="sw" position="60"></honua-swipe>`;
     await flush();

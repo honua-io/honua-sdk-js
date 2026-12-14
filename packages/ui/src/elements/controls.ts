@@ -61,29 +61,44 @@ const matchesGroup = (l: NestedLayerEntry, target: string): boolean => {
   return full === target || full.startsWith(`${target} / `);
 };
 
+function cloneGroupNode(proto: HTMLElement, path: string, col: ReadonlySet<string>): HTMLElement {
+  const el = proto.cloneNode(true) as HTMLElement;
+  el.dataset.layerGroup = path;
+  const h = el.firstElementChild!;
+  const cb = h.firstElementChild as HTMLElement;
+  const tb = h.lastElementChild as HTMLElement;
+  const b = el.lastElementChild as HTMLElement;
+  cb.dataset.groupCollapse = tb.dataset.groupToggle = path;
+  b.innerHTML = "";
+  b.hidden = col.has(path);
+  cb.setAttribute("aria-expanded", String(!b.hidden));
+  return el;
+}
+
+function updateGroupCounters(gs: Map<string, HTMLElement>, layers: readonly NestedLayerEntry[]): void {
+  for (const [path, el] of gs) {
+    const ms = layers.filter((l) => matchesGroup(l, path));
+    const vis = ms.filter((l) => l.visible).length;
+    const h = el.firstElementChild!;
+    h.firstElementChild!.children[2].textContent = `${vis}/${ms.length}`;
+    const tb = h.lastElementChild as HTMLElement;
+    tb.setAttribute("aria-pressed", String(vis > 0));
+    tb.innerHTML = vis > 0 ? ICONS.eye : ICONS.eyeOff;
+  }
+}
+
 function nestTocGroups(list: Element, layers: readonly NestedLayerEntry[], col: ReadonlySet<string>): void {
   const gs = new Map<string, HTMLElement>();
-  list.querySelectorAll<HTMLElement>("[data-layer-group]").forEach((el) => {
+  for (const el of list.querySelectorAll<HTMLElement>("[data-layer-group]")) {
     if (el.dataset.layerGroup) gs.set(el.dataset.layerGroup, el);
-  });
+  }
   const proto = gs.values().next().value;
   if (!proto) return;
   const mk = (path: string): HTMLElement => {
     let el = gs.get(path);
     const segs = path.split(" / ");
     if (!el) {
-      el = proto.cloneNode(true) as HTMLElement;
-      el.dataset.layerGroup = path;
-      const h = el.firstElementChild!;
-      const [cb, tb, b] = [
-        h.firstElementChild as HTMLElement,
-        h.lastElementChild as HTMLElement,
-        el.lastElementChild as HTMLElement,
-      ];
-      cb.dataset.groupCollapse = tb.dataset.groupToggle = path;
-      b.innerHTML = "";
-      b.hidden = col.has(path);
-      cb.setAttribute("aria-expanded", String(!b.hidden));
+      el = cloneGroupNode(proto, path, col);
       gs.set(path, el);
     }
     el.dataset.groupDepth = String(segs.length - 1);
@@ -97,46 +112,40 @@ function nestTocGroups(list: Element, layers: readonly NestedLayerEntry[], col: 
     return el;
   };
   for (const path of [...gs.keys()]) mk(path);
-  for (const [path, el] of gs) {
-    const ms = layers.filter((l) => matchesGroup(l, path));
-    const vis = ms.filter((l) => l.visible).length;
-    const h = el.firstElementChild!;
-    h.firstElementChild!.children[2].textContent = `${vis}/${ms.length}`;
-    const tb = h.lastElementChild as HTMLElement;
-    tb.setAttribute("aria-pressed", String(vis > 0));
-    tb.innerHTML = vis > 0 ? ICONS.eye : ICONS.eyeOff;
-  }
+  updateGroupCounters(gs, layers);
 }
 
-function mountLayerActions(
-  list: Element,
-  layers: readonly LayerEntry[],
-  cb: LayerActionsCallback | null,
-  slotHtml: string,
-  map: Map<string, LayerAction>,
-): void {
-  map.clear();
-  if (!cb && !slotHtml) return;
-  list.querySelectorAll<HTMLElement>("[data-toc-layer]").forEach((row) => {
+interface LayerActionsOpts {
+  readonly list: Element;
+  readonly layers: readonly LayerEntry[];
+  readonly cb: LayerActionsCallback | null;
+  readonly sl: string;
+}
+
+function mountLayerActions({ list, layers, cb, sl }: LayerActionsOpts): Map<string, LayerAction> {
+  const actions = new Map<string, LayerAction>();
+  if (!cb && !sl) return actions;
+  for (const row of list.querySelectorAll<HTMLElement>("[data-toc-layer]")) {
     const l = layers.find((x) => x.id === row.dataset.tocLayer);
     const bar = row.querySelector(".honua-toc-actions");
-    if (!l || !bar) return;
+    if (!l || !bar) continue;
     const res = cb?.(l);
     const wrap = (h: string) => `<span class="honua-toc-custom-actions">${h}</span>`;
     const html =
-      (slotHtml ? wrap(slotHtml) : "") +
+      (sl ? wrap(sl) : "") +
       (typeof res === "string" && res
         ? wrap(res)
         : Array.isArray(res)
           ? res
               .map((a) => {
-                map.set(`${l.id}::${a.id}`, a);
+                actions.set(`${l.id}::${a.id}`, a);
                 return `<button type="button" class="honua-toc-btn" data-layer-action="${escapeHtml(a.id)}" data-layer-action-for="${escapeHtml(l.id)}" title="${escapeHtml(a.title ?? a.label)}" aria-label="${escapeHtml(a.label)}">${a.icon ?? escapeHtml(a.label)}</button>`;
               })
               .join("")
           : "");
     if (html) bar.insertAdjacentHTML("beforeend", html);
-  });
+  }
+  return actions;
 }
 
 const GHOST_SM = "honua-btn-ghost honua-btn-sm";
@@ -247,7 +256,8 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       this.addEventListener(t, (ev) => this.#dg(ev as DragEvent));
   }
 
-  #sh(title: string, search: boolean): void {
+  #sh(title: string): void {
+    const search = isTruthyAttr(this, "searchable");
     if (!this.querySelector(".honua-toc-list") || Boolean(this.querySelector(".honua-toc-search")) !== search) {
       this.#sl ||=
         this.querySelector<HTMLTemplateElement>("template[data-layer-actions]")?.innerHTML ??
@@ -266,54 +276,48 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     if (te && te.textContent !== title) te.textContent = title;
   }
 
+  #tg(snap: ExplorationSnapshot, gTog: string): void {
+    const ms = snap.layers.filter((l) => matchesGroup(l as NestedLayerEntry, gTog));
+    const anyV = ms.some((l) => l.visible);
+    if (ms.length && ms.every((l) => l.group?.trim() === gTog))
+      this.cx?.[anyV ? "hideLayerGroup" : "showLayerGroup"](gTog, this.ao);
+    else for (const l of ms) this.cx?.toggleLayer(l.id, !anyV, this.ao);
+  }
+
+  #la(snap: ExplorationSnapshot, ab: DOMStringMap, fb?: string): void {
+    const id = ab.layerAction;
+    if (!id) return;
+    const lid = ab.layerActionFor ?? fb ?? "";
+    const layer = snap.layers.find((x) => x.id === lid);
+    if (!layer) return;
+    this.#am.get(`${lid}::${id}`)?.onClick?.(layer);
+    this.emit("honua:layer-action", { actionId: id, layerId: lid, layer });
+  }
+
   #ck(ev: Event): void {
     const snap = this.#s;
     const t = ev.target as Element | null;
     if (!snap || !t) return;
     const d = (a: string) => t.closest<HTMLElement>(`[data-${a}]`)?.dataset;
     const gTog = d("group-toggle")?.groupToggle?.trim();
-    if (gTog) {
-      const ms = snap.layers.filter((l) => matchesGroup(l as NestedLayerEntry, gTog));
-      const anyV = ms.some((l) => l.visible);
-      if (ms.length && ms.every((l) => l.group?.trim() === gTog))
-        this.cx?.[anyV ? "hideLayerGroup" : "showLayerGroup"](gTog, this.ao);
-      else for (const l of ms) this.cx?.toggleLayer(l.id, !anyV, this.ao);
-      return;
-    }
     const ab = d("layer-action");
-    if (ab?.layerAction) {
-      const lid = ab.layerActionFor ?? d("toc-layer")?.tocLayer ?? "";
-      const layer = snap.layers.find((x) => x.id === lid);
-      if (layer) {
-        this.#am.get(`${lid}::${ab.layerAction}`)?.onClick?.(layer);
-        this.emit("honua:layer-action", { actionId: ab.layerAction, layerId: lid, layer });
-      }
-      return;
-    }
     const gCol = d("group-collapse")?.groupCollapse;
-    if (gCol) {
+    const tog = d("layer-toggle")?.layerToggle;
+    const exp = d("layer-expand")?.layerExpand;
+    const zm = d("layer-zoom")?.layerZoom;
+    const mv = d("layer-move");
+    if (gTog) this.#tg(snap, gTog);
+    else if (ab?.layerAction) this.#la(snap, ab, d("toc-layer")?.tocLayer);
+    else if (gCol) {
       if (!this.#c.delete(gCol)) this.#c.add(gCol);
       this.render(snap);
-      return;
-    }
-    const tog = d("layer-toggle")?.layerToggle;
-    if (tog) {
-      this.cx?.toggleLayer(tog, undefined, this.ao);
-      return;
-    }
-    const exp = d("layer-expand")?.layerExpand;
-    if (exp) {
+    } else if (tog) this.cx?.toggleLayer(tog, undefined, this.ao);
+    else if (exp) {
       if (!this.#e.delete(exp)) this.#e.add(exp);
       this.render(snap);
-      return;
-    }
-    const zm = d("layer-zoom")?.layerZoom;
-    if (zm) {
+    } else if (zm) {
       if (this.canPublish("camera")) this.cx?.zoomToLayer(zm, this.ao);
-      return;
-    }
-    const mv = d("layer-move");
-    if (mv?.layerTarget) {
+    } else if (mv?.layerTarget) {
       const i = snap.layers.findIndex((x) => x.id === mv.layerTarget);
       if (i >= 0) this.cx?.reorderLayer(mv.layerTarget, i + (mv.layerMove === "up" ? -1 : 1), this.ao);
     }
@@ -364,13 +368,13 @@ export class HonuaLayerListElement extends HonuaBaseElement {
   }
 
   #op(snapshot: ExplorationSnapshot): void {
-    this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]").forEach((el) => {
+    for (const el of this.querySelectorAll<HTMLInputElement>("input[data-layer-opacity]")) {
       const l = snapshot.layers.find((x) => x.id === el.dataset.layerOpacity);
-      if (!l) return;
+      if (!l) continue;
       const pct = Math.round(clampLayerOpacity(l.opacity ?? 1) * 100);
       if (document.activeElement !== el) el.value = String(pct);
       if (el.nextElementSibling?.hasAttribute("data-opacity-readout")) el.nextElementSibling.textContent = `${pct}%`;
-    });
+    }
   }
 
   protected override render(snapshot: ExplorationSnapshot): void {
@@ -380,7 +384,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
     const allowZoom = this.canPublish("camera");
     const showOpacity = boolAttr("show-opacity");
     this.#bn();
-    this.#sh(this.ga("label") ?? "Layers", isTruthyAttr(this, "searchable"));
+    this.#sh(this.ga("label") ?? "Layers");
     const ce = this.querySelector("[data-toc-count]");
     if (ce) ce.textContent = `${snapshot.layers.filter((l) => l.visible).length}/${snapshot.layers.length}`;
     const opts = {
@@ -409,7 +413,7 @@ export class HonuaLayerListElement extends HonuaBaseElement {
       : snapshot.layers;
     list.innerHTML = renderTocBodyHtml(norm, { ...opts, icons: ICONS });
     if (hasN) nestTocGroups(list, snapshot.layers as readonly NestedLayerEntry[], this.#c);
-    mountLayerActions(list, snapshot.layers, this.#ac, this.#sl, this.#am);
+    this.#am = mountLayerActions({ list, layers: snapshot.layers, cb: this.#ac, sl: this.#sl });
   }
 }
 
@@ -528,6 +532,25 @@ export class HonuaSearchElement extends HonuaBaseElement {
     return Boolean(this.#g || this.ga("geocode-url")?.trim());
   }
 
+  #si(v: string): void {
+    const g = this.#hg();
+    const q = v.trim();
+    if (this.cx && this.canPublish("filters")) {
+      this.cx.setSearch(
+        !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, v, getFeatureId).length ? v : "",
+        this.ao,
+      );
+    }
+    clearTimeout(this.#gt ?? undefined);
+    if (!g || q.length < 2) {
+      this.#gs += 1;
+      this.#sr([]);
+      return;
+    }
+    const seq = ++this.#gs;
+    this.#gt = setTimeout(() => void this.#go(q, seq), 120);
+  }
+
   #dom(): void {
     if (this.#in) return;
     const ph = this.ga("placeholder") ?? "Search parcels, zones, IDs…";
@@ -535,29 +558,7 @@ export class HonuaSearchElement extends HonuaBaseElement {
     this.#in = this.querySelector("input");
     this.#mt = this.querySelector(".honua-search-meta");
     this.#re = this.querySelector(".honua-search-results");
-    this.on<HTMLInputElement>(
-      "input",
-      (el) => {
-        const g = this.#hg();
-        const q = el.value.trim();
-        if (this.cx && this.canPublish("filters")) {
-          this.cx.setSearch(
-            !g || !q || filterFeaturesBySearch(this.cx.getSnapshot().allFeatures, el.value, getFeatureId).length
-              ? el.value
-              : "",
-            this.ao,
-          );
-        }
-        clearTimeout(this.#gt ?? undefined);
-        if (!g || q.length < 2) {
-          this.#gs += 1;
-          return this.#sr([]);
-        }
-        const seq = ++this.#gs;
-        this.#gt = setTimeout(() => void this.#go(q, seq), 120);
-      },
-      "input",
-    );
+    this.on<HTMLInputElement>("input", (el) => this.#si(el.value), "input");
     this.on<HTMLInputElement>(
       "input",
       (_el, ev) => {

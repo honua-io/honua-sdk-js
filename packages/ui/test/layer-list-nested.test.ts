@@ -65,7 +65,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("<honua-layer-list> nested groups and custom layerActions", () => {
+describe("<honua-layer-list> nested groups", () => {
   it("renders nested groups from slash-path, dot-path, and parentGroup, and toggles parent groups recursively", async () => {
     document.body.innerHTML = `<honua-exploration source="nested-src"><honua-layer-list id="toc" searchable></honua-layer-list></honua-exploration>`;
     await flush();
@@ -81,9 +81,7 @@ describe("<honua-layer-list> nested groups and custom layerActions", () => {
     expect(coastal).not.toBeNull();
     expect(coastal.dataset.groupDepth).toBe("1");
     expect(coastal.textContent).toContain("2/2");
-
-    const water = toc.querySelector<HTMLElement>('[data-layer-group="Utilities / Water"]')!;
-    expect(water).not.toBeNull();
+    expect(toc.querySelector('[data-layer-group="Utilities / Water"]')).not.toBeNull();
 
     // Toggling parent group Hazards hides all 3 descendant layers
     hazards.querySelector<HTMLButtonElement>('[data-group-toggle="Hazards"]')!.click();
@@ -101,7 +99,9 @@ describe("<honua-layer-list> nested groups and custom layerActions", () => {
     expect(toc.querySelector('[data-toc-layer="pipes"]')).not.toBeNull();
     expect(toc.querySelector('[data-toc-layer="flood"]')).toBeNull();
   });
+});
 
+describe("<honua-layer-list> custom layerActions", () => {
   it("supports per-layer layerActions callback and emits honua:layer-action", async () => {
     document.body.innerHTML = `<honua-exploration source="nested-src"><honua-layer-list id="toc"></honua-layer-list></honua-exploration>`;
     await flush();

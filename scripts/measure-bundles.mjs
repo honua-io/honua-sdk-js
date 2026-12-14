@@ -58,20 +58,7 @@ if (existsSync(uiPkgPath)) {
   }
 }
 
-function measureEntryAndChunks(result, expectedEntry) {
-  const cwd = process.cwd();
-  const normalizedExpected = expectedEntry.replaceAll("\\", "/");
-  const byRelPath = new Map(
-    result.outputFiles.map((file) => [relative(cwd, file.path).replaceAll("\\", "/"), file.contents]),
-  );
-  const outputs = result.metafile?.outputs ?? {};
-  const entryKey = Object.keys(outputs).find(
-    (key) => outputs[key]?.entryPoint?.replaceAll("\\", "/") === normalizedExpected,
-  );
-  if (!entryKey) {
-    throw new Error(`Could not locate entry chunk "${normalizedExpected}" in esbuild metafile`);
-  }
-
+function collectInitialKeys(outputs, entryKey, byRelPath) {
   // Include the entry chunk plus any statically imported chunks in initial load;
   // dynamic import() targets are reported transparently as async chunks.
   const initialKeys = new Set();
@@ -86,7 +73,24 @@ function measureEntryAndChunks(result, expectedEntry) {
       }
     }
   }
+  return initialKeys;
+}
 
+function measureEntryAndChunks(result, expectedEntry) {
+  const cwd = process.cwd();
+  const normalizedExpected = expectedEntry.replaceAll("\\", "/");
+  const byRelPath = new Map(
+    result.outputFiles.map((file) => [relative(cwd, file.path).replaceAll("\\", "/"), file.contents]),
+  );
+  const outputs = result.metafile?.outputs ?? {};
+  const entryKey = Object.keys(outputs).find(
+    (key) => outputs[key]?.entryPoint?.replaceAll("\\", "/") === normalizedExpected,
+  );
+  if (!entryKey) {
+    throw new Error(`Could not locate entry chunk "${normalizedExpected}" in esbuild metafile`);
+  }
+
+  const initialKeys = collectInitialKeys(outputs, entryKey, byRelPath);
   let initialMinBytes = 0;
   let initialGzBytes = 0;
   const asyncChunks = [];

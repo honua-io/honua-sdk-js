@@ -1,5 +1,5 @@
 import { createHonua, escapeHtml } from "@honua/sdk";
-import type { HonuaClient, VisualizationPreset } from "@honua/sdk";
+import type { HonuaClient, MountedMap, VisualizationPreset } from "@honua/sdk";
 import {
   applyMapCameraState,
   findFirstLabelLayerId,
@@ -27,7 +27,7 @@ import {
   resolveBasemapPalette,
 } from "../cartography.js";
 import { getRegisteredHonuaSource, hydrateSourceInput } from "../context-protocol.js";
-import { createExplorationContext, getFeatureId } from "../context.js";
+import { type ExplorationContext, createExplorationContext, getFeatureId } from "../context.js";
 import {
   ICONS,
   btnHtml,
@@ -40,12 +40,78 @@ import {
 import { parseDeclarativeActionString } from "../interactions.js";
 import type { CameraState, ExplorationSnapshot, LayerEntry } from "../types.js";
 import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./base.js";
-import type { CustomLayerFn, MapGlHost, MapLibreLike } from "./map-gl.js";
 import { renderSvgOverlayGroup, renderSvgPrimaryGroup } from "./map-svg.js";
 
-export type { MapLibreLike };
+export type MapLibreLike = MountedMap["map"] & {
+  project?(lngLat: [number, number]): { x: number; y: number };
+  moveLayer?(id: string, beforeId?: string): void;
+  setTerrain?(terrain: { readonly source: string; readonly exaggeration?: number } | null): unknown;
+  setSky?(sky: Record<string, unknown> | undefined): unknown;
+  getContainer?(): HTMLElement;
+  getCanvasContainer?(): HTMLElement;
+};
+
+export type CustomLayerFn = (map: MapLibreLike) => void | (() => void);
+
+export type MapEventPayload = {
+  readonly lngLat?: { readonly lng: number; readonly lat: number };
+  readonly point?: { readonly x: number; readonly y: number };
+  readonly features?: readonly Feature[];
+  preventDefault?(): void;
+};
+
+type GlSlice = "camera" | "filters" | "visualization" | "selection" | "extent" | "basemap" | "swipe";
+
+export interface MapGlHost extends HTMLElement {
+  readonly cx: ExplorationContext | null;
+  readonly actorId: string;
+  readonly ao: { readonly actorId: string };
+  ml: MapLibreLike | null;
+  ready: boolean;
+  svgMode: boolean;
+  iLd: boolean;
+  lBm: string | null;
+  pCam: CameraState | null;
+  scCtrl: { setUnit?: (u: string) => void } | null;
+  extCam: boolean;
+  startExtCam: boolean;
+  lCs: number;
+  ls: ExplorationSnapshot | null;
+  readonly cf: Map<CustomLayerFn, (() => void) | undefined>;
+  readonly glDom: { cv: HTMLDivElement | null; tt: HTMLDivElement | null; pp: HTMLDivElement | null };
+  ga(name: string): string | null;
+  gn(name: string): number | null;
+  followsSlice(slice: GlSlice): boolean;
+  canPublish(slice: GlSlice): boolean;
+  hasExplicitPublish(slice: "camera"): boolean;
+  emit(name: string, detail: unknown): void;
+  apProj(): void;
+  clearExtCam(mode?: "keep"): void;
+  pubCam(): void;
+  onStyle(): void;
+  glBridge: {
+    sn: () => ExplorationSnapshot | null;
+    bmK: (s?: ExplorationSnapshot | null) => string;
+    gViz: (s: ExplorationSnapshot) => VisualizationPreset | null;
+    ghosts: (s: ExplorationSnapshot, v: VisualizationPreset | null) => Feature[];
+    fid: (f: Feature, i?: number) => string;
+    safePad: (base?: number) => number | { top: number; right: number; bottom: number; left: number };
+    noCk: () => boolean;
+    isDrw: () => boolean;
+    dGeom: () => Polygon | LineString | null;
+    dPt: () => readonly [number, number][];
+    uStat: (s: ExplorationSnapshot) => void;
+    posPop: (f: Feature) => void;
+    toSvg: (failed?: MapLibreLike | null) => void;
+    onPt: (lngLat: [number, number], pt?: [number, number]) => void;
+    onDbl: (ev?: { preventDefault?(): void }) => void;
+    onSel: (f: Feature) => void;
+  };
+}
+
 type HonuaMapLike = MapLibreLike;
 type GlMod = typeof import("./map-gl.js");
+type GlCtrl = ReturnType<GlMod["getMapGl"]>;
 let glMod: GlMod | null = null;
 
 function getGhostFeatures(s: ExplorationSnapshot): Feature[] {
@@ -160,8 +226,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     sn: () => this.#sn(),
     bmK: (s?: ExplorationSnapshot | null) => this.#bmK(s),
     gViz: (s: ExplorationSnapshot) => this.#gViz(s),
-    ghosts: (s: ExplorationSnapshot, v: VisualizationPreset | null, f: boolean) =>
-      this.#isDim(s, v, f) ? getGhostFeatures(s) : [],
+    ghosts: (s: ExplorationSnapshot, v: VisualizationPreset | null) => (this.#isDim(s, v) ? getGhostFeatures(s) : []),
     fid: getFeatureId,
     safePad: (base?: number) => this.#safePad(base),
     noCk: () => this.#noCk(),
@@ -173,7 +238,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     toSvg: (failed?: MapLibreLike | null) => this.#toSvg(failed),
     onPt: (ll: [number, number], pt?: [number, number]) => this.#onPt(ll, pt),
     onDbl: (ev?: { preventDefault?(): void }) => this.#onDbl(ev),
-    onSel: (f: Feature) => this.#onSel(f),
+    onSel: (f: Feature) => this.#selectFeat(f),
   };
 
   constructor() {
@@ -184,12 +249,16 @@ export class HonuaMapElement extends HonuaBaseElement {
     return this as unknown as MapGlHost;
   }
 
-  #gl(fn: (m: GlMod) => void): void {
-    if (glMod) fn(glMod);
+  #g(): GlCtrl | null {
+    return glMod ? glMod.getMapGl(this.#host()) : null;
+  }
+
+  #gl(fn: (g: GlCtrl) => void): void {
+    if (glMod) fn(glMod.getMapGl(this.#host()));
     else
       void import("./map-gl.js").then((m) => {
         glMod = m;
-        if (this.isConnected) fn(m);
+        if (this.isConnected) fn(m.getMapGl(this.#host()));
       });
   }
 
@@ -217,7 +286,7 @@ export class HonuaMapElement extends HonuaBaseElement {
 
   registerCustomLayers(fn: CustomLayerFn): () => void {
     this.cf.set(fn, undefined);
-    if (this.ready && this.ml) this.#gl((m) => this.ml && m.invokeCustomLayer(this.cf, fn, this.ml));
+    if (this.ready && this.ml) this.#gl((g) => g.invokeCustomLayer(fn));
     return () => {
       const cl = this.cf.get(fn);
       this.cf.delete(fn);
@@ -288,7 +357,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     const snap = this.#sn();
     if (!snap) return;
     if (this.svgMode) this.#rSvg(snap);
-    else if (this.ml && this.ready) this.#gl((m) => m.glSyncBasemap(this.#host(), snap));
+    else if (this.ml && this.ready) this.#gl((g) => g.syncBasemap(snap));
   }
 
   override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -300,7 +369,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.#proj = newValue?.trim().toLowerCase() === "globe" ? "globe" : "mercator";
       this.apProj();
     } else if (name === "terrain" || name === "terrain-exaggeration" || name === "sky") {
-      if (this.ml && this.ready) this.#gl((m) => m.applyTerrainSky(this.#host()));
+      if (this.ml && this.ready) this.#gl((g) => g.layers.applyTerrainSky());
     } else if (name === "scale-unit") {
       this.scCtrl?.setUnit?.(this.#scUnit());
     } else if (/^(?:preset|field|normalize-by|breaks|palette|classification|unit|color-field)$/.test(name)) {
@@ -340,7 +409,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
     this.#pRf = 0;
     this.#lPp = null;
-    glMod?.glDispose(this.#host());
+    this.#g()?.dispose();
     this.scCtrl = null;
     this.pCam = null;
     this.ready = false;
@@ -378,7 +447,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.#rSvg(snapshot);
       return;
     }
-    if (this.ready && this.ml) this.#gl((m) => m.glRender(this.#host(), snapshot));
+    if (this.ready && this.ml) this.#gl((g) => g.render(snapshot));
   }
 
   #gViz(snapshot: ExplorationSnapshot): VisualizationPreset | null {
@@ -394,19 +463,19 @@ export class HonuaMapElement extends HonuaBaseElement {
     return u === "metric" || u === "nautical" ? u : "imperial";
   }
 
-  private clearExtCam(keepPending = false): void {
+  private clearExtCam(mode?: "keep"): void {
     this.extCam = false;
-    if (!keepPending) this.pCam = null;
-    glMod?.glClearExtTimer(this.#host());
+    if (mode !== "keep") this.pCam = null;
+    this.#g()?.clearExtTimer();
   }
 
   protected pubCam(): void {
-    glMod?.glPubCam(this.#host());
+    this.#g()?.publishCamera();
   }
 
   protected onStyle(): void {
     if (!this.isConnected || this.svgMode) return;
-    this.#gl((m) => m.glOnStyle(this.#host()));
+    this.#gl((g) => g.onStyle());
   }
 
   #attrP(fromAttrChange = false): void {
@@ -450,8 +519,8 @@ export class HonuaMapElement extends HonuaBaseElement {
     return (ht?.getAttribute("theme") ?? ht?.getAttribute("data-honua-theme")) === "dark" ? "dark" : (cb ?? "daylight");
   }
 
-  #apCam(snapshot: ExplorationSnapshot, forceInstant = false): void {
-    if (this.ml && glMod?.glApplyCam(this.#host(), snapshot, forceInstant)) return;
+  #apCam(snapshot: ExplorationSnapshot): void {
+    if (this.ml && this.#g()?.applyCamera(snapshot)) return;
     const cam = snapshot.camera;
     if (!cam || cam.seq === undefined || cam.seq === this.lCs || !this.svgMode) return;
     this.lCs = cam.seq;
@@ -596,7 +665,7 @@ export class HonuaMapElement extends HonuaBaseElement {
     if (fresh) this.render(fresh);
     else {
       this.#dUi();
-      if (this.ml && this.ready) glMod?.syncMapGlDraw(this.#host());
+      if (this.ml && this.ready) this.#g()?.layers.syncDraw();
     }
     this.emit("honua:draw-change", { mode: this.#dTl, ...m, vertexCount: this.#dPt.length });
   }
@@ -669,9 +738,15 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  #onSel(feat: Feature | null, openDrawer = true): void {
-    if (!this.cx || (feat && !this.canPublish("selection"))) return;
-    this.cx.selectFeature(feat, { ...this.ao, openDrawer });
+  #selectFeat(feat: Feature): void {
+    if (!this.cx || !this.canPublish("selection")) return;
+    this.cx.selectFeature(feat, { ...this.ao, openDrawer: true });
+    this.render(this.cx.getSnapshot());
+  }
+
+  #clearSel(): void {
+    if (!this.cx) return;
+    this.cx.selectFeature(null, { ...this.ao, openDrawer: false });
     this.render(this.cx.getSnapshot());
   }
 
@@ -682,7 +757,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.svgMode = true;
       const s = this.#sn();
       if (s && this.isConnected) {
-        if (this.followsSlice("camera")) this.#apCam(s, true);
+        if (this.followsSlice("camera")) this.#apCam(s);
         this.#rSvg(s);
       }
     };
@@ -695,8 +770,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.lBm = bm;
       glMod ??= await import("./map-gl.js");
       const ct = parseCsvNumbers(this.ga("center"));
-      const ok = await glMod.initMapGl({
-        host: this.#host(),
+      const ok = await glMod.getMapGl(this.#host()).init({
         container: this.glDom.cv,
         basemap: bm,
         center: ic?.center ? [ic.center[0], ic.center[1]] : ct.length === 2 ? [ct[0], ct[1]] : [-156.45, 20.82],
@@ -711,9 +785,9 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  #isDim(s: ExplorationSnapshot, v: VisualizationPreset | null, f: boolean): boolean {
+  #isDim(s: ExplorationSnapshot, v: VisualizationPreset | null): boolean {
     return (
-      f &&
+      this.followsSlice("filters") &&
       this.filterMode === "dim" &&
       v?.kind !== "heatmap" &&
       v?.kind !== "cluster" &&
@@ -798,7 +872,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       categoryColors: snapshot.categoryColors,
     });
     const getCat = this.cx ? (k: string) => this.cx!.getCategoryColor(k) : undefined;
-    const dimGhosts = this.#isDim(snapshot, viz, followFilters);
+    const dimGhosts = this.#isDim(snapshot, viz);
     const primaryCtx = {
       dark: pal.dark,
       viz,
@@ -864,7 +938,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       }
       const fid = t?.closest<SVGElement>("[data-feature-id]")?.getAttribute("data-feature-id");
       const feat = fid ? this.#sn()?.features.find((f, i) => getFeatureId(f, i) === fid) : undefined;
-      if (feat) this.#onSel(feat);
+      if (feat) this.#selectFeat(feat);
     };
   }
 
@@ -944,7 +1018,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       this.ready &&
       obs.some((o) => a[0] >= o.left && a[0] <= o.left + o.width && a[1] >= o.top && a[1] <= o.top + o.height)
     ) {
-      glMod?.glEaseCamera(this.#host(), { center: [c[0], c[1]], padding: computeSafePadding(mr, obs, 24) }, 320);
+      this.#g()?.easeCamera({ center: [c[0], c[1]], padding: computeSafePadding(mr, obs, 24) }, 320);
     }
     const pr = el.getBoundingClientRect();
     const pos = findSafeOverlayRect(
@@ -977,7 +1051,7 @@ export class HonuaMapElement extends HonuaBaseElement {
       .join("");
     pp.hidden = false;
     pp.innerHTML = `<div class="honua-map-popup-head"><span>${titleHtml}</span>${btnHtml("honua-btn-ghost", 'data-popup-close aria-label="Close popup" style="height:22px;width:22px;padding:0"', ICONS.close)}</div><dl class="honua-map-popup-body">${rows}</dl>`;
-    this.on("[data-popup-close]", () => this.#onSel(null, false));
+    this.on("[data-popup-close]", () => this.#clearSel());
     this.#posPop(feat, isNew ? "pan" : "none");
     if (typeof requestAnimationFrame === "function") {
       if (this.#pRf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.#pRf);
@@ -1010,10 +1084,10 @@ export class HonuaMapElement extends HonuaBaseElement {
     }
   }
 
-  #fitD(instant = false): void {
+  #fitD(): void {
     const snap = this.#sn();
     if (!snap) return;
-    if (this.ml && this.ready && glMod?.glFitData(this.#host(), snap, instant)) return;
+    if (this.ml && this.ready && this.#g()?.fitData(snap)) return;
     this.#svgBox = null;
     this.#svgZ = 1;
     this.#svgX = this.#svgY = 0;

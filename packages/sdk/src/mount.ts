@@ -249,14 +249,15 @@ function clusterOptsFor(preset?: VisualizationPreset): Record<string, unknown> {
     : {};
 }
 
-function drainCleanups(fns: Array<() => void>): void {
-  for (const fn of fns.splice(0)) {
+function runCleanups(fns: readonly (() => void)[]): Array<() => void> {
+  for (const fn of fns) {
     try {
       fn();
     } catch {
       // ignore cleanup failure
     }
   }
+  return [];
 }
 
 function resolvePreset(options: Pick<MountOptions, "style" | "visualization">): VisualizationPreset | undefined {
@@ -290,7 +291,7 @@ export async function mountMap(
     ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
   });
 
-  const cleanups: Array<() => void> = [];
+  let cleanups: Array<() => void> = [];
   const mountedSources = new Map<
     string,
     {
@@ -546,7 +547,7 @@ export async function mountMap(
       const entry = mountedSources.get(targetSourceId);
       if (!entry) return;
 
-      drainCleanups(entry.layerCleanups);
+      entry.layerCleanups = runCleanups(entry.layerCleanups);
       for (const lid of entry.layerIds) {
         if (map.getLayer?.(lid)) map.removeLayer?.(lid);
       }
@@ -584,8 +585,8 @@ export async function mountMap(
     async dispose() {
       if (disposed) return;
       disposed = true;
-      for (const entry of mountedSources.values()) drainCleanups(entry.layerCleanups);
-      drainCleanups(cleanups);
+      for (const entry of mountedSources.values()) entry.layerCleanups = runCleanups(entry.layerCleanups);
+      cleanups = runCleanups(cleanups);
       bus.clear();
       mountedSources.clear();
       map.remove?.();

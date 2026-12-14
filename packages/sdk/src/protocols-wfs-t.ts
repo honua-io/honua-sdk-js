@@ -22,32 +22,67 @@ function toGml32(g: Geometry, id: string): string {
       (r.length ? r : [[]]).map((ring, i) => tag(i ? "interior" : "exterior", seq("LinearRing", ring))).join(""),
       a,
     );
-  const multi = <T>(w: string, m: string, xs: readonly T[], fn: (x: T) => string) =>
-    tag(w, xs.map((x) => tag(m, fn(x))).join(""), srs);
+  const multi = <T>(tags: readonly [string, string], xs: readonly T[], fn: (x: T) => string) =>
+    tag(tags[0], xs.map((x) => tag(tags[1], fn(x))).join(""), srs);
 
   if (g.type === "Point") return pt(g.coordinates, srs);
   if (g.type === "LineString") return seq("LineString", g.coordinates, srs);
   if (g.type === "Polygon") return poly(g.coordinates, srs);
-  if (g.type === "MultiPoint") return multi("MultiPoint", "pointMember", g.coordinates, pt);
+  if (g.type === "MultiPoint") return multi(["MultiPoint", "pointMember"], g.coordinates, pt);
   if (g.type === "MultiLineString")
-    return multi("MultiCurve", "curveMember", g.coordinates, (l) => seq("LineString", l));
-  if (g.type === "MultiPolygon") return multi("MultiSurface", "surfaceMember", g.coordinates, poly);
+    return multi(["MultiCurve", "curveMember"], g.coordinates, (l) => seq("LineString", l));
+  if (g.type === "MultiPolygon") return multi(["MultiSurface", "surfaceMember"], g.coordinates, poly);
   throw new HonuaCapabilityNotSupportedError(`wfs-t geometry "${g.type}"`, "wfs", id);
 }
 
 export interface WfsTransactionOptions {
+  readonly sourceId: string;
+  readonly rollbackOnFailure?: boolean;
   readonly namespaceUri?: string;
   readonly geometryProperty?: string;
 }
 
 const RESERVED_XML_PREFIXES = new Set(["wfs", "fes", "gml", "xml", "xmlns"]);
+const ridFilter = (v: string | number) => `<fes:Filter><fes:ResourceId rid="${escapeHtml(v)}"/></fes:Filter>`;
+const wfsProp = (k: string, v: string) =>
+  `<wfs:Property><wfs:ValueReference>${escapeHtml(k)}</wfs:ValueReference>${v}</wfs:Property>`;
+
+function serializeWfsInsert(
+  f: { readonly properties?: Record<string, unknown> | null; readonly geometry?: Geometry | null },
+  ctx: { readonly safeType: string; readonly geomProp: string; readonly sourceId: string },
+): string {
+  let body = "";
+  for (const [k, v] of Object.entries(f.properties ?? {})) {
+    if (v !== undefined) {
+      const tag = assertXmlName(k);
+      body += v === null ? `<${tag}/>` : `<${tag}>${escapeHtml(v)}</${tag}>`;
+    }
+  }
+  if (f.geometry) body += `<${ctx.geomProp}>${toGml32(f.geometry, ctx.sourceId)}</${ctx.geomProp}>`;
+  return `<wfs:Insert><${ctx.safeType}>${body}</${ctx.safeType}></wfs:Insert>`;
+}
+
+function serializeWfsUpdate(
+  f: {
+    readonly id?: string | number;
+    readonly properties?: Record<string, unknown> | null;
+    readonly geometry?: Geometry | null;
+  },
+  ctx: { readonly typeAttr: string; readonly geomProp: string; readonly sourceId: string },
+): string {
+  if (f.id === undefined) throw new HonuaValidationError("WFS-T update requires feature.id");
+  let body = "";
+  for (const [k, v] of Object.entries(f.properties ?? {})) {
+    if (v !== undefined) body += wfsProp(k, v === null ? "" : `<wfs:Value>${escapeHtml(v)}</wfs:Value>`);
+  }
+  if (f.geometry) body += wfsProp(ctx.geomProp, `<wfs:Value>${toGml32(f.geometry, ctx.sourceId)}</wfs:Value>`);
+  return `<wfs:Update${ctx.typeAttr}>${body}${ridFilter(f.id)}</wfs:Update>`;
+}
 
 export function serializeWfsTransaction<P extends Record<string, unknown>>(
   typeName: string,
   edits: FeatureEdits<P>,
-  rollback: boolean,
-  id: string,
-  options: WfsTransactionOptions = {},
+  options: WfsTransactionOptions,
 ): string {
   const safeType = assertXmlName(typeName);
   const geomProp = assertXmlName(options.geometryProperty ?? "geometry");
@@ -57,32 +92,12 @@ export function serializeWfsTransaction<P extends Record<string, unknown>>(
     prefix && !RESERVED_XML_PREFIXES.has(prefix)
       ? ` xmlns:${prefix}="${escapeHtml(options.namespaceUri ?? "http://honua.io/wfs")}"`
       : "";
-  const ta = ` typeName="${escapeHtml(safeType)}"`;
-  const rid = (v: string | number) => `<fes:Filter><fes:ResourceId rid="${escapeHtml(v)}"/></fes:Filter>`;
-  const prop = (k: string, v: string) =>
-    `<wfs:Property><wfs:ValueReference>${escapeHtml(k)}</wfs:ValueReference>${v}</wfs:Property>`;
+  const typeAttr = ` typeName="${escapeHtml(safeType)}"`;
+  const rollback = options.rollbackOnFailure ?? true;
   const ops = [
-    ...(edits.adds ?? []).map((f) => {
-      let b = "";
-      for (const [k, v] of Object.entries(f.properties ?? {})) {
-        if (v !== undefined) {
-          const tag = assertXmlName(k);
-          b += v === null ? `<${tag}/>` : `<${tag}>${escapeHtml(v)}</${tag}>`;
-        }
-      }
-      if (f.geometry) b += `<${geomProp}>${toGml32(f.geometry, id)}</${geomProp}>`;
-      return `<wfs:Insert><${safeType}>${b}</${safeType}></wfs:Insert>`;
-    }),
-    ...(edits.updates ?? []).map((f) => {
-      if (f.id === undefined) throw new HonuaValidationError("WFS-T update requires feature.id");
-      let b = "";
-      for (const [k, v] of Object.entries(f.properties ?? {})) {
-        if (v !== undefined) b += prop(k, v === null ? "" : `<wfs:Value>${escapeHtml(v)}</wfs:Value>`);
-      }
-      if (f.geometry) b += prop(geomProp, `<wfs:Value>${toGml32(f.geometry, id)}</wfs:Value>`);
-      return `<wfs:Update${ta}>${b}${rid(f.id)}</wfs:Update>`;
-    }),
-    ...(edits.deletes ?? []).map((d) => `<wfs:Delete${ta}>${rid(d)}</wfs:Delete>`),
+    ...(edits.adds ?? []).map((f) => serializeWfsInsert(f, { safeType, geomProp, sourceId: options.sourceId })),
+    ...(edits.updates ?? []).map((f) => serializeWfsUpdate(f, { typeAttr, geomProp, sourceId: options.sourceId })),
+    ...(edits.deletes ?? []).map((d) => `<wfs:Delete${typeAttr}>${ridFilter(d)}</wfs:Delete>`),
   ];
   const ns = "http://www.opengis.net/";
   return `<wfs:Transaction service="WFS" version="2.0.0" releaseAction="${rollback ? "ALL" : "SOME"}" xmlns:wfs="${ns}wfs/2.0" xmlns:fes="${ns}fes/2.0" xmlns:gml="${ns}gml/3.2"${extraNs}>${ops.join("")}</wfs:Transaction>`;
@@ -91,8 +106,9 @@ export function serializeWfsTransaction<P extends Record<string, unknown>>(
 export function parseWfsTransactionResponse<P extends Record<string, unknown>>(
   xml: string,
   edits: FeatureEdits<P>,
-  rollbackOnFailure: boolean,
+  options: { readonly rollbackOnFailure?: boolean } = {},
 ): EditResult {
+  const rollbackOnFailure = options.rollbackOnFailure ?? true;
   const rx = (t: string) => xml.match(new RegExp(`<(?:[\\w-]+:)?${t}[^>]*>([\\s\\S]*?)</`, "i"))?.[1]?.trim();
   const exc = rx("ExceptionText");
   if (exc !== undefined) throw new HonuaValidationError(exc || "WFS-T failed");

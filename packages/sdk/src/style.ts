@@ -100,16 +100,14 @@ function buildSatelliteBasemapStyle(): Record<string, unknown> {
 
 function buildPaperBasemapStyle(): Record<string, unknown> {
   const L = (
-    id: string,
-    type: string,
-    sl: string,
+    meta: readonly [id: string, type: string, sl: string],
     paint: Record<string, unknown>,
     extra?: Record<string, unknown>,
   ) => ({
-    id: `paper-${id}`,
-    type,
+    id: `paper-${meta[0]}`,
+    type: meta[1],
     source: "openmaptiles",
-    "source-layer": sl,
+    "source-layer": meta[2],
     ...extra,
     paint,
   });
@@ -120,34 +118,26 @@ function buildPaperBasemapStyle(): Record<string, unknown> {
     sources: { openmaptiles: { type: "vector", url: `${OFM}planet` } },
     layers: [
       { id: "paper-bg", type: "background", paint: { "background-color": "#f3efe6" } },
-      L("park", "fill", "park", { "fill-color": "#eae4d6", "fill-opacity": 0.6 }),
-      L("water", "fill", "water", { "fill-color": "#dde4e7" }),
-      L("waterway", "line", "waterway", { "line-color": "#cfd8dc", "line-width": 0.8 }),
+      L(["park", "fill", "park"], { "fill-color": "#eae4d6", "fill-opacity": 0.6 }),
+      L(["water", "fill", "water"], { "fill-color": "#dde4e7" }),
+      L(["waterway", "line", "waterway"], { "line-color": "#cfd8dc", "line-width": 0.8 }),
       L(
-        "roads-minor",
-        "line",
-        "transportation",
+        ["roads-minor", "line", "transportation"],
         { "line-color": "#ded8ca", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 1.2] },
         { filter: ["!in", "class", "motorway", "trunk", "primary", "rail"] },
       ),
       L(
-        "roads-major",
-        "line",
-        "transportation",
+        ["roads-major", "line", "transportation"],
         { "line-color": "#cfc7b6", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.4, 16, 2.4] },
         { filter: ["in", "class", "motorway", "trunk", "primary"] },
       ),
       L(
-        "boundary",
-        "line",
-        "boundary",
+        ["boundary", "line", "boundary"],
         { "line-color": "#bfb6a4", "line-width": 0.9, "line-dasharray": [3, 2] },
         { filter: ["in", "admin_level", 2, 4] },
       ),
       L(
-        "place-labels",
-        "symbol",
-        "place",
+        ["place-labels", "symbol", "place"],
         { "text-color": "#2b261f", "text-halo-color": "#f3efe6", "text-halo-width": 1.4 },
         {
           layout: {
@@ -194,15 +184,18 @@ export function buildTerrainHillshadeLayer(sourceId = "honua-terrain-dem"): Reco
   };
 }
 
-export function buildSkySpec(dark = false): Record<string, unknown> {
-  return {
-    "sky-color": dark ? "#0f172a" : "#7cb4e2",
-    "horizon-color": dark ? "#1e293b" : "#dce9f5",
-    "fog-color": dark ? "#0f172a" : "#e8eff5",
-    "sky-horizon-blend": 0.5,
-    "horizon-fog-blend": 0.4,
-    "fog-ground-blend": 0.2,
-  };
+const SKY_BLEND = { "sky-horizon-blend": 0.5, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.2 } as const;
+
+export function buildLightSkySpec(): Record<string, unknown> {
+  return { "sky-color": "#7cb4e2", "horizon-color": "#dce9f5", "fog-color": "#e8eff5", ...SKY_BLEND };
+}
+
+export function buildDarkSkySpec(): Record<string, unknown> {
+  return { "sky-color": "#0f172a", "horizon-color": "#1e293b", "fog-color": "#0f172a", ...SKY_BLEND };
+}
+
+export function buildSkySpec(theme: "light" | "dark" | boolean = "light"): Record<string, unknown> {
+  return theme === true || theme === "dark" ? buildDarkSkySpec() : buildLightSkySpec();
 }
 
 function buildTerrainBasemapStyle(options?: ResolveBasemapOptions): Record<string, unknown> {
@@ -560,8 +553,7 @@ const threeStops = (pal: readonly string[], fb: readonly string[]): readonly [st
 function buildThemedVectorLayers(
   sourceId: string,
   prefix: "choropleth" | "categorical",
-  colorExpr: unknown,
-  opacity?: number,
+  opts: { readonly colorExpr: unknown; readonly opacity?: number },
 ): readonly Record<string, unknown>[] {
   return [
     {
@@ -569,7 +561,7 @@ function buildThemedVectorLayers(
       type: "fill",
       source: sourceId,
       filter: POLY_F,
-      paint: { "fill-color": colorExpr, "fill-opacity": opacity ?? 0.76 },
+      paint: { "fill-color": opts.colorExpr, "fill-opacity": opts.opacity ?? 0.76 },
     },
     {
       id: `${sourceId}-${prefix}-outline`,
@@ -584,9 +576,9 @@ function buildThemedVectorLayers(
       source: sourceId,
       filter: PT_F,
       paint: {
-        "circle-color": colorExpr,
+        "circle-color": opts.colorExpr,
         "circle-radius": zScale(3.5, 6.5, 10),
-        "circle-opacity": opacity ?? 0.9,
+        "circle-opacity": opts.opacity ?? 0.9,
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": zScale(0.8, 1.5, 2.2),
       },
@@ -633,19 +625,20 @@ export function buildVisualizationPreset(
   }
 
   if (preset.kind === "choropleth") {
-    return buildThemedVectorLayers(sourceId, "choropleth", buildStepColorExpr(preset.field, preset), preset.opacity);
+    return buildThemedVectorLayers(sourceId, "choropleth", {
+      colorExpr: buildStepColorExpr(preset.field, preset),
+      opacity: preset.opacity,
+    });
   }
 
   if (preset.kind === "categorical") {
-    return buildThemedVectorLayers(
-      sourceId,
-      "categorical",
-      buildCategoryColorExpr(preset.field, {
+    return buildThemedVectorLayers(sourceId, "categorical", {
+      colorExpr: buildCategoryColorExpr(preset.field, {
         ...preset,
         fallbackColor: preset.fallbackColor ?? preset.otherColor ?? DEFAULT_OTHER_COLOR,
       }),
-      preset.opacity,
-    );
+      opacity: preset.opacity,
+    });
   }
 
   if (preset.kind === "proportional-symbol") {

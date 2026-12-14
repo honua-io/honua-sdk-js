@@ -10,28 +10,33 @@ const isEl = (t: SwipeCurtainTarget | null): t is HTMLElement =>
   Boolean(t && typeof HTMLElement !== "undefined" && t instanceof HTMLElement);
 const clampPct = (n: number) => Math.max(0, Math.min(100, n));
 
-function applyCurtain(
-  l: SwipeCurtainTarget | null,
-  r: SwipeCurtainTarget | null,
-  ids: readonly [string, string],
-  pos: number,
-  act: boolean,
-): void {
+type CurtainPair = readonly [SwipeCurtainTarget | null, SwipeCurtainTarget | null];
+
+function setCurtainClip(targets: CurtainPair, ids: readonly [string, string], clips: readonly [string, string]): void {
   const [lid, rid] = ids;
+  const othVis = clips[0] ? "none" : "visible";
   const vis = (t: SwipeCurtainTarget | null, id: string, v: "visible" | "none") => {
     if (t && !isEl(t) && id && t.getLayer?.(id)) t.setLayoutProperty?.(id, "visibility", v);
   };
   for (const [t, clip, own, oth] of [
-    [l, `inset(0 ${100 - pos}% 0 0)`, lid, rid],
-    [r, `inset(0 0 0 ${pos}%)`, rid, lid],
+    [targets[0], clips[0], lid, rid],
+    [targets[1], clips[1], rid, lid],
   ] as const) {
     const el = !t ? null : isEl(t) ? t : (t.getCanvasContainer?.() ?? t.getContainer?.() ?? t.getCanvas?.() ?? null);
-    if (el) el.style.clipPath = act ? clip : "";
+    if (el) el.style.clipPath = clip;
     if (lid && rid) {
       vis(t, own, "visible");
-      vis(t, oth, act ? "none" : "visible");
+      vis(t, oth, othVis);
     }
   }
+}
+
+function activateCurtain(targets: CurtainPair, ids: readonly [string, string], pos: number): void {
+  setCurtainClip(targets, ids, [`inset(0 ${100 - pos}% 0 0)`, `inset(0 0 0 ${pos}%)`]);
+}
+
+function clearCurtain(targets: CurtainPair, ids: readonly [string, string]): void {
+  setCurtainClip(targets, ids, ["", ""]);
 }
 
 function bindMapSync(l: SwipeCurtainTarget | null, r: SwipeCurtainTarget | null): (() => void)[] {
@@ -178,12 +183,14 @@ export class HonuaSwipeElement extends HonuaBaseElement {
   }
 
   #ap(): void {
-    applyCurtain(this.#l, this.#r, this.#id(), this.#p, this.#a);
+    const pair: CurtainPair = [this.#l, this.#r];
+    if (this.#a) activateCurtain(pair, this.#id(), this.#p);
+    else clearCurtain(pair, this.#id());
   }
 
   #clr(): void {
     for (const off of this.#o.splice(0)) off();
-    applyCurtain(this.#l, this.#r, this.#id(), this.#p, false);
+    clearCurtain([this.#l, this.#r], this.#id());
   }
 
   #sy(): void {

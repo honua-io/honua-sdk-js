@@ -1,53 +1,29 @@
 import { escapeHtml } from "@honua/sdk";
-import type { EditResult, FeatureEdits, HonuaSource, SourceField } from "@honua/sdk";
+import type { EditResult, FeatureEdits, HonuaSource, HonuaSubscription } from "@honua/sdk";
 import type { OfflineEditQueue, QueuedEditBatch } from "@honua/sdk/offline";
-import type { Feature, Geometry, LineString, Point, Polygon } from "geojson";
-import { getRegisteredHonuaSource } from "./context-protocol.js";
-import { getFeatureId } from "./context.js";
-import { HONUA_COUPLING_ATTRIBUTES, HonuaBaseElement } from "./elements/base.js";
-import { btnHtml, emptyHtml, formatLabel, metaHtml, panelHtml } from "./format.js";
+import type { Feature, Geometry } from "geojson";
+import { getRegisteredHonuaSource, requestExplorationContext } from "./context-protocol.js";
+import { type ExplorationContext, getFeatureId } from "./context.js";
+import * as ed from "./editor-vertex.js";
+import type { EditorFieldSchema, EditorMode } from "./editor-vertex.js";
+import { emptyHtml, metaHtml, panelHtml } from "./format.js";
 import type { ExplorationSnapshot } from "./types.js";
 
-export type Coord2D = readonly [number, number];
-export type SnapTarget = Coord2D | Feature | Geometry;
-export type EditableGeometry = Point | LineString | Polygon;
+export { VertexEditSession, snapCoordinate } from "./editor-vertex.js";
+export type {
+  Coord2D,
+  EditableGeometry,
+  EditorFieldOption,
+  EditorFieldSchema,
+  EditorFieldType,
+  SnapResult,
+  SnapTarget,
+  VertexEditOptions,
+} from "./editor-vertex.js";
 
-export interface SnapResult {
-  readonly coordinate: [number, number];
-  readonly snapped: boolean;
-  readonly distanceDeg: number;
-  readonly targetIndex?: number;
-}
-
-export interface VertexEditOptions {
-  readonly snapTargets?: readonly SnapTarget[];
-  readonly snapToleranceDeg?: number;
-}
-
-export type EditorFieldType = "string" | "number" | "boolean" | "select" | "date";
-
-export interface EditorFieldOption {
-  readonly value: string;
-  readonly label?: string;
-}
-
-export interface EditorFieldSchema {
-  readonly name: string;
-  readonly label?: string;
-  readonly type: EditorFieldType;
-  readonly required?: boolean;
-  readonly min?: number;
-  readonly max?: number;
-  readonly step?: number;
-  readonly options?: readonly (string | EditorFieldOption)[];
-  readonly placeholder?: string;
-  readonly readOnly?: boolean;
-}
-
+export type EditorOperation = "create" | "update" | "delete";
 export type EditorSourceLike = Pick<HonuaSource<Record<string, unknown>>, "id" | "applyEdits">;
 export type EditorOfflineQueueLike = Pick<OfflineEditQueue, "enqueue">;
-export type EditorOperation = "create" | "update" | "delete";
-
 export interface EditorSaveResult {
   readonly ok: boolean;
   readonly queued: boolean;
@@ -60,620 +36,360 @@ export interface EditorSaveResult {
   readonly error?: string;
 }
 
-function collectCoords(geom: Geometry | null | undefined, out: [number, number][]): void {
-  if (!geom) return;
-  if (geom.type === "GeometryCollection") {
-    for (const g of geom.geometries) collectCoords(g, out);
-    return;
-  }
-  const walk = (x: unknown): void => {
-    if (!Array.isArray(x)) return;
-    if (typeof x[0] === "number" && typeof x[1] === "number") {
-      if (Number.isFinite(x[0]) && Number.isFinite(x[1])) out.push([x[0], x[1]]);
-    } else for (const c of x) walk(c);
-  };
-  walk(geom.coordinates);
-}
+type CommitPayload = {
+  readonly queued: boolean;
+  readonly result?: EditResult;
+  readonly batch?: QueuedEditBatch<Record<string, unknown>>;
+};
+type SubmitTuple = readonly [
+  ExplorationSnapshot,
+  EditorOperation,
+  string,
+  FeatureEdits<Record<string, unknown>>,
+  (payload: CommitPayload) => { readonly feature: Feature; readonly featureId: string },
+];
 
-/**
- * Snaps a `[lng, lat]` coordinate to the closest vertex in `targets` within `toleranceDeg`.
- */
-export function snapCoordinate(coord: Coord2D, targets: readonly SnapTarget[], toleranceDeg: number): SnapResult {
-  let bestDist = Number.POSITIVE_INFINITY;
-  let bestCoord: [number, number] = [coord[0], coord[1]];
-  let targetIndex: number | undefined;
-  const tol = Math.max(0, toleranceDeg);
+const EditorBaseEl: typeof HTMLElement =
+  typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown as typeof HTMLElement);
+let nextEditorSeq = 0;
 
-  for (let i = 0; i < targets.length; i += 1) {
-    const t = targets[i];
-    const pts: [number, number][] = [];
-    if (Array.isArray(t)) {
-      if (typeof t[0] === "number" && typeof t[1] === "number") pts.push([t[0], t[1]]);
-    } else if (t && typeof t === "object" && "type" in t) {
-      collectCoords(t.type === "Feature" ? t.geometry : (t as Geometry), pts);
-    }
-    for (const [tx, ty] of pts) {
-      const d = Math.hypot(coord[0] - tx, coord[1] - ty);
-      if (d <= tol && d < bestDist) {
-        bestDist = d;
-        bestCoord = [tx, ty];
-        targetIndex = i;
-      }
-    }
-  }
+export class HonuaEditorElement extends EditorBaseEl {
+  static readonly observedAttributes = ["label", "read-only", "source", "for", "exploration", "isolated"] as const;
 
-  return {
-    coordinate: bestCoord,
-    snapped: targetIndex !== undefined,
-    distanceDeg: bestDist,
-    ...(targetIndex !== undefined ? { targetIndex } : {}),
-  };
-}
-
-function cloneGeom(g: EditableGeometry): EditableGeometry {
-  if (g.type === "Point") return { type: "Point", coordinates: [...g.coordinates] };
-  if (g.type === "LineString") return { type: "LineString", coordinates: g.coordinates.map((p) => [...p]) };
-  return { type: "Polygon", coordinates: g.coordinates.map((ring) => ring.map((p) => [...p])) };
-}
-
-/**
- * Lightweight immutable vertex-edit session (`Point`, `LineString`, `Polygon`)
- * with optional vertex snapping and full undo/redo history.
- */
-export class VertexEditSession {
-  readonly #h: EditableGeometry[];
-  readonly #st: readonly SnapTarget[];
-  readonly #tol: number;
-  #c = 0;
-
-  constructor(geometry: EditableGeometry, options: VertexEditOptions = {}) {
-    this.#h = [cloneGeom(geometry)];
-    this.#st = options.snapTargets ?? [];
-    this.#tol = options.snapToleranceDeg ?? 0;
-  }
-
-  get geometry(): EditableGeometry {
-    return cloneGeom(this.#h[this.#c]);
-  }
-
-  get canUndo(): boolean {
-    return this.#c > 0;
-  }
-
-  get canRedo(): boolean {
-    return this.#c < this.#h.length - 1;
-  }
-
-  get isDirty(): boolean {
-    return this.#c > 0;
-  }
-
-  get vertices(): readonly [number, number][] {
-    const g = this.#h[this.#c];
-    if (g.type === "Point") return [[g.coordinates[0], g.coordinates[1]]];
-    const pts = g.type === "LineString" ? g.coordinates : (g.coordinates[0] ?? []).slice(0, -1);
-    return pts.map((p) => [p[0], p[1]]);
-  }
-
-  #res(coord: Coord2D): [number, number] {
-    return this.#st.length && this.#tol > 0
-      ? snapCoordinate(coord, this.#st, this.#tol).coordinate
-      : [coord[0], coord[1]];
-  }
-
-  #push(next: EditableGeometry): EditableGeometry {
-    this.#h.splice(this.#c + 1);
-    this.#h.push(next);
-    this.#c = this.#h.length - 1;
-    return cloneGeom(next);
-  }
-
-  moveVertex(index: number, coord: Coord2D, ringIndex = 0): EditableGeometry {
-    const next = this.geometry;
-    const pt = this.#res(coord);
-    if (next.type === "Point") {
-      if (index !== 0) return next;
-      next.coordinates = pt;
-    } else if (next.type === "LineString") {
-      if (index < 0 || index >= next.coordinates.length) return next;
-      next.coordinates[index] = pt;
-    } else {
-      const ring = next.coordinates[ringIndex];
-      if (!ring || ring.length < 4 || index < 0 || index >= ring.length - 1) return next;
-      ring[index] = pt;
-      if (index === 0) ring[ring.length - 1] = [...pt];
-    }
-    return this.#push(next);
-  }
-
-  insertVertex(afterIndex: number, coord: Coord2D, ringIndex = 0): EditableGeometry {
-    const next = this.geometry;
-    const pt = this.#res(coord);
-    if (next.type === "Point") return next;
-    if (next.type === "LineString") {
-      next.coordinates.splice(Math.max(0, Math.min(next.coordinates.length, afterIndex + 1)), 0, pt);
-    } else {
-      const ring = next.coordinates[ringIndex];
-      if (!ring || ring.length < 4) return next;
-      ring.splice(Math.max(0, Math.min(ring.length - 1, afterIndex + 1)), 0, pt);
-      ring[ring.length - 1] = [...ring[0]];
-    }
-    return this.#push(next);
-  }
-
-  deleteVertex(index: number, ringIndex = 0): EditableGeometry {
-    const next = this.geometry;
-    if (next.type === "Point") return next;
-    if (next.type === "LineString") {
-      if (next.coordinates.length <= 2 || index < 0 || index >= next.coordinates.length) return next;
-      next.coordinates.splice(index, 1);
-    } else {
-      const ring = next.coordinates[ringIndex];
-      if (!ring || ring.length <= 4 || index < 0 || index >= ring.length - 1) return next;
-      ring.splice(index, 1);
-      ring[ring.length - 1] = [...ring[0]];
-    }
-    return this.#push(next);
-  }
-
-  undo(): EditableGeometry {
-    if (this.#c > 0) this.#c -= 1;
-    return this.geometry;
-  }
-
-  redo(): EditableGeometry {
-    if (this.#c < this.#h.length - 1) this.#c += 1;
-    return this.geometry;
-  }
-
-  reset(): EditableGeometry {
-    this.#h.splice(1);
-    this.#c = 0;
-    return this.geometry;
-  }
-}
-
-function inferSchema(fields: readonly SourceField[], props: Readonly<Record<string, unknown>>): EditorFieldSchema[] {
-  if (fields.length) {
-    return fields
-      .filter((f) => f.type !== "geometry" && f.type !== "json")
-      .map((f) => ({
-        name: f.name,
-        label: f.alias ?? formatLabel(f.name),
-        type: f.type === "number" || f.type === "boolean" || f.type === "date" ? f.type : "string",
-      }));
-  }
-  return Object.entries(props).map(([name, value]) => ({
-    name,
-    label: formatLabel(name),
-    type: typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "string",
-  }));
-}
-
-function propsEqual(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
-  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[k] !== b[k]) return false;
-  return true;
-}
-
-function normalizeOptions(options?: readonly (string | EditorFieldOption)[]): readonly EditorFieldOption[] {
-  return (options ?? []).map((o) => (typeof o === "string" ? { value: o, label: o } : o));
-}
-
-function isEditorSourceLike(v: unknown): v is EditorSourceLike {
-  return Boolean(
-    v &&
-      typeof v === "object" &&
-      typeof (v as EditorSourceLike).id === "string" &&
-      typeof (v as EditorSourceLike).applyEdits === "function",
-  );
-}
-
-/**
- * `<honua-editor>` — Opt-in schema-driven attribute editor bound to `ExplorationContext.selectedFeature`
- * with validation, dirty tracking, undo/redo history, `source.applyEdits` persistence, and `OfflineEditQueue` fallback.
- */
-export class HonuaEditorElement extends HonuaBaseElement {
-  static readonly observedAttributes = ["label", "read-only", ...HONUA_COUPLING_ATTRIBUTES] as const;
-
-  #sc: readonly EditorFieldSchema[] | null = null;
-  #src: EditorSourceLike | null = null;
-  #oq: EditorOfflineQueueLike | null = null;
-  #fid: string | null = null;
-  #dg: Geometry | null = null;
-  #bp: Record<string, unknown> = {};
-  #hi: Record<string, unknown>[] = [{}];
-  #cur = 0;
-  #err: Record<string, string> = {};
-  #sv = false;
-  #se: string | null = null;
+  readonly #actorId: string;
+  #cx: ExplorationContext | null = null;
+  #manualCtx = false;
+  #ctxClean: (() => void) | null = null;
+  #unsub: HonuaSubscription | null = null;
+  #schema: readonly EditorFieldSchema[] | null = null;
+  #source: EditorSourceLike | null = null;
+  #offlineQueue: EditorOfflineQueueLike | null = null;
+  #featureId: string | null = null;
+  #draftGeometry: Geometry | null = null;
+  #baseProps: Record<string, unknown> = {};
+  #history: Record<string, unknown>[] = [{}];
+  #cursor = 0;
+  #errors: Record<string, string> = {};
+  #saving = false;
+  #saveError: string | null = null;
+  #offlineSeq = 0;
 
   constructor() {
-    super("editor");
+    super();
+    this.#actorId = this.id || `editor-${++nextEditorSeq}`;
   }
-
+  get context(): ExplorationContext | null {
+    return this.#cx;
+  }
+  set context(ctx: ExplorationContext | null) {
+    this.#manualCtx = ctx !== null;
+    this.#bindContext(ctx);
+  }
   get schema(): readonly EditorFieldSchema[] | null {
-    return this.#sc;
+    return this.#schema;
   }
-
   set schema(value: readonly EditorFieldSchema[] | null) {
-    this.#sc = value ? [...value] : null;
+    this.#schema = value ? [...value] : null;
     this.#redraw();
   }
-
   get source(): EditorSourceLike | null {
-    return this.#src;
+    return this.#source;
   }
-
   set source(value: EditorSourceLike | null) {
-    this.#src = value;
+    this.#source = value;
   }
-
   get offlineQueue(): EditorOfflineQueueLike | null {
-    return this.#oq;
+    return this.#offlineQueue;
   }
-
   set offlineQueue(value: EditorOfflineQueueLike | null) {
-    this.#oq = value;
+    this.#offlineQueue = value;
   }
-
   get draftProperties(): Readonly<Record<string, unknown>> {
-    return { ...this.#hi[this.#cur] };
+    return ed.safeProps(this.#history[this.#cursor]);
   }
-
   get isCreating(): boolean {
-    return this.#dg !== null;
+    return this.#draftGeometry !== null;
   }
-
   get isDirty(): boolean {
-    return this.#dg !== null || (this.#fid !== null && !propsEqual(this.#bp, this.#hi[this.#cur]));
+    return (
+      this.#draftGeometry !== null ||
+      (this.#featureId !== null && !ed.propsEqual(this.#baseProps, this.#history[this.#cursor]))
+    );
   }
-
   get canUndo(): boolean {
-    return this.#cur > 0;
+    return this.#cursor > 0;
   }
-
   get canRedo(): boolean {
-    return this.#cur < this.#hi.length - 1;
+    return this.#cursor < this.#history.length - 1;
   }
-
   get validationErrors(): Readonly<Record<string, string>> {
-    return { ...this.#err };
+    return { ...this.#errors };
   }
 
+  connectedCallback(): void {
+    if (!this.#manualCtx) {
+      this.#ctxClean?.();
+      this.#ctxClean = requestExplorationContext(this, (ctx) => this.#bindContext(ctx));
+    } else if (this.#cx) this.#bindContext(this.#cx);
+    if (this.#cx) this.#render(this.#cx.getSnapshot());
+  }
+  disconnectedCallback(): void {
+    this.#unsub?.();
+    this.#ctxClean?.();
+    this.#unsub = this.#ctxClean = null;
+  }
+  attributeChangedCallback(_name: string, oldVal: string | null, newVal: string | null): void {
+    if (oldVal !== newVal) this.#redraw();
+  }
+
+  #bindContext(ctx: ExplorationContext | null): void {
+    this.#unsub?.();
+    this.#unsub = null;
+    this.#cx = ctx;
+    if (ctx && this.isConnected) {
+      this.#unsub = ctx.subscribe((snap) => this.#render(snap), { actorId: this.#actorId });
+      this.#render(ctx.getSnapshot());
+    }
+  }
+  #emit(name: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
+  }
   #redraw(): void {
-    if (this.isConnected && this.cx) this.render(this.cx.getSnapshot());
+    if (this.isConnected && this.#cx) this.#render(this.#cx.getSnapshot());
   }
-
   #init(props: Readonly<Record<string, unknown>>, id: string | null, geom: Geometry | null = null): void {
-    this.#dg = geom;
-    this.#fid = id;
-    this.#bp = { ...props };
-    this.#hi = [{ ...props }];
-    this.#cur = 0;
-    this.#err = {};
-    this.#se = null;
+    this.#draftGeometry = geom;
+    this.#featureId = id;
+    this.#baseProps = ed.safeProps(props);
+    this.#history = [ed.safeProps(props)];
+    this.#cursor = 0;
+    this.#errors = {};
+    this.#saveError = null;
   }
-
   #activeSchema(snapshot: ExplorationSnapshot): readonly EditorFieldSchema[] {
-    return this.#sc ?? inferSchema(snapshot.fields, this.#hi[this.#cur]);
+    return this.#schema ?? ed.inferEditorSchema(snapshot.fields, this.#history[this.#cursor]);
   }
-
   #syncSelection(snapshot: ExplorationSnapshot): void {
-    if (this.#dg) return;
+    if (this.#draftGeometry) return;
     const feat = snapshot.selectedFeature;
     const id = feat ? getFeatureId(feat) : null;
-    if (id === this.#fid) return;
-    this.#init((feat?.properties as Record<string, unknown> | null) ?? {}, id);
+    if (id !== this.#featureId) this.#init((feat?.properties as Record<string, unknown> | null) ?? {}, id);
   }
 
   startCreate(geometry: Geometry, defaults: Readonly<Record<string, unknown>> = {}): void {
     this.#init(defaults, null, geometry);
     this.#redraw();
   }
-
   cancelCreate(): void {
-    if (!this.#dg) return;
-    this.#dg = null;
-    this.#fid = null;
+    if (!this.#draftGeometry) return;
+    this.#draftGeometry = this.#featureId = null;
     this.#redraw();
   }
-
   setFieldValue(name: string, value: unknown): void {
-    if (this.#fid === null && !this.#dg) return;
-    const current = this.#hi[this.#cur];
-    if (current[name] === value) return;
-    this.#hi.splice(this.#cur + 1);
-    this.#hi.push({ ...current, [name]: value });
-    this.#cur = this.#hi.length - 1;
-    delete this.#err[name];
-    this.#se = null;
+    if (this.#featureId === null && !this.#draftGeometry) return;
+    const next = ed.setSafeEntry(this.#history[this.#cursor], name, value);
+    if (!next) return;
+    this.#history.splice(this.#cursor + 1);
+    this.#history.push(next);
+    this.#cursor = this.#history.length - 1;
+    delete this.#errors[name];
+    this.#saveError = null;
     this.#redraw();
   }
-
-  #step(d: -1 | 1): void {
-    this.#cur += d;
-    this.#err = {};
-    this.#se = null;
+  #step(delta: -1 | 1): void {
+    this.#cursor += delta;
+    this.#errors = {};
+    this.#saveError = null;
     this.#redraw();
   }
-
   undo(): void {
     if (this.canUndo) this.#step(-1);
   }
-
   redo(): void {
     if (this.canRedo) this.#step(1);
   }
-
   reset(): void {
-    if (this.#fid === null && !this.#dg) return;
-    this.#init(this.#bp, this.#fid, this.#dg);
+    if (this.#featureId === null && !this.#draftGeometry) return;
+    this.#init(this.#baseProps, this.#featureId, this.#draftGeometry);
     this.#redraw();
   }
-
   validate(): Readonly<Record<string, string>> {
-    const snapshot = this.cx?.getSnapshot();
-    const fields = snapshot ? this.#activeSchema(snapshot) : (this.#sc ?? []);
-    const draft = this.#hi[this.#cur];
-    const errs: Record<string, string> = {};
-
-    for (const f of fields) {
-      const label = f.label ?? formatLabel(f.name);
-      const raw = draft[f.name];
-      const empty = raw == null || (typeof raw === "string" && raw.trim() === "");
-      const bad = (m: string) => {
-        errs[f.name] = `${label} ${m}`;
-      };
-
-      if (f.required && empty) {
-        bad("is required");
-        continue;
-      }
-      if (empty) continue;
-
-      if (f.type === "number") {
-        const n = Number(raw);
-        if (!Number.isFinite(n)) bad(`must be a valid ${f.type}`);
-        else if (f.min !== undefined && n < f.min) bad(`must be >= ${f.min}`);
-        else if (f.max !== undefined && n > f.max) bad(`must be <= ${f.max}`);
-      } else if (f.type === "string") {
-        const len = String(raw).length;
-        if (f.min !== undefined && len < f.min) bad(`must be at least ${f.min} characters`);
-        else if (f.max !== undefined && len > f.max) bad(`must be at most ${f.max} characters`);
-      } else if (f.type === "date") {
-        if (!Number.isFinite(Date.parse(String(raw)))) bad(`must be a valid ${f.type}`);
-      } else if (f.type === "select" && f.options?.length) {
-        if (!normalizeOptions(f.options).some((o) => o.value === String(raw))) bad("has an invalid selection");
-      }
-    }
-
-    this.#err = errs;
-    return { ...errs };
+    const snapshot = this.#cx?.getSnapshot();
+    const fields = snapshot ? this.#activeSchema(snapshot) : (this.#schema ?? []);
+    this.#errors = ed.validateEditorDraft(fields, this.#history[this.#cursor]);
+    return { ...this.#errors };
   }
 
   #resolveSource(snapshot: ExplorationSnapshot): EditorSourceLike | null {
-    if (this.#src) return this.#src;
-    const key = this.ga("source") ?? snapshot.sourceId;
-    if (!key) return null;
-    const reg = getRegisteredHonuaSource(key);
-    return isEditorSourceLike(reg) ? reg : null;
+    if (this.#source) return this.#source;
+    const key = this.getAttribute("source") ?? snapshot.sourceId;
+    const reg = key ? (getRegisteredHonuaSource(key) as Partial<EditorSourceLike> | null) : null;
+    return reg && typeof reg.id === "string" && typeof reg.applyEdits === "function" ? (reg as EditorSourceLike) : null;
+  }
+  #finishEdit(req: SubmitTuple, payload: CommitPayload): EditorSaveResult {
+    const detail = { operation: req[1], ...req[4](payload), ...payload };
+    this.#emit("honua-edit-saved", detail);
+    return { ok: true, ...detail };
+  }
+  #failEdit(req: SubmitTuple, error: string, result?: EditResult): EditorSaveResult {
+    this.#saveError = error;
+    const [, operation, featureId] = req;
+    this.#emit("honua-edit-error", { featureId, operation, reason: "save", error, result });
+    return { ok: false, queued: false, operation, featureId, error, result };
   }
 
-  async #submit(
-    snapshot: ExplorationSnapshot,
-    operation: EditorOperation,
-    featureId: string,
-    edits: FeatureEdits<Record<string, unknown>>,
-    onCommit: (payload: {
-      readonly queued: boolean;
-      readonly result?: EditResult;
-      readonly batch?: QueuedEditBatch<Record<string, unknown>>;
-    }) => { readonly feature: Feature; readonly featureId: string },
-  ): Promise<EditorSaveResult> {
+  async #submit(req: SubmitTuple): Promise<EditorSaveResult> {
+    const [snapshot, operation, , edits] = req;
     const src = this.#resolveSource(snapshot);
-    const sourceId = src?.id ?? this.ga("source") ?? snapshot.sourceId ?? "default";
+    const sourceId = src?.id ?? this.getAttribute("source") ?? snapshot.sourceId ?? "default";
     const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-    const finish = (payload: {
-      readonly queued: boolean;
-      readonly result?: EditResult;
-      readonly batch?: QueuedEditBatch<Record<string, unknown>>;
-    }): EditorSaveResult => {
-      const committed = onCommit(payload);
-      const detail = { operation, ...committed, ...payload };
-      this.emit("honua-edit-saved", detail);
-      return { ok: true, ...detail };
-    };
-    const enqueueOffline = (): EditorSaveResult | null =>
-      this.#oq ? finish({ queued: true, batch: this.#oq.enqueue(sourceId, edits) }) : null;
-    const fail = (error: string, result?: EditResult): EditorSaveResult => {
-      this.#se = error;
-      this.emit("honua-edit-error", { featureId, operation, reason: "save", error, result });
-      return { ok: false, queued: false, operation, featureId, error, result };
-    };
-
-    this.#sv = true;
-    this.#se = null;
-    if (this.isConnected) this.render(snapshot);
-
+    const enqueue = () =>
+      this.#offlineQueue
+        ? this.#finishEdit(req, { queued: true, batch: this.#offlineQueue.enqueue(sourceId, edits) })
+        : null;
+    this.#saving = true;
+    this.#saveError = null;
+    if (this.isConnected) this.#render(snapshot);
     try {
       if (isOffline || !src) {
-        return enqueueOffline() ?? fail(isOffline ? "Offline; no offlineQueue" : "No editable source");
+        return enqueue() ?? this.#failEdit(req, isOffline ? "Offline; no offlineQueue" : "No editable source");
       }
       try {
         const result = await src.applyEdits(edits);
         if (!result.committed) {
           const list = result[operation === "create" ? "adds" : operation === "delete" ? "deletes" : "updates"];
-          return fail(list.find((u) => !u.success)?.error ?? "Edit not committed", result);
+          return this.#failEdit(req, list.find((u) => !u.success)?.error ?? "Edit not committed", result);
         }
-        return finish({ queued: false, result });
+        return this.#finishEdit(req, { queued: false, result });
       } catch (err) {
-        return enqueueOffline() ?? fail(err instanceof Error ? err.message : String(err));
+        return enqueue() ?? this.#failEdit(req, err instanceof Error ? err.message : String(err));
       }
     } finally {
-      this.#sv = false;
+      this.#saving = false;
       this.#redraw();
     }
   }
 
-  async save(): Promise<EditorSaveResult> {
-    const snapshot = this.cx?.getSnapshot();
-    const creating = this.#dg !== null;
-    const feat = creating ? null : (snapshot?.selectedFeature ?? null);
-    if (!snapshot || (!creating && !feat)) {
-      return { ok: false, queued: false, error: "No selected feature" };
+  #buildSaveTarget(snapshot: ExplorationSnapshot, feat: Feature | null) {
+    const draft = ed.serializeDateFields(this.#history[this.#cursor], this.#baseProps, this.#activeSchema(snapshot));
+    if (this.#draftGeometry) {
+      const id =
+        typeof draft.id === "string" || typeof draft.id === "number"
+          ? draft.id
+          : `offline-${Date.now()}-${++this.#offlineSeq}`;
+      const feature: Feature<Geometry, Record<string, unknown>> = {
+        type: "Feature",
+        id,
+        geometry: this.#draftGeometry,
+        properties: draft,
+      };
+      return [feature, draft, String(id)] as const;
     }
+    const id = feat!.id ?? getFeatureId(feat);
+    const props = ed.safeProps((feat!.properties as Record<string, unknown> | null) ?? {}, draft);
+    return [{ ...feat!, id, properties: props }, draft, String(id)] as const;
+  }
+
+  async save(): Promise<EditorSaveResult> {
+    const snapshot = this.#cx?.getSnapshot();
+    const creating = this.#draftGeometry !== null;
+    const feat = creating ? null : (snapshot?.selectedFeature ?? null);
+    if (!snapshot || (!creating && !feat)) return { ok: false, queued: false, error: "No selected feature" };
     if (!creating) this.#syncSelection(snapshot);
-    const featureId = feat ? getFeatureId(feat) : "";
     const operation: EditorOperation = creating ? "create" : "update";
     const errors = this.validate();
     if (Object.keys(errors).length > 0) {
-      if (this.isConnected) this.render(snapshot);
-      this.emit("honua-edit-error", { featureId, operation, reason: "validation", errors });
+      if (this.isConnected) this.#render(snapshot);
+      const featureId = feat ? getFeatureId(feat) : "";
+      this.#emit("honua-edit-error", { featureId, operation, reason: "validation", errors });
       return { ok: false, queued: false, operation, errors };
     }
-
-    const draft = { ...this.#hi[this.#cur] };
-    const targetFeature: Feature<Geometry, Record<string, unknown>> = creating
-      ? { type: "Feature", geometry: this.#dg!, properties: draft }
-      : {
-          ...feat!,
-          id: feat!.id ?? featureId,
-          properties: { ...((feat!.properties as Record<string, unknown> | null) ?? {}), ...draft },
-        };
-    const edits: FeatureEdits<Record<string, unknown>> = creating
-      ? { adds: [targetFeature] }
-      : { updates: [targetFeature] };
-
-    return this.#submit(snapshot, operation, featureId, edits, (payload) => {
-      const savedId = creating
-        ? (payload.result?.adds?.[0]?.id ?? draft.id ?? `new-${Date.now()}`)
-        : (feat!.id ?? featureId);
+    const [target, draft, fid0] = this.#buildSaveTarget(snapshot, feat);
+    const edits: FeatureEdits<Record<string, unknown>> = creating ? { adds: [target] } : { updates: [target] };
+    const commit = (payload: CommitPayload) => {
+      const savedId = creating ? (payload.result?.adds?.[0]?.id ?? target.id!) : (feat!.id ?? fid0);
       const fid = String(savedId);
-      const savedFeature: Feature<Geometry, Record<string, unknown>> = creating
-        ? { ...targetFeature, id: typeof savedId === "number" ? savedId : fid }
-        : targetFeature;
+      const saved = creating ? { ...target, id: typeof savedId === "number" ? savedId : fid } : target;
       this.#init(draft, fid);
-      this.cx?.upsertFeature(savedFeature, this.ao);
-      if (creating) this.cx?.selectFeature(savedFeature, this.ao);
-      return { feature: savedFeature, featureId: fid };
-    });
+      this.#cx?.upsertFeature(saved, { actorId: this.#actorId });
+      if (creating) this.#cx?.selectFeature(saved, { actorId: this.#actorId });
+      return { feature: saved, featureId: fid };
+    };
+    return this.#submit([snapshot, operation, fid0, edits, commit]);
   }
 
   async deleteSelected(): Promise<EditorSaveResult> {
-    const snapshot = this.cx?.getSnapshot();
+    const snapshot = this.#cx?.getSnapshot();
     const feat = snapshot?.selectedFeature;
-    if (!snapshot || !feat) {
-      return { ok: false, queued: false, operation: "delete", error: "No selected feature" };
-    }
+    if (!snapshot || !feat) return { ok: false, queued: false, operation: "delete", error: "No selected feature" };
     const rawId = feat.id ?? getFeatureId(feat);
     const featureId = String(rawId);
-    return this.#submit(snapshot, "delete", featureId, { deletes: [rawId] }, () => {
+    const commit = () => {
       this.#init({}, null);
-      this.cx?.deleteFeature(rawId, this.ao);
+      this.#cx?.deleteFeature(rawId, { actorId: this.#actorId });
       return { feature: feat, featureId };
-    });
+    };
+    return this.#submit([snapshot, "delete", featureId, { deletes: [rawId] }, commit]);
   }
 
-  #renderField(f: EditorFieldSchema, val: unknown, ro: boolean): string {
-    const label = escapeHtml(f.label ?? formatLabel(f.name));
-    const nameAttr = escapeHtml(f.name);
-    const dis = ro || f.readOnly || this.#sv ? " disabled" : "";
-    const attrs = `data-editor-field="${nameAttr}" aria-label="${label}"${f.required ? " required" : ""}${dis}`;
-    const err = this.#err[f.name];
-    const strVal = val == null ? "" : String(val);
-    let control = "";
-
-    if (f.type === "boolean") {
-      control = `<label class="honua-editor-check"><input type="checkbox" data-editor-field="${nameAttr}"${val ? " checked" : ""}${dis}/><span>${label}</span></label>`;
-    } else if (f.type === "select") {
-      control = `<select class="honua-select" ${attrs}><option value="">—</option>${normalizeOptions(f.options)
-        .map(
-          (o) =>
-            `<option value="${escapeHtml(o.value)}"${o.value === strVal ? " selected" : ""}>${escapeHtml(o.label ?? o.value)}</option>`,
-        )
-        .join("")}</select>`;
-    } else {
-      const inputType = f.type === "number" || f.type === "date" ? f.type : "text";
-      const bounds =
-        f.type === "number"
-          ? `${f.min !== undefined ? ` min="${f.min}"` : ""}${f.max !== undefined ? ` max="${f.max}"` : ""}${f.step !== undefined ? ` step="${f.step}"` : ""}`
-          : "";
-      const ph = f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : "";
-      control = `<input type="${inputType}" class="honua-input" ${attrs} value="${escapeHtml(strVal)}"${bounds}${ph}/>`;
-    }
-
-    return `<div class="honua-editor-field${err ? " has-error" : ""}">${f.type === "boolean" ? control : `<label class="honua-editor-label">${label}${f.required ? " *" : ""}</label>${control}`}${err ? `<div class="honua-error" data-editor-error="${nameAttr}">${escapeHtml(err)}</div>` : ""}</div>`;
-  }
-
-  protected override render(snapshot: ExplorationSnapshot): void {
-    this.#syncSelection(snapshot);
-    const creating = this.#dg !== null;
-    const title = this.ga("label") ?? (creating ? "New Feature" : "Edit Feature");
-    if (!creating && !snapshot.selectedFeature) {
-      this.innerHTML = panelHtml(escapeHtml(title), emptyHtml("Select a feature to edit."), "", "honua-chart-body");
-      return;
-    }
-
-    const ro = this.hasAttribute("read-only") && this.ga("read-only") !== "false";
-    const fields = this.#activeSchema(snapshot);
-    const draft = this.#hi[this.#cur];
-    const hasEdits = !propsEqual(this.#bp, draft);
-    const status = this.#sv ? "Saving…" : creating || hasEdits ? "Unsaved changes" : "Saved";
-    const errBanner = this.#se ? `<div class="honua-error" data-editor-save-error>${escapeHtml(this.#se)}</div>` : "";
-    const actions = `<div class="honua-panel-actions">${metaHtml(status)}</div>`;
-    const sm = "honua-btn-sm";
-    const gh = `honua-btn-ghost ${sm}`;
-    const d = (ok: boolean) => (ok && !this.#sv ? "" : " disabled");
-    const extraBtn = creating
-      ? btnHtml(gh, `data-editor-cancel${d(true)}`, "Cancel")
-      : ro
-        ? ""
-        : btnHtml(gh, `data-editor-delete${d(true)}`, "Delete");
-    const body = `${errBanner}<form class="honua-editor-form" data-editor-form novalidate>${fields
-      .map((f) => this.#renderField(f, draft[f.name], ro))
-      .join(
-        "",
-      )}<div class="honua-editor-actions" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${btnHtml(sm, `data-editor-undo${d(this.canUndo)}`, "Undo")}${btnHtml(sm, `data-editor-redo${d(this.canRedo)}`, "Redo")}${btnHtml(gh, `data-editor-reset${d(hasEdits)}`, "Reset")}${extraBtn}${btnHtml(`honua-btn-primary ${sm}`, `data-editor-save${d(!ro)}`, this.#sv ? "Saving…" : "Save")}</div></form>`;
-
-    this.innerHTML = panelHtml(escapeHtml(title), body, actions, "honua-chart-body");
-
-    const fieldMap = new Map(fields.map((f) => [f.name, f]));
-    this.on<HTMLInputElement | HTMLSelectElement>(
+  #bindEvents(fields: readonly EditorFieldSchema[]): void {
+    const fMap = new Map(fields.map((f) => [f.name, f.type]));
+    const bind = <T extends Element>(sel: string, fn: (el: T) => void, ev = "click") =>
+      this.querySelectorAll<T>(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
+    bind<HTMLInputElement | HTMLSelectElement>(
       "[data-editor-field]",
       (el) => {
         const name = el.dataset.editorField;
-        if (!name) return;
-        const t = fieldMap.get(name)?.type;
-        this.setFieldValue(
-          name,
-          t === "boolean"
-            ? (el as HTMLInputElement).checked
-            : t === "number"
-              ? el.value === ""
-                ? null
-                : Number(el.value)
-              : el.value,
-        );
+        if (name) this.setFieldValue(name, ed.parseFieldInput(el, fMap.get(name), this.#baseProps[name]));
       },
       "change",
     );
-    this.on("[data-editor-undo]", () => this.undo());
-    this.on("[data-editor-redo]", () => this.redo());
-    this.on("[data-editor-reset]", () => this.reset());
-    this.on("[data-editor-cancel]", () => this.cancelCreate());
-    this.on("[data-editor-delete]", () => void this.deleteSelected());
-    this.on("[data-editor-save]", () => void this.save());
+    const actions: readonly (readonly [string, () => void])[] = [
+      ["undo", () => this.undo()],
+      ["redo", () => this.redo()],
+      ["reset", () => this.reset()],
+      ["cancel", () => this.cancelCreate()],
+      ["delete", () => void this.deleteSelected()],
+      ["save", () => void this.save()],
+    ];
+    for (const [k, fn] of actions) bind(`[data-editor-${k}]`, fn);
     this.querySelector<HTMLFormElement>("[data-editor-form]")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       void this.save();
     });
   }
+
+  #render(snapshot: ExplorationSnapshot): void {
+    this.#syncSelection(snapshot);
+    const creating = this.#draftGeometry !== null;
+    const title = this.getAttribute("label") ?? (creating ? "New Feature" : "Edit Feature");
+    if (!creating && !snapshot.selectedFeature) {
+      this.innerHTML = panelHtml(escapeHtml(title), emptyHtml("Select a feature to edit."), "", "honua-chart-body");
+      return;
+    }
+    const mode: EditorMode =
+      this.hasAttribute("read-only") && this.getAttribute("read-only") !== "false" ? "readonly" : "editable";
+    const fields = this.#activeSchema(snapshot);
+    const draft = this.#history[this.#cursor];
+    const hasEdits = !ed.propsEqual(this.#baseProps, draft);
+    const status = this.#saving ? "Saving…" : creating || hasEdits ? "Unsaved changes" : "Saved";
+    const state = [
+      this.#errors,
+      mode,
+      creating,
+      hasEdits,
+      this.canUndo,
+      this.canRedo,
+      this.#saving,
+      this.#saveError,
+    ] as const;
+    const body = ed.renderEditorFormHtml(fields, draft, state);
+    const head = `<div class="honua-panel-actions">${metaHtml(status)}</div>`;
+    this.innerHTML = panelHtml(escapeHtml(title), body, head, "honua-chart-body");
+    this.#bindEvents(fields);
+  }
 }
 
-/**
- * Idempotently registers the `<honua-editor>` custom element.
- * Opt-in only — never bundled into `@honua/ui` root.
- */
 export function registerHonuaEditor(tagName = "honua-editor"): boolean {
   if (typeof customElements === "undefined" || customElements.get(tagName)) return false;
   customElements.define(tagName, HonuaEditorElement);

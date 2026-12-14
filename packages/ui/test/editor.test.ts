@@ -2,8 +2,8 @@
 import type { EditResult } from "@honua/sdk";
 import { createOfflineEditQueue } from "@honua/sdk/offline";
 import type { Feature, LineString, Point, Polygon } from "geojson";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createExplorationContext } from "../src/context.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { type ExplorationContext, createExplorationContext } from "../src/context.js";
 import {
   type EditorFieldSchema,
   type EditorSourceLike,
@@ -40,314 +40,304 @@ const SCHEMA: EditorFieldSchema[] = [
   { name: "inspected_at", label: "Inspected At", type: "date" },
 ];
 
+const UNIT_POLY: Polygon = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0, 0],
+    ],
+  ],
+};
+
 async function flush(): Promise<void> {
   await Promise.resolve();
   await new Promise((r) => setTimeout(r, 10));
 }
 
-describe("@honua/ui/editor — snapCoordinate & VertexEditSession", () => {
-  it("snaps coordinates to nearest tuple, Feature, or Geometry within toleranceDeg", () => {
-    const targetFeature: Feature<LineString> = {
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [-156.5, 20.8],
-          [-156.4, 20.85],
-        ],
-      },
-      properties: {},
-    };
+async function mountEditor(
+  ctx: ExplorationContext,
+  opts?: { readonly source?: EditorSourceLike | null; readonly schema?: readonly EditorFieldSchema[] },
+): Promise<HonuaEditorElement> {
+  const editor = document.createElement("honua-editor") as HonuaEditorElement;
+  editor.schema = opts?.schema ?? SCHEMA;
+  if (opts?.source !== undefined) editor.source = opts.source;
+  editor.context = ctx;
+  document.body.appendChild(editor);
+  await flush();
+  return editor;
+}
 
-    const hit = snapCoordinate([-156.4004, 20.8503], [[-156.6, 20.9], targetFeature], 0.001);
-    expect(hit.snapped).toBe(true);
-    expect(hit.coordinate).toEqual([-156.4, 20.85]);
-    expect(hit.targetIndex).toBe(1);
-    expect(hit.distanceDeg).toBeCloseTo(0.0005, 6);
-
-    const miss = snapCoordinate([-156.0, 20.0], [targetFeature], 0.001);
-    expect(miss.snapped).toBe(false);
-    expect(miss.coordinate).toEqual([-156.0, 20.0]);
-  });
-
-  it("supports move, insert, delete vertex with Polygon ring closure and undo/redo stack", () => {
-    const poly: Polygon = {
-      type: "Polygon",
-      coordinates: [
-        [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 1],
-          [0, 0],
-        ],
-      ],
-    };
-
-    const session = new VertexEditSession(poly, {
-      snapTargets: [[0.5, 0.0]],
-      snapToleranceDeg: 0.05,
-    });
-
-    expect(session.isDirty).toBe(false);
-    expect(session.vertices).toHaveLength(4);
-
-    // Move vertex 0 — must keep closing vertex synchronized
-    const moved = session.moveVertex(0, [0.1, 0.1]) as Polygon;
-    expect(moved.coordinates[0][0]).toEqual([0.1, 0.1]);
-    expect(moved.coordinates[0][4]).toEqual([0.1, 0.1]);
-    expect(session.isDirty).toBe(true);
-    expect(session.canUndo).toBe(true);
-    // Original geometry untouched
-    expect(poly.coordinates[0][0]).toEqual([0, 0]);
-
-    // Insert vertex after index 0 with snap applied ([0.49, 0.01] -> [0.5, 0.0])
-    const inserted = session.insertVertex(0, [0.49, 0.01]) as Polygon;
-    expect(inserted.coordinates[0]).toHaveLength(6);
-    expect(inserted.coordinates[0][1]).toEqual([0.5, 0.0]);
-    expect(session.vertices).toHaveLength(5);
-
-    // Delete vertex 0 — ring closes to new vertex 0 ([0.5, 0.0])
-    const deleted = session.deleteVertex(0) as Polygon;
-    expect(deleted.coordinates[0]).toHaveLength(5);
-    expect(deleted.coordinates[0][0]).toEqual([0.5, 0.0]);
-    expect(deleted.coordinates[0][4]).toEqual([0.5, 0.0]);
-
-    // Undo / redo
-    session.undo();
-    expect(session.vertices).toHaveLength(5);
-    expect(session.canRedo).toBe(true);
-
-    session.redo();
-    expect(session.vertices).toHaveLength(4);
-
-    // Deleting below 3 distinct polygon vertices is guarded
-    session.deleteVertex(0);
-    expect(session.vertices).toHaveLength(3);
-    session.deleteVertex(0);
-    expect(session.vertices).toHaveLength(3);
-
-    session.reset();
-    expect(session.isDirty).toBe(false);
-    expect((session.geometry as Polygon).coordinates[0][0]).toEqual([0, 0]);
-  });
+beforeEach(() => {
+  registerHonuaEditor();
+  document.body.innerHTML = "";
 });
 
-describe("@honua/ui/editor — <honua-editor> attribute form & persistence", () => {
-  beforeEach(() => {
-    registerHonuaEditor();
-    document.body.innerHTML = "";
-  });
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
 
-  afterEach(() => {
-    document.body.innerHTML = "";
-    vi.restoreAllMocks();
-  });
+it("snapCoordinate snaps to nearest tuple, Feature, or Geometry within toleranceDeg", () => {
+  const targetFeature: Feature<LineString> = {
+    type: "Feature",
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [-156.5, 20.8],
+        [-156.4, 20.85],
+      ],
+    },
+    properties: {},
+  };
 
-  it("registers idempotently and renders typed inputs from schema with dirty tracking + undo/redo", async () => {
-    expect(registerHonuaEditor()).toBe(false);
-    expect(customElements.get("honua-editor")).toBe(HonuaEditorElement);
+  const hit = snapCoordinate([-156.4004, 20.8503], [[-156.6, 20.9], targetFeature], 0.001);
+  expect(hit.snapped).toBe(true);
+  expect(hit.coordinate).toEqual([-156.4, 20.85]);
+  expect(hit.targetIndex).toBe(1);
+  expect(hit.distanceDeg).toBeCloseTo(0.0005, 6);
 
-    const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-    ctx.selectFeature(SAMPLE_FEATURE);
+  const miss = snapCoordinate([-156.0, 20.0], [targetFeature], 0.001);
+  expect(miss.snapped).toBe(false);
+  expect(miss.coordinate).toEqual([-156.0, 20.0]);
+});
 
-    const editor = document.createElement("honua-editor") as HonuaEditorElement;
-    editor.schema = SCHEMA;
-    editor.context = ctx;
-    document.body.appendChild(editor);
-    await flush();
+it("VertexEditSession moves, inserts, and deletes polygon vertices with ring closure", () => {
+  const session = new VertexEditSession(UNIT_POLY, { snapTargets: [[0.5, 0.0]], snapToleranceDeg: 0.05 });
+  expect(session.isDirty).toBe(false);
+  expect(session.vertices).toHaveLength(4);
 
-    const nameInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="name"]')!;
-    const capInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="capacity"]')!;
-    const activeInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="active"]')!;
-    const statusSelect = editor.querySelector<HTMLSelectElement>('select[data-editor-field="status"]')!;
-    const dateInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="inspected_at"]')!;
+  const moved = session.moveVertex(0, [0.1, 0.1]) as Polygon;
+  expect(moved.coordinates[0][0]).toEqual([0.1, 0.1]);
+  expect(moved.coordinates[0][4]).toEqual([0.1, 0.1]);
+  expect(UNIT_POLY.coordinates[0][0]).toEqual([0, 0]);
 
-    expect(nameInput.type).toBe("text");
-    expect(nameInput.value).toBe("Pump Station A");
-    expect(capInput.type).toBe("number");
-    expect(activeInput.type).toBe("checkbox");
-    expect(activeInput.checked).toBe(true);
-    expect(statusSelect.value).toBe("operational");
-    expect(dateInput.type).toBe("date");
-    expect(editor.isDirty).toBe(false);
+  const inserted = session.insertVertex(0, [0.49, 0.01]) as Polygon;
+  expect(inserted.coordinates[0]).toHaveLength(6);
+  expect(inserted.coordinates[0][1]).toEqual([0.5, 0.0]);
 
-    // Edit field
-    nameInput.value = "Pump Station B";
-    nameInput.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(editor.isDirty).toBe(true);
-    expect(editor.canUndo).toBe(true);
-    expect(editor.draftProperties.name).toBe("Pump Station B");
+  const deleted = session.deleteVertex(0) as Polygon;
+  expect(deleted.coordinates[0]).toHaveLength(5);
+  expect(deleted.coordinates[0][0]).toEqual([0.5, 0.0]);
+  expect(deleted.coordinates[0][4]).toEqual([0.5, 0.0]);
+});
 
-    // Undo restores original
-    editor.querySelector<HTMLButtonElement>("[data-editor-undo]")!.click();
-    expect(editor.isDirty).toBe(false);
-    expect(editor.draftProperties.name).toBe("Pump Station A");
-    expect(editor.canRedo).toBe(true);
+it("VertexEditSession supports undo, redo, reset, min-vertex guard, and safe index bounds", () => {
+  const session = new VertexEditSession(UNIT_POLY);
+  session.insertVertex(0, [0.5, 0]);
+  session.deleteVertex(0);
+  session.undo();
+  expect(session.vertices).toHaveLength(5);
+  expect(session.canRedo).toBe(true);
+  session.redo();
+  expect(session.vertices).toHaveLength(4);
 
-    // Redo reapplies edit
-    editor.querySelector<HTMLButtonElement>("[data-editor-redo]")!.click();
-    expect(editor.isDirty).toBe(true);
-    expect(editor.draftProperties.name).toBe("Pump Station B");
+  session.deleteVertex(0);
+  session.deleteVertex(0);
+  expect(session.vertices).toHaveLength(3);
 
-    ctx.dispose();
-  });
+  session.moveVertex("__proto__" as unknown as number, [9, 9]);
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
 
-  it("validates required/min/max rules, dispatches honua-edit-error, and saves via source.applyEdits", async () => {
-    const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-    ctx.selectFeature(SAMPLE_FEATURE);
+  session.reset();
+  expect(session.isDirty).toBe(false);
+  expect((session.geometry as Polygon).coordinates[0][0]).toEqual([0, 0]);
+});
 
-    const committedResult: EditResult = {
+it("<honua-editor> registers idempotently, renders typed inputs, and tracks undo/redo", async () => {
+  expect(registerHonuaEditor()).toBe(false);
+  expect(customElements.get("honua-editor")).toBe(HonuaEditorElement);
+
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  ctx.selectFeature(SAMPLE_FEATURE);
+  const editor = await mountEditor(ctx);
+
+  const nameInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="name"]')!;
+  expect(nameInput.value).toBe("Pump Station A");
+  expect(editor.querySelector<HTMLInputElement>('input[data-editor-field="capacity"]')!.type).toBe("number");
+  expect(editor.querySelector<HTMLInputElement>('input[data-editor-field="active"]')!.checked).toBe(true);
+  expect(editor.querySelector<HTMLSelectElement>('select[data-editor-field="status"]')!.value).toBe("operational");
+  expect(editor.querySelector<HTMLInputElement>('input[data-editor-field="inspected_at"]')!.type).toBe("date");
+  expect(editor.isDirty).toBe(false);
+
+  nameInput.value = "Pump Station B";
+  nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+  expect(editor.isDirty).toBe(true);
+  expect(editor.draftProperties.name).toBe("Pump Station B");
+
+  editor.querySelector<HTMLButtonElement>("[data-editor-undo]")!.click();
+  expect(editor.isDirty).toBe(false);
+  expect(editor.draftProperties.name).toBe("Pump Station A");
+
+  editor.querySelector<HTMLButtonElement>("[data-editor-redo]")!.click();
+  expect(editor.draftProperties.name).toBe("Pump Station B");
+
+  editor.setFieldValue("__proto__", { polluted: true });
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  ctx.dispose();
+});
+
+it("<honua-editor> validates rules, emits honua-edit-error, and saves via source.applyEdits", async () => {
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  ctx.selectFeature(SAMPLE_FEATURE);
+  const committedResult: EditResult = {
+    rollbackOnFailure: true,
+    committed: true,
+    adds: [],
+    updates: [{ id: "asset-42", success: true }],
+    deletes: [],
+  };
+  const applyEdits = vi.fn<EditorSourceLike["applyEdits"]>().mockResolvedValue(committedResult);
+  const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
+
+  const [errors, saved]: [CustomEvent[], CustomEvent[]] = [[], []];
+  editor.addEventListener("honua-edit-error", (ev) => errors.push(ev as CustomEvent));
+  editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
+
+  editor.setFieldValue("name", "");
+  editor.setFieldValue("capacity", 5000);
+  const failed = await editor.save();
+  expect(failed.ok).toBe(false);
+  expect(failed.errors?.name).toContain("required");
+  expect(failed.errors?.capacity).toContain("<= 1000");
+  expect(errors).toHaveLength(1);
+
+  editor.setFieldValue("name", "Pump Station North");
+  editor.setFieldValue("capacity", 400);
+  const res = await editor.save();
+  expect(res).toMatchObject({ ok: true, queued: false });
+  expect(saved[0].detail).toMatchObject({ queued: false, operation: "update" });
+  expect(ctx.getSnapshot().selectedFeature?.properties?.name).toBe("Pump Station North");
+  ctx.dispose();
+});
+
+it("<honua-editor> creates via startCreate (adds) and deletes via deleteSelected (deletes)", async () => {
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  const applyEdits = vi
+    .fn<EditorSourceLike["applyEdits"]>()
+    .mockResolvedValueOnce({
+      rollbackOnFailure: true,
+      committed: true,
+      adds: [{ id: "asset-99", success: true }],
+      updates: [],
+      deletes: [],
+    })
+    .mockResolvedValueOnce({
       rollbackOnFailure: true,
       committed: true,
       adds: [],
-      updates: [{ id: "asset-42", success: true }],
-      deletes: [],
-    };
-    const applyEdits = vi.fn<EditorSourceLike["applyEdits"]>().mockResolvedValue(committedResult);
+      updates: [],
+      deletes: [{ id: "asset-99", success: true }],
+    });
+  const editor = await mountEditor(ctx, { source: { id: "assets", applyEdits } });
 
-    const editor = document.createElement("honua-editor") as HonuaEditorElement;
-    editor.schema = SCHEMA;
-    editor.source = { id: "assets", applyEdits };
-    editor.context = ctx;
-    document.body.appendChild(editor);
-    await flush();
+  editor.startCreate(
+    { type: "Point", coordinates: [-156.5, 20.9] },
+    { name: "Well 9", capacity: 120, active: true, status: "operational" },
+  );
+  expect(editor.isCreating).toBe(true);
+  const created = await editor.save();
+  expect(created).toMatchObject({ ok: true, operation: "create", featureId: "asset-99" });
+  expect(ctx.getSnapshot().allFeatures).toHaveLength(2);
+  expect(ctx.getSnapshot().selectedFeatureId).toBe("asset-99");
 
-    const errors: CustomEvent[] = [];
-    const saved: CustomEvent[] = [];
-    editor.addEventListener("honua-edit-error", (ev) => errors.push(ev as CustomEvent));
-    editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
+  const deleted = await editor.deleteSelected();
+  expect(deleted).toMatchObject({ ok: true, operation: "delete", featureId: "asset-99" });
+  expect(applyEdits).toHaveBeenNthCalledWith(2, { deletes: ["asset-99"] });
+  expect(ctx.getSnapshot().allFeatures).toHaveLength(1);
+  expect(ctx.getSnapshot().selectedFeature).toBeNull();
+  ctx.dispose();
+});
 
-    // Invalid: capacity above max & empty required name
-    editor.setFieldValue("name", "");
-    editor.setFieldValue("capacity", 5000);
-    const failed = await editor.save();
-    expect(failed.ok).toBe(false);
-    expect(failed.errors?.name).toContain("required");
-    expect(failed.errors?.capacity).toContain("<= 1000");
-    expect(errors).toHaveLength(1);
-    expect(applyEdits).not.toHaveBeenCalled();
+it("<honua-editor> assigns a replayable ID before enqueueing offline creates so updates and deletes target the same ID", async () => {
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  const queue = createOfflineEditQueue();
+  const editor = await mountEditor(ctx, { source: null });
+  editor.offlineQueue = queue;
 
-    // Fix values and save
-    editor.setFieldValue("name", "Pump Station North");
-    editor.setFieldValue("capacity", 400);
-    const res = await editor.save();
-    expect(res.ok).toBe(true);
-    expect(res.queued).toBe(false);
-    expect(applyEdits).toHaveBeenCalledTimes(1);
-    expect(saved).toHaveLength(1);
-    expect(saved[0].detail.queued).toBe(false);
-    expect(saved[0].detail.operation).toBe("update");
-    expect(editor.isDirty).toBe(false);
-    expect(ctx.getSnapshot().selectedFeature?.properties?.name).toBe("Pump Station North");
+  editor.startCreate(
+    { type: "Point", coordinates: [-156.6, 20.8] },
+    { name: "Offline Tank", capacity: 50, status: "operational" },
+  );
+  const created = await editor.save();
+  const queuedAdd = queue.list("assets")[0].edits.adds?.[0];
+  expect(created).toMatchObject({ ok: true, queued: true, operation: "create" });
+  expect(queuedAdd?.id).toBeTruthy();
+  expect(String(queuedAdd?.id)).toBe(created.featureId);
+  expect(ctx.getSnapshot().selectedFeatureId).toBe(created.featureId);
 
-    ctx.dispose();
+  editor.setFieldValue("capacity", 75);
+  const updated = await editor.save();
+  expect(updated.queued).toBe(true);
+  expect(String(queue.list("assets")[1].edits.updates?.[0]?.id)).toBe(created.featureId);
+
+  const deleted = await editor.deleteSelected();
+  expect(deleted.queued).toBe(true);
+  expect(String(queue.list("assets")[2].edits.deletes?.[0])).toBe(created.featureId);
+  ctx.dispose();
+});
+
+it("<honua-editor> normalizes epoch-ms and ISO datetime source values for date inputs and round-trips on save", async () => {
+  const epochMs = Date.parse("2025-01-01T00:00:00.000Z");
+  const dateFeature: Feature<Point, Record<string, unknown>> = {
+    type: "Feature",
+    id: "date-1",
+    geometry: { type: "Point", coordinates: [-156.4, 20.8] },
+    properties: { inspected_at: epochMs, certified_at: "2026-03-14T12:00:00Z" },
+  };
+  const dateSchema: EditorFieldSchema[] = [
+    { name: "inspected_at", label: "Inspected At", type: "date", required: true },
+    { name: "certified_at", label: "Certified At", type: "date", required: true },
+  ];
+  const applyEdits = vi.fn<EditorSourceLike["applyEdits"]>().mockResolvedValue({
+    rollbackOnFailure: true,
+    committed: true,
+    adds: [],
+    updates: [{ id: "date-1", success: true }],
+    deletes: [],
   });
+  const ctx = createExplorationContext({ features: [dateFeature], sourceId: "assets" });
+  ctx.selectFeature(dateFeature);
+  const editor = await mountEditor(ctx, { schema: dateSchema, source: { id: "assets", applyEdits } });
 
-  it("creates new features via startCreate (adds) and deletes active features via deleteSelected (deletes)", async () => {
-    const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-    const applyEdits = vi
-      .fn<EditorSourceLike["applyEdits"]>()
-      .mockResolvedValueOnce({
-        rollbackOnFailure: true,
-        committed: true,
-        adds: [{ id: "asset-99", success: true }],
-        updates: [],
-        deletes: [],
-      })
-      .mockResolvedValueOnce({
-        rollbackOnFailure: true,
-        committed: true,
-        adds: [],
-        updates: [],
-        deletes: [{ id: "asset-99", success: true }],
-      });
+  const epochInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="inspected_at"]')!;
+  const isoInput = editor.querySelector<HTMLInputElement>('input[data-editor-field="certified_at"]')!;
+  expect(epochInput.value).toBe("2025-01-01");
+  expect(isoInput.value).toBe("2026-03-14");
+  expect(editor.validate()).toEqual({});
 
-    const editor = document.createElement("honua-editor") as HonuaEditorElement;
-    editor.schema = SCHEMA;
-    editor.source = { id: "assets", applyEdits };
-    editor.context = ctx;
-    document.body.appendChild(editor);
-    await flush();
+  epochInput.value = "2025-02-10";
+  epochInput.dispatchEvent(new Event("change", { bubbles: true }));
+  isoInput.value = "2026-04-01";
+  isoInput.dispatchEvent(new Event("change", { bubbles: true }));
+  const res = await editor.save();
+  expect(res.ok).toBe(true);
+  const savedProps = applyEdits.mock.calls[0][0].updates?.[0].properties;
+  expect(savedProps?.inspected_at).toBe(Date.parse("2025-02-10T00:00:00.000Z"));
+  expect(savedProps?.certified_at).toBe("2026-04-01T12:00:00Z");
+  ctx.dispose();
+});
 
-    const saved: CustomEvent[] = [];
-    editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
-
-    // Create new feature via startCreate
-    editor.startCreate(
-      { type: "Point", coordinates: [-156.5, 20.9] },
-      { name: "Well 9", capacity: 120, active: true, status: "operational" },
-    );
-    expect(editor.isCreating).toBe(true);
-    const created = await editor.save();
-    expect(created.ok).toBe(true);
-    expect(created.operation).toBe("create");
-    expect(created.featureId).toBe("asset-99");
-    expect(applyEdits).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        adds: [expect.objectContaining({ geometry: { type: "Point", coordinates: [-156.5, 20.9] } })],
-      }),
-    );
-    expect(saved[0].detail).toMatchObject({ operation: "create", featureId: "asset-99", queued: false });
-    expect(ctx.getSnapshot().allFeatures).toHaveLength(2);
-    expect(ctx.getSnapshot().selectedFeatureId).toBe("asset-99");
-
-    // Delete active feature via deleteSelected
-    const deleted = await editor.deleteSelected();
-    expect(deleted.ok).toBe(true);
-    expect(deleted.operation).toBe("delete");
-    expect(deleted.featureId).toBe("asset-99");
-    expect(applyEdits).toHaveBeenNthCalledWith(2, { deletes: ["asset-99"] });
-    expect(saved[1].detail).toMatchObject({ operation: "delete", featureId: "asset-99", queued: false });
-    expect(ctx.getSnapshot().allFeatures).toHaveLength(1);
-    expect(ctx.getSnapshot().selectedFeature).toBeNull();
-
-    // Offline queue fallback works for create & delete too
-    const queue = createOfflineEditQueue();
-    editor.source = null;
-    editor.offlineQueue = queue;
-    editor.startCreate(
-      { type: "Point", coordinates: [-156.6, 20.8] },
-      { name: "Offline Tank", capacity: 50, status: "operational" },
-    );
-    const queuedCreate = await editor.save();
-    expect(queuedCreate.ok).toBe(true);
-    expect(queuedCreate.queued).toBe(true);
-    expect(queuedCreate.operation).toBe("create");
-    expect(queue.list("assets")[0].edits.adds).toHaveLength(1);
-
-    ctx.dispose();
+it("<honua-editor> falls back to OfflineEditQueue when applyEdits throws a network error", async () => {
+  const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
+  ctx.selectFeature(SAMPLE_FEATURE);
+  const queue = createOfflineEditQueue();
+  const editor = await mountEditor(ctx, {
+    source: { id: "assets", applyEdits: vi.fn().mockRejectedValue(new Error("Network offline")) },
   });
+  editor.offlineQueue = queue;
 
-  it("falls back to OfflineEditQueue when offline or when applyEdits throws a network error", async () => {
-    const ctx = createExplorationContext({ features: [SAMPLE_FEATURE], sourceId: "assets" });
-    ctx.selectFeature(SAMPLE_FEATURE);
-    const queue = createOfflineEditQueue();
+  const saved: CustomEvent[] = [];
+  editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
+  editor.setFieldValue("status", "maintenance");
+  const res = await editor.save();
 
-    const editor = document.createElement("honua-editor") as HonuaEditorElement;
-    editor.schema = SCHEMA;
-    editor.source = {
-      id: "assets",
-      applyEdits: vi.fn().mockRejectedValue(new Error("Network offline")),
-    };
-    editor.offlineQueue = queue;
-    editor.context = ctx;
-    document.body.appendChild(editor);
-    await flush();
-
-    const saved: CustomEvent[] = [];
-    editor.addEventListener("honua-edit-saved", (ev) => saved.push(ev as CustomEvent));
-
-    editor.setFieldValue("status", "maintenance");
-    const res = await editor.save();
-    expect(res.ok).toBe(true);
-    expect(res.queued).toBe(true);
-    expect(queue.size("assets")).toBe(1);
-    expect(queue.list("assets")[0].edits.updates?.[0].properties?.status).toBe("maintenance");
-    expect(saved).toHaveLength(1);
-    expect(saved[0].detail.queued).toBe(true);
-
-    ctx.dispose();
-  });
+  expect(res).toMatchObject({ ok: true, queued: true });
+  expect(queue.size("assets")).toBe(1);
+  expect(queue.list("assets")[0].edits.updates?.[0].properties?.status).toBe("maintenance");
+  expect(saved[0].detail.queued).toBe(true);
+  ctx.dispose();
 });

@@ -89,13 +89,7 @@ function parseGeoFail(msg: string, cause?: unknown): never {
   throw new HonuaValidationError(msg, cause ? { cause } : undefined);
 }
 
-/**
- * Parses and validates GeoParquet 1.0, 1.1, and 2.0 metadata JSON.
- */
-export function parseGeoParquetMetadata(
-  raw: string | object,
-  schemaColumns?: readonly ParquetColumnSchema[],
-): GeoParquetMetadata {
+function parseGeoMetadataDoc(raw: string | object): Record<string, unknown> {
   let doc: unknown = raw;
   if (typeof raw === "string") {
     try {
@@ -105,6 +99,69 @@ export function parseGeoParquetMetadata(
     }
   }
   if (!isPlainRecord(doc)) parseGeoFail("GeoParquet metadata must be a JSON object");
+  return doc;
+}
+
+function validateGeoParquetColumn(
+  colName: string,
+  colValue: Record<string, unknown>,
+  version: { readonly major: 1 | 2; readonly minor: number },
+): void {
+  const hasCrs = Object.hasOwn(colValue, "crs");
+  if (version.major === 1) {
+    const keys = version.minor === 0 ? GP10_KEYS : GP11_KEYS;
+    const badKey = Object.keys(colValue).find((k) => !keys.has(k));
+    if (badKey) parseGeoFail(`Unknown GeoParquet 1.${version.minor} key "${badKey}" on "${colName}"`);
+    const validEnc =
+      typeof colValue.encoding === "string" &&
+      (version.minor === 0 ? colValue.encoding === "WKB" : GP11_ENC.has(colValue.encoding));
+    if (!validEnc) parseGeoFail(`Invalid encoding on "${colName}"`);
+    if (!isStringArray(colValue.geometry_types)) parseGeoFail(`Invalid geometry_types on "${colName}"`);
+    if (hasCrs && colValue.crs !== null && !isPlainRecord(colValue.crs)) parseGeoFail(`Invalid CRS on "${colName}"`);
+  } else {
+    if (colValue.encoding !== undefined && typeof colValue.encoding !== "string") {
+      parseGeoFail(`Invalid encoding on "${colName}"`);
+    }
+    if (colValue.geometry_types !== undefined && !isStringArray(colValue.geometry_types)) {
+      parseGeoFail(`Invalid geometry_types on "${colName}"`);
+    }
+    if (hasCrs && colValue.crs !== null && typeof colValue.crs !== "string" && !isPlainRecord(colValue.crs)) {
+      parseGeoFail(`Invalid CRS on "${colName}"`);
+    }
+  }
+  if (colValue.edges !== undefined && colValue.edges !== "planar" && colValue.edges !== "spherical") {
+    parseGeoFail(`Invalid edges "${String(colValue.edges)}" on "${colName}"`);
+  }
+}
+
+function normalizeGeoParquetColumns(
+  rawColumns: Record<string, unknown>,
+  version: { readonly major: 1 | 2; readonly minor: number },
+  schemaMap: Map<string, ParquetColumnSchema>,
+): Record<string, GeoParquetColumnMetadata> {
+  const columns: Record<string, GeoParquetColumnMetadata> = {};
+  for (const [colName, colValue] of Object.entries(rawColumns)) {
+    if (!isPlainRecord(colValue)) parseGeoFail(`GeoParquet column "${colName}" must be an object`);
+    validateGeoParquetColumn(colName, colValue, version);
+    const paramGeom = schemaMap.has(colName) ? parseParameterizedGeometryType(schemaMap.get(colName)!.type) : null;
+    const normalizedCrs =
+      colValue.crs !== undefined ? (colValue.crs as GeoParquetColumnMetadata["crs"]) : paramGeom?.crs;
+    columns[colName] = {
+      ...(colValue as GeoParquetColumnMetadata),
+      ...(normalizedCrs !== undefined ? { crs: normalizedCrs } : {}),
+    };
+  }
+  return columns;
+}
+
+/**
+ * Parses and validates GeoParquet 1.0, 1.1, and 2.0 metadata JSON.
+ */
+export function parseGeoParquetMetadata(
+  raw: string | object,
+  schemaColumns?: readonly ParquetColumnSchema[],
+): GeoParquetMetadata {
+  const doc = parseGeoMetadataDoc(raw);
   if (typeof doc.version !== "string") parseGeoFail("GeoParquet metadata missing version");
   const versionMatch = VERSION_RE.exec(doc.version.trim());
   if (!versionMatch) parseGeoFail(`Unsupported GeoParquet version: "${doc.version}"`);
@@ -119,50 +176,7 @@ export function parseGeoParquetMetadata(
   }
 
   const schemaMap = new Map(schemaColumns?.map((c) => [c.name, c]));
-  const columns: Record<string, GeoParquetColumnMetadata> = {};
-  for (const [colName, colValue] of Object.entries(doc.columns)) {
-    if (!isPlainRecord(colValue)) parseGeoFail(`GeoParquet column "${colName}" must be an object`);
-    const hasCrs = Object.hasOwn(colValue, "crs");
-
-    if (major === 1) {
-      const keys = minor === 0 ? GP10_KEYS : GP11_KEYS;
-      const badKey = Object.keys(colValue).find((k) => !keys.has(k));
-      if (badKey) parseGeoFail(`Unknown GeoParquet 1.${minor} key "${badKey}" on "${colName}"`);
-      if (
-        typeof colValue.encoding !== "string" ||
-        (minor === 0 ? colValue.encoding !== "WKB" : !GP11_ENC.has(colValue.encoding))
-      ) {
-        parseGeoFail(`Invalid encoding on "${colName}"`);
-      }
-      if (!isStringArray(colValue.geometry_types)) parseGeoFail(`Invalid geometry_types on "${colName}"`);
-      if (hasCrs && colValue.crs !== null && !isPlainRecord(colValue.crs)) {
-        parseGeoFail(`Invalid CRS on "${colName}"`);
-      }
-    } else {
-      if (colValue.encoding !== undefined && typeof colValue.encoding !== "string") {
-        parseGeoFail(`Invalid encoding on "${colName}"`);
-      }
-      if (colValue.geometry_types !== undefined && !isStringArray(colValue.geometry_types)) {
-        parseGeoFail(`Invalid geometry_types on "${colName}"`);
-      }
-      if (hasCrs && colValue.crs !== null && typeof colValue.crs !== "string" && !isPlainRecord(colValue.crs)) {
-        parseGeoFail(`Invalid CRS on "${colName}"`);
-      }
-    }
-
-    if (colValue.edges !== undefined && colValue.edges !== "planar" && colValue.edges !== "spherical") {
-      parseGeoFail(`Invalid edges "${String(colValue.edges)}" on "${colName}"`);
-    }
-
-    const paramGeom = schemaMap.has(colName) ? parseParameterizedGeometryType(schemaMap.get(colName)!.type) : null;
-    const normalizedCrs =
-      colValue.crs !== undefined ? (colValue.crs as GeoParquetColumnMetadata["crs"]) : paramGeom?.crs;
-    columns[colName] = {
-      ...(colValue as GeoParquetColumnMetadata),
-      ...(normalizedCrs !== undefined ? { crs: normalizedCrs } : {}),
-    };
-  }
-
+  const columns = normalizeGeoParquetColumns(doc.columns, { major, minor }, schemaMap);
   const primary = columns[doc.primary_column];
   const paramPrimary = schemaMap.has(doc.primary_column)
     ? parseParameterizedGeometryType(schemaMap.get(doc.primary_column)!.type)
